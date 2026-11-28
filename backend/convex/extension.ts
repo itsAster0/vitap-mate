@@ -10,7 +10,6 @@ import { internalMutation, query, type QueryCtx } from "./_generated/server";
 import { rateLimits } from "./lib/rateLimits";
 import { requestOf, requestRow } from "./lib/requests";
 import { now } from "./lib/util";
-import { phaseOf } from "./logins";
 import { type KeyHolder, keyAccount, keyView } from "./sessions";
 
 /** The key behind the caller's key JWT; null for a phone's JWT, none, or a revoked key. */
@@ -51,8 +50,7 @@ async function loginStep(ctx: QueryCtx, row: Doc<"sessionRequests">) {
       .collect()
   ).find((l) => l.requestId === row.requestId);
   if (!login) return null;
-  const phase = phaseOf(login);
-  return phase.kind === "starting" ? ("signing_in" as const) : phase.kind;
+  return login.phase.kind === "starting" ? ("signing_in" as const) : login.phase.kind;
 }
 
 /** A session request's progress, never its cookies: the extension fetches those once over HTTP

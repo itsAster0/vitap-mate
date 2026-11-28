@@ -19,8 +19,8 @@ use serde::{Deserialize, Serialize};
 use tracing::{info, warn};
 
 use crate::remote::consent;
+use crate::remote::forwarding;
 use crate::remote::route::Route;
-use crate::remote::{account_token, forwarding};
 use crate::{Core, CoreError, traced};
 
 pub(crate) const FILE: &str = "regno_sharing.json";
@@ -99,7 +99,7 @@ enum Effect {
 }
 
 /// The file for an install from before the question: each student it already holds a server
-/// identity for (`held`: a refresh token, a v2 token, a forwarding address) said Share then.
+/// identity for (`held`: a refresh token, a forwarding address) said Share then.
 fn migrated(held: impl IntoIterator<Item = String>) -> Stored {
     Stored {
         answers: held
@@ -210,8 +210,6 @@ impl Core {
             });
         let held = [
             self.device().refresh.map(|refresh| refresh.regno),
-            self.read::<account_token::Saved>(account_token::FILE)
-                .map(|saved| saved.registration_number),
             account_regno,
         ];
         let stored = migrated(held.into_iter().flatten());

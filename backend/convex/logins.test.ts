@@ -137,17 +137,6 @@ describe("server sign-ins", () => {
     const req2 = await t.run(async (ctx) => (await ctx.db.query("sessionRequests").collect()).at(-1)!);
     expect(req2.errorCode).toBe("otp_rejected");
     expect(req2.error).toBe("VTOP did not take the OTP");
-    // A pre-phase legacy logins row left in flight during deploy resumes cleanly when OTP arrives.
-    const calls = otpEngine("777777");
-    const started = (await as.action(api.app.login, { flow: "f" })) as { requestId: string };
-    await t.run(async (ctx) => {
-      const row = (await ctx.db.query("logins").collect())[0];
-      await ctx.db.patch(row._id, { phase: undefined, sealedState: "st", busy: false, next: null });
-    });
-    await mail(t, "777777");
-    await drain(t);
-    expect(calls.filter((c) => c.path === "/engine/login").at(-1)?.body).toEqual({ account: REGNO, sealedState: "st", otp: "777777" });
-    expect(await as.query(api.app.loginResult, { requestId: started.requestId })).toEqual({ status: "ok", session: SESSION });
     expect(await t.run((ctx) => ctx.db.query("logins").collect())).toEqual([]);
     expect(account).toBeTruthy();
   });

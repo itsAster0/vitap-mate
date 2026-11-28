@@ -720,7 +720,6 @@ impl Core {
         );
         if deleted.await? {
             self.forget_identity();
-            self.forget_account_token();
             self.forget_any_forwarding();
             self.stop_sharing_after_delete(&flow).await;
         }
@@ -800,7 +799,6 @@ impl Core {
                 return Ok(false);
             }
             self.forget_identity();
-            self.forget_account_token();
             if let Some(id) = mailbox {
                 self.forget_forwarding(&id);
             }

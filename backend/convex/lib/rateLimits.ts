@@ -47,6 +47,4 @@ export const rateLimits = new RateLimiter(components.rateLimiter, {
   tokenRefresh: { kind: "token bucket", rate: 30, period: MINUTE, capacity: 15 },
   /** Proof ticket `auth:token` exchanges, per install. */
   tokenTicket: { kind: "token bucket", rate: 30, period: MINUTE, capacity: 15 },
-  /** Legacy v2 account token `auth:token` trade-ins, per install. */
-  tokenV2: { kind: "token bucket", rate: 30, period: MINUTE, capacity: 15 },
 });

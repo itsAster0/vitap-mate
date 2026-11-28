@@ -97,6 +97,7 @@ export async function keyView(ctx: QueryCtx, { key, account }: KeyHolder) {
     keyCreatedAt: key.createdAt,
     keyLastUsedAt: key.lastUsedAt,
     keyOutings: key.outings,
+    keySession: key.session === true,
     semesterId: doc.semesterId,
     settings: doc.settings,
     phoneLinked: linked,
@@ -123,23 +124,42 @@ export const keyHolder = internalQuery({
   handler: async (ctx, { keyHash }) => (await keyAccount(ctx, keyHash))?.account._id ?? null,
 });
 
+/** Whether the session may go to whoever holds this key. An AI app's key gets it only through our
+ * engine (`engine`, which hands it on in `get_session` only with the key's `session` on), unless
+ * the student let the key take it. The extension's keys always do: it needs it to work. */
+export function handsOver(key: Doc<"accessKeys">, engine: boolean): boolean {
+  return engine || key.session === true || keyOf(key).kind === "browser";
+}
+
+/** The account id of a key for polling its session request, `"session_off"` when `handsOver`
+ * refuses; null for no such key. */
+export const pollHolder = internalQuery({
+  args: { keyHash: v.string(), engine: v.boolean() },
+  handler: async (ctx, { keyHash, engine }) => {
+    const found = await keyAccount(ctx, keyHash);
+    if (!found) return null;
+    return handsOver(found.key, engine) ? found.account._id : ("session_off" as const);
+  },
+});
+
 /** Counts a session call (`limited` past `sessionCall`) and records the key's use and the address
  * it came from (`ip`, null when unknown), then says what the cache holds and who asked. Null for
  * no such key. */
 export const start = internalMutation({
-  args: { keyHash: v.string(), via: v.union(v.literal("extension"), v.literal("mcp")), ip: v.union(v.string(), v.null()) },
-  handler: async (ctx, { keyHash, via, ip }) => {
+  args: { keyHash: v.string(), via: v.union(v.literal("extension"), v.literal("mcp")), ip: v.union(v.string(), v.null()), engine: v.boolean() },
+  handler: async (ctx, { keyHash, via, ip, engine }) => {
     const found = await keyAccount(ctx, keyHash);
     if (!found) return null;
     const { key, account } = found;
-    if (!(await rateLimits.limit(ctx, "sessionCall", { key: account._id })).ok) return { limited: true as const };
+    if (!handsOver(key, engine)) return { sessionOff: true as const };
+    if (!(await rateLimits.limit(ctx, "sessionCall", { key: account._id })).ok) return { sessionOff: false as const, limited: true as const };
     const doc = await recordOf(ctx, account);
     const at = now();
     const use = keyUse(keyOf(key), at, via as KeyVia);
     const known = ip === null ? null : keyIp(key.ips ?? [], ip);
     if (use || known?.ips) await ctx.db.patch(key._id, { ...use, ...(known?.ips ? { ips: known.ips } : {}) });
     const asker: RequestAsker = { keyLabel: key.label, via, ip: ip === null || known === null ? null : { address: ip, seen: known.seen } };
-    return { limited: false as const, accountId: account._id, regno: doc.id, cached: doc.cachedSession(at), source: doc.cachedSource(), asker };
+    return { sessionOff: false as const, limited: false as const, accountId: account._id, regno: doc.id, cached: doc.cachedSession(at), source: doc.cachedSource(), asker };
   },
 });
 

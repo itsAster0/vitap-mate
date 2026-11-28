@@ -17,6 +17,8 @@ pub struct Identity {
     pub semester_id: Option<String>,
     /// Whether the student let this key apply for and cancel outings.
     pub outings: bool,
+    /// Whether the student let this key take their live VTOP session (`get_session`).
+    pub session: bool,
 }
 
 /// Where tools get VTOP sessions from. Every call carries the caller's key.
@@ -157,6 +159,7 @@ impl SessionSource for BridgeClient {
                         .and_then(Value::as_str)
                         .map(String::from),
                     outings: body.get("keyOutings").and_then(Value::as_bool) == Some(true),
+                    session: body.get("keySession").and_then(Value::as_bool) == Some(true),
                 },
             )),
             StatusCode::UNAUTHORIZED => Ok(None),
@@ -166,12 +169,18 @@ impl SessionSource for BridgeClient {
 
     async fn session(&self, key: &str, ip: Option<&str>) -> Result<SessionState, String> {
         let deadline = Instant::now() + self.pending_wait;
-        let asker = match (ip, &self.internal_token) {
-            (Some(ip), Some(token)) => {
-                vec![("x-vtop-asker-ip", ip), ("x-vtop-internal", token.as_str())]
-            }
-            _ => Vec::new(),
-        };
+        // The token proves our engine asks, so Convex lets an AI app's key without `session`
+        // through for the read tools; get_session checks `session` itself first.
+        let engine: Vec<(&str, &str)> = self
+            .internal_token
+            .as_deref()
+            .map(|token| ("x-vtop-internal", token))
+            .into_iter()
+            .collect();
+        let mut asker = engine.clone();
+        if let (Some(ip), false) = (ip, engine.is_empty()) {
+            asker.push(("x-vtop-asker-ip", ip));
+        }
         let (status, body) = self
             .call_with_timeout(
                 reqwest::Method::POST,
@@ -213,7 +222,7 @@ impl SessionSource for BridgeClient {
                     reqwest::Method::GET,
                     &path,
                     key,
-                    &[],
+                    &engine,
                     remaining.min(CALL_TIMEOUT),
                 )
                 .await

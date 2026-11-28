@@ -18,6 +18,7 @@ struct RecordingSource {
     whoami_calls: Mutex<usize>,
     revoked: Mutex<bool>,
     outings: Mutex<bool>,
+    session: Mutex<bool>,
 }
 
 #[async_trait]
@@ -30,6 +31,7 @@ impl SessionSource for RecordingSource {
                 key_label: Some("My laptop".to_string()),
                 semester_id: Some("AP2026272".to_string()),
                 outings: *self.outings.lock().unwrap(),
+                session: *self.session.lock().unwrap(),
             }),
         )
     }
@@ -336,6 +338,7 @@ async fn whoami_answers_from_the_bridge_without_a_vtop_session() {
             "registrationNumber": "22BCE0001",
             "keyLabel": "My laptop",
             "outings": false,
+            "session": false,
             "semesterId": "AP2026272"
         })
     );
@@ -375,6 +378,7 @@ async fn course_tools_reject_bad_ids_before_asking_for_a_session() {
 #[tokio::test]
 async fn outing_tools_use_the_callers_session() {
     let source = Arc::new(RecordingSource::default());
+    *source.session.lock().unwrap() = true;
     for name in ["get_general_outing", "get_weekend_outing", "get_session"] {
         let (_, body) = call(
             source.clone(),
@@ -392,6 +396,32 @@ async fn outing_tools_use_the_callers_session() {
         );
     }
     assert_eq!(*source.usernames.lock().unwrap(), [KEY, KEY, KEY]);
+}
+
+#[tokio::test]
+async fn get_session_needs_the_students_permission_on_the_key() {
+    let source = Arc::new(RecordingSource::default());
+    let get_session = || {
+        rpc(
+            "tools/call",
+            json!({ "name": "get_session", "arguments": {} }),
+        )
+    };
+    let (_, body) = call(source.clone(), Some(KEY), get_session()).await;
+    assert_eq!(body["result"]["isError"], true, "{body}");
+    let text = body["result"]["content"][0]["text"].as_str().unwrap();
+    assert!(text.starts_with("session_off"), "{body}");
+    // Refused before a session is fetched.
+    assert!(source.usernames.lock().unwrap().is_empty());
+    *source.session.lock().unwrap() = true;
+    let (_, body) = call(source.clone(), Some(KEY), get_session()).await;
+    assert!(
+        body["result"]["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .starts_with("phone_unreachable"),
+        "{body}"
+    );
 }
 
 #[tokio::test]

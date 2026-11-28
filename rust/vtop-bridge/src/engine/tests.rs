@@ -175,6 +175,7 @@ async fn mcp_evict_route_requires_internal_token_and_drops_cached_sessions() {
                 key_label: None,
                 semester_id: None,
                 outings: false,
+                session: false,
             }))
         }
         async fn session(&self, key: &str, _ip: Option<&str>) -> Result<SessionState, String> {

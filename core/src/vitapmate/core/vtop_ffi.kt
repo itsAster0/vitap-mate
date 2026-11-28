@@ -1596,6 +1596,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_vtop_ffi_checksum_method_core_set_key_outings(
     ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_set_key_session(
+    ): Int
     external fun uniffi_vtop_ffi_checksum_method_core_ask_regno_sharing(
     ): Int
     external fun uniffi_vtop_ffi_checksum_method_core_regno_sharing(
@@ -2124,6 +2126,8 @@ internal object UniffiLib {
     external fun uniffi_vtop_ffi_fn_method_core_revoke_key(`ptr`: Long,`flow`: RustBuffer.ByValue,`id`: RustBuffer.ByValue,
     ): Long
     external fun uniffi_vtop_ffi_fn_method_core_set_key_outings(`ptr`: Long,`flow`: RustBuffer.ByValue,`id`: RustBuffer.ByValue,`outings`: Byte,
+    ): Long
+    external fun uniffi_vtop_ffi_fn_method_core_set_key_session(`ptr`: Long,`flow`: RustBuffer.ByValue,`id`: RustBuffer.ByValue,`session`: Byte,
     ): Long
     external fun uniffi_vtop_ffi_fn_method_core_ask_regno_sharing(`ptr`: Long,`flow`: RustBuffer.ByValue,`ask`: RustBuffer.ByValue,
     ): Long
@@ -3078,7 +3082,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_vtop_ffi_checksum_method_core_wrapped_missing_days() and 0xFFFF) != 15264) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_has_server_identity() and 0xFFFF) != 48438) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_has_server_identity() and 0xFFFF) != 19095) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_method_core_live_changes() and 0xFFFF) != 5120) {
@@ -3087,7 +3091,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_vtop_ffi_checksum_method_core_live_watch() and 0xFFFF) != 62112) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_prove_in_background() and 0xFFFF) != 60927) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_prove_in_background() and 0xFFFF) != 61524) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_method_core_wait_server_identity() and 0xFFFF) != 22010) {
@@ -3175,6 +3179,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_method_core_set_key_outings() and 0xFFFF) != 13580) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_set_key_session() and 0xFFFF) != 15358) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_method_core_ask_regno_sharing() and 0xFFFF) != 26180) {
@@ -6596,7 +6603,7 @@ public interface CoreInterface {
     
     /**
      * Whether this install holds a server identity it may use unasked for the signed-in
-     * student (a JWT, a refresh token or a v2 account token) and they shared their
+     * student (a JWT or a refresh token) and they shared their
      * registration number, so a live watch can follow; read on the phone alone.
      */
     suspend fun `hasServerIdentity`(`flow`: kotlin.String): kotlin.Boolean
@@ -6618,7 +6625,7 @@ public interface CoreInterface {
      * Proves who the student is in the background, so the refresh token is there before
      * Connected apps, forwarding or a server route needs it: right after a sign-in, and again
      * at each app open until it worked. Only when this install has no identity to use (no
-     * refresh or v2 token, no live JWT) and is signed in; it gives up after `timeout_ms` and
+     * refresh token, no live JWT) and is signed in; it gives up after `timeout_ms` and
      * the next open tries again. It takes the identity's turn, so a call someone starts
      * meanwhile waits for it and uses its JWT instead of proving again. No session leaves the
      * phone in a proof, so no cookie consent is asked; it proves only once the student said
@@ -6797,6 +6804,11 @@ public interface CoreInterface {
     suspend fun `revokeKey`(`flow`: kotlin.String, `id`: kotlin.String)
     
     suspend fun `setKeyOutings`(`flow`: kotlin.String, `id`: kotlin.String, `outings`: kotlin.Boolean)
+    
+    /**
+     * Lets an AI app's key take the student's live VTOP session (`get_session`), or not.
+     */
+    suspend fun `setKeySession`(`flow`: kotlin.String, `id`: kotlin.String, `session`: kotlin.Boolean)
     
     /**
      * Asks the signed-in student when `ask` calls for it (with them on screen), and gives the
@@ -9393,7 +9405,7 @@ open class Core: Disposable, AutoCloseable, CoreInterface
     
     /**
      * Whether this install holds a server identity it may use unasked for the signed-in
-     * student (a JWT, a refresh token or a v2 account token) and they shared their
+     * student (a JWT or a refresh token) and they shared their
      * registration number, so a live watch can follow; read on the phone alone.
      */
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
@@ -9469,7 +9481,7 @@ open class Core: Disposable, AutoCloseable, CoreInterface
      * Proves who the student is in the background, so the refresh token is there before
      * Connected apps, forwarding or a server route needs it: right after a sign-in, and again
      * at each app open until it worked. Only when this install has no identity to use (no
-     * refresh or v2 token, no live JWT) and is signed in; it gives up after `timeout_ms` and
+     * refresh token, no live JWT) and is signed in; it gives up after `timeout_ms` and
      * the next open tries again. It takes the identity's turn, so a call someone starts
      * meanwhile waits for it and uses its JWT instead of proving again. No session leaves the
      * phone in a proof, so no cookie consent is asked; it proves only once the student said
@@ -10167,6 +10179,34 @@ open class Core: Disposable, AutoCloseable, CoreInterface
         FfiConverterString.lower(`flow`),
         FfiConverterString.lower(`id`),
         FfiConverterBoolean.lower(`outings`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_void(future) },
+        // lift function
+        { },
+        
+        // Error FFI converter
+        CoreException.ErrorHandler,
+    )
+    }
+
+    
+    /**
+     * Lets an AI app's key take the student's live VTOP session (`get_session`), or not.
+     */
+    @Throws(CoreException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `setKeySession`(`flow`: kotlin.String, `id`: kotlin.String, `session`: kotlin.Boolean) {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_vtop_ffi_fn_method_core_set_key_session(
+                uniffiHandle,
+                
+        FfiConverterString.lower(`flow`),
+        FfiConverterString.lower(`id`),
+        FfiConverterBoolean.lower(`session`),
             )
         },
         { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_void(future, callback, continuation) },
@@ -18058,6 +18098,11 @@ data class AccessKey (
      */
     val `outings`: kotlin.Boolean
     , 
+    /**
+     * Whether an AI app may take the student's live VTOP session with it.
+     */
+    val `session`: kotlin.Boolean
+    , 
     val `createdAt`: kotlin.Long
     , 
     val `lastUsedAt`: kotlin.Long?
@@ -18086,6 +18131,7 @@ public object FfiConverterTypeAccessKey: FfiConverterRustBuffer<AccessKey> {
             FfiConverterString.read(buf),
             FfiConverterTypeKeyKind.read(buf),
             FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
             FfiConverterLong.read(buf),
             FfiConverterOptionalLong.read(buf),
             FfiConverterSequenceTypeKeyUse.read(buf),
@@ -18097,6 +18143,7 @@ public object FfiConverterTypeAccessKey: FfiConverterRustBuffer<AccessKey> {
             FfiConverterString.allocationSize(value.`label`) +
             FfiConverterTypeKeyKind.allocationSize(value.`kind`) +
             FfiConverterBoolean.allocationSize(value.`outings`) +
+            FfiConverterBoolean.allocationSize(value.`session`) +
             FfiConverterLong.allocationSize(value.`createdAt`) +
             FfiConverterOptionalLong.allocationSize(value.`lastUsedAt`) +
             FfiConverterSequenceTypeKeyUse.allocationSize(value.`uses`)
@@ -18107,6 +18154,7 @@ public object FfiConverterTypeAccessKey: FfiConverterRustBuffer<AccessKey> {
             FfiConverterString.write(value.`label`, buf)
             FfiConverterTypeKeyKind.write(value.`kind`, buf)
             FfiConverterBoolean.write(value.`outings`, buf)
+            FfiConverterBoolean.write(value.`session`, buf)
             FfiConverterLong.write(value.`createdAt`, buf)
             FfiConverterOptionalLong.write(value.`lastUsedAt`, buf)
             FfiConverterSequenceTypeKeyUse.write(value.`uses`, buf)

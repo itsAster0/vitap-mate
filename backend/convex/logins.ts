@@ -27,16 +27,6 @@ export type LoginPhase =
   | { kind: "waiting_otp"; sealedState: string }
   | { kind: "checking_otp"; sealedState: string; nextOtp: string | null };
 
-const CLEAR_LEGACY = { sealedState: undefined, busy: undefined, next: undefined } as const;
-
-/** Reads `row.phase`, or translates a pre-phase row left in flight during deploy. */
-export function phaseOf(row: Doc<"logins">): LoginPhase {
-  if (row.phase) return row.phase;
-  if (row.sealedState == null) return { kind: "starting", nextOtp: row.next ?? null };
-  if (row.busy) return { kind: "checking_otp", sealedState: row.sealedState, nextOtp: row.next ?? null };
-  return { kind: "waiting_otp", sealedState: row.sealedState };
-}
-
 /** How an engine step ended. */
 type Stepped = LoginOutcome | { status: "otp_needed"; sealedState: string; since: number };
 
@@ -145,7 +135,7 @@ export const waiting = internalQuery({
     const row = await ctx.db.get(loginId);
     const account = row && (await ctx.db.get(row.accountId));
     if (!row || !account || row.expiresAt <= now()) return null;
-    const phase = phaseOf(row);
+    const { phase } = row;
     if (phase.kind === "starting") return null;
     return { sealedState: phase.sealedState, regno: account.regno, requestId: row.requestId };
   },
@@ -179,20 +169,18 @@ export const stepped = internalMutation({
       await loginDone(ctx, regno, requestId, OTP_NOT_FOUND);
       return;
     }
-    const phase = phaseOf(row);
+    const { phase } = row;
     const queued = phase.kind === "waiting_otp" ? null : phase.nextOtp;
     if (queued !== null) {
       await ctx.db.patch(loginId, {
         since: answer.since,
         phase: { kind: "checking_otp", sealedState: answer.sealedState, nextOtp: null },
-        ...CLEAR_LEGACY,
       });
       await ctx.scheduler.runAfter(0, internal.logins.resume, { loginId, otp: queued });
     } else {
       await ctx.db.patch(loginId, {
         since: answer.since,
         phase: { kind: "waiting_otp", sealedState: answer.sealedState },
-        ...CLEAR_LEGACY,
       });
     }
   },
@@ -208,16 +196,16 @@ export async function offerCode(ctx: MutationCtx, accountId: Id<"accounts">, otp
     .collect();
   for (const row of rows) {
     if (row.expiresAt <= at || sentAt < row.since) continue;
-    const phase = phaseOf(row);
+    const { phase } = row;
     switch (phase.kind) {
       case "starting":
-        await ctx.db.patch(row._id, { phase: { kind: "starting", nextOtp: otp }, ...CLEAR_LEGACY });
+        await ctx.db.patch(row._id, { phase: { kind: "starting", nextOtp: otp } });
         break;
       case "checking_otp":
-        await ctx.db.patch(row._id, { phase: { kind: "checking_otp", sealedState: phase.sealedState, nextOtp: otp }, ...CLEAR_LEGACY });
+        await ctx.db.patch(row._id, { phase: { kind: "checking_otp", sealedState: phase.sealedState, nextOtp: otp } });
         break;
       case "waiting_otp":
-        await ctx.db.patch(row._id, { phase: { kind: "checking_otp", sealedState: phase.sealedState, nextOtp: null }, ...CLEAR_LEGACY });
+        await ctx.db.patch(row._id, { phase: { kind: "checking_otp", sealedState: phase.sealedState, nextOtp: null } });
         await ctx.scheduler.runAfter(0, internal.logins.resume, { loginId: row._id, otp });
         break;
     }

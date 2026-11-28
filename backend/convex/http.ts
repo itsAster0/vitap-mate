@@ -78,8 +78,20 @@ function keyVia(req: Request): KeyVia {
  * passed it on), believed only with the internal token in `x-vtop-internal`. */
 async function askerIp(req: Request, via: KeyVia): Promise<string | null> {
   if (via === "extension") return clientIp(req);
-  return (await headerHolds(req, "x-vtop-internal", process.env.INTERNAL_TOKEN)) ? addressOf(req.headers.get("x-vtop-asker-ip")) : null;
+  return (await fromEngine(req)) ? addressOf(req.headers.get("x-vtop-asker-ip")) : null;
 }
+
+/** Whether our engine made this key call (vtop-mcp, proved with the internal token). */
+function fromEngine(req: Request): Promise<boolean> {
+  return headerHolds(req, "x-vtop-internal", process.env.INTERNAL_TOKEN);
+}
+
+const sessionOff = () =>
+  error(
+    403,
+    "session_off",
+    "The student has not let this access key sign in to VTOP as them. They can turn it on in VITAP Mate → Settings → Connected apps → this key.",
+  );
 
 for (const spec of [
   ...corsRoutes("GET", { path: "/v1/whoami" }, async (ctx, req) => {
@@ -90,8 +102,9 @@ for (const spec of [
   ...corsRoutes("POST", { path: "/v1/session" }, async (ctx, req) => {
     const keyHash = await keyHashOf(req);
     const via = keyVia(req);
-    const started = keyHash && (await ctx.runMutation(internal.sessions.start, { keyHash, via, ip: await askerIp(req, via) }));
+    const started = keyHash && (await ctx.runMutation(internal.sessions.start, { keyHash, via, ip: await askerIp(req, via), engine: await fromEngine(req) }));
     if (!started) return keyUnknown();
+    if (started.sessionOff) return sessionOff();
     if (started.limited) return error(429, "rate_limited", "Too many requests for this account.", { headers: { "retry-after": "60" } });
     const cached = await cachedCookies(ctx, started.accountId, started.regno, started.cached);
     console.log(`[regno=${started.regno}] account: a key asked for a session (${cached ? "cached" : "new request"})`);
@@ -103,8 +116,9 @@ for (const spec of [
   }),
   ...corsRoutes("GET", { pathPrefix: "/v1/session/requests/" }, async (ctx, req) => {
     const keyHash = await keyHashOf(req);
-    const accountId = keyHash && (await ctx.runQuery(internal.sessions.keyHolder, { keyHash }));
+    const accountId = keyHash && (await ctx.runQuery(internal.sessions.pollHolder, { keyHash, engine: await fromEngine(req) }));
     if (!accountId) return keyUnknown();
+    if (accountId === "session_off") return sessionOff();
     const requestId = decodeSegment(new URL(req.url).pathname.slice("/v1/session/requests/".length)).trim();
     const { status, body } = await ctx.runQuery(internal.sessions.poll, { accountId, requestId });
     return Response.json(body, { status, headers: NO_STORE });

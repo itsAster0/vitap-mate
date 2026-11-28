@@ -32,6 +32,7 @@ impl SessionSource for FakeSource {
             key_label: None,
             semester_id: None,
             outings: false,
+            session: false,
         }))
     }
 
@@ -170,8 +171,16 @@ async fn a_session_request_states_the_callers_address_with_the_internal_token() 
     // Without the token it states nothing.
     let plain = client(&server).session(KEY, Some("198.51.100.4")).await;
     assert!(plain.is_err());
+    // Without an address it still proves our engine asks, so Convex serves the read tools.
+    assert!(stated.session(KEY, None).await.is_err());
     let sent = server.received_requests().await.unwrap();
     assert!(sent[1].headers.get("x-vtop-asker-ip").is_none());
+    assert!(sent[1].headers.get("x-vtop-internal").is_none());
+    assert_eq!(
+        sent[2].headers.get("x-vtop-internal").unwrap(),
+        "internal-token"
+    );
+    assert!(sent[2].headers.get("x-vtop-asker-ip").is_none());
 }
 
 #[tokio::test]
@@ -248,7 +257,7 @@ async fn whoami_maps_401_to_unknown() {
         .and(path("/v1/whoami"))
         .and(header("authorization", format!("Bearer {KEY}").as_str()))
         .respond_with(ResponseTemplate::new(200).set_body_json(
-            serde_json::json!({ "registrationNumber": "22BCE0001", "keyLabel": "My laptop", "semesterId": "AP2026272", "keyOutings": true }),
+            serde_json::json!({ "registrationNumber": "22BCE0001", "keyLabel": "My laptop", "semesterId": "AP2026272", "keyOutings": true, "keySession": true }),
         ))
         .mount(&server)
         .await;
@@ -267,6 +276,7 @@ async fn whoami_maps_401_to_unknown() {
             key_label: Some("My laptop".into()),
             semester_id: Some("AP2026272".into()),
             outings: true,
+            session: true,
         })
     );
     assert_eq!(client(&server).whoami("vtm_other").await.unwrap(), None);

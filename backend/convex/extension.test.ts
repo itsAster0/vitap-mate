@@ -22,6 +22,8 @@ async function withKey(t: T) {
   const p = await phone(1);
   const proved = await prove(t, p);
   const made = await proved.as.action(api.keys.create, { flow: "f", label: "Laptop" });
+  // A pasted key in the extension needs the student's OK to take the session (keys:setSession).
+  await proved.as.mutation(api.keys.setSession, { flow: "f", id: made.id, session: true });
   const keyHash = await sha256Hex(made.key);
   return { ...proved, key: made.key, keyHash, ext: t.withIdentity({ subject: keyHash, kind: "key" }) };
 }
@@ -130,12 +132,6 @@ describe("live queries", () => {
       await ctx.db.patch(row._id, { phase: { kind: "checking_otp", sealedState: "half", nextOtp: null } });
     });
     expect(await ext.query(api.extension.request, { requestId: started.requestId })).toMatchObject({ login: "checking_otp" });
-    // Pre-phase legacy row also reads cleanly.
-    await t.run(async (ctx) => {
-      const row = (await ctx.db.query("logins").collect())[0];
-      await ctx.db.patch(row._id, { phase: undefined, sealedState: "half", busy: false, next: null });
-    });
-    expect(await ext.query(api.extension.request, { requestId: started.requestId })).toMatchObject({ login: "waiting_otp" });
   });
 
   it("say when the app approved a pairing code, never with its key", async () => {

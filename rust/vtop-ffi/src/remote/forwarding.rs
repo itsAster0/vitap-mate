@@ -1194,7 +1194,7 @@ impl Core {
     }
 
     /// Joins the student's address from this install, which was on `from`, with the identity it
-    /// has (a v2 account token is traded in). With `prove`, an install with none proves who the
+    /// has. With `prove`, an install with none proves who the
     /// student is first (the proof sends no cookie, so nothing is asked); without, it waits for
     /// an identity. `mail:join` never makes an address: one deleted elsewhere stays deleted.
     /// `joined`: this install was on `from` as the server knew it, so the server can tell a

@@ -119,13 +119,6 @@ export default defineSchema({
     .index("by_device", ["deviceId"])
     .index("by_expiresAt", ["expiresAt"]),
 
-  /** The v2 account tokens the edge still held live (one per install, by its `iat`), imported by
-   * the backfill. Only these trade in, each once (`usedAt`): a token the edge revoked or replaced
-   * has no row. No secrets: the token itself is checked with `ACCOUNT_TOKEN_SECRET`. */
-  v2Tokens: defineTable({ deviceId: v.string(), iat: v.number(), accountId: v.id("accounts"), usedAt: nullable(v.number()) })
-    .index("by_device_iat", ["deviceId", "iat"])
-    .index("by_account", ["accountId"]),
-
   /** Access keys for the extension and MCP clients. */
   accessKeys: defineTable({
     keyHash: v.string(),
@@ -136,6 +129,9 @@ export default defineSchema({
     /** The install that made it: the only phone its session requests go to. */
     deviceId: v.string(),
     outings: v.boolean(),
+    /** Whether an AI app may take the student's live VTOP session (`get_session`). Absent is
+     * off; our engine's own fetches for its read tools don't need it. */
+    session: v.optional(v.boolean()),
     /** Its latest uses, newest first, at most 10. */
     uses: v.array(v.object({ at: v.number(), via: v.union(v.literal("extension"), v.literal("mcp")) })),
     /** Who it is for: the extension (paired with its code) or an AI app. Absent on keys made before
@@ -288,7 +284,7 @@ export default defineSchema({
     kind: v.union(v.literal("otp"), v.literal("gmail_confirm")),
     sealed: v.string(),
     receivedAt: v.number(),
-    expiresAt: v.optional(v.number()),
+    expiresAt: v.number(),
     accountId: v.id("accounts"),
   })
     .index("by_address_device_kind", ["addressId", "deviceId", "kind"])
@@ -303,12 +299,7 @@ export default defineSchema({
     requestId: v.string(),
     /** Only mail sent from then on (unix seconds) can hold the code. */
     since: v.number(),
-    /** Discriminated phase; optional while pre-phase in-flight rows drain during deploy. */
-    phase: v.optional(loginPhase),
-    /** Legacy pre-phase fields; kept optional for in-flight rows during rollout and cleared on write. */
-    sealedState: v.optional(nullable(v.string())),
-    busy: v.optional(v.boolean()),
-    next: v.optional(nullable(v.string())),
+    phase: loginPhase,
     expiresAt: v.number(),
   })
     .index("by_account", ["accountId"])

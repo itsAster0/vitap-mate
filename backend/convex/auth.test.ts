@@ -2,10 +2,8 @@
 // reuse detection, and revoking that ends access at once.
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { REGNO, TOKENS, T0, advance, codeOf, phone, prove, setup } from "../test/kit";
-import { ensureAccount } from "./lib/accounts";
+import { REGNO, T0, advance, codeOf, phone, prove, setup } from "../test/kit";
 import { api, internal } from "./_generated/api";
-import { issueV2Token } from "./lib/jwt";
 import { PROVED_TTL_SECS } from "./auth";
 
 afterEach(() => {
@@ -200,8 +198,6 @@ describe("tokens", () => {
     // Both phones keep working JWTs, independent refresh chains, and mailbox membership.
     expect((await ta.as.query(api.account.view, {})).phoneCount).toBe(2);
     expect((await tb.as.query(api.account.view, {})).phoneCount).toBe(2);
-    expect((await ta.as.query(api.screen.view, { mailbox: box.id })).mailbox).toMatchObject({ devices: expect.any(Array) });
-    expect((await tb.as.query(api.screen.view, { mailbox: box.id })).mailbox).toMatchObject({ devices: expect.any(Array) });
     const ta2 = await t.action(api.auth.token, await a.signed("auth:token", { refreshToken: ta.refreshToken }));
     const tb2 = await t.action(api.auth.token, await b.signed("auth:token", { refreshToken: tb.refreshToken }));
     expect(ta2.regno).toBe(REGNO);
@@ -285,46 +281,6 @@ describe("tokens", () => {
     expect(await codeOf(t.action(api.auth.token, await p.signed("auth:token", { refreshToken: tokens.refreshToken })))).toBe("refresh_invalid");
   });
 
-  it("a trade-in hands over the old address waiting under the account's owner hash", async () => {
-    const t = await setup();
-    const p = await phone(1);
-    const token = await issueV2Token(TOKENS.ACCOUNT_TOKEN_SECRET, { sub: REGNO, dev: p.deviceId, iat: T0 - 10, exp: T0 + 1000 });
-    await t.run(async (ctx) => {
-      const account = await ensureAccount(ctx, REGNO, null);
-      await ctx.db.patch(account._id, { ownerHash: "owner-v2" });
-      await ctx.db.insert("v2Tokens", { deviceId: p.deviceId, iat: T0 - 10, accountId: account._id, usedAt: null });
-      await ctx.db.insert("unclaimedMailboxes", { addressId: "kkkkkkkkkk", ownerHash: "owner-v2", confirmation: null, confirmationAt: null, lastOtpAt: 5, createdAt: 1, updatedAt: 1 });
-      // An address another phone made on v3 meanwhile: Gmail still forwards to the old one.
-      await ctx.db.insert("mailboxes", { addressId: "nnnnnnnnnn", accountId: account._id, confirmation: null, confirmationAt: null, lastOtpAt: null, createdAt: 2, updatedAt: 2 });
-    });
-    const tokens = await t.action(api.auth.token, await p.signed("auth:token", { v2AccountToken: token, device: p.device }));
-    const as = t.withIdentity({ subject: p.deviceId, regno: tokens.regno, acct: tokens.account });
-    expect((await as.mutation(api.mail.register, { flow: "f" })).id).toBe("kkkkkkkkkk");
-    const left = await t.run((ctx) => ctx.db.query("mailboxes").collect());
-    expect(left.map((m) => m.addressId)).toEqual(["kkkkkkkkkk"]);
-  });
-
-  it("trade a live v2 account token in once", async () => {
-    const t = await setup();
-    const p = await phone(1);
-    const token = await issueV2Token(TOKENS.ACCOUNT_TOKEN_SECRET, { sub: "22bce0001", dev: p.deviceId, iat: T0 - 10, exp: T0 + 1000 });
-    // Good only while the edge held it live (imported by the backfill).
-    expect(await codeOf(t.action(api.auth.token, await p.signed("auth:token", { v2AccountToken: token, device: p.device })))).toBe("token_invalid");
-    await t.run(async (ctx) => {
-      const account = await ensureAccount(ctx, REGNO, null);
-      await ctx.db.insert("v2Tokens", { deviceId: p.deviceId, iat: T0 - 10, accountId: account._id, usedAt: null });
-    });
-    const tokens = await t.action(api.auth.token, await p.signed("auth:token", { v2AccountToken: token, device: p.device }));
-    expect(tokens.regno).toBe(REGNO);
-    expect(await codeOf(t.action(api.auth.token, await p.signed("auth:token", { v2AccountToken: token, device: p.device })))).toBe("token_invalid");
-    const other = await phone(2);
-    expect(await codeOf(t.action(api.auth.token, await other.signed("auth:token", { v2AccountToken: token, device: other.device })))).toBe("token_invalid");
-    const old = await issueV2Token(TOKENS.ACCOUNT_TOKEN_SECRET, { sub: REGNO, dev: other.deviceId, iat: T0 - 2000, exp: T0 - 1 });
-    expect(await codeOf(t.action(api.auth.token, await other.signed("auth:token", { v2AccountToken: old, device: other.device })))).toBe("token_expired");
-    const forged = await issueV2Token("another secret", { sub: REGNO, dev: other.deviceId, iat: T0, exp: T0 + 10 });
-    expect(await codeOf(t.action(api.auth.token, await other.signed("auth:token", { v2AccountToken: forged, device: other.device })))).toBe("token_invalid");
-  });
-
   it("the demo gets DEMO2026, reads, and changes nothing", async () => {
     const t = await setup();
     const p = await phone(1);
@@ -378,7 +334,7 @@ describe("tokens", () => {
     expect((await t.action(api.auth.token, await other.signed("auth:token", { refreshToken: otherTokens.refreshToken }))).regno).toBe(REGNO);
   });
 
-  it("rate limits ticket and v2 grants per install", async () => {
+  it("rate limits ticket grants per install", async () => {
     const t = await setup();
     const p1 = await phone(1);
     const p2 = await phone(2);
@@ -391,14 +347,5 @@ describe("tokens", () => {
     // Another install is unaffected.
     expect(await codeOf(t.action(api.auth.token, await p2.signed("auth:token", { ticket: "0".repeat(32), device: p2.device })))).toBe("challenge_invalid");
 
-    // v2 grant: per-device limit (capacity 15).
-    const v2p1 = await issueV2Token(TOKENS.ACCOUNT_TOKEN_SECRET, { sub: REGNO, dev: p1.deviceId, iat: T0 - 10, exp: T0 + 1000 });
-    const v2p2 = await issueV2Token(TOKENS.ACCOUNT_TOKEN_SECRET, { sub: REGNO, dev: p2.deviceId, iat: T0 - 10, exp: T0 + 1000 });
-    for (let i = 0; i < 15; i++) {
-      expect(await codeOf(t.action(api.auth.token, await p1.signed("auth:token", { v2AccountToken: v2p1, device: p1.device })))).toBe("token_invalid");
-    }
-    expect(await codeOf(t.action(api.auth.token, await p1.signed("auth:token", { v2AccountToken: v2p1, device: p1.device })))).toBe("rate_limited");
-    // Another install is unaffected.
-    expect(await codeOf(t.action(api.auth.token, await p2.signed("auth:token", { v2AccountToken: v2p2, device: p2.device })))).toBe("token_invalid");
   });
 });

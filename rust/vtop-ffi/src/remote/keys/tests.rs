@@ -55,7 +55,7 @@ fn keys_read_from_the_account_view() {
     let views: Vec<KeyView> = serde_json::from_value(json!([
         { "id": "ab12cd34", "label": "Browser", "createdAt": 10, "lastUsedAt": 20, "phoneId": "p", "outings": false,
           "uses": [{ "at": 20, "via": "extension" }] },
-        { "id": "ef56ab78", "label": "MCP", "createdAt": 11, "lastUsedAt": null, "phoneId": "p", "outings": true },
+        { "id": "ef56ab78", "label": "MCP", "createdAt": 11, "lastUsedAt": null, "phoneId": "p", "outings": true, "session": true },
         // Renamed: the kind the server keeps, not the name, says what it is.
         { "id": "cd90ef12", "label": "Chrome on my laptop", "kind": "browser", "createdAt": 12, "lastUsedAt": null, "phoneId": "p" },
         { "id": "ab34cd56", "label": "Browser", "kind": "mcp", "createdAt": 13, "lastUsedAt": null, "phoneId": "p" },
@@ -71,9 +71,15 @@ fn keys_read_from_the_account_view() {
         }]
     );
     assert_eq!(
-        (keys[1].kind, keys[1].outings, keys[1].last_used_at),
-        (KeyKind::Mcp, true, None)
+        (
+            keys[1].kind,
+            keys[1].outings,
+            keys[1].session,
+            keys[1].last_used_at
+        ),
+        (KeyKind::Mcp, true, true, None)
     );
+    assert!(!keys[0].session);
     assert!(keys[1].uses.is_empty());
     assert_eq!(
         (keys[2].kind, keys[3].kind),

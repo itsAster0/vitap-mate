@@ -230,7 +230,7 @@ describe("the account", () => {
     await as.mutation(api.account.remove, { flow: "f" });
     const left = await t.run(async (ctx) => {
       const counts: Record<string, number> = {};
-      for (const table of ["accounts", "accessKeys", "signIns", "sessionRequests", "mailboxes", "mailboxDevices", "otpInbox", "refreshTokens", "v2Tokens", "pairings", "oauthCodes"] as const) {
+      for (const table of ["accounts", "accessKeys", "signIns", "sessionRequests", "mailboxes", "mailboxDevices", "otpInbox", "refreshTokens", "pairings", "oauthCodes"] as const) {
         counts[table] = (await ctx.db.query(table).collect()).length;
       }
       return counts;
@@ -256,7 +256,6 @@ describe("the install", () => {
     // Registered without an FCM token: field is absent (not "") and reads as off everywhere.
     expect((await t.run((ctx) => ctx.db.query("devices").first()))?.fcmToken).toBeUndefined();
     expect((await as.query(api.devices.info, {})).pushToken).toBe(false);
-    expect((await as.query(api.screen.view, {})).device.pushToken).toBe(false);
     expect((await ext.query(api.extension.key, {}))?.phone?.notifications).toBe(false);
     expect(await t.query(internal.push.tokenOf, { deviceId: p.deviceId })).toBeNull();
 
@@ -288,7 +287,6 @@ describe("the install", () => {
       await ctx.db.patch(row._id, { fcmToken: "" });
     });
     expect((await as.query(api.devices.info, {})).pushToken).toBe(false);
-    expect((await as.query(api.screen.view, {})).device.pushToken).toBe(false);
     expect((await ext.query(api.extension.key, {}))?.phone?.notifications).toBe(false);
     expect(await t.query(internal.push.tokenOf, { deviceId: p.deviceId })).toBeNull();
   });
@@ -305,6 +303,7 @@ describe("the install", () => {
         kind: "otp",
         sealed: "box",
         receivedAt: Math.floor(Date.now() / 1000),
+        expiresAt: Math.floor(Date.now() / 1000) + 300,
         accountId: ctx.db.normalizeId("accounts", account)!,
       });
     });
@@ -314,22 +313,6 @@ describe("the install", () => {
   });
 });
 
-describe("the Server screen", () => {
-  it("reads in one query what the four did, and says when this phone left its address", async () => {
-    const t = await setup();
-    const p = await phone(1);
-    const { as } = await prove(t, p);
-    const box = await as.mutation(api.mail.register, { flow: "f" });
-    const screen = await as.query(api.screen.view, { mailbox: box.id });
-    expect(screen.account).toEqual(await as.query(api.account.view, {}));
-    expect(screen.device).toEqual(await as.query(api.devices.info, {}));
-    expect(screen.status).toEqual(await as.query(api.app.status, {}));
-    expect(screen.mailbox).toEqual(await as.query(api.mail.devices, { id: box.id }));
-    expect((await as.query(api.screen.view, {})).mailbox).toBeNull();
-    await as.mutation(api.mail.leave, { flow: "f", id: box.id });
-    expect((await as.query(api.screen.view, { mailbox: box.id })).mailbox).toEqual({ gone: true });
-  });
-});
 
 describe("VTOP on the engine", () => {
   it("passes the body on and answers JSON, packed pages and the engine's errors", async () => {
@@ -423,6 +406,7 @@ describe("sweeps", () => {
         sealedSession: "s",
         sessionSavedAt: at,
         sessionSource: "phone",
+        sweepAt: at + SESSION_CACHE_SECS,
       });
     });
     advance(121);
@@ -430,10 +414,7 @@ describe("sweeps", () => {
     // The traded-in ticket waits out its time for a lost answer; the open one went.
     const tickets = () => t.run((ctx) => ctx.db.query("proofTickets").collect());
     expect((await tickets()).map((r) => r.status)).toEqual(["proved"]);
-    // Written without `sweepAt`, as rows from before it were: the one-off backfill sets it.
-    expect(await t.mutation(internal.migrate.setSweepAt, {})).toBe(1);
     const row = () => t.run(async (ctx) => (await ctx.db.get(ctx.db.normalizeId("accounts", account)!))!);
-    expect((await row()).sweepAt).toBe(at + 7 * 86_400);
     advance(7 * 86_400);
     await t.mutation(internal.sweeps.quarter, {});
     expect((await as.query(api.app.status, {})).sessionSavedAt).toBeNull();
@@ -444,51 +425,6 @@ describe("sweeps", () => {
     await t.mutation(internal.sweeps.quarter, {});
     expect(await tickets()).toHaveLength(0);
     expect(await t.run((ctx) => ctx.db.query("refreshTokens").collect())).toHaveLength(1);
-  });
-
-  it("drops unconsented legacy sealedSession where effective cacheSession is false while keeping vault holders", async () => {
-    const t = await setup();
-    const noVault = await prove(t, await phone(1), "22BCE0001");
-    const withVault = await prove(t, await phone(2), "22BCE0002");
-    const at = Math.floor(Date.now() / 1000);
-    await t.run(async (ctx) => {
-      // Legacy row without cacheSession and without vault, with a future sweepAt.
-      await ctx.db.patch(ctx.db.normalizeId("accounts", noVault.account)!, {
-        settings: { alwaysUseVault: true, phoneWaitSecs: 20, vaultTtlSecs: null },
-        sealedVault: null,
-        sealedSession: "unconsented",
-        sessionSavedAt: at,
-        sessionSource: "phone",
-        sweepAt: at + SESSION_CACHE_SECS,
-      });
-      // Legacy row without cacheSession but WITH a vault -> effective cacheSession is true.
-      await ctx.db.patch(ctx.db.normalizeId("accounts", withVault.account)!, {
-        settings: { alwaysUseVault: true, phoneWaitSecs: 20, vaultTtlSecs: null },
-        sealedVault: "vault",
-        vaultSavedAt: at,
-        sealedSession: "kept-session",
-        sessionSavedAt: at,
-        sessionSource: "server",
-        sweepAt: at + SESSION_CACHE_SECS,
-      });
-    });
-    // Even before sweep, noVault reads as off.
-    expect((await noVault.as.query(api.account.view, {})).settings.cacheSession).toBe(false);
-    expect((await noVault.as.query(api.account.view, {})).sessionSavedAt).toBeNull();
-    expect((await withVault.as.query(api.account.view, {})).settings.cacheSession).toBe(true);
-    expect((await withVault.as.query(api.account.view, {})).sessionSavedAt).toBe(at);
-
-    // Quarter sweep immediately drops noVault's leftover sealedSession and leaves withVault intact.
-    await t.mutation(internal.sweeps.quarter, {});
-    const rows = await t.run(async (ctx) => ({
-      noVault: (await ctx.db.get(ctx.db.normalizeId("accounts", noVault.account)!))!,
-      withVault: (await ctx.db.get(ctx.db.normalizeId("accounts", withVault.account)!))!,
-    }));
-    expect(rows.noVault.sealedSession).toBeNull();
-    expect(rows.noVault.sessionSavedAt).toBeNull();
-    expect(rows.noVault.sweepAt).toBeUndefined();
-    expect(rows.withVault.sealedSession).toBe("kept-session");
-    expect(rows.withVault.sealedVault).toBe("vault");
   });
 
   it("expires saved vault and cached session server-side at sweepAt so live queries re-run", async () => {
@@ -534,14 +470,13 @@ describe("sweeps", () => {
     vi.advanceTimersByTime(86_400 * 1000);
     await t.finishInProgressScheduledFunctions();
     expect((await as.query(api.account.view, {})).savedCredentials).toBe(false);
-    expect((await as.query(api.screen.view, {})).account.savedCredentials).toBe(false);
     expect((await ext.query(api.extension.key, {}))?.savedCredentials).toBe(false);
     expect((await ext.query(api.extension.key, {}))?.cachedSession).toBe(true);
     // At 7d: cached session clears server-side too.
     vi.advanceTimersByTime((SESSION_CACHE_SECS - 86_400) * 1000);
     await t.finishInProgressScheduledFunctions();
     expect((await ext.query(api.extension.key, {}))?.cachedSession).toBe(false);
-    expect((await as.query(api.screen.view, {})).status?.sessionSavedAt).toBeNull();
+    expect((await as.query(api.app.status, {})).sessionSavedAt).toBeNull();
   });
 
   it("sweeps expired otpInbox rows even behind 500 young gmail_confirm rows", async () => {
@@ -580,57 +515,6 @@ describe("sweeps", () => {
     expect(remaining.filter((r) => r.kind === "gmail_confirm")).toHaveLength(500);
     // After 24h the confirmations expire via `by_expiresAt` as well.
     vi.advanceTimersByTime((CONFIRMATION_TTL_SECS - SEALED_TTL_SECS) * 1000);
-    await t.mutation(internal.sweeps.quarter, {});
-    expect(await t.run((ctx) => ctx.db.query("otpInbox").collect())).toEqual([]);
-  });
-
-  it("sweeps legacy otpInbox rows without expiresAt via by_expiresAt even behind 500 live gmail_confirm rows", async () => {
-    const t = await setup();
-    const p = await phone(1);
-    const { as, account } = await prove(t, p);
-    const box = await as.mutation(api.mail.register, { flow: "f" });
-    vi.useFakeTimers({ now: Date.now(), toFake: ["Date"] });
-    const t0 = Math.floor(Date.now() / 1000);
-    await t.run(async (ctx) => {
-      const accountId = ctx.db.normalizeId("accounts", account)!;
-      for (let i = 0; i < 500; i++) {
-        await ctx.db.insert("otpInbox", {
-          addressId: box.id,
-          deviceId: `dev-${i}`,
-          kind: "gmail_confirm",
-          sealed: "live-confirm",
-          receivedAt: t0 - 10,
-          expiresAt: t0 - 10 + CONFIRMATION_TTL_SECS,
-          accountId,
-        });
-      }
-      await ctx.db.insert("otpInbox", {
-        addressId: box.id,
-        deviceId: p.deviceId,
-        kind: "otp",
-        sealed: "old-otp",
-        receivedAt: t0,
-        accountId,
-      });
-      await ctx.db.insert("otpInbox", {
-        addressId: box.id,
-        deviceId: p.deviceId,
-        kind: "gmail_confirm",
-        sealed: "old-confirm",
-        receivedAt: t0,
-        accountId,
-      });
-    });
-    vi.advanceTimersByTime((SEALED_TTL_SECS + 1) * 1000);
-    await t.mutation(internal.sweeps.quarter, {});
-    const afterOtp = await t.run((ctx) => ctx.db.query("otpInbox").collect());
-    expect(afterOtp.filter((r) => r.kind === "otp")).toHaveLength(0);
-    // Live legacy gmail_confirm was stamped with expiresAt so it left the undefined bucket.
-    const stamped = afterOtp.find((r) => r.deviceId === p.deviceId && r.kind === "gmail_confirm");
-    expect(stamped?.expiresAt).toBe(t0 + CONFIRMATION_TTL_SECS);
-    vi.advanceTimersByTime(CONFIRMATION_TTL_SECS * 1000);
-    // 501 confirmations expired (> BATCH=500), so two sweep runs clear them all.
-    await t.mutation(internal.sweeps.quarter, {});
     await t.mutation(internal.sweeps.quarter, {});
     expect(await t.run((ctx) => ctx.db.query("otpInbox").collect())).toEqual([]);
   });

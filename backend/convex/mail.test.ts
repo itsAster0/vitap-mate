@@ -210,10 +210,7 @@ describe("mail in", () => {
     ]) {
       expect(await codeOf(call())).toBe("mailbox_not_found");
     }
-    expect((await tb.as.query(api.screen.view, { mailbox: box.id })).mailbox).toEqual({ gone: true });
     expect((await ta.as.query(api.mail.devices, { id: box.id })).devices).toHaveLength(2);
-    expect(await t.mutation(internal.migrate.dropStrayMembers, {})).toBe(1);
-    expect((await ta.as.query(api.mail.devices, { id: box.id })).devices).toHaveLength(1);
   });
 
   it("drops a box sealed to a phone that changed student before delivery", async () => {

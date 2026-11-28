@@ -24,7 +24,9 @@ mail arrived, so a retry carries the same time. `gmailConfirm` is
 
 The queue consumer tries again after 10, 20, 40, 80 and then every 120 seconds,
 and drops the mail 10 minutes after it was first queued, since an OTP is
-useless by then. Mail that is neither an OTP nor a confirmation is dropped. Mail
+useless by then. Mail that is neither an OTP nor a confirmation is dropped, and so is
+one whose sender's domain (vitap.ac.in or google.com) Cloudflare's `Authentication-Results`
+doesn't show as DKIM- or SPF-authenticated. Mail
 to any other address goes to `FALLBACK_FORWARD`.
 
 ## Settings

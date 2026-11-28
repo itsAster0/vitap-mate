@@ -11,7 +11,7 @@ use vtop_core::types::AttendanceData;
 use super::*;
 use crate::pages::{changes, records};
 use crate::remote::handover::HandoverAsk;
-use crate::remote::{account_token, consent, edge, forwarding, route};
+use crate::remote::{consent, edge, forwarding, route};
 use crate::store::cookies;
 
 /// The cache folder of every test that opens a real [`Core::new`]. The log pipeline is
@@ -807,7 +807,6 @@ fn sign_out_leaves_only_the_phone_files() {
         forwarding::PROGRESS_FILE,
         changes::FILE,
         consent::FILE,
-        account_token::FILE,
         demo::FILE,
     ];
     for file in student.iter().chain(&kept) {

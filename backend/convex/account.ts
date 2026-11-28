@@ -144,7 +144,7 @@ export const setSemester = mutation({
 });
 
 /** Drops an expired cached session or saved vault at its scheduled `sweepAt` so subscribed live
- * queries (`account:view`, `screen:view`, `extension:key`, `sessions:pending`) re-run. */
+ * queries (`account:view`, `extension:key`, `sessions:pending`) re-run. */
 export const expire = internalMutation({
   args: { accountId: v.id("accounts") },
   handler: async (ctx, { accountId }) => {

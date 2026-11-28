@@ -5,8 +5,15 @@ import { firstSixDigitCode, idFromAddress, isId, parseMail } from "./parse";
 /** A minute after the test mails' `Date:`. */
 const NOW = 1792231260;
 
-function raw(from: string, subject: string, body: string, contentType: string): string {
+/** Cloudflare's results for a mail whose DKIM signature from the From domain passed. */
+function dkimPass(from: string): string {
+  const domain = /@([^>\s]+)/.exec(from)?.[1] ?? "";
+  return `Authentication-Results: mx.cloudflare.net;\r\n dkim=pass header.d=${domain} header.s=google header.b=abc;\r\n spf=pass (mx.cloudflare.net: domain of x@gmail.com) smtp.mailfrom=x@gmail.com`;
+}
+
+function raw(from: string, subject: string, body: string, contentType: string, auth = dkimPass(from)): string {
   return [
+    auth,
     `From: ${from}`,
     "To: someone@gmail.com",
     `Subject: ${subject}`,
@@ -135,5 +142,31 @@ describe("parseMail", () => {
       "Date: Fri, 1 Jan 2100 00:00:00 +0000",
     );
     expect(await parseMail(mail, NOW)).toMatchObject({ sentAt: NOW });
+  });
+
+  describe("authentication", () => {
+    const otp = (auth: string) => raw("VTOP <noreply.sdc@vitap.ac.in>", "VTOP Login OTP", "Your OTP is 112233", "text/plain", auth);
+
+    it("keeps mail Cloudflare authenticated by DKIM or SPF", async () => {
+      expect(await parseMail(otp("Authentication-Results: mx.cloudflare.net; dkim=pass header.d=mail.vitap.ac.in"), NOW)).toMatchObject({ code: "112233" });
+      expect(
+        await parseMail(otp("Authentication-Results: mx.cloudflare.net; dkim=none; spf=pass smtp.mailfrom=noreply.sdc@vitap.ac.in"), NOW),
+      ).toMatchObject({ code: "112233" });
+    });
+
+    it("drops forged mail", async () => {
+      const forged = [
+        "X-Note: no results",
+        "Authentication-Results: mx.cloudflare.net; dkim=fail header.d=vitap.ac.in; spf=fail smtp.mailfrom=noreply.sdc@vitap.ac.in",
+        "Authentication-Results: mx.cloudflare.net; dkim=pass header.d=evilvitap.ac.in; spf=pass smtp.mailfrom=x@vitap.ac.in.evil.example",
+        "Authentication-Results: mx.cloudflare.net; dkim=pass (header.d=vitap.ac.in) header.d=evil.example",
+        "Authentication-Results: mx.evil.example; dkim=pass header.d=vitap.ac.in",
+        // The sender's own copy sits below Cloudflare's, which is the one read.
+        "Authentication-Results: mx.cloudflare.net; dkim=none; spf=softfail smtp.mailfrom=x@evil.example\r\nAuthentication-Results: mx.cloudflare.net; dkim=pass header.d=vitap.ac.in",
+      ];
+      for (const auth of forged) expect(await parseMail(otp(auth), NOW)).toBeNull();
+      const gmail = raw("forwarding-noreply@google.com", "Confirmation code: 123", "Confirmation code: 123", "text/plain", "X-Spam: no");
+      expect(await parseMail(gmail, NOW)).toBeNull();
+    });
   });
 });

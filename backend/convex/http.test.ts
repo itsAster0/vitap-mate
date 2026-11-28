@@ -119,6 +119,10 @@ describe("access keys", () => {
     await as.mutation(api.keys.setOutings, { flow: "f", id: made.id, outings: true });
     expect((await json(await t.fetch("/v1/whoami", { headers: { authorization: `Bearer ${made.key}` } }))).keyOutings).toBe(true);
     expect(await codeOf(as.mutation(api.keys.setOutings, { flow: "f", id: "nope", outings: true }))).toBe("key_not_found");
+    expect((await json(await t.fetch("/v1/whoami", { headers: { authorization: `Bearer ${made.key}` } }))).keySession).toBe(false);
+    await as.mutation(api.keys.setSession, { flow: "f", id: made.id, session: true });
+    expect((await json(await t.fetch("/v1/whoami", { headers: { authorization: `Bearer ${made.key}` } }))).keySession).toBe(true);
+    expect(await codeOf(as.mutation(api.keys.setSession, { flow: "f", id: "nope", session: true }))).toBe("key_not_found");
     // Renamed: the new name shows; a blank one is refused.
     await as.mutation(api.keys.rename, { flow: "f", id: made.id, label: "  Claude on my laptop " });
     expect((await json(await t.fetch("/v1/whoami", { headers: { authorization: `Bearer ${made.key}` } }))).keyLabel).toBe("Claude on my laptop");
@@ -157,6 +161,36 @@ describe("access keys", () => {
     expect(await codeOf(as.action(api.keys.create, { flow: "f", pairCode: "nope" }))).toBe("bad_request");
   });
 
+  it("hand an AI app's key the session only through our engine until the student allows it", async () => {
+    const t = await setup();
+    const { as } = await prove(t, await phone(1));
+    await as.mutation(api.devices.update, { flow: "f", fcmToken: "fcm-tok" });
+    const made = await as.action(api.keys.create, { flow: "f" });
+    engine(() => undefined);
+    const ask = (headers: Record<string, string> = {}) =>
+      t.fetch("/v1/session", { method: "POST", headers: { authorization: `Bearer ${made.key}`, ...headers } });
+    // Straight from the AI app, or claiming to be our engine without its token: refused.
+    for (const headers of [{}, { "x-vtop-client": "mcp" }, { "x-vtop-client": "mcp", "x-vtop-internal": "wrong" }] as Record<string, string>[]) {
+      const refused = await ask(headers);
+      expect(refused.status).toBe(403);
+      expect((await json(refused)).code).toBe("session_off");
+    }
+    // Our engine, for its read tools.
+    const viaEngine = await ask({ "x-vtop-client": "mcp", "x-vtop-internal": TOKENS.INTERNAL_TOKEN });
+    expect(viaEngine.status).toBe(202);
+    const { requestId } = (await json(viaEngine)) as { requestId: string };
+    const poll = (headers: Record<string, string> = {}) =>
+      t.fetch(`/v1/session/requests/${requestId}`, { headers: { authorization: `Bearer ${made.key}`, ...headers } });
+    expect((await poll()).status).toBe(403);
+    expect((await poll({ "x-vtop-internal": TOKENS.INTERNAL_TOKEN })).status).toBe(202);
+    await as.mutation(api.keys.setSession, { flow: "f", id: made.id, session: true });
+    expect((await poll()).status).toBe(202);
+    expect((await ask()).status).toBe(202);
+    // The extension's paired key is never held back.
+    const paired = await as.action(api.keys.create, { flow: "f", pairCode: "ABCDE-FGHJK" });
+    expect((await t.fetch("/v1/session", { method: "POST", headers: { authorization: `Bearer ${paired.key}` } })).status).toBe(202);
+  });
+
   it("show an AI app's address only when our engine states it with the internal token", async () => {
     for (const [token, expected] of [
       [TOKENS.INTERNAL_TOKEN, { address: "198.51.100.4", seen: false }],
@@ -166,6 +200,7 @@ describe("access keys", () => {
       const { as } = await prove(t, await phone(1));
       await as.mutation(api.devices.update, { flow: "f", fcmToken: "fcm-tok" });
       const made = await as.action(api.keys.create, { flow: "f" });
+      await as.mutation(api.keys.setSession, { flow: "f", id: made.id, session: true });
       const started = await t.fetch("/v1/session", {
         method: "POST",
         headers: {
@@ -188,6 +223,7 @@ describe("access keys", () => {
     const { as, account } = await prove(t, p);
     await as.mutation(api.devices.update, { flow: "f", fcmToken: "fcm-tok" });
     const made = await as.action(api.keys.create, { flow: "f" });
+    await as.mutation(api.keys.setSession, { flow: "f", id: made.id, session: true });
     const calls = engine((path, body) => {
       if (path === "/engine/session") {
         const b = body as { cookies?: string; seal?: boolean };
@@ -321,6 +357,7 @@ describe("access keys", () => {
     const t = await setup();
     const { as, account } = await prove(t, await phone(1));
     const made = await as.action(api.keys.create, { flow: "f" });
+    await as.mutation(api.keys.setSession, { flow: "f", id: made.id, session: true });
     await t.run(async (ctx) => {
       await ctx.db.patch(ctx.db.normalizeId("accounts", account)!, {
         sealedSession: "stale",
@@ -340,6 +377,7 @@ describe("access keys", () => {
     const p = await phone(1);
     const { as, account } = await prove(t, p);
     const made = await as.action(api.keys.create, { flow: "f" });
+    await as.mutation(api.keys.setSession, { flow: "f", id: made.id, session: true });
     await t.run(async (ctx) => {
       const id = ctx.db.normalizeId("accounts", account)!;
       const row = (await ctx.db.get(id))!;
@@ -377,6 +415,7 @@ describe("access keys", () => {
     const t = await setup();
     const { as } = await prove(t, await phone(1));
     const made = await as.action(api.keys.create, { flow: "f" });
+    await as.mutation(api.keys.setSession, { flow: "f", id: made.id, session: true });
     engine(() => undefined);
     const ask = () => t.fetch("/v1/session", { method: "POST", headers: { authorization: `Bearer ${made.key}` } });
     for (let i = 0; i < 60; i++) await ask();
@@ -690,6 +729,7 @@ describe("CORS and URL decoding", () => {
     const t = await setup();
     const { as } = await prove(t, await phone(1));
     const made = await as.action(api.keys.create, { flow: "f" });
+    await as.mutation(api.keys.setSession, { flow: "f", id: made.id, session: true });
     const badReq = await t.fetch("/v1/session/requests/%E0%A4%A", {
       headers: { authorization: `Bearer ${made.key}`, origin: "chrome-extension://abc" },
     });
@@ -705,6 +745,7 @@ describe("CORS and URL decoding", () => {
     const t = await setup();
     const { as } = await prove(t, await phone(1));
     const made = await as.action(api.keys.create, { flow: "f" });
+    await as.mutation(api.keys.setSession, { flow: "f", id: made.id, session: true });
     const before = await t.run(async (ctx) => (await ctx.db.query("accounts").first())!.updatedAt);
     advance(120);
     engine(() => undefined);

@@ -146,7 +146,7 @@ impl Shared {
 #[uniffi::export]
 impl Core {
     /// Whether this install holds a server identity it may use unasked for the signed-in
-    /// student (a JWT, a refresh token or a v2 account token) and they shared their
+    /// student (a JWT or a refresh token) and they shared their
     /// registration number, so a live watch can follow; read on the phone alone.
     pub async fn has_server_identity(&self, flow: String) -> bool {
         crate::traced("has_server_identity", &flow, async {
@@ -160,12 +160,10 @@ impl Core {
             }
             let server = self.forwarding_server();
             let refresh = self.device().refresh;
-            let has_v2 = self.kept_v2(regno.as_deref()).is_some();
             Ok(self.shared.backend_state().auth.has_usable_identity(
                 &server,
                 regno.as_deref(),
                 refresh.as_ref(),
-                has_v2,
             ))
         })
         .await
@@ -287,7 +285,7 @@ impl Core {
     /// Proves who the student is in the background, so the refresh token is there before
     /// Connected apps, forwarding or a server route needs it: right after a sign-in, and again
     /// at each app open until it worked. Only when this install has no identity to use (no
-    /// refresh or v2 token, no live JWT) and is signed in; it gives up after `timeout_ms` and
+    /// refresh token, no live JWT) and is signed in; it gives up after `timeout_ms` and
     /// the next open tries again. It takes the identity's turn, so a call someone starts
     /// meanwhile waits for it and uses its JWT instead of proving again. No session leaves the
     /// phone in a proof, so no cookie consent is asked; it proves only once the student said

@@ -4,8 +4,8 @@
 //    minutes, one at a time. The verifier (vtop-verifier) takes it
 //    (`/internal/proof-ticket`) when the phone opens `/proof`, and reports its
 //    verdict (`/internal/proof-done`); the engine gives the regno's owner hash.
-// 2. `auth:token` (signed) trades a proved ticket, a refresh token, a v2
-//    account token or the demo for an access JWT and a new refresh token. A
+// 2. `auth:token` (signed) trades a proved ticket, a refresh token or the
+//    demo for an access JWT and a new refresh token. A
 //    refresh token is good once: using it replaces it, and showing a replaced
 //    one again deletes its whole chain (`refresh_reused`), as only a leak
 //    makes that happen. A token is also only good from the install it was
@@ -18,13 +18,12 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { type MutationCtx, action, internalMutation, mutation } from "./_generated/server";
 import { ensureAccount, linkPhone, phoneRows, revokeDevice, unlinkPhone } from "./lib/accounts";
-import { claimMailbox } from "./lib/mailboxes";
 import { rateLimits } from "./lib/rateLimits";
 import { fcmToken, memberLabel, platform, sealKey } from "./lib/checks";
 import { randomBase64Url, randomHex, sha256Hex } from "./lib/crypto";
 import { badRequest, fail } from "./lib/errors";
 import { DEMO_REGNO, caller, deviceRow } from "./lib/identity";
-import { signAccessJwt, verifyV2Token } from "./lib/jwt";
+import { signAccessJwt } from "./lib/jwt";
 import { type SignedArgs, signedArgs, verifySigned } from "./lib/signed";
 import { accountId, log, now, str } from "./lib/util";
 
@@ -147,19 +146,17 @@ async function upsertDevice(ctx: MutationCtx, deviceId: string, signKey: string,
 type Grant =
   | { kind: "ticket"; ticket: string; device: DeviceFields }
   | { kind: "refresh"; hash: string }
-  | { kind: "v2"; regno: string; iat: number; device: DeviceFields }
   | { kind: "demo"; device: DeviceFields };
 
 type Asked =
   | { kind: "refresh"; token: string }
   | { kind: "ticket"; ticket: string; device: DeviceFields }
-  | { kind: "v2"; token: string; device: DeviceFields }
   | { kind: "demo"; device: DeviceFields };
 
-/** What a token request asks for: exactly one of the four. */
+/** What a token request asks for: exactly one of the three. */
 function grantOf(body: Record<string, unknown>): Asked {
-  const kinds = [body.ticket !== undefined, body.refreshToken !== undefined, body.v2AccountToken !== undefined, body.demo !== undefined];
-  if (kinds.filter(Boolean).length !== 1) badRequest("Send exactly one of ticket, refreshToken, v2AccountToken or demo.");
+  const kinds = [body.ticket !== undefined, body.refreshToken !== undefined, body.demo !== undefined];
+  if (kinds.filter(Boolean).length !== 1) badRequest("Send exactly one of ticket, refreshToken or demo.");
   if (body.refreshToken !== undefined) {
     const token = str(body.refreshToken) ?? "";
     if (!token.startsWith(REFRESH_PREFIX)) fail("refresh_invalid", "Unknown or revoked refresh token; prove the account again.");
@@ -167,7 +164,6 @@ function grantOf(body: Record<string, unknown>): Asked {
   }
   const device = deviceOf(body.device);
   if (body.ticket !== undefined) return { kind: "ticket", ticket: str(body.ticket) ?? "", device };
-  if (body.v2AccountToken !== undefined) return { kind: "v2", token: str(body.v2AccountToken) ?? "", device };
   if (body.demo !== true) badRequest("demo must be true.");
   return { kind: "demo", device };
 }
@@ -179,19 +175,7 @@ export const token = action({
     const at = now();
     const call = await verifySigned("auth:token", args, at);
     const asked = grantOf(call.body);
-    let grant: Grant;
-    switch (asked.kind) {
-      case "refresh":
-        grant = { kind: "refresh", hash: await sha256Hex(asked.token) };
-        break;
-      case "v2": {
-        const claims = await verifyV2Token(asked.token, call.deviceId, at);
-        grant = { kind: "v2", regno: accountId(claims.sub), iat: claims.iat, device: asked.device };
-        break;
-      }
-      default:
-        grant = asked;
-    }
+    const grant: Grant = asked.kind === "refresh" ? { kind: "refresh", hash: await sha256Hex(asked.token) } : asked;
     const refreshToken = REFRESH_PREFIX + randomBase64Url(32);
     const granted: Granted = await ctx.runMutation(internal.auth.grant, {
       deviceId: call.deviceId,
@@ -246,8 +230,6 @@ const REFUSALS = {
   device_removed: { code: "device_removed", message: "This phone was removed from the account; sign in again." },
   challenge_invalid: { code: "challenge_invalid", message: "Unknown, used or expired ticket; start the proof again." },
   proof_pending: { code: "proof_pending", message: "The proof has not finished yet." },
-  v2_not_live: { code: "token_invalid", message: "The edge did not hold this account token; prove the account instead." },
-  v2_used: { code: "token_invalid", message: "This account token was traded in already; prove the account instead." },
 } as const;
 
 type Granted = { regno: string; account: string; demo: boolean } | { refused: keyof typeof REFUSALS } | { proofFailed: string };
@@ -262,9 +244,15 @@ const deviceFieldsValidator = v.object({
 const grantValidator = v.union(
   v.object({ kind: v.literal("ticket"), ticket: v.string(), device: deviceFieldsValidator }),
   v.object({ kind: v.literal("refresh"), hash: v.string() }),
-  v.object({ kind: v.literal("v2"), regno: v.string(), iat: v.number(), device: deviceFieldsValidator }),
   v.object({ kind: v.literal("demo"), device: deviceFieldsValidator }),
 );
+
+/** Each grant's per-install rate limit; the demo also has a global one. */
+const TOKEN_LIMITS = {
+  demo: { name: "tokenDemoDevice", message: "Too many demo token requests; try again later." },
+  refresh: { name: "tokenRefresh", message: "Too many refresh requests; try again later." },
+  ticket: { name: "tokenTicket", message: "Too many token requests; try again later." },
+} as const;
 
 /** Checks the grant and stores the new refresh token: in the old one's chain for a refresh, else
  * in a new chain. Who it is for, as the JWT names them. */
@@ -273,33 +261,16 @@ export const grant = internalMutation({
   handler: async (ctx, args): Promise<Granted> => {
     const at = now();
     const { deviceId, grant } = args;
-    switch (grant.kind) {
-      case "demo": {
-        const perDevice = await rateLimits.limit(ctx, "tokenDemoDevice", { key: deviceId });
-        if (!perDevice.ok) fail("rate_limited", "Too many demo token requests; try again later.", { retryAfterMs: perDevice.retryAfter });
-        const global = await rateLimits.limit(ctx, "tokenDemoGlobal", {});
-        if (!global.ok) fail("rate_limited", "Too many demo token requests; try again later.", { retryAfterMs: global.retryAfter });
-        break;
-      }
-      case "refresh": {
-        const perDevice = await rateLimits.limit(ctx, "tokenRefresh", { key: deviceId });
-        if (!perDevice.ok) fail("rate_limited", "Too many refresh requests; try again later.", { retryAfterMs: perDevice.retryAfter });
-        break;
-      }
-      case "ticket": {
-        const perDevice = await rateLimits.limit(ctx, "tokenTicket", { key: deviceId });
-        if (!perDevice.ok) fail("rate_limited", "Too many token requests; try again later.", { retryAfterMs: perDevice.retryAfter });
-        break;
-      }
-      case "v2": {
-        const perDevice = await rateLimits.limit(ctx, "tokenV2", { key: deviceId });
-        if (!perDevice.ok) fail("rate_limited", "Too many token requests; try again later.", { retryAfterMs: perDevice.retryAfter });
-        break;
-      }
+    const { name, message } = TOKEN_LIMITS[grant.kind];
+    const perDevice = await rateLimits.limit(ctx, name, { key: deviceId });
+    if (!perDevice.ok) fail("rate_limited", message, { retryAfterMs: perDevice.retryAfter });
+    if (grant.kind === "demo") {
+      const global = await rateLimits.limit(ctx, "tokenDemoGlobal", {});
+      if (!global.ok) fail("rate_limited", message, { retryAfterMs: global.retryAfter });
     }
     const store = (chainId: string, accountRow: Id<"accounts"> | null) =>
       ctx.db.insert("refreshTokens", { hash: args.newHash, deviceId, chainId, ...(accountRow ? { accountId: accountRow } : {}), usedAt: null, createdAt: at });
-    // An install keeps one refresh token: a new chain (proof, trade-in, demo) ends its older ones,
+    // An install keeps one refresh token: a new chain (proof or demo) ends its older ones,
     // so a token it lost or leaked stops working.
     const startChain = async (accountRow: Id<"accounts"> | null) => {
       await revokeDevice(ctx, deviceId);
@@ -387,21 +358,6 @@ export const grant = internalMutation({
         // that ends the last one.
         const device = await upsertDevice(ctx, deviceId, args.signKey, grant.device);
         const account = await ensureAccount(ctx, row.regno, row.ownerHash ?? null);
-        await linkPhone(ctx, account, device);
-        await startChain(account._id);
-        return { regno: account.regno, account: account._id, demo: false };
-      }
-      case "v2": {
-        const live = await ctx.db
-          .query("v2Tokens")
-          .withIndex("by_device_iat", (q) => q.eq("deviceId", deviceId).eq("iat", grant.iat))
-          .unique();
-        const account = live && (await ctx.db.get(live.accountId));
-        if (!live || !account || account.regno !== grant.regno) return { refused: "v2_not_live" };
-        if (live.usedAt !== null) return { refused: "v2_used" };
-        await ctx.db.patch(live._id, { usedAt: at });
-        const device = await upsertDevice(ctx, deviceId, args.signKey, grant.device);
-        if (account.ownerHash !== null) await claimMailbox(ctx, account._id, account.ownerHash);
         await linkPhone(ctx, account, device);
         await startChain(account._id);
         return { regno: account.regno, account: account._id, demo: false };

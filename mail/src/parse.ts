@@ -1,11 +1,14 @@
 // Parses forwarded email for `otp+<id>@` addresses. Only two kinds go on: VTOP's OTP mail,
-// and Gmail's forwarding confirmation (needed once during setup). Everything else is dropped.
+// and Gmail's forwarding confirmation (needed once during setup), each only when Cloudflare
+// authenticated its sender's domain. Everything else is dropped.
 // The mail is parsed in memory and nothing about its content is logged.
 
-import PostalMime, { type RawEmail } from "postal-mime";
+import PostalMime, { type Header, type RawEmail } from "postal-mime";
 
 export const VTOP_SENDER = "noreply.sdc@vitap.ac.in";
 export const GMAIL_FORWARDING_SENDER = "forwarding-noreply@google.com";
+/** Cloudflare Email Routing's authserv-id in the `Authentication-Results` it adds. */
+export const CLOUDFLARE_AUTHSERV = "mx.cloudflare.net";
 // Gmail sends mail-settings.google.com; Workspace accounts (VIT-AP's) send
 // another google.com host and no code, so match any google.com host.
 const CONFIRM_LINK = /https:\/\/(?:[a-z0-9-]+\.)*google\.com\/mail\/vf-[A-Za-z0-9%._~-]+(?![^\s"'<>])/i;
@@ -90,6 +93,37 @@ function requester(subject: string): string | null {
   return word?.includes("@") ? word : null;
 }
 
+/** Whether `host` is `domain` or one of its subdomains. */
+function inDomain(host: string, domain: string): boolean {
+  return host === domain || host.endsWith(`.${domain}`);
+}
+
+/**
+ * Whether Cloudflare's `Authentication-Results` shows the mail came from `domain`: DKIM
+ * passed with a matching `header.d`, or SPF passed for a matching `smtp.mailfrom`. The
+ * From header alone is the sender's word, and a forged OTP would push the real one out.
+ * Cloudflare prepends its header, so the first one with its authserv-id is its own; any
+ * the sender wrote sit below it.
+ *
+ * shortcut: if Cloudflare ever stops adding the header, a forged one with its authserv-id
+ * would be trusted; check a real mail's raw headers when Email Routing changes.
+ */
+export function authenticated(headers: readonly Header[], domain: string): boolean {
+  const ours = headers.find(
+    (h) => h.key === "authentication-results" && asciiLower(h.value).trimStart().split(/[\s;]/)[0] === CLOUDFLARE_AUTHSERV,
+  );
+  if (!ours) return false;
+  // Comments in parentheses can hold anything, including "header.d=".
+  const results = asciiLower(ours.value).replace(/\([^)]*\)/g, " ").split(";").slice(1);
+  return results.some((result) => {
+    const words = result.trim().split(/\s+/);
+    const prop = (name: string) => words.find((w) => w.startsWith(`${name}=`))?.slice(name.length + 1) ?? "";
+    if (words[0] === "dkim=pass") return inDomain(prop("header.d"), domain);
+    if (words[0] === "spf=pass") return inDomain(prop("smtp.mailfrom").split("@").pop() ?? "", domain);
+    return false;
+  });
+}
+
 /** What a raw RFC 5322 mail says, or null to drop it. `sentAt` is the mail's `Date:`,
  * never later than `now` (the sender writes it, and a date ahead would pass every "sent
  * since" check), or `now` without one. */
@@ -109,10 +143,12 @@ export async function parseMail(raw: RawEmail, now: number): Promise<Parsed | nu
 
   switch (from) {
     case VTOP_SENDER: {
+      if (!authenticated(message.headers, "vitap.ac.in")) return null;
       const code = firstSixDigitCode(text);
       return code === null ? null : { kind: "otp", code, sentAt };
     }
     case GMAIL_FORWARDING_SENDER: {
+      if (!authenticated(message.headers, "google.com")) return null;
       const code = digitsAfter(text, "confirmation code:") ?? digitsAfter(text, "(#");
       const link = confirmLink(text);
       if (code === null && link === null) return null;

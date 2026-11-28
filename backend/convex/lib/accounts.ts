@@ -137,7 +137,7 @@ const OLD_BROWSER_LABEL = "Browser";
 
 export function keyOf(row: Doc<"accessKeys">): KeyRecord {
   const kind = row.kind ?? (row.label === OLD_BROWSER_LABEL ? "browser" : "mcp");
-  return { hash: row.keyHash, label: row.label, kind, createdAt: row.createdAt, lastUsedAt: row.lastUsedAt, deviceId: row.deviceId, outings: row.outings, uses: row.uses };
+  return { hash: row.keyHash, label: row.label, kind, createdAt: row.createdAt, lastUsedAt: row.lastUsedAt, deviceId: row.deviceId, outings: row.outings, session: row.session === true, uses: row.uses };
 }
 
 export async function keysOf(ctx: QueryCtx, accountId: Id<"accounts">): Promise<KeyRecord[]> {
@@ -175,7 +175,6 @@ export const ACCOUNT_OWNED_TABLES = [
   "pairings",
   "oauthCodes",
   "oauthRequests",
-  "v2Tokens",
   "refreshTokens",
   "otpInbox",
   "mailboxDevices",

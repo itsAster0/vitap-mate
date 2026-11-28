@@ -66,7 +66,7 @@ A few design points:
 | `session.rs` | sign-in, the OTP prompt, signing in again, sign-out |
 | `otp.rs` | the OTP prompt the app's sheet shows (`OtpListener`); a re-login the student watches waits there for the code instead of failing |
 | `pages/` | one file per feature (`attendance.rs`, `timetable.rs`, `marks.rs`, `exams.rs`, `outing.rs`, ...) with its own `#[uniffi::export] impl Core` block and ready-to-draw records (`records.rs`), the change inbox (`changes.rs`) and Gmail's OTP (`gmail.rs`) |
-| `remote/` | everything that talks to our servers: `backend.rs` (its exported calls; + `backend/`: Convex calls in `rpc.rs`, auth state machine in `auth.rs`, identity lifecycle in `identity.rs`, live watches in `live.rs`), `edge.rs` (the edge's URL and the session cookies sent to it), `route.rs` (+ `route/`), `udp.rs`, `consent.rs`, `account_token.rs`, `keys.rs` (Connected apps), `handover.rs` (+ `handover/`: a connected app's session request, from arrival to its one answer), `forwarding.rs` and `server.rs` (the server account: Account, Connected apps' storage, the OTP sheet's phones, Developer) |
+| `remote/` | everything that talks to our servers: `backend.rs` (its exported calls; + `backend/`: Convex calls in `rpc.rs`, auth state machine in `auth.rs`, identity lifecycle in `identity.rs`, live watches in `live.rs`), `edge.rs` (the edge's URL and the session cookies sent to it), `route.rs` (+ `route/`), `udp.rs`, `consent.rs`, `keys.rs` (Connected apps), `handover.rs` (+ `handover/`: a connected app's session request, from arrival to its one answer), `forwarding.rs` and `server.rs` (the server account: Account, Connected apps' storage, the OTP sheet's phones, Developer) |
 | `store.rs` (+ `store/`) | the file reads and writes; `decoded.rs` (decoded copies) and `cookies.rs` (the shared cookie store) |
 | top level | `transport.rs` (Kotlin's HTTP hop), `device.rs` (this install's keys), `dev.rs` (Developer), `demo.rs`, `web.rs`, `obs.rs` (logs), `macros.rs` (`signed_in!`) |
 
@@ -174,7 +174,7 @@ feature screen → rememberPage (core) → Core (UniFFI, JNA) → vtop-core → 
   number?" sheet (Kotlin's `RegnoSheet`, asked through `CookieGate::ask_regno`). The answer
   (Unasked, Shared, Declined) is kept per student in `regno_sharing.json`; a sign-out or
   another student empties it but keeps the file, and an install with no file (from before
-  the question) counts each student it holds a refresh token, v2 token or forwarding
+  the question) counts each student it holds a refresh token or forwarding
   address for as Shared. `take_identity` checks it first (`Core::regno_allowed`): until
   Shared there is no proof, no refresh, no push token sent and no server route
   (`ServerFetch::start` goes Direct, nothing skipped), and calls fail `RegnoNotShared`.
@@ -190,31 +190,20 @@ feature screen → rememberPage (core) → Core (UniFFI, JNA) → vtop-core → 
   account, its address and keys stay (Account's "Delete server account" deletes those,
   and sets the answer to Declined and the route to Direct, so no new account is made
   unasked). The demo account is always Shared.
-- **Account token** (`vtop-ffi/src/remote/account_token.rs`, API.md "Account
-  tokens"). A 14-day token naming the student and this install, for the
-  account calls (Connected apps, Account, mail forwarding), linked
-  phone or not; the student's `Account` object keeps the live token per
-  install and revokes it when the install leaves the account or the
-  forwarding address. It proves who the student is, not that the phone is
-  linked. The app keeps it (`account_token.json`) and sends it in place of
-  the session. Without one (or after a refused or expired one) it gets one
-  from the account proof below, so the session never goes and no consent is
-  asked; any other call nobody started (`ask` false) never proves and
-  stays `ConsentDenied`. The one unasked proof is the background one
-  (`Core::prove_in_background`, Kotlin's `AppCore.proveInBackground`, an
-  unattended flow): after a sign-in and at each open signed in, while the
-  install has no refresh or v2 token, it proves so the identity is there
-  before Connected apps, forwarding or a server route needs it. It runs
-  only on an unmetered network or a validated one that isn't mobile data
-  (Developer's "Background proof on mobile data" allows that), gives up
-  after "Background proof timeout" (90 s) and tries again at the next
-  open, and holds the identity's turn, so a call started meanwhile waits
-  for its JWT instead of proving again. Saving the password goes with the token too: asked, Connected
-  apps' "Save your password on the server?" dialog is the consent; unasked, it needs a remembered
-  `Account` yes. A connected app's session and the routes still send the
-  session. Dropped on sign-out,
-  another student, and deleting the server account or this install. Old
-  installs still send the session to get one (`withSession`), deprecated.
+- **Background proof** (`Core::prove_in_background`, Kotlin's
+  `AppCore.proveInBackground`, an unattended flow). An install with no
+  refresh token gets its identity from the account proof below, so the
+  session never goes and no consent is asked; any other call nobody started
+  (`ask` false) never proves and stays `ConsentDenied`. After a sign-in and
+  at each open signed in, while the install has no refresh token, it proves
+  so the identity is there before Connected apps, forwarding or a server
+  route needs it. It runs only on an unmetered network or a validated one
+  that isn't mobile data (Developer's "Background proof on mobile data"
+  allows that), gives up after "Background proof timeout" (90 s) and tries
+  again at the next open, and holds the identity's turn, so a call started
+  meanwhile waits for its JWT instead of proving again. Saving the password:
+  asked, Connected apps' "Save your password on the server?" dialog is the
+  consent; unasked, it needs a remembered `Account` yes.
 - **Account proof** (`vtop-ffi/src/remote/account_proof.rs`, `vtop-tlsn`,
   API.md "Account proof"). The phone proves its regno with TLSNotary in
   proxy mode: `POST /v1/account/prove/start` gives a single-use challenge

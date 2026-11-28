@@ -13,9 +13,6 @@ pub(crate) enum ServerCode {
     DeviceRemoved,
     RefreshReused,
     RefreshInvalid,
-    /// A v2 account token the server won't trade in.
-    TokenInvalid,
-    TokenExpired,
     /// No such function or route (a server older than the app).
     NotFound,
     BadRequest,
@@ -53,13 +50,11 @@ pub(crate) enum ServerCode {
 impl ServerCode {
     /// Every code but [`Self::Unknown`], for the contract test.
     #[cfg(test)]
-    pub(crate) const KNOWN: [Self; 26] = [
+    pub(crate) const KNOWN: [Self; 24] = [
         Self::Unauthenticated,
         Self::DeviceRemoved,
         Self::RefreshReused,
         Self::RefreshInvalid,
-        Self::TokenInvalid,
-        Self::TokenExpired,
         Self::NotFound,
         Self::BadRequest,
         Self::DemoUnavailable,
@@ -88,8 +83,6 @@ impl ServerCode {
             "device_removed" => Self::DeviceRemoved,
             "refresh_reused" => Self::RefreshReused,
             "refresh_invalid" => Self::RefreshInvalid,
-            "token_invalid" => Self::TokenInvalid,
-            "token_expired" => Self::TokenExpired,
             "not_found" => Self::NotFound,
             "bad_request" => Self::BadRequest,
             "demo_unavailable" => Self::DemoUnavailable,
@@ -120,8 +113,6 @@ impl ServerCode {
             Self::DeviceRemoved => "device_removed",
             Self::RefreshReused => "refresh_reused",
             Self::RefreshInvalid => "refresh_invalid",
-            Self::TokenInvalid => "token_invalid",
-            Self::TokenExpired => "token_expired",
             Self::NotFound => "not_found",
             Self::BadRequest => "bad_request",
             Self::DemoUnavailable => "demo_unavailable",
@@ -146,17 +137,13 @@ impl ServerCode {
         }
     }
 
-    /// `auth:token` won't take the refresh or v2 token it was given: the token is dropped and
+    /// `auth:token` won't take the refresh token it was given: the token is dropped and
     /// the next source is tried. Any other failure (offline, a server fault) keeps it, so a
     /// passing fault never costs a new proof.
     pub(crate) fn is_token_refused(&self) -> bool {
         matches!(
             self,
-            Self::DeviceRemoved
-                | Self::RefreshReused
-                | Self::RefreshInvalid
-                | Self::TokenInvalid
-                | Self::TokenExpired
+            Self::DeviceRemoved | Self::RefreshReused | Self::RefreshInvalid
         )
     }
 

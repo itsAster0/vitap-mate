@@ -239,6 +239,8 @@ export type KeyRecord = {
   /** Whether agents may apply for and cancel outings with it. Off until the student turns it
    * on in the app. */
   outings: boolean;
+  /** Whether an AI app may take the live VTOP session with it. Off until the student turns it on. */
+  session: boolean;
   /** Its latest uses, newest first, at most `MAX_KEY_USES`. */
   uses: KeyUse[];
 };
@@ -513,6 +515,7 @@ export class AccountRecord {
             lastUsedAt: key.lastUsedAt,
             phoneId: phoneId(key.deviceId),
             outings: key.outings,
+            session: key.session,
             uses: key.uses.map((u) => ({ ...u })),
           }))
         : [],

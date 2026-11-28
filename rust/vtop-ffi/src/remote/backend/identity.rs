@@ -11,7 +11,6 @@ use super::Kind;
 use super::auth::{self, Blocked, Effect, Grant, Stamp, Step, StepInput};
 use super::rpc::edge_error;
 use crate::device::EdgeError;
-use crate::remote::account_token;
 use crate::{Core, CoreError, unix_now};
 
 /// A JWT this close to its end is renewed first.
@@ -109,7 +108,6 @@ impl Core {
                 Effect::ResetUdpJwt => crate::remote::udp::forget_jwt_sent(&self.shared),
                 Effect::SaveRefresh(refresh) => self.keep_refresh(refresh),
                 Effect::KeepSignOut(kept) => self.write(KEPT_SIGN_OUT, &kept),
-                Effect::ForgetV2Token => self.forget_account_token(),
                 Effect::ForgetForwarding => self.forget_any_forwarding(),
             }
         }
@@ -130,8 +128,8 @@ impl Core {
     }
 
     /// Makes sure the client goes with a live JWT for the signed-in student, getting one from
-    /// the first source that works: the demo account, the kept refresh token, a v2 account
-    /// token (traded in once), a ticket proved earlier whose answer was lost, then (only when
+    /// the first source that works: the demo account, the kept refresh token, a ticket proved
+    /// earlier whose answer was lost, then (only when
     /// `ask`) a proof. A proof runs only once the server turned the others down, never because
     /// it couldn't be reached. One at a time, so a refresh token
     /// is never used twice. A new one first leaves the addresses queued to be left: a leave
@@ -163,14 +161,6 @@ impl Core {
             self.semester_to_server(flow).await;
         }
         Ok((stamp, taken))
-    }
-
-    /// The kept v2 account token for `regno`, if any.
-    pub(super) fn kept_v2(&self, regno: Option<&str>) -> Option<account_token::Saved> {
-        self.read::<account_token::Saved>(account_token::FILE)
-            .filter(|saved| {
-                regno.is_some_and(|regno| regno.eq_ignore_ascii_case(&saved.registration_number))
-            })
     }
 
     /// Unix ms on the server's clock, as the JWT's expiry is: a phone set minutes off would
@@ -206,31 +196,25 @@ impl Core {
                 return Ok((self.shared.backend_state().auth.stamp(), false));
             };
             let refresh = self.device().refresh;
-            let has_v2 = self.kept_v2(Some(regno_str)).is_some();
             let state = self.shared.backend_state();
             if regno_str.eq_ignore_ascii_case(crate::demo::USERNAME)
-                || state.auth.has_usable_identity(
-                    &server,
-                    Some(regno_str),
-                    refresh.as_ref(),
-                    has_v2,
-                )
+                || state
+                    .auth
+                    .has_usable_identity(&server, Some(regno_str), refresh.as_ref())
             {
                 return Ok((state.auth.stamp(), false));
             }
         }
-        // Refresh refused, then v2 refused, then a proof and its ticket.
-        for _ in 0..4 {
+        // Refresh refused, then a proof and its ticket.
+        for _ in 0..3 {
             let now_ms = self.server_now_ms();
             let refresh = self.device().refresh;
-            let v2 = self.kept_v2(regno.as_deref());
             let (step, effects) = {
                 let mut state = self.shared.backend_state();
                 state.auth.next_step(&StepInput {
                     server: &server,
                     regno: regno.as_deref(),
                     refresh: refresh.as_ref(),
-                    v2_token: v2.as_ref().map(|saved| saved.token.as_str()),
                     allow_proof: prove.is_some(),
                     now_ms,
                 })
@@ -269,9 +253,6 @@ impl Core {
             let payload = match grant {
                 Grant::Demo => json!({ "demo": true, "device": self.device_info() }),
                 Grant::Refresh(refresh) => json!({ "refreshToken": refresh.token }),
-                Grant::V2(token) => {
-                    json!({ "v2AccountToken": token, "device": self.device_info() })
-                }
                 Grant::Proof => {
                     let (Some(budget), Some(regno)) = (prove, regno.as_deref()) else {
                         return Err(CoreError::ConsentDenied);
@@ -495,7 +476,7 @@ impl Core {
     }
 
     /// Drops the JWT and the refresh token (signed out of the server; another student; this
-    /// install removed there). The v2 token goes with the student's files.
+    /// install removed there).
     pub(crate) fn forget_identity(&self) {
         let effects = self.shared.backend_state().auth.on_forget("explicit");
         self.run_effects(effects);

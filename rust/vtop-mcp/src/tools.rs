@@ -858,7 +858,7 @@ impl VtopTools {
     }
 
     #[tool(
-        description = "A live, signed-in VTOP session for a browser, so you can open VTOP as the student (for pages no other tool covers). Returns `url`, `cookies` (Playwright `context.add_cookies(cookies)` / Puppeteer `page.setCookie(...cookies)` shape) and `cookie_header` (for curl or requests). To use it: add the cookies to the browser context, then open `url`; it lands on the signed-in VTOP home. If VTOP shows its login page, the session expired: call get_session again. This is the student's full account: anything done in the browser acts as them, so do only what they asked, never print or share the cookies, and confirm before submitting any form.",
+        description = "A live, signed-in VTOP session for a browser, so you can open VTOP as the student (for pages no other tool covers). Returns `url`, `cookies` (Playwright `context.add_cookies(cookies)` / Puppeteer `page.setCookie(...cookies)` shape) and `cookie_header` (for curl or requests). To use it: add the cookies to the browser context, then open `url`; it lands on the signed-in VTOP home. If VTOP shows its login page, the session expired: call get_session again. Needs the student's permission on this access key (whoami: session); without it this answers session_off. This is the student's full account: anything done in the browser acts as them, so do only what they asked, never print or share the cookies, and confirm before submitting any form.",
         annotations(read_only_hint = false, destructive_hint = false)
     )]
     async fn get_session(
@@ -869,6 +869,13 @@ impl VtopTools {
         let Some(caller) = parts.extensions.get::<Caller>().cloned() else {
             return tool_error("no caller on the request");
         };
+        // Asked fresh each time (no VTOP call), so turning it off takes effect at once.
+        match self.source.whoami(&caller.key).await {
+            Ok(Some(identity)) if identity.session => {}
+            Ok(Some(_)) => return tool_error(SESSION_OFF),
+            Ok(None) => return tool_error("key_unknown: Unknown or revoked access key."),
+            Err(message) => return tool_error(message),
+        }
         // The bridge checks the session with VTOP before handing it out.
         match self.source.session(&caller.key, caller.ip.as_deref()).await {
             Ok(session) => json_result(&browser_session(&session.cookies)),
@@ -877,7 +884,7 @@ impl VtopTools {
     }
 
     #[tool(
-        description = "Who this access key belongs to: registration number, key label, and outings (whether the student allowed this key to apply for and cancel outings). Does not contact VTOP.",
+        description = "Who this access key belongs to: registration number, key label, outings (whether the student allowed this key to apply for and cancel outings) and session (whether they allowed get_session). Does not contact VTOP.",
         annotations(read_only_hint = true)
     )]
     async fn whoami(
@@ -899,12 +906,18 @@ impl VtopTools {
     }
 }
 
+/// What an agent is told when the key may not take the student's live VTOP session.
+pub const SESSION_OFF: &str = "session_off: The student has not allowed this access key to \
+sign in to VTOP as them. They can turn it on in VITAP Mate → Settings → Connected apps → \
+this key → Let it sign in to VTOP as you. The other tools still work.";
+
 /// What an agent reads on connecting: how the tools fit together.
 const INSTRUCTIONS: &str = "\
 Access to one VIT-AP student's VTOP data. Every tool is read-only except get_session, \
 which hands over a live login for a browser: use it only for pages the other tools do \
 not cover, act only as the student asked, confirm before submitting anything, and never \
-show the cookies; and apply_general_outing, apply_weekend_outing and cancel_outing, \
+show the cookies. It needs the student's permission on this access key (whoami shows \
+session); without it it answers session_off, and the student can turn it on in the app; and apply_general_outing, apply_weekend_outing and cancel_outing, \
 which change the student's outing requests. Those take two calls: the first only checks \
 the request and returns it with a confirmation code. Show the student that request and \
 send the code back only after they say yes; never confirm on their behalf. They also need \

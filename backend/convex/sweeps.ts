@@ -7,7 +7,7 @@ import { revokeDevice, saveRecord } from "./lib/accounts";
 import { REQUEST_KEEP_SECS, SESSION_CACHE_SECS } from "./lib/accountState";
 import { recordOf } from "./lib/identity";
 import { sweepLogins } from "./logins";
-import { CONFIRMATION_TTL_SECS, SEALED_TTL_SECS } from "./lib/mailboxes";
+import { CONFIRMATION_TTL_SECS } from "./lib/mailboxes";
 import { now } from "./lib/util";
 
 const BATCH = 500;
@@ -43,20 +43,9 @@ export const quarter = internalMutation({
     const at = now();
     const expired = await ctx.db
       .query("otpInbox")
-      .withIndex("by_expiresAt", (q) => q.gte("expiresAt", 0).lte("expiresAt", at))
+      .withIndex("by_expiresAt", (q) => q.lte("expiresAt", at))
       .take(BATCH);
     for (const row of expired) await ctx.db.delete(row._id);
-    // Legacy rows written before `expiresAt` existed sit at `expiresAt === undefined` in
-    // `by_expiresAt`; delete expired ones and stamp live ones so they leave this bucket immediately.
-    const legacy = await ctx.db
-      .query("otpInbox")
-      .withIndex("by_expiresAt", (q) => q.eq("expiresAt", undefined))
-      .take(BATCH);
-    for (const row of legacy) {
-      const expiresAt = row.receivedAt + (row.kind === "otp" ? SEALED_TTL_SECS : CONFIRMATION_TTL_SECS);
-      if (expiresAt <= at) await ctx.db.delete(row._id);
-      else await ctx.db.patch(row._id, { expiresAt });
-    }
     const confirmations = await ctx.db
       .query("mailboxes")
       .withIndex("by_confirmationAt", (q) => q.gte("confirmationAt", 0).lte("confirmationAt", at - CONFIRMATION_TTL_SECS))
@@ -76,19 +65,6 @@ export const quarter = internalMutation({
         doc.clearVault();
       }
       // Saving sets the next `sweepAt` (or unsets it), so the row leaves this range either way.
-      await saveRecord(ctx, account._id, doc);
-    }
-    // Pre-migration accounts without a vault still carry a future `sweepAt` for their unconsented
-    // `sealedSession`; drop it now instead of waiting up to 7 days.
-    const future = await ctx.db
-      .query("accounts")
-      .withIndex("by_sweepAt", (q) => q.gt("sweepAt", at))
-      .take(BATCH);
-    for (const account of future) {
-      if (account.sealedSession === null) continue;
-      const doc = await recordOf(ctx, account);
-      if (doc.settings.cacheSession) continue;
-      doc.clearSession();
       await saveRecord(ctx, account._id, doc);
     }
     // Inactive demo refresh tokens (no accountId) and demo devices: swept bounded by index so

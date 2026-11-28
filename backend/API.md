@@ -62,10 +62,11 @@ CORS (`ALLOWED_ORIGINS`, empty allows `*`; methods `GET, POST, DELETE, OPTIONS`;
 headers `Content-Type, Authorization`) and answer `OPTIONS` with `204`. Invalid
 keys return `401 key_unknown`. `x-vtop-client: mcp` tags MCP key usage.
 
-- **`GET /v1/whoami`** → `{ registrationNumber, keyLabel, keyCreatedAt, keyLastUsedAt, keyOutings, semesterId, settings: { cacheSession, alwaysUseVault, phoneWaitSecs, vaultTtlSecs }, phoneLinked, phone: { label, notifications } | null, savedCredentials, vaultSavedAt, credentialsRejectedAt, cachedSession }`.
+- **`GET /v1/whoami`** → `{ registrationNumber, keyLabel, keyCreatedAt, keyLastUsedAt, keyOutings, keySession, semesterId, settings: { cacheSession, alwaysUseVault, phoneWaitSecs, vaultTtlSecs }, phoneLinked, phone: { label, notifications } | null, savedCredentials, vaultSavedAt, credentialsRejectedAt, cachedSession }`.
 - **`POST /v1/session`** (`cache-control: no-store`) →
   - `200 { status: "ready", session: { cookies }, cookies: [Cookie-Editor], source: { from, cached, madeAt }, cacheable }` when `settings.cacheSession` is on and the cached session still validates on VTOP (`cacheable: true`);
   - `202 { status: "pending", stage: "starting" | "phone" | "server", serverDueAt, pushSent, requestId, pollAfterMs, expiresAt }` with `retry-after: 2` when a new or in-flight request is opened/joined;
+  - `403 session_off` for an AI app's key (kind `mcp`, the key list's `kind`) without `session` (`keys:setSession`, off by default) unless the call proves it comes from our engine with `x-vtop-internal: $INTERNAL_TOKEN` (the read tools' fetches; the engine's `get_session` checks `keySession` itself before asking). The extension's paired keys (kind `browser`) are never refused;
   - `429 rate_limited` (`retry-after: 60`) past 60 calls/min per account.
 
   The phone's approve sheet shows the key's name and the address it asked from: the caller's own, or for `x-vtop-client: mcp` the one our engine states in `x-vtop-asker-ip` (where the AI app's `/mcp` call came from), believed only with `x-vtop-internal: $INTERNAL_TOKEN`.
@@ -73,7 +74,7 @@ keys return `401 key_unknown`. `x-vtop-client: mcp` tags MCP key usage.
   - `202 { status: "pending", stage, serverDueAt, pushSent }`,
   - `200 { status: "ready", session, cookies, source, cacheable }` (`cacheable` mirrors `settings.cacheSession`; when `false`, the request's cookies are scrubbed 30 s after completion and later polls return `410 request_expired`),
   - `200 { status: "error", code, error }`,
-  - `404 request_not_found`, or `410 request_expired`.
+  - `403 session_off` on the same terms as `POST /v1/session`, `404 request_not_found`, or `410 request_expired`.
 - **`POST /v1/session/expire`** → `204`.
 - **`POST /v1/key/token`** (`cache-control: no-store`) → `200 { jwt, expiresAt }` (`expiresAt` in ms; 24 h ES256 JWT with `{ sub: keyHash, kind: "key" }` for the extension's Convex socket; does not record a key use; `429 rate_limited` with `retry-after: 60` past the per-account bucket).
 - **`POST /v1/pair`** (`cache-control: no-store`, per-IP + global rate limit) → `{ code }` (10-char Crockford base32, dashes/spaces/case ignored) → `202 { status: "pending", pollAfterMs }` or `200 { status: "ready", key }` (handed out once); `400 bad_request`, `429 rate_limited`.
@@ -90,7 +91,7 @@ keys still transfer once over HTTPS.
 
 Public PKCE (`S256` only) authorization code flow with dynamic client
 registration. Issued bearer tokens are normal `vtm_…` access keys (capped at 10
-per account, outings forced off on OAuth approval). Metadata, `/register` and
+per account, outings forced off on OAuth approval, `session` off until the student turns it on). Metadata, `/register` and
 `/token` send `access-control-allow-origin: *` and answer `OPTIONS` with `204`.
 `/register`, `/authorize`, `/authorize/poll` and `/token` are rate-limited per
 IP and globally.
@@ -150,7 +151,7 @@ Phones talk to Convex over `/api/*` using signed `vm1` calls (`auth:proveStart`,
 `account:signIns`, `account:setSettings`, `account:saveCredentials`,
 `account:forgetCredentials`, `account:setSemester`, `account:removeDevice`,
 `account:clearSignIns`, `account:remove`, `app:*`, `auth:signOut`, `devices:*`,
-`keys:*`, `mail:*`, `pair:info`, `screen:view`, `sessions:*`, `vtop:fetch*`),
+`keys:*`, `mail:*`, `pair:info`, `sessions:*`, `vtop:fetch*`),
 plus public queries (`guides:*`, `proxy:info`, `udp:keys`). `account:view`
 includes `sessionSavedAt`, `sessionSource`, `vaultExpiresAt` and
 `settings.cacheSession` (`false` by default for new accounts; missing on legacy
@@ -183,7 +184,7 @@ with `GATEWAY_TOKEN`.
 Convex deployment env (listed in `backend/.env.example`, set via `bunx convex env set`):
 
 - **Required:** `JWT_PRIVATE_JWK`, `JWT_PUBLIC_JWK`, `INTERNAL_TOKEN`,
-  `MAIL_TOKEN`, `GATEWAY_TOKEN`, `VERIFIER_TOKEN`, `ACCOUNT_TOKEN_SECRET`,
+  `MAIL_TOKEN`, `GATEWAY_TOKEN`, `VERIFIER_TOKEN`,
   `ENGINE_URL`, `PUBLIC_URL`, `MAIL_DOMAIN`, `PROXY_HOPS` (`1` behind hawk's
   Caddy).
 - **Optional (unset or empty turns off / uses default):** `ALLOWED_ORIGINS`

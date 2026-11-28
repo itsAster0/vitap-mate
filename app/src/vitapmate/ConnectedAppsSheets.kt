@@ -308,13 +308,14 @@ private fun Copyable(label: String, value: String, tag: String, onCopy: () -> Un
     }
 }
 
-/** One key: kind, dates, the outings switch, its last uses, Revoke (asks first). */
+/** One key: kind, dates, the outings switch (and an AI app's sign-in switch), its last uses, Revoke (asks first). */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun KeySheet(key: AccessKey, onChanged: () -> Unit, onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
     val haptics = rememberHaptics()
     var outings by remember { mutableStateOf(key.outings) }
+    var session by remember { mutableStateOf(key.session) }
     var label by remember { mutableStateOf(key.label) }
     var renaming by remember { mutableStateOf<String?>(null) }
     var confirmRevoke by remember { mutableStateOf(false) }
@@ -325,6 +326,15 @@ internal fun KeySheet(key: AccessKey, onChanged: () -> Unit, onDismiss: () -> Un
         scope.launch {
             busy = true
             appsCall("outings") { c, f -> c.setKeyOutings(f, key.id, on) }.onSuccess { outings = on; haptics.toggle(on) }
+            busy = false
+        }
+    }
+
+    fun setSession(on: Boolean) {
+        if (busy) return
+        scope.launch {
+            busy = true
+            appsCall("session") { c, f -> c.setKeySession(f, key.id, on) }.onSuccess { session = on; haptics.toggle(on) }
             busy = false
         }
     }
@@ -340,7 +350,7 @@ internal fun KeySheet(key: AccessKey, onChanged: () -> Unit, onDismiss: () -> Un
             }
             IconButton({ renaming = label }, Modifier.testTag("connected_apps.rename"), enabled = !busy) { Icon(Lucide.Pencil, "Rename") }
         }
-        Box(Modifier.clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(horizontal = 14.dp)) {
+        Column(Modifier.clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(horizontal = 14.dp)) {
             GroupItem(
                 "Outings",
                 "connected_apps.key_outings",
@@ -350,6 +360,17 @@ internal fun KeySheet(key: AccessKey, onChanged: () -> Unit, onDismiss: () -> Un
                 onClick = { setOutings(!outings) },
                 trailing = { ItemSwitch(outings, ::setOutings, enabled = !busy) },
                 on = outings,
+            )
+            // The extension always signs in as the student; only an AI app's key asks.
+            if (key.kind == KeyKind.MCP) GroupItem(
+                "Let it sign in to VTOP as you",
+                "connected_apps.key_session",
+                null,
+                "It can then do anything you can do on VTOP",
+                enabled = !busy,
+                onClick = { setSession(!session) },
+                trailing = { ItemSwitch(session, ::setSession, enabled = !busy) },
+                on = session,
             )
         }
         Column {

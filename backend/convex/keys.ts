@@ -144,6 +144,17 @@ export const setOutings = mutation({
   },
 });
 
+/** Lets an AI app's key take the student's live VTOP session (`get_session`), or not. */
+export const setSession = mutation({
+  args: { flow: v.string(), id: v.string(), session: v.boolean() },
+  handler: async (ctx, { flow, id, session }) => {
+    const me = await realCaller(ctx);
+    await ctx.db.patch((await keyById(ctx, me.account._id, id))._id, { session });
+    log({ flow, regno: me.regno }, "keys: changed a key's session access");
+    return null;
+  },
+});
+
 /** This phone now answers for the keys of phone `from` and of phones no longer linked; without
  * `from` only the latter. Phone `from` stays linked: both phones may be in use, and removing a
  * phone is its own choice (`account:removeDevice`). */

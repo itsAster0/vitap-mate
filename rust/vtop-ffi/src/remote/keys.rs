@@ -113,6 +113,8 @@ pub struct AccessKey {
     pub kind: KeyKind,
     /// Whether it may apply for and cancel outings.
     pub outings: bool,
+    /// Whether an AI app may take the student's live VTOP session with it.
+    pub session: bool,
     pub created_at: i64,
     pub last_used_at: Option<i64>,
     /// Newest first, at most 10.
@@ -249,6 +251,9 @@ pub(crate) struct KeyView {
     phone_id: Option<String>,
     #[serde(default)]
     outings: bool,
+    /// Absent from a server before keys kept it: off.
+    #[serde(default)]
+    session: bool,
     #[serde(default)]
     uses: Vec<UseView>,
     /// "browser" or "mcp"; absent from a server before keys kept it (read from the label then).
@@ -286,6 +291,7 @@ impl From<KeyView> for AccessKey {
             id: view.id,
             label: view.label,
             outings: view.outings,
+            session: view.session,
             created_at: view.created_at,
             last_used_at: view.last_used_at,
         }
@@ -493,6 +499,25 @@ impl Core {
                 .await?
                 .map_err(refused)?;
             info!(outings, "key outings");
+            Ok(())
+        })
+        .await
+    }
+
+    /// Lets an AI app's key take the student's live VTOP session (`get_session`), or not.
+    pub async fn set_key_session(
+        &self,
+        flow: String,
+        id: String,
+        session: bool,
+    ) -> Result<(), CoreError> {
+        traced("set_key_session", &flow, async {
+            let (path, action) = ("keys:setSession", "Change a key's VTOP sign-in access");
+            let body = json!({ "id": id, "session": session });
+            self.account_call(&flow, Kind::Mutation, path, action, true, body)
+                .await?
+                .map_err(refused)?;
+            info!(session, "key session");
             Ok(())
         })
         .await

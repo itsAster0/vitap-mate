@@ -2,7 +2,7 @@
 //! with no I/O and no clock: the caller passes `now_ms` and runs the returned [`Effect`]s.
 //!
 //! Two monotonic counters keep async and socket callbacks from clobbering newer state:
-//! - `generation`: bumped whenever the identity itself changes (new proof/v2/demo chain, device
+//! - `generation`: bumped whenever the identity itself changes (new proof/demo chain, device
 //!   removed, signed out, account switched, or server changed). A `device_removed` error carries
 //!   the `generation` it ran under; stale ones are ignored.
 //! - `jwt_epoch`: bumped on every JWT issue or invalidation (including routine refresh). A
@@ -42,7 +42,6 @@ pub(crate) struct Jwt {
 pub(crate) enum GrantKind {
     Demo,
     Refresh,
-    V2,
     Proof,
     /// A proved ticket traded in ([`AuthMachine::on_proved`]).
     Ticket,
@@ -53,7 +52,6 @@ impl GrantKind {
         match self {
             Self::Demo => "demo",
             Self::Refresh => "refresh",
-            Self::V2 => "v2",
             Self::Proof => "proof",
             Self::Ticket => "ticket",
         }
@@ -64,7 +62,6 @@ impl GrantKind {
 pub(crate) enum Grant {
     Demo,
     Refresh(Refresh),
-    V2(String),
     /// Prove who the student is; the driver hands the ticket back with [`AuthMachine::on_proved`].
     Proof,
     Ticket(String),
@@ -75,7 +72,6 @@ impl Grant {
         match self {
             Self::Demo => GrantKind::Demo,
             Self::Refresh(_) => GrantKind::Refresh,
-            Self::V2(_) => GrantKind::V2,
             Self::Proof => GrantKind::Proof,
             Self::Ticket(_) => GrantKind::Ticket,
         }
@@ -111,8 +107,6 @@ pub(crate) enum Effect {
     SaveRefresh(Option<Refresh>),
     /// Keep a refresh token aside to sign out with later (`server_last_student.json`).
     KeepSignOut(KeptSignOut),
-    /// Remove the legacy v2 account token file (`account_token.json`).
-    ForgetV2Token,
     /// Remove `forwarding.json` because the server removed this install.
     ForgetForwarding,
 }
@@ -126,7 +120,6 @@ impl std::fmt::Debug for Effect {
             Self::SaveRefresh(Some(_)) => formatter.write_str("SaveRefresh(Some(<redacted>))"),
             Self::SaveRefresh(None) => formatter.write_str("SaveRefresh(None)"),
             Self::KeepSignOut(_) => formatter.write_str("KeepSignOut(<redacted>)"),
-            Self::ForgetV2Token => formatter.write_str("ForgetV2Token"),
             Self::ForgetForwarding => formatter.write_str("ForgetForwarding"),
         }
     }
@@ -137,7 +130,6 @@ pub(crate) struct StepInput<'a> {
     pub(crate) server: &'a str,
     pub(crate) regno: Option<&'a str>,
     pub(crate) refresh: Option<&'a Refresh>,
-    pub(crate) v2_token: Option<&'a str>,
     pub(crate) allow_proof: bool,
     pub(crate) now_ms: i64,
 }
@@ -250,19 +242,17 @@ impl AuthMachine {
     }
 
     /// Whether the install holds a server identity it may use unasked for `(server, regno)`
-    /// (demo, matching refresh token, matching v2 token, or a ready JWT for the student).
+    /// (demo, matching refresh token, or a ready JWT for the student).
     pub(crate) fn has_usable_identity(
         &self,
         server: &str,
         regno: Option<&str>,
         refresh: Option<&Refresh>,
-        has_v2: bool,
     ) -> bool {
         let server = normalize_server(server);
         let demo = regno.is_some_and(|r| r.eq_ignore_ascii_case(crate::demo::USERNAME));
         if demo
             || matching_refresh(&server, regno, refresh).is_some()
-            || has_v2
             || self
                 .proved
                 .as_ref()
@@ -328,8 +318,6 @@ impl AuthMachine {
             // unknown, so `None` here is signed out): a kept refresh token still works to leave
             // an old address or finish an answer.
             Step::FetchToken(Grant::Refresh(refresh.clone()))
-        } else if let Some(v2) = input.v2_token.filter(|_| input.regno.is_some()) {
-            Step::FetchToken(Grant::V2(v2.to_string()))
         } else if let Some(ticket) = ticket {
             Step::FetchToken(Grant::Ticket(ticket))
         } else if input.allow_proof && input.regno.is_some() {
@@ -389,17 +377,15 @@ impl AuthMachine {
             jwt_epoch = stamp.jwt_epoch,
             "auth transition"
         );
-        let mut effects = Vec::with_capacity(4);
-        if source == GrantKind::V2 {
-            effects.push(Effect::ForgetV2Token);
-        }
-        effects.push(Effect::SaveRefresh(Some(Refresh {
-            server,
-            token: refresh_token,
-            regno,
-        })));
-        effects.push(Effect::SetSocketAuth(Some(token)));
-        effects.push(Effect::ResetUdpJwt);
+        let effects = vec![
+            Effect::SaveRefresh(Some(Refresh {
+                server,
+                token: refresh_token,
+                regno,
+            })),
+            Effect::SetSocketAuth(Some(token)),
+            Effect::ResetUdpJwt,
+        ];
         (stamp, effects)
     }
 
@@ -428,32 +414,12 @@ impl AuthMachine {
         if source == GrantKind::Proof {
             return (false, Vec::new());
         }
-        let from = self.phase.name();
         let mut effects = Vec::new();
         let removed = *code == ServerCode::DeviceRemoved;
         let code = code.as_str();
-        match (source, removed) {
-            (GrantKind::V2, _) => {
-                effects.push(Effect::ForgetV2Token);
-                info!(
-                    from,
-                    to = self.phase.name(),
-                    event = "token_refused",
-                    source = source.as_str(),
-                    code,
-                    gen = self.generation,
-                    jwt_epoch = self.jwt_epoch,
-                    "auth transition"
-                );
-            }
-            (_, true) => {
-                let message = error.message().to_string();
-                self.clear_identity("token_refused", code, true, &mut effects);
-                self.removed = Some((self.generation, message));
-            }
-            _ => {
-                self.clear_identity("token_refused", code, false, &mut effects);
-            }
+        self.clear_identity("token_refused", code, removed, &mut effects);
+        if removed {
+            self.removed = Some((self.generation, error.message().to_string()));
         }
         (true, effects)
     }
@@ -636,7 +602,6 @@ mod tests {
             server: SERVER,
             regno: Some(REGNO),
             refresh,
-            v2_token: None,
             allow_proof,
             now_ms,
         }
@@ -691,7 +656,6 @@ mod tests {
             server: SERVER,
             regno: Some(REGNO),
             refresh: Some(&refresh),
-            v2_token: None,
             allow_proof: true,
             now_ms: 0,
         };
@@ -822,7 +786,6 @@ mod tests {
             server: SERVER,
             regno: None,
             refresh: None,
-            v2_token: None,
             allow_proof: true,
             now_ms: 0,
         });
@@ -840,7 +803,7 @@ mod tests {
             _ => None,
         };
         machine.on_proved(SERVER, "22bce0001", "t1".into(), 0);
-        assert!(machine.has_usable_identity(SERVER, Some(REGNO), None, false));
+        assert!(machine.has_usable_identity(SERVER, Some(REGNO), None));
         // A lost answer, the server busy, or the engine still on it: the ticket stays, so no
         // proof runs again (not even where proving isn't allowed).
         for error in [
@@ -900,7 +863,7 @@ mod tests {
         assert_eq!(ticket(&mut machine, 1), None);
         machine.on_proved(SERVER, REGNO, "t3".into(), 0);
         assert_eq!(ticket(&mut machine, PROVED_TICKET_MS), None);
-        assert!(!machine.has_usable_identity(SERVER, Some(REGNO), None, false));
+        assert!(!machine.has_usable_identity(SERVER, Some(REGNO), None));
     }
 
     #[test]
@@ -910,7 +873,7 @@ mod tests {
         assert!(matching_refresh(SERVER, Some(REGNO), Some(&refresh)).is_some());
         assert!(matching_refresh(SERVER, Some("22BCE9999"), Some(&refresh)).is_none());
         let machine = AuthMachine::new();
-        assert!(!machine.has_usable_identity(SERVER, None, Some(&refresh), false));
+        assert!(!machine.has_usable_identity(SERVER, None, Some(&refresh)));
     }
 
     #[test]

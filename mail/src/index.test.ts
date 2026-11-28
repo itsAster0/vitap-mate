@@ -9,6 +9,7 @@ const ID = "k3f9x2ab7q";
 const TOKEN = "mail-token-mail-token-mail-token";
 
 const OTP_MAIL = [
+  "Authentication-Results: mx.cloudflare.net; dkim=pass header.d=vitap.ac.in",
   "From: VTOP <noreply.sdc@vitap.ac.in>",
   `To: otp+${ID}@vmate.aster0.dev`,
   "Subject: VTOP Login OTP",

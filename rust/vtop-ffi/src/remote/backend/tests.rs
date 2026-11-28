@@ -8,7 +8,6 @@ use super::identity::{KEPT_SIGN_OUT, KeptAfter, KeptSignOut, Refresh};
 use super::live::{LiveError, LiveListener, LiveTopic};
 use super::*;
 use crate::device::EdgeError;
-use crate::remote::account_token;
 use crate::test_edge::{Edge, REFRESH, keep_token, paths, serve, signed_in};
 use crate::{Core, CoreError};
 
@@ -100,26 +99,6 @@ async fn another_students_refresh_token_is_never_sent() {
         Err(CoreError::ConsentDenied)
     ));
     assert!(paths(&edge).is_empty());
-}
-
-#[tokio::test]
-async fn a_v2_account_token_is_traded_in_once() {
-    let (core, edge, _server) = setup("v2").await;
-    let saved = account_token::Saved {
-        server: "https://vmate.aster0.dev".into(),
-        registration_number: "22BCE0001".into(),
-        token: "v2tok".into(),
-        expires_at: 0,
-    };
-    core.write_plain(account_token::FILE, &saved);
-    can(&edge, "account:view", 200, json!({}));
-    view(&core, "f", false).await.unwrap().unwrap();
-    let sent = body(&edge, 0);
-    assert_eq!(sent["v2AccountToken"], "v2tok");
-    assert_eq!(sent["device"]["platform"], "android");
-    assert_eq!(sent["device"]["sealKey"], json!(core.device().seal_key));
-    assert!(!core.at(account_token::FILE).exists());
-    assert!(core.device().refresh.is_some());
 }
 
 #[tokio::test]

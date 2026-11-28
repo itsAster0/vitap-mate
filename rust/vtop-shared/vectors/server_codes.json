@@ -5,8 +5,6 @@
     "device_removed",
     "refresh_reused",
     "refresh_invalid",
-    "token_invalid",
-    "token_expired",
     "not_found",
     "bad_request",
     "demo_unavailable",

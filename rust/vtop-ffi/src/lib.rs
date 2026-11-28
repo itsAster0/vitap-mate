@@ -114,14 +114,13 @@ const SELECTED: &str = "semester.json";
 const PAGES: &str = "pages";
 /// The signed-in student's own files, forgotten (with every cached page) on sign-out and when
 /// another account signs in over the saved one.
-const STUDENT_FILES: [&str; 8] = [
+const STUDENT_FILES: [&str; 7] = [
     SEMESTERS,
     SELECTED,
     remote::forwarding::FILE,
     remote::forwarding::PROGRESS_FILE,
     pages::changes::FILE,
     remote::consent::FILE,
-    remote::account_token::FILE,
     demo::FILE,
 ];
 const ATTENDANCE: &str = spec::ATTENDANCE.file;
