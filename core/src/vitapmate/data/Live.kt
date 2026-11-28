@@ -61,7 +61,7 @@ object Live {
                             LiveError.Transient -> {}
                             is LiveError.NoIdentity -> close()
                             is LiveError.Stopped -> failing.update {
-                                it + (topic to Problem(ProblemKind.UNEXPECTED, "Live Updates Stopped", error.message, id, retryable = true, userInitiated = false))
+                                it + (topic to Problem(ProblemKind.UNEXPECTED, "Live updates stopped", error.message, id, retryable = true, userInitiated = false))
                             }
                         }
                     }

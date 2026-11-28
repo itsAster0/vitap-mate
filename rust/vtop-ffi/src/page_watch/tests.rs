@@ -613,6 +613,6 @@ fn cancel_all_turns_loading_into_not_loaded_without_toast() {
     else {
         unreachable!();
     };
-    assert_eq!(problem.title, "Not Loaded");
+    assert_eq!(problem.title, "Not loaded");
     assert!(!problem.toasts(false));
 }

@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -85,13 +86,13 @@ fun AttendanceGuide() {
                 Column(verticalArrangement = Arrangement.spacedBy(Space.lg)) {
                     Explained(1, "92%", "VTOP's own percentage. VTOP rounds up, so 74.5% shows as 75%. The app checks 75% against the exact figure, so a course showing 75% can still say Attend 1.")
                     Explained(2, "22/24", "Classes VTOP has posted, attended out of held. On duty counts as attended.")
+                    Explained(3, "1 not posted", "Classes already held that VTOP hasn't posted yet. The app can't know whether you went, so it still counts them as open.")
                     Explained(
-                        3,
+                        4,
                         "Can skip 5",
                         "Classes you can miss in a row and stay at 75% or above. Below 75% it reads Attend 2, the classes in a row you need to get back. Don't skip means the next miss takes you below 75%.",
                         math = "22 ÷ 29 = 75.9%     22 ÷ 30 = 73.3%",
                     ) { SkipStrip() }
-                    Explained(4, "1+", "Classes already held that VTOP hasn't posted yet. The app can't know whether you went, so it still counts them as open.")
                     Explained(5, "16 left", "Classes still to come, from your timetable and the academic calendar. Holidays, exam days and Sundays don't count. Today's classes count until they start.")
                     Explained(
                         6,
@@ -143,6 +144,8 @@ private fun ExampleCourse() {
                 Box(Modifier.weight(1f))
                 Text("22/24", style = MaterialTheme.typography.titleMedium, color = muted)
                 Mark(2)
+                Text("· 1 not posted", style = MaterialTheme.typography.bodyMedium, color = muted)
+                Mark(3)
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
                 Text(
@@ -151,11 +154,9 @@ private fun ExampleCourse() {
                     style = MaterialTheme.typography.labelLarge,
                     color = tones.success.onSubtle,
                 )
-                Mark(3)
-            }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
-                Text("1+", style = MaterialTheme.typography.bodyMedium, color = muted)
                 Mark(4)
+            }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.xs), itemVerticalAlignment = Alignment.CenterVertically) {
                 Text("16 left ·", style = MaterialTheme.typography.bodyMedium)
                 Mark(5)
                 Text("8 to spare ·", style = MaterialTheme.typography.bodyMedium)

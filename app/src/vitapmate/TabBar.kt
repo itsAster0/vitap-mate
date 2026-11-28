@@ -37,6 +37,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
@@ -78,7 +81,7 @@ fun TabBarLead() {
     val label = running?.let { thing(it.label) + (work.running.size - 1).let { more -> if (more > 0) " +$more" else "" } }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
-            Modifier.clip(MaterialTheme.shapes.large).clickable { activity = true }.padding(horizontal = 8.dp, vertical = 6.dp).testTag("bar.activity"),
+            Modifier.clip(MaterialTheme.shapes.large).clickable(onClickLabel = "show activity") { activity = true }.padding(horizontal = 8.dp, vertical = 6.dp).testTag("bar.activity"),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             AnimatedContent(
@@ -117,7 +120,7 @@ fun ActivityTitle(title: String) {
     var activity by rememberSaveable { mutableStateOf(false) }
     val work by Activity.state.collectAsState()
     val running = work.running.lastOrNull()?.label?.let(::thing)
-    Box(Modifier.clip(MaterialTheme.shapes.large).clickable { activity = true }.testTag("bar.activity")) {
+    Box(Modifier.clip(MaterialTheme.shapes.large).clickable(onClickLabel = "show activity") { activity = true }.testTag("bar.activity")) {
         AnimatedContent(
             running,
             transitionSpec = { (slideInVertically { it / 2 } + fadeIn()) togetherWith (slideOutVertically { -it / 2 } + fadeOut()) },
@@ -190,10 +193,18 @@ fun SemesterButton() {
     val other = list?.takeIf { it.selected != null && it.items.firstOrNull()?.id != it.selected }?.items?.firstOrNull { it.id == list.selected }
     AnimatedVisibility(other != null, enter = scaleIn() + fadeIn(), exit = scaleOut() + fadeOut()) {
         val shown = other ?: return@AnimatedVisibility
-        IconButton({ open = true }, Modifier.testTag("bar.semester")) {
-            Box(Modifier.size(32.dp).background(AppTheme.tones.warning.subtle, CircleShape), Alignment.Center) {
-                Icon(seasonIcon(shown.season), "Showing ${shortSemesterName(shown)}; a newer semester is out", Modifier.size(18.dp), tint = AppTheme.tones.warning.onSubtle)
-            }
+        // The name says which semester is showing; the warning tone says a newer one is out.
+        val warning = AppTheme.tones.warning
+        Row(
+            Modifier.minimumInteractiveComponentSize().testTag("bar.semester")
+                .semantics(mergeDescendants = true) { contentDescription = "Showing ${shortSemesterName(shown)}; a newer semester is out" }
+                .clip(CircleShape).background(warning.subtle).clickable(onClickLabel = "choose semester") { open = true }
+                .padding(start = 8.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(seasonIcon(shown.season), null, Modifier.size(18.dp), tint = warning.onSubtle)
+            Text(shortSemesterName(shown), style = MaterialTheme.typography.labelLarge, color = warning.onSubtle, maxLines = 1)
         }
     }
     if (open) SemesterPickerSheet { open = false }

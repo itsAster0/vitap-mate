@@ -25,13 +25,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import kotlin.math.floor
 import kotlinx.coroutines.Dispatchers
@@ -62,8 +59,8 @@ internal fun rememberOutlook(key: Any?): Map<String, AttendancePlan> {
 }
 
 /**
- * The outlook as connected cells: "1+16" over "left till CAT-2" (the muted "1+" is held but not
- * posted yet, then the classes to come, till the exam when the plan stops at one), then "8" over
+ * The outlook as connected cells: "16" over "left till CAT-2" (the classes to come, till the exam
+ * when the plan stops at one; held classes VTOP hasn't posted show on the card's count line), then "8" over
  * "to spare" ("N needed" below 75%, or an alert cell in [tone] reading "short of 75%" when even all
  * of them are not enough), then "95%" over "max". Without [showSkip] the middle cell is left out.
  * No classes left: one cell saying so. Labs count in sessions. TalkBack reads it as one sentence.
@@ -82,11 +79,10 @@ internal fun OutlookLine(course: AttendanceCourse, plan: AttendancePlan, showSki
         else -> "${plan.canMiss}" to "to spare"
     }
     val best = "${floor(plan.bestPercent).toInt()}%"
-    val unposted = if (plan.unposted > 0) "${plan.unposted}+" else ""
     // What TalkBack reads: the sentence the one-line outlook used to show.
     val sentence = when {
         left > 0 -> listOfNotNull(
-            "$unposted${plan.upcoming} $until",
+            "${plan.upcoming} $until",
             spare?.let { (n, what) -> listOfNotNull(n, what).joinToString(" ") },
             "$best max",
         ).joinToString("  ·  ")
@@ -105,13 +101,7 @@ internal fun OutlookLine(course: AttendanceCourse, plan: AttendancePlan, showSki
         }
         val count = if (spare != null) 3 else 2
         Cell(Modifier.weight(1.35f), connected(0, count, 16.dp, 6.dp), scheme.surfaceContainer) {
-            Value(
-                buildAnnotatedString {
-                    withStyle(SpanStyle(fontWeight = FontWeight.Medium, color = scheme.onSurfaceVariant)) { append(unposted) }
-                    append("${plan.upcoming}")
-                },
-                scheme.onSurface,
-            )
+            Value(AnnotatedString("${plan.upcoming}"), scheme.onSurface)
             Key(until, scheme.onSurfaceVariant)
         }
         spare?.let { (n, what) ->

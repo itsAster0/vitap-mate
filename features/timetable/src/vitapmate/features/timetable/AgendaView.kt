@@ -204,7 +204,8 @@ private fun DayContent(
     )
     // Back-to-back classes form one group; free time splits groups.
     val groups = mutableListOf<MutableList<Int>>()
-    d.schedule.indices.forEach { i -> if (i == 0 || d.gapBefore(i) >= MIN_BREAK) groups += mutableListOf(i) else groups.last() += i }
+    // A day off lists its classes as one group: none meet, so there is no free time between them.
+    d.schedule.indices.forEach { i -> if (i == 0 || d.dayOff == null && d.gapBefore(i) >= MIN_BREAK) groups += mutableListOf(i) else groups.last() += i }
     groups.forEach { group ->
         val i0 = group.first()
         if (i0 > 0) {
@@ -237,10 +238,11 @@ private fun DayContent(
                             if (k == group.size - 1) Outer else Inner,
                         ),
                     ),
-                    // A Lab FAT doesn't count towards attendance.
-                    record = if (!insights || labFat) null else attendance.forSlot(c.slot),
+                    // A Lab FAT doesn't count towards attendance; a class that doesn't meet has nothing to skip.
+                    record = if (!insights || labFat || off) null else attendance.forSlot(c.slot),
                     minuteNow = if (d.isToday && !off) minuteNow else null,
                     labFat = labFat,
+                    off = off,
                     lastClass = insights && d.isLastClass(c),
                     clash = insights && c in d.clashes,
                     // On a class day, a lab that doesn't meet says so; a day off says it once, in the card.

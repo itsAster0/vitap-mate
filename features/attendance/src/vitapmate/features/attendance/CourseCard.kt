@@ -89,10 +89,13 @@ internal fun CourseCard(
     }
     val danger = course.debarred
     // The chip is what VTOP's count allows right now; the outlook counts till the exam or the end.
-    val advice = if (insights) course.advice(showSkipAdvice) else null
+    // With no classes left this semester there is nothing to skip or attend, so no chip.
+    val advice = if (insights && plan?.semesterOver != true) course.advice(showSkipAdvice) else null
     val name = course.name.ifBlank { course.code }
     val attended = if (insights) course.sessionsAttended else course.attended
     val held = if (insights) course.sessionsHeld else course.total
+    // The plan also counts classes held since VTOP's last update; VTOP's own gap until it loads.
+    val unposted = if (insights) plan?.unposted ?: course.sessionsUnposted else 0
     val percentLabel = if (insights) course.percentLabel else course.reportedPercentLabel
     val barPercent = if (insights) course.percent else (course.reportedPercent ?: 0.0)
     val debarLine = if (insights) course.debarLine else course.verbatimDebar
@@ -104,6 +107,7 @@ internal fun CourseCard(
                 contentDescription = listOfNotNull(
                     name,
                     if (course.total == 0) "no classes yet" else "$percentLabel, $attended of $held attended",
+                    "$unposted not posted".takeIf { unposted > 0 },
                     debarLine,
                     advice,
                 ).joinToString(", ")
@@ -129,6 +133,8 @@ internal fun CourseCard(
                 else buildAnnotatedString {
                     withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = scheme.onSurface)) { append("$attended") }
                     append("/$held${if (insights && course.isLab) " sessions" else ""}")
+                    // Held but not posted yet: beside the count it belongs with, not in the outlook.
+                    if (unposted > 0) append(" · $unposted not posted")
                 },
                 Modifier.weight(1f),
                 style = MaterialTheme.typography.bodyMedium.nums(),

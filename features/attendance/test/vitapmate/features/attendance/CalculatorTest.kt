@@ -4,7 +4,10 @@ import java.time.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import vitapmate.core.AttendanceCourse
+import vitapmate.core.AttendancePlan
 import vitapmate.core.ClassKind
 
 internal fun course(
@@ -55,6 +58,16 @@ class CalculatorTest {
         assertEquals(Standing.Below, course(2, 4, safe = false).standing)
         assertEquals(Standing.Edge, course(3, 4, canSkip = 0).standing)
         assertEquals(Standing.Safe, course(9, 10, canSkip = 2).standing)
+    }
+
+    @Test
+    fun semesterOverOnlyAtTheEndWithNothingLeft() {
+        fun plan(until: String?, upcoming: Int, unposted: Int) =
+            AttendancePlan(until, 0, 30, 40, upcoming, unposted, 0, 0, 75.0, emptyList())
+        assertTrue(plan(null, 0, 0).semesterOver)
+        assertFalse(plan(null, 0, 1).semesterOver)
+        assertFalse(plan(null, 3, 0).semesterOver)
+        assertFalse(plan("CAT-2", 0, 0).semesterOver)
     }
 
     @Test

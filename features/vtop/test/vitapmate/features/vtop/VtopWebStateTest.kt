@@ -14,7 +14,7 @@ class VtopWebStateTest {
     private val session2 = WebSession(baseUrl = "https://vtop.vitap.ac.in", startUrl = "https://vtop.vitap.ac.in/vtop/content?2")
 
     // Rust maps a CoreException (problemOf), and host tests load no Rust library.
-    private val offlineProblem = Problem(ProblemKind.OFFLINE, "No Internet Connection", "Check your connection.", "f1", retryable = true)
+    private val offlineProblem = Problem(ProblemKind.OFFLINE, "No internet connection", "Check your connection.", "f1", retryable = true)
 
     private fun openToActive(nowMs: Long = 1_000L): VtopWebState {
         var state = VtopWebState()

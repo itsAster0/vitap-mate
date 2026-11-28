@@ -186,7 +186,7 @@ private fun Overview(detail: AttendanceDetail, insights: Boolean) {
         ),
         verticalArrangement = Arrangement.spacedBy(Space.lg),
     ) {
-        item("hero") { Hero(course, insights) }
+        item("hero") { Hero(course, insights, over = detail.plans.any { it.semesterOver }) }
         if (!insights) item("insights.hint") { InsightsHint() }
         if (insights && detail.classes.any { it.status != null }) item("insights") { Insights(detail) }
         if (detail.classes.isNotEmpty()) item("calendar") { ClassCalendar(detail.classes, showTally = insights) }
@@ -202,7 +202,7 @@ private fun Overview(detail: AttendanceDetail, insights: Boolean) {
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun Hero(course: AttendanceCourse, insights: Boolean) {
+private fun Hero(course: AttendanceCourse, insights: Boolean, over: Boolean) {
     val standing = course.standing
     val tone = when {
         insights -> standing.tone()
@@ -245,7 +245,7 @@ private fun Hero(course: AttendanceCourse, insights: Boolean) {
                 )
                 Column(Modifier.weight(1f).padding(start = Space.md, bottom = Space.sm), horizontalAlignment = Alignment.End) {
                     if (insights) {
-                        (course.debarLine ?: course.advice(showSkip = Settings.effectiveSkipAdvice))?.let {
+                        (course.debarLine ?: course.advice(showSkip = Settings.effectiveSkipAdvice).takeIf { !over })?.let {
                             Text(it, style = MaterialTheme.typography.titleSmallEmphasized.nums(fontWeight = FontWeight.Bold), color = ink, textAlign = TextAlign.End)
                         }
                         Text(standing.label, style = MaterialTheme.typography.labelMedium, color = ink.copy(alpha = 0.8f), textAlign = TextAlign.End)

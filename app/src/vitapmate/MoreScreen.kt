@@ -172,8 +172,8 @@ private fun FeatureTile(feature: Feature, pinned: Boolean, shape: Shape, onClick
             )
         }
         if (pinned) {
-            Box(Modifier.align(Alignment.TopEnd).padding(top = 10.dp, end = 12.dp).size(22.dp).background(tones.accentTone.subtle, CircleShape), Alignment.Center) {
-                Icon(Lucide.Pin, null, Modifier.size(11.dp), tint = tones.accent)
+            Box(Modifier.align(Alignment.TopEnd).padding(top = 10.dp, end = 12.dp).size(24.dp).background(tones.accentTone.subtle, CircleShape), Alignment.Center) {
+                Icon(Lucide.Pin, null, Modifier.size(14.dp), tint = tones.accentTone.onSubtle)
             }
         }
     }

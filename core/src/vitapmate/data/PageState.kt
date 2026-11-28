@@ -110,6 +110,6 @@ class ServerFailure(val flow: String, override val cause: Throwable) : Exception
  */
 fun problemOf(e: Throwable, flow: String, server: Boolean = false): Problem =
     (e as? CoreException)?.let { rustProblemOf(it, flow, server) }
-        ?: Problem(ProblemKind.UNEXPECTED, "Something Went Wrong", UNEXPECTED, flow, retryable = true)
+        ?: Problem(ProblemKind.UNEXPECTED, "Something went wrong", UNEXPECTED, flow, retryable = true)
 
 private const val UNEXPECTED = "Something went wrong. Try again; if it keeps happening, open Details and share the log."

@@ -51,3 +51,6 @@ traces/
 backend/.env*.local
 backend/node_modules
 backend/.convex
+
+# Claude Code agent worktrees
+.claude/worktrees/

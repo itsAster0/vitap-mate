@@ -65,6 +65,7 @@ fun ClassItem(
     record: AttendanceCourse?,
     minuteNow: Int?,
     labFat: Boolean,
+    off: Boolean,
     lastClass: Boolean,
     clash: Boolean,
     note: String?,
@@ -79,7 +80,7 @@ fun ClassItem(
     val tones = AppTheme.tones
     val live = state == ClassState.Now
     // Over (and not recapped) or not meeting: the text steps back to the muted role.
-    val muted = state == ClassState.Done && !showPosted || note != null
+    val muted = state == ClassState.Done && !showPosted || off || note != null
     val text = if (muted) scheme.onSurfaceVariant else scheme.onSurface
     val tone = if (labFat) tones.warning else if (slot.kind == ClassKind.LAB) tones.lab else tones.accentTone
     val rail = if (state == ClassState.Done) tones.accent else scheme.outlineVariant

@@ -33,6 +33,8 @@ pub struct Problem {
     pub user_initiated: bool,
 }
 
+const VTOP_DOWN: &str = "This is on VTOP's side, not your connection. Try again in a few minutes.";
+
 const UNEXPECTED: &str =
     "Something went wrong. Try again; if it keeps happening, open Details and share the log.";
 
@@ -65,52 +67,43 @@ impl Problem {
         match error {
             CoreError::Offline => p(
                 K::Offline,
-                "No Internet Connection",
+                "No internet connection",
                 &format!(
-                    "We couldn't reach {}. Check your internet connection and try again.",
-                    if server { "the server" } else { "VTOP" }
+                    "Couldn't reach {}. Check your internet connection and try again.",
+                    if server { "vitapmate" } else { "VTOP" }
                 ),
             ),
-            CoreError::VtopUnavailable { reason } => {
-                let reason = reason.trim().trim_end_matches('.');
-                let reason = if reason.is_empty() {
-                    "VTOP is not answering"
-                } else {
-                    reason
-                };
-                p(
-                    K::VtopDown,
-                    "VTOP Is Down",
-                    &format!(
-                        "{reason}. This is on VTOP's side, not your connection; try again in a few minutes."
-                    ),
-                )
-            }
+            // VTOP's reason ("Gateway timeout", "VTOP returned 502") is for the log, not the student.
+            CoreError::VtopUnavailable { .. } => p(
+                K::VtopDown,
+                "VTOP isn't responding",
+                VTOP_DOWN,
+            ),
             CoreError::InvalidCredentials => p(
                 K::SignInNeeded,
-                "VTOP Sign-In Failed",
-                "VTOP rejected the saved password. Update it in Settings, under Your account.",
+                "VTOP sign-in failed",
+                "VTOP didn't accept your saved password. Update it in Settings, under Your account.",
             )
             .not_retryable(),
             CoreError::NotSignedIn => p(
                 K::SignInNeeded,
-                "Sign-In Needed",
-                "Your saved session expired. Please sign in again.",
+                "Sign in again",
+                "You've been signed out of VTOP. Sign in again to carry on.",
             )
             .not_retryable(),
             CoreError::PasswordLocked => p(
                 K::Unexpected,
-                "Couldn't Open Your Password",
-                "The phone's keystore didn't open the saved password just now. Try again in a moment.",
+                "Couldn't unlock your password",
+                "Your phone didn't unlock the saved password just now. Try again in a moment.",
             ),
             CoreError::OtpRequired { .. } => p(
                 K::OtpNeeded,
-                "Verify Your Sign-In",
-                "We need to verify this sign-in with the OTP sent to your registered email.",
+                "Verify your sign-in",
+                "Enter the OTP VTOP sent to your registered email.",
             ),
             CoreError::OtpRejected { reason, .. } => p(
                 K::OtpRejected,
-                "OTP Not Accepted",
+                "OTP not accepted",
                 &or(
                     reason,
                     "That OTP didn't work. Check the code, or ask for a new one, and try again.",
@@ -118,26 +111,26 @@ impl Problem {
             ),
             CoreError::SemesterNeeded => p(
                 K::SemesterNeeded,
-                "Choose Your Semester",
+                "Choose your semester",
                 "Pick the semester to show in Settings → Account → Semester.",
             )
             .not_retryable(),
             CoreError::ConsentDenied => p(
                 K::ConsentDenied,
-                "Not Sent",
-                "Not sent: your VTOP cookie stays on the phone.",
+                "Not sent",
+                "Your VTOP sign-in stays on this phone.",
             ),
-            // A "Not now" on the registration number's sheet: as quiet as the cookie's no.
+            // A "Not now" on the registration number's sheet: as quiet as the session's no.
             CoreError::RegnoNotShared => p(
                 K::ConsentDenied,
-                "Not Shared",
-                "This needs your registration number on the vitapmate server. Share it from Settings → Connections.",
+                "Not shared",
+                "This needs your registration number shared with vitapmate. Share it from Settings → Connections.",
             ),
             CoreError::Other { reason } if server => {
-                p(K::Unexpected, "Server Problem", &or(reason, UNEXPECTED))
+                p(K::Unexpected, "Something went wrong", &or(reason, UNEXPECTED))
             }
-            CoreError::Other { .. } => p(K::Unexpected, "VTOP Problem", UNEXPECTED),
-            CoreError::ForwardingOff { .. } => p(K::Unexpected, "Something Went Wrong", UNEXPECTED),
+            CoreError::Other { .. } => p(K::Unexpected, "Something went wrong", UNEXPECTED),
+            CoreError::ForwardingOff { .. } => p(K::Unexpected, "Something went wrong", UNEXPECTED),
         }
     }
 
@@ -147,7 +140,7 @@ impl Problem {
             user_initiated: false,
             ..Self::new(
                 ProblemKind::Unexpected,
-                "Not Loaded",
+                "Not loaded",
                 "This page stopped loading before it finished. Try again.",
                 flow,
             )
@@ -229,7 +222,7 @@ mod tests {
         };
         let off = Problem::of(&off, "f1", false);
         assert_eq!(off.kind, K::Unexpected);
-        assert_eq!(off.title, "Something Went Wrong");
+        assert_eq!(off.title, "Something went wrong");
     }
 
     #[test]
@@ -242,28 +235,14 @@ mod tests {
     }
 
     #[test]
-    fn vtop_down_uses_the_reason_or_a_default() {
-        assert_eq!(
-            Problem::of(&down("VTOP returned 502."), "f", false).message,
-            "VTOP returned 502. This is on VTOP's side, not your connection; try again in a few minutes."
-        );
-        assert!(
-            Problem::of(&down("  "), "f", false)
-                .message
-                .starts_with("VTOP is not answering.")
-        );
-    }
-
-    #[test]
-    fn vtop_down_trims_reason_and_falls_back() {
-        assert_eq!(
-            Problem::of(&down("  Gateway timeout...  "), "f", false).message,
-            "Gateway timeout. This is on VTOP's side, not your connection; try again in a few minutes."
-        );
-        assert_eq!(
-            Problem::of(&down(" ... "), "f", false).message,
-            "VTOP is not answering. This is on VTOP's side, not your connection; try again in a few minutes."
-        );
+    fn vtop_down_keeps_vtops_reason_out_of_the_message() {
+        for reason in ["VTOP returned 502.", "  Gateway timeout...  ", "  "] {
+            let p = Problem::of(&down(reason), "f", false);
+            assert_eq!(
+                (p.title.as_str(), p.message.as_str()),
+                ("VTOP isn't responding", VTOP_DOWN)
+            );
+        }
     }
 
     #[test]
@@ -311,7 +290,7 @@ mod tests {
     fn server_failures_blame_the_server_and_keep_their_flow() {
         let offline = Problem::of(&CoreError::Offline, "s1", true);
         assert_eq!(offline.flow, "s1");
-        assert!(offline.message.contains("the server") && !offline.message.contains("VTOP"));
+        assert!(offline.message.contains("vitapmate") && !offline.message.contains("VTOP"));
         assert_eq!(
             Problem::of(&other(" Proof rejected "), "s2", true).message,
             "Proof rejected"
@@ -328,19 +307,19 @@ mod tests {
         let server = Problem::of(&other("Rate limited"), "s", true);
         assert_eq!(
             (server.title.as_str(), server.message.as_str()),
-            ("Server Problem", "Rate limited")
+            ("Something went wrong", "Rate limited")
         );
         let vtop = Problem::of(&other("Rate limited"), "s", false);
         assert_eq!(
             (vtop.title.as_str(), vtop.message.as_str()),
-            ("VTOP Problem", UNEXPECTED)
+            ("Something went wrong", UNEXPECTED)
         );
     }
 
     #[test]
     fn not_loaded_is_quiet_and_retryable() {
         let p = Problem::not_loaded("f");
-        assert_eq!(p.title, "Not Loaded");
+        assert_eq!(p.title, "Not loaded");
         assert!(p.retryable && !p.user_initiated);
         assert!(!p.toasts(false));
     }

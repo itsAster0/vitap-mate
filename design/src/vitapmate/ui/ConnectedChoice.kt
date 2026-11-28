@@ -48,8 +48,8 @@ private val TightPadding = 6.dp
  * One of [options], as M3 Expressive connected toggle buttons sharing the width; the selected one
  * fills with the primary colour and rounds fully. Each button is tagged `<tag>.<key>`. With
  * [iconOnly] the buttons show just the icon (the label is read out) and take only their size.
- * With [labelOnSelected] every button shows its icon and only the selected one adds its label,
- * growing with a spring while the others shrink. Labels never truncate: when space is short the
+ * With [labelOnSelected], when the labels don't fit side by side, every button shows its icon and
+ * only the selected one adds its label, growing with a spring while the others shrink. Labels never truncate: when space is short the
  * icons drop, then the padding tightens, then the buttons take widths by their labels. [badge]
  * puts a count (when above 0) in a small accent pill after a button's content.
  */
@@ -96,7 +96,8 @@ fun <T> ConnectedChoice(
                 )
             }
         }
-        if (labelOnSelected && icon != null) {
+        // Labels on every button whenever they fit; icon-only buttons are hard to tell apart.
+        if (labelOnSelected && icon != null && !even) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
                 options.forEachIndexed { i, option ->
                     val on = option == selected
