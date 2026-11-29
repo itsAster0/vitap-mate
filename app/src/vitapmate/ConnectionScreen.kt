@@ -77,6 +77,9 @@ import vitapmate.ui.showToast
 /** Route id of Settings → Connection. */
 const val CONNECTION = "connection"
 
+/** Last read route status, so Connection renders its hero on frame 1 while refreshing in place. */
+internal var lastRouteStatus: RouteStatus? = null
+
 private class RouteChoice(val route: VtopRoute, val title: String, val icon: ImageVector, val summary: String)
 
 private val CHOICES = listOf(
@@ -99,10 +102,14 @@ fun VtopRoute.title() = CHOICES.first { it.route == this }.title
 fun ConnectionScreen() {
     val scope = rememberCoroutineScope()
     val haptics = rememberHaptics()
-    var status by remember { mutableStateOf<RouteStatus?>(null) }
+    var status by remember { mutableStateOf(lastRouteStatus) }
     var asking by remember { mutableStateOf<VtopRoute?>(null) }
     suspend fun load() {
-        status = orNull { coreFlow("connection.status") { c, f -> c.routeStatus(f) } }
+        val loaded = orNull { coreFlow("connection.status") { c, f -> c.routeStatus(f) } }
+        if (loaded != null) {
+            lastRouteStatus = loaded
+            status = loaded
+        }
     }
     // Read again after each VTOP run (the route it took, one skipped after failing), and when
     // the soonest skip ends. Keyed on the run itself: a long flow can hold more than one.
@@ -139,10 +146,11 @@ fun ConnectionScreen() {
 
     Page("Connection", CONNECTION) { padding ->
         LazyColumn(contentPadding = padding) {
-            status?.let { current -> item { RouteHero(current) } }
-            item {
+            status?.let { current -> item(key = "hero") { RouteHero(current, Modifier.animateItem()) } }
+            item(key = "choices") {
                 ListGroup(
                     "How the app reaches VTOP",
+                    Modifier.animateItem(),
                     footer = "If a route through the server fails, the app skips it for 5 minutes and goes straight to VTOP, so you still get your data.",
                 ) {
                     CHOICES.forEach { choice ->
@@ -193,7 +201,7 @@ fun ConnectionScreen() {
 /** The chosen route as a path (phone, server, VTOP) and the last refresh, in the hero style. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun RouteHero(status: RouteStatus) {
+private fun RouteHero(status: RouteStatus, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
     val tones = AppTheme.tones
     val route = status.chosen
@@ -204,7 +212,7 @@ private fun RouteHero(status: RouteStatus) {
         VtopRoute.UDP -> "UDP" to "fetches"
     }
     Column(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).clip(MaterialTheme.shapes.extraLarge)
+        modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).clip(MaterialTheme.shapes.extraLarge)
             .background(tones.accentTone.subtle).heroCookie().padding(18.dp).testTag("connection.hero"),
     ) {
         Text("Chosen route", style = MaterialTheme.typography.labelLarge, color = tones.accentTone.onSubtle)

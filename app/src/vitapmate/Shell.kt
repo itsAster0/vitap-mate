@@ -2,7 +2,11 @@ package vitapmate
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -11,7 +15,6 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.MutatePriority
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -20,8 +23,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -79,8 +80,14 @@ private sealed interface DisplayEntry {
 /** Snappy, fluid spring for gliding between tabs and settling after a nav-bar scrub. */
 private val TabSlideSpec = spring<Float>(dampingRatio = 0.88f, stiffness = 950f)
 
+/** Fluid full-screen push/pop springs: fast initial launch with velvety deceleration, zero bounce. */
+private val PushSpatial = spring<IntOffset>(dampingRatio = 0.94f, stiffness = 620f)
+private val PushScale = spring<Float>(dampingRatio = 0.94f, stiffness = 620f)
+private val PopSpatial = spring<IntOffset>(dampingRatio = 0.95f, stiffness = 720f)
+private val PopScale = spring<Float>(dampingRatio = 0.95f, stiffness = 720f)
+private val NavBarSpatial = spring<IntOffset>(dampingRatio = 0.92f, stiffness = 700f)
+
 /** Signed in: the screen on top of the back stack, the floating nav bar over it on tab roots. */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun Shell(nav: Nav) {
     val tabs = navTabs
@@ -157,27 +164,38 @@ fun Shell(nav: Nav) {
     }
 
     Box(Modifier.fillMaxSize().nestedScroll(barScroll.connection)) {
-        // Snappy springs: pushes slide cleanly; predictive back shrinks the page under your thumb.
-        val spatial = MaterialTheme.motionScheme.defaultSpatialSpec<IntOffset>()
-        val scale = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
-        val effects = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
-        // Going back is quicker than going forward: the page below is already known.
-        val backSpatial = MaterialTheme.motionScheme.fastSpatialSpec<IntOffset>()
-        val backEffects = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+        // Depth-ordered z-index keeps the top-most screen above the receding page on both push and pop.
+        val depth = (displayStack.size - 1).toFloat()
         NavDisplay(
             backStack = displayStack,
             onBack = nav::pop,
             transitionSpec = {
-                (slideInHorizontally(spatial) { it / 4 } + fadeIn(effects)) togetherWith
-                    (slideOutHorizontally(spatial) { -it / 10 } + fadeOut(effects))
+                ContentTransform(
+                    targetContentEnter = slideInHorizontally(PushSpatial) { it },
+                    initialContentExit = slideOutHorizontally(PushSpatial) { -it / 4 } +
+                        scaleOut(PushScale, targetScale = 0.95f) +
+                        fadeOut(tween(220, easing = FastOutSlowInEasing), targetAlpha = 0.45f),
+                    targetContentZIndex = depth,
+                )
             },
             popTransitionSpec = {
-                (slideInHorizontally(backSpatial) { -it / 10 } + fadeIn(backEffects)) togetherWith
-                    (slideOutHorizontally(backSpatial) { it / 4 } + fadeOut(backEffects))
+                ContentTransform(
+                    targetContentEnter = slideInHorizontally(PopSpatial) { -it / 4 } +
+                        scaleIn(PopScale, initialScale = 0.95f) +
+                        fadeIn(tween(200, easing = LinearOutSlowInEasing), initialAlpha = 0.45f),
+                    initialContentExit = slideOutHorizontally(PopSpatial) { it },
+                    targetContentZIndex = depth,
+                )
             },
             predictivePopTransitionSpec = {
-                (scaleIn(scale, initialScale = 0.95f) + fadeIn(effects)) togetherWith
-                    (scaleOut(scale, targetScale = 0.9f) + fadeOut(effects))
+                ContentTransform(
+                    targetContentEnter = scaleIn(PopScale, initialScale = 0.94f) +
+                        fadeIn(tween(200, easing = LinearOutSlowInEasing), initialAlpha = 0.45f),
+                    initialContentExit = scaleOut(PopScale, targetScale = 0.88f) +
+                        slideOutHorizontally(PopSpatial) { it / 6 } +
+                        fadeOut(tween(180, easing = FastOutSlowInEasing)),
+                    targetContentZIndex = depth,
+                )
             },
             entryProvider = { entry ->
                 NavEntry(entry, entry.key) {
@@ -212,8 +230,8 @@ fun Shell(nav: Nav) {
         AnimatedVisibility(
             nav.stack.size == 1,
             Modifier.align(Alignment.BottomCenter),
-            enter = slideInVertically(backSpatial) { it } + fadeIn(backEffects),
-            exit = slideOutVertically(backSpatial) { it } + fadeOut(backEffects),
+            enter = slideInVertically(NavBarSpatial) { it } + fadeIn(tween(180, easing = LinearOutSlowInEasing)),
+            exit = slideOutVertically(NavBarSpatial) { it } + fadeOut(tween(150, easing = FastOutSlowInEasing)),
         ) {
             DisposableEffect(Unit) {
                 onDispose {

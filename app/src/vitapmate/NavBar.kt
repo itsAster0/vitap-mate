@@ -405,7 +405,8 @@ private fun NavItem(
 ) {
     val proximity = (1f - abs(position() - index)).coerceIn(0f, 1f)
     val tint = lerp(inactiveTint, activeTint, proximity)
-    val iconScale = 1f + 0.06f * proximity
+    val iconScale = 1f + 0.07f * proximity
+    val filled = remember(feature.id, feature.icon) { navFilledIcon(feature.id, feature.icon) }
 
     Column(
         modifier
@@ -421,17 +422,32 @@ private fun NavItem(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
     ) {
-        Icon(
-            feature.icon,
-            contentDescription = null,
-            modifier = Modifier
-                .size(20.dp)
+        Box(
+            Modifier
+                .size(21.dp)
                 .graphicsLayer {
                     scaleX = iconScale
                     scaleY = iconScale
                 },
-            tint = tint,
-        )
+            contentAlignment = Alignment.Center,
+        ) {
+            if (proximity < 0.99f) {
+                Icon(
+                    feature.icon,
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 1f - proximity },
+                    tint = tint,
+                )
+            }
+            if (proximity > 0.01f) {
+                Icon(
+                    filled,
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxSize().graphicsLayer { alpha = proximity },
+                    tint = tint,
+                )
+            }
+        }
         Text(
             feature.label,
             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp, lineHeight = 12.sp, letterSpacing = 0.sp),

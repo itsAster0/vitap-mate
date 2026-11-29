@@ -53,7 +53,6 @@ import com.composables.icons.lucide.TriangleAlert
 import com.composables.icons.lucide.Utensils
 import kotlinx.coroutines.launch
 import vitapmate.core.Core
-import vitapmate.core.Route as VtopRoute
 import vitapmate.data.AccountWatch
 import vitapmate.data.Downloads
 import vitapmate.data.Foreground
@@ -71,6 +70,9 @@ import vitapmate.ui.StatusChip
 import vitapmate.ui.neutralTone
 import vitapmate.ui.rememberHaptics
 
+/** Last cached profile summary per user so Settings renders its header on frame 1 without popping in. */
+private var lastSettingsProfile: Pair<String?, Triple<String, String, String>>? = null
+
 /**
  * Account (with the semester), appearance (theme, colours, tabs), diagnostics and about. [jump] is
  * a group title to open scrolled to, as its chip would.
@@ -81,17 +83,27 @@ fun SettingsScreen(jump: String? = null) {
     val nav = LocalNav.current
     val scope = rememberCoroutineScope()
     val haptics = rememberHaptics()
-    val user by produceState<String?>(null, accountVersion) {
+    val currentUser = LocalUser.current
+    val user by produceState(currentUser, accountVersion) {
         value = orNull { coreFlow("settings.user", Core::signedInUser) }
     }
     // The name, VTOP's photo and the registration number from the cached profile, when the Profile page has fetched it.
-    val profile by produceState<Triple<String, String, String>?>(null) {
-        value = orNull { coreFlow("settings.profile", Core::cachedProfile) }
+    val initialProfile = remember(currentUser) { lastSettingsProfile?.takeIf { it.first == currentUser }?.second }
+    val profile by produceState(initialProfile, currentUser) {
+        val loaded = orNull { coreFlow("settings.profile", Core::cachedProfile) }
             ?.let { p -> p.name.ifBlank { null }?.let { Triple(it, p.photo, p.registrationNumber) } }
+        if (loaded != null) {
+            lastSettingsProfile = currentUser to loaded
+            value = loaded
+        }
     }
-    // The chosen route, for the Connection row's chip (the same read the Connection page makes).
-    val route by produceState<VtopRoute?>(null) {
-        value = orNull { coreFlow("settings.route") { c, f -> c.routeStatus(f) } }?.chosen
+    // The chosen route, for the Connection row's chip (shared with ConnectionScreen so it opens without jumping).
+    val route by produceState(lastRouteStatus?.chosen) {
+        val loaded = orNull { coreFlow("settings.route") { c, f -> c.routeStatus(f) } }
+        if (loaded != null) {
+            lastRouteStatus = loaded
+            value = loaded.chosen
+        }
     }
     val context = LocalContext.current
     val list = rememberLazyListState()
