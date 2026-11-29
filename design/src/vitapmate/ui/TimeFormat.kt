@@ -21,9 +21,15 @@ fun isoWeekday(day: Int): Int = Math.floorMod(day + 3, 7) + 1
 /** The Monday of [day]'s week. */
 fun mondayOf(day: Int): Int = day - isoWeekday(day) + 1
 
+private val utcZone = TimeZone.getTimeZone("UTC")
+private val dayFormats = ThreadLocal<HashMap<String, SimpleDateFormat>>()
+
 /** [day] in a `SimpleDateFormat` [pattern] ("EEEE", "d MMMM", "EEE d MMM"), US English like intl. */
-fun formatDay(day: Int, pattern: String): String =
-    SimpleDateFormat(pattern, Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }.format(Date(day * DAY_MS))
+fun formatDay(day: Int, pattern: String): String {
+    val map = dayFormats.get() ?: HashMap<String, SimpleDateFormat>().also(dayFormats::set)
+    val fmt = map.getOrPut(pattern) { SimpleDateFormat(pattern, Locale.US).apply { timeZone = utcZone } }
+    return fmt.format(Date(day * DAY_MS))
+}
 
 /** Whether the phone shows 24-hour time (Flutter's `MediaQuery.alwaysUse24HourFormat`). */
 @Composable

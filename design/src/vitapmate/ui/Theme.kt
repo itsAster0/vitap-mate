@@ -1,6 +1,8 @@
 package vitapmate.ui
 
 import android.os.Build
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -43,11 +45,43 @@ object Radii {
     val pill = 999.dp
 }
 
-/** Motion durations in ms for hand-written tweens; M3 components use the expressive motion scheme. */
+/** Motion durations in ms for hand-written tweens; M3 components use [AppMotionScheme]. */
 object Motion {
-    const val FAST = 120
-    const val MEDIUM = 220
-    const val SLOW = 360
+    const val FAST = 80
+    const val MEDIUM = 140
+    const val SLOW = 220
+}
+
+/**
+ * Snappy expressive motion scheme: keeps M3 Expressive's spring feel with higher stiffness and
+ * tighter damping so transitions, sheets, cards and controls feel fluid and immediate.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+object AppMotionScheme : MotionScheme {
+    private val defaultSpatial = spring<Any>(dampingRatio = 0.86f, stiffness = 1100f)
+    private val fastSpatial = spring<Any>(dampingRatio = 0.85f, stiffness = 2000f)
+    private val slowSpatial = spring<Any>(dampingRatio = 0.88f, stiffness = 650f)
+    private val defaultEffects = spring<Any>(dampingRatio = 1f, stiffness = 3200f)
+    private val fastEffects = spring<Any>(dampingRatio = 1f, stiffness = 5500f)
+    private val slowEffects = spring<Any>(dampingRatio = 1f, stiffness = 1800f)
+
+    @Suppress("UNCHECKED_CAST")
+    override fun <T> defaultSpatialSpec(): FiniteAnimationSpec<T> = defaultSpatial as FiniteAnimationSpec<T>
+
+    @Suppress("UNCHECKED_CAST")
+    override fun <T> fastSpatialSpec(): FiniteAnimationSpec<T> = fastSpatial as FiniteAnimationSpec<T>
+
+    @Suppress("UNCHECKED_CAST")
+    override fun <T> slowSpatialSpec(): FiniteAnimationSpec<T> = slowSpatial as FiniteAnimationSpec<T>
+
+    @Suppress("UNCHECKED_CAST")
+    override fun <T> defaultEffectsSpec(): FiniteAnimationSpec<T> = defaultEffects as FiniteAnimationSpec<T>
+
+    @Suppress("UNCHECKED_CAST")
+    override fun <T> fastEffectsSpec(): FiniteAnimationSpec<T> = fastEffects as FiniteAnimationSpec<T>
+
+    @Suppress("UNCHECKED_CAST")
+    override fun <T> slowEffectsSpec(): FiniteAnimationSpec<T> = slowEffects as FiniteAnimationSpec<T>
 }
 
 private val AppShapes = Shapes(
@@ -99,7 +133,7 @@ fun AppTheme(dark: Boolean = isSystemInDarkTheme(), palette: Palette? = Palette.
     val type = remember(inter) { AppType(inter) }
     val typography = remember(inter) { appTypography(inter) }
     val snackbar = remember { SnackbarHostState() }
-    MaterialExpressiveTheme(scheme, MotionScheme.expressive(), AppShapes, typography) {
+    MaterialExpressiveTheme(scheme, AppMotionScheme, AppShapes, typography) {
         CompositionLocalProvider(
             LocalColors provides remember(scheme, dark) { AppColors.of(scheme, dark) },
             LocalPalette provides remember(scheme, dark, chosen, wallpaper) { if (wallpaper) AppPalette.wallpaper(scheme, dark, context) else AppPalette.of(scheme, dark, chosen) },

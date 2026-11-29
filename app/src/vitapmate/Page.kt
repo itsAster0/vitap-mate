@@ -21,6 +21,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -32,6 +33,9 @@ import vitapmate.ui.AppTopBar
 
 /** Height the floating nav bar takes at the bottom (bar + its gap), excluding the gesture area. */
 val BarSpace = 96.dp
+
+/** True for tabs inside the shell's horizontal pager, so neighbouring tabs keep the tab bar while sliding in. */
+val LocalIsTabRoot = staticCompositionLocalOf { false }
 
 /**
  * One screen in the shell, over [content] (which gets the padding that clears both bars; it may
@@ -50,8 +54,8 @@ fun Page(
     content: @Composable (PaddingValues) -> Unit,
 ) {
     val nav = LocalNav.current
-    // This page's own place, not the stack size: the tab root drawn under a back keeps its tab header.
-    val root = (LocalRoute.current ?: nav.top) == nav.root
+    // This page's own place, not the stack size: the tab root drawn under a back or neighbour in the pager keeps its tab header.
+    val root = LocalIsTabRoot.current || (LocalRoute.current ?: nav.top) == nav.root
     // The tab bar follows the finger and stays where it's let go: the default snap pulled a
     // partly hidden bar (and the page under it) back down after a short scroll, a bounce.
     val scroll = if (root) TopAppBarDefaults.enterAlwaysScrollBehavior(snapAnimationSpec = null) else TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
