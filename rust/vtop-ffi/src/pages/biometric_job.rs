@@ -13,6 +13,7 @@ use vtop_core::types::AcademicCalendarData;
 use crate::pages::biometric::is_complete;
 use crate::pages::calendar::SemesterCalendar;
 use crate::problem::Problem;
+use crate::schedule::{RunOpts, RunSource, asking};
 use crate::settings::TunableKey;
 use crate::{CALENDAR, Core, CoreError, PAGES, traced};
 
@@ -210,8 +211,15 @@ impl Core {
                 return BiometricStep::More { fetched };
             }
 
+            // Each day through the fetch queue as a background run, so the student's taps go first.
+            let background = RunOpts {
+                source: RunSource::Background,
+                user: false,
+                has_cache: false,
+                priority: None,
+            };
             let outcomes = join_all(chunk.iter().map(|&day| async move {
-                match self.fetch_day(day).await {
+                match asking(background, self.fetch_day(day)).await {
                     Ok(_) => DayOutcome::Done,
                     Err(error) if is_sign_in(&error) => DayOutcome::SignIn(error),
                     Err(error) if is_unreachable(&error) => DayOutcome::Unreachable(error),

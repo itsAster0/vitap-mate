@@ -1,7 +1,10 @@
 //! [`super::Flight`]'s state, with no I/O: pure `next(state, event) -> (state, effects)`.
 //!
 //! Waiting laned runs are ordered by a live numeric [`priority`] (higher starts first), recomputed
-//! on every queue event; ties break by oldest (`at`), then `id`.
+//! on every queue event; ties break by oldest (`at`), then `id`. How many run at once adapts as
+//! congestion control does (AIMD): it starts at `fetch_lanes`, each quick page fetch adds one up
+//! to `lanes_max`, and a network failure or a slow fetch halves it down to `lanes_min`. Over UDP
+//! one runs at a time.
 
 use std::cmp::Reverse;
 use std::collections::BTreeMap;
@@ -45,7 +48,10 @@ impl RunSource {
 /// The queue's limits (ms) and priority weights, read at each event.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct QueueConfig {
+    /// The lane limit at start, after sign-out and when this tunable changes.
     pub(crate) fetch_lanes: i32,
+    pub(crate) lanes_min: i32,
+    pub(crate) lanes_max: i32,
     pub(crate) queue_drop_ms: i64,
     pub(crate) slow_fetch_ms: i64,
     pub(crate) user_weight: i64,
@@ -63,6 +69,8 @@ impl QueueConfig {
     #[cfg(test)]
     pub(crate) const DEFAULT: Self = Self {
         fetch_lanes: 2,
+        lanes_min: 1,
+        lanes_max: 40,
         queue_drop_ms: 60_000,
         slow_fetch_ms: 4_000,
         user_weight: 2_000,
@@ -173,14 +181,16 @@ pub(crate) enum QueueEvent {
     Leave { ticket_id: u64, key: RunKey },
     /// A screen showing `page` came (`on`) or went.
     Shown { page: String, on: bool },
-    /// A page fetch in `flow` took `ms` and came over UDP or not.
+    /// A page fetch in `flow` succeeded in `ms` and came over UDP or not.
     Fetched { flow: String, ms: i64, udp: bool },
-    /// Run `ticket_id` of `key` ended: it `succeeded`, or failed, was dropped or cancelled.
+    /// Run `ticket_id` of `key` ended: it `succeeded`, or failed (`offline`: for want of the
+    /// network or VTOP), was dropped or cancelled.
     Finished {
         ticket_id: u64,
         key: RunKey,
         flow: String,
         succeeded: bool,
+        offline: bool,
     },
     /// Sign-out: every run goes, and which succeeded is forgotten.
     CancelAll,
@@ -208,7 +218,8 @@ pub(crate) struct QueueStep {
 }
 
 /// Each key's [`Slot`], the pages on screen (with how many screens show each), the last few
-/// fetch times (ms) and whether the last came over UDP, and the lanes in use. [`FetchQueue::next`]
+/// fetch times (ms) and whether the last came over UDP, the lanes in use, the adaptive lane
+/// `limit` and the `start` it was set from (0: not yet). [`FetchQueue::next`]
 /// gives the state after an event and what to do about it; every event drops stale waiting runs
 /// and starts the highest-priority waiting run while a lane is free.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -218,6 +229,8 @@ pub(crate) struct FetchQueue {
     pub(crate) took: Vec<i64>,
     pub(crate) udp: bool,
     pub(crate) lanes: i32,
+    pub(crate) limit: i32,
+    pub(crate) start: i32,
     pub(crate) next_id: u64,
 }
 
@@ -236,6 +249,25 @@ impl FetchQueue {
             .get(key)
             .and_then(Slot::succeeded_at)
             .is_some_and(|at| now - at <= ms)
+    }
+
+    /// The lane limit, from `fetch_lanes` again when that changed (or after sign-out), within
+    /// `lanes_min..=lanes_max` (the max wins when they cross).
+    fn limit(&mut self, config: QueueConfig) -> i32 {
+        if self.start != config.fetch_lanes {
+            self.start = config.fetch_lanes;
+            self.limit = config.fetch_lanes;
+        }
+        let max = config.lanes_max.max(1);
+        self.limit = self.limit.clamp(config.lanes_min.clamp(1, max), max);
+        self.limit
+    }
+
+    /// One more lane after a quick fetch, half after a slow or failed one.
+    fn adapt(&mut self, config: QueueConfig, grow: bool) {
+        let limit = self.limit(config);
+        self.limit = if grow { limit + 1 } else { limit / 2 };
+        self.limit(config);
     }
 
     pub(crate) fn is_shown(&self, page: &str) -> bool {
@@ -378,6 +410,10 @@ impl FetchQueue {
                 let extra = q.took.len().saturating_sub(RECENT);
                 q.took.drain(..extra);
                 q.udp = udp;
+                // UDP runs one at a time however it goes; its times say nothing of the lanes.
+                if !udp {
+                    q.adapt(config, ms <= config.slow_fetch_ms);
+                }
                 q.pump(&flow, now, config)
             }
             QueueEvent::Finished {
@@ -385,9 +421,13 @@ impl FetchQueue {
                 key,
                 flow,
                 succeeded,
+                offline,
             } => {
                 let mine = self.active(&key).is_some_and(|t| t.id == ticket_id);
                 let mut q = self;
+                if mine && offline && key.uses_lane() {
+                    q.adapt(config, false);
+                }
                 if mine {
                     let before = q.slots.get(&key).and_then(Slot::succeeded_at);
                     if succeeded {
@@ -409,6 +449,8 @@ impl FetchQueue {
                 ids.sort_unstable();
                 let mut q = self;
                 q.slots.clear();
+                // The next account starts from `fetch_lanes` again.
+                q.start = 0;
                 QueueStep {
                     queue: q,
                     effects: ids.into_iter().map(QueueEffect::Cancel).collect(),
@@ -434,25 +476,24 @@ impl FetchQueue {
     /// Drops stale waiting runs, then starts unlaned runs and the next laned runs while a lane is free.
     fn pump(self, flow: &str, now: i64, config: QueueConfig) -> QueueStep {
         let mut effects = Vec::new();
-        let want = if self.slow(config) {
-            1
-        } else {
-            config.fetch_lanes
-        };
-        if want != self.lanes && self.lanes != 0 {
-            let recent: Vec<String> = self.took.iter().map(i64::to_string).collect();
+        let mut q = self;
+        let limit = q.limit(config);
+        let want = if q.udp { 1 } else { limit };
+        if want != q.lanes && q.lanes != 0 {
+            let recent: Vec<String> = q.took.iter().map(i64::to_string).collect();
             effects.push(QueueEffect::Log {
                 msg: "lanes",
                 flow: flow.to_owned(),
                 fields: vec![
-                    ("from", self.lanes.to_string()),
+                    ("from", q.lanes.to_string()),
                     ("to", want.to_string()),
-                    ("udp", self.udp.to_string()),
+                    ("limit", limit.to_string()),
+                    ("udp", q.udp.to_string()),
                     ("recent_ms", recent.join(",")),
                 ],
             });
         }
-        let unlaned: Vec<Ticket> = self
+        let unlaned: Vec<Ticket> = q
             .slots
             .values()
             .filter_map(|slot| match slot {
@@ -460,8 +501,7 @@ impl FetchQueue {
                 _ => None,
             })
             .collect();
-        let waiting = self.waiting(now, config);
-        let mut q = self;
+        let waiting = q.waiting(now, config);
         for t in unlaned {
             let succeeded_at = q.slots.get(&t.key).and_then(Slot::succeeded_at);
             q.slots.insert(

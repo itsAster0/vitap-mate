@@ -53,7 +53,7 @@ fn next_after_takes_courses_in_turn() {
 #[test]
 fn page_keys_match_page_watch_format() {
     let lab = lab("keys");
-    let history = SyncPage::History("CSE1001/TH".into());
+    let history = SyncPage::Page(PageId::AttendanceDetail, "CSE1001/TH".into());
     assert_eq!("history.CSE1001/TH", history.id());
     assert_eq!(
         "attendance_detail/CSE1001/TH/null",
@@ -61,23 +61,27 @@ fn page_keys_match_page_watch_format() {
     );
     assert_eq!(
         "biometric/20000/null",
-        SyncPage::Biometric(20000).key(&lab.core).to_string()
+        SyncPage::Page(PageId::Biometric, "20000".into())
+            .key(&lab.core)
+            .to_string()
     );
     assert_eq!(
         "attendance//null",
-        SyncPage::Attendance.key(&lab.core).to_string()
+        SyncPage::of(PageId::Attendance).key(&lab.core).to_string()
     );
     assert_eq!(
         "grades/AP1/null",
-        SyncPage::Grades("AP1".into()).key(&lab.core).to_string()
+        SyncPage::Page(PageId::Grades, "AP1".into())
+            .key(&lab.core)
+            .to_string()
     );
     assert_eq!(
         "coursepage//null",
-        SyncPage::CoursePage.key(&lab.core).to_string()
+        SyncPage::of(PageId::CoursePage).key(&lab.core).to_string()
     );
     assert_eq!(
         "coursepage_course/c1//0/null",
-        SyncPage::CourseFiles("c1".into())
+        SyncPage::course_files(&lab.core, "c1")
             .key(&lab.core)
             .to_string()
     );
@@ -86,17 +90,21 @@ fn page_keys_match_page_watch_format() {
         .set(SettingChange::CalculatedInsights { value: true });
     assert_eq!(
         "coursepage_course/c1//1/null",
-        SyncPage::CourseFiles("c1".into())
+        SyncPage::course_files(&lab.core, "c1")
             .key(&lab.core)
             .to_string()
     );
     assert_eq!(
         "outing/general/null",
-        SyncPage::GeneralOuting.key(&lab.core).to_string()
+        SyncPage::Page(PageId::GeneralOuting, "general".into())
+            .key(&lab.core)
+            .to_string()
     );
     assert_eq!(
         "outing/weekend/null",
-        SyncPage::WeekendOuting.key(&lab.core).to_string()
+        SyncPage::Page(PageId::WeekendOuting, "weekend".into())
+            .key(&lab.core)
+            .to_string()
     );
     assert_eq!(
         "semesters//null",
@@ -116,11 +124,13 @@ fn page_keys_match_page_watch_format() {
     );
     assert_eq!(
         "attendance//AP1",
-        SyncPage::Attendance.key(&lab.core).to_string()
+        SyncPage::of(PageId::Attendance).key(&lab.core).to_string()
     );
     assert_eq!(
         "grades/AP1/AP1",
-        SyncPage::Grades("AP1".into()).key(&lab.core).to_string()
+        SyncPage::Page(PageId::Grades, "AP1".into())
+            .key(&lab.core)
+            .to_string()
     );
 }
 
@@ -262,11 +272,12 @@ fn lab(name: &str) -> Lab {
         events: events.clone(),
     };
     Lab {
-        core: Arc::new(Core {
+        core: Core {
             events,
             schedule,
             ..core
-        }),
+        }
+        .into_arc(),
         clock,
         fake,
     }
@@ -318,7 +329,7 @@ fn background_runs_in_order_with_one_course() {
     let lab = lab("order");
     // Fetches start when a lane frees; with several lanes their order is a thread race.
     lab.core.settings.set(SettingChange::Tunable {
-        key: TunableKey::FetchLanes,
+        key: TunableKey::FetchLanesMax,
         value: Some(1),
     });
     let result = lab.sync(SyncKind::Background, None, lab.otp(true));
@@ -495,7 +506,7 @@ fn fetch_all_second_caller_joins_running_one_and_pushes_state() {
     lab.core.set_events(heard.clone());
     // Works even with a single page-fetch lane: RunKey::FetchAll must not occupy a lane.
     lab.core.settings.set(SettingChange::Tunable {
-        key: TunableKey::FetchLanes,
+        key: TunableKey::FetchLanesMax,
         value: Some(1),
     });
     let (entered_tx, entered_rx) = smol::channel::bounded(1);
@@ -592,4 +603,39 @@ fn background_done_clears_a_pause() {
     });
     lab.sync(SyncKind::Background, None, lab.otp(true));
     assert_eq!(SyncHealth::OK, lab.core.sync_health());
+}
+
+#[test]
+fn fetch_all_over_the_core_runs_on_one_lane() {
+    let clock = ManualClock::default();
+    let (core, vtop) = crate::test_vtop::signed_in("fetch-all-core", &clock);
+    core.settings.set(SettingChange::Tunable {
+        key: TunableKey::FetchLanesMax,
+        value: Some(1),
+    });
+    let otp = Arc::new(Otp {
+        asked: AtomicU32::new(0),
+        gives: false,
+        accepted: Arc::default(),
+    });
+    // FetchAll (no lane) over page runs (the lane) over the requests in them (run in place).
+    let result = block_on(core.clone().sync("f".into(), SyncKind::FetchAll, None, otp));
+    assert_eq!(result.outcome, SyncOutcome::Done);
+    let asked = vtop.asked();
+    for page in [
+        "semesters",
+        "attendance",
+        "timetable",
+        "marks",
+        "exam_schedule",
+    ] {
+        assert_eq!(
+            asked.iter().filter(|a| *a == page).count(),
+            1,
+            "{page}: {asked:?}"
+        );
+    }
+    assert!(asked.iter().any(|a| a.starts_with("full_attendance:")));
+    // Pages without a snapshot fail alone; the rest arrived.
+    assert!(result.fetched >= 6 && result.failed > 0, "{result:?}");
 }

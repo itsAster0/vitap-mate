@@ -2,11 +2,14 @@ package vitapmate.ui
 
 import vitapmate.data.AccountWatch
 import vitapmate.data.toasts
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -83,16 +86,23 @@ fun <T> PageScaffold(
         }
     }
     val effects = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+    val fastEffects = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+    // A cached page answers within a few frames: show it outright rather than flash a skeleton.
+    var settled by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { delay(Motion.SLOW.toLong()); settled = true }
     AnimatedContent(
         state,
         modifier.fillMaxSize(),
-        transitionSpec = { fadeIn(effects) togetherWith fadeOut(effects) },
+        transitionSpec = {
+            if (!settled && initialState is PageState.Loading) EnterTransition.None togetherWith ExitTransition.None
+            else fadeIn(effects) togetherWith fadeOut(fastEffects)
+        },
         contentKey = { it::class },
     ) { s ->
         when (s) {
             is PageState.Loading -> Column(Modifier.fillMaxSize().testTag("page.loading")) {
                 Waiting(s.waiting)
-                loading()
+                AnimatedVisibility(settled, enter = fadeIn(effects), exit = ExitTransition.None) { loading() }
             }
             is PageState.Failed -> ScrollCentered(Modifier.testTag("page.failed")) { ProblemView(s.problem, refresh, busy = busy) }
             is PageState.Ready -> {

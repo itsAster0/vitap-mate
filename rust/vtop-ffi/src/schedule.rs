@@ -16,19 +16,21 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 pub(crate) use activity::{Activity, ActivityPush};
 pub use activity::{ActivityEntry, ActivityRun, TrackEnd};
-pub(crate) use flight::{Flight, FlightError, QueueLog, RunOpts};
+#[cfg(test)]
+pub(crate) use flight::RunResult;
+pub(crate) use flight::{Flight, FlightError, QueueLog, RunOpts, asking};
 pub(crate) use freshness::Freshness;
 pub(crate) use queue::{QueueConfig, RunSource};
 pub(crate) use sweep::Sweep;
 pub(crate) use tries::Tries;
 
+use crate::Core;
 use crate::page_watch::PageId;
 use crate::runtime::Runtime;
 use crate::settings::{SettingsStore, TunableKey};
-use crate::{Core, CoreError};
 
 /// Typed key for [`Flight`], [`queue::FetchQueue`] and [`Tries`].
-#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, uniffi::Enum)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum RunKey {
     /// One VTOP page under a semester (None when none is picked yet).
     Page {
@@ -38,6 +40,13 @@ pub enum RunKey {
     },
     /// The semester list itself.
     Semesters { semester: Option<String> },
+    /// A request for spec `name` with no [`PageId`] of its own (grade details, a biometric day,
+    /// the mentor), its argument values joined by `,`.
+    Spec {
+        name: &'static str,
+        args: String,
+        semester: Option<String>,
+    },
     /// Academic calendar freshness refresh for `semester`.
     Calendar { semester: String },
     /// Exam-day schedule freshness refresh for `semester`.
@@ -56,6 +65,7 @@ impl RunKey {
         match self {
             Self::Page { page, .. } => page.name(),
             Self::Semesters { .. } => "semesters",
+            Self::Spec { name, .. } => name,
             Self::Calendar { .. } => "calendar",
             Self::Exams { .. } => "exams",
             Self::Sweep => "sweep",
@@ -70,7 +80,11 @@ impl RunKey {
     pub(crate) fn uses_lane(&self) -> bool {
         matches!(
             self,
-            Self::Page { .. } | Self::Semesters { .. } | Self::Calendar { .. } | Self::Exams { .. }
+            Self::Page { .. }
+                | Self::Semesters { .. }
+                | Self::Spec { .. }
+                | Self::Calendar { .. }
+                | Self::Exams { .. }
         )
     }
 }
@@ -92,6 +106,11 @@ impl fmt::Display for RunKey {
             Self::Semesters { semester } => {
                 write!(f, "semesters//{}", semester.as_deref().unwrap_or("null"))
             }
+            Self::Spec {
+                name,
+                args,
+                semester,
+            } => write!(f, "{name}/{args}/{}", semester.as_deref().unwrap_or("null")),
             Self::Calendar { semester } => write!(f, "calendar/{semester}"),
             Self::Exams { semester } => write!(f, "exams/{semester}"),
             Self::Sweep => f.write_str("sweep"),
@@ -107,6 +126,8 @@ fn queue_config(settings: &SettingsStore) -> QueueConfig {
     let now = settings.get();
     QueueConfig {
         fetch_lanes: now.tunable(TunableKey::FetchLanes),
+        lanes_min: now.tunable(TunableKey::FetchLanesMin),
+        lanes_max: now.tunable(TunableKey::FetchLanesMax),
         queue_drop_ms: i64::from(now.tunable(TunableKey::QueueDrop)) * 1000,
         slow_fetch_ms: i64::from(now.tunable(TunableKey::SlowFetch)) * 1000,
         user_weight: i64::from(now.tunable(TunableKey::QueueUserWeight)),
@@ -191,87 +212,10 @@ impl Schedule {
     }
 }
 
-/// Work Kotlin queues itself (the open-app sweep, sync), run when it gets a lane. True when it
-/// succeeded; Kotlin keeps what it threw.
-#[uniffi::export(with_foreign)]
-#[async_trait::async_trait]
-pub trait QueuedWork: Send + Sync {
-    async fn run(&self) -> bool;
-}
-
-/// How a [`Core::queue_run`] ended.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum QueueEnd {
-    /// The work ran (it may have failed).
-    Ran,
-    /// A run of the key was going already; this work didn't run.
-    Joined,
-    /// It waited off screen too long and never ran.
-    Dropped,
-    /// Sign-out cancelled it.
-    Cancelled,
-}
-
-/// The fetch queue for Kotlin's own runs, until the sweep and sync move here.
 #[uniffi::export]
 impl Core {
-    /// Runs `work` under `key` when it gets a lane, as page fetches do. `user`: the student
-    /// asked; `has_cache`: there is a copy to keep if it is dropped; `background`: background
-    /// source; `priority`: optional explicit base priority overriding the source weight.
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "UniFFI method exposing flat queue options to Kotlin"
-    )]
-    pub async fn queue_run(
-        &self,
-        flow: String,
-        key: RunKey,
-        user: bool,
-        has_cache: bool,
-        background: bool,
-        priority: Option<i64>,
-        work: Arc<dyn QueuedWork>,
-    ) -> QueueEnd {
-        let opts = RunOpts {
-            source: if background {
-                RunSource::Background
-            } else {
-                RunSource::Screen
-            },
-            user,
-            has_cache,
-            priority,
-        };
-        let run = self.schedule.flight.start(key, &flow, opts, async move {
-            if work.run().await {
-                Ok(())
-            } else {
-                Err(CoreError::Other {
-                    reason: "failed".into(),
-                })
-            }
-        });
-        let joined = run.joined;
-        match run.result.await {
-            _ if joined => QueueEnd::Joined,
-            Ok(()) | Err(FlightError::Failed(_)) => QueueEnd::Ran,
-            Err(FlightError::Dropped) => QueueEnd::Dropped,
-            Err(FlightError::Cancelled) => QueueEnd::Cancelled,
-        }
-    }
-
     /// Cancels every queued and running fetch (Developer, the account teardown).
     pub fn cancel_fetches(&self, flow: String) {
         crate::span("cancel_fetches", &flow).in_scope(|| self.schedule.cancel_all());
-    }
-
-    /// Most recent fetches were slow, or came over UDP: one page at a time.
-    pub fn slow_link(&self) -> bool {
-        self.schedule.flight.slow_link()
-    }
-
-    /// Whether a screen shows `page`.
-    pub fn page_shown(&self, page: PageId) -> bool {
-        self.schedule.flight.is_shown(page.name())
     }
 }

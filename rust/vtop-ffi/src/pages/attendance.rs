@@ -5,6 +5,7 @@ use tracing::info;
 use vtop_core::spec;
 use vtop_core::types::{AcademicCalendarData, AttendanceData, FullAttendanceData, TimetableData};
 
+use crate::page_watch::PageId;
 use crate::pages::{calendar, records};
 use crate::{
     ATTENDANCE, ATTENDANCE_DETAIL, Attendance, AttendanceCourse, AttendanceDetail, AttendancePlan,
@@ -73,8 +74,10 @@ impl Core {
                         reason: format!("no course {course_key} in this semester's attendance"),
                     })?,
             };
+            let key = self.run_key(PageId::AttendanceDetail, course.key.clone());
             let data = self
-                .fetch(
+                .fetch_as(
+                    Some(key),
                     &spec::FULL_ATTENDANCE,
                     Some(&detail_file(&course)),
                     &[

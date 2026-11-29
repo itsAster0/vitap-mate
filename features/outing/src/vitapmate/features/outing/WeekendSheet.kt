@@ -77,6 +77,7 @@ internal fun WeekendSheet(form: WeekendOuting, onDismiss: () -> Unit, onMaybeSen
             }
         },
         onDismiss = onDismiss,
+        onSent = onSent,
     ) {
         FieldLabel("Day", form.daysLabel)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.sm), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
@@ -148,7 +149,7 @@ internal fun WeekendSheet(form: WeekendOuting, onDismiss: () -> Unit, onMaybeSen
                         if (result.done) {
                             haptics.confirm()
                             prefs(context).edit().putString(CONTACT, application.contact).apply()
-                            onSent(result)
+                            phase = ApplyPhase.Sent(result)
                         } else phase = ApplyPhase.Editing(result.message)
                     },
                     onError = { message ->

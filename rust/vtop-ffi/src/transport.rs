@@ -4,7 +4,6 @@
 //! vtop-core's default transport.
 
 use std::cell::RefCell;
-use std::future::poll_fn;
 use std::sync::Arc;
 
 use vtop_core::client::{Hop, HopFuture, HopResponse, Transport};
@@ -22,26 +21,9 @@ pub(crate) fn flow() -> String {
     FLOW.with_borrow(Clone::clone).unwrap_or_default()
 }
 
-/// Runs `work` with `flow` set in [`FLOW`] around each poll (tokio's `task_local` without
-/// tokio), whichever thread polls it.
+/// Runs `work` with `flow` set in [`FLOW`] around each poll, whichever thread polls it.
 pub(crate) async fn with_flow<F: Future>(flow: String, work: F) -> F::Output {
-    /// Puts back the outer flow, after a panic too.
-    struct Outer(Option<String>);
-    impl Drop for Outer {
-        fn drop(&mut self) {
-            FLOW.set(self.0.take());
-        }
-    }
-    let mut work = std::pin::pin!(work);
-    let mut flow = Some(flow);
-    poll_fn(|context| {
-        let outer = Outer(FLOW.replace(flow.take()));
-        let poll = work.as_mut().poll(context);
-        flow = FLOW.take();
-        drop(outer);
-        poll
-    })
-    .await
+    crate::runtime::scoped(&FLOW, flow, work).await
 }
 
 /// One header; a name can repeat (`Set-Cookie`).

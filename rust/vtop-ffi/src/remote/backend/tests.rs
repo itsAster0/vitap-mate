@@ -213,7 +213,7 @@ impl LiveListener for Heard {
 #[tokio::test]
 async fn live_watches_follow_as_the_student() {
     let (core, edge, server) = setup("watch").await;
-    let core = Arc::new(core);
+    let core = core.into_arc();
     core.app_shown("f".into(), true);
     let heard = Arc::new(Heard::default());
     // No identity, never proving: an error, and nothing sent.
@@ -251,7 +251,7 @@ async fn live_watches_follow_as_the_student() {
 #[tokio::test]
 async fn live_followed_only_while_shown() {
     let (core, edge, server) = setup("watch-shown").await;
-    let core = Arc::new(core);
+    let core = core.into_arc();
     keep_token(&core, &server);
     can(&edge, "account:view", 200, json!({ "thisPhone": true }));
     can(&edge, "account:view", 200, json!({ "thisPhone": true }));
@@ -323,7 +323,7 @@ async fn sign_out_everywhere_sent_offline_stays_everywhere() {
 #[tokio::test]
 async fn sign_out_stops_live_watches_first() {
     let (core, edge, server) = setup("signout-watches").await;
-    let core = Arc::new(core);
+    let core = core.into_arc();
     core.app_shown("f".into(), true);
     keep_token(&core, &server);
     can(&edge, "account:view", 200, json!({ "thisPhone": true }));

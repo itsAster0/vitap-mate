@@ -149,18 +149,19 @@ impl Core {
     /// fails), and caches both.
     pub async fn fetch_profile(&self, flow: String) -> Result<Profile, CoreError> {
         traced("fetch_profile", &flow, async {
-            let data = self.page(&spec::PROFILE, None, &[]).await?;
-            #[expect(
-                clippy::let_underscore_must_use,
-                reason = "a failed mkdir shows up in the write that follows"
-            )]
-            let _ = std::fs::create_dir_all(self.at(PAGES));
-            self.write(&format!("{PAGES}/{PROFILE}"), &data);
-            let mentor = match self.page(&spec::MENTOR, None, &[]).await {
-                Ok(mentor) => {
-                    self.write(&format!("{PAGES}/{MENTOR}"), &mentor);
-                    Some(mentor)
-                }
+            let data = self
+                .saved(
+                    &spec::PROFILE,
+                    None,
+                    &[],
+                    Some(format!("{PAGES}/{PROFILE}")),
+                )
+                .await?;
+            let mentor = match self
+                .saved(&spec::MENTOR, None, &[], Some(format!("{PAGES}/{MENTOR}")))
+                .await
+            {
+                Ok(mentor) => Some(mentor),
                 Err(error) => {
                     warn!(error = error.kind(), "mentor not fetched, cached copy kept");
                     self.read_kept(&format!("{PAGES}/{MENTOR}"))

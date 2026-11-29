@@ -1,6 +1,21 @@
 package vitapmate.features.timetable
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.EaseOutQuint
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.graphicsLayer
+import vitapmate.ui.Motion
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.padding
@@ -55,6 +70,7 @@ import vitapmate.ui.nums
  * [posted] is not posted yet), and the room in a badge of the kind's colour. The rail runs from the
  * [first] class's node to the [last] one's, in the accent through classes that are over.
  * Back-to-back classes share a group ([shapes]); free time splits groups. Tap opens the sheet.
+ * While live the card fills in the accent as the class runs, so where the day is reads at a glance.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -85,6 +101,13 @@ fun ClassItem(
     val tone = if (labFat) tones.warning else if (slot.kind == ClassKind.LAB) tones.lab else tones.accentTone
     val rail = if (state == ClassState.Done) tones.accent else scheme.outlineVariant
     val timeWidth = timeColumnWidth(h24)
+    // How far through the class it is; eases between the minute ticks.
+    val through by animateFloatAsState(
+        if (live && minuteNow != null && slot.end > slot.start) ((minuteNow - slot.start).toFloat() / (slot.end - slot.start)).coerceIn(0f, 1f) else 0f,
+        MaterialTheme.motionScheme.slowSpatialSpec(),
+    )
+    val liveFill = tones.accentTone.subtle
+    val liveProgress = tones.accent.copy(alpha = 0.16f)
     Row(
         Modifier.drawBehind {
             // Through the gap to the next row of the group; the free-time row draws its own.
@@ -105,9 +128,15 @@ fun ClassItem(
         SegmentedListItem(
             onClick = onOpen,
             shapes = shapes,
-            modifier = Modifier.weight(1f).testTag(classTag(slot)),
-            // Live: the accent's quiet fill.
-            colors = ListItemDefaults.segmentedColors(containerColor = if (live) tones.accentTone.subtle else scheme.surfaceContainerLow),
+            modifier = Modifier.weight(1f).testTag(classTag(slot)).then(
+                // Live: the accent's quiet fill, deeper over the part of the class that has passed.
+                if (live) Modifier.drawBehind {
+                    val outline = shapes.shape.createOutline(size, layoutDirection, this)
+                    drawOutline(outline, liveFill)
+                    clipRect(right = size.width * through) { drawOutline(outline, liveProgress) }
+                } else Modifier,
+            ),
+            colors = ListItemDefaults.segmentedColors(containerColor = if (live) Color.Transparent else scheme.surfaceContainerLow),
             onLongClickLabel = null,
             supportingContent = {
                 Column {
@@ -163,22 +192,40 @@ private fun RoomBadge(room: String, block: String, tone: Tone, live: Boolean, mu
     }
 }
 
-/** The class's state on the rail: a check when done, a haloed dot now, a ring next, a small ring later. */
+/**
+ * The class's state on the rail: a check when done, a haloed dot now (pinging softly), a ring next,
+ * a small ring later. A new state (the class starting or ending) pops in.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun Node(state: ClassState) {
     val accent = AppTheme.tones.accent
     val onAccent = AppTheme.tones.onAccent
     val surface = MaterialTheme.colorScheme.surface
     val outline = MaterialTheme.colorScheme.outlineVariant
+    val ping = if (state == ClassState.Now) {
+        rememberInfiniteTransition("now").animateFloat(0f, 1f, infiniteRepeatable(tween(Motion.PULSE, easing = EaseOutQuint), RepeatMode.Restart), "ping").value
+    } else 0f
+    val pop = remember { Animatable(1f) }
+    val last = remember { arrayOf(state) }
+    val spring = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
+    LaunchedEffect(state) {
+        if (state == last[0]) return@LaunchedEffect
+        last[0] = state
+        pop.snapTo(0.4f)
+        pop.animateTo(1f, spring)
+    }
     Box(
         Modifier
             .size(NodeSize)
+            .graphicsLayer { scaleX = pop.value; scaleY = pop.value }
             .then(if (state == ClassState.Now) Modifier.semantics { contentDescription = "Now" } else Modifier)
             .drawBehind {
                 val r = size.minDimension / 2
                 when (state) {
                     ClassState.Done -> drawCircle(accent, r)
                     ClassState.Now -> {
+                        if (ping > 0f) drawCircle(accent.copy(alpha = 0.35f * (1f - ping)), r + 4.dp.toPx() + ping * 8.dp.toPx())
                         drawCircle(surface, r + 4.dp.toPx())
                         drawCircle(accent.copy(alpha = 0.28f), r + 4.dp.toPx())
                         drawCircle(accent, r)

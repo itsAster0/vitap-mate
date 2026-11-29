@@ -50,6 +50,8 @@ mod sync;
 mod sync_health;
 #[cfg(test)]
 mod test_edge;
+#[cfg(test)]
+mod test_vtop;
 mod transport;
 mod web;
 
@@ -92,7 +94,7 @@ pub use pages::records::{
 pub use problem::{Problem, ProblemKind, problem_of, problem_toasts};
 pub use remote::backend::ProofConnectivity;
 pub use remote::consent::{ConsentAnswer, ConsentAsk, HandoverSheetPhase};
-pub use schedule::{ActivityEntry, ActivityRun, QueueEnd, QueuedWork, RunKey, TrackEnd};
+pub use schedule::{ActivityEntry, ActivityRun, RunKey, TrackEnd};
 pub use semester_choice::SemesterState;
 pub use settings::{
     OtpSource, PrefValue, SettingChange, Settings, SettingsListener, SettingsStore, ThemeMode,
@@ -601,7 +603,20 @@ struct Shared {
     /// The server account proofs are held to, and its roots, in place of VTOP's.
     #[cfg(all(test, feature = "tlsn"))]
     proof_target: Mutex<Option<(String, vtop_tlsn::RootCertStore)>>,
+    /// Answers [`Core::page`] in place of VTOP: spec name and argument values to its JSON.
+    #[cfg(test)]
+    test_pages: Option<TestPages>,
 }
+
+#[cfg(test)]
+type TestPages = Arc<
+    dyn Fn(
+            &'static str,
+            Vec<String>,
+        ) -> futures::future::BoxFuture<'static, Result<serde_json::Value, CoreError>>
+        + Send
+        + Sync,
+>;
 
 impl From<Platform> for Shared {
     fn from(platform: Platform) -> Self {
@@ -642,6 +657,9 @@ pub struct Core {
     settings: Arc<SettingsStore>,
     /// The semester choice, sync health and class histories.
     sync: sync::SyncState,
+    /// This core, for VTOP requests that outlive their caller in the fetch queue ([`Core::page`]);
+    /// unset on a host test's core that isn't [`Core::into_arc`]'s, which then asks VTOP inline.
+    me: std::sync::OnceLock<std::sync::Weak<Core>>,
 }
 
 /// Every call takes the caller's flow id first; its span logs `ms` and
@@ -726,6 +744,7 @@ impl Core {
             events,
             settings,
             sync: sync::SyncState::default(),
+            me: std::sync::OnceLock::new(),
         };
         traced_sync("new", &flow, || {
             fs::create_dir_all(&core.dir)?;
@@ -738,7 +757,15 @@ impl Core {
             *core.slot.lock().unwrap_or_else(PoisonError::into_inner) = signed;
             Ok(())
         })?;
-        Ok(Arc::new(core))
+        Ok(core.into_arc())
+    }
+
+    /// This core in an `Arc` that its queued VTOP requests hold on to.
+    fn into_arc(self) -> Arc<Self> {
+        let core = Arc::new(self);
+        #[expect(clippy::let_underscore_must_use, reason = "a new core's cell is empty")]
+        let _ = core.me.set(Arc::downgrade(&core));
+        core
     }
 
     /// The saved account's session, restored; no password (another phone's, or the key is
@@ -804,6 +831,7 @@ impl Core {
             events,
             settings,
             sync: sync::SyncState::default(),
+            me: std::sync::OnceLock::new(),
         }
     }
 
@@ -830,6 +858,7 @@ impl Core {
             events,
             settings,
             sync: sync::SyncState::default(),
+            me: std::sync::OnceLock::new(),
         }
     }
 
@@ -927,9 +956,21 @@ impl Core {
 
     /// Page `spec` of the selected semester, fetched and cached at `file` (by default the
     /// spec's) under that semester.
-    async fn fetch<T: Serialize + DeserializeOwned + Send + 'static>(
+    async fn fetch<T: Serialize + DeserializeOwned + Clone + Send + Sync + 'static>(
         &self,
-        spec: &PageSpec<T>,
+        spec: &'static PageSpec<T>,
+        file: Option<&str>,
+        args: &[(&str, &str)],
+    ) -> Result<T, CoreError> {
+        self.fetch_as(None, spec, file, args).await
+    }
+
+    /// [`Core::fetch`] queued under `key` (a page's own [`RunKey`]) when given, else under
+    /// [`Core::request_key`].
+    async fn fetch_as<T: Serialize + DeserializeOwned + Clone + Send + Sync + 'static>(
+        &self,
+        key: Option<RunKey>,
+        spec: &'static PageSpec<T>,
         file: Option<&str>,
         args: &[(&str, &str)],
     ) -> Result<T, CoreError> {
@@ -938,27 +979,159 @@ impl Core {
             .read_kept::<SemesterData>(SEMESTERS)
             .and_then(|list| self.pick(&list))
             .ok_or(CoreError::SemesterNeeded)?;
-        let data = self.page(spec, Some(&semester), args).await?;
         let path = format!("{PAGES}/{semester}/{}", file.unwrap_or(spec.file));
-        if let Some(parent) = self.at(&path).parent() {
-            #[expect(
-                clippy::let_underscore_must_use,
-                reason = "a failed mkdir shows up in the write that follows"
-            )]
-            let _ = fs::create_dir_all(parent);
-        }
-        self.write(&path, &data);
-        Ok(data)
+        self.saved_as(key, spec, Some(&semester), args, Some(path))
+            .await
     }
 
     /// Page `spec` from the server when the route says so (`Core::server_page`), else from
     /// VTOP here; not cached.
-    async fn page<T: Serialize + DeserializeOwned + Send>(
+    async fn page<T: Serialize + DeserializeOwned + Clone + Send + Sync + 'static>(
+        &self,
+        spec: &'static PageSpec<T>,
+        semester: Option<&str>,
+        args: &[(&str, &str)],
+    ) -> Result<T, CoreError> {
+        self.saved(spec, semester, args, None).await
+    }
+
+    /// [`Core::page`], then saved at `save` (under the data folder). Every VTOP read goes through
+    /// here and the fetch queue ([`schedule::Flight::request`]) under [`Core::request_key`], so
+    /// callers that ask for the same page at once share one request, and one save.
+    async fn saved<T: Serialize + DeserializeOwned + Clone + Send + Sync + 'static>(
+        &self,
+        spec: &'static PageSpec<T>,
+        semester: Option<&str>,
+        args: &[(&str, &str)],
+        save: Option<String>,
+    ) -> Result<T, CoreError> {
+        self.saved_as(None, spec, semester, args, save).await
+    }
+
+    /// [`Core::saved`] queued under `key` when given: a page fetched with arguments (a course's
+    /// history, a semester's grades, a biometric day) names its page's key, so a direct fetch
+    /// and that page's watch or sync share one request.
+    async fn saved_as<T: Serialize + DeserializeOwned + Clone + Send + Sync + 'static>(
+        &self,
+        key: Option<RunKey>,
+        spec: &'static PageSpec<T>,
+        semester: Option<&str>,
+        args: &[(&str, &str)],
+        save: Option<String>,
+    ) -> Result<T, CoreError> {
+        let Some(core) = self.me.get().and_then(std::sync::Weak::upgrade) else {
+            return Box::pin(self.page_now(spec, semester, args, save.as_deref())).await;
+        };
+        let key = key.unwrap_or_else(|| self.request_key(spec.name, semester, args));
+        let flow = transport::flow();
+        let span = Span::current();
+        let semester = semester.map(str::to_owned);
+        let args: Vec<(String, String)> = args
+            .iter()
+            .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
+            .collect();
+        let make = || {
+            let (core, flow, semester, args, save) = (
+                core.clone(),
+                flow.clone(),
+                semester.clone(),
+                args.clone(),
+                save.clone(),
+            );
+            let work = async move {
+                let args: Vec<(&str, &str)> = args
+                    .iter()
+                    .map(|(name, value)| (name.as_str(), value.as_str()))
+                    .collect();
+                core.page_now(spec, semester.as_deref(), &args, save.as_deref())
+                    .await
+            };
+            transport::with_flow(flow, work.instrument(span.clone()))
+        };
+        // Boxed: page futures nest deep, and debug builds keep each on the stack.
+        Box::pin(self.schedule.flight.request(key, &flow, make)).await
+    }
+
+    /// The queue key of a request: its page's when it has a [`PageId`] (the key a page watch
+    /// or sync fetches it under), else the spec's own.
+    fn request_key(
+        &self,
+        name: &'static str,
+        semester: Option<&str>,
+        args: &[(&str, &str)],
+    ) -> RunKey {
+        let semester = semester
+            .map(str::to_owned)
+            .or_else(|| self.selected_semester());
+        if name == spec::SEMESTERS.name {
+            return RunKey::Semesters { semester };
+        }
+        match PageId::of_spec(name) {
+            Some((page, item)) if args.is_empty() => RunKey::Page {
+                page,
+                item: item.to_owned(),
+                semester,
+            },
+            _ => RunKey::Spec {
+                name,
+                args: args
+                    .iter()
+                    .map(|(_, value)| *value)
+                    .collect::<Vec<_>>()
+                    .join(","),
+                semester,
+            },
+        }
+    }
+
+    /// One VTOP read now, saved at `save`; a quick one widens the fetch queue's lanes, a slow
+    /// one narrows them ([`schedule::Flight::fetched`]).
+    async fn page_now<T: Serialize + DeserializeOwned + Send + Sync + Clone + 'static>(
+        &self,
+        spec: &PageSpec<T>,
+        semester: Option<&str>,
+        args: &[(&str, &str)],
+        save: Option<&str>,
+    ) -> Result<T, CoreError> {
+        let clock = self.schedule.runtime.clock().clone();
+        let start = clock.now_ms();
+        let prompts = self.shared.otp.mark();
+        let data = self.page_here(spec, semester, args).await?;
+        // A fetch that waited for the student's code says nothing about the link.
+        if !self.shared.otp.opened_since(prompts) {
+            let flow = transport::flow();
+            let udp = self.shared.last_over_udp();
+            self.schedule
+                .flight
+                .fetched(&flow, clock.now_ms() - start, udp);
+        }
+        if let Some(path) = save {
+            if let Some(parent) = self.at(path).parent() {
+                #[expect(
+                    clippy::let_underscore_must_use,
+                    reason = "a failed mkdir shows up in the write that follows"
+                )]
+                let _ = fs::create_dir_all(parent);
+            }
+            self.write(path, &data);
+        }
+        Ok(data)
+    }
+
+    async fn page_here<T: Serialize + DeserializeOwned + Send>(
         &self,
         spec: &PageSpec<T>,
         semester: Option<&str>,
         args: &[(&str, &str)],
     ) -> Result<T, CoreError> {
+        #[cfg(test)]
+        if let Some(pages) = &self.shared.test_pages {
+            let values = args.iter().map(|(_, value)| (*value).to_owned()).collect();
+            let json = pages(spec.name, values).await?;
+            return serde_json::from_value(json).map_err(|error| CoreError::Other {
+                reason: error.to_string(),
+            });
+        }
         let data = match self.server_page(spec.name, semester, args).await {
             Some(result) => result?,
             None => signed_in!(self, |client| client.fetch(spec, &Query { semester, args }))?,

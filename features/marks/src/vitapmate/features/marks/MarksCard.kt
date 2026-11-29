@@ -32,10 +32,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.ChevronDown
 import com.composables.icons.lucide.Lucide
@@ -44,7 +41,9 @@ import com.composables.icons.lucide.User
 import vitapmate.core.MarksCourse
 import vitapmate.data.Settings
 import vitapmate.ui.KindChip
+import vitapmate.ui.RollingText
 import vitapmate.ui.SectionCard
+import vitapmate.ui.flashOnChange
 import vitapmate.ui.Space
 import vitapmate.ui.StatusChip
 import vitapmate.ui.nums
@@ -67,6 +66,8 @@ internal fun MarksCard(course: MarksCourse, expanded: Boolean, onToggle: () -> U
     val chevron by animateFloatAsState(if (expanded) 180f else 0f, motion.defaultSpatialSpec())
     SectionCard(
         modifier.fillMaxWidth()
+            // A refresh that brings new marks rings the card once and rolls the score.
+            .flashOnChange(course.weighted to course.maxWeighted, MaterialTheme.shapes.large, course.band.tone().base)
             .tappable(onToggle, name, Role.Button, pressedScale = 0.99f)
             .testTag("marks.course.${course.key}")
             .semantics {
@@ -94,14 +95,11 @@ internal fun MarksCard(course: MarksCourse, expanded: Boolean, onToggle: () -> U
             if (insights) {
                 Spacer(Modifier.width(Space.md))
                 Column(horizontalAlignment = Alignment.End) {
-                    Text(
-                        buildAnnotatedString {
-                            append(course.weighted.marks())
-                            withStyle(SpanStyle(color = scheme.onSurfaceVariant)) { append(" / ${course.maxWeighted.marks()}") }
-                        },
-                        style = MaterialTheme.typography.headlineMediumEmphasized.nums(),
-                        maxLines = 1,
-                    )
+                    Row {
+                        val style = MaterialTheme.typography.headlineMediumEmphasized.nums()
+                        RollingText(course.weighted.marks(), style = style)
+                        RollingText(" / ${course.maxWeighted.marks()}", style = style, color = scheme.onSurfaceVariant)
+                    }
                     course.percent?.let {
                         Spacer(Modifier.height(Space.xs))
                         StatusChip(it.percentLabel(), course.band.tone())

@@ -101,6 +101,7 @@ internal fun GeneralSheet(form: GeneralOuting, onDismiss: () -> Unit, onMaybeSen
             }
         },
         onDismiss = onDismiss,
+        onSent = onSent,
     ) {
         TextInput(
             place, { place = it }, "Place of visit", form.rules.placeMaxLength.toInt(), check.place.takeIf { showErrors }, "outing.place",
@@ -190,7 +191,7 @@ internal fun GeneralSheet(form: GeneralOuting, onDismiss: () -> Unit, onMaybeSen
                 sendApplication(
                     "general",
                     { id, core -> core.applyGeneralOuting(id, application) },
-                    onResult = { result -> if (result.done) { haptics.confirm(); onSent(result) } else { haptics.reject(); phase = ApplyPhase.Editing(result.message) } },
+                    onResult = { result -> if (result.done) { haptics.confirm(); phase = ApplyPhase.Sent(result) } else { haptics.reject(); phase = ApplyPhase.Editing(result.message) } },
                     onError = { message ->
                         phase = ApplyPhase.Editing(message)
                         onMaybeSent()

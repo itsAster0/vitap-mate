@@ -33,16 +33,13 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.center
 import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.graphics.shapes.Morph
@@ -53,6 +50,8 @@ import vitapmate.core.AttendanceCourse
 import vitapmate.core.AttendancePlan
 import vitapmate.ui.AppTheme
 import vitapmate.ui.KindChip
+import vitapmate.ui.RollingText
+import vitapmate.ui.flashOnChange
 import vitapmate.ui.SectionCard
 import vitapmate.ui.Space
 import vitapmate.ui.Tone
@@ -62,7 +61,8 @@ import vitapmate.ui.tappable
 /**
  * One course: VTOP's percentage in a badge shaped by its standing, beside the name (two lines at
  * most), kind and code; the progress line (tick at 75%) in the standing's tone, attended/held
- * with the advice pill, any debarment in a banner, then the [plan]'s outlook cells.
+ * with the advice pill, any debarment in a banner, then the [plan]'s outlook cells. A refresh that
+ * moves the count rolls the digits that changed and rings the card once.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -99,8 +99,10 @@ internal fun CourseCard(
     val percentLabel = if (insights) course.percentLabel else course.reportedPercentLabel
     val barPercent = if (insights) course.percent else (course.reportedPercent ?: 0.0)
     val debarLine = if (insights) course.debarLine else course.verbatimDebar
+    val shape = MaterialTheme.shapes.extraLargeIncreased
     SectionCard(
         modifier.fillMaxWidth()
+            .flashOnChange(attended to held, shape, tone.base)
             .tappable(onClick, name, Role.Button, pressedScale = 0.98f)
             .testTag("attendance.course.${course.key}")
             .semantics {
@@ -112,7 +114,7 @@ internal fun CourseCard(
                     advice,
                 ).joinToString(", ")
             },
-        shape = MaterialTheme.shapes.extraLargeIncreased,
+        shape = shape,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             StandingBadge(standing, percentLabel, tone)
@@ -128,18 +130,18 @@ internal fun CourseCard(
         }
         AttendanceLine(barPercent, tone.base, Modifier.padding(top = Space.md, bottom = Space.sm), showThreshold = insights)
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                if (course.total == 0) AnnotatedString("No classes yet")
-                else buildAnnotatedString {
-                    withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = scheme.onSurface)) { append("$attended") }
-                    append("/$held${if (insights && course.isLab) " sessions" else ""}")
+            val countStyle = MaterialTheme.typography.bodyMedium.nums()
+            if (course.total == 0) {
+                Text("No classes yet", Modifier.weight(1f), style = countStyle, color = scheme.onSurfaceVariant)
+            } else {
+                Row(Modifier.weight(1f)) {
+                    RollingText("$attended", style = countStyle.copy(fontWeight = FontWeight.Bold), color = scheme.onSurface)
+                    RollingText("/$held", style = countStyle, color = scheme.onSurfaceVariant)
                     // Held but not posted yet: beside the count it belongs with, not in the outlook.
-                    if (unposted > 0) append(" · $unposted not posted")
-                },
-                Modifier.weight(1f),
-                style = MaterialTheme.typography.bodyMedium.nums(),
-                color = scheme.onSurfaceVariant,
-            )
+                    val rest = "${if (insights && course.isLab) " sessions" else ""}${if (unposted > 0) " · $unposted not posted" else ""}"
+                    if (rest.isNotEmpty()) Text(rest, style = countStyle, color = scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
             if (danger && (insights || !debarLine.equals("Debarred", ignoreCase = true))) AdvicePill("Debarred", tone, solid = true)
             else advice?.let { AdvicePill(it, tone) }
         }
@@ -177,7 +179,8 @@ private fun AdvicePill(label: String, tone: Tone, solid: Boolean = false) {
 /**
  * The percentage in a 62 dp Material shape that sharpens as the course gets into trouble: a soft
  * cookie when safe, a sun on the line, a burst below 75% (filled solid when debarred), a circle
- * before the first class. A new standing morphs the shape and fades the colours.
+ * before the first class. A new standing morphs the shape and fades the colours; a new percentage
+ * on the same cookie turns it one lobe, so it lands on the same outline, and rolls the digits.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -199,6 +202,15 @@ private fun StandingBadge(standing: Standing, label: String, tone: Tone) {
         progress.snapTo(0f)
         progress.animateTo(1f, spec)
     }
+    val turn = remember { Animatable(0f) }
+    val lastLabel = remember { arrayOf(label) }
+    LaunchedEffect(label) {
+        if (label == lastLabel[0]) return@LaunchedEffect
+        lastLabel[0] = label
+        if (polygon != MaterialShapes.Cookie9Sided) return@LaunchedEffect
+        turn.snapTo(-COOKIE_LOBE)
+        turn.animateTo(0f, spec)
+    }
     val solid = standing == Standing.Debarred
     val fill by animateColorAsState(if (solid) tone.base else tone.subtle, MaterialTheme.motionScheme.slowEffectsSpec())
     val ink by animateColorAsState(if (solid) AppTheme.colors.card else tone.onSubtle, MaterialTheme.motionScheme.slowEffectsSpec())
@@ -210,16 +222,15 @@ private fun StandingBadge(standing: Standing, label: String, tone: Tone) {
                 morph.toPath(progress.value.coerceIn(0f, 1f), path)
                 path.transform(scale)
                 path.translate(size.center - path.getBounds().center)
-                drawPath(path, fill)
+                rotate(turn.value) { drawPath(path, fill) }
             }
         },
         Alignment.Center,
     ) {
-        Text(
-            label,
-            style = MaterialTheme.typography.titleLargeEmphasized.nums(fontSize = if (label.length > 3) 16.sp else 19.sp, fontWeight = FontWeight.W800, letterSpacing = (-0.5).sp),
-            color = ink,
-            maxLines = 1,
-        )
+        val style = MaterialTheme.typography.titleLargeEmphasized.nums(fontSize = if (label.length > 3) 16.sp else 19.sp, fontWeight = FontWeight.W800, letterSpacing = (-0.5).sp)
+        RollingText(label, style = style, color = ink)
     }
 }
+
+/** One lobe of [MaterialShapes.Cookie9Sided]: turning by it lands on the same outline. */
+private const val COOKIE_LOBE = 360f / 9

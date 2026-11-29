@@ -3,7 +3,6 @@
 //! say which facts exist, never their values.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::fs;
 
 use tracing::info;
 use vtop_core::types::{
@@ -813,16 +812,13 @@ impl Core {
                 return Ok(());
             }
             let data = self
-                .page(&vtop_core::spec::ATTENDANCE, Some(&previous), &[])
+                .saved(
+                    &vtop_core::spec::ATTENDANCE,
+                    Some(&previous),
+                    &[],
+                    Some(path),
+                )
                 .await?;
-            if let Some(parent) = self.at(&path).parent() {
-                #[expect(
-                    clippy::let_underscore_must_use,
-                    reason = "a failed mkdir shows up in the write that follows"
-                )]
-                let _ = fs::create_dir_all(parent);
-            }
-            self.write(&path, &data);
             info!(courses = data.records.len(), "older semester's attendance");
             Ok(())
         })

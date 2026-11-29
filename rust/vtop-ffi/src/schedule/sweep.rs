@@ -30,18 +30,25 @@ use crate::{Core, CoreError};
 /// After the student's requests finish, wait this long in case more follow.
 pub(crate) const QUIET_MS: u64 = 2_000;
 
-/// One page eligible for the sweep's batch step, in fetch order.
+/// One page eligible for the sweep's batch step, in fetch order: a page, or the semester list
+/// (None, [`RunKey::Semesters`]).
 #[derive(Clone, Copy)]
-struct BatchCandidate {
-    id: &'static str,
-    engine_name: &'static str,
-    /// None for the semester list ([`RunKey::Semesters`]).
-    page: Option<PageId>,
-}
+struct BatchCandidate(Option<PageId>);
 
 impl BatchCandidate {
+    fn id(self) -> &'static str {
+        self.0.map_or("semesters", PageId::name)
+    }
+
+    /// Its name in [`Core::fetch_pages`].
+    fn engine_name(self) -> &'static str {
+        self.0
+            .and_then(PageId::spec_name)
+            .unwrap_or(vtop_core::spec::SEMESTERS.name)
+    }
+
     fn run_key(self, semester: Option<String>) -> RunKey {
-        match self.page {
+        match self.0 {
             Some(page) => RunKey::Page {
                 page,
                 item: String::new(),
@@ -53,31 +60,11 @@ impl BatchCandidate {
 }
 
 const BATCH_CANDIDATES: [BatchCandidate; 5] = [
-    BatchCandidate {
-        id: "attendance",
-        engine_name: "attendance",
-        page: Some(PageId::Attendance),
-    },
-    BatchCandidate {
-        id: "timetable",
-        engine_name: "timetable",
-        page: Some(PageId::Timetable),
-    },
-    BatchCandidate {
-        id: "marks",
-        engine_name: "marks",
-        page: Some(PageId::Marks),
-    },
-    BatchCandidate {
-        id: "exams",
-        engine_name: "exam_schedule",
-        page: Some(PageId::Exams),
-    },
-    BatchCandidate {
-        id: "semesters",
-        engine_name: "semesters",
-        page: None,
-    },
+    BatchCandidate(Some(PageId::Attendance)),
+    BatchCandidate(Some(PageId::Timetable)),
+    BatchCandidate(Some(PageId::Marks)),
+    BatchCandidate(Some(PageId::Exams)),
+    BatchCandidate(None),
 ];
 
 /// How far a sweep got: on to the next page, or stopped for a reason.
@@ -122,14 +109,9 @@ impl SweepSource for CoreSweep {
     }
 
     fn cached_at(&self, flow: &str, id: &str) -> Option<i64> {
-        let f = flow.to_owned();
-        match id {
-            "attendance" => self.0.cached_attendance(f).map(|v| v.updated_at),
-            "timetable" => self.0.cached_timetable(f).map(|v| v.updated_at),
-            "marks" => self.0.cached_marks(f).map(|v| v.updated_at),
-            "exams" => self.0.cached_exams(f).map(|v| v.updated_at),
-            "semesters" => self.0.cached_semesters(f).map(|v| v.updated_at),
-            _ => None,
+        match BATCH_CANDIDATES.into_iter().find(|c| c.id() == id)?.0 {
+            Some(page) => page.cached(&self.0, flow, "").map(|v| v.updated_at),
+            None => self.0.cached_semesters(flow.into()).map(|v| v.updated_at),
         }
     }
 
@@ -431,7 +413,7 @@ async fn run_batch(
     if !core.settings().auto_refresh || !core.events.on_screen() {
         return Step::Stop("app left or auto refresh off".into());
     }
-    let ids: Vec<&str> = batch.iter().map(|(c, _)| c.id).collect();
+    let ids: Vec<&str> = batch.iter().map(|(c, _)| c.id()).collect();
     let id = ids.join("+");
     let label = format!("Refreshing {}", ids.join(", "));
     let ats: Vec<i64> = batch.iter().map(|(_, at)| *at).collect();
@@ -459,7 +441,7 @@ async fn run_batch(
         let elapsed_run = elapsed.clone();
         let label_owned = label.clone();
         let flow_owned = flow.to_owned();
-        let engine_name = candidate.engine_name.to_owned();
+        let engine_name = candidate.engine_name().to_owned();
         let run = core
             .schedule
             .flight
@@ -515,7 +497,7 @@ async fn run_batch(
                 map.get(&engine_name).cloned().unwrap_or(Ok(()))
             });
         if !run.joined {
-            owned.push((key, candidate.engine_name.to_owned()));
+            owned.push((key, candidate.engine_name().to_owned()));
         }
         runs.push(run.result);
     }
@@ -587,20 +569,21 @@ async fn sweep_pages(
         .iter()
         .copied()
         .filter(|candidate| {
-            let ok = batched.contains(candidate.engine_name);
+            let ok = batched.contains(candidate.engine_name());
             if !ok {
                 log(
                     "warn",
                     "sync.batch",
                     flow,
-                    &format!("{} is not batched in Rust", candidate.engine_name),
-                    vec![("page", candidate.id.to_owned())],
+                    &format!("{} is not batched in Rust", candidate.engine_name()),
+                    vec![("page", candidate.id().to_owned())],
                 );
             }
             ok
         })
         .filter_map(|candidate| {
-            due(core, candidate.id, source.cached_at(flow, candidate.id)).map(|at| (candidate, at))
+            due(core, candidate.id(), source.cached_at(flow, candidate.id()))
+                .map(|at| (candidate, at))
         })
         .collect();
     if !batch.is_empty() {
@@ -834,11 +817,12 @@ mod tests {
         let core = Core::for_test(&dir);
         let runtime = Arc::new(Runtime::new(Arc::new(clock.clone())));
         let (events, schedule) = crate::events::wired_on(runtime, core.settings.clone());
-        let core = Arc::new(Core {
+        let core = Core {
             events,
             schedule,
             ..core
-        });
+        }
+        .into_arc();
         let problems = Arc::new(HeardProblems::default());
         core.set_events(problems.clone());
         core.events.set_shown_for_test(true);
@@ -946,12 +930,12 @@ mod tests {
                 .settings
                 .set(SettingChange::ShowBackgroundErrors { value: true });
             lab.core.settings.set(SettingChange::Tunable {
-                key: TunableKey::FetchLanes,
+                key: TunableKey::FetchLanesMax,
                 value: Some(1),
             });
             let stale_at = lab.clock.now_ms() / 1000 - 20 * 3600;
             for candidate in BATCH_CANDIDATES {
-                lab.fake.set_cached(candidate.id, stale_at);
+                lab.fake.set_cached(candidate.id(), stale_at);
             }
             let (release, hold) = smol::channel::bounded::<()>(1);
             let blocker = lab.core.schedule.flight.start(
@@ -997,6 +981,43 @@ mod tests {
             );
             assert!(lab.fake.batch_calls().is_empty());
             assert!(lab.problems.0.lock().unwrap().is_empty());
+        }
+    }
+
+    #[test]
+    fn a_batch_over_the_core_runs_on_one_lane() {
+        let clock = ManualClock::default();
+        let (core, vtop) = crate::test_vtop::signed_in("sweep-core", &clock);
+        core.events.set_shown_for_test(true);
+        core.settings.set(SettingChange::Tunable {
+            key: TunableKey::FetchLanesMax,
+            value: Some(1),
+        });
+        assert!(core.schedule.sweep.after_fetch_with(
+            &core,
+            100,
+            Arc::new(CoreSweep(core.clone()))
+        ));
+        let mut done = core.schedule.sweep.wait_done();
+        // Time moves only while the sweep waits for quiet (before the batch, each history).
+        loop {
+            if let Some(end) = block_on(poll_once(&mut done)) {
+                assert_eq!(end.unwrap(), Step::Continue);
+                break;
+            }
+            if clock.sleepers() > 0 {
+                clock.advance(QUIET_MS);
+            }
+            std::thread::yield_now();
+        }
+        let asked = vtop.asked();
+        // One request a page, the batch's made inside its first page's run.
+        for page in ["attendance", "timetable", "marks", "exam_schedule"] {
+            assert_eq!(
+                asked.iter().filter(|a| *a == page).count(),
+                1,
+                "{page}: {asked:?}"
+            );
         }
     }
 
@@ -1150,9 +1171,9 @@ mod tests {
             .collect();
         for candidate in BATCH_CANDIDATES {
             assert!(
-                real_batched.contains(candidate.engine_name),
+                real_batched.contains(candidate.engine_name()),
                 "{} missing from batched_pages()",
-                candidate.engine_name
+                candidate.engine_name()
             );
         }
 
@@ -1186,7 +1207,7 @@ mod tests {
         let lab = lab("history-key");
         let fresh_at = lab.clock.now_ms() / 1000;
         for candidate in BATCH_CANDIDATES {
-            lab.fake.set_cached(candidate.id, fresh_at);
+            lab.fake.set_cached(candidate.id(), fresh_at);
         }
         lab.fake.set_mismatched(vec!["CSE1001.theory"]);
         let key = lab.core.run_key(PageId::AttendanceDetail, "CSE1001.theory");

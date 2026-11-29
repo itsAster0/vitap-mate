@@ -92,7 +92,7 @@ internal fun RunCard(run: Run, container: Color, shape: Shape, modifier: Modifie
     var open by rememberSaveable(run.id) { mutableStateOf(false) }
     val now by rememberNow(if (run.running) 1_000 else 30_000)
     Surface({ open = !open }, modifier.fillMaxWidth().testTag("activity.${run.id}"), shape = shape, color = if (run.running) AppTheme.tones.accentTone.subtle else if (run.failed) AppTheme.tones.danger.subtle else container) {
-        Column(Modifier.animateContentSize(MaterialTheme.motionScheme.defaultSpatialSpec()).padding(14.dp)) {
+        Column(Modifier.animateContentSize(MaterialTheme.motionScheme.fastSpatialSpec()).padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 RunGlyph(run)
                 Text(run.title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -107,7 +107,7 @@ internal fun RunCard(run: Run, container: Color, shape: Shape, modifier: Modifie
             RouteLine(run.route, run.fallback, Modifier.padding(start = 50.dp, top = 8.dp))
             AnimatedVisibility(
                 open,
-                enter = expandVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) + fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()),
+                enter = expandVertically(MaterialTheme.motionScheme.fastSpatialSpec()) + fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()),
                 exit = shrinkVertically(MaterialTheme.motionScheme.fastSpatialSpec()) + fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
             ) {
                 StepDetails(run, now)
@@ -121,9 +121,10 @@ internal fun RunCard(run: Run, container: Color, shape: Shape, modifier: Modifie
 @Composable
 private fun RunGlyph(run: Run) {
     val pop = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
+    val fade = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
     AnimatedContent(
         run.running,
-        transitionSpec = { (scaleIn(pop) + fadeIn()) togetherWith (scaleOut() + fadeOut()) },
+        transitionSpec = { (scaleIn(pop) + fadeIn(fade)) togetherWith (scaleOut(pop) + fadeOut(fade)) },
         label = "run-glyph",
     ) { running ->
         if (running) LoadingIndicator(Modifier.size(38.dp))

@@ -161,6 +161,15 @@ impl Shared {
         self.route.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// Whether the last request went over UDP.
+    pub(crate) fn last_over_udp(&self) -> bool {
+        self.routes()
+            .plan
+            .status(unix_now())
+            .last_use
+            .is_some_and(|used| used.route == Route::Udp)
+    }
+
     /// Whether the student lets `action` send the session over a route: to the server's host.
     async fn consented(&self, flow: &str, action: &str) -> bool {
         let server = self.routes().server.clone();

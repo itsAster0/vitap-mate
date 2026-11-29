@@ -1,6 +1,11 @@
 package vitapmate.features.grades
 
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.EaseOutBack
+import androidx.compose.animation.core.EaseOutQuint
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.PathMeasure
+import vitapmate.ui.Motion
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -11,10 +16,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
@@ -33,7 +35,12 @@ import androidx.compose.ui.unit.dp
 import vitapmate.ui.AppTheme
 import vitapmate.ui.nums
 
-/** Session GPAs as a line over a soft fill, a dot and value per session (the latest larger), and the session under each. */
+/**
+ * Session GPAs as a line over a soft fill, a dot and value per session (the latest larger), and the
+ * session under each. The first time it shows after launch the line draws itself left to right,
+ * each dot popping in as the line reaches it, the fill following and a ring going out from the
+ * latest; after that it's simply there.
+ */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun GpaTrend(points: List<Pair<String, Double>>, modifier: Modifier = Modifier) {
@@ -42,9 +49,15 @@ internal fun GpaTrend(points: List<Pair<String, Double>>, modifier: Modifier = M
     val hole = AppTheme.tones.accentTone.subtle
     val valueStyle = MaterialTheme.typography.labelMedium.nums(fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
     val measurer: TextMeasurer = rememberTextMeasurer()
-    var shown by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { shown = true }
-    val rise by animateFloatAsState(if (shown) 1f else 0f, MaterialTheme.motionScheme.slowSpatialSpec())
+    val play = remember { !trendDrawn }
+    val draw = remember { Animatable(if (play) 0f else 1f) }
+    val halo = remember { Animatable(if (play) 0f else 1f) }
+    LaunchedEffect(Unit) {
+        if (!play) return@LaunchedEffect
+        trendDrawn = true
+        draw.animateTo(1f, tween(Motion.DRAW, easing = EaseOutQuint))
+        halo.animateTo(1f, tween(Motion.LINGER, easing = EaseOutQuint))
+    }
     val lo = (points.minOf { it.second } - 0.5).coerceIn(0.0, 10.0)
     val hi = (points.maxOf { it.second } + 0.3).coerceIn(0.0, 10.0)
     Column(
@@ -56,11 +69,10 @@ internal fun GpaTrend(points: List<Pair<String, Double>>, modifier: Modifier = M
             val top = 30.dp.toPx()
             val chart = size.height - top - 8.dp.toPx()
             val step = size.width / points.size
-            val at = points.mapIndexed { i, (_, gpa) ->
-                // Rises from the floor when first shown.
-                val y = top + chart * (1 - ((gpa - lo) / (hi - lo)).toFloat() * rise)
-                Offset(step * (i + 0.5f), y)
-            }
+            val at = points.mapIndexed { i, (_, gpa) -> Offset(step * (i + 0.5f), top + chart * (1 - ((gpa - lo) / (hi - lo)).toFloat())) }
+            val span = (at.last().x - at.first().x).coerceAtLeast(1f)
+            // Each dot pops as the line reaches it; the last one as the line ends.
+            fun popped(p: Offset) = ((draw.value - (p.x - at.first().x) / span * (1 - DOT_LEAD)) / DOT_LEAD).coerceIn(0f, 1f)
             fun Path.through() = at.forEachIndexed { i, p -> if (i == 0) moveTo(p.x, p.y) else lineTo(p.x, p.y) }
             val line = Path().apply { through() }
             // The fill runs from the line down to the chart's floor.
@@ -70,14 +82,23 @@ internal fun GpaTrend(points: List<Pair<String, Double>>, modifier: Modifier = M
                 lineTo(at.first().x, size.height)
                 close()
             }
-            drawPath(area, accent.copy(alpha = 0.12f))
-            drawPath(line, accent, style = Stroke(3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+            drawPath(area, accent.copy(alpha = 0.12f * ((draw.value - 0.5f) / 0.5f).coerceIn(0f, 1f)))
+            val drawn = if (draw.value >= 1f) line else Path().also { out ->
+                val measure = PathMeasure().apply { setPath(line, false) }
+                measure.getSegment(0f, measure.length * draw.value, out, true)
+            }
+            drawPath(drawn, accent, style = Stroke(3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
             at.forEachIndexed { i, p ->
-                val r = (if (i == at.lastIndex) 7 else 5).dp.toPx()
+                val shown = popped(p)
+                if (shown <= 0f) return@forEachIndexed
+                val r = (if (i == at.lastIndex) 7 else 5).dp.toPx() * EaseOutBack.transform(shown)
+                if (i == at.lastIndex && halo.value in 0.001f..0.999f) {
+                    drawCircle(accent.copy(alpha = 0.5f * (1 - halo.value)), r * (1 + 2 * halo.value), p, style = Stroke(2.dp.toPx()))
+                }
                 drawCircle(hole, r + 1.5.dp.toPx(), p)
                 drawCircle(accent, r, p)
                 val label = measurer.measure(points[i].second.fixed2(), valueStyle)
-                drawText(label, topLeft = Offset(p.x - label.size.width / 2f, p.y - r - 6.dp.toPx() - label.size.height))
+                drawText(label, topLeft = Offset(p.x - label.size.width / 2f, p.y - r - 6.dp.toPx() - label.size.height), alpha = shown)
             }
         }
         Row(Modifier.fillMaxWidth()) {
@@ -87,3 +108,9 @@ internal fun GpaTrend(points: List<Pair<String, Double>>, modifier: Modifier = M
         }
     }
 }
+
+/** Whether the trend already drew itself since launch. */
+private var trendDrawn = false
+
+/** The stretch of the line over which each dot pops in. */
+private const val DOT_LEAD = 0.15f

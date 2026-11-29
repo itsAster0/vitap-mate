@@ -140,7 +140,7 @@ fn only_first_use_skips_a_declined_student() {
 #[tokio::test]
 async fn unasked_proves_nothing_in_the_background_and_sends_nothing() {
     let (core, edge, _) = setup("unasked").await;
-    let core = Arc::new(core);
+    let core = core.into_arc();
     let gate = install(&core, false, false);
     let wifi = crate::remote::backend::ProofConnectivity {
         unmetered: true,
@@ -177,7 +177,7 @@ async fn unasked_proves_nothing_in_the_background_and_sends_nothing() {
 #[tokio::test]
 async fn declined_never_sends_the_kept_refresh_token() {
     let (core, edge, server) = setup("declined").await;
-    let core = Arc::new(core);
+    let core = core.into_arc();
     keep_token(&core, &server);
     core.run_regno_effects(REGNO, vec![Effect::Save(StoredAnswer::Declined)]);
     // Attended, but a call nobody started: no sheet.

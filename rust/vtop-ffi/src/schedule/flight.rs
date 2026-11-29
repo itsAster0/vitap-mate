@@ -9,8 +9,15 @@
 //! is automatic, has a cached copy, is off screen and has waited over `queue_drop_ms` is dropped
 //! instead ([`FlightError::Dropped`]). A running one always finishes; only [`Flight::cancel_all`]
 //! (sign-out) stops it. The decisions are [`FetchQueue`]'s; this is the thin driver.
+//!
+//! Every VTOP request goes through [`Flight::request`] ([`crate::Core::page`]), so callers that
+//! ask for the same page at once share one request whoever they are. A caller that needs more
+//! around its page (the page watch's status, sync's timeout, the sweep's batch) starts its own run
+//! under the page's key; the requests inside it run in it ([`Held`]) rather than queue again, and
+//! the value each brings is kept on the run for a caller that joins it from [`Flight::request`].
 
 use std::any::Any;
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::future::Future;
 use std::pin::Pin;
@@ -59,7 +66,43 @@ impl Default for RunOpts {
     }
 }
 
-pub(crate) type Outcome<T> = Shared<BoxFuture<'static, Result<T, FlightError>>>;
+/// What a run brought: its work's value and those of the requests made inside it.
+type Values = Arc<Mutex<Vec<Arc<dyn Any + Send + Sync>>>>;
+
+type Outcome = Shared<BoxFuture<'static, Result<Values, FlightError>>>;
+
+/// The first value of type `T` in `values`.
+fn value<T: Clone + 'static>(values: &Values) -> Option<T> {
+    lock(values)
+        .iter()
+        .find_map(|value| value.downcast_ref::<T>().cloned())
+}
+
+/// The run a task is polled in, if any, and how the requests it makes queue.
+#[derive(Clone, Default)]
+struct Ctx {
+    opts: RunOpts,
+    held: Option<Held>,
+}
+
+/// A run being polled: requests inside it run in it (they would wait for it, or for a lane it
+/// holds, otherwise).
+#[derive(Clone)]
+struct Held {
+    key: RunKey,
+    values: Values,
+}
+
+thread_local! {
+    /// The [`Ctx`] of the task being polled on this thread.
+    static CTX: RefCell<Option<Ctx>> = const { RefCell::new(None) };
+}
+
+/// Runs `work` with requests made in it queued with `opts` (a background job's own fetches).
+pub(crate) async fn asking<F: Future>(opts: RunOpts, work: F) -> F::Output {
+    let held = CTX.with_borrow(|ctx| ctx.as_ref().and_then(|ctx| ctx.held.clone()));
+    crate::runtime::scoped(&CTX, Ctx { opts, held }, work).await
+}
 
 /// Decrements a run's waiter count in [`FetchQueue`] when the caller stops waiting on its [`Run`].
 struct WaiterGuard {
@@ -83,13 +126,15 @@ impl Drop for WaiterGuard {
 /// the same guard so one caller polling/cloning its own future counts as one waiter).
 #[derive(Clone)]
 pub(crate) struct RunResult<T: Clone> {
-    outcome: Outcome<T>,
+    outcome: Outcome,
     _waiter: Arc<WaiterGuard>,
+    _type: std::marker::PhantomData<fn() -> T>,
 }
 
-impl<T: Clone> RunResult<T> {
-    fn new(outcome: Outcome<T>, inner: Weak<Inner>, ticket_id: u64, key: RunKey) -> Self {
+impl<T: Clone + 'static> RunResult<T> {
+    fn new(outcome: Outcome, inner: Weak<Inner>, ticket_id: u64, key: RunKey) -> Self {
         Self {
+            _type: std::marker::PhantomData,
             outcome,
             _waiter: Arc::new(WaiterGuard {
                 inner,
@@ -100,11 +145,22 @@ impl<T: Clone> RunResult<T> {
     }
 }
 
-impl<T: Clone> Future for RunResult<T> {
+impl<T: Clone + 'static> RunResult<T> {
+    /// The run's value of type `T`; None when it brought none (another kind of run of the key).
+    async fn value(self) -> Result<Option<T>, FlightError> {
+        let values = self.outcome.clone().await?;
+        Ok(value(&values))
+    }
+}
+
+impl<T: Clone + 'static> Future for RunResult<T> {
     type Output = Result<T, FlightError>;
 
     fn poll(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
-        Pin::new(&mut self.outcome).poll(cx)
+        // A key's runs bring one type; another is a bug: it fails.
+        Pin::new(&mut self.outcome)
+            .poll(cx)
+            .map(|outcome| outcome.and_then(|values| value(&values).ok_or(FlightError::Cancelled)))
     }
 }
 
@@ -123,8 +179,7 @@ pub(crate) type QueueLog = Arc<dyn Fn(&str, &str, &[(&'static str, String)]) + S
 struct Handle {
     go: Option<oneshot::Sender<bool>>,
     task: Option<smol::Task<()>>,
-    /// The run's [`Outcome`], typed by its caller.
-    result: Box<dyn Any + Send>,
+    result: Outcome,
     started: Shared<BoxFuture<'static, bool>>,
 }
 
@@ -188,19 +243,10 @@ impl Flight {
         let (ticket_id, outcome, started, run_flow, joined, acts) = {
             let mut state = inner.lock();
             if let Some(t) = state.queue.active(&key).cloned() {
-                let existing = state.handles.get(&t.id).map(|handle| {
-                    let result = handle
-                        .result
-                        .downcast_ref::<Outcome<T>>()
-                        .cloned()
-                        // A key always runs one type of work; another type is a bug: it fails.
-                        .unwrap_or_else(|| {
-                            futures::future::ready(Err(FlightError::Cancelled))
-                                .boxed()
-                                .shared()
-                        });
-                    (result, handle.started.clone())
-                });
+                let existing = state
+                    .handles
+                    .get(&t.id)
+                    .map(|handle| (handle.result.clone(), handle.started.clone()));
                 if let Some((outcome, started)) = existing {
                     let acts = inner.step(
                         &mut state,
@@ -232,10 +278,54 @@ impl Flight {
         }
     }
 
-    #[expect(
-        clippy::type_complexity,
-        reason = "internal helper returning parts assembled outside the mutex"
-    )]
+    /// `make()`'s value under `key`: run in the run this task is in when that is `key`'s or
+    /// holds a lane, else queued with this task's [`asking`] options (the student's by default),
+    /// joining a run of `key` going already.
+    pub(crate) async fn request<T, F, W>(
+        &self,
+        key: RunKey,
+        flow: &str,
+        make: F,
+    ) -> Result<T, CoreError>
+    where
+        T: Clone + Send + Sync + 'static,
+        F: Fn() -> W,
+        W: Future<Output = Result<T, CoreError>> + Send + 'static,
+    {
+        let ctx = CTX.with_borrow(Clone::clone).unwrap_or_default();
+        if let Some(held) = ctx
+            .held
+            .filter(|held| held.key == key || held.key.uses_lane())
+        {
+            let value = Box::pin(make()).await?;
+            if held.key == key {
+                lock(&held.values).push(Arc::new(value.clone()));
+            }
+            return Ok(value);
+        }
+        // A run of `key` that brought no `T` (a page watch's whose page made other requests)
+        // ended: this one runs next.
+        for _ in 0..2 {
+            match self
+                .start(key.clone(), flow, ctx.opts, make())
+                .result
+                .value()
+                .await
+            {
+                Ok(Some(value)) => return Ok(value),
+                Ok(None) => {}
+                Err(FlightError::Failed(error)) => return Err(error),
+                Err(FlightError::Cancelled) => return Err(CoreError::NotSignedIn),
+                Err(FlightError::Dropped) => {
+                    return Err(CoreError::Other {
+                        reason: "dropped while waiting".into(),
+                    });
+                }
+            }
+        }
+        Box::pin(make()).await
+    }
+
     fn enqueue<T: Clone + Send + Sync + 'static>(
         inner: &Arc<Inner>,
         state: &mut State,
@@ -245,7 +335,7 @@ impl Flight {
         work: impl Future<Output = Result<T, CoreError>> + Send + 'static,
     ) -> (
         u64,
-        Outcome<T>,
+        Outcome,
         Shared<BoxFuture<'static, bool>>,
         String,
         bool,
@@ -265,27 +355,52 @@ impl Flight {
         };
         let ticket_id = ticket.id;
         let (go, go_rx) = oneshot::channel::<bool>();
-        let (done, done_rx) = oneshot::channel::<Result<T, FlightError>>();
+        let (done, done_rx) = oneshot::channel::<Result<Values, FlightError>>();
         // Some(true): a lane; Some(false): dropped; None: cancelled (the sender went).
         let go_rx = go_rx.map(Result::ok).boxed().shared();
         let started: Shared<BoxFuture<'static, bool>> =
             go_rx.clone().map(|go| go == Some(true)).boxed().shared();
-        let outcome: Outcome<T> = done_rx
+        let outcome: Outcome = done_rx
             .map(|outcome| outcome.unwrap_or(Err(FlightError::Cancelled)))
             .boxed()
             .shared();
         let task = inner.runtime.spawn(flow, {
             let inner = inner.clone();
             let (id, key, flow) = (ticket.id, ticket.key.clone(), ticket.flow.clone());
+            let held = Held {
+                key: key.clone(),
+                values: Values::default(),
+            };
+            let ctx = Ctx {
+                opts,
+                held: Some(held.clone()),
+            };
             async move {
                 // A cancel can land while this poll runs, so it is told apart from a drop.
                 let outcome = match go_rx.await {
-                    Some(true) => work.await.map_err(FlightError::Failed),
+                    Some(true) => crate::runtime::scoped(&CTX, ctx, work)
+                        .await
+                        .map(|value| {
+                            // `()` too: a caller that only waits for the run (a page watch that
+                            // joined a request) is told it ran.
+                            lock(&held.values).extend([
+                                Arc::new(value) as Arc<dyn Any + Send + Sync>,
+                                Arc::new(()),
+                            ]);
+                            held.values
+                        })
+                        .map_err(FlightError::Failed),
                     Some(false) => Err(FlightError::Dropped),
                     None => Err(FlightError::Cancelled),
                 };
+                let offline = matches!(
+                    outcome,
+                    Err(FlightError::Failed(
+                        CoreError::Offline | CoreError::VtopUnavailable { .. }
+                    ))
+                );
                 // The queue first, so a caller that has the outcome sees the key settled.
-                inner.finished(id, key, flow, outcome.is_ok());
+                inner.finished(id, key, flow, outcome.is_ok(), offline);
                 #[expect(
                     clippy::let_underscore_must_use,
                     reason = "every caller may have gone; the run still counts"
@@ -298,7 +413,7 @@ impl Flight {
             Handle {
                 go: Some(go),
                 task: Some(task),
-                result: Box::new(outcome.clone()),
+                result: outcome.clone(),
                 started: started.clone(),
             },
         );
@@ -382,6 +497,10 @@ impl Flight {
     }
 }
 
+fn lock(values: &Values) -> std::sync::MutexGuard<'_, Vec<Arc<dyn Any + Send + Sync>>> {
+    values.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
 impl Inner {
     fn lock(&self) -> std::sync::MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
@@ -396,7 +515,7 @@ impl Inner {
     }
 
     /// Run `id` ended by itself: its handle goes (the task, already ending, is let go).
-    fn finished(&self, id: u64, key: RunKey, flow: String, succeeded: bool) {
+    fn finished(&self, id: u64, key: RunKey, flow: String, succeeded: bool, offline: bool) {
         let acts = {
             let mut state = self.lock();
             if let Some(task) = state
@@ -413,6 +532,7 @@ impl Inner {
                     key,
                     flow,
                     succeeded,
+                    offline,
                 },
             )
         };

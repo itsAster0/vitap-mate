@@ -50,6 +50,15 @@ object Motion {
     const val FAST = 80
     const val MEDIUM = 140
     const val SLOW = 220
+
+    /** A path drawing itself in (a chart's line, a check): long enough to follow, once. */
+    const val DRAW = 600
+
+    /** How long "this just changed" stays visible as it fades. */
+    const val LINGER = 900
+
+    /** One beat of a repeating "live" ping. */
+    const val PULSE = 1600
 }
 
 /**

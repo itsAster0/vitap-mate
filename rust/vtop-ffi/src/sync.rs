@@ -56,61 +56,38 @@ pub struct SyncResult {
     pub failed: u32,
 }
 
-/// One page a run fetches.
+/// One page a run fetches: the semester list, or a page with its item (see [`PageId`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum SyncPage {
     Semesters,
-    Attendance,
-    History(String),
-    Timetable,
-    Marks,
-    Exams,
-    Calendar,
-    Grades(String),
-    GradeHistory,
-    Biometric(i32),
-    Profile,
-    CoursePage,
-    CourseFiles(String),
-    GeneralOuting,
-    WeekendOuting,
+    Page(PageId, String),
 }
 
 impl SyncPage {
+    fn of(page: PageId) -> Self {
+        Self::Page(page, String::new())
+    }
+
+    /// One course's sections and lecture plan, matched to the timetable as Settings say.
+    fn course_files(core: &Core, id: &str) -> Self {
+        let insights = u8::from(core.settings().calculated_insights);
+        Self::Page(PageId::CoursePageCourse, format!("{id}//{insights}"))
+    }
+
     /// The name in labels and logs (`biometric`).
     fn name(&self) -> &'static str {
         match self {
             Self::Semesters => "semesters",
-            Self::Attendance => "attendance",
-            Self::History(_) => "history",
-            Self::Timetable => "timetable",
-            Self::Marks => "marks",
-            Self::Exams => "exams",
-            Self::Calendar => "calendar",
-            Self::Grades(_) => "grades",
-            Self::GradeHistory => "grade_history",
-            Self::Biometric(_) => "biometric",
-            Self::Profile => "profile",
-            Self::CoursePage => "course_page",
-            Self::CourseFiles(_) => "course_files",
-            Self::GeneralOuting => "general_outing",
-            Self::WeekendOuting => "weekend_outing",
-        }
-    }
-
-    /// What tells apart pages of one name (a course's key, a day).
-    fn item(&self) -> String {
-        match self {
-            Self::History(key) => key.clone(),
-            Self::Biometric(day) => day.to_string(),
-            _ => String::new(),
+            Self::Page(page, _) => page.row().sync,
         }
     }
 
     /// The id in `page` fields (`history.<key>`).
     fn id(&self) -> String {
         match self {
-            Self::History(_) | Self::Biometric(_) => format!("{}.{}", self.name(), self.item()),
+            Self::Page(PageId::AttendanceDetail | PageId::Biometric, item) => {
+                format!("{}.{item}", self.name())
+            }
             _ => self.name().into(),
         }
     }
@@ -121,23 +98,7 @@ impl SyncPage {
             Self::Semesters => RunKey::Semesters {
                 semester: core.selected_semester(),
             },
-            Self::Attendance => core.run_key(PageId::Attendance, ""),
-            Self::History(key) => core.run_key(PageId::AttendanceDetail, key.clone()),
-            Self::Timetable => core.run_key(PageId::Timetable, ""),
-            Self::Marks => core.run_key(PageId::Marks, ""),
-            Self::Exams => core.run_key(PageId::Exams, ""),
-            Self::Calendar => core.run_key(PageId::Calendar, ""),
-            Self::Grades(semester) => core.run_key(PageId::Grades, semester.clone()),
-            Self::GradeHistory => core.run_key(PageId::GradeHistory, ""),
-            Self::Biometric(day) => core.run_key(PageId::Biometric, day.to_string()),
-            Self::Profile => core.run_key(PageId::Profile, ""),
-            Self::CoursePage => core.run_key(PageId::CoursePage, ""),
-            Self::CourseFiles(id) => core.run_key(
-                PageId::CoursePageCourse,
-                format!("{id}//{}", u8::from(core.settings().calculated_insights)),
-            ),
-            Self::GeneralOuting => core.run_key(PageId::GeneralOuting, "general"),
-            Self::WeekendOuting => core.run_key(PageId::WeekendOuting, "weekend"),
+            Self::Page(page, item) => core.run_key(*page, item.clone()),
         }
     }
 }
@@ -164,33 +125,15 @@ struct CoreSource(Arc<Core>);
 impl SyncSource for CoreSource {
     fn fetch(&self, flow: String, page: SyncPage) -> BoxFuture<'static, Result<(), CoreError>> {
         let core = self.0.clone();
-        async move {
-            match page {
-                SyncPage::Semesters => core.fetch_semesters(flow).await.map(drop),
-                SyncPage::Attendance => core.fetch_attendance(flow).await.map(drop),
-                SyncPage::History(key) => core.fetch_attendance_detail(flow, key).await.map(drop),
-                SyncPage::Timetable => core.fetch_timetable(flow).await.map(drop),
-                SyncPage::Marks => core.fetch_marks(flow).await.map(drop),
-                SyncPage::Exams => core.fetch_exams(flow).await.map(drop),
-                SyncPage::Calendar => core.fetch_calendar(flow).await.map(drop),
-                SyncPage::Grades(semester) => core.fetch_grades(flow, semester).await.map(drop),
-                SyncPage::GradeHistory => core.fetch_grade_history(flow).await.map(drop),
-                SyncPage::Biometric(day) => {
-                    core.fetch_biometric_range(flow, day, day).await.map(drop)
-                }
-                SyncPage::Profile => core.fetch_profile(flow).await.map(drop),
-                SyncPage::CoursePage => core.fetch_course_page(flow).await.map(drop),
-                SyncPage::CourseFiles(id) => {
-                    let insights = core.settings().calculated_insights;
-                    core.fetch_course_view(flow, id, None, insights)
-                        .await
-                        .map(drop)
-                }
-                SyncPage::GeneralOuting => core.fetch_general_outing(flow).await.map(drop),
-                SyncPage::WeekendOuting => core.fetch_weekend_outing(flow).await.map(drop),
+        match page {
+            SyncPage::Semesters => {
+                async move { core.fetch_semesters(flow).await.map(drop) }.boxed()
             }
+            SyncPage::Page(page, item) => page
+                .fetch(core, flow, item)
+                .map(|got| got.map(drop))
+                .boxed(),
         }
-        .boxed()
     }
 
     fn read_semesters(&self, flow: &str) -> Option<String> {
@@ -463,23 +406,26 @@ impl Run {
         // Semesters and attendance first: the pick and the histories to fetch come from them.
         self.page(SyncPage::Semesters).await?;
         let selected = self.source.read_semesters(&self.flow);
-        self.page(SyncPage::Attendance).await?;
+        self.page(SyncPage::of(PageId::Attendance)).await?;
         let everything = self.kind == SyncKind::FetchAll;
         let flow = self.flow.as_str();
         let mut pages: Vec<SyncPage> = self
             .source
             .mismatched(flow)
             .into_iter()
-            .map(SyncPage::History)
+            .map(|key| SyncPage::Page(PageId::AttendanceDetail, key))
             .collect();
-        pages.extend([
-            SyncPage::Timetable,
-            SyncPage::Marks,
-            SyncPage::Exams,
-            SyncPage::Calendar,
-        ]);
-        pages.extend(selected.map(SyncPage::Grades));
-        pages.push(SyncPage::GradeHistory);
+        pages.extend(
+            [
+                PageId::Timetable,
+                PageId::Marks,
+                PageId::Exams,
+                PageId::Calendar,
+            ]
+            .map(SyncPage::of),
+        );
+        pages.extend(selected.map(|semester| SyncPage::Page(PageId::Grades, semester)));
+        pages.push(SyncPage::of(PageId::GradeHistory));
         // Recent biometric days not final yet, so campus times build up over the semester.
         let today = ist_day(self.core.schedule.runtime.clock().now_ms());
         let complete = self.source.complete_days(flow, today - 13, today);
@@ -489,16 +435,22 @@ impl Run {
             .get()
             .tunable(crate::settings::TunableKey::SyncBiometricDays);
         let days = biometric_days(today, &complete, usize::try_from(days).unwrap_or(0));
-        pages.extend(days.into_iter().map(SyncPage::Biometric));
+        pages.extend(
+            days.into_iter()
+                .map(|day| SyncPage::Page(PageId::Biometric, day.to_string())),
+        );
         if everything {
-            pages.extend([SyncPage::Profile, SyncPage::CoursePage]);
+            pages.extend([PageId::Profile, PageId::CoursePage].map(SyncPage::of));
         } else if let Some(id) = self.next_course() {
             // One course's lecture plan a run, in turn, so new files reach the inbox.
-            pages.push(SyncPage::CourseFiles(id));
+            pages.push(SyncPage::course_files(&self.core, &id));
         }
         // Outings while a trip ahead is pending, so a decision shows in the inbox.
         if everything || self.source.pending_outing(flow) {
-            pages.extend([SyncPage::GeneralOuting, SyncPage::WeekendOuting]);
+            pages.extend([
+                SyncPage::Page(PageId::GeneralOuting, "general".into()),
+                SyncPage::Page(PageId::WeekendOuting, "weekend".into()),
+            ]);
         }
         // The rest at once; the lanes keep them in this order.
         futures::future::try_join_all(pages.into_iter().map(|page| self.page(page))).await?;

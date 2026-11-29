@@ -133,6 +133,8 @@ pub enum TunableKey {
     QueueHistoryWeight,
     QueueWaiterWeight,
     QueueAgeWeight,
+    FetchLanesMin,
+    FetchLanesMax,
 }
 
 struct TunableSpec {
@@ -146,7 +148,7 @@ struct TunableSpec {
     note: &'static str,
 }
 
-const TUNABLE_SPECS: [TunableSpec; 29] = [
+const TUNABLE_SPECS: [TunableSpec; 31] = [
     TunableSpec {
         key: TunableKey::PageMaxAge,
         pref_key: "dev_page_max_age_h",
@@ -222,10 +224,10 @@ const TUNABLE_SPECS: [TunableSpec; 29] = [
         pref_key: "dev_fetch_lanes",
         title: "Pages at once",
         unit: "pages",
-        default: 2,
-        min: 1,
-        max: 4,
-        note: "Page fetches that run at the same time; the rest wait, the page on screen first",
+        default: 10,
+        min: 2,
+        max: 40,
+        note: "Page fetches that run at the same time at first; quick fetches add one, a failed or slow one halves it",
     },
     TunableSpec {
         key: TunableKey::SlowFetch,
@@ -235,7 +237,7 @@ const TUNABLE_SPECS: [TunableSpec; 29] = [
         default: 4,
         min: 1,
         max: 60,
-        note: "When recent page fetches take this long, one runs at a time and the sweep waits",
+        note: "A page fetch this slow halves the pages at once; when recent ones are, the sweep waits",
     },
     TunableSpec {
         key: TunableKey::QueueDrop,
@@ -437,6 +439,26 @@ const TUNABLE_SPECS: [TunableSpec; 29] = [
         max: 100,
         note: "Priority gained per second waited so background runs don't starve",
     },
+    TunableSpec {
+        key: TunableKey::FetchLanesMin,
+        pref_key: "dev_fetch_lanes_min",
+        title: "Fewest pages at once",
+        unit: "pages",
+        default: 2,
+        min: 1,
+        max: 40,
+        note: "Failed or slow fetches never halve the pages at once below this",
+    },
+    TunableSpec {
+        key: TunableKey::FetchLanesMax,
+        pref_key: "dev_fetch_lanes_max",
+        title: "Most pages at once",
+        unit: "pages",
+        default: 40,
+        min: 1,
+        max: 40,
+        note: "Quick fetches never raise the pages at once above this",
+    },
 ];
 
 impl TunableKey {
@@ -471,6 +493,8 @@ impl TunableKey {
             Self::QueueHistoryWeight => &TUNABLE_SPECS[26],
             Self::QueueWaiterWeight => &TUNABLE_SPECS[27],
             Self::QueueAgeWeight => &TUNABLE_SPECS[28],
+            Self::FetchLanesMin => &TUNABLE_SPECS[29],
+            Self::FetchLanesMax => &TUNABLE_SPECS[30],
         }
     }
 

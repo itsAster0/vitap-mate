@@ -14,9 +14,11 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -118,7 +120,7 @@ fun ActivityScreen(showOlder: Boolean = false) {
             runItems(runs, Int.MAX_VALUE, card)
             if (!older && runs != null) {
                 item(key = "older") {
-                    Box(Modifier.fillMaxWidth().animateItem().padding(vertical = 13.dp), Alignment.Center) {
+                    Box(Modifier.fillMaxWidth().then(quickItem()).padding(vertical = 13.dp), Alignment.Center) {
                         FilledTonalButton({ older = true }, Modifier.testTag("activity.older")) { Text("Show older") }
                     }
                 }
@@ -171,7 +173,7 @@ internal fun LazyListScope.runItems(runs: List<Run>?, limit: Int, container: Col
                         if (failed > 0) append(" · $failed failed")
                     }
                 },
-                Modifier.animateItem().padding(start = inset + 6.dp, top = if (gi == 0) 2.dp else 13.dp, bottom = 5.dp)
+                Modifier.then(quickItem()).padding(start = inset + 6.dp, top = if (gi == 0) 2.dp else 13.dp, bottom = 5.dp)
                     .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape).padding(horizontal = 12.dp, vertical = 4.dp),
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurface,
@@ -185,7 +187,7 @@ internal fun LazyListScope.runItems(runs: List<Run>?, limit: Int, container: Col
                 bottomEnd = if (i == members.lastIndex) Radii.xl else 6.dp,
                 bottomStart = if (i == members.lastIndex) Radii.xl else 6.dp,
             )
-            item(key = run.id, contentType = "run") { RunCard(run, container, shape, Modifier.animateItem().padding(horizontal = inset)) }
+            item(key = run.id, contentType = "run") { RunCard(run, container, shape, Modifier.then(quickItem()).padding(horizontal = inset)) }
         }
     }
 }
@@ -201,4 +203,11 @@ private fun groupOf(run: Run, now: Long): String {
         in 2..6 -> formatDay(day, "EEEE")
         else -> formatDay(day, "EEE d MMM")
     }
+}
+
+/** Runs move between groups often: they fade and slide on the fast springs, not the slow defaults. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun LazyItemScope.quickItem(): Modifier = MaterialTheme.motionScheme.let {
+    Modifier.animateItem(fadeInSpec = it.fastEffectsSpec(), placementSpec = it.fastSpatialSpec(), fadeOutSpec = it.fastEffectsSpec())
 }

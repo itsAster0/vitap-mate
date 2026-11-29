@@ -10,7 +10,6 @@
 //! history's session GPAs leave N out.
 
 use std::collections::{HashMap, HashSet};
-use std::fs;
 
 use tracing::{info, warn};
 use vtop_core::spec;
@@ -24,6 +23,7 @@ mod plan;
 pub(crate) use plan::grade_points;
 use plan::{letter_for, parse_credits, plan_courses, session_gpa};
 
+use crate::page_watch::PageId;
 use crate::pages::marks::{ScoreBand, is_reevaluation, normalized, strip_reevaluation};
 use crate::{Core, CoreError, PAGES, SEMESTERS, TIMETABLE, traced, traced_sync};
 
@@ -316,20 +316,13 @@ impl Core {
         traced("fetch_grade_details", &flow, async {
             let path = self.details_path(&semester_id, &course_id)?;
             let data = self
-                .page(
+                .saved(
                     &spec::GRADE_DETAILS,
                     Some(&semester_id),
                     &[("course_id", &course_id)],
+                    Some(path),
                 )
                 .await?;
-            if let Some(parent) = self.at(&path).parent() {
-                #[expect(
-                    clippy::let_underscore_must_use,
-                    reason = "a failed mkdir shows up in the write that follows"
-                )]
-                let _ = fs::create_dir_all(parent);
-            }
-            self.write(&path, &data);
             let details = GradeDetails::from(data);
             info!(
                 cutoffs = details.cutoffs.len(),
@@ -356,13 +349,10 @@ impl Core {
     /// Fetches the grade history and caches it.
     pub async fn fetch_grade_history(&self, flow: String) -> Result<GradeHistory, CoreError> {
         traced("fetch_grade_history", &flow, async {
-            let data = self.page(&spec::GRADE_HISTORY, None, &[]).await?;
-            #[expect(
-                clippy::let_underscore_must_use,
-                reason = "a failed mkdir shows up in the write that follows"
-            )]
-            let _ = fs::create_dir_all(self.at(PAGES));
-            self.write(&format!("{PAGES}/{HISTORY}"), &data);
+            let path = format!("{PAGES}/{HISTORY}");
+            let data = self
+                .saved(&spec::GRADE_HISTORY, None, &[], Some(path))
+                .await?;
             Ok(logged_history(GradeHistory::from(data)))
         })
         .await
@@ -527,16 +517,16 @@ impl Core {
 
     /// `semester` (one VTOP lists) fetched and cached.
     async fn fetch_grade_view(&self, semester: &str) -> Result<Grades, CoreError> {
-        let data = self.page(&spec::GRADES, Some(semester), &[]).await?;
         let path = format!("{PAGES}/{semester}/{GRADES}");
-        if let Some(parent) = self.at(&path).parent() {
-            #[expect(
-                clippy::let_underscore_must_use,
-                reason = "a failed mkdir shows up in the write that follows"
-            )]
-            let _ = fs::create_dir_all(parent);
-        }
-        self.write(&path, &data);
+        let data = self
+            .saved_as(
+                Some(self.run_key(PageId::Grades, semester)),
+                &spec::GRADES,
+                Some(semester),
+                &[],
+                Some(path),
+            )
+            .await?;
         Ok(Grades::new(data, semester))
     }
 

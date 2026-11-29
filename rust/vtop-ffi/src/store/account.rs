@@ -751,13 +751,14 @@ mod tests {
             signing_out: Mutex::new(None),
             past_install: Mutex::new(Some(past)),
         });
-        let core = Arc::new(Core::for_test_on(
+        let core = Core::for_test_on(
             &dir,
             Shared {
                 cipher: Some(cipher.clone() as Arc<dyn PasswordCipher>),
                 ..Shared::default()
             },
-        ));
+        )
+        .into_arc();
         let session = crate::Session::new(account("pw-1"), &core.shared).unwrap();
         let slot = core.install(session);
         core.watch_account("f".into(), Arc::new(HearsSignOut(Mutex::new(told))));

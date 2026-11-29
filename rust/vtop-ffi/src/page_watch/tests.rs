@@ -425,11 +425,12 @@ fn lab(name: &str) -> Lab {
     let runtime = Arc::new(Runtime::new(Arc::new(clock.clone())));
     let (events, schedule) = crate::events::wired_on(runtime, core.settings.clone());
     Lab {
-        core: Arc::new(Core {
+        core: Core {
             events,
             schedule,
             ..core
-        }),
+        }
+        .into_arc(),
         clock,
         page: Fake::default(),
     }
@@ -595,7 +596,7 @@ fn resume_fetches_only_when_stale_and_auto_refresh() {
 fn waiting_text_after_300ms_names_running_page() {
     let lab = lab("waiting");
     lab.core.settings.set(SettingChange::Tunable {
-        key: TunableKey::FetchLanes,
+        key: TunableKey::FetchLanesMax,
         value: Some(1),
     });
     let (open, hold) = smol::channel::bounded::<()>(1);
@@ -788,4 +789,240 @@ fn page_watch_and_history_sync_share_one_in_flight_request_and_refetch_after() {
     block_on(watch.refresh("f.btn2".into(), "button".into(), true)).unwrap();
     until(&statuses, is_ready_at(300));
     assert_eq!(lab.page.fetches(), 3);
+}
+
+// Every VTOP request goes through the queue (`Core::page`), whoever asks.
+
+use crate::schedule::{RunSource, asking};
+use crate::test_vtop::{SEMESTER, Vtop, signed_in};
+
+fn watch(core: &Arc<Core>, page: PageId) -> (Arc<PageWatch>, smol::channel::Receiver<PageStatus>) {
+    watch_item(core, page, "")
+}
+
+fn watch_item(
+    core: &Arc<Core>,
+    page: PageId,
+    item: &str,
+) -> (Arc<PageWatch>, smol::channel::Receiver<PageStatus>) {
+    let (heard, statuses) = smol::channel::unbounded();
+    let watch = core
+        .clone()
+        .page_watch("f.open".into(), page, item.into(), Arc::new(Heard(heard)));
+    (watch, statuses)
+}
+
+#[test]
+fn a_direct_fetch_of_a_day_joins_the_screens_fetch_of_it() {
+    let clock = ManualClock::default();
+    let (core, vtop) = signed_in("join-day", &clock);
+    let day = 20_400;
+    let key = core.run_key(PageId::Biometric, day.to_string());
+    let open = vtop.shut();
+    let (_watch, statuses) = watch_item(&core, PageId::Biometric, &day.to_string());
+    assert!(entered(&vtop).starts_with("biometric"));
+    // The biometric job (or Wrapped) asks for the same day: same key, so it joins.
+    let joined = core.schedule.flight.watch_joined(&key);
+    let direct = core.schedule.runtime.spawn("f.job", {
+        let core = core.clone();
+        async move { core.fetch_biometric("f.job".into(), day).await }
+    });
+    block_on(joined.recv()).unwrap();
+    open.close();
+    assert_eq!(block_on(direct).unwrap().day, day);
+    until(&statuses, is_ready);
+    let asked = vtop.asked();
+    assert_eq!(
+        asked.iter().filter(|a| a.starts_with("biometric")).count(),
+        1,
+        "{asked:?}"
+    );
+}
+
+fn is_ready(status: &PageStatus) -> bool {
+    matches!(status, PageStatus::Ready { .. })
+}
+
+/// The next request `vtop` hears.
+fn entered(vtop: &Vtop) -> String {
+    block_on(vtop.entered.recv()).unwrap()
+}
+
+#[test]
+fn a_direct_fetch_and_a_page_watch_share_one_request() {
+    let clock = ManualClock::default();
+    let (core, vtop) = signed_in("join-direct", &clock);
+    let key = core.run_key(PageId::Attendance, "");
+    assert_eq!(key.to_string(), format!("attendance//{SEMESTER}"));
+    let open = vtop.shut();
+    // Kotlin's own fetch (Wrapped's) first; the screen opened meanwhile joins it.
+    let direct = core.schedule.runtime.spawn("f.direct", {
+        let core = core.clone();
+        async move { core.fetch_attendance("f.direct".into()).await }
+    });
+    assert_eq!(entered(&vtop), "attendance");
+    let joined = core.schedule.flight.watch_joined(&key);
+    let (_watch, statuses) = watch(&core, PageId::Attendance);
+    block_on(joined.recv()).unwrap();
+    open.close();
+    assert!(!block_on(direct).unwrap().courses.is_empty());
+    until(&statuses, is_ready);
+    // Counted alone: the calendar check that follows attendance may have asked too.
+    let asked = vtop.asked();
+    assert_eq!(
+        asked.iter().filter(|a| *a == "attendance").count(),
+        1,
+        "{asked:?}"
+    );
+}
+
+#[test]
+fn a_direct_fetch_joins_the_page_watch_and_gets_its_page() {
+    let clock = ManualClock::default();
+    let (core, vtop) = signed_in("join-watch", &clock);
+    let key = core.run_key(PageId::Attendance, "");
+    let open = vtop.shut();
+    let (_watch, statuses) = watch(&core, PageId::Attendance);
+    assert_eq!(entered(&vtop), "attendance");
+    let joined = core.schedule.flight.watch_joined(&key);
+    let direct = core.schedule.runtime.spawn("f.direct", {
+        let core = core.clone();
+        async move { core.fetch_attendance("f.direct".into()).await }
+    });
+    block_on(joined.recv()).unwrap();
+    open.close();
+    // The request inside the watch's run left its page for the caller that joined.
+    assert!(!block_on(direct).unwrap().courses.is_empty());
+    until(&statuses, is_ready);
+    // Counted alone: the calendar check that follows attendance may have asked too.
+    let asked = vtop.asked();
+    assert_eq!(
+        asked.iter().filter(|a| *a == "attendance").count(),
+        1,
+        "{asked:?}"
+    );
+}
+
+/// A request for `day`'s punches waits in the queue (or runs).
+fn day_queued(core: &Core, day: i32) -> bool {
+    let key = core.run_key(PageId::Biometric, day.to_string());
+    core.schedule.flight.is_running(&key)
+}
+
+#[test]
+fn a_tap_overtakes_the_biometric_jobs_waiting_days() {
+    let clock = ManualClock::default();
+    let (core, vtop) = signed_in("biometric", &clock);
+    core.settings.set(SettingChange::Tunable {
+        key: TunableKey::FetchLanesMax,
+        value: Some(1),
+    });
+    let open = vtop.shut();
+    let job = |day: i32| {
+        let core = core.clone();
+        let background = RunOpts {
+            source: RunSource::Background,
+            user: false,
+            has_cache: false,
+            priority: None,
+        };
+        core.schedule.runtime.spawn("f.job", {
+            let core = core.clone();
+            asking(
+                background,
+                async move { core.fetch_day(day).await.map(drop) },
+            )
+        })
+    };
+    // The job's first day takes the one lane; its next waits.
+    let first = job(20_000);
+    assert_eq!(
+        entered(&vtop),
+        format!("biometric:{}", crate::pages::biometric::vtop_date(20_000))
+    );
+    let second = job(20_001);
+    while !day_queued(&core, 20_001) {
+        std::thread::yield_now();
+    }
+    // The student opens a day: it goes before the job's waiting one.
+    let tap = core.schedule.runtime.spawn("f.tap", {
+        let core = core.clone();
+        async move { core.fetch_biometric("f.tap".into(), 20_002).await.map(drop) }
+    });
+    while !day_queued(&core, 20_002) {
+        std::thread::yield_now();
+    }
+    open.close();
+    for run in [first, tap, second] {
+        block_on(run).unwrap();
+    }
+    let days: Vec<String> = [20_000, 20_002, 20_001]
+        .map(|day| format!("biometric:{}", crate::pages::biometric::vtop_date(day)))
+        .into();
+    assert_eq!(vtop.asked(), days);
+}
+
+#[test]
+fn grade_details_wait_for_a_lane() {
+    let clock = ManualClock::default();
+    let (core, vtop) = signed_in("details", &clock);
+    let semester = "AP2025261";
+    let grades = core.at(format!(
+        "{}/{semester}/{}",
+        crate::PAGES,
+        crate::pages::grades::GRADES
+    ));
+    std::fs::create_dir_all(grades.parent().unwrap()).unwrap();
+    std::fs::write(
+        grades,
+        include_str!("../../../vtop-proto/tests/fixtures/grade_view.expected.json"),
+    )
+    .unwrap();
+    let (release, blocker) = hold_lane_with_a_page(&core);
+    let details = core.schedule.runtime.spawn("f.details", {
+        let core = core.clone();
+        async move {
+            core.fetch_grade_details(
+                "f.details".into(),
+                semester.into(),
+                "AP2025261000123".into(),
+            )
+            .await
+            .map(drop)
+        }
+    });
+    let key = RunKey::Spec {
+        name: vtop_core::spec::GRADE_DETAILS.name,
+        args: "AP2025261000123".into(),
+        semester: Some(semester.into()),
+    };
+    while !core.schedule.flight.is_running(&key) {
+        std::thread::yield_now();
+    }
+    assert!(vtop.asked().is_empty(), "queued behind the lane");
+    release.close();
+    block_on(blocker).unwrap();
+    block_on(details).unwrap();
+    assert_eq!(vtop.asked(), ["grade_details:AP2025261000123"]);
+}
+
+/// Holds the only lane with a page run until the sender closes.
+fn hold_lane_with_a_page(
+    core: &Arc<Core>,
+) -> (smol::channel::Sender<()>, crate::schedule::RunResult<()>) {
+    core.settings.set(SettingChange::Tunable {
+        key: TunableKey::FetchLanesMax,
+        value: Some(1),
+    });
+    let (release, hold) = smol::channel::bounded::<()>(1);
+    let blocker = core.schedule.flight.start(
+        core.run_key(PageId::Profile, ""),
+        "f.hold",
+        RunOpts::default(),
+        async move {
+            hold.recv().await.ok();
+            Ok(())
+        },
+    );
+    (release, blocker.result)
 }

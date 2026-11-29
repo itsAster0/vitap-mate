@@ -5,9 +5,11 @@
 //! dropped, so dropping a handle is how work stops; `.detach()` lets it run on. Time goes through
 //! [`Clock`], so tests drive it by hand ([`ManualClock`]).
 
-use std::future::Future;
+use std::cell::RefCell;
+use std::future::{Future, poll_fn};
 use std::pin::Pin;
 use std::sync::{Arc, Once};
+use std::thread::LocalKey;
 use std::time::{Duration, SystemTime};
 
 use tracing::{Instrument, info_span, warn};
@@ -15,6 +17,32 @@ use tracing::{Instrument, info_span, warn};
 static EXECUTOR: smol::Executor<'static> = smol::Executor::new();
 static THREADS: Once = Once::new();
 const THREAD_COUNT: usize = 2;
+
+/// Runs `work` with `value` in `slot` around each poll (tokio's `task_local` without tokio),
+/// whichever thread polls it; what `work` leaves there carries to its next poll.
+pub(crate) async fn scoped<T: 'static, F: Future>(
+    slot: &'static LocalKey<RefCell<Option<T>>>,
+    value: T,
+    work: F,
+) -> F::Output {
+    /// Puts back the outer value, after a panic too.
+    struct Outer<T: 'static>(&'static LocalKey<RefCell<Option<T>>>, Option<T>);
+    impl<T> Drop for Outer<T> {
+        fn drop(&mut self) {
+            self.0.set(self.1.take());
+        }
+    }
+    let mut work = std::pin::pin!(work);
+    let mut value = Some(value);
+    poll_fn(|context| {
+        let outer = Outer(slot, slot.replace(value.take()));
+        let poll = work.as_mut().poll(context);
+        value = slot.take();
+        drop(outer);
+        poll
+    })
+    .await
+}
 
 /// Wall time in milliseconds and sleeps, so tests can drive time.
 pub(crate) trait Clock: Send + Sync {
@@ -147,6 +175,11 @@ impl ManualClock {
                 .unwrap(),
         );
     }
+
+    /// How many sleeps wait on this clock now.
+    pub(crate) fn sleepers(&self) -> usize {
+        self.lock().sleepers.len()
+    }
 }
 
 #[cfg(test)]
@@ -162,7 +195,7 @@ impl Clock for ManualClock {
             state.next_sleep += 1;
             (state.next_sleep, state.now + ms as i64)
         };
-        Box::pin(std::future::poll_fn(move |cx| {
+        Box::pin(poll_fn(move |cx| {
             let mut state = clock.lock();
             if state.now >= at {
                 state.sleepers.remove(&id);

@@ -401,7 +401,7 @@ fn proof_network_policy_respects_unmetered_validated_and_cellular() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_background_proof_gets_the_refresh_token_once() {
     let (core, edge, _server, network) = setup("background", Page::Honest).await;
-    let core = Arc::new(core);
+    let core = core.into_arc();
     let gate = consent::tests::no(&core);
     assert!(
         core.clone()
@@ -427,7 +427,7 @@ async fn a_background_proof_gets_the_refresh_token_once() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_second_background_proof_joins_the_running_one() {
     let (core, edge, _server, network) = setup("background-join", Page::Honest).await;
-    let core = Arc::new(core);
+    let core = core.into_arc();
     let (entered_tx, entered_rx) = smol::channel::bounded(1);
     let (release_tx, release_rx) = smol::channel::bounded(1);
     *network.gate.lock().unwrap() = Some((entered_tx, release_rx));
@@ -461,7 +461,7 @@ async fn a_second_background_proof_joins_the_running_one() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_background_proof_with_a_token_kept_does_nothing() {
     let (core, edge, server, network) = setup("background-kept", Page::Honest).await;
-    let core = Arc::new(core);
+    let core = core.into_arc();
     crate::test_edge::keep_token(&core, &server);
     assert!(
         !core
@@ -476,7 +476,7 @@ async fn a_background_proof_with_a_token_kept_does_nothing() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_background_proof_out_of_time_fails_and_keeps_nothing() {
     let (core, edge, _server, network) = setup("hang-background", Page::Honest).await;
-    let core = Arc::new(core);
+    let core = core.into_arc();
     let error = core
         .clone()
         .prove_in_background_within("f".into(), wifi(), Duration::from_millis(0))
@@ -491,7 +491,7 @@ async fn a_background_proof_out_of_time_fails_and_keeps_nothing() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_call_started_during_a_background_proof_waits_for_its_jwt() {
     let (core, edge, _server, network) = setup("background-wait", Page::Honest).await;
-    let core = Arc::new(core);
+    let core = core.into_arc();
     view(&edge);
     let (background, call) = futures::join!(
         core.clone()

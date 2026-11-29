@@ -138,10 +138,10 @@ fn defaults_match_kotlin() {
             "dev_fetch_lanes",
             "Pages at once",
             "pages",
+            10,
             2,
-            1,
-            4,
-            "Page fetches that run at the same time; the rest wait, the page on screen first",
+            40,
+            "Page fetches that run at the same time at first; quick fetches add one, a failed or slow one halves it",
         ),
         (
             TunableKey::SlowFetch,
@@ -151,7 +151,7 @@ fn defaults_match_kotlin() {
             4,
             1,
             60,
-            "When recent page fetches take this long, one runs at a time and the sweep waits",
+            "A page fetch this slow halves the pages at once; when recent ones are, the sweep waits",
         ),
         (
             TunableKey::QueueDrop,
@@ -352,6 +352,26 @@ fn defaults_match_kotlin() {
             0,
             100,
             "Priority gained per second waited so background runs don't starve",
+        ),
+        (
+            TunableKey::FetchLanesMin,
+            "dev_fetch_lanes_min",
+            "Fewest pages at once",
+            "pages",
+            2,
+            1,
+            40,
+            "Failed or slow fetches never halve the pages at once below this",
+        ),
+        (
+            TunableKey::FetchLanesMax,
+            "dev_fetch_lanes_max",
+            "Most pages at once",
+            "pages",
+            40,
+            1,
+            40,
+            "Quick fetches never raise the pages at once above this",
         ),
     ];
 
@@ -685,18 +705,18 @@ fn tunable_clamps_to_range() {
         key: TunableKey::FetchLanes,
         value: Some(99),
     });
-    assert_eq!(s.tunable(TunableKey::FetchLanes), 4);
+    assert_eq!(s.tunable(TunableKey::FetchLanes), 40);
     let s = store.set(SettingChange::Tunable {
         key: TunableKey::FetchLanes,
         value: Some(-5),
     });
-    assert_eq!(s.tunable(TunableKey::FetchLanes), 1);
+    assert_eq!(s.tunable(TunableKey::FetchLanes), 2);
     // Setting to default drops the override.
     let s = store.set(SettingChange::Tunable {
         key: TunableKey::FetchLanes,
-        value: Some(2),
+        value: Some(10),
     });
-    assert_eq!(s.tunable(TunableKey::FetchLanes), 2);
+    assert_eq!(s.tunable(TunableKey::FetchLanes), 10);
     assert!(!s.tuned.contains_key("dev_fetch_lanes"));
     // Setting to None resets to default.
     store.set(SettingChange::Tunable {

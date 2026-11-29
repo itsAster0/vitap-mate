@@ -407,7 +407,7 @@ mod tests {
 
     #[test]
     fn listener_panic_is_caught_and_logged() {
-        let core = Arc::new(Core::for_test(std::env::temp_dir()));
+        let core = Core::for_test(std::env::temp_dir()).into_arc();
         core.set_events(Arc::new(Panics));
         let pushing = core.clone();
         let task = core.schedule.runtime.spawn("f1", async move {

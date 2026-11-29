@@ -573,11 +573,12 @@ mod tests {
         let core = Core::for_test(&dir);
         let runtime = Arc::new(Runtime::new(Arc::new(clock.clone())));
         let (events, schedule) = crate::events::wired_on(runtime, core.settings.clone());
-        let core = Arc::new(Core {
+        let core = Core {
             events,
             schedule,
             ..core
-        });
+        }
+        .into_arc();
         let problems = Arc::new(HeardProblems::default());
         core.set_events(problems.clone());
         Lab {

@@ -101,6 +101,7 @@ fn run_key_display_matches_old_strings() {
 
 const CONFIG: QueueConfig = QueueConfig {
     fetch_lanes: 1,
+    lanes_max: 1,
     queue_drop_ms: 10_000,
     slow_fetch_ms: 5_000,
     ..QueueConfig::DEFAULT
@@ -167,6 +168,7 @@ fn finished(id: u64, key: RunKey, succeeded: bool) -> QueueEvent {
         key,
         flow: "f".into(),
         succeeded,
+        offline: false,
     }
 }
 
@@ -529,27 +531,85 @@ fn queue_orders_by_source_waiters_leave_shown_age_and_deterministic_ties() {
     );
 }
 
+/// The lanes after a run of `key` ended, `offline` or not.
+fn ended(q: &mut Q, key: RunKey, offline: bool, config: QueueConfig) -> i32 {
+    let id = q.0.next_id;
+    let ticket = Ticket {
+        id,
+        key: key.clone(),
+        flow: "f".into(),
+        source: RunSource::Screen,
+        priority: None,
+        user: true,
+        has_cache: false,
+        waiters: 1,
+        at: 0,
+        logged: false,
+    };
+    q.on_with(QueueEvent::Start(ticket), 0, config);
+    let event = QueueEvent::Finished {
+        ticket_id: id,
+        key,
+        flow: "f".into(),
+        succeeded: !offline,
+        offline,
+    };
+    q.on_with(event, 0, config);
+    q.0.lanes
+}
+
 #[test]
-fn slow_fetches_narrow_to_one_lane_and_say_when_the_count_changes() {
-    let two = QueueConfig {
-        fetch_lanes: 2,
+fn network_failures_halve_the_lanes_and_quick_fetches_add_one_back() {
+    let aimd = QueueConfig {
+        fetch_lanes: 10,
+        lanes_min: 2,
+        lanes_max: 40,
         ..CONFIG
     };
+    let marks = ap1(PageId::Marks);
     let mut q = Q::default();
-    q.on_with(fetched(100, false), 0, two);
-    assert_eq!(q.0.lanes, 2);
-    q.on_with(fetched(9_000, false), 0, two);
-    let slow = q.on_with(fetched(9_000, false), 0, two);
-    assert_eq!(q.0.lanes, 1);
-    assert_eq!(logs(&slow), ["lanes null"]);
-    assert!(q.0.slow(two));
-    // Over UDP: one lane however fast.
-    for _ in 0..3 {
-        q.on_with(fetched(100, false), 0, two);
+    q.on_with(shown("marks", true), 0, aimd);
+    assert_eq!(q.0.lanes, 10, "starts at fetch_lanes");
+    // Offline or VTOP down: half each time, never under the minimum.
+    assert_eq!(ended(&mut q, marks.clone(), true, aimd), 5);
+    let halved = q.on_with(shown("marks", true), 0, aimd);
+    assert!(logs(&halved).is_empty(), "logged once, when it changed");
+    assert_eq!(ended(&mut q, marks.clone(), true, aimd), 2);
+    assert_eq!(ended(&mut q, marks.clone(), true, aimd), 2);
+    // Other failures (OTP, parse, credentials) and plain successes leave it.
+    assert_eq!(ended(&mut q, marks.clone(), false, aimd), 2);
+    // A run of a key with no lane (Fetch all) says nothing about the link.
+    assert_eq!(ended(&mut q, RunKey::FetchAll, true, aimd), 2);
+    // Each quick fetch adds one, up to the maximum.
+    let more = q.on_with(fetched(100, false), 0, aimd);
+    assert_eq!(q.0.lanes, 3);
+    assert_eq!(logs(&more), ["lanes null"]);
+    for _ in 0..50 {
+        q.on_with(fetched(100, false), 0, aimd);
     }
-    assert!(!q.0.slow(two));
-    q.on_with(fetched(100, true), 0, two);
-    assert!(q.0.slow(two));
+    assert_eq!(q.0.lanes, 40);
+    // A slow one halves it too.
+    q.on_with(fetched(9_000, false), 0, aimd);
+    assert_eq!(q.0.lanes, 20);
+    // Over UDP: one lane however fast, and back to the limit after.
+    for _ in 0..3 {
+        q.on_with(fetched(100, true), 0, aimd);
+    }
+    assert_eq!(q.0.lanes, 1);
+    assert!(q.0.slow(aimd));
+    q.on_with(fetched(100, false), 0, aimd);
+    assert_eq!(q.0.lanes, 21);
+    // Sign-out: the next account starts from fetch_lanes.
+    q.on_with(QueueEvent::CancelAll, 0, aimd);
+    q.on_with(shown("marks", true), 0, aimd);
+    assert_eq!(q.0.lanes, 10);
+    // A new fetch_lanes (Developer) starts over from it.
+    let start = QueueConfig {
+        fetch_lanes: 6,
+        ..aimd
+    };
+    q.on_with(shown("marks", true), 0, start);
+    assert_eq!(q.0.lanes, 6);
 }
 
 #[test]
@@ -968,35 +1028,38 @@ fn sign_out_cancels_waiting_runs_too() {
 }
 
 #[test]
-fn slow_recent_fetches_run_one_at_a_time() {
+fn fewer_lanes_never_stop_running_runs() {
     let lab = lab();
-    let slow = 4_000 + 1;
-    for _ in 0..2 {
-        lab.flight.fetched("f0", slow, false);
-    }
-    assert!(lab.flight.slow_link());
-    let keys = [ap1(PageId::Attendance), ap1(PageId::Marks)];
-    let gates: Vec<Gate> = (0..2).map(|_| Gate::new()).collect();
+    lab.lanes.store(4, Ordering::SeqCst);
+    let keys = [
+        ap1(PageId::Attendance),
+        ap1(PageId::Marks),
+        ap1(PageId::Exams),
+        ap1(PageId::Timetable),
+        ap1(PageId::Profile),
+    ];
+    let gates: Vec<Gate> = keys.iter().map(|_| Gate::new()).collect();
     let runs: Vec<Run<String>> = keys
         .iter()
         .zip(&gates)
         .map(|(key, gate)| lab.hold(key.clone(), gate, AUTO))
         .collect();
-    assert_eq!(
-        [started(&lab, &keys[0]), started(&lab, &keys[1])],
-        [true, false]
-    );
-    // Quick again: back to two lanes, and the waiting one starts.
-    for _ in 0..2 {
-        lab.flight.fetched("f0", 500, false);
+    assert_eq!(lab.flight.running_pages().len(), 4);
+    // Slow: four lanes become two, but the four running go on; the fifth waits.
+    lab.flight.fetched("f0", 4_001, false);
+    assert_eq!(lab.flight.running_pages().len(), 4);
+    assert!(!started(&lab, &keys[4]));
+    for gate in &gates[..2] {
+        gate.open();
     }
-    assert!(!lab.flight.slow_link());
-    assert!(started(&lab, &keys[1]));
+    for run in &runs[..2] {
+        block_on(run.result.clone()).unwrap();
+    }
+    assert!(!started(&lab, &keys[4]), "two still run: no lane free");
+    gates[2].open();
+    block_on(runs[2].result.clone()).unwrap();
+    assert!(started(&lab, &keys[4]), "one running: the fifth starts");
     assert_eq!(lab.lines_starting("lanes"), 1);
-    // Over UDP: one lane however fast.
-    lab.flight.fetched("f0", 500, true);
-    assert!(lab.flight.slow_link());
-    assert_eq!(lab.lines_starting("lanes"), 2);
     for gate in &gates {
         gate.open();
     }

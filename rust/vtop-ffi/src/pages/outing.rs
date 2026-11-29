@@ -16,8 +16,6 @@ mod form;
 pub(crate) mod time;
 pub(crate) mod view;
 
-use std::fs;
-
 use tracing::info;
 use vtop_core::VtopError;
 use vtop_core::client::{
@@ -247,8 +245,10 @@ impl Core {
     /// Fetches the general outing page (form and requests) and caches it.
     pub async fn fetch_general_outing(&self, flow: String) -> Result<GeneralOuting, CoreError> {
         traced("fetch_general_outing", &flow, async {
-            let data = self.page(&spec::GENERAL_OUTING, None, &[]).await?;
-            self.write_outing(GENERAL, &data);
+            let path = format!("{PAGES}/{GENERAL}");
+            let data = self
+                .saved(&spec::GENERAL_OUTING, None, &[], Some(path))
+                .await?;
             Ok(logged_general(GeneralOuting::new(data, now())))
         })
         .await
@@ -267,8 +267,10 @@ impl Core {
     /// Fetches the weekend outing page (form and requests) and caches it.
     pub async fn fetch_weekend_outing(&self, flow: String) -> Result<WeekendOuting, CoreError> {
         traced("fetch_weekend_outing", &flow, async {
-            let data = self.page(&spec::WEEKEND_OUTING, None, &[]).await?;
-            self.write_outing(WEEKEND, &data);
+            let path = format!("{PAGES}/{WEEKEND}");
+            let data = self
+                .saved(&spec::WEEKEND_OUTING, None, &[], Some(path))
+                .await?;
             Ok(logged_weekend(WeekendOuting::new(data, now())))
         })
         .await
@@ -396,17 +398,6 @@ impl Core {
             })
         })
         .await
-    }
-}
-
-impl Core {
-    fn write_outing(&self, file: &str, data: &(impl serde::Serialize + 'static)) {
-        #[expect(
-            clippy::let_underscore_must_use,
-            reason = "a failed mkdir shows up in the write that follows"
-        )]
-        let _ = fs::create_dir_all(self.at(PAGES));
-        self.write(&format!("{PAGES}/{file}"), data);
     }
 }
 

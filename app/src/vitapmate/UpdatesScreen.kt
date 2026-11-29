@@ -51,7 +51,7 @@ import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.ChevronDown
 import com.composables.icons.lucide.ChevronUp
 import com.composables.icons.lucide.ChevronsDown
-import com.composables.icons.lucide.Github
+import com.composables.icons.lucide.Globe
 import com.composables.icons.lucide.Instagram
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Sparkles
@@ -67,7 +67,7 @@ import vitapmate.ui.tappable
 /** Route id of More → About. */
 const val UPDATES = "updates"
 
-private const val GITHUB = "https://github.com/itsAster0/vitap-mate"
+private const val WEBSITE = "https://aster0.dev/vitapmate"
 private const val INSTAGRAM = "https://www.instagram.com/itsaster0/"
 
 /** One version's notes: a line on what it is, then what changed, by section. */
@@ -166,7 +166,7 @@ private fun Hero(version: String?) {
                 Lucide.Sparkles,
                 solid = true,
             )
-            HeroLink("Source code", "updates.hero.github", Lucide.Github) { uri.openUri(GITHUB) }
+            HeroLink("Website", "updates.hero.website", Lucide.Globe) { uri.openUri(WEBSITE) }
             HeroLink("Instagram", "updates.hero.instagram", Lucide.Instagram) { uri.openUri(INSTAGRAM) }
         }
     }
@@ -342,14 +342,14 @@ private fun SectionTile(title: String, count: Int, icon: ImageVector, shape: Sha
     }
 }
 
-/** The source code and Instagram tiles (open in the browser), and who builds the app. */
+/** The website and Instagram tiles (open in the browser), and who builds the app. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun Credits() {
     val uri = LocalUriHandler.current
     ListGroup("Credits", footer = "Built by Aster0.") {
         Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
-            Tile("Source code", "updates.github", Lucide.Github, CircleShape, "github.com/itsAster0/vitap-mate", false, Modifier.weight(1f), onClick = { uri.openUri(GITHUB) })
+            Tile("Website", "updates.website", Lucide.Globe, CircleShape, "aster0.dev/vitapmate", false, Modifier.weight(1f), onClick = { uri.openUri(WEBSITE) })
             Tile("Instagram", "updates.instagram", Lucide.Instagram, MaterialShapes.Cookie7Sided.toShape(), "@itsaster0", false, Modifier.weight(1f), onClick = { uri.openUri(INSTAGRAM) })
         }
     }

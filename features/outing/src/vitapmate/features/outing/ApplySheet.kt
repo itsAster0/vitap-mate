@@ -14,12 +14,10 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
@@ -34,16 +32,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
-import androidx.compose.ui.unit.dp
 import vitapmate.ui.AppTheme
-import vitapmate.ui.Button
+import vitapmate.ui.Motion
+import vitapmate.core.OutingResult
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.LaunchedEffect
 import vitapmate.ui.LocalContentPadding
 import vitapmate.ui.Space
 
 /**
  * An apply sheet: title and the room, the fields scrolling, VTOP's refusal (the [phase]'s
- * failure) and the Review button (progress while sending). While sending it stays open: the
- * request is on its way and its answer shows here.
+ * failure) and the Review button ([SendButton]: progress while sending). While sending it stays
+ * open: the request is on its way and its answer shows here. Once VTOP confirms, the check holds a
+ * moment, then [onSent] gets the result.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalComposeUiApi::class)
 @Composable
@@ -54,9 +55,14 @@ internal fun ApplySheet(
     tag: String,
     onReview: () -> Unit,
     onDismiss: () -> Unit,
+    onSent: (OutingResult) -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val sending = phase == ApplyPhase.Sending
+    val sending = phase == ApplyPhase.Sending || phase is ApplyPhase.Sent
+    if (phase is ApplyPhase.Sent) LaunchedEffect(phase) {
+        delay(Motion.LINGER.toLong())
+        onSent(phase.result)
+    }
     val failure = (phase as? ApplyPhase.Editing)?.failure
     val busy by rememberUpdatedState(sending)
     val sheet = rememberBottomSheetState(
@@ -94,9 +100,7 @@ internal fun ApplySheet(
                             color = AppTheme.tones.danger.onSubtle,
                         )
                     }
-                    Button(if (sending) null else onReview, Modifier.fillMaxWidth().testTag("outing.review")) {
-                        if (sending) LoadingIndicator(Modifier.size(24.dp).testTag("outing.sending")) else Text("Review request")
-                    }
+                    SendButton(phase, onReview)
                 }
             }
         }

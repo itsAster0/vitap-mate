@@ -4,12 +4,11 @@
 //! `pages/`), so a range reuses the days it already has. Port of the Flutter
 //! app's `lib/features/biometric/` (`biometric_history_page.dart`).
 
-use std::fs;
-
 use tracing::info;
 use vtop_core::VtopError;
 use vtop_core::types::{BiometricData, BiometricRecord};
 
+use crate::page_watch::PageId;
 use crate::pages::records;
 use crate::{Core, CoreError, PAGES, traced, traced_sync};
 
@@ -132,16 +131,14 @@ impl Core {
 
     pub(crate) async fn fetch_day(&self, day: i32) -> Result<BiometricData, CoreError> {
         let text = vtop_date(day);
-        let data = self
-            .page(&vtop_core::spec::BIOMETRIC, None, &[("date", &text)])
-            .await?;
-        #[expect(
-            clippy::let_underscore_must_use,
-            reason = "a failed mkdir shows up in the write that follows"
-        )]
-        let _ = fs::create_dir_all(self.at(PAGES).join(DIR));
-        self.write(&format!("{PAGES}/{DIR}/{day}.json"), &data);
-        Ok(data)
+        self.saved_as(
+            Some(self.run_key(PageId::Biometric, day.to_string())),
+            &vtop_core::spec::BIOMETRIC,
+            None,
+            &[("date", &text)],
+            Some(format!("{PAGES}/{DIR}/{day}.json")),
+        )
+        .await
     }
 }
 
@@ -169,7 +166,7 @@ fn logged(day: BiometricDay) -> BiometricDay {
 }
 
 /// Days since 1970-01-01 → VTOP's "DD/MM/YYYY".
-fn vtop_date(day: i32) -> String {
+pub(crate) fn vtop_date(day: i32) -> String {
     let iso = records::civil_date(i64::from(day)); // "YYYY-MM-DD"
     let mut parts = iso.split('-');
     let (year, month, date) = (
@@ -251,6 +248,8 @@ fn seconds(time: &str) -> i32 {
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
+
     use super::*;
 
     fn record(time: &str, venue: &str) -> BiometricRecord {
