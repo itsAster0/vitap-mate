@@ -122,19 +122,21 @@ object BackgroundSync {
     }
 
     /** A sample change through [notify] (Developer → Show a test notification). */
-    fun notifyTest(context: Context) = notify(
-        context,
-        listOf(Change("test", ChangeKind.ATTENDANCE, System.currentTimeMillis(), "Sample course (Theory)", "Attendance posted · 1 class present, now 92%", null, null, false)),
-    )
+    fun notifyTest(context: Context) {
+        notify(
+            context,
+            listOf(Change("test", ChangeKind.ATTENDANCE, System.currentTimeMillis(), "Sample course (Theory)", "Attendance posted · 1 class present, now 92%", null, null, false)),
+        )
+    }
 
     /**
      * Posts one notification per kind for [changes] (newest first), each on its kind's channel (so
      * the student can mute marks but keep attendance): tapping opens the inbox, "Open …" the page,
-     * "Mark as seen" clears the inbox's new count ([SeenReceiver]).
+     * "Mark as seen" clears the inbox's new count ([SeenReceiver]). Returns true when posted.
      */
-    internal fun notify(context: Context, changes: List<Change>) {
-        if (changes.isEmpty()) return
-        if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+    internal fun notify(context: Context, changes: List<Change>): Boolean {
+        if (changes.isEmpty()) return false
+        if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return false
         val manager = context.getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= 26) {
             manager.deleteNotificationChannel(OLD_CHANNEL)
@@ -168,6 +170,7 @@ object BackgroundSync {
                 .build()
             NotificationManagerCompat.from(context).notify(kind.ordinal + 100, n)
         }
+        return true
     }
 }
 
@@ -200,7 +203,6 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             Log.info("sync", "skipped: background sync is off")
             return Result.success()
         }
-        val prefs = app.getSharedPreferences("sync", Context.MODE_PRIVATE)
         flow("sync.background", unattended = true) { f ->
             MailForwarding.load("sync")
             if (!BackgroundSync.available()) {
@@ -222,14 +224,15 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             }
             Widgets.refresh(app)
             CalendarSync.sync(app, unattended = true)
-            // New changes since the last notification, of the kinds switched on.
-            val since = prefs.getLong("notified_ms", System.currentTimeMillis() - 86_400_000L)
-            val fresh = withContext(Dispatchers.IO) { AppCore.await().changes(f) }
-                .filter { it.atMs > since && Settings.notifies(it.kind) }
-            BackgroundSync.notify(app, fresh)
+            // Rust filters by persisted watermark (24 h default) and enabled kinds; advance once posted.
+            val batch = withContext(Dispatchers.IO) { AppCore.await().changesToNotify(f) }
+            val posted = BackgroundSync.notify(app, batch.changes)
             LiveUpdates.outings(app, "live.sync")
-            prefs.edit().putLong("notified_ms", System.currentTimeMillis()).apply()
-            Log.info("sync", "background done", f, mapOf("outcome" to result.outcome.name.lowercase(), "fetched" to "${result.fetched}", "notified" to "${fresh.size}"))
+            if (posted || batch.changes.isEmpty()) {
+                withContext(Dispatchers.IO) { AppCore.await().markChangesNotified(f, batch.watermarkMs) }
+            }
+            val notified = if (posted) batch.changes.size else 0
+            Log.info("sync", "background done", f, mapOf("outcome" to result.outcome.name.lowercase(), "fetched" to "${result.fetched}", "notified" to "$notified"))
             withContext(Dispatchers.IO) { ActivityHistory.save() }
             StoreCap.enforce(app, f)
         }

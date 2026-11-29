@@ -140,9 +140,17 @@ fn only_first_use_skips_a_declined_student() {
 #[tokio::test]
 async fn unasked_proves_nothing_in_the_background_and_sends_nothing() {
     let (core, edge, _) = setup("unasked").await;
+    let core = Arc::new(core);
     let gate = install(&core, false, false);
+    let wifi = crate::remote::backend::ProofConnectivity {
+        unmetered: true,
+        validated: true,
+        cellular: false,
+    };
     assert_eq!(
-        core.prove_in_background("bg".into(), 1_000).await,
+        core.clone()
+            .prove_in_background_within("bg".into(), wifi, std::time::Duration::from_secs(1))
+            .await,
         Ok(false)
     );
     assert!(matches!(
@@ -169,6 +177,7 @@ async fn unasked_proves_nothing_in_the_background_and_sends_nothing() {
 #[tokio::test]
 async fn declined_never_sends_the_kept_refresh_token() {
     let (core, edge, server) = setup("declined").await;
+    let core = Arc::new(core);
     keep_token(&core, &server);
     core.run_regno_effects(REGNO, vec![Effect::Save(StoredAnswer::Declined)]);
     // Attended, but a call nobody started: no sheet.
@@ -177,8 +186,15 @@ async fn declined_never_sends_the_kept_refresh_token() {
         view(&core, "quiet", false).await,
         Err(CoreError::RegnoNotShared)
     ));
+    let wifi = crate::remote::backend::ProofConnectivity {
+        unmetered: true,
+        validated: true,
+        cellular: false,
+    };
     assert_eq!(
-        core.prove_in_background("bg".into(), 1_000).await,
+        core.clone()
+            .prove_in_background_within("bg".into(), wifi, std::time::Duration::from_secs(1))
+            .await,
         Ok(false)
     );
     assert!(

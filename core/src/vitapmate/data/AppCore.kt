@@ -15,14 +15,13 @@ import kotlin.concurrent.thread
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import vitapmate.core.Core
 import vitapmate.core.DevConfig
 import vitapmate.core.Platform
-import vitapmate.core.RegnoAsk
+import vitapmate.core.ProofConnectivity
 import vitapmate.core.UrlOpener
 import vitapmate.core.obsInit
 import vitapmate.observability.Inspector
@@ -41,7 +40,6 @@ object AppCore {
 
     private val started = AtomicBoolean(false)
     @Volatile private var app: Context? = null
-    private var proving: Job? = null
 
     /**
      * Starts creating the core, attaches the Inspector to the log files and, in debuggable
@@ -123,38 +121,33 @@ object AppCore {
     }
 
     /**
-     * Proves who the student is to the server in the background (Rust's `proveInBackground`),
-     * so Connected apps, forwarding and the server routes find the identity ready: called after
-     * a sign-in and on each open signed in, it does nothing once there is one. Only on an
-     * unmetered network, or a validated one that isn't mobile data (unless
-     * [Tunable.ProofOnCellular]); gives up after [Tunable.ProofTimeout]; one at a time. First the
-     * registration number's sheet, while the student was never asked: Rust proves only after a
-     * Share.
+     * Asks Rust (`Core.proveInBackground`) to prove who the student is in the background, handing
+     * it the current network facts from [ConnectivityManager]. Rust shows the first-time
+     * registration-number sheet when unasked, applies the network and timeout rules, and joins
+     * concurrent calls under `RunKey.Proof`.
      */
-    @Synchronized
     fun proveInBackground() {
         val context = app ?: return
-        if (proving?.isActive == true) return
-        proving = AppScope.launch {
-            attempt { flow("account.regno_ask") { f -> withContext(Dispatchers.IO) { await().askRegnoSharing(f, RegnoAsk.FIRST_TIME) } } }
-                .onFailure { Log.info("account", "regno sheet not shown: ${it::class.simpleName}") }
-            if (!proofNetworkOk(context)) return@launch
+        val network = proofConnectivity(context)
+        AppScope.launch {
             attempt {
-                flow("account.prove_background", unattended = true) { f ->
-                    val ms = Settings.tunable(Tunable.ProofTimeout) * 1000
-                    withContext(Dispatchers.IO) { await().proveInBackground(f, ms.toUInt()) }
+                flow("account.prove_background") { f ->
+                    withContext(Dispatchers.IO) { await().proveInBackground(f, network) }
                 }
             }.onFailure { Log.info("account", "background proof not done: ${it::class.simpleName}") }
         }
     }
 
-    private fun proofNetworkOk(context: Context): Boolean {
-        val manager = context.getSystemService(ConnectivityManager::class.java) ?: return false
-        val caps = manager.getNetworkCapabilities(manager.activeNetwork) ?: return false
-        val validated = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
-        val cellular = caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)
-        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) ||
-            validated && (!cellular || Settings.tunable(Tunable.ProofOnCellular) == 1)
+    private fun proofConnectivity(context: Context): ProofConnectivity {
+        val manager = context.getSystemService(ConnectivityManager::class.java)
+            ?: return ProofConnectivity(unmetered = false, validated = false, cellular = false)
+        val caps = manager.getNetworkCapabilities(manager.activeNetwork)
+            ?: return ProofConnectivity(unmetered = false, validated = false, cellular = false)
+        return ProofConnectivity(
+            unmetered = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED),
+            validated = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED),
+            cellular = caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR),
+        )
     }
 
     /**

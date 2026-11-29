@@ -10,7 +10,7 @@ use tracing::{info, warn};
 use crate::problem::Problem;
 use crate::remote::consent::ConsentAsk;
 use crate::remote::handover::HandoverStatus;
-use crate::schedule::{ActivityEntry, Schedule};
+use crate::schedule::{ActivityEntry, RunKey, Schedule};
 use crate::semester_choice::SemesterState;
 use crate::sync_health::SyncHealth;
 use crate::{Core, span};
@@ -36,6 +36,8 @@ pub trait AppEvents: Send + Sync {
     /// How background sync stands, after every change and when the app starts listening;
     /// `paused`: why, as shown ("Paused: …").
     fn on_sync_health(&self, health: SyncHealth, paused: Option<String>);
+    /// Whether a foreground "Fetch all" sync (`RunKey::FetchAll`) is running.
+    fn on_fetch_all(&self, running: bool);
 }
 
 /// Why a [`SecretBox`] call failed (the Keystore didn't answer); never holds the secret.
@@ -266,6 +268,9 @@ impl Core {
         self.events.set_listener(events);
         crate::remote::consent::push_current(&self.shared);
         self.push_sync_health();
+        let running = self.schedule.flight.is_running(&RunKey::FetchAll);
+        self.events
+            .tell("fetch_all", |listener| listener.on_fetch_all(running));
     }
 
     /// An activity started (`shown`) or stopped.
@@ -359,6 +364,10 @@ mod tests {
         fn on_sync_health(&self, _health: SyncHealth, _paused: Option<String>) {
             panic!("listener threw");
         }
+
+        fn on_fetch_all(&self, _running: bool) {
+            panic!("listener threw");
+        }
     }
 
     struct Counts(Mutex<u32>);
@@ -381,6 +390,8 @@ mod tests {
         fn on_semesters(&self, _state: SemesterState) {}
 
         fn on_sync_health(&self, _health: SyncHealth, _paused: Option<String>) {}
+
+        fn on_fetch_all(&self, _running: bool) {}
     }
 
     fn offline() -> Problem {

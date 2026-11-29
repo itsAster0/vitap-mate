@@ -324,16 +324,50 @@ fn header<'a>(head: &'a str, name: &str) -> Option<&'a str> {
     })
 }
 
+/// Runs `vtop-core`'s default reqwest transport on a Tokio runtime handle so futures polled from
+/// `smol` (`vtop-rt`) threads still have a Tokio reactor.
+#[derive(Debug)]
+struct TokioTransport {
+    rt: tokio::runtime::Handle,
+    inner: Arc<dyn vtop_core::client::Transport>,
+}
+
+impl vtop_core::client::Transport for TokioTransport {
+    fn send(&self, hop: vtop_core::client::Hop) -> vtop_core::client::HopFuture<'_> {
+        let rt = self.rt.clone();
+        let inner = self.inner.clone();
+        Box::pin(async move {
+            let task = rt.spawn(async move {
+                let response = inner.send(hop).await?;
+                let status = response.status;
+                let headers = response.headers.clone();
+                let url = response.url.clone();
+                let body = response.bytes().await?;
+                Ok::<_, vtop_core::client::TransportError>(vtop_core::client::HopResponse::whole(
+                    status, headers, url, body,
+                ))
+            });
+            task.await
+                .map_err(|e| vtop_core::client::TransportError::Other(e.to_string()))?
+        })
+    }
+}
+
 /// A core signed in to VTOP at `base` (the mock server also answers VTOP's session check),
 /// whose server is `base` too.
 pub(crate) fn signed_in(dir: &std::path::Path, base: String) -> Core {
     use vtop_core::{SessionState, VtopClient, VtopConfig};
     std::fs::write(dir.join(crate::remote::edge::SERVER_FILE), &base).unwrap();
-    let client = VtopClient::builder()
-        .config(VtopConfig {
-            base_url: base,
-            ..VtopConfig::default()
-        })
+    let config = VtopConfig {
+        base_url: base,
+        ..VtopConfig::default()
+    };
+    let mut builder = VtopClient::builder().config(config.clone());
+    if let Ok(rt) = tokio::runtime::Handle::try_current() {
+        let inner = vtop_core::client::default_transport(&config).unwrap();
+        builder = builder.transport(Arc::new(TokioTransport { rt, inner }));
+    }
+    let client = builder
         .with_session(&SessionState {
             cookies: format!("JSESSIONID={}", vtop_tlsn::fake::SID),
             csrf_token: Some("csrf-1".into()),

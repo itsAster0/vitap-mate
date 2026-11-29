@@ -10,27 +10,74 @@
 //! failure, slow or dropped page so it never competes with the student.
 //! Flow `sync.stale`, log src `sync.stale`.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use futures::FutureExt;
-use futures::future::BoxFuture;
+use futures::channel::oneshot;
+use futures::future::{BoxFuture, Shared};
 
+use super::RunKey;
 use super::flight::{FlightError, RunOpts};
 use super::freshness::{FlowRun, flow_id, log, report_background_problem};
+use super::queue::RunSource;
+use crate::page_watch::PageId;
+use crate::remote::route::batch::PageFetched;
 use crate::settings::TunableKey;
 use crate::{Core, CoreError};
 
 /// After the student's requests finish, wait this long in case more follow.
 pub(crate) const QUIET_MS: u64 = 2_000;
 
-/// `(page id, engine name)` in the order the sweep fetches them.
-const BATCH_CANDIDATES: [(&str, &str); 5] = [
-    ("attendance", "attendance"),
-    ("timetable", "timetable"),
-    ("marks", "marks"),
-    ("exams", "exam_schedule"),
-    ("semesters", "semesters"),
+/// One page eligible for the sweep's batch step, in fetch order.
+#[derive(Clone, Copy)]
+struct BatchCandidate {
+    id: &'static str,
+    engine_name: &'static str,
+    /// None for the semester list ([`RunKey::Semesters`]).
+    page: Option<PageId>,
+}
+
+impl BatchCandidate {
+    fn run_key(self, semester: Option<String>) -> RunKey {
+        match self.page {
+            Some(page) => RunKey::Page {
+                page,
+                item: String::new(),
+                semester,
+            },
+            None => RunKey::Semesters { semester },
+        }
+    }
+}
+
+const BATCH_CANDIDATES: [BatchCandidate; 5] = [
+    BatchCandidate {
+        id: "attendance",
+        engine_name: "attendance",
+        page: Some(PageId::Attendance),
+    },
+    BatchCandidate {
+        id: "timetable",
+        engine_name: "timetable",
+        page: Some(PageId::Timetable),
+    },
+    BatchCandidate {
+        id: "marks",
+        engine_name: "marks",
+        page: Some(PageId::Marks),
+    },
+    BatchCandidate {
+        id: "exams",
+        engine_name: "exam_schedule",
+        page: Some(PageId::Exams),
+    },
+    BatchCandidate {
+        id: "semesters",
+        engine_name: "semesters",
+        page: None,
+    },
 ];
 
 /// How far a sweep got: on to the next page, or stopped for a reason.
@@ -47,12 +94,12 @@ pub(crate) trait SweepSource: Send + Sync {
     /// Cached `updated_at` (unix seconds) of a batch page (`attendance`, `timetable`, `marks`,
     /// `exams`, `semesters`).
     fn cached_at(&self, flow: &str, id: &str) -> Option<i64>;
-    /// Fetches the given engine page names in one batch; fails if the call or any page fails.
+    /// Fetches the given engine page names in one batch, returning each page's outcome.
     fn fetch_pages(
         &self,
         flow: String,
         names: Vec<String>,
-    ) -> BoxFuture<'static, Result<(), CoreError>>;
+    ) -> BoxFuture<'static, Result<Vec<PageFetched>, CoreError>>;
     /// The picked semester id from `semester.json`, if valid.
     fn selected_semester(&self) -> Option<String>;
     /// Refreshes `semester`'s academic calendar if old (`anyway = true`, src `"sync"`).
@@ -90,16 +137,9 @@ impl SweepSource for CoreSweep {
         &self,
         flow: String,
         names: Vec<String>,
-    ) -> BoxFuture<'static, Result<(), CoreError>> {
+    ) -> BoxFuture<'static, Result<Vec<PageFetched>, CoreError>> {
         let core = self.0.clone();
-        async move {
-            let pages = core.fetch_pages(flow, names).await?;
-            if let Some(error) = pages.into_iter().find_map(|page| page.error) {
-                return Err(error);
-            }
-            Ok(())
-        }
-        .boxed()
+        async move { core.fetch_pages(flow, names).await }.boxed()
     }
 
     fn selected_semester(&self) -> Option<String> {
@@ -138,13 +178,12 @@ impl SweepSource for CoreSweep {
 #[derive(Default)]
 struct SweepState {
     running: bool,
-    last_run: Option<i64>,
     task: Option<smol::Task<()>>,
     #[cfg(test)]
-    done: Vec<futures::channel::oneshot::Sender<Step>>,
+    done: Vec<oneshot::Sender<Step>>,
 }
 
-/// Cooldown and single-run coordinator for the open-app stale sweep.
+/// Single-run coordinator for the open-app stale sweep; cooldown is gated by [`super::Tries`].
 #[derive(Default)]
 pub(crate) struct Sweep {
     state: Mutex<SweepState>,
@@ -175,19 +214,15 @@ impl Sweep {
         {
             return false;
         }
-        let now = core.schedule.runtime.clock().now_ms();
         let cooldown_ms = i64::from(settings.tunable(TunableKey::SweepCooldown)) * 60_000;
         let mut state = self.lock();
         if state.running {
             return false;
         }
-        if let Some(last) = state.last_run
-            && now - last < cooldown_ms
-        {
+        let Some(try_guard) = core.schedule.tries.begin(RunKey::Sweep, cooldown_ms) else {
             return false;
-        }
+        };
         state.running = true;
-        state.last_run = Some(now);
         let core_run = core.clone();
         let id = flow_id();
         let task = core.schedule.runtime.spawn(&id.clone(), async move {
@@ -195,27 +230,27 @@ impl Sweep {
                 core: &core_run,
                 end: None,
             };
-            let end = run_sweep(&core_run, source.as_ref(), id).await;
+            let end = run_sweep(&core_run, source, id).await;
+            try_guard.keep();
             guard.end = Some(end);
         });
         state.task = Some(task);
         true
     }
 
-    /// Sign-out or account switch: cancels any running sweep and resets the cooldown.
+    /// Sign-out or account switch: cancels any running sweep (its `TryGuard` drops and forgets).
     pub(crate) fn cancel(&self) {
         let task = {
             let mut state = self.lock();
             state.running = false;
-            state.last_run = None;
             state.task.take()
         };
         drop(task);
     }
 
     #[cfg(test)]
-    fn wait_done(&self) -> futures::channel::oneshot::Receiver<Step> {
-        let (tx, rx) = futures::channel::oneshot::channel();
+    fn wait_done(&self) -> oneshot::Receiver<Step> {
+        let (tx, rx) = oneshot::channel();
         let mut state = self.lock();
         if !state.running {
             let _ = tx.send(Step::Continue);
@@ -248,10 +283,10 @@ impl Drop for SweepRunning<'_> {
     }
 }
 
-async fn run_sweep(core: &Arc<Core>, source: &dyn SweepSource, id: String) -> Step {
+async fn run_sweep(core: &Arc<Core>, source: Arc<dyn SweepSource>, id: String) -> Step {
     let flow = FlowRun::start_with_id(core, "sync.stale", id, true);
     let mut fetched = 0usize;
-    let end = sweep_pages(core, source, flow.id(), &mut fetched).await;
+    let end = sweep_pages(core, &source, flow.id(), &mut fetched).await;
     match &end {
         Step::Continue => log(
             "info",
@@ -286,11 +321,17 @@ fn due(core: &Core, id: &str, updated_at: Option<i64>) -> Option<i64> {
     (now_s - at >= max_age_s).then_some(at)
 }
 
-/// Waits for idle activity and [`QUIET_MS`], then runs `fetch` through [`super::Flight`] at
-/// background priority. Stops on app leave, auto-refresh off, drop, cancel, error, or slow page.
+/// Waits for idle activity and [`QUIET_MS`], then runs `fetch` through [`super::Flight`] under
+/// `key` at background priority. Stops on app leave, auto-refresh off, drop, cancel, error, or
+/// slow page.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "internal step helper passing queue key and log id separately"
+)]
 async fn run_step(
     core: &Arc<Core>,
     flow: &str,
+    key: RunKey,
     id: &str,
     label: &str,
     ats: &[i64],
@@ -302,16 +343,19 @@ async fn run_step(
     if !core.settings().auto_refresh || !core.events.on_screen() {
         return Step::Stop("app left or auto refresh off".into());
     }
-    let key = format!("{id}/stale/");
     let opts = RunOpts {
+        source: RunSource::Sweep,
         user: false,
         has_cache: ats.iter().all(|&at| at != 0),
-        background: true,
+        priority: None,
     };
     let core_run = core.clone();
     let label_owned = label.to_owned();
     let flow_owned = flow.to_owned();
-    let run = core.schedule.flight.start(&key, flow, opts, async move {
+    let elapsed = Arc::new(AtomicI64::new(-1));
+    let elapsed_run = elapsed.clone();
+    let queued_at = core.schedule.runtime.clock().now_ms();
+    let run = core.schedule.flight.start(key, flow, opts, async move {
         let clock = core_run.schedule.runtime.clock();
         let start = clock.now_ms();
         core_run
@@ -319,16 +363,22 @@ async fn run_step(
             .activity
             .track(&label_owned, &flow_owned, fetch)
             .await?;
-        Ok(clock.now_ms() - start)
+        elapsed_run.store(clock.now_ms() - start, Ordering::SeqCst);
+        Ok(())
     });
-    let ms = match run.result.await {
-        Ok(ms) => ms,
+    match run.result.await {
+        Ok(()) => {}
         Err(FlightError::Dropped) => return Step::Stop(format!("{id} waited too long")),
         Err(FlightError::Cancelled) => return Step::Stop(format!("{id} cancelled")),
         Err(FlightError::Failed(error)) => {
             report_background_problem(core, &error, flow);
             return Step::Stop(format!("{id} failed: {}", error.kind()));
         }
+    }
+    let ms = match elapsed.load(Ordering::SeqCst) {
+        ms if ms >= 0 => ms,
+        // Joined another caller's fetch: measure how long we waited for it.
+        _ => (core.schedule.runtime.clock().now_ms() - queued_at).max(0),
     };
     *fetched += ats.len();
     let now_s = core.schedule.runtime.clock().now_ms() / 1000;
@@ -363,51 +413,198 @@ async fn run_step(
     }
 }
 
+type SharedBatchOutcome =
+    Shared<BoxFuture<'static, Result<HashMap<String, Result<(), CoreError>>, CoreError>>>;
+
+/// Runs `batch` through [`super::Flight`] under each page's own [`RunKey`], so any screen fetch
+/// joins the sweep and vice versa, while owned pages still share one [`SweepSource::fetch_pages`]
+/// batch request.
+async fn run_batch(
+    core: &Arc<Core>,
+    source: &Arc<dyn SweepSource>,
+    flow: &str,
+    batch: &[(BatchCandidate, i64)],
+    fetched: &mut usize,
+) -> Step {
+    core.schedule.activity.wait_idle().await;
+    core.schedule.runtime.clock().sleep(QUIET_MS).await;
+    if !core.settings().auto_refresh || !core.events.on_screen() {
+        return Step::Stop("app left or auto refresh off".into());
+    }
+    let ids: Vec<&str> = batch.iter().map(|(c, _)| c.id).collect();
+    let id = ids.join("+");
+    let label = format!("Refreshing {}", ids.join(", "));
+    let ats: Vec<i64> = batch.iter().map(|(_, at)| *at).collect();
+    let semester = core.selected_semester();
+    let queued_at = core.schedule.runtime.clock().now_ms();
+    let elapsed = Arc::new(AtomicI64::new(-1));
+    let shared_batch: Arc<Mutex<Option<SharedBatchOutcome>>> = Arc::default();
+    let (ready_tx, ready_rx) = oneshot::channel::<Arc<Vec<(RunKey, String)>>>();
+    let ready_rx = ready_rx.map(Result::ok).boxed().shared();
+
+    let mut owned: Vec<(RunKey, String)> = Vec::new();
+    let mut runs = Vec::with_capacity(batch.len());
+    for &(candidate, at) in batch {
+        let key = candidate.run_key(semester.clone());
+        let opts = RunOpts {
+            source: RunSource::Sweep,
+            user: false,
+            has_cache: at != 0,
+            priority: None,
+        };
+        let core_run = core.clone();
+        let source_run = source.clone();
+        let shared = shared_batch.clone();
+        let ready = ready_rx.clone();
+        let elapsed_run = elapsed.clone();
+        let label_owned = label.clone();
+        let flow_owned = flow.to_owned();
+        let engine_name = candidate.engine_name.to_owned();
+        let run = core
+            .schedule
+            .flight
+            .start(key.clone(), flow, opts, async move {
+                let Some(owned) = ready.await else {
+                    return Ok(());
+                };
+                let batch_fut = {
+                    let mut slot = shared.lock().unwrap_or_else(PoisonError::into_inner);
+                    slot.get_or_insert_with(|| {
+                        let active_names: Vec<String> = owned
+                            .iter()
+                            .filter(|(k, _)| core_run.schedule.flight.is_running(k))
+                            .map(|(_, name)| name.clone())
+                            .collect();
+                        let core_batch = core_run.clone();
+                        let source_batch = source_run.clone();
+                        let label_batch = label_owned.clone();
+                        let flow_batch = flow_owned.clone();
+                        let elapsed_batch = elapsed_run.clone();
+                        async move {
+                            if active_names.is_empty() {
+                                return Ok(HashMap::new());
+                            }
+                            let clock = core_batch.schedule.runtime.clock();
+                            let start = clock.now_ms();
+                            let pages = core_batch
+                                .schedule
+                                .activity
+                                .track(
+                                    &label_batch,
+                                    &flow_batch,
+                                    source_batch.fetch_pages(flow_batch.clone(), active_names),
+                                )
+                                .await?;
+                            elapsed_batch.store(clock.now_ms() - start, Ordering::SeqCst);
+                            let mut map = HashMap::with_capacity(pages.len());
+                            for page in pages {
+                                let res = match page.error {
+                                    Some(err) => Err(err),
+                                    None => Ok(()),
+                                };
+                                map.insert(page.name, res);
+                            }
+                            Ok(map)
+                        }
+                        .boxed()
+                        .shared()
+                    })
+                    .clone()
+                };
+                let map = batch_fut.await?;
+                map.get(&engine_name).cloned().unwrap_or(Ok(()))
+            });
+        if !run.joined {
+            owned.push((key, candidate.engine_name.to_owned()));
+        }
+        runs.push(run.result);
+    }
+    #[expect(
+        clippy::let_underscore_must_use,
+        reason = "no receivers when every page joined an in-flight run"
+    )]
+    let _ = ready_tx.send(Arc::new(owned));
+
+    let outcomes = futures::future::join_all(runs).await;
+    for outcome in outcomes {
+        match outcome {
+            Ok(()) => {}
+            Err(FlightError::Dropped) => return Step::Stop(format!("{id} waited too long")),
+            Err(FlightError::Cancelled) => return Step::Stop(format!("{id} cancelled")),
+            Err(FlightError::Failed(error)) => {
+                report_background_problem(core, &error, flow);
+                return Step::Stop(format!("{id} failed: {}", error.kind()));
+            }
+        }
+    }
+    let ms = match elapsed.load(Ordering::SeqCst) {
+        ms if ms >= 0 => ms,
+        // Every page joined another caller's fetch: measure how long we waited.
+        _ => (core.schedule.runtime.clock().now_ms() - queued_at).max(0),
+    };
+    *fetched += ats.len();
+    let now_s = core.schedule.runtime.clock().now_ms() / 1000;
+    let ages = ats
+        .iter()
+        .map(|&at| {
+            if at == 0 {
+                "null".to_owned()
+            } else {
+                (now_s - at).to_string()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(",");
+    log(
+        "info",
+        "sync.stale",
+        flow,
+        &format!("fetched {id}"),
+        vec![
+            ("page", id.clone()),
+            ("ms", ms.to_string()),
+            ("age_s", ages),
+        ],
+    );
+    let slow_limit =
+        i64::from(core.settings().tunable(TunableKey::SlowPage)) * 1000 * (ats.len() as i64);
+    if ms > slow_limit {
+        Step::Stop(format!("network is slow ({ms} ms for {} pages)", ats.len()))
+    } else {
+        Step::Continue
+    }
+}
+
 async fn sweep_pages(
     core: &Arc<Core>,
-    source: &dyn SweepSource,
+    source: &Arc<dyn SweepSource>,
     flow: &str,
     fetched: &mut usize,
 ) -> Step {
     // Only pages Rust batches (route/batch.rs); the calendar refreshes on its own below.
     let batched: HashSet<String> = source.batched_pages().into_iter().collect();
-    let batch: Vec<(&str, &str, i64)> = BATCH_CANDIDATES
+    let batch: Vec<(BatchCandidate, i64)> = BATCH_CANDIDATES
         .iter()
         .copied()
-        .filter(|&(id, name)| {
-            let ok = batched.contains(name);
+        .filter(|candidate| {
+            let ok = batched.contains(candidate.engine_name);
             if !ok {
                 log(
                     "warn",
                     "sync.batch",
                     flow,
-                    &format!("{name} is not batched in Rust"),
-                    vec![("page", id.to_owned())],
+                    &format!("{} is not batched in Rust", candidate.engine_name),
+                    vec![("page", candidate.id.to_owned())],
                 );
             }
             ok
         })
-        .filter_map(|(id, name)| due(core, id, source.cached_at(flow, id)).map(|at| (id, name, at)))
+        .filter_map(|candidate| {
+            due(core, candidate.id, source.cached_at(flow, candidate.id)).map(|at| (candidate, at))
+        })
         .collect();
     if !batch.is_empty() {
-        let ids: Vec<&str> = batch.iter().map(|(id, _, _)| *id).collect();
-        let id = ids.join("+");
-        let label = format!("Refreshing {}", ids.join(", "));
-        let ats: Vec<i64> = batch.iter().map(|(_, _, at)| *at).collect();
-        let names: Vec<String> = batch
-            .iter()
-            .map(|(_, name, _)| (*name).to_owned())
-            .collect();
-        let step = run_step(
-            core,
-            flow,
-            &id,
-            &label,
-            &ats,
-            fetched,
-            source.fetch_pages(flow.to_owned(), names),
-        )
-        .await;
+        let step = run_batch(core, source, flow, &batch, fetched).await;
         if let Step::Stop(reason) = step {
             return Step::Stop(reason);
         }
@@ -415,15 +612,17 @@ async fn sweep_pages(
     if let Some(semester) = source.selected_semester() {
         source.refresh_calendar(semester).await;
     }
-    if !core.schedule.flight.is_shown("attendance") {
+    if !core.schedule.flight.is_shown(PageId::Attendance.name()) {
         for key in source.mismatched_attendance_details(flow) {
             let id = format!("history.{key}");
             let Some(at) = due(core, &id, None) else {
                 continue;
             };
+            let flight_key = core.run_key(PageId::AttendanceDetail, &key);
             let step = run_step(
                 core,
                 flow,
+                flight_key,
                 &id,
                 "Refreshing class history",
                 &[at],
@@ -464,6 +663,7 @@ mod tests {
         batch_calls: Mutex<Vec<Vec<String>>>,
         batch_result: Mutex<Result<(), CoreError>>,
         batch_advance_ms: Mutex<u64>,
+        batch_gate: Mutex<Option<(smol::channel::Sender<()>, smol::channel::Receiver<()>)>>,
         clock: ManualClock,
         semester: Mutex<Option<String>>,
         calendar_calls: AtomicUsize,
@@ -483,6 +683,7 @@ mod tests {
                 batch_calls: Mutex::default(),
                 batch_result: Mutex::new(Ok(())),
                 batch_advance_ms: Mutex::new(0),
+                batch_gate: Mutex::default(),
                 clock,
                 semester: Mutex::new(Some("SEM1".into())),
                 calendar_calls: AtomicUsize::new(0),
@@ -506,6 +707,13 @@ mod tests {
 
         fn set_batch_duration_ms(&self, ms: u64) {
             *self.0.batch_advance_ms.lock().unwrap() = ms;
+        }
+
+        fn gate_batch(&self) -> (smol::channel::Receiver<()>, smol::channel::Sender<()>) {
+            let (entered_tx, entered_rx) = smol::channel::bounded(1);
+            let (release_tx, release_rx) = smol::channel::bounded(1);
+            *self.0.batch_gate.lock().unwrap() = Some((entered_tx, release_rx));
+            (entered_rx, release_tx)
         }
 
         fn set_mismatched(&self, keys: Vec<&str>) {
@@ -538,15 +746,24 @@ mod tests {
             &self,
             _flow: String,
             names: Vec<String>,
-        ) -> BoxFuture<'static, Result<(), CoreError>> {
+        ) -> BoxFuture<'static, Result<Vec<PageFetched>, CoreError>> {
             let state = self.0.clone();
             async move {
-                state.batch_calls.lock().unwrap().push(names);
+                state.batch_calls.lock().unwrap().push(names.clone());
+                let gate = state.batch_gate.lock().unwrap().take();
+                if let Some((entered, release)) = gate {
+                    let _ = entered.send(()).await;
+                    let _ = release.recv().await;
+                }
                 let advance = *state.batch_advance_ms.lock().unwrap();
                 if advance > 0 {
                     state.clock.advance(advance);
                 }
-                state.batch_result.lock().unwrap().clone()
+                state.batch_result.lock().unwrap().clone()?;
+                Ok(names
+                    .into_iter()
+                    .map(|name| PageFetched { name, error: None })
+                    .collect())
             }
             .boxed()
         }
@@ -592,6 +809,7 @@ mod tests {
         fn on_activity(&self, _entries: Vec<ActivityEntry>) {}
         fn on_semesters(&self, _state: crate::SemesterState) {}
         fn on_sync_health(&self, _health: crate::SyncHealth, _paused: Option<String>) {}
+        fn on_fetch_all(&self, _running: bool) {}
         fn on_consent(&self, _ask: ConsentAsk) {}
         fn on_handover_status(&self, _flow: String, _request_id: String, _status: HandoverStatus) {}
         fn is_flow_unattended(&self, _flow: String) -> bool {
@@ -732,12 +950,16 @@ mod tests {
                 value: Some(1),
             });
             let stale_at = lab.clock.now_ms() / 1000 - 20 * 3600;
-            for (id, _) in BATCH_CANDIDATES {
-                lab.fake.set_cached(id, stale_at);
+            for candidate in BATCH_CANDIDATES {
+                lab.fake.set_cached(candidate.id, stale_at);
             }
             let (release, hold) = smol::channel::bounded::<()>(1);
             let blocker = lab.core.schedule.flight.start(
-                "profile//SEM1",
+                RunKey::Page {
+                    page: PageId::Profile,
+                    item: String::new(),
+                    semester: Some("SEM1".into()),
+                },
                 "f.hold",
                 RunOpts::default(),
                 async move {
@@ -753,9 +975,12 @@ mod tests {
             let done = lab.core.schedule.sweep.wait_done();
             lab.clock.wait_for_sleepers(1);
             lab.clock.advance(QUIET_MS);
-            // Wait until the sweep ticket is queued in Flight.
-            let batch_key = "attendance+timetable+marks+exams+semesters/stale/";
-            while !lab.core.schedule.flight.is_running(batch_key) {
+            // Wait until every sweep batch page ticket is queued in Flight.
+            let attendance_key = lab.core.run_key(PageId::Attendance, "");
+            let semesters_key = RunKey::Semesters { semester: None };
+            while !lab.core.schedule.flight.is_running(&attendance_key)
+                || !lab.core.schedule.flight.is_running(&semesters_key)
+            {
                 std::thread::yield_now();
             }
             // Advance past QueueDrop (default 60 s), then release blocker so the queue drops the sweep.
@@ -923,10 +1148,11 @@ mod tests {
         let real_batched: HashSet<String> = crate::remote::route::batch::batched_pages()
             .into_iter()
             .collect();
-        for (_, name) in BATCH_CANDIDATES {
+        for candidate in BATCH_CANDIDATES {
             assert!(
-                real_batched.contains(name),
-                "{name} missing from batched_pages()"
+                real_batched.contains(candidate.engine_name),
+                "{} missing from batched_pages()",
+                candidate.engine_name
             );
         }
 
@@ -953,5 +1179,185 @@ mod tests {
             lab.fake.batch_calls(),
             vec![vec!["attendance".to_owned(), "marks".to_owned()]]
         );
+    }
+
+    #[test]
+    fn sweep_history_joins_shared_flight_key_and_refetches_after() {
+        let lab = lab("history-key");
+        let fresh_at = lab.clock.now_ms() / 1000;
+        for candidate in BATCH_CANDIDATES {
+            lab.fake.set_cached(candidate.id, fresh_at);
+        }
+        lab.fake.set_mismatched(vec!["CSE1001.theory"]);
+        let key = lab.core.run_key(PageId::AttendanceDetail, "CSE1001.theory");
+        assert_eq!(key.to_string(), "attendance_detail/CSE1001.theory/null");
+
+        // Hold an in-flight run on the unified key (without holding activity so sweep enters Flight).
+        let (release, hold) = smol::channel::bounded::<()>(1);
+        let held = lab.core.schedule.flight.start(
+            key.clone(),
+            "f.other",
+            RunOpts::default(),
+            async move {
+                let _ = hold.recv().await;
+                Ok(())
+            },
+        );
+        assert!(lab.core.schedule.sweep.after_fetch_with(
+            &lab.core,
+            100,
+            Arc::new(lab.fake.clone())
+        ));
+        let joined = lab.core.schedule.flight.watch_joined(&key);
+        let done = lab.core.schedule.sweep.wait_done();
+        lab.clock.wait_for_sleepers(1);
+        lab.clock.advance(QUIET_MS);
+        block_on(joined.recv()).unwrap();
+        release.close();
+        block_on(held.result).unwrap();
+        assert_eq!(block_on(done).unwrap(), Step::Continue);
+        // Sweep joined the in-flight run instead of making a second VTOP request.
+        assert!(lab.fake.history_calls().is_empty());
+
+        // Once finished, the next fetch under that key runs afresh.
+        let ran = Arc::new(AtomicBool::new(false));
+        let ran_flag = ran.clone();
+        let next = lab
+            .core
+            .schedule
+            .flight
+            .start(key, "f.after", RunOpts::default(), async move {
+                ran_flag.store(true, Ordering::SeqCst);
+                Ok(())
+            });
+        assert!(!next.joined);
+        block_on(next.result).unwrap();
+        assert!(ran.load(Ordering::SeqCst));
+    }
+
+    #[test]
+    fn sweep_batch_page_joins_page_watch_fetch() {
+        // 1) PageWatch/single-page attendance fetch is in flight -> sweep batch omits attendance
+        //    and joins that run (one attendance request).
+        {
+            let lab = lab("batch-joins-watch");
+            let att_key = lab.core.run_key(PageId::Attendance, "");
+            let (release, hold) = smol::channel::bounded::<()>(1);
+            let held = lab.core.schedule.flight.start(
+                att_key.clone(),
+                "f.watch",
+                RunOpts::default(),
+                async move {
+                    let _ = hold.recv().await;
+                    Ok(())
+                },
+            );
+            let joined = lab.core.schedule.flight.watch_joined(&att_key);
+            assert!(lab.core.schedule.sweep.after_fetch_with(
+                &lab.core,
+                100,
+                Arc::new(lab.fake.clone())
+            ));
+            let done = lab.core.schedule.sweep.wait_done();
+            lab.clock.wait_for_sleepers(1);
+            lab.clock.advance(QUIET_MS);
+            block_on(joined.recv()).unwrap();
+            release.close();
+            block_on(held.result).unwrap();
+            assert_eq!(block_on(done).unwrap(), Step::Continue);
+            // Sweep fetched the other 4 pages in one batch and did NOT refetch attendance.
+            assert_eq!(
+                lab.fake.batch_calls(),
+                vec![vec![
+                    "timetable".to_owned(),
+                    "marks".to_owned(),
+                    "exam_schedule".to_owned(),
+                    "semesters".to_owned(),
+                ]]
+            );
+        }
+
+        // 2) Sweep batch starts first -> a PageWatch opening attendance joins the sweep's
+        //    Flight run instead of sending a second attendance request.
+        {
+            use crate::page_watch::{
+                PageActivity, PageData, PageListener, PageSource, PageStatus, PageWatch,
+            };
+
+            struct FakeWatchPage {
+                saved: Mutex<Option<PageData>>,
+                fetches: AtomicUsize,
+            }
+            impl PageSource for FakeWatchPage {
+                fn cached(&self, _flow: &str) -> Option<PageData> {
+                    *self.saved.lock().unwrap()
+                }
+                fn fetch(&self, _flow: String) -> BoxFuture<'static, Result<PageData, CoreError>> {
+                    self.fetches.fetch_add(1, Ordering::SeqCst);
+                    futures::future::ready(Ok(PageData {
+                        updated_at: 999,
+                        count: Some(1),
+                    }))
+                    .boxed()
+                }
+            }
+            struct Heard(smol::channel::Sender<PageStatus>);
+            impl PageListener for Heard {
+                fn on_status(&self, status: PageStatus) {
+                    let _ = self.0.try_send(status);
+                }
+            }
+
+            let lab = lab("watch-joins-batch");
+            let att_key = lab.core.run_key(PageId::Attendance, "");
+            let (entered, release) = lab.fake.gate_batch();
+            assert!(lab.core.schedule.sweep.after_fetch_with(
+                &lab.core,
+                100,
+                Arc::new(lab.fake.clone())
+            ));
+            let done = lab.core.schedule.sweep.wait_done();
+            lab.clock.wait_for_sleepers(1);
+            lab.clock.advance(QUIET_MS);
+            block_on(entered.recv()).unwrap();
+
+            let joined = lab.core.schedule.flight.watch_joined(&att_key);
+            let page = Arc::new(FakeWatchPage {
+                saved: Mutex::new(None),
+                fetches: AtomicUsize::new(0),
+            });
+            let (tx, rx) = smol::channel::unbounded();
+            let _watch = PageWatch::open(
+                lab.core.clone(),
+                "f.open",
+                PageId::Attendance,
+                "",
+                page.clone(),
+                Arc::new(Heard(tx)),
+            );
+            block_on(joined.recv()).unwrap();
+            // Simulate the batch saving attendance to disk before finishing.
+            *page.saved.lock().unwrap() = Some(PageData {
+                updated_at: 500,
+                count: Some(4),
+            });
+            release.close();
+            assert_eq!(block_on(done).unwrap(), Step::Continue);
+            loop {
+                let status = block_on(rx.recv()).unwrap();
+                if matches!(
+                    status,
+                    PageStatus::Ready {
+                        updated_at: 500,
+                        activity: PageActivity::Idle,
+                        ..
+                    }
+                ) {
+                    break;
+                }
+            }
+            assert_eq!(page.fetches.load(Ordering::SeqCst), 0);
+            assert_eq!(lab.fake.batch_calls().len(), 1);
+        }
     }
 }

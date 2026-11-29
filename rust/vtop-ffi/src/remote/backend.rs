@@ -280,35 +280,102 @@ impl Core {
     }
 }
 
+/// Network capabilities read from Android's `ConnectivityManager` so Rust decides whether a
+/// background account proof may run.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
+pub struct ProofConnectivity {
+    pub unmetered: bool,
+    pub validated: bool,
+    pub cellular: bool,
+}
+
+impl ProofConnectivity {
+    /// Unmetered networks always qualify; validated non-cellular networks qualify; validated
+    /// cellular networks qualify only when `allow_cellular` (`ProofOnCellular`) is enabled.
+    pub(crate) fn allows_proof(self, allow_cellular: bool) -> bool {
+        self.unmetered || (self.validated && (!self.cellular || allow_cellular))
+    }
+}
+
+impl Core {
+    /// [`Core::prove_in_background`] with an explicit proof budget (for tests).
+    pub(crate) async fn prove_in_background_within(
+        self: Arc<Self>,
+        flow: String,
+        network: ProofConnectivity,
+        budget: Duration,
+    ) -> Result<bool, CoreError> {
+        let core = self.clone();
+        let flow_run = flow.clone();
+        let opts = crate::schedule::RunOpts {
+            source: crate::schedule::RunSource::Background,
+            user: false,
+            has_cache: false,
+            priority: None,
+        };
+        let run =
+            self.schedule
+                .flight
+                .start(crate::schedule::RunKey::Proof, &flow, opts, async move {
+                    crate::traced("prove_in_background", &flow_run, async {
+                        if let Some(regno) = core.signed_in_regno().await {
+                            core.ask_regno(
+                                &flow_run,
+                                &regno,
+                                crate::remote::regno::RegnoAsk::FirstTime,
+                            )
+                            .await;
+                        }
+                        let allow_cellular = core
+                            .settings()
+                            .tunable(crate::settings::TunableKey::ProofOnCellular)
+                            == 1;
+                        if !network.allows_proof(allow_cellular) {
+                            return Ok(false);
+                        }
+                        match core
+                            .identity_within(&flow_run, "Background proof", Some(budget), true)
+                            .await
+                        {
+                            // Not until the student said Share; regno_allowed logged it.
+                            Err(CoreError::RegnoNotShared) => Ok(false),
+                            proved => proved.map(|(_, taken)| taken),
+                        }
+                    })
+                    .await
+                });
+        match run.result.await {
+            Ok(proved) => Ok(proved),
+            Err(crate::schedule::FlightError::Failed(error)) => Err(error),
+            Err(
+                crate::schedule::FlightError::Cancelled | crate::schedule::FlightError::Dropped,
+            ) => Ok(false),
+        }
+    }
+}
+
 #[uniffi::export]
 impl Core {
     /// Proves who the student is in the background, so the refresh token is there before
     /// Connected apps, forwarding or a server route needs it: right after a sign-in, and again
-    /// at each app open until it worked. Only when this install has no identity to use (no
-    /// refresh token, no live JWT) and is signed in; it gives up after `timeout_ms` and
-    /// the next open tries again. It takes the identity's turn, so a call someone starts
-    /// meanwhile waits for it and uses its JWT instead of proving again. No session leaves the
-    /// phone in a proof, so no cookie consent is asked; it proves only once the student said
-    /// Share to their registration number ([`crate::remote::regno`]), and never asks. Kotlin runs it in an unattended flow, on an
-    /// unmetered or validated non-cellular network unless Developer allows mobile data. True
-    /// when it proved.
+    /// at each app open until it worked. One at a time through [`crate::schedule::Flight`]
+    /// (`RunKey::Proof`): a concurrent caller joins the running proof. Asks the first-time
+    /// registration-number sharing sheet while unasked, checks `network` against
+    /// [`crate::settings::TunableKey::ProofOnCellular`], and proves within
+    /// [`crate::settings::TunableKey::ProofTimeout`] only when this install has no identity yet.
+    /// True when it proved.
     pub async fn prove_in_background(
-        &self,
+        self: Arc<Self>,
         flow: String,
-        timeout_ms: u32,
+        network: ProofConnectivity,
     ) -> Result<bool, CoreError> {
-        crate::traced("prove_in_background", &flow, async {
-            let budget = Duration::from_millis(timeout_ms.into());
-            match self
-                .identity_within(&flow, "Background proof", Some(budget), true)
-                .await
-            {
-                // Not until the student said Share; regno_allowed logged it.
-                Err(CoreError::RegnoNotShared) => Ok(false),
-                proved => proved.map(|(_, taken)| taken),
-            }
-        })
-        .await
+        let secs = u64::try_from(
+            self.settings()
+                .tunable(crate::settings::TunableKey::ProofTimeout),
+        )
+        .unwrap_or(90);
+        self.prove_in_background_within(flow, network, Duration::from_secs(secs))
+            .await
     }
 }
 

@@ -27,6 +27,10 @@ struct FakeNetwork {
     opened: Mutex<Vec<String>>,
     /// Opening never answers (a link gone quiet).
     hang: bool,
+    /// Tokio handle so the fake verifier can spawn even when called from smol (`vtop-rt`) threads.
+    rt: tokio::runtime::Handle,
+    /// Optional gate to pause a proof while testing concurrent callers joining.
+    gate: Mutex<Option<(smol::channel::Sender<()>, smol::channel::Receiver<()>)>>,
 }
 
 struct FakeSocket {
@@ -81,6 +85,11 @@ impl ProofNetwork for FakeNetwork {
         if self.hang {
             return std::future::pending().await;
         }
+        let gate = self.gate.lock().unwrap().take();
+        if let Some((entered, release)) = gate {
+            let _ = entered.send(()).await;
+            let _ = release.recv().await;
+        }
         let ticket = url.split_once("/proof?ticket=").map(|(_, t)| t.to_string());
         if ticket.as_deref() != Some(CHALLENGE) {
             let body = json!({ "code": "challenge_invalid", "error": "Start again." });
@@ -92,7 +101,7 @@ impl ProofNetwork for FakeNetwork {
         let (phone, engine) = tokio::io::duplex(1 << 20);
         let (last_tx, last_rx) = tokio::sync::oneshot::channel();
         let (vtop, device) = (self.vtop, self.device.clone());
-        tokio::spawn(async move {
+        self.rt.spawn(async move {
             let stmt = fake::statement(binding(CHALLENGE, &device));
             let dial = async move {
                 tokio::net::TcpStream::connect(vtop)
@@ -140,6 +149,8 @@ async fn setup(name: &str, page: Page) -> (Core, Arc<Mutex<Edge>>, String, Arc<F
         device: core.registration().0,
         opened: Mutex::default(),
         hang: name.starts_with("hang"),
+        rt: tokio::runtime::Handle::current(),
+        gate: Mutex::default(),
     });
     let core = on_network(core, Some(network.clone()));
     (core, edge, server, network)
@@ -151,6 +162,9 @@ fn on_network(core: Core, network: Option<Arc<FakeNetwork>>) -> Core {
     let shared = crate::Shared {
         proof: network.map(|n| n as Arc<dyn ProofNetwork>),
         proof_target: Mutex::new(Some((fake::HOST.into(), fake::roots()))),
+        events: core.events.clone(),
+        runtime: core.schedule.runtime.clone(),
+        settings: Some(core.settings.clone()),
         ..Default::default()
     };
     Core {
@@ -336,26 +350,125 @@ async fn a_session_id_the_proof_cannot_carry_fails_before_the_server() {
     assert!(paths(&edge).is_empty());
 }
 
+fn wifi() -> crate::remote::backend::ProofConnectivity {
+    crate::remote::backend::ProofConnectivity {
+        unmetered: true,
+        validated: true,
+        cellular: false,
+    }
+}
+
+#[test]
+fn proof_network_policy_respects_unmetered_validated_and_cellular() {
+    use crate::remote::backend::ProofConnectivity;
+    // Unmetered always allowed.
+    assert!(
+        ProofConnectivity {
+            unmetered: true,
+            validated: false,
+            cellular: true,
+        }
+        .allows_proof(false)
+    );
+    // Validated non-cellular allowed even with cellular off.
+    assert!(
+        ProofConnectivity {
+            unmetered: false,
+            validated: true,
+            cellular: false,
+        }
+        .allows_proof(false)
+    );
+    // Metered cellular allowed only when ProofOnCellular is on.
+    let cellular = ProofConnectivity {
+        unmetered: false,
+        validated: true,
+        cellular: true,
+    };
+    assert!(!cellular.allows_proof(false));
+    assert!(cellular.allows_proof(true));
+    // Unvalidated metered network rejected even with cellular on.
+    assert!(
+        !ProofConnectivity {
+            unmetered: false,
+            validated: false,
+            cellular: false,
+        }
+        .allows_proof(true)
+    );
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_background_proof_gets_the_refresh_token_once() {
     let (core, edge, _server, network) = setup("background", Page::Honest).await;
+    let core = Arc::new(core);
     let gate = consent::tests::no(&core);
-    assert!(core.prove_in_background("f".into(), 120_000).await.unwrap());
+    assert!(
+        core.clone()
+            .prove_in_background_within("f".into(), wifi(), Duration::from_secs(120))
+            .await
+            .unwrap()
+    );
     assert_eq!(gate.asks(), 0, "no session leaves the phone");
     assert_eq!(paths(&edge), ["auth:proveStart", "auth:token"]);
     assert_eq!(core.device().refresh.unwrap().token, "vrt_1");
 
     // With the refresh token kept, the next open proves nothing and asks the server nothing.
-    assert!(!core.prove_in_background("f".into(), 120_000).await.unwrap());
+    assert!(
+        !core
+            .prove_in_background_within("f".into(), wifi(), Duration::from_secs(120))
+            .await
+            .unwrap()
+    );
     assert_eq!(network.opened.lock().unwrap().len(), 1);
     assert_eq!(paths(&edge).len(), 2);
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_second_background_proof_joins_the_running_one() {
+    let (core, edge, _server, network) = setup("background-join", Page::Honest).await;
+    let core = Arc::new(core);
+    let (entered_tx, entered_rx) = smol::channel::bounded(1);
+    let (release_tx, release_rx) = smol::channel::bounded(1);
+    *network.gate.lock().unwrap() = Some((entered_tx, release_rx));
+    let joined = core
+        .schedule
+        .flight
+        .watch_joined(&crate::schedule::RunKey::Proof);
+    let first = tokio::spawn({
+        let core = core.clone();
+        async move {
+            core.prove_in_background_within("f1".into(), wifi(), Duration::from_secs(120))
+                .await
+        }
+    });
+    entered_rx.recv().await.unwrap();
+    let second = tokio::spawn({
+        let core = core.clone();
+        async move {
+            core.prove_in_background_within("f2".into(), wifi(), Duration::from_secs(120))
+                .await
+        }
+    });
+    joined.recv().await.unwrap();
+    release_tx.close();
+    assert!(first.await.unwrap().unwrap());
+    assert!(second.await.unwrap().unwrap());
+    assert_eq!(network.opened.lock().unwrap().len(), 1);
+    assert_eq!(paths(&edge), ["auth:proveStart", "auth:token"]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_background_proof_with_a_token_kept_does_nothing() {
     let (core, edge, server, network) = setup("background-kept", Page::Honest).await;
+    let core = Arc::new(core);
     crate::test_edge::keep_token(&core, &server);
-    assert!(!core.prove_in_background("f".into(), 120_000).await.unwrap());
+    assert!(
+        !core
+            .prove_in_background_within("f".into(), wifi(), Duration::from_secs(120))
+            .await
+            .unwrap()
+    );
     assert!(network.opened.lock().unwrap().is_empty());
     assert!(paths(&edge).is_empty());
 }
@@ -363,7 +476,12 @@ async fn a_background_proof_with_a_token_kept_does_nothing() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_background_proof_out_of_time_fails_and_keeps_nothing() {
     let (core, edge, _server, network) = setup("hang-background", Page::Honest).await;
-    let error = core.prove_in_background("f".into(), 0).await.unwrap_err();
+    let core = Arc::new(core);
+    let error = core
+        .clone()
+        .prove_in_background_within("f".into(), wifi(), Duration::from_millis(0))
+        .await
+        .unwrap_err();
     assert!(error.to_string().contains("took too long"), "{error}");
     assert_eq!(network.opened.lock().unwrap().len(), 1);
     assert_eq!(paths(&edge), ["auth:proveStart"]);
@@ -373,9 +491,11 @@ async fn a_background_proof_out_of_time_fails_and_keeps_nothing() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_call_started_during_a_background_proof_waits_for_its_jwt() {
     let (core, edge, _server, network) = setup("background-wait", Page::Honest).await;
+    let core = Arc::new(core);
     view(&edge);
     let (background, call) = futures::join!(
-        core.prove_in_background("f".into(), 120_000),
+        core.clone()
+            .prove_in_background_within("f".into(), wifi(), Duration::from_secs(120)),
         core.connected_apps("g".into())
     );
     call.unwrap();

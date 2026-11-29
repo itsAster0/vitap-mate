@@ -1,18 +1,15 @@
 //! The app's files: where each lives, and JSON reads and crash-safe writes.
 
-use std::collections::HashMap;
 use std::ffi::OsStr;
 use std::fs::{self, File};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Mutex, PoisonError};
 
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use tracing::{debug, info, warn};
-
-use vtop_core::sync::RwLock;
 
 use crate::device::Device;
 use crate::pages::changes;
@@ -41,8 +38,6 @@ pub(crate) struct Locks {
     pub(crate) demo: Mutex<()>,
     /// `regno_sharing.json`.
     pub(crate) regno: Mutex<()>,
-    /// One class-history fetch per course key at a time; emptied with the student's files.
-    pub(crate) attendance_details: Mutex<HashMap<String, Arc<RwLock<()>>>>,
 }
 
 impl Core {
@@ -76,12 +71,6 @@ impl Core {
             _ => {}
         }
         self.shared.decoded.forget(&self.dir);
-        self.shared
-            .locks
-            .attendance_details
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clear();
     }
 
     /// Removes `file` and its decoded copy, leaving everything else.
@@ -342,23 +331,6 @@ mod tests {
             1,
             "a temporary file left"
         );
-        fs::remove_dir_all(&dir).unwrap();
-    }
-
-    #[test]
-    fn forgetting_the_student_drops_the_class_history_locks() {
-        let dir = scratch("detail-locks");
-        let core = Core::for_test(&dir);
-        let locks = || core.shared.locks.attendance_details.lock().unwrap().len();
-        core.shared
-            .locks
-            .attendance_details
-            .lock()
-            .unwrap()
-            .insert("CSE1001.theory".into(), Default::default());
-        assert_eq!(locks(), 1);
-        core.forget(&[]);
-        assert_eq!(locks(), 0);
         fs::remove_dir_all(&dir).unwrap();
     }
 

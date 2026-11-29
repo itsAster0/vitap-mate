@@ -125,6 +125,14 @@ pub enum TunableKey {
     WrappedRefetch,
     ProofTimeout,
     ProofOnCellular,
+    QueueUserWeight,
+    QueueShownWeight,
+    QueueScreenWeight,
+    QueueSyncWeight,
+    QueueSweepWeight,
+    QueueHistoryWeight,
+    QueueWaiterWeight,
+    QueueAgeWeight,
 }
 
 struct TunableSpec {
@@ -138,7 +146,7 @@ struct TunableSpec {
     note: &'static str,
 }
 
-const TUNABLE_SPECS: [TunableSpec; 21] = [
+const TUNABLE_SPECS: [TunableSpec; 29] = [
     TunableSpec {
         key: TunableKey::PageMaxAge,
         pref_key: "dev_page_max_age_h",
@@ -349,6 +357,86 @@ const TUNABLE_SPECS: [TunableSpec; 21] = [
         max: 1,
         note: "1: the account proof after sign-in (about 1.5 MB) may run on mobile data too",
     },
+    TunableSpec {
+        key: TunableKey::QueueUserWeight,
+        pref_key: "dev_queue_user_pts",
+        title: "User fetch bonus",
+        unit: "pts",
+        default: 2000,
+        min: 0,
+        max: 10_000,
+        note: "Priority bonus for runs the student asked for",
+    },
+    TunableSpec {
+        key: TunableKey::QueueShownWeight,
+        pref_key: "dev_queue_shown_pts",
+        title: "On-screen bonus",
+        unit: "pts",
+        default: 300,
+        min: 0,
+        max: 2000,
+        note: "Priority bonus while the page is on screen",
+    },
+    TunableSpec {
+        key: TunableKey::QueueScreenWeight,
+        pref_key: "dev_queue_screen_pts",
+        title: "Screen fetch priority",
+        unit: "pts",
+        default: 100,
+        min: 0,
+        max: 1000,
+        note: "Base priority for fetches started by a screen",
+    },
+    TunableSpec {
+        key: TunableKey::QueueSyncWeight,
+        pref_key: "dev_queue_sync_pts",
+        title: "Sync priority",
+        unit: "pts",
+        default: 60,
+        min: 0,
+        max: 1000,
+        note: "Base priority for Fetch all and background sync",
+    },
+    TunableSpec {
+        key: TunableKey::QueueSweepWeight,
+        pref_key: "dev_queue_sweep_pts",
+        title: "Sweep priority",
+        unit: "pts",
+        default: 40,
+        min: 0,
+        max: 1000,
+        note: "Base priority for the open-app stale-page sweep",
+    },
+    TunableSpec {
+        key: TunableKey::QueueHistoryWeight,
+        pref_key: "dev_queue_history_pts",
+        title: "History sync priority",
+        unit: "pts",
+        default: 20,
+        min: 0,
+        max: 1000,
+        note: "Base priority for background class-history refreshes",
+    },
+    TunableSpec {
+        key: TunableKey::QueueWaiterWeight,
+        pref_key: "dev_queue_waiter_pts",
+        title: "Waiter bonus",
+        unit: "pts",
+        default: 20,
+        min: 0,
+        max: 500,
+        note: "Priority bonus per caller currently waiting on a fetch",
+    },
+    TunableSpec {
+        key: TunableKey::QueueAgeWeight,
+        pref_key: "dev_queue_age_pts",
+        title: "Queue age bonus",
+        unit: "pts/s",
+        default: 1,
+        min: 0,
+        max: 100,
+        note: "Priority gained per second waited so background runs don't starve",
+    },
 ];
 
 impl TunableKey {
@@ -375,6 +463,14 @@ impl TunableKey {
             Self::WrappedRefetch => &TUNABLE_SPECS[18],
             Self::ProofTimeout => &TUNABLE_SPECS[19],
             Self::ProofOnCellular => &TUNABLE_SPECS[20],
+            Self::QueueUserWeight => &TUNABLE_SPECS[21],
+            Self::QueueShownWeight => &TUNABLE_SPECS[22],
+            Self::QueueScreenWeight => &TUNABLE_SPECS[23],
+            Self::QueueSyncWeight => &TUNABLE_SPECS[24],
+            Self::QueueSweepWeight => &TUNABLE_SPECS[25],
+            Self::QueueHistoryWeight => &TUNABLE_SPECS[26],
+            Self::QueueWaiterWeight => &TUNABLE_SPECS[27],
+            Self::QueueAgeWeight => &TUNABLE_SPECS[28],
         }
     }
 

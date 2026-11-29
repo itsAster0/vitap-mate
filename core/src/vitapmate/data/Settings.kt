@@ -426,7 +426,15 @@ enum class Tunable(
     CampusFetchAtOnce(TunableKey.CAMPUS_FETCH_AT_ONCE, "dev_campus_at_once", 2, 1..3),
     WrappedRefetch(TunableKey.WRAPPED_REFETCH, "dev_wrapped_refetch_h", 12, 1..168),
     ProofTimeout(TunableKey.PROOF_TIMEOUT, "dev_proof_bg_timeout_s", 90, 20..300),
-    ProofOnCellular(TunableKey.PROOF_ON_CELLULAR, "dev_proof_cellular", 0, 0..1);
+    ProofOnCellular(TunableKey.PROOF_ON_CELLULAR, "dev_proof_cellular", 0, 0..1),
+    QueueUserWeight(TunableKey.QUEUE_USER_WEIGHT, "dev_queue_user_pts", 2000, 0..10_000),
+    QueueShownWeight(TunableKey.QUEUE_SHOWN_WEIGHT, "dev_queue_shown_pts", 300, 0..2000),
+    QueueScreenWeight(TunableKey.QUEUE_SCREEN_WEIGHT, "dev_queue_screen_pts", 100, 0..1000),
+    QueueSyncWeight(TunableKey.QUEUE_SYNC_WEIGHT, "dev_queue_sync_pts", 60, 0..1000),
+    QueueSweepWeight(TunableKey.QUEUE_SWEEP_WEIGHT, "dev_queue_sweep_pts", 40, 0..1000),
+    QueueHistoryWeight(TunableKey.QUEUE_HISTORY_WEIGHT, "dev_queue_history_pts", 20, 0..1000),
+    QueueWaiterWeight(TunableKey.QUEUE_WAITER_WEIGHT, "dev_queue_waiter_pts", 20, 0..500),
+    QueueAgeWeight(TunableKey.QUEUE_AGE_WEIGHT, "dev_queue_age_pts", 1, 0..100);
 
     private val info: TunableInfo? get() = Settings.tunableInfo(rustKey)
 

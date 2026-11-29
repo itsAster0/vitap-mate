@@ -1,24 +1,28 @@
-//! One run per key at a time on the core's executor: a port of Kotlin's `SingleFlight`.
+//! One run per key at a time on the core's executor.
 //!
-//! A caller that goes away doesn't cancel its run, and one that comes back for the same key gets
-//! the running (or waiting) one, or learns that one just succeeded ([`Flight::succeeded_within`]).
-//! At most `fetch_lanes` runs go at once, 1 on a slow link ([`Flight::slow_link`]). The rest
-//! wait, and when a lane frees the next is picked then: pages on screen first, then pages the
-//! student left, then background work; within one, runs the student asked for, then the oldest.
-//! A waiting run is never cancelled by navigation, only moved; one that is automatic, has a
-//! cached copy, is off screen and has waited over `queue_drop_ms` is dropped instead
-//! ([`FlightError::Dropped`]). A running one always finishes; only [`Flight::cancel_all`]
-//! (sign-out) stops it. The decisions are [`FetchQueue`]'s; this runs them.
+//! A caller that goes away doesn't cancel its run (it lowers the run's waiter count in
+//! [`FetchQueue`]), and one that comes back for the same key joins the running or waiting run, or
+//! learns that one just succeeded ([`Flight::succeeded_within`]). At most `fetch_lanes` runs go at
+//! once, 1 on a slow link ([`Flight::slow_link`]). Waiting runs are ordered by [`FetchQueue`]'s
+//! live numeric priority (source, user ask, on-screen, waiters, age), recomputed on every event;
+//! ties break by oldest, then ticket id. A waiting run is never cancelled by navigation; one that
+//! is automatic, has a cached copy, is off screen and has waited over `queue_drop_ms` is dropped
+//! instead ([`FlightError::Dropped`]). A running one always finishes; only [`Flight::cancel_all`]
+//! (sign-out) stops it. The decisions are [`FetchQueue`]'s; this is the thin driver.
 
 use std::any::Any;
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::future::Future;
+use std::pin::Pin;
+use std::sync::{Arc, Mutex, PoisonError, Weak};
+use std::task::{Context, Poll};
 
 use futures::FutureExt;
 use futures::channel::oneshot;
 use futures::future::{BoxFuture, Shared};
 
-use super::queue::{FetchQueue, QueueConfig, QueueEffect, QueueEvent, Ticket};
+use super::RunKey;
+use super::queue::{FetchQueue, QueueConfig, QueueEffect, QueueEvent, RunSource, Ticket};
 use crate::CoreError;
 use crate::runtime::Runtime;
 
@@ -33,32 +37,81 @@ pub(crate) enum FlightError {
     Cancelled,
 }
 
-/// How a run is queued. `user`: the student asked (goes first within its priority, never
-/// dropped); `has_cache`: the page has a copy to keep showing if this one is dropped;
-/// `background`: the open-app sweep (lowest priority).
+/// How a run is queued. `source`: what asked for it (sets default base priority); `priority`:
+/// optional explicit base priority overriding `source`; `user`: the student asked (high priority
+/// bonus, never dropped); `has_cache`: the page has a copy to keep showing if this one is dropped.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct RunOpts {
+    pub(crate) source: RunSource,
     pub(crate) user: bool,
     pub(crate) has_cache: bool,
-    pub(crate) background: bool,
+    pub(crate) priority: Option<i64>,
 }
 
 impl Default for RunOpts {
     fn default() -> Self {
         Self {
+            source: RunSource::Screen,
             user: true,
             has_cache: false,
-            background: false,
+            priority: None,
         }
     }
 }
 
 pub(crate) type Outcome<T> = Shared<BoxFuture<'static, Result<T, FlightError>>>;
 
+/// Decrements a run's waiter count in [`FetchQueue`] when the caller stops waiting on its [`Run`].
+struct WaiterGuard {
+    inner: Weak<Inner>,
+    ticket_id: u64,
+    key: RunKey,
+}
+
+impl Drop for WaiterGuard {
+    fn drop(&mut self) {
+        if let Some(inner) = self.inner.upgrade() {
+            inner.dispatch(QueueEvent::Leave {
+                ticket_id: self.ticket_id,
+                key: self.key.clone(),
+            });
+        }
+    }
+}
+
+/// Future for one caller's [`Run`] result; holds its [`WaiterGuard`] until dropped (clones share
+/// the same guard so one caller polling/cloning its own future counts as one waiter).
+#[derive(Clone)]
+pub(crate) struct RunResult<T: Clone> {
+    outcome: Outcome<T>,
+    _waiter: Arc<WaiterGuard>,
+}
+
+impl<T: Clone> RunResult<T> {
+    fn new(outcome: Outcome<T>, inner: Weak<Inner>, ticket_id: u64, key: RunKey) -> Self {
+        Self {
+            outcome,
+            _waiter: Arc::new(WaiterGuard {
+                inner,
+                ticket_id,
+                key,
+            }),
+        }
+    }
+}
+
+impl<T: Clone> Future for RunResult<T> {
+    type Output = Result<T, FlightError>;
+
+    fn poll(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
+        Pin::new(&mut self.outcome).poll(cx)
+    }
+}
+
 /// The run for a key, started in `flow`; `joined` when it was already running or waiting;
 /// `started` ends true when it gets a lane, false when it is dropped or cancelled first.
 pub(crate) struct Run<T: Clone> {
-    pub(crate) result: Outcome<T>,
+    pub(crate) result: RunResult<T>,
     pub(crate) flow: String,
     pub(crate) joined: bool,
     pub(crate) started: Shared<BoxFuture<'static, bool>>,
@@ -82,6 +135,9 @@ struct State {
     watchers: Vec<smol::channel::Sender<()>>,
     /// The runs by ticket id, until they end.
     handles: HashMap<u64, Handle>,
+    /// Test-only: told when a caller joins an active run of `key`.
+    #[cfg(test)]
+    join_watchers: HashMap<RunKey, Vec<smol::channel::Sender<()>>>,
 }
 
 struct Inner {
@@ -123,16 +179,16 @@ impl Flight {
     /// The running or waiting run of `key`, else `work` queued now in `flow`.
     pub(crate) fn start<T: Clone + Send + Sync + 'static>(
         &self,
-        key: &str,
+        key: RunKey,
         flow: &str,
         opts: RunOpts,
         work: impl Future<Output = Result<T, CoreError>> + Send + 'static,
     ) -> Run<T> {
         let inner = &self.inner;
-        let (run, acts) = {
+        let (ticket_id, outcome, started, run_flow, joined, acts) = {
             let mut state = inner.lock();
-            if let Some(t) = state.queue.active(key).cloned() {
-                let joined = state.handles.get(&t.id).map(|handle| {
+            if let Some(t) = state.queue.active(&key).cloned() {
+                let existing = state.handles.get(&t.id).map(|handle| {
                     let result = handle
                         .result
                         .downcast_ref::<Outcome<T>>()
@@ -145,86 +201,109 @@ impl Flight {
                         });
                     (result, handle.started.clone())
                 });
-                if let Some((result, started)) = joined {
-                    let acts = if opts.user && !t.user {
-                        inner.step(&mut state, QueueEvent::Ask { key: key.into() })
-                    } else {
-                        Vec::new()
-                    };
-                    drop(state);
-                    inner.perform(acts);
-                    return Run {
-                        result,
-                        flow: t.flow,
-                        joined: true,
-                        started,
-                    };
+                if let Some((outcome, started)) = existing {
+                    let acts = inner.step(
+                        &mut state,
+                        QueueEvent::Join {
+                            key: key.clone(),
+                            source: opts.source,
+                            priority: opts.priority,
+                            user: opts.user,
+                        },
+                    );
+                    #[cfg(test)]
+                    if let Some(watchers) = state.join_watchers.get_mut(&key) {
+                        watchers.retain(|watcher| watcher.try_send(()).is_ok());
+                    }
+                    (t.id, outcome, started, t.flow, true, acts)
+                } else {
+                    Self::enqueue(inner, &mut state, key.clone(), flow, opts, work)
                 }
+            } else {
+                Self::enqueue(inner, &mut state, key.clone(), flow, opts, work)
             }
-            let ticket = Ticket {
-                id: state.queue.next_id,
-                key: key.into(),
-                flow: flow.into(),
-                user: opts.user,
-                has_cache: opts.has_cache,
-                background: opts.background,
-                at: inner.runtime.clock().now_ms(),
-                logged: false,
-            };
-            let (go, go_rx) = oneshot::channel::<bool>();
-            let (done, done_rx) = oneshot::channel::<Result<T, FlightError>>();
-            // Some(true): a lane; Some(false): dropped; None: cancelled (the sender went).
-            let go_rx = go_rx.map(Result::ok).boxed().shared();
-            let started: Shared<BoxFuture<'static, bool>> =
-                go_rx.clone().map(|go| go == Some(true)).boxed().shared();
-            let result: Outcome<T> = done_rx
-                .map(|outcome| outcome.unwrap_or(Err(FlightError::Cancelled)))
-                .boxed()
-                .shared();
-            let task = inner.runtime.spawn(flow, {
-                let inner = inner.clone();
-                let (id, key, flow) = (ticket.id, ticket.key.clone(), ticket.flow.clone());
-                async move {
-                    // A cancel can land while this poll runs, so it is told apart from a drop.
-                    let outcome = match go_rx.await {
-                        Some(true) => work.await.map_err(FlightError::Failed),
-                        Some(false) => Err(FlightError::Dropped),
-                        None => Err(FlightError::Cancelled),
-                    };
-                    // The queue first, so a caller that has the outcome sees the key settled.
-                    inner.finished(id, key, flow, outcome.is_ok());
-                    #[expect(
-                        clippy::let_underscore_must_use,
-                        reason = "every caller may have gone; the run still counts"
-                    )]
-                    let _ = done.send(outcome);
-                }
-            });
-            state.handles.insert(
-                ticket.id,
-                Handle {
-                    go: Some(go),
-                    task: Some(task),
-                    result: Box::new(result.clone()),
-                    started: started.clone(),
-                },
-            );
-            let acts = inner.step(&mut state, QueueEvent::Start(ticket));
-            let run = Run {
-                result,
-                flow: flow.into(),
-                joined: false,
-                started,
-            };
-            (run, acts)
         };
         inner.perform(acts);
-        run
+        Run {
+            result: RunResult::new(outcome, Arc::downgrade(inner), ticket_id, key),
+            flow: run_flow,
+            joined,
+            started,
+        }
     }
 
-    /// The student asked for `key`'s run too (joined it): it goes ahead and is never dropped.
-    pub(crate) fn ask(&self, key: &str) {
-        self.inner.dispatch(QueueEvent::Ask { key: key.into() });
+    #[expect(
+        clippy::type_complexity,
+        reason = "internal helper returning parts assembled outside the mutex"
+    )]
+    fn enqueue<T: Clone + Send + Sync + 'static>(
+        inner: &Arc<Inner>,
+        state: &mut State,
+        key: RunKey,
+        flow: &str,
+        opts: RunOpts,
+        work: impl Future<Output = Result<T, CoreError>> + Send + 'static,
+    ) -> (
+        u64,
+        Outcome<T>,
+        Shared<BoxFuture<'static, bool>>,
+        String,
+        bool,
+        Vec<Act>,
+    ) {
+        let ticket = Ticket {
+            id: state.queue.next_id,
+            key,
+            flow: flow.into(),
+            source: opts.source,
+            priority: opts.priority,
+            user: opts.user,
+            has_cache: opts.has_cache,
+            waiters: 1,
+            at: inner.runtime.clock().now_ms(),
+            logged: false,
+        };
+        let ticket_id = ticket.id;
+        let (go, go_rx) = oneshot::channel::<bool>();
+        let (done, done_rx) = oneshot::channel::<Result<T, FlightError>>();
+        // Some(true): a lane; Some(false): dropped; None: cancelled (the sender went).
+        let go_rx = go_rx.map(Result::ok).boxed().shared();
+        let started: Shared<BoxFuture<'static, bool>> =
+            go_rx.clone().map(|go| go == Some(true)).boxed().shared();
+        let outcome: Outcome<T> = done_rx
+            .map(|outcome| outcome.unwrap_or(Err(FlightError::Cancelled)))
+            .boxed()
+            .shared();
+        let task = inner.runtime.spawn(flow, {
+            let inner = inner.clone();
+            let (id, key, flow) = (ticket.id, ticket.key.clone(), ticket.flow.clone());
+            async move {
+                // A cancel can land while this poll runs, so it is told apart from a drop.
+                let outcome = match go_rx.await {
+                    Some(true) => work.await.map_err(FlightError::Failed),
+                    Some(false) => Err(FlightError::Dropped),
+                    None => Err(FlightError::Cancelled),
+                };
+                // The queue first, so a caller that has the outcome sees the key settled.
+                inner.finished(id, key, flow, outcome.is_ok());
+                #[expect(
+                    clippy::let_underscore_must_use,
+                    reason = "every caller may have gone; the run still counts"
+                )]
+                let _ = done.send(outcome);
+            }
+        });
+        state.handles.insert(
+            ticket.id,
+            Handle {
+                go: Some(go),
+                task: Some(task),
+                result: Box::new(outcome.clone()),
+                started: started.clone(),
+            },
+        );
+        let acts = inner.step(state, QueueEvent::Start(ticket));
+        (ticket_id, outcome, started, flow.into(), false, acts)
     }
 
     /// A screen showing `page` came (`on`) or went; its waiting runs move up or down.
@@ -245,7 +324,7 @@ impl Flight {
     }
 
     /// Whether a run of `key` is going on or waiting for a lane.
-    pub(crate) fn is_running(&self, key: &str) -> bool {
+    pub(crate) fn is_running(&self, key: &RunKey) -> bool {
         self.inner.lock().queue.active(key).is_some()
     }
 
@@ -255,7 +334,7 @@ impl Flight {
     }
 
     /// Whether `key`'s last run succeeded at most `ms` ago.
-    pub(crate) fn succeeded_within(&self, key: &str, ms: i64) -> bool {
+    pub(crate) fn succeeded_within(&self, key: &RunKey, ms: i64) -> bool {
         let now = self.inner.runtime.clock().now_ms();
         self.inner.lock().queue.succeeded_within(key, ms, now)
     }
@@ -278,6 +357,25 @@ impl Flight {
         changes
     }
 
+    /// Test-only: told each time a caller joins an active run of `key`.
+    #[cfg(test)]
+    pub(crate) fn watch_joined(&self, key: &RunKey) -> smol::channel::Receiver<()> {
+        let (watcher, joined) = smol::channel::unbounded();
+        self.inner
+            .lock()
+            .join_watchers
+            .entry(key.clone())
+            .or_default()
+            .push(watcher);
+        joined
+    }
+
+    /// Test-only: current waiter count for `key`'s active run, if any.
+    #[cfg(test)]
+    pub(crate) fn waiters(&self, key: &RunKey) -> Option<u32> {
+        self.inner.lock().queue.active(key).map(|t| t.waiters)
+    }
+
     /// Cancels every run, waiting ones too, and forgets which succeeded (sign-out).
     pub(crate) fn cancel_all(&self) {
         self.inner.dispatch(QueueEvent::CancelAll);
@@ -298,7 +396,7 @@ impl Inner {
     }
 
     /// Run `id` ended by itself: its handle goes (the task, already ending, is let go).
-    fn finished(&self, id: u64, key: String, flow: String, succeeded: bool) {
+    fn finished(&self, id: u64, key: RunKey, flow: String, succeeded: bool) {
         let acts = {
             let mut state = self.lock();
             if let Some(task) = state

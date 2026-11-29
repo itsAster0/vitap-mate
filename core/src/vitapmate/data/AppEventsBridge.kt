@@ -40,4 +40,8 @@ object AppEventsBridge : AppEvents {
     override fun onSemesters(state: SemesterState) = SemesterChoice.mirror(state)
 
     override fun onSyncHealth(health: SyncHealth, paused: String?) = SyncHealthState.mirror(health, paused)
+
+    override fun onFetchAll(running: Boolean) {
+        main.post { FetchAllState.mirror(running) }
+    }
 }

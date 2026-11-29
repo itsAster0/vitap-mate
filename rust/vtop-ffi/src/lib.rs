@@ -82,6 +82,7 @@ pub use obs::log_event;
 pub use page_watch::{PageActivity, PageId, PageListener, PageStatus, PageWatch, page_id_name};
 pub use pages::biometric_job::{BiometricStallNext, BiometricStep, biometric_after_stall};
 pub use pages::calendar::CalendarKind;
+pub use pages::changes::NotificationBatch;
 pub use pages::records::{
     Attendance, AttendanceCourse, AttendanceDetail, AttendancePlan, AttendanceProjection,
     AttendedClass, ClassDay, ClassKind, ClassSlot, ClassStatus, CourseOutlook, GoalSplit,
@@ -89,8 +90,9 @@ pub use pages::records::{
     project_attendance,
 };
 pub use problem::{Problem, ProblemKind, problem_of, problem_toasts};
+pub use remote::backend::ProofConnectivity;
 pub use remote::consent::{ConsentAnswer, ConsentAsk, HandoverSheetPhase};
-pub use schedule::{ActivityEntry, ActivityRun, QueueEnd, QueuedWork, TrackEnd};
+pub use schedule::{ActivityEntry, ActivityRun, QueueEnd, QueuedWork, RunKey, TrackEnd};
 pub use semester_choice::SemesterState;
 pub use settings::{
     OtpSource, PrefValue, SettingChange, Settings, SettingsListener, SettingsStore, ThemeMode,
@@ -805,7 +807,7 @@ impl Core {
         }
     }
 
-    /// [`Core::for_test_on`] with a test [`runtime::Clock`] on `shared.runtime`.
+    /// [`Core::for_test_on`] with a test [`runtime::Clock`] on `schedule` and `shared.runtime`.
     #[cfg(test)]
     fn for_test_with_clock(
         dir: impl Into<PathBuf>,
@@ -814,9 +816,10 @@ impl Core {
     ) -> Self {
         let dir = dir.into();
         let settings = SettingsStore::open(dir.to_string_lossy().into_owned());
-        let (events, schedule) = events::wired(settings.clone());
+        let runtime = Arc::new(runtime::Runtime::new(clock));
+        let (events, schedule) = events::wired_on(runtime.clone(), settings.clone());
         shared.events = events.clone();
-        shared.runtime = Arc::new(runtime::Runtime::new(clock));
+        shared.runtime = runtime;
         shared.settings = Some(settings.clone());
         Self {
             cache: dir.clone(),

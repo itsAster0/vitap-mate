@@ -626,3 +626,86 @@ fn change_semester_reads_and_writes_as_older_apps_did() {
         change(None)
     );
 }
+
+#[test]
+fn notification_watermark_uses_24h_default_filters_kinds_and_advances_only_after_posted() {
+    use std::sync::Arc;
+
+    use crate::runtime::{Clock, ManualClock};
+    use crate::settings::SettingChange;
+
+    let dir = std::env::temp_dir().join(format!("vtop-ffi-notify-wm-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    let clock = ManualClock::default();
+    // Place "now" at day 10 so now - 24h is well above 0.
+    clock.advance(10 * 86_400_000);
+    let now = clock.now_ms();
+    let core = Core::for_test_with_clock(&dir, crate::Shared::default(), Arc::new(clock.clone()));
+
+    let mk = |id: &str, kind: ChangeKind, at_ms: i64| Change {
+        id: id.into(),
+        kind,
+        at_ms,
+        title: format!("Course {id}"),
+        body: "Updated".into(),
+        course_key: None,
+        semester: Some("AP1".into()),
+        urgent: false,
+    };
+    core.update_store(|store| {
+        store.changes = vec![
+            mk("new-att", ChangeKind::Attendance, now - 1_000),
+            mk("new-marks", ChangeKind::Marks, now - 60_000),
+            mk("at-24h-edge", ChangeKind::Exams, now - 86_400_000),
+            mk("old-25h", ChangeKind::Attendance, now - 90_000_000),
+        ];
+    });
+    // Mute marks notifications.
+    core.settings.set(SettingChange::Notifies {
+        kind: ChangeKind::Marks,
+        on: false,
+    });
+
+    // First run: 24 h default lookback (strictly greater than now - 24h), filtered by kind.
+    let batch = core.changes_to_notify("f1".into());
+    assert_eq!(batch.watermark_ms, now);
+    assert_eq!(
+        batch
+            .changes
+            .iter()
+            .map(|c| c.id.as_str())
+            .collect::<Vec<_>>(),
+        vec!["new-att"]
+    );
+
+    // Calling again before reporting posted must return the same batch (watermark unchanged).
+    let again = core.changes_to_notify("f2".into());
+    assert_eq!(again.changes, batch.changes);
+
+    // Once Kotlin reports posted, the watermark advances and persists on disk.
+    core.mark_changes_notified("f2".into(), batch.watermark_ms);
+    let after = core.changes_to_notify("f3".into());
+    assert!(after.changes.is_empty());
+
+    // A reopened Core sees the persisted watermark and notifies only newer changes.
+    clock.advance(5_000);
+    let later = clock.now_ms();
+    let reopened =
+        Core::for_test_with_clock(&dir, crate::Shared::default(), Arc::new(clock.clone()));
+    reopened.update_store(|store| {
+        store
+            .changes
+            .insert(0, mk("after-wm", ChangeKind::Timetable, later - 100));
+    });
+    let next = reopened.changes_to_notify("f4".into());
+    assert_eq!(next.watermark_ms, later);
+    assert_eq!(
+        next.changes
+            .iter()
+            .map(|c| c.id.as_str())
+            .collect::<Vec<_>>(),
+        vec!["after-wm"]
+    );
+    let _ = fs::remove_dir_all(&dir);
+}

@@ -22,6 +22,9 @@ const DEDUPE_MS: i64 = 10 * 60 * 1000;
 /// A cap on count besides the app's byte cap ([`Core::trim_changes`]).
 const KEEP: usize = 1000;
 
+/// First-run background notification window when no watermark has been saved yet (24 hours).
+pub(super) const FIRST_NOTIFY_WINDOW_MS: i64 = 86_400_000;
+
 #[derive(Debug, Default, Serialize, Deserialize)]
 pub(super) struct Store {
     /// Newest first.
@@ -31,6 +34,9 @@ pub(super) struct Store {
     /// Per kind, when its page was last opened: its changes up to then count as seen.
     #[serde(default)]
     pub(super) seen_kinds: BTreeMap<ChangeKind, i64>,
+    /// Background sync notification watermark (epoch ms); None on first run (24 h lookback).
+    #[serde(default)]
+    pub(super) notified_ms: Option<i64>,
     /// The pick the primed set is for.
     pub(super) semester: Option<String>,
     /// `<semester>/<file>` written since the pick changed: only these are compared.

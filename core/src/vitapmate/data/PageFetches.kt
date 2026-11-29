@@ -5,8 +5,10 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
+import vitapmate.core.PageId
 import vitapmate.core.QueueEnd
 import vitapmate.core.QueuedWork
+import vitapmate.core.RunKey
 
 /** A waiting fetch nobody needed any more, dropped before it ran. */
 internal class Dropped : Exception("dropped while waiting")
@@ -27,11 +29,12 @@ object PageFetches {
      * counts as [Dropped].
      */
     internal fun <T> start(
-        key: String,
+        key: RunKey,
         flow: String,
         user: Boolean = true,
         hasCache: Boolean = false,
         background: Boolean = false,
+        priority: Long? = null,
         work: suspend () -> T,
     ): Run<T> = Run(
         AppScope.async(Dispatchers.IO) {
@@ -39,7 +42,7 @@ object PageFetches {
             val ran = object : QueuedWork {
                 override suspend fun run(): Boolean = attempt { work() }.also { outcome = it }.isSuccess
             }
-            when (AppCore.await().queueRun(flow, key, user, hasCache, background, ran)) {
+            when (AppCore.await().queueRun(flow, key, user, hasCache, background, priority, ran)) {
                 QueueEnd.RAN -> checkNotNull(outcome) { "ran without an outcome" }.getOrThrow()
                 QueueEnd.JOINED, QueueEnd.DROPPED -> throw Dropped()
                 QueueEnd.CANCELLED -> throw CancellationException("cancelled by sign-out")
@@ -47,8 +50,8 @@ object PageFetches {
         },
     )
 
-    /** Whether a screen shows page [id]. */
-    internal fun isShown(id: String): Boolean = AppCore.ready()?.pageShown(id) ?: false
+    /** Whether a screen shows [page]. */
+    internal fun isShown(page: PageId): Boolean = AppCore.ready()?.pageShown(page) ?: false
 
     /** The link is slow: most of the last few fetches took over [Tunable.SlowFetch], or it is UDP. */
     internal val slowLink: Boolean get() = AppCore.ready()?.slowLink() ?: false

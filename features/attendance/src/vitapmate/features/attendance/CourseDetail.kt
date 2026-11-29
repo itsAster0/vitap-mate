@@ -88,14 +88,14 @@ internal fun CourseDetail(key: String, title: String? = null) {
     val scope = rememberCoroutineScope()
     var tab by rememberSaveable(key) { mutableStateOf(DetailTab.Overview) }
     DisposableEffect(key) { onDispose { StateRegistry.remove("ui.attendance.detail") } }
-    // A history fetched in the background while this is open: show it (Rust serves the one
-    // just fetched, no second request).
+    // A history fetched in the background while this is open: re-read the saved copy without
+    // making another request.
     val arrived = Histories.arrived[key]
     var shownArrival by remember { mutableStateOf(arrived) }
     LaunchedEffect(arrived) {
         if (arrived != shownArrival) {
             shownArrival = arrived
-            page.refresh("history", user = false)
+            page.reloadCache()
         }
     }
     val state = page.state

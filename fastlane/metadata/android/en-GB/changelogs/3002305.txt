@@ -1,0 +1,1 @@
+Refresh in a course's attendance now always gets the latest from VTOP. Pages opened while the app is updating in the background no longer load twice, and background updates and notifications are steadier.

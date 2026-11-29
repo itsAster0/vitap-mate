@@ -9,10 +9,16 @@ use futures::future::BoxFuture;
 use smol::future::block_on;
 
 use super::{
-    SyncKind, SyncOtp, SyncOutcome, SyncPage, SyncResult, SyncSource, biometric_days, next_after,
+    HISTORY_RETRY_MS, SyncKind, SyncOtp, SyncOutcome, SyncPage, SyncResult, SyncSource,
+    biometric_days, next_after,
 };
-use crate::events::Events;
+use crate::events::{AppEvents, Events};
+use crate::page_watch::PageId;
+use crate::problem::Problem;
+use crate::remote::consent::ConsentAsk;
+use crate::remote::handover::HandoverStatus;
 use crate::runtime::{ManualClock, Runtime};
+use crate::schedule::{ActivityEntry, RunKey};
 use crate::settings::{SettingChange, TunableKey};
 use crate::sync_health::{PauseReason, SyncHealth};
 use crate::{Core, CoreError};
@@ -45,12 +51,77 @@ fn next_after_takes_courses_in_turn() {
 }
 
 #[test]
-fn page_keys_and_ids_match_kotlin() {
+fn page_keys_match_page_watch_format() {
+    let lab = lab("keys");
     let history = SyncPage::History("CSE1001/TH".into());
     assert_eq!("history.CSE1001/TH", history.id());
-    assert_eq!("attendance_detail/sync/CSE1001/TH", history.key());
-    assert_eq!("biometric/sync/20000", SyncPage::Biometric(20000).key());
-    assert_eq!("attendance/sync/", SyncPage::Attendance.key());
+    assert_eq!(
+        "attendance_detail/CSE1001/TH/null",
+        history.key(&lab.core).to_string()
+    );
+    assert_eq!(
+        "biometric/20000/null",
+        SyncPage::Biometric(20000).key(&lab.core).to_string()
+    );
+    assert_eq!(
+        "attendance//null",
+        SyncPage::Attendance.key(&lab.core).to_string()
+    );
+    assert_eq!(
+        "grades/AP1/null",
+        SyncPage::Grades("AP1".into()).key(&lab.core).to_string()
+    );
+    assert_eq!(
+        "coursepage//null",
+        SyncPage::CoursePage.key(&lab.core).to_string()
+    );
+    assert_eq!(
+        "coursepage_course/c1//0/null",
+        SyncPage::CourseFiles("c1".into())
+            .key(&lab.core)
+            .to_string()
+    );
+    lab.core
+        .settings
+        .set(SettingChange::CalculatedInsights { value: true });
+    assert_eq!(
+        "coursepage_course/c1//1/null",
+        SyncPage::CourseFiles("c1".into())
+            .key(&lab.core)
+            .to_string()
+    );
+    assert_eq!(
+        "outing/general/null",
+        SyncPage::GeneralOuting.key(&lab.core).to_string()
+    );
+    assert_eq!(
+        "outing/weekend/null",
+        SyncPage::WeekendOuting.key(&lab.core).to_string()
+    );
+    assert_eq!(
+        "semesters//null",
+        SyncPage::Semesters.key(&lab.core).to_string()
+    );
+
+    // With a selected semester on disk, keys carry that semester.
+    std::fs::write(
+        lab.core.at(crate::SEMESTERS),
+        r#"{"semesters":[{"id":"AP1","name":"Fall 2026"}],"update_time":1}"#,
+    )
+    .unwrap();
+    lab.core.select_semester("f".into(), "AP1".into()).unwrap();
+    assert_eq!(
+        "attendance_detail/CSE1001/TH/AP1",
+        history.key(&lab.core).to_string()
+    );
+    assert_eq!(
+        "attendance//AP1",
+        SyncPage::Attendance.key(&lab.core).to_string()
+    );
+    assert_eq!(
+        "grades/AP1/AP1",
+        SyncPage::Grades("AP1".into()).key(&lab.core).to_string()
+    );
 }
 
 /// What a fake page does when fetched.
@@ -59,6 +130,8 @@ enum Answer {
     Fail(CoreError),
     /// Never answers.
     Hang,
+    /// Signals `entered` and waits until `release` closes.
+    Gate(smol::channel::Sender<()>, smol::channel::Receiver<()>),
 }
 
 #[derive(Default)]
@@ -111,6 +184,12 @@ impl SyncSource for Fake {
             None => futures::future::ready(Ok(())).boxed(),
             Some(Answer::Fail(error)) => futures::future::ready(Err(error)).boxed(),
             Some(Answer::Hang) => futures::future::pending().boxed(),
+            Some(Answer::Gate(entered, release)) => async move {
+                let _ = entered.send(()).await;
+                let _ = release.recv().await;
+                Ok(())
+            }
+            .boxed(),
         }
     }
 
@@ -226,7 +305,7 @@ impl Lab {
     }
 
     /// Waits until `key` holds a lane.
-    fn wait_running(&self, key: &str) {
+    fn wait_running(&self, key: &RunKey) {
         let watch = self.core.schedule.flight.watch_running();
         while !self.core.schedule.flight.is_running(key) {
             let _ = block_on(watch.recv());
@@ -237,6 +316,11 @@ impl Lab {
 #[test]
 fn background_runs_in_order_with_one_course() {
     let lab = lab("order");
+    // Fetches start when a lane frees; with several lanes their order is a thread race.
+    lab.core.settings.set(SettingChange::Tunable {
+        key: TunableKey::FetchLanes,
+        value: Some(1),
+    });
     let result = lab.sync(SyncKind::Background, None, lab.otp(true));
     assert_eq!(SyncOutcome::Done, result.outcome);
     let fetched = lab.fake.fetched();
@@ -352,11 +436,152 @@ fn sign_out_mid_sync_cancels() {
     let lab = lab("sign-out");
     lab.fake.answer("attendance", Answer::Hang);
     let running = lab.spawn(SyncKind::FetchAll, None, lab.otp(true));
-    lab.wait_running("attendance/sync/");
+    lab.wait_running(&lab.core.run_key(PageId::Attendance, ""));
     lab.core.schedule.cancel_all();
     let result = running.join().unwrap();
     assert_eq!(SyncOutcome::Cancelled, result.outcome);
     assert_eq!(1, result.fetched);
+}
+
+#[test]
+fn sync_joins_in_flight_page_fetch_without_second_request() {
+    let lab = lab("join-flight");
+    let att_key = lab.core.run_key(PageId::Attendance, "");
+    let (release, hold) = smol::channel::bounded::<()>(1);
+    let held = lab.core.schedule.flight.start(
+        att_key.clone(),
+        "f.watch",
+        crate::schedule::RunOpts::default(),
+        async move {
+            let _ = hold.recv().await;
+            Ok(())
+        },
+    );
+    let joined = lab.core.schedule.flight.watch_joined(&att_key);
+    let running = lab.spawn(SyncKind::Background, None, lab.otp(true));
+    block_on(joined.recv()).unwrap();
+    release.close();
+    block_on(held.result).unwrap();
+    let result = running.join().unwrap();
+    assert_eq!(SyncOutcome::Done, result.outcome);
+    assert!(
+        !lab.fake.fetched().contains(&"attendance".to_owned()),
+        "sync should have joined the in-flight attendance fetch: {:?}",
+        lab.fake.fetched()
+    );
+}
+
+#[test]
+fn fetch_all_second_caller_joins_running_one_and_pushes_state() {
+    #[derive(Default)]
+    struct HeardFetchAll(Mutex<Vec<bool>>);
+    impl AppEvents for HeardFetchAll {
+        fn on_background_problem(&self, _problem: Problem) {}
+        fn on_activity(&self, _entries: Vec<ActivityEntry>) {}
+        fn on_consent(&self, _ask: ConsentAsk) {}
+        fn on_handover_status(&self, _flow: String, _request_id: String, _status: HandoverStatus) {}
+        fn is_flow_unattended(&self, _flow: String) -> bool {
+            false
+        }
+        fn on_semesters(&self, _state: crate::SemesterState) {}
+        fn on_sync_health(&self, _health: SyncHealth, _paused: Option<String>) {}
+        fn on_fetch_all(&self, running: bool) {
+            self.0.lock().unwrap().push(running);
+        }
+    }
+
+    let lab = lab("fetch-all-join");
+    let heard = Arc::new(HeardFetchAll::default());
+    lab.core.set_events(heard.clone());
+    // Works even with a single page-fetch lane: RunKey::FetchAll must not occupy a lane.
+    lab.core.settings.set(SettingChange::Tunable {
+        key: TunableKey::FetchLanes,
+        value: Some(1),
+    });
+    let (entered_tx, entered_rx) = smol::channel::bounded(1);
+    let (release_tx, release_rx) = smol::channel::bounded(1);
+    lab.fake
+        .answer("attendance", Answer::Gate(entered_tx, release_rx));
+    let joined = lab.core.schedule.flight.watch_joined(&RunKey::FetchAll);
+    let first = lab.spawn(SyncKind::FetchAll, None, lab.otp(true));
+    block_on(entered_rx.recv()).unwrap();
+    let second = lab.spawn(SyncKind::FetchAll, None, lab.otp(true));
+    block_on(joined.recv()).unwrap();
+    release_tx.close();
+
+    let r1 = first.join().unwrap();
+    let r2 = second.join().unwrap();
+    assert_eq!(r1, r2);
+    assert_eq!(r1.outcome, SyncOutcome::Done);
+    assert_eq!(
+        lab.fake
+            .fetched()
+            .iter()
+            .filter(|p| p.as_str() == "attendance")
+            .count(),
+        1
+    );
+    // Initial set_events push (false), then true on start, then false on finish.
+    assert_eq!(*heard.0.lock().unwrap(), vec![false, true, false]);
+}
+
+#[test]
+fn histories_respect_tries_window_and_forget_on_sign_out() {
+    let lab = lab("histories-tries");
+    let calls = Arc::new(AtomicU32::new(0));
+    let fetch: super::HistoryFetch = {
+        let calls = calls.clone();
+        Arc::new(move |_flow, _key| {
+            calls.fetch_add(1, Ordering::SeqCst);
+            futures::future::ready(Ok(())).boxed()
+        })
+    };
+    let sem = Some("AP1".to_owned());
+    let arrived = block_on(lab.core.histories_refresh_with(
+        "f1".into(),
+        "attendance".into(),
+        sem.clone(),
+        vec!["CSE1001.theory".into()],
+        fetch.clone(),
+    ));
+    assert_eq!(arrived, vec!["CSE1001.theory"]);
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+
+    // Within 15 min: skipped by Tries.
+    lab.clock.advance((HISTORY_RETRY_MS - 1) as u64);
+    let skipped = block_on(lab.core.histories_refresh_with(
+        "f2".into(),
+        "attendance".into(),
+        sem.clone(),
+        vec!["CSE1001.theory".into()],
+        fetch.clone(),
+    ));
+    assert!(skipped.is_empty());
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+
+    // Past 15 min: runs again.
+    lab.clock.advance(1);
+    let again = block_on(lab.core.histories_refresh_with(
+        "f3".into(),
+        "attendance".into(),
+        sem.clone(),
+        vec!["CSE1001.theory".into()],
+        fetch.clone(),
+    ));
+    assert_eq!(again, vec!["CSE1001.theory"]);
+    assert_eq!(calls.load(Ordering::SeqCst), 2);
+
+    // Sign-out clears Tries, so an immediate call runs again.
+    lab.core.schedule.cancel_all();
+    let after_cancel = block_on(lab.core.histories_refresh_with(
+        "f4".into(),
+        "attendance".into(),
+        sem,
+        vec!["CSE1001.theory".into()],
+        fetch,
+    ));
+    assert_eq!(after_cancel, vec!["CSE1001.theory"]);
+    assert_eq!(calls.load(Ordering::SeqCst), 3);
 }
 
 #[test]

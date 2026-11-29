@@ -16,27 +16,27 @@ import vitapmate.core.SyncKind
 import vitapmate.core.SyncOtp
 import vitapmate.core.SyncOutcome
 import vitapmate.data.AppCore
+import vitapmate.data.FetchAllState
 import vitapmate.data.StoreCap
 import vitapmate.observability.flow
 
 /**
  * More → Fetch all: every VTOP page fetched now, in the foreground (`Core.sync`, Fetch all).
- * When VTOP asks for the OTP, the usual prompt opens (auto-fill fills it when set up) and the
- * run goes on once the code is accepted, or stops if the prompt is dismissed. [status] is the
- * row's subtitle. Flow `sync.all`.
+ * Rust deduplicates concurrent runs under `RunKey.FetchAll` and reports [running] via
+ * [FetchAllState]; when VTOP asks for the OTP, the usual prompt opens (auto-fill fills it when set
+ * up) and the run goes on once the code is accepted, or stops if the prompt is dismissed. [status]
+ * is the row's subtitle. Flow `sync.all`.
  */
 object FetchAll {
-    var running by mutableStateOf(false)
-        private set
+    /** Mirrors Rust's `RunKey.FetchAll` state ([FetchAllState]). */
+    val running: Boolean get() = FetchAllState.running
 
     /** What the row says: the page being fetched, or how the last run went. */
     var status by mutableStateOf<String?>(null)
         private set
 
     fun start(context: Context) {
-        if (running) return
-        running = true
-        status = "Starting…"
+        if (!running) status = "Starting…"
         AppScope.launch {
             // The page being fetched, from the activity entries the sync adds, or the OTP its sign-in waits for.
             val follow = launch {
@@ -59,7 +59,6 @@ object FetchAll {
                 // Signed out meanwhile: nothing to say.
                 SyncOutcome.CANCELLED -> null
             }
-            running = false
             flow("store.after_fetch_all") { StoreCap.enforce(context, it) }
         }
     }

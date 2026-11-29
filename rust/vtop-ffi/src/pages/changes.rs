@@ -23,7 +23,7 @@ use crate::{Core, traced_sync};
 mod diff;
 mod store;
 
-use store::trim;
+use store::{FIRST_NOTIFY_WINDOW_MS, trim};
 
 pub(crate) const FILE: &str = "changes.json";
 const EXAMS: &str = crate::pages::exams::EXAMS;
@@ -141,11 +141,59 @@ impl Context {
     }
 }
 
+/// Changes selected for background notification and the watermark to persist once posted.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct NotificationBatch {
+    pub changes: Vec<Change>,
+    pub watermark_ms: i64,
+}
+
 #[uniffi::export]
 impl Core {
     /// The recorded changes, newest first.
     pub fn changes(&self, flow: String) -> Vec<Change> {
         traced_sync("changes", &flow, || Ok(self.store().changes)).unwrap_or_default()
+    }
+
+    /// Changes since the last notification watermark (defaulting to 24 h on first run) whose kind
+    /// is enabled in settings. Does not advance the watermark until [`Self::mark_changes_notified`]
+    /// is called after Kotlin posts them.
+    pub fn changes_to_notify(&self, flow: String) -> NotificationBatch {
+        traced_sync("changes_to_notify", &flow, || {
+            let now_ms = self.schedule.runtime.clock().now_ms();
+            let store = self.store();
+            let since = store
+                .notified_ms
+                .unwrap_or(now_ms.saturating_sub(FIRST_NOTIFY_WINDOW_MS));
+            let notify_off = self.settings().notify_off;
+            let changes = store
+                .changes
+                .into_iter()
+                .filter(|c| c.at_ms > since && !notify_off.contains(&c.kind))
+                .collect();
+            Ok(NotificationBatch {
+                changes,
+                watermark_ms: now_ms,
+            })
+        })
+        .unwrap_or_else(|_| NotificationBatch {
+            changes: Vec::new(),
+            watermark_ms: self.schedule.runtime.clock().now_ms(),
+        })
+    }
+
+    /// Advances the persisted notification watermark once Kotlin has posted the batch.
+    pub fn mark_changes_notified(&self, flow: String, at_ms: i64) {
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "traced_sync already logs the error"
+        )]
+        let _ = traced_sync("mark_changes_notified", &flow, || {
+            self.update_store(|store| {
+                store.notified_ms = Some(store.notified_ms.map_or(at_ms, |prev| prev.max(at_ms)));
+            });
+            Ok(())
+        });
     }
 
     /// How many changes came after the inbox (or their page) was last seen.

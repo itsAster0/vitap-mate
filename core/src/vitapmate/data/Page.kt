@@ -75,6 +75,16 @@ class PageHandle<T> internal constructor(
         attempt { flow("$id.refresh") { f -> watch.await().refresh(f, trigger, user) } }
     }
 
+    /** Re-reads the saved copy without fetching (e.g. a background fetch landed newer data). */
+    suspend fun reloadCache() {
+        attempt {
+            flow("$id.cache") { f ->
+                val w = watch.await()
+                withContext(Dispatchers.IO) { w.reloadCache(f) }
+            }
+        }
+    }
+
     internal fun opened(opened: PageWatch) = main.post {
         if (closed) {
             opened.stop()

@@ -1,37 +1,134 @@
-//! [`super::Flight`]'s state, with no I/O: a line-for-line port of Kotlin's `FetchQueue`.
+//! [`super::Flight`]'s state, with no I/O: pure `next(state, event) -> (state, effects)`.
+//!
+//! Waiting laned runs are ordered by a live numeric [`priority`] (higher starts first), recomputed
+//! on every queue event; ties break by oldest (`at`), then `id`.
 
+use std::cmp::Reverse;
 use std::collections::BTreeMap;
+
+use super::RunKey;
 
 /// How many recent fetch times decide [`FetchQueue::slow`].
 const RECENT: usize = 3;
 
-/// The queue's limits (ms), read at each event.
+/// Upper bound on the age bonus so a long-waiting automatic run can overtake other automatic runs
+/// without beating a student-requested (`user`) run.
+pub(crate) const MAX_AGE_BONUS: i64 = 600;
+
+/// Where a queued run came from; sets its base priority weight.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum RunSource {
+    /// A screen's own fetch (open, return, pull, freshness from a visible feature).
+    Screen,
+    /// Fetch all or background sync.
+    Sync,
+    /// The open-app stale-page sweep.
+    Sweep,
+    /// Background attendance-history sync for mismatched courses.
+    History,
+    /// Any other background job (e.g. account proof).
+    Background,
+}
+
+impl RunSource {
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Self::Screen => "screen",
+            Self::Sync => "sync",
+            Self::Sweep => "sweep",
+            Self::History => "history",
+            Self::Background => "background",
+        }
+    }
+}
+
+/// The queue's limits (ms) and priority weights, read at each event.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct QueueConfig {
     pub(crate) fetch_lanes: i32,
     pub(crate) queue_drop_ms: i64,
     pub(crate) slow_fetch_ms: i64,
+    pub(crate) user_weight: i64,
+    pub(crate) shown_weight: i64,
+    pub(crate) screen_weight: i64,
+    pub(crate) sync_weight: i64,
+    pub(crate) sweep_weight: i64,
+    pub(crate) history_weight: i64,
+    pub(crate) waiter_weight: i64,
+    pub(crate) age_weight: i64,
 }
 
-/// One run of `key` started in `flow` at `at` (ms); `id` orders runs, oldest first. `user`: the
-/// student asked (goes first within its priority, never dropped); `has_cache`: the page has a
-/// copy to keep showing if this one is dropped; `background`: the open-app sweep (lowest
-/// priority); `logged`: its wait was logged as `queued`, so its start is logged too.
+impl QueueConfig {
+    /// Default limits and priority weights matching `TunableKey` defaults.
+    #[cfg(test)]
+    pub(crate) const DEFAULT: Self = Self {
+        fetch_lanes: 2,
+        queue_drop_ms: 60_000,
+        slow_fetch_ms: 4_000,
+        user_weight: 2_000,
+        shown_weight: 300,
+        screen_weight: 100,
+        sync_weight: 60,
+        sweep_weight: 40,
+        history_weight: 20,
+        waiter_weight: 20,
+        age_weight: 1,
+    };
+
+    pub(crate) fn source_weight(&self, source: RunSource) -> i64 {
+        match source {
+            RunSource::Screen => self.screen_weight,
+            RunSource::Sync => self.sync_weight,
+            RunSource::Sweep => self.sweep_weight,
+            RunSource::History => self.history_weight,
+            RunSource::Background => 0,
+        }
+    }
+}
+
+/// Priority of `ticket` at `now` (ms): higher starts first.
+pub(crate) fn priority(ticket: &Ticket, queue: &FetchQueue, now: i64, config: QueueConfig) -> i64 {
+    let base = ticket
+        .priority
+        .unwrap_or_else(|| config.source_weight(ticket.source));
+    let user = if ticket.user { config.user_weight } else { 0 };
+    let shown = if queue.is_shown(ticket.page()) {
+        config.shown_weight
+    } else {
+        0
+    };
+    let waiters = i64::from(ticket.waiters).saturating_mul(config.waiter_weight);
+    let waited_s = (now - ticket.at).max(0) / 1000;
+    let age = waited_s
+        .saturating_mul(config.age_weight)
+        .min(MAX_AGE_BONUS);
+    base + user + shown + waiters + age
+}
+
+/// One run of `key` started in `flow` at `at` (ms); `id` breaks ties deterministically.
+/// `source`: the highest-priority caller source that started or joined this run;
+/// `priority`: optional caller-supplied base priority overriding `source`'s weight;
+/// `user`: a student asked for it (big priority bonus, never dropped);
+/// `has_cache`: the page has a copy to keep showing if this one is dropped;
+/// `waiters`: callers currently waiting on its result;
+/// `logged`: its wait was logged as `queued`, so its start is logged too.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Ticket {
     pub(crate) id: u64,
-    pub(crate) key: String,
+    pub(crate) key: RunKey,
     pub(crate) flow: String,
+    pub(crate) source: RunSource,
+    pub(crate) priority: Option<i64>,
     pub(crate) user: bool,
     pub(crate) has_cache: bool,
-    pub(crate) background: bool,
+    pub(crate) waiters: u32,
     pub(crate) at: i64,
     pub(crate) logged: bool,
 }
 
 impl Ticket {
-    pub(crate) fn page(&self) -> &str {
-        self.key.split('/').next().unwrap_or_default()
+    pub(crate) fn page(&self) -> &'static str {
+        self.key.page()
     }
 }
 
@@ -65,8 +162,15 @@ impl Slot {
 pub(crate) enum QueueEvent {
     /// A new run; its key has none queued or running.
     Start(Ticket),
-    /// The student asked for `key`'s run too: it goes ahead and is never dropped.
-    Ask { key: String },
+    /// Another caller joined `key`'s active run: raises waiter count, promotes `user` and base priority.
+    Join {
+        key: RunKey,
+        source: RunSource,
+        priority: Option<i64>,
+        user: bool,
+    },
+    /// A caller stopped waiting on run `ticket_id` of `key`: lowers waiter count without cancelling.
+    Leave { ticket_id: u64, key: RunKey },
     /// A screen showing `page` came (`on`) or went.
     Shown { page: String, on: bool },
     /// A page fetch in `flow` took `ms` and came over UDP or not.
@@ -74,7 +178,7 @@ pub(crate) enum QueueEvent {
     /// Run `ticket_id` of `key` ended: it `succeeded`, or failed, was dropped or cancelled.
     Finished {
         ticket_id: u64,
-        key: String,
+        key: RunKey,
         flow: String,
         succeeded: bool,
     },
@@ -106,10 +210,10 @@ pub(crate) struct QueueStep {
 /// Each key's [`Slot`], the pages on screen (with how many screens show each), the last few
 /// fetch times (ms) and whether the last came over UDP, and the lanes in use. [`FetchQueue::next`]
 /// gives the state after an event and what to do about it; every event drops stale waiting runs
-/// and starts the next while a lane is free.
+/// and starts the highest-priority waiting run while a lane is free.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct FetchQueue {
-    pub(crate) slots: BTreeMap<String, Slot>,
+    pub(crate) slots: BTreeMap<RunKey, Slot>,
     pub(crate) on_screen: BTreeMap<String, i32>,
     pub(crate) took: Vec<i64>,
     pub(crate) udp: bool,
@@ -119,7 +223,7 @@ pub(crate) struct FetchQueue {
 
 impl FetchQueue {
     /// `key`'s run queued or running, if one is.
-    pub(crate) fn active(&self, key: &str) -> Option<&Ticket> {
+    pub(crate) fn active(&self, key: &RunKey) -> Option<&Ticket> {
         match self.slots.get(key)? {
             Slot::Queued { ticket, .. } | Slot::Running { ticket, .. } => Some(ticket),
             Slot::Cooldown { .. } => None,
@@ -127,7 +231,7 @@ impl FetchQueue {
     }
 
     /// Whether `key`'s last run succeeded at most `ms` before `now`.
-    pub(crate) fn succeeded_within(&self, key: &str, ms: i64, now: i64) -> bool {
+    pub(crate) fn succeeded_within(&self, key: &RunKey, ms: i64, now: i64) -> bool {
         self.slots
             .get(key)
             .and_then(Slot::succeeded_at)
@@ -149,13 +253,13 @@ impl FetchQueue {
         self.udp || median > config.slow_fetch_ms
     }
 
-    /// Pages of the runs holding a lane, oldest first.
+    /// Pages of the laned runs holding a lane, oldest first.
     pub(crate) fn running_pages(&self) -> Vec<String> {
         let mut running: Vec<&Ticket> = self
             .slots
             .values()
             .filter_map(|slot| match slot {
-                Slot::Running { ticket, .. } => Some(ticket),
+                Slot::Running { ticket, .. } if ticket.key.uses_lane() => Some(ticket),
                 _ => None,
             })
             .collect();
@@ -189,14 +293,17 @@ impl FetchQueue {
                     return step;
                 }
                 let position = q
-                    .waiting()
+                    .waiting(now, config)
                     .iter()
                     .position(|w| w.id == t.id)
                     .map_or(0, |i| i + 1);
+                let prio = priority(&t, q, now, config);
                 let fields = vec![
                     ("page", t.page().to_owned()),
                     ("position", position.to_string()),
-                    ("priority", q.priority_name(&t).to_owned()),
+                    ("priority", prio.to_string()),
+                    ("waiters", t.waiters.to_string()),
+                    ("source", t.source.name().to_owned()),
                     ("user", t.user.to_string()),
                     ("lanes", q.lanes.to_string()),
                 ];
@@ -210,13 +317,48 @@ impl FetchQueue {
                 });
                 step
             }
-            QueueEvent::Ask { key } => {
+            QueueEvent::Join {
+                key,
+                source,
+                priority: join_priority,
+                user,
+            } => {
                 let flow = self.active(&key).map_or_default(|t| t.flow.clone());
                 let mut q = self;
                 if let Some(Slot::Queued { ticket, .. } | Slot::Running { ticket, .. }) =
                     q.slots.get_mut(&key)
                 {
-                    ticket.user = true;
+                    ticket.waiters = ticket.waiters.saturating_add(1);
+                    if user {
+                        ticket.user = true;
+                    }
+                    let cur_base = ticket
+                        .priority
+                        .unwrap_or_else(|| config.source_weight(ticket.source));
+                    let new_base = join_priority.unwrap_or_else(|| config.source_weight(source));
+                    if new_base > cur_base {
+                        ticket.source = source;
+                        ticket.priority = join_priority;
+                    }
+                }
+                q.pump(&flow, now, config)
+            }
+            QueueEvent::Leave { ticket_id, key } => {
+                let flow = match self.active(&key) {
+                    Some(t) if t.id == ticket_id => t.flow.clone(),
+                    _ => {
+                        return QueueStep {
+                            queue: self,
+                            effects: Vec::new(),
+                        };
+                    }
+                };
+                let mut q = self;
+                if let Some(Slot::Queued { ticket, .. } | Slot::Running { ticket, .. }) =
+                    q.slots.get_mut(&key)
+                    && ticket.id == ticket_id
+                {
+                    ticket.waiters = ticket.waiters.saturating_sub(1);
                 }
                 q.pump(&flow, now, config)
             }
@@ -275,38 +417,21 @@ impl FetchQueue {
         }
     }
 
-    /// Waiting runs, the one to start next first.
-    fn waiting(&self) -> Vec<Ticket> {
+    /// Waiting laned runs, highest priority first; ties break by oldest (`at`), then `id`.
+    pub(crate) fn waiting(&self, now: i64, config: QueueConfig) -> Vec<Ticket> {
         let mut waiting: Vec<Ticket> = self
             .slots
             .values()
             .filter_map(|slot| match slot {
-                Slot::Queued { ticket, .. } => Some(ticket.clone()),
+                Slot::Queued { ticket, .. } if ticket.key.uses_lane() => Some(ticket.clone()),
                 _ => None,
             })
             .collect();
-        waiting.sort_by_key(|t| (self.rank(t), !t.user, t.id));
+        waiting.sort_by_key(|t| (Reverse(priority(t, self, now, config)), t.at, t.id));
         waiting
     }
 
-    fn rank(&self, t: &Ticket) -> usize {
-        if t.background {
-            2
-        } else if self.is_shown(t.page()) {
-            0
-        } else {
-            1
-        }
-    }
-
-    fn priority_name(&self, t: &Ticket) -> &'static str {
-        ["on_screen", "left", "background"]
-            .get(self.rank(t))
-            .copied()
-            .unwrap_or("background")
-    }
-
-    /// Drops stale waiting runs, then starts the next while a lane is free.
+    /// Drops stale waiting runs, then starts unlaned runs and the next laned runs while a lane is free.
     fn pump(self, flow: &str, now: i64, config: QueueConfig) -> QueueStep {
         let mut effects = Vec::new();
         let want = if self.slow(config) {
@@ -327,13 +452,33 @@ impl FetchQueue {
                 ],
             });
         }
-        let waiting = self.waiting();
+        let unlaned: Vec<Ticket> = self
+            .slots
+            .values()
+            .filter_map(|slot| match slot {
+                Slot::Queued { ticket, .. } if !ticket.key.uses_lane() => Some(ticket.clone()),
+                _ => None,
+            })
+            .collect();
+        let waiting = self.waiting(now, config);
         let mut q = self;
+        for t in unlaned {
+            let succeeded_at = q.slots.get(&t.key).and_then(Slot::succeeded_at);
+            q.slots.insert(
+                t.key.clone(),
+                Slot::Running {
+                    ticket: t.clone(),
+                    succeeded_at,
+                },
+            );
+            effects.push(QueueEffect::Go(t.id));
+        }
         for t in waiting {
             if t.user || !t.has_cache || q.is_shown(t.page()) || now - t.at <= config.queue_drop_ms
             {
                 continue;
             }
+            let prio = priority(&t, &q, now, config);
             match q.slots.get(&t.key).and_then(Slot::succeeded_at) {
                 Some(succeeded_at) => {
                     q.slots
@@ -350,6 +495,9 @@ impl FetchQueue {
                 fields: vec![
                     ("page", t.page().to_owned()),
                     ("waited_ms", (now - t.at).to_string()),
+                    ("priority", prio.to_string()),
+                    ("waiters", t.waiters.to_string()),
+                    ("source", t.source.name().to_owned()),
                 ],
             });
         }
@@ -358,14 +506,17 @@ impl FetchQueue {
             let running = q
                 .slots
                 .values()
-                .filter(|slot| matches!(slot, Slot::Running { .. }))
+                .filter(
+                    |slot| matches!(slot, Slot::Running { ticket, .. } if ticket.key.uses_lane()),
+                )
                 .count();
             if running as i64 >= i64::from(want) {
                 break;
             }
-            let Some(t) = q.waiting().into_iter().next() else {
+            let Some(t) = q.waiting(now, config).into_iter().next() else {
                 break;
             };
+            let prio = priority(&t, &q, now, config);
             let succeeded_at = q.slots.get(&t.key).and_then(Slot::succeeded_at);
             q.slots.insert(
                 t.key.clone(),
@@ -382,7 +533,9 @@ impl FetchQueue {
                     fields: vec![
                         ("page", t.page().to_owned()),
                         ("waited_ms", (now - t.at).to_string()),
-                        ("priority", q.priority_name(&t).to_owned()),
+                        ("priority", prio.to_string()),
+                        ("waiters", t.waiters.to_string()),
+                        ("source", t.source.name().to_owned()),
                     ],
                 });
             }

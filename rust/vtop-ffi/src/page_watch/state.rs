@@ -69,6 +69,11 @@ pub(crate) enum PageEvent {
         data: PageData,
         flow: String,
     },
+    /// A re-read of the saved copy (e.g. a background fetch landed newer data), in `flow`.
+    CacheReloaded {
+        data: PageData,
+        flow: String,
+    },
     FetchStarted,
     /// The fetch waits for a lane behind `text`, or no longer (None).
     WaitingChanged(Option<String>),
@@ -109,6 +114,33 @@ pub(crate) fn next(status: PageStatus, event: PageEvent) -> PageStatus {
             ready(data, flow, PageActivity::Stale { problem })
         }
         (ready @ S::Ready { .. }, PageEvent::CacheLoaded { .. }) => ready,
+        (S::Loading { .. } | S::Failed { .. }, PageEvent::CacheReloaded { data, flow }) => {
+            ready(data, flow, PageActivity::Idle)
+        }
+        (
+            S::Ready {
+                updated_at,
+                count,
+                flow: current_flow,
+                activity,
+            },
+            PageEvent::CacheReloaded { data, flow },
+        ) => {
+            if data.updated_at > updated_at {
+                let activity = match activity {
+                    PageActivity::Refreshing { waiting } => PageActivity::Refreshing { waiting },
+                    PageActivity::Idle | PageActivity::Stale { .. } => PageActivity::Idle,
+                };
+                ready(data, flow, activity)
+            } else {
+                S::Ready {
+                    updated_at,
+                    count,
+                    flow: current_flow,
+                    activity,
+                }
+            }
+        }
         (
             S::Ready {
                 updated_at,

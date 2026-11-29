@@ -146,6 +146,8 @@ fun DeveloperScreen() {
     val refreshTimes = listOf(
         Tunable.PageMaxAge, Tunable.JustFetched, Tunable.CalendarMaxAge, Tunable.SweepMaxAge, Tunable.SweepCooldown,
         Tunable.SweepQuick, Tunable.SlowPage, Tunable.FetchLanes, Tunable.SlowFetch, Tunable.QueueDrop,
+        Tunable.QueueUserWeight, Tunable.QueueShownWeight, Tunable.QueueScreenWeight, Tunable.QueueSyncWeight,
+        Tunable.QueueSweepWeight, Tunable.QueueHistoryWeight, Tunable.QueueWaiterWeight, Tunable.QueueAgeWeight,
     )
 
     Page("Developer", DEVELOPER) { padding ->

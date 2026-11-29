@@ -19,17 +19,18 @@ use futures::channel::oneshot;
 use futures::future::{BoxFuture, Shared};
 use tracing::warn;
 
+pub(crate) use state::PageData;
 pub use state::{PageActivity, PageStatus};
-use state::{PageData, PageEvent, Seen, Wake, next, refresh_trigger, waiting_for};
+use state::{PageEvent, Seen, Wake, next, refresh_trigger, waiting_for};
 
 use crate::problem::Problem;
 use crate::remote::route::Route;
-use crate::schedule::{FlightError, RunOpts};
+use crate::schedule::{FlightError, RunKey, RunOpts, RunSource};
 use crate::settings::TunableKey;
 use crate::{Core, CoreError};
 
 /// Every page a screen watches. [`page_id_name`] gives its id in logs, flows and queue keys.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, uniffi::Enum)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, uniffi::Enum)]
 pub enum PageId {
     Attendance,
     /// `item`: the course key.
@@ -323,22 +324,15 @@ fn line_fields(
     fields
 }
 
-type Outcome = Shared<BoxFuture<'static, Result<(), CoreError>>>;
-
-/// This watch's fetch while it runs: its outcome, and whether the student asked for it.
-struct Running {
-    id: u64,
-    outcome: Outcome,
-    user: Arc<AtomicBool>,
-}
-
 struct WatchState {
     status: PageStatus,
-    running: Option<Running>,
-    next_run: u64,
+    /// While this watch is driving status events for an active [`Flight`] run: `(run.flow, user)`.
+    watching_flow: Option<(String, bool)>,
     tasks: Vec<smol::Task<()>>,
     shown: bool,
     closed: bool,
+    /// Dropped on [`PageWatch::stop`] to wake any in-flight `fetch_in` / `note_waiting`.
+    close_tx: Option<smol::channel::Sender<()>>,
 }
 
 /// One screen's page ([`Core::page_watch`]).
@@ -347,12 +341,14 @@ pub struct PageWatch {
     core: Arc<Core>,
     page: PageId,
     /// The page, its item and the semester: fetches with the same key are one.
-    key: String,
+    key: RunKey,
     source: Arc<dyn PageSource>,
     listener: Arc<dyn PageListener>,
     opened_ms: i64,
     /// Held while the listener is told, so statuses arrive in order and none after close.
     state: Mutex<WatchState>,
+    /// Closed when [`PageWatch::stop`] drops `close_tx`.
+    closed_rx: smol::channel::Receiver<()>,
     /// Ends when the open sequence did (the cache, the just-fetched check, the open fetch).
     #[cfg_attr(not(test), expect(dead_code, reason = "tests wait on it"))]
     opened: Shared<BoxFuture<'static, ()>>,
@@ -386,9 +382,13 @@ impl Core {
         self.schedule.sweep.after_fetch(self, ms);
     }
 
-    /// The picked semester, as page keys name it (`null` with none, as Kotlin's keys did).
-    fn key_semester(&self) -> String {
-        self.selected_semester().unwrap_or_else(|| "null".into())
+    /// The typed fetch queue key for `page` (and `item`) under the picked semester.
+    pub(crate) fn run_key(&self, page: PageId, item: impl Into<String>) -> RunKey {
+        RunKey::Page {
+            page,
+            item: item.into(),
+            semester: self.selected_semester(),
+        }
     }
 }
 
@@ -407,6 +407,32 @@ impl PageWatch {
         self.fetch_in(&flow, &trigger, user).await
     }
 
+    /// Re-reads the saved copy without fetching (e.g. a background fetch landed newer data).
+    pub fn reload_cache(&self, flow: String) {
+        if self.lock().closed {
+            return;
+        }
+        let Some(data) = self.source.cached(&flow) else {
+            return;
+        };
+        let mut state = self.lock();
+        if state.closed {
+            return;
+        }
+        let status = next(
+            state.status.clone(),
+            PageEvent::CacheReloaded {
+                data,
+                flow: flow.clone(),
+            },
+        );
+        if status != state.status {
+            state.status = status.clone();
+            self.write_line("reloaded", &flow, &status, &[]);
+            self.tell(status);
+        }
+    }
+
     /// The screen shows the page (`on`) or not: its waiting fetch moves up or down.
     pub fn shown(&self, on: bool) {
         {
@@ -422,14 +448,20 @@ impl PageWatch {
     /// The screen went: nothing more is told, and its fetch runs on in the queue alone. (Not
     /// `close`: UniFFI's Kotlin objects have one that frees the handle.)
     pub fn stop(&self) {
-        let (tasks, shown) = {
+        let (tasks, shown, close_tx) = {
             let mut state = self.lock();
             if state.closed {
                 return;
             }
             state.closed = true;
-            (std::mem::take(&mut state.tasks), state.shown)
+            state.watching_flow = None;
+            (
+                std::mem::take(&mut state.tasks),
+                state.shown,
+                state.close_tx.take(),
+            )
         };
+        drop(close_tx);
         if shown {
             self.core.schedule.flight.shown(self.page.name(), false);
         }
@@ -438,7 +470,7 @@ impl PageWatch {
 
     /// The queue key: `<id>/<item>/<semester>`.
     pub fn key(&self) -> String {
-        self.key.clone()
+        self.key.to_string()
     }
 }
 
@@ -451,8 +483,9 @@ impl PageWatch {
         source: Arc<dyn PageSource>,
         listener: Arc<dyn PageListener>,
     ) -> Arc<Self> {
-        let key = format!("{}/{item}/{}", page.name(), core.key_semester());
+        let key = core.run_key(page, item);
         let (done, opened) = oneshot::channel::<()>();
+        let (close_tx, closed_rx) = smol::channel::bounded(1);
         let watch = Arc::new(Self {
             opened_ms: core.schedule.runtime.clock().now_ms(),
             core,
@@ -462,12 +495,13 @@ impl PageWatch {
             listener,
             state: Mutex::new(WatchState {
                 status: PageStatus::Loading { waiting: None },
-                running: None,
-                next_run: 0,
+                watching_flow: None,
                 tasks: Vec::new(),
                 shown: false,
                 closed: false,
+                close_tx: Some(close_tx),
             }),
+            closed_rx,
             opened: opened.map(|_| ()).boxed().shared(),
         });
         watch.read_cache(flow);
@@ -609,92 +643,85 @@ impl PageWatch {
         }
     }
 
-    /// One fetch at a time: joins the running one, else starts one; its failure, if any.
+    /// One fetch at a time via [`crate::schedule::Flight`]: joins an active run (started by this
+    /// watch, another watch, sweep, or sync), promoting it when `user` is true; its failure, if any.
     async fn fetch_in(
         self: &Arc<Self>,
         flow: &str,
         trigger: &str,
         user: bool,
     ) -> Result<(), CoreError> {
-        let (outcome, joined) = {
+        let has_cache = {
+            let state = self.lock();
+            if state.closed {
+                return Ok(());
+            }
+            matches!(state.status, PageStatus::Ready { .. })
+        };
+        let opts = RunOpts {
+            source: RunSource::Screen,
+            user,
+            has_cache,
+            priority: None,
+        };
+        let got: Arc<Mutex<Option<PageData>>> = Arc::default();
+        let flight = &self.core.schedule.flight;
+        let run = flight.start(
+            self.key.clone(),
+            flow,
+            opts,
+            self.download(flow.to_owned(), got.clone()),
+        );
+        // Either this watch is already driving status updates for `run.flow` (a second refresh on
+        // the same screen), or this call becomes the driver for `run.flow`.
+        let driver = {
             let mut state = self.lock();
             if state.closed {
                 return Ok(());
             }
-            match &state.running {
-                Some(running) => {
-                    running.user.fetch_or(user, Ordering::SeqCst);
-                    (running.outcome.clone(), true)
+            match &mut state.watching_flow {
+                Some((active_flow, asked)) if *active_flow == run.flow => {
+                    *asked |= user;
+                    false
                 }
-                None => {
-                    state.next_run += 1;
-                    let id = state.next_run;
-                    let asked = Arc::new(AtomicBool::new(user));
-                    let (sent, outcome) = oneshot::channel();
-                    let outcome: Outcome =
-                        outcome.map(|got| got.unwrap_or(Ok(()))).boxed().shared();
-                    let watch = self.clone();
-                    let (flow, trigger, user_flag) =
-                        (flow.to_owned(), trigger.to_owned(), asked.clone());
-                    let task = self.core.schedule.runtime.spawn(&flow.clone(), async move {
-                        let result = watch.fetch_now(&flow, &trigger, &user_flag).await;
-                        {
-                            let mut state = watch.lock();
-                            if state
-                                .running
-                                .as_ref()
-                                .is_some_and(|running| running.id == id)
-                            {
-                                state.running = None;
-                            }
-                        }
-                        #[expect(
-                            clippy::let_underscore_must_use,
-                            reason = "every caller may have gone"
-                        )]
-                        let _ = sent.send(result);
-                    });
-                    state.tasks.retain(|task| !task.is_finished());
-                    state.tasks.push(task);
-                    state.running = Some(Running {
-                        id,
-                        outcome: outcome.clone(),
-                        user: asked,
-                    });
-                    (outcome, false)
+                slot => {
+                    *slot = Some((run.flow.clone(), user));
+                    let what = if matches!(state.status, PageStatus::Ready { .. }) {
+                        "refreshing"
+                    } else {
+                        "fetching"
+                    };
+                    state.status = next(state.status.clone(), PageEvent::FetchStarted);
+                    let status = state.status.clone();
+                    self.write_line(what, flow, &status, &[("trigger", trigger.to_owned())]);
+                    self.tell(status);
+                    true
                 }
             }
         };
-        if joined {
-            if user {
-                self.core.schedule.flight.ask(&self.key);
-            }
-            self.log("join", flow, &[("trigger", trigger.to_owned())]);
+        if !driver {
+            self.log(
+                "join",
+                flow,
+                &[
+                    ("trigger", trigger.to_owned()),
+                    ("running", run.flow.clone()),
+                ],
+            );
+            let outcome = smol::future::or(async { Some(run.result.await) }, async {
+                self.closed_rx.recv().await.ok();
+                None
+            })
+            .await;
+            return match outcome {
+                Some(Err(FlightError::Failed(error))) => Err(error),
+                _ => Ok(()),
+            };
         }
-        outcome.await
-    }
-
-    async fn fetch_now(
-        self: &Arc<Self>,
-        flow: &str,
-        trigger: &str,
-        user: &AtomicBool,
-    ) -> Result<(), CoreError> {
-        let has_cache = self.is_ready();
-        let what = if has_cache { "refreshing" } else { "fetching" };
-        self.on(
-            PageEvent::FetchStarted,
-            what,
-            flow,
-            &[("trigger", trigger.to_owned())],
-        );
-        let opts = RunOpts {
-            user: user.load(Ordering::SeqCst),
-            has_cache,
-            background: false,
+        let _guard = WatchingGuard {
+            watch: self,
+            flow: run.flow.clone(),
         };
-        let flight = &self.core.schedule.flight;
-        let run = flight.start(&self.key, flow, opts, self.download(flow.to_owned()));
         if run.joined {
             let extra = [
                 ("trigger", trigger.to_owned()),
@@ -702,15 +729,57 @@ impl PageWatch {
             ];
             self.log("join", flow, &extra);
         }
-        let (_, outcome) =
-            futures::join!(self.note_waiting(run.started.clone()), run.result.clone());
+        let outcome = smol::future::or(
+            async {
+                let (_, outcome) =
+                    futures::join!(self.note_waiting(run.started.clone()), run.result.clone());
+                Some(outcome)
+            },
+            async {
+                self.closed_rx.recv().await.ok();
+                None
+            },
+        )
+        .await;
+        let Some(outcome) = outcome else {
+            return Ok(());
+        };
+        let asked = {
+            let mut state = self.lock();
+            match &state.watching_flow {
+                Some((active_flow, asked)) if *active_flow == run.flow => {
+                    let asked = *asked;
+                    state.watching_flow = None;
+                    asked
+                }
+                _ => user,
+            }
+        };
         match outcome {
-            Ok(data) => {
-                let event = PageEvent::FetchSucceeded {
-                    data,
-                    flow: run.flow.clone(),
-                };
-                self.on(event, "fresh", flow, &[]);
+            Ok(()) => {
+                // When we joined another caller (sync, sweep, history sync), our download did
+                // not run, so read what that caller saved to disk.
+                let data = got
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .take()
+                    .or_else(|| self.source.cached(&run.flow));
+                if let Some(data) = data {
+                    let event = PageEvent::FetchSucceeded {
+                        data,
+                        flow: run.flow.clone(),
+                    };
+                    self.on(event, "fresh", flow, &[]);
+                } else {
+                    self.on(
+                        PageEvent::FetchDropped {
+                            flow: run.flow.clone(),
+                        },
+                        "dropped",
+                        flow,
+                        &[],
+                    );
+                }
                 Ok(())
             }
             Err(FlightError::Cancelled) => {
@@ -733,7 +802,6 @@ impl PageWatch {
                 Ok(())
             }
             Err(FlightError::Failed(error)) => {
-                let asked = user.load(Ordering::SeqCst);
                 let problem = Problem {
                     user_initiated: asked,
                     ..Problem::of(&error, &run.flow, false)
@@ -758,7 +826,8 @@ impl PageWatch {
     fn download(
         &self,
         flow: String,
-    ) -> impl Future<Output = Result<PageData, CoreError>> + Send + 'static {
+        got: Arc<Mutex<Option<PageData>>>,
+    ) -> impl Future<Output = Result<(), CoreError>> + Send + 'static {
         let core = self.core.clone();
         let page = self.page;
         let source = self.source.clone();
@@ -797,7 +866,8 @@ impl PageWatch {
                     })
                     .detach();
             }
-            Ok(data)
+            *got.lock().unwrap_or_else(PoisonError::into_inner) = Some(data);
+            Ok(())
         }
     }
 
@@ -879,6 +949,25 @@ impl PageWatch {
     fn tell(&self, status: PageStatus) {
         if catch_unwind(AssertUnwindSafe(|| self.listener.on_status(status))).is_err() {
             warn!(page = self.page.name(), "page listener failed");
+        }
+    }
+}
+
+/// Clears [`WatchState::watching_flow`] if the driver future is dropped before finishing.
+struct WatchingGuard<'a> {
+    watch: &'a PageWatch,
+    flow: String,
+}
+
+impl Drop for WatchingGuard<'_> {
+    fn drop(&mut self) {
+        let mut state = self.watch.lock();
+        if state
+            .watching_flow
+            .as_ref()
+            .is_some_and(|(active, _)| *active == self.flow)
+        {
+            state.watching_flow = None;
         }
     }
 }

@@ -289,7 +289,7 @@ impl Core {
 
     /// Shows the sheet when `ask` calls for it and the student is on screen, one sheet at a
     /// time; the answer after it (as it was when not asked).
-    async fn ask_regno(&self, flow: &str, regno: &str, ask: RegnoAsk) -> RegnoSharing {
+    pub(crate) async fn ask_regno(&self, flow: &str, regno: &str, ask: RegnoAsk) -> RegnoSharing {
         let sharing = self.sharing_of(regno);
         if !should_ask(sharing, ask) {
             return sharing;

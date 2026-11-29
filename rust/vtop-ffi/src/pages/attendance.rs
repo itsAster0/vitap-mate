@@ -1,18 +1,15 @@
 //! Attendance: the summary, each course's class-by-class history and plans, and which
 //! histories to fetch again.
 
-use std::sync::{Arc, PoisonError};
-
 use tracing::info;
 use vtop_core::spec;
-use vtop_core::sync::RwLock;
 use vtop_core::types::{AcademicCalendarData, AttendanceData, FullAttendanceData, TimetableData};
 
 use crate::pages::{calendar, records};
 use crate::{
     ATTENDANCE, ATTENDANCE_DETAIL, Attendance, AttendanceCourse, AttendanceDetail, AttendancePlan,
     AttendedClass, CALENDAR, ClassDay, ClassKind, ClassSlot, Core, CoreError, CourseOutlook,
-    TIMETABLE, Timetable, traced, traced_sync, unix_now,
+    TIMETABLE, Timetable, traced, traced_sync,
 };
 
 #[uniffi::export]
@@ -66,19 +63,6 @@ impl Core {
         course_key: String,
     ) -> Result<AttendanceDetail, CoreError> {
         traced("fetch_attendance_detail", &flow, async {
-            // One fetch per course at a time (the attendance list and the
-            // timetable both sync histories); a caller that waited, or one
-            // right after, gets the history just fetched.
-            let lock = self.detail_lock(&course_key);
-            let _one = lock.write().await;
-            if let Some(course) = self.cached_course(&course_key)
-                && let Some(data) = self.read_page::<FullAttendanceData>(&detail_file(&course))
-                && unix_now() - data.update_time as i64 <= DETAIL_FRESH_S
-            {
-                info!(course = %course.key, "attendance detail just fetched");
-                let plans = self.plans(&course);
-                return Ok(AttendanceDetail::new(course, data, plans));
-            }
             let course = match self.cached_course(&course_key) {
                 Some(course) => course,
                 None => Attendance::from(self.fetch(&spec::ATTENDANCE, None, &[]).await?)
@@ -247,23 +231,6 @@ impl Core {
             .courses
             .into_iter()
             .find(|course| course.key == key)
-    }
-}
-
-/// A history this young (seconds) is served again instead of fetched.
-const DETAIL_FRESH_S: i64 = 20;
-
-impl Core {
-    /// The lock that keeps one history fetch per course key at a time.
-    fn detail_lock(&self, key: &str) -> Arc<RwLock<()>> {
-        self.shared
-            .locks
-            .attendance_details
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .entry(key.to_string())
-            .or_default()
-            .clone()
     }
 }
 

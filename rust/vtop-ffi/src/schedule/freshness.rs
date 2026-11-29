@@ -13,12 +13,15 @@
 //! a running fetch forgets its try so the next open tries again.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
 
 use futures::FutureExt;
 use futures::future::BoxFuture;
 
+use super::RunKey;
+use super::flight::RunOpts;
+use super::queue::RunSource;
 use crate::problem::Problem;
 use crate::settings::TunableKey;
 use crate::{Core, CoreError};
@@ -82,10 +85,6 @@ pub(crate) struct FlowRun<'a> {
 }
 
 impl<'a> FlowRun<'a> {
-    pub(crate) fn start(core: &'a Core, name: impl Into<String>, unattended: bool) -> Self {
-        Self::start_with_id(core, name, flow_id(), unattended)
-    }
-
     pub(crate) fn start_with_id(
         core: &'a Core,
         name: impl Into<String>,
@@ -163,39 +162,6 @@ impl Drop for FlowRun<'_> {
     }
 }
 
-/// Forgets a semester's retry timestamp if the fetch is cancelled (dropped) mid-flight, so the
-/// next screen open tries again.
-struct RetryGuard<'a> {
-    tries: &'a Mutex<HashMap<String, i64>>,
-    semester: String,
-    armed: bool,
-}
-
-impl<'a> RetryGuard<'a> {
-    fn new(tries: &'a Mutex<HashMap<String, i64>>, semester: &str) -> Self {
-        Self {
-            tries,
-            semester: semester.to_owned(),
-            armed: true,
-        }
-    }
-
-    fn disarm(mut self) {
-        self.armed = false;
-    }
-}
-
-impl Drop for RetryGuard<'_> {
-    fn drop(&mut self) {
-        if self.armed {
-            self.tries
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .remove(&self.semester);
-        }
-    }
-}
-
 /// Cache reads and VTOP fetches for [`Freshness`]; mocked in tests.
 pub(crate) trait FreshnessSource: Send + Sync {
     /// Cached calendar's `updated_at` (unix seconds), or None when missing.
@@ -241,14 +207,10 @@ impl FreshnessSource for CoreFreshness {
     }
 }
 
-/// Per-semester retry state and single-flight locks for calendar and exam-day refreshes.
+/// Calendar and exam-day freshness refreshes; joins concurrent runs on [`super::Flight`] and
+/// gates retries with [`super::Tries`].
 #[derive(Default)]
-pub(crate) struct Freshness {
-    calendar_lock: futures::lock::Mutex<()>,
-    calendar_tries: Mutex<HashMap<String, i64>>,
-    exams_lock: futures::lock::Mutex<()>,
-    exams_tries: Mutex<HashMap<String, i64>>,
-}
+pub(crate) struct Freshness;
 
 impl Freshness {
     /// Fetches `semester`'s calendar if missing or older than `CalendarMaxAge`, in flow
@@ -261,87 +223,121 @@ impl Freshness {
         src: &str,
         anyway: bool,
     ) -> bool {
-        self.calendar_if_old_with(core, &CoreFreshness(core.clone()), semester, src, anyway)
-            .await
+        self.calendar_if_old_with(
+            core,
+            Arc::new(CoreFreshness(core.clone())),
+            semester,
+            src,
+            anyway,
+        )
+        .await
     }
 
     pub(crate) async fn calendar_if_old_with(
         &self,
-        core: &Core,
-        source: &dyn FreshnessSource,
+        core: &Arc<Core>,
+        source: Arc<dyn FreshnessSource>,
         semester: &str,
         src: &str,
         anyway: bool,
     ) -> bool {
-        let _one = self.calendar_lock.lock().await;
-        let flow = FlowRun::start(core, format!("{src}.calendar"), src == "sync");
-        let id = flow.id().to_owned();
+        let key = RunKey::Calendar {
+            semester: semester.to_owned(),
+        };
         let now_ms = core.schedule.runtime.clock().now_ms();
-        let age = source
-            .cached_calendar_at(&id)
-            .map(|updated_at| now_ms / 1000 - updated_at);
         let settings = core.settings();
         let max_age_s = i64::from(settings.tunable(TunableKey::CalendarMaxAge)) * 3600;
-        if let Some(age) = age
-            && (age < max_age_s || !(anyway || settings.auto_refresh))
-        {
-            flow.done();
-            return false;
-        }
-        let tried = self
-            .calendar_tries
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .get(semester)
-            .copied();
-        if let Some(tried) = tried
-            && now_ms - tried < RETRY_MS
-        {
-            flow.done();
-            return false;
-        }
-        self.calendar_tries
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .insert(semester.to_owned(), now_ms);
-        let retry = RetryGuard::new(&self.calendar_tries, semester);
-        let age_s = age.map_or_else(|| "null".to_owned(), |value| value.to_string());
-        let log_src = format!("ui.{src}");
-        let result = core
-            .schedule
-            .activity
-            .track(
-                "Refreshing calendar",
-                &id,
-                source.fetch_calendar(id.clone()),
-            )
-            .await;
-        retry.disarm();
-        let fetched = match result {
-            Ok(months) => {
-                log(
-                    "info",
-                    &log_src,
-                    &id,
-                    "calendar fetched",
-                    vec![("months", months.to_string()), ("age_s", age_s)],
-                );
-                true
+        let age = source
+            .cached_calendar_at("")
+            .map(|updated_at| now_ms / 1000 - updated_at);
+        if !core.schedule.flight.is_running(&key) {
+            if let Some(age) = age
+                && (age < max_age_s || !(anyway || settings.auto_refresh))
+            {
+                return false;
             }
-            Err(error) => {
-                log(
-                    "warn",
-                    &log_src,
-                    &id,
-                    "calendar not fetched",
-                    vec![("error", error.kind().to_owned()), ("age_s", age_s)],
-                );
-                report_background_problem(core, &error, &id);
-                false
+            if core.schedule.tries.is_recent(&key, RETRY_MS) {
+                return false;
             }
+        }
+        let id = flow_id();
+        let opts = RunOpts {
+            source: if src == "sync" {
+                RunSource::Sync
+            } else {
+                RunSource::Screen
+            },
+            user: false,
+            has_cache: age.is_some(),
+            priority: None,
         };
-        flow.done();
-        fetched
+        let core_run = core.clone();
+        let src_owned = src.to_owned();
+        let key_run = key.clone();
+        let id_run = id.clone();
+        let run = core.schedule.flight.start(key, &id, opts, async move {
+            let flow = FlowRun::start_with_id(
+                &core_run,
+                format!("{src_owned}.calendar"),
+                id_run,
+                src_owned == "sync",
+            );
+            let id = flow.id().to_owned();
+            let now_ms = core_run.schedule.runtime.clock().now_ms();
+            let age = source
+                .cached_calendar_at(&id)
+                .map(|updated_at| now_ms / 1000 - updated_at);
+            let settings = core_run.settings();
+            let max_age_s = i64::from(settings.tunable(TunableKey::CalendarMaxAge)) * 3600;
+            if let Some(age) = age
+                && (age < max_age_s || !(anyway || settings.auto_refresh))
+            {
+                flow.done();
+                return Ok(false);
+            }
+            let Some(retry) = core_run.schedule.tries.begin(key_run, RETRY_MS) else {
+                flow.done();
+                return Ok(false);
+            };
+            let age_s = age.map_or_else(|| "null".to_owned(), |value| value.to_string());
+            let log_src = format!("ui.{src_owned}");
+            let result = core_run
+                .schedule
+                .activity
+                .track(
+                    "Refreshing calendar",
+                    &id,
+                    source.fetch_calendar(id.clone()),
+                )
+                .await;
+            retry.keep();
+            let fetched = match result {
+                Ok(months) => {
+                    log(
+                        "info",
+                        &log_src,
+                        &id,
+                        "calendar fetched",
+                        vec![("months", months.to_string()), ("age_s", age_s)],
+                    );
+                    true
+                }
+                Err(error) => {
+                    log(
+                        "warn",
+                        &log_src,
+                        &id,
+                        "calendar not fetched",
+                        vec![("error", error.kind().to_owned()), ("age_s", age_s)],
+                    );
+                    report_background_problem(&core_run, &error, &id);
+                    false
+                }
+            };
+            flow.done();
+            Ok(fetched)
+        });
+        matches!(run.result.await, Ok(true))
     }
 
     /// Fetches `semester`'s exam schedule when Auto Refresh is on and the saved schedule has a
@@ -353,90 +349,93 @@ impl Freshness {
         semester: &str,
         src: &str,
     ) -> bool {
-        self.exams_if_exam_today_with(core, &CoreFreshness(core.clone()), semester, src)
+        self.exams_if_exam_today_with(core, Arc::new(CoreFreshness(core.clone())), semester, src)
             .await
     }
 
     pub(crate) async fn exams_if_exam_today_with(
         &self,
-        core: &Core,
-        source: &dyn FreshnessSource,
+        core: &Arc<Core>,
+        source: Arc<dyn FreshnessSource>,
         semester: &str,
         src: &str,
     ) -> bool {
-        let _one = self.exams_lock.lock().await;
-        if !core.settings().auto_refresh {
-            return false;
-        }
-        let flow = FlowRun::start(core, format!("{src}.exams"), false);
-        let id = flow.id().to_owned();
-        let now_ms = core.schedule.runtime.clock().now_ms();
-        let today = ist_day_of(now_ms);
-        if !source.has_exam_on(&id, today) {
-            flow.done();
-            return false;
-        }
-        let tried = self
-            .exams_tries
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .get(semester)
-            .copied();
-        if let Some(tried) = tried
-            && now_ms - tried < RETRY_MS
-        {
-            flow.done();
-            return false;
-        }
-        self.exams_tries
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .insert(semester.to_owned(), now_ms);
-        let retry = RetryGuard::new(&self.exams_tries, semester);
-        let log_src = format!("ui.{src}");
-        let result = core
-            .schedule
-            .activity
-            .track("Refreshing exams", &id, source.fetch_exams(id.clone()))
-            .await;
-        retry.disarm();
-        let fetched = match result {
-            Ok(papers) => {
-                log(
-                    "info",
-                    &log_src,
-                    &id,
-                    "exams fetched (exam day)",
-                    vec![("papers", papers.to_string())],
-                );
-                true
-            }
-            Err(error) => {
-                log(
-                    "warn",
-                    &log_src,
-                    &id,
-                    "exams not fetched",
-                    vec![("error", error.kind().to_owned())],
-                );
-                report_background_problem(core, &error, &id);
-                false
-            }
+        let key = RunKey::Exams {
+            semester: semester.to_owned(),
         };
-        flow.done();
-        fetched
-    }
-
-    /// Sign-out or account switch: forgets retry cooldowns so the next account starts fresh.
-    pub(crate) fn clear(&self) {
-        self.calendar_tries
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clear();
-        self.exams_tries
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clear();
+        if !core.schedule.flight.is_running(&key) {
+            if !core.settings().auto_refresh {
+                return false;
+            }
+            let today = ist_day_of(core.schedule.runtime.clock().now_ms());
+            if !source.has_exam_on("", today) {
+                return false;
+            }
+            if core.schedule.tries.is_recent(&key, RETRY_MS) {
+                return false;
+            }
+        }
+        let id = flow_id();
+        let opts = RunOpts {
+            source: RunSource::Screen,
+            user: false,
+            has_cache: true,
+            priority: None,
+        };
+        let core_run = core.clone();
+        let src_owned = src.to_owned();
+        let key_run = key.clone();
+        let id_run = id.clone();
+        let run = core.schedule.flight.start(key, &id, opts, async move {
+            if !core_run.settings().auto_refresh {
+                return Ok(false);
+            }
+            let flow =
+                FlowRun::start_with_id(&core_run, format!("{src_owned}.exams"), id_run, false);
+            let id = flow.id().to_owned();
+            let today = ist_day_of(core_run.schedule.runtime.clock().now_ms());
+            if !source.has_exam_on(&id, today) {
+                flow.done();
+                return Ok(false);
+            }
+            let Some(retry) = core_run.schedule.tries.begin(key_run, RETRY_MS) else {
+                flow.done();
+                return Ok(false);
+            };
+            let log_src = format!("ui.{src_owned}");
+            let result = core_run
+                .schedule
+                .activity
+                .track("Refreshing exams", &id, source.fetch_exams(id.clone()))
+                .await;
+            retry.keep();
+            let fetched = match result {
+                Ok(papers) => {
+                    log(
+                        "info",
+                        &log_src,
+                        &id,
+                        "exams fetched (exam day)",
+                        vec![("papers", papers.to_string())],
+                    );
+                    true
+                }
+                Err(error) => {
+                    log(
+                        "warn",
+                        &log_src,
+                        &id,
+                        "exams not fetched",
+                        vec![("error", error.kind().to_owned())],
+                    );
+                    report_background_problem(&core_run, &error, &id);
+                    false
+                }
+            };
+            flow.done();
+            Ok(fetched)
+        });
+        matches!(run.result.await, Ok(true))
     }
 }
 
@@ -551,6 +550,7 @@ mod tests {
         fn on_activity(&self, _entries: Vec<ActivityEntry>) {}
         fn on_semesters(&self, _state: crate::SemesterState) {}
         fn on_sync_health(&self, _health: crate::SyncHealth, _paused: Option<String>) {}
+        fn on_fetch_all(&self, _running: bool) {}
         fn on_consent(&self, _ask: ConsentAsk) {}
         fn on_handover_status(&self, _flow: String, _request_id: String, _status: HandoverStatus) {}
         fn is_flow_unattended(&self, _flow: String) -> bool {
@@ -591,11 +591,12 @@ mod tests {
     #[test]
     fn calendar_retry_once_per_15_min_per_semester() {
         let lab = lab("retry");
+        let fake = Arc::new(lab.fake.clone());
         // Missing calendar: first try fails, no toast while show_background_errors is off.
         lab.fake.calendar_answer(Err(CoreError::Offline));
         assert!(!block_on(lab.core.schedule.freshness.calendar_if_old_with(
             &lab.core,
-            &lab.fake,
+            fake.clone(),
             "SEM1",
             "timetable",
             false,
@@ -607,7 +608,7 @@ mod tests {
         lab.clock.advance((RETRY_MS - 1) as u64);
         assert!(!block_on(lab.core.schedule.freshness.calendar_if_old_with(
             &lab.core,
-            &lab.fake,
+            fake.clone(),
             "SEM1",
             "timetable",
             false,
@@ -618,7 +619,7 @@ mod tests {
         lab.fake.calendar_answer(Ok(5));
         assert!(block_on(lab.core.schedule.freshness.calendar_if_old_with(
             &lab.core,
-            &lab.fake,
+            fake.clone(),
             "SEM2",
             "timetable",
             false,
@@ -629,7 +630,7 @@ mod tests {
         lab.clock.advance(1);
         assert!(block_on(lab.core.schedule.freshness.calendar_if_old_with(
             &lab.core,
-            &lab.fake,
+            fake.clone(),
             "SEM1",
             "timetable",
             false,
@@ -642,7 +643,7 @@ mod tests {
         lab.fake.calendar_at(Some(now_s - 3600));
         assert!(!block_on(lab.core.schedule.freshness.calendar_if_old_with(
             &lab.core,
-            &lab.fake,
+            fake.clone(),
             "SEM1",
             "attendance",
             true,
@@ -656,7 +657,7 @@ mod tests {
         lab.clock.advance(25 * 3_600_000);
         assert!(!block_on(lab.core.schedule.freshness.calendar_if_old_with(
             &lab.core,
-            &lab.fake,
+            fake.clone(),
             "SEM1",
             "timetable",
             false,
@@ -664,7 +665,7 @@ mod tests {
         assert_eq!(lab.fake.calendar_fetches(), 3);
         assert!(block_on(lab.core.schedule.freshness.calendar_if_old_with(
             &lab.core,
-            &lab.fake,
+            fake.clone(),
             "SEM1",
             "attendance",
             true,
@@ -679,7 +680,7 @@ mod tests {
         lab.fake.calendar_answer(Err(CoreError::Offline));
         assert!(!block_on(lab.core.schedule.freshness.calendar_if_old_with(
             &lab.core,
-            &lab.fake,
+            fake,
             "SEM1",
             "attendance",
             true,
@@ -693,23 +694,27 @@ mod tests {
         let lab = lab("cancel");
         let (entered, _release) = lab.fake.gate_calendar();
         let core = lab.core.clone();
-        let fake = lab.fake.clone();
-        let task = lab.core.schedule.runtime.spawn("test.cal", async move {
-            core.schedule
-                .freshness
-                .calendar_if_old_with(&core, &fake, "SEM1", "timetable", false)
-                .await
+        let fake = Arc::new(lab.fake.clone());
+        let task = lab.core.schedule.runtime.spawn("test.cal", {
+            let fake = fake.clone();
+            async move {
+                core.schedule
+                    .freshness
+                    .calendar_if_old_with(&core, fake, "SEM1", "timetable", false)
+                    .await
+            }
         });
         block_on(entered.recv()).unwrap();
-        // Cancel mid-fetch: drops RetryGuard and forgets SEM1's try timestamp.
-        assert_eq!(block_on(task.cancel()), None);
+        // Cancel mid-fetch (sign-out): cancels the Flight task, drops TryGuard and forgets SEM1.
+        lab.core.schedule.cancel_all();
+        assert!(!block_on(task));
         assert_eq!(lab.fake.calendar_fetches(), 1);
 
         // Immediately trying again (0 ms elapsed) runs and succeeds.
         lab.fake.calendar_answer(Ok(4));
         assert!(block_on(lab.core.schedule.freshness.calendar_if_old_with(
             &lab.core,
-            &lab.fake,
+            fake,
             "SEM1",
             "timetable",
             false,
@@ -718,8 +723,46 @@ mod tests {
     }
 
     #[test]
+    fn calendar_second_caller_joins_in_flight_fetch() {
+        let lab = lab("cal-join");
+        lab.fake.calendar_answer(Ok(5));
+        let (entered, release) = lab.fake.gate_calendar();
+        let key = RunKey::Calendar {
+            semester: "SEM1".into(),
+        };
+        let joined = lab.core.schedule.flight.watch_joined(&key);
+        let fake = Arc::new(lab.fake.clone());
+        let first = lab.core.schedule.runtime.spawn("test.cal1", {
+            let core = lab.core.clone();
+            let fake = fake.clone();
+            async move {
+                core.schedule
+                    .freshness
+                    .calendar_if_old_with(&core, fake, "SEM1", "timetable", false)
+                    .await
+            }
+        });
+        block_on(entered.recv()).unwrap();
+        let second = lab.core.schedule.runtime.spawn("test.cal2", {
+            let core = lab.core.clone();
+            async move {
+                core.schedule
+                    .freshness
+                    .calendar_if_old_with(&core, fake, "SEM1", "attendance", true)
+                    .await
+            }
+        });
+        block_on(joined.recv()).unwrap();
+        release.close();
+        assert!(block_on(first));
+        assert!(block_on(second));
+        assert_eq!(lab.fake.calendar_fetches(), 1);
+    }
+
+    #[test]
     fn exam_day_only_with_paper_today_and_auto_refresh() {
         let lab = lab("exams");
+        let fake = Arc::new(lab.fake.clone());
         // Set clock to an exact IST day.
         lab.clock.advance(20_000 * 86_400_000);
         let today = ist_day_of(lab.clock.now_ms());
@@ -729,7 +772,7 @@ mod tests {
         assert!(!block_on(
             lab.core.schedule.freshness.exams_if_exam_today_with(
                 &lab.core,
-                &lab.fake,
+                fake.clone(),
                 "SEM1",
                 "timetable",
             )
@@ -744,7 +787,7 @@ mod tests {
         assert!(!block_on(
             lab.core.schedule.freshness.exams_if_exam_today_with(
                 &lab.core,
-                &lab.fake,
+                fake.clone(),
                 "SEM1",
                 "timetable",
             )
@@ -759,7 +802,7 @@ mod tests {
         assert!(block_on(
             lab.core.schedule.freshness.exams_if_exam_today_with(
                 &lab.core,
-                &lab.fake,
+                fake.clone(),
                 "SEM1",
                 "timetable",
             )
@@ -770,7 +813,7 @@ mod tests {
         assert!(!block_on(
             lab.core.schedule.freshness.exams_if_exam_today_with(
                 &lab.core,
-                &lab.fake,
+                fake.clone(),
                 "SEM1",
                 "timetable",
             )
@@ -781,7 +824,7 @@ mod tests {
         assert!(block_on(
             lab.core.schedule.freshness.exams_if_exam_today_with(
                 &lab.core,
-                &lab.fake,
+                fake,
                 "SEM1",
                 "timetable",
             )

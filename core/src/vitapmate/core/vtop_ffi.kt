@@ -698,6 +698,9 @@ internal interface UniffiCallbackInterfaceAppEventsMethod5 : com.sun.jna.Callbac
 internal interface UniffiCallbackInterfaceAppEventsMethod6 : com.sun.jna.Callback {
     fun callback(`uniffiHandle`: Long,`health`: RustBuffer.ByValue,`paused`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
+internal interface UniffiCallbackInterfaceAppEventsMethod7 : com.sun.jna.Callback {
+    fun callback(`uniffiHandle`: Long,`running`: Byte,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
+}
 internal interface UniffiCallbackInterfaceSecretBoxMethod0 : com.sun.jna.Callback {
     fun callback(`uniffiHandle`: Long,`name`: RustBuffer.ByValue,`bytes`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
@@ -848,7 +851,7 @@ internal open class UniffiVTableCallbackInterfaceConvexSocketListener(
     }
 
 }
-@Structure.FieldOrder("uniffiFree", "uniffiClone", "onBackgroundProblem", "onActivity", "onConsent", "onHandoverStatus", "isFlowUnattended", "onSemesters", "onSyncHealth")
+@Structure.FieldOrder("uniffiFree", "uniffiClone", "onBackgroundProblem", "onActivity", "onConsent", "onHandoverStatus", "isFlowUnattended", "onSemesters", "onSyncHealth", "onFetchAll")
 internal open class UniffiVTableCallbackInterfaceAppEvents(
     @JvmField internal var `uniffiFree`: UniffiCallbackInterfaceFree? = null,
     @JvmField internal var `uniffiClone`: UniffiCallbackInterfaceClone? = null,
@@ -859,6 +862,7 @@ internal open class UniffiVTableCallbackInterfaceAppEvents(
     @JvmField internal var `isFlowUnattended`: UniffiCallbackInterfaceAppEventsMethod4? = null,
     @JvmField internal var `onSemesters`: UniffiCallbackInterfaceAppEventsMethod5? = null,
     @JvmField internal var `onSyncHealth`: UniffiCallbackInterfaceAppEventsMethod6? = null,
+    @JvmField internal var `onFetchAll`: UniffiCallbackInterfaceAppEventsMethod7? = null,
 ) : Structure() {
     class UniffiByValue(
         `uniffiFree`: UniffiCallbackInterfaceFree? = null,
@@ -870,7 +874,8 @@ internal open class UniffiVTableCallbackInterfaceAppEvents(
         `isFlowUnattended`: UniffiCallbackInterfaceAppEventsMethod4? = null,
         `onSemesters`: UniffiCallbackInterfaceAppEventsMethod5? = null,
         `onSyncHealth`: UniffiCallbackInterfaceAppEventsMethod6? = null,
-    ): UniffiVTableCallbackInterfaceAppEvents(`uniffiFree`,`uniffiClone`,`onBackgroundProblem`,`onActivity`,`onConsent`,`onHandoverStatus`,`isFlowUnattended`,`onSemesters`,`onSyncHealth`,), Structure.ByValue
+        `onFetchAll`: UniffiCallbackInterfaceAppEventsMethod7? = null,
+    ): UniffiVTableCallbackInterfaceAppEvents(`uniffiFree`,`uniffiClone`,`onBackgroundProblem`,`onActivity`,`onConsent`,`onHandoverStatus`,`isFlowUnattended`,`onSemesters`,`onSyncHealth`,`onFetchAll`,), Structure.ByValue
 
    internal fun uniffiSetValue(other: UniffiVTableCallbackInterfaceAppEvents) {
         `uniffiFree` = other.`uniffiFree`
@@ -882,6 +887,7 @@ internal open class UniffiVTableCallbackInterfaceAppEvents(
         `isFlowUnattended` = other.`isFlowUnattended`
         `onSemesters` = other.`onSemesters`
         `onSyncHealth` = other.`onSyncHealth`
+        `onFetchAll` = other.`onFetchAll`
     }
 
 }
@@ -1450,7 +1456,11 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_vtop_ffi_checksum_method_core_changes_bytes(
     ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_changes_to_notify(
+    ): Int
     external fun uniffi_vtop_ffi_checksum_method_core_clear_changes(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_mark_changes_notified(
     ): Int
     external fun uniffi_vtop_ffi_checksum_method_core_mark_changes_seen(
     ): Int
@@ -1730,6 +1740,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_vtop_ffi_checksum_method_appevents_on_sync_health(
     ): Int
+    external fun uniffi_vtop_ffi_checksum_method_appevents_on_fetch_all(
+    ): Int
     external fun uniffi_vtop_ffi_checksum_method_secretbox_seal(
     ): Int
     external fun uniffi_vtop_ffi_checksum_method_secretbox_open(
@@ -1743,6 +1755,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_vtop_ffi_checksum_method_pagewatch_key(
     ): Int
     external fun uniffi_vtop_ffi_checksum_method_pagewatch_refresh(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_pagewatch_reload_cache(
     ): Int
     external fun uniffi_vtop_ffi_checksum_method_pagewatch_shown(
     ): Int
@@ -1981,7 +1995,11 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_vtop_ffi_fn_method_core_changes_bytes(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Long
+    external fun uniffi_vtop_ffi_fn_method_core_changes_to_notify(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     external fun uniffi_vtop_ffi_fn_method_core_clear_changes(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_vtop_ffi_fn_method_core_mark_changes_notified(`ptr`: Long,`flow`: RustBuffer.ByValue,`atMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     external fun uniffi_vtop_ffi_fn_method_core_mark_changes_seen(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
@@ -2067,7 +2085,7 @@ internal object UniffiLib {
     ): Int
     external fun uniffi_vtop_ffi_fn_method_core_live_watch(`ptr`: Long,`flow`: RustBuffer.ByValue,`topic`: RustBuffer.ByValue,`listener`: Long,
     ): Long
-    external fun uniffi_vtop_ffi_fn_method_core_prove_in_background(`ptr`: Long,`flow`: RustBuffer.ByValue,`timeoutMs`: Int,
+    external fun uniffi_vtop_ffi_fn_method_core_prove_in_background(`ptr`: Long,`flow`: RustBuffer.ByValue,`network`: RustBuffer.ByValue,
     ): Long
     external fun uniffi_vtop_ffi_fn_method_core_wait_server_identity(`ptr`: Long,`flow`: RustBuffer.ByValue,
     ): Long
@@ -2181,7 +2199,7 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_vtop_ffi_fn_method_core_page_shown(`ptr`: Long,`page`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Byte
-    external fun uniffi_vtop_ffi_fn_method_core_queue_run(`ptr`: Long,`flow`: RustBuffer.ByValue,`key`: RustBuffer.ByValue,`user`: Byte,`hasCache`: Byte,`background`: Byte,`work`: Long,
+    external fun uniffi_vtop_ffi_fn_method_core_queue_run(`ptr`: Long,`flow`: RustBuffer.ByValue,`key`: RustBuffer.ByValue,`user`: Byte,`hasCache`: Byte,`background`: Byte,`priority`: RustBuffer.ByValue,`work`: Long,
     ): Long
     external fun uniffi_vtop_ffi_fn_method_core_slow_link(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Byte
@@ -2283,6 +2301,8 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_vtop_ffi_fn_method_appevents_on_sync_health(`ptr`: Long,`health`: RustBuffer.ByValue,`paused`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
+    external fun uniffi_vtop_ffi_fn_method_appevents_on_fetch_all(`ptr`: Long,`running`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
     external fun uniffi_vtop_ffi_fn_clone_secretbox(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Long
     external fun uniffi_vtop_ffi_fn_free_secretbox(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
@@ -2325,6 +2345,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_vtop_ffi_fn_method_pagewatch_refresh(`ptr`: Long,`flow`: RustBuffer.ByValue,`trigger`: RustBuffer.ByValue,`user`: Byte,
     ): Long
+    external fun uniffi_vtop_ffi_fn_method_pagewatch_reload_cache(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
     external fun uniffi_vtop_ffi_fn_method_pagewatch_shown(`ptr`: Long,`on`: Byte,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     external fun uniffi_vtop_ffi_fn_method_pagewatch_stop(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
@@ -2962,7 +2984,13 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_vtop_ffi_checksum_method_core_changes_bytes() and 0xFFFF) != 34191) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_changes_to_notify() and 0xFFFF) != 31695) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_vtop_ffi_checksum_method_core_clear_changes() and 0xFFFF) != 48990) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_mark_changes_notified() and 0xFFFF) != 13759) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_method_core_mark_changes_seen() and 0xFFFF) != 40073) {
@@ -3091,7 +3119,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_vtop_ffi_checksum_method_core_live_watch() and 0xFFFF) != 62112) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_prove_in_background() and 0xFFFF) != 61524) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_prove_in_background() and 0xFFFF) != 27179) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_method_core_wait_server_identity() and 0xFFFF) != 22010) {
@@ -3259,10 +3287,10 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_vtop_ffi_checksum_method_core_cancel_fetches() and 0xFFFF) != 7179) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_page_shown() and 0xFFFF) != 3606) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_page_shown() and 0xFFFF) != 53270) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_queue_run() and 0xFFFF) != 42825) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_queue_run() and 0xFFFF) != 29800) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_method_core_slow_link() and 0xFFFF) != 17795) {
@@ -3382,6 +3410,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_vtop_ffi_checksum_method_appevents_on_sync_health() and 0xFFFF) != 50101) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_vtop_ffi_checksum_method_appevents_on_fetch_all() and 0xFFFF) != 59724) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_vtop_ffi_checksum_method_secretbox_seal() and 0xFFFF) != 57324) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -3401,6 +3432,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_method_pagewatch_refresh() and 0xFFFF) != 24292) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_vtop_ffi_checksum_method_pagewatch_reload_cache() and 0xFFFF) != 64281) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_method_pagewatch_shown() and 0xFFFF) != 11381) {
@@ -4540,6 +4574,11 @@ public interface AppEvents {
      */
     fun `onSyncHealth`(`health`: SyncHealth, `paused`: kotlin.String?)
     
+    /**
+     * Whether a foreground "Fetch all" sync (`RunKey::FetchAll`) is running.
+     */
+    fun `onFetchAll`(`running`: kotlin.Boolean)
+    
     companion object
 }
 
@@ -4768,6 +4807,22 @@ open class AppEventsImpl: Disposable, AutoCloseable, AppEvents
     
 
     
+    /**
+     * Whether a foreground "Fetch all" sync (`RunKey::FetchAll`) is running.
+     */override fun `onFetchAll`(`running`: kotlin.Boolean)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_appevents_on_fetch_all(
+        it,
+        
+        FfiConverterBoolean.lower(`running`),_status)
+}
+    }
+    
+    
+
+    
 
     
 
@@ -4872,6 +4927,18 @@ internal object uniffiCallbackInterfaceAppEvents {
             uniffiTraitInterfaceCall(uniffiCallStatus, makeCall, writeReturn)
         }
     }
+    internal object `onFetchAll`: UniffiCallbackInterfaceAppEventsMethod7 {
+        override fun callback(`uniffiHandle`: Long,`running`: Byte,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
+            val uniffiObj = FfiConverterTypeAppEvents.handleMap.get(uniffiHandle)
+            val makeCall = { ->
+                uniffiObj.`onFetchAll`(
+                    FfiConverterBoolean.lift(`running`),
+                )
+            }
+            val writeReturn = { _: Unit -> Unit }
+            uniffiTraitInterfaceCall(uniffiCallStatus, makeCall, writeReturn)
+        }
+    }
 
     internal object uniffiFree: UniffiCallbackInterfaceFree {
         override fun callback(handle: Long) {
@@ -4895,6 +4962,7 @@ internal object uniffiCallbackInterfaceAppEvents {
         `isFlowUnattended`,
         `onSemesters`,
         `onSyncHealth`,
+        `onFetchAll`,
     )
 
     // Registers the foreign callback with the Rust side.
@@ -6389,9 +6457,21 @@ public interface CoreInterface {
     fun `changesBytes`(`flow`: kotlin.String): kotlin.ULong
     
     /**
+     * Changes since the last notification watermark (defaulting to 24 h on first run) whose kind
+     * is enabled in settings. Does not advance the watermark until [`Self::mark_changes_notified`]
+     * is called after Kotlin posts them.
+     */
+    fun `changesToNotify`(`flow`: kotlin.String): NotificationBatch
+    
+    /**
      * Empties the inbox (what is compared stays primed).
      */
     fun `clearChanges`(`flow`: kotlin.String)
+    
+    /**
+     * Advances the persisted notification watermark once Kotlin has posted the batch.
+     */
+    fun `markChangesNotified`(`flow`: kotlin.String, `atMs`: kotlin.Long)
     
     /**
      * Every change so far counts as seen.
@@ -6624,16 +6704,14 @@ public interface CoreInterface {
     /**
      * Proves who the student is in the background, so the refresh token is there before
      * Connected apps, forwarding or a server route needs it: right after a sign-in, and again
-     * at each app open until it worked. Only when this install has no identity to use (no
-     * refresh token, no live JWT) and is signed in; it gives up after `timeout_ms` and
-     * the next open tries again. It takes the identity's turn, so a call someone starts
-     * meanwhile waits for it and uses its JWT instead of proving again. No session leaves the
-     * phone in a proof, so no cookie consent is asked; it proves only once the student said
-     * Share to their registration number ([`crate::remote::regno`]), and never asks. Kotlin runs it in an unattended flow, on an
-     * unmetered or validated non-cellular network unless Developer allows mobile data. True
-     * when it proved.
+     * at each app open until it worked. One at a time through [`crate::schedule::Flight`]
+     * (`RunKey::Proof`): a concurrent caller joins the running proof. Asks the first-time
+     * registration-number sharing sheet while unasked, checks `network` against
+     * [`crate::settings::TunableKey::ProofOnCellular`], and proves within
+     * [`crate::settings::TunableKey::ProofTimeout`] only when this install has no identity yet.
+     * True when it proved.
      */
-    suspend fun `proveInBackground`(`flow`: kotlin.String, `timeoutMs`: kotlin.UInt): kotlin.Boolean
+    suspend fun `proveInBackground`(`flow`: kotlin.String, `network`: ProofConnectivity): kotlin.Boolean
     
     /**
      * Returns once [`Core::has_server_identity`] holds: at once, or when a proof, the student's
@@ -6964,16 +7042,16 @@ public interface CoreInterface {
     fun `cancelFetches`(`flow`: kotlin.String)
     
     /**
-     * Whether a screen shows page `page` (`attendance`).
+     * Whether a screen shows `page`.
      */
-    fun `pageShown`(`page`: kotlin.String): kotlin.Boolean
+    fun `pageShown`(`page`: PageId): kotlin.Boolean
     
     /**
      * Runs `work` under `key` when it gets a lane, as page fetches do. `user`: the student
-     * asked; `has_cache`: there is a copy to keep if it is dropped; `background`: lowest
-     * priority.
+     * asked; `has_cache`: there is a copy to keep if it is dropped; `background`: background
+     * source; `priority`: optional explicit base priority overriding the source weight.
      */
-    suspend fun `queueRun`(`flow`: kotlin.String, `key`: kotlin.String, `user`: kotlin.Boolean, `hasCache`: kotlin.Boolean, `background`: kotlin.Boolean, `work`: QueuedWork): QueueEnd
+    suspend fun `queueRun`(`flow`: kotlin.String, `key`: RunKey, `user`: kotlin.Boolean, `hasCache`: kotlin.Boolean, `background`: kotlin.Boolean, `priority`: kotlin.Long?, `work`: QueuedWork): QueueEnd
     
     /**
      * Most recent fetches were slow, or came over UDP: one page at a time.
@@ -8544,6 +8622,25 @@ open class Core: Disposable, AutoCloseable, CoreInterface
 
     
     /**
+     * Changes since the last notification watermark (defaulting to 24 h on first run) whose kind
+     * is enabled in settings. Does not advance the watermark until [`Self::mark_changes_notified`]
+     * is called after Kotlin posts them.
+     */override fun `changesToNotify`(`flow`: kotlin.String): NotificationBatch {
+            return FfiConverterTypeNotificationBatch.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_changes_to_notify(
+        it,
+        
+        FfiConverterString.lower(`flow`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
      * Empties the inbox (what is compared stays primed).
      */override fun `clearChanges`(`flow`: kotlin.String)
         = 
@@ -8553,6 +8650,23 @@ open class Core: Disposable, AutoCloseable, CoreInterface
         it,
         
         FfiConverterString.lower(`flow`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Advances the persisted notification watermark once Kotlin has posted the batch.
+     */override fun `markChangesNotified`(`flow`: kotlin.String, `atMs`: kotlin.Long)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_mark_changes_notified(
+        it,
+        
+        FfiConverterString.lower(`flow`),
+        FfiConverterLong.lower(`atMs`),_status)
 }
     }
     
@@ -9480,25 +9594,23 @@ open class Core: Disposable, AutoCloseable, CoreInterface
     /**
      * Proves who the student is in the background, so the refresh token is there before
      * Connected apps, forwarding or a server route needs it: right after a sign-in, and again
-     * at each app open until it worked. Only when this install has no identity to use (no
-     * refresh token, no live JWT) and is signed in; it gives up after `timeout_ms` and
-     * the next open tries again. It takes the identity's turn, so a call someone starts
-     * meanwhile waits for it and uses its JWT instead of proving again. No session leaves the
-     * phone in a proof, so no cookie consent is asked; it proves only once the student said
-     * Share to their registration number ([`crate::remote::regno`]), and never asks. Kotlin runs it in an unattended flow, on an
-     * unmetered or validated non-cellular network unless Developer allows mobile data. True
-     * when it proved.
+     * at each app open until it worked. One at a time through [`crate::schedule::Flight`]
+     * (`RunKey::Proof`): a concurrent caller joins the running proof. Asks the first-time
+     * registration-number sharing sheet while unasked, checks `network` against
+     * [`crate::settings::TunableKey::ProofOnCellular`], and proves within
+     * [`crate::settings::TunableKey::ProofTimeout`] only when this install has no identity yet.
+     * True when it proved.
      */
     @Throws(CoreException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `proveInBackground`(`flow`: kotlin.String, `timeoutMs`: kotlin.UInt) : kotlin.Boolean {
+    override suspend fun `proveInBackground`(`flow`: kotlin.String, `network`: ProofConnectivity) : kotlin.Boolean {
         return uniffiRustCallAsync(
         callWithHandle { uniffiHandle ->
             UniffiLib.uniffi_vtop_ffi_fn_method_core_prove_in_background(
                 uniffiHandle,
                 
         FfiConverterString.lower(`flow`),
-        FfiConverterUInt.lower(`timeoutMs`),
+        FfiConverterTypeProofConnectivity.lower(`network`),
             )
         },
         { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_i8(future, callback, continuation) },
@@ -10871,15 +10983,15 @@ open class Core: Disposable, AutoCloseable, CoreInterface
 
     
     /**
-     * Whether a screen shows page `page` (`attendance`).
-     */override fun `pageShown`(`page`: kotlin.String): kotlin.Boolean {
+     * Whether a screen shows `page`.
+     */override fun `pageShown`(`page`: PageId): kotlin.Boolean {
             return FfiConverterBoolean.lift(
     callWithHandle {
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_vtop_ffi_fn_method_core_page_shown(
         it,
         
-        FfiConverterString.lower(`page`),_status)
+        FfiConverterTypePageId.lower(`page`),_status)
 }
     }
     )
@@ -10889,21 +11001,22 @@ open class Core: Disposable, AutoCloseable, CoreInterface
     
     /**
      * Runs `work` under `key` when it gets a lane, as page fetches do. `user`: the student
-     * asked; `has_cache`: there is a copy to keep if it is dropped; `background`: lowest
-     * priority.
+     * asked; `has_cache`: there is a copy to keep if it is dropped; `background`: background
+     * source; `priority`: optional explicit base priority overriding the source weight.
      */
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `queueRun`(`flow`: kotlin.String, `key`: kotlin.String, `user`: kotlin.Boolean, `hasCache`: kotlin.Boolean, `background`: kotlin.Boolean, `work`: QueuedWork) : QueueEnd {
+    override suspend fun `queueRun`(`flow`: kotlin.String, `key`: RunKey, `user`: kotlin.Boolean, `hasCache`: kotlin.Boolean, `background`: kotlin.Boolean, `priority`: kotlin.Long?, `work`: QueuedWork) : QueueEnd {
         return uniffiRustCallAsync(
         callWithHandle { uniffiHandle ->
             UniffiLib.uniffi_vtop_ffi_fn_method_core_queue_run(
                 uniffiHandle,
                 
         FfiConverterString.lower(`flow`),
-        FfiConverterString.lower(`key`),
+        FfiConverterTypeRunKey.lower(`key`),
         FfiConverterBoolean.lower(`user`),
         FfiConverterBoolean.lower(`hasCache`),
         FfiConverterBoolean.lower(`background`),
+        FfiConverterOptionalLong.lower(`priority`),
         FfiConverterTypeQueuedWork.lower(`work`),
             )
         },
@@ -13245,6 +13358,11 @@ public interface PageWatchInterface {
     suspend fun `refresh`(`flow`: kotlin.String, `trigger`: kotlin.String, `user`: kotlin.Boolean)
     
     /**
+     * Re-reads the saved copy without fetching (e.g. a background fetch landed newer data).
+     */
+    fun `reloadCache`(`flow`: kotlin.String)
+    
+    /**
      * The screen shows the page (`on`) or not: its waiting fetch moves up or down.
      */
     fun `shown`(`on`: kotlin.Boolean)
@@ -13408,6 +13526,22 @@ open class PageWatch: Disposable, AutoCloseable, PageWatchInterface
         CoreException.ErrorHandler,
     )
     }
+
+    
+    /**
+     * Re-reads the saved copy without fetching (e.g. a background fetch landed newer data).
+     */override fun `reloadCache`(`flow`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_pagewatch_reload_cache(
+        it,
+        
+        FfiConverterString.lower(`flow`),_status)
+}
+    }
+    
+    
 
     
     /**
@@ -23685,6 +23819,47 @@ public object FfiConverterTypeNextClass: FfiConverterRustBuffer<NextClass> {
 
 
 /**
+ * Changes selected for background notification and the watermark to persist once posted.
+ */
+data class NotificationBatch (
+    val `changes`: List<Change>
+    , 
+    val `watermarkMs`: kotlin.Long
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeNotificationBatch: FfiConverterRustBuffer<NotificationBatch> {
+    override fun read(buf: ByteBuffer): NotificationBatch {
+        return NotificationBatch(
+            FfiConverterSequenceTypeChange.read(buf),
+            FfiConverterLong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: NotificationBatch) = (
+            FfiConverterSequenceTypeChange.allocationSize(value.`changes`) +
+            FfiConverterLong.allocationSize(value.`watermarkMs`)
+    )
+
+    override fun write(value: NotificationBatch, buf: ByteBuffer) {
+            FfiConverterSequenceTypeChange.write(value.`changes`, buf)
+            FfiConverterLong.write(value.`watermarkMs`, buf)
+    }
+}
+
+
+
+/**
  * The security-OTP challenge the app's sheet shows.
  */
 data class OtpChallenge (
@@ -24638,6 +24813,53 @@ public object FfiConverterTypeProfile: FfiConverterRustBuffer<Profile> {
             FfiConverterSequenceTypeDetailSection.write(value.`details`, buf)
             FfiConverterOptionalTypeMentor.write(value.`mentor`, buf)
             FfiConverterLong.write(value.`updatedAt`, buf)
+    }
+}
+
+
+
+/**
+ * Network capabilities read from Android's `ConnectivityManager` so Rust decides whether a
+ * background account proof may run.
+ */
+data class ProofConnectivity (
+    val `unmetered`: kotlin.Boolean
+    , 
+    val `validated`: kotlin.Boolean
+    , 
+    val `cellular`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeProofConnectivity: FfiConverterRustBuffer<ProofConnectivity> {
+    override fun read(buf: ByteBuffer): ProofConnectivity {
+        return ProofConnectivity(
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ProofConnectivity) = (
+            FfiConverterBoolean.allocationSize(value.`unmetered`) +
+            FfiConverterBoolean.allocationSize(value.`validated`) +
+            FfiConverterBoolean.allocationSize(value.`cellular`)
+    )
+
+    override fun write(value: ProofConnectivity, buf: ByteBuffer) {
+            FfiConverterBoolean.write(value.`unmetered`, buf)
+            FfiConverterBoolean.write(value.`validated`, buf)
+            FfiConverterBoolean.write(value.`cellular`, buf)
     }
 }
 
@@ -34434,6 +34656,211 @@ public object FfiConverterTypeRoute: FfiConverterRustBuffer<Route> {
 
 
 /**
+ * Typed key for [`Flight`], [`queue::FetchQueue`] and [`Tries`].
+ */
+sealed class RunKey {
+    
+    /**
+     * One VTOP page under a semester (None when none is picked yet).
+     */
+    data class Page(
+        val `page`: vitapmate.core.PageId, 
+        val `item`: kotlin.String, 
+        val `semester`: kotlin.String?) : RunKey()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * The semester list itself.
+     */
+    data class Semesters(
+        val `semester`: kotlin.String?) : RunKey()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * Academic calendar freshness refresh for `semester`.
+     */
+    data class Calendar(
+        val `semester`: kotlin.String) : RunKey()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * Exam-day schedule freshness refresh for `semester`.
+     */
+    data class Exams(
+        val `semester`: kotlin.String) : RunKey()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * The open-app stale sweep cooldown.
+     */
+    object Sweep : RunKey()
+    
+    
+    /**
+     * Background account proof (one at a time).
+     */
+    object Proof : RunKey()
+    
+    
+    /**
+     * Foreground "Fetch all" sync (one at a time; inner pages use their own [`RunKey::Page`]).
+     */
+    object FetchAll : RunKey()
+    
+    
+
+    
+
+    
+    
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeRunKey : FfiConverterRustBuffer<RunKey>{
+    override fun read(buf: ByteBuffer): RunKey {
+        return when(buf.getInt()) {
+            1 -> RunKey.Page(
+                FfiConverterTypePageId.read(buf),
+                FfiConverterString.read(buf),
+                FfiConverterOptionalString.read(buf),
+                )
+            2 -> RunKey.Semesters(
+                FfiConverterOptionalString.read(buf),
+                )
+            3 -> RunKey.Calendar(
+                FfiConverterString.read(buf),
+                )
+            4 -> RunKey.Exams(
+                FfiConverterString.read(buf),
+                )
+            5 -> RunKey.Sweep
+            6 -> RunKey.Proof
+            7 -> RunKey.FetchAll
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: RunKey): ULong = when(value) {
+        is RunKey.Page -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterTypePageId.allocationSize(value.`page`)
+                + FfiConverterString.allocationSize(value.`item`)
+                + FfiConverterOptionalString.allocationSize(value.`semester`)
+            )
+        }
+        is RunKey.Semesters -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterOptionalString.allocationSize(value.`semester`)
+            )
+        }
+        is RunKey.Calendar -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`semester`)
+            )
+        }
+        is RunKey.Exams -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`semester`)
+            )
+        }
+        is RunKey.Sweep -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is RunKey.Proof -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is RunKey.FetchAll -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+    }
+
+    override fun write(value: RunKey, buf: ByteBuffer) {
+        when(value) {
+            is RunKey.Page -> {
+                buf.putInt(1)
+                FfiConverterTypePageId.write(value.`page`, buf)
+                FfiConverterString.write(value.`item`, buf)
+                FfiConverterOptionalString.write(value.`semester`, buf)
+                Unit
+            }
+            is RunKey.Semesters -> {
+                buf.putInt(2)
+                FfiConverterOptionalString.write(value.`semester`, buf)
+                Unit
+            }
+            is RunKey.Calendar -> {
+                buf.putInt(3)
+                FfiConverterString.write(value.`semester`, buf)
+                Unit
+            }
+            is RunKey.Exams -> {
+                buf.putInt(4)
+                FfiConverterString.write(value.`semester`, buf)
+                Unit
+            }
+            is RunKey.Sweep -> {
+                buf.putInt(5)
+                Unit
+            }
+            is RunKey.Proof -> {
+                buf.putInt(6)
+                Unit
+            }
+            is RunKey.FetchAll -> {
+                buf.putInt(7)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+}
+
+
+
+
+
+/**
  * How an assessment, or a course so far, went.
  */
 
@@ -36964,7 +37391,15 @@ enum class TunableKey {
     CAMPUS_FETCH_AT_ONCE,
     WRAPPED_REFETCH,
     PROOF_TIMEOUT,
-    PROOF_ON_CELLULAR;
+    PROOF_ON_CELLULAR,
+    QUEUE_USER_WEIGHT,
+    QUEUE_SHOWN_WEIGHT,
+    QUEUE_SCREEN_WEIGHT,
+    QUEUE_SYNC_WEIGHT,
+    QUEUE_SWEEP_WEIGHT,
+    QUEUE_HISTORY_WEIGHT,
+    QUEUE_WAITER_WEIGHT,
+    QUEUE_AGE_WEIGHT;
 
     
 

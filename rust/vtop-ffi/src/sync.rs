@@ -7,15 +7,16 @@
 //! [`SyncOtp`] must get it accepted, asked once however many pages need it, or the run stops.
 
 use std::collections::{HashMap, HashSet};
-use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use futures::FutureExt;
 use futures::future::BoxFuture;
 
+use crate::page_watch::PageId;
 use crate::pages::outing::OutingStanding;
 use crate::runtime::TimedOut;
-use crate::schedule::{FlightError, RunOpts};
+use crate::schedule::{FlightError, RunKey, RunOpts, RunSource};
 use crate::settings::SettingChange;
 use crate::sync_health::{PauseReason, SyncHealth};
 use crate::{Core, CoreError};
@@ -114,13 +115,30 @@ impl SyncPage {
         }
     }
 
-    /// The queue key: `<page>/sync/<item>`, a history as `attendance_detail`.
-    fn key(&self) -> String {
-        let name = match self {
-            Self::History(_) => "attendance_detail",
-            other => other.name(),
-        };
-        format!("{name}/sync/{}", self.item())
+    /// The typed queue key, matching [`crate::page_watch`].
+    pub(crate) fn key(&self, core: &Core) -> RunKey {
+        match self {
+            Self::Semesters => RunKey::Semesters {
+                semester: core.selected_semester(),
+            },
+            Self::Attendance => core.run_key(PageId::Attendance, ""),
+            Self::History(key) => core.run_key(PageId::AttendanceDetail, key.clone()),
+            Self::Timetable => core.run_key(PageId::Timetable, ""),
+            Self::Marks => core.run_key(PageId::Marks, ""),
+            Self::Exams => core.run_key(PageId::Exams, ""),
+            Self::Calendar => core.run_key(PageId::Calendar, ""),
+            Self::Grades(semester) => core.run_key(PageId::Grades, semester.clone()),
+            Self::GradeHistory => core.run_key(PageId::GradeHistory, ""),
+            Self::Biometric(day) => core.run_key(PageId::Biometric, day.to_string()),
+            Self::Profile => core.run_key(PageId::Profile, ""),
+            Self::CoursePage => core.run_key(PageId::CoursePage, ""),
+            Self::CourseFiles(id) => core.run_key(
+                PageId::CoursePageCourse,
+                format!("{id}//{}", u8::from(core.settings().calculated_insights)),
+            ),
+            Self::GeneralOuting => core.run_key(PageId::GeneralOuting, "general"),
+            Self::WeekendOuting => core.run_key(PageId::WeekendOuting, "weekend"),
+        }
     }
 }
 
@@ -276,6 +294,13 @@ struct OtpRounds {
     stopped: bool,
 }
 
+/// Progress counters shared with `RunKey::FetchAll` so sign-out cancellation reports what landed.
+#[derive(Default)]
+struct SyncCounts {
+    fetched: AtomicU32,
+    failed: AtomicU32,
+}
+
 /// One run's state.
 struct Run {
     core: Arc<Core>,
@@ -285,8 +310,7 @@ struct Run {
     label: &'static str,
     kind: SyncKind,
     page_timeout_ms: Option<u64>,
-    fetched: AtomicU32,
-    failed: AtomicU32,
+    counts: Arc<SyncCounts>,
     rounds: smol::lock::Mutex<OtpRounds>,
 }
 
@@ -300,8 +324,14 @@ enum Fetched {
 impl Run {
     fn counts(&self) -> [(&'static str, String); 2] {
         [
-            ("fetched", self.fetched.load(Ordering::SeqCst).to_string()),
-            ("failed", self.failed.load(Ordering::SeqCst).to_string()),
+            (
+                "fetched",
+                self.counts.fetched.load(Ordering::SeqCst).to_string(),
+            ),
+            (
+                "failed",
+                self.counts.failed.load(Ordering::SeqCst).to_string(),
+            ),
         ]
     }
 
@@ -311,11 +341,11 @@ impl Run {
             let round = self.rounds.lock().await.rounds;
             match self.queued(&page).await {
                 Ok(Fetched::Ok) => {
-                    self.fetched.fetch_add(1, Ordering::SeqCst);
+                    self.counts.fetched.fetch_add(1, Ordering::SeqCst);
                     return Ok(());
                 }
                 Ok(Fetched::TimedOut) => {
-                    self.failed.fetch_add(1, Ordering::SeqCst);
+                    self.counts.failed.fetch_add(1, Ordering::SeqCst);
                     log(
                         "warn",
                         "sync",
@@ -346,7 +376,7 @@ impl Run {
                 }
                 Err(FlightError::Cancelled) => return Err(Stop::Cancelled),
                 Err(error) => {
-                    self.failed.fetch_add(1, Ordering::SeqCst);
+                    self.counts.failed.fetch_add(1, Ordering::SeqCst);
                     let kind = match &error {
                         FlightError::Failed(error) => error.kind(),
                         FlightError::Dropped => "Dropped",
@@ -370,47 +400,62 @@ impl Run {
     /// timeout.
     async fn queued(&self, page: &SyncPage) -> Result<Fetched, FlightError> {
         let core = self.core.clone();
-        let fetch = self.source.fetch(self.flow.clone(), page.clone());
+        let source = self.source.clone();
+        let page_owned = page.clone();
         let (flow, timeout) = (self.flow.clone(), self.page_timeout_ms);
         let label = format!("{}: {}", self.label, page.name());
         let everything = self.kind == SyncKind::FetchAll;
         let opts = RunOpts {
+            source: RunSource::Sync,
             user: everything,
             has_cache: false,
-            background: !everything,
+            priority: None,
         };
+        let timed_out = Arc::new(AtomicBool::new(false));
+        let timed_out_run = timed_out.clone();
         let work = async move {
-            let mut timed_out = false;
-            let tracked = core
-                .schedule
+            core.schedule
                 .activity
                 .track(&label, &flow, async {
+                    let fetch = source.fetch(flow.clone(), page_owned);
                     let Some(ms) = timeout else {
                         return fetch.await;
                     };
                     match core.schedule.runtime.timeout(ms, fetch).await {
                         Ok(fetched) => fetched,
                         Err(TimedOut) => {
-                            timed_out = true;
+                            timed_out_run.store(true, Ordering::SeqCst);
                             Err(CoreError::VtopUnavailable {
                                 reason: "VTOP took too long to answer".into(),
                             })
                         }
                     }
                 })
-                .await;
-            match tracked {
-                Ok(()) => Ok(Fetched::Ok),
-                Err(_) if timed_out => Ok(Fetched::TimedOut),
-                Err(error) => Err(error),
-            }
+                .await
         };
-        let run = self
-            .core
-            .schedule
-            .flight
-            .start(&page.key(), &self.flow, opts, work);
-        run.result.await
+        let key = page.key(&self.core);
+        let run = self.core.schedule.flight.start(key, &self.flow, opts, work);
+        let outcome = if run.joined
+            && let Some(ms) = timeout
+        {
+            if run.started.await {
+                match self.core.schedule.runtime.timeout(ms, run.result).await {
+                    Ok(outcome) => outcome,
+                    Err(TimedOut) => return Ok(Fetched::TimedOut),
+                }
+            } else {
+                run.result.await
+            }
+        } else {
+            run.result.await
+        };
+        match outcome {
+            Ok(()) => Ok(Fetched::Ok),
+            Err(FlightError::Failed(_)) if timed_out.load(Ordering::SeqCst) => {
+                Ok(Fetched::TimedOut)
+            }
+            Err(error) => Err(error),
+        }
     }
 
     /// Every page in order; Err when the run stopped.
@@ -484,8 +529,20 @@ impl Drop for Unattended<'_> {
     }
 }
 
+/// Pushes `on_fetch_all(false)` when a `FetchAll` run ends or is cancelled.
+struct FetchAllEvent<'a>(&'a Core);
+
+impl Drop for FetchAllEvent<'_> {
+    fn drop(&mut self) {
+        self.0
+            .events
+            .tell("fetch_all", |listener| listener.on_fetch_all(false));
+    }
+}
+
 impl Core {
-    /// [`Core::sync`] over `source`.
+    /// [`Core::sync`] over `source`. `SyncKind::FetchAll` runs through [`crate::schedule::Flight`]
+    /// under [`RunKey::FetchAll`] so a second caller joins the running one.
     pub(crate) async fn sync_with(
         self: Arc<Self>,
         flow: String,
@@ -493,6 +550,75 @@ impl Core {
         page_timeout_ms: Option<u64>,
         otp: Arc<dyn SyncOtp>,
         source: Arc<dyn SyncSource>,
+    ) -> SyncResult {
+        if kind == SyncKind::FetchAll {
+            let core = self.clone();
+            let flow_run = flow.clone();
+            let opts = RunOpts {
+                source: RunSource::Sync,
+                user: true,
+                has_cache: false,
+                priority: None,
+            };
+            let run = self
+                .schedule
+                .flight
+                .start(RunKey::FetchAll, &flow, opts, async move {
+                    let counts = Arc::new(SyncCounts::default());
+                    *core
+                        .sync
+                        .fetch_all_counts
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner) = counts.clone();
+                    core.events
+                        .tell("fetch_all", |listener| listener.on_fetch_all(true));
+                    let _done = FetchAllEvent(&core);
+                    Ok(core
+                        .clone()
+                        .run_sync_now(flow_run, kind, page_timeout_ms, otp, source, counts)
+                        .await)
+                });
+            return match run.result.await {
+                Ok(result) => result,
+                Err(FlightError::Cancelled | FlightError::Dropped) => {
+                    let counts = self
+                        .sync
+                        .fetch_all_counts
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .clone();
+                    SyncResult {
+                        outcome: SyncOutcome::Cancelled,
+                        fetched: counts.fetched.load(Ordering::SeqCst),
+                        failed: counts.failed.load(Ordering::SeqCst),
+                    }
+                }
+                Err(FlightError::Failed(_)) => SyncResult {
+                    outcome: SyncOutcome::Failed,
+                    fetched: 0,
+                    failed: 0,
+                },
+            };
+        }
+        self.run_sync_now(
+            flow,
+            kind,
+            page_timeout_ms,
+            otp,
+            source,
+            Arc::new(SyncCounts::default()),
+        )
+        .await
+    }
+
+    async fn run_sync_now(
+        self: Arc<Self>,
+        flow: String,
+        kind: SyncKind,
+        page_timeout_ms: Option<u64>,
+        otp: Arc<dyn SyncOtp>,
+        source: Arc<dyn SyncSource>,
+        counts: Arc<SyncCounts>,
     ) -> SyncResult {
         // Background runs never ask: consent uses the chosen route only with its "Don't ask
         // again" ticked, else Direct.
@@ -514,8 +640,7 @@ impl Core {
             },
             kind,
             page_timeout_ms,
-            fetched: AtomicU32::new(0),
-            failed: AtomicU32::new(0),
+            counts,
             rounds: smol::lock::Mutex::default(),
         };
         let outcome = match run.pages().await {
@@ -543,7 +668,7 @@ impl Core {
                 SyncOutcome::Cancelled
             }
         };
-        let fetched = run.fetched.load(Ordering::SeqCst);
+        let fetched = run.counts.fetched.load(Ordering::SeqCst);
         if kind == SyncKind::Background {
             match outcome {
                 SyncOutcome::Rejected => {
@@ -561,40 +686,131 @@ impl Core {
         SyncResult {
             outcome,
             fetched,
-            failed: run.failed.load(Ordering::SeqCst),
+            failed: run.counts.failed.load(Ordering::SeqCst),
         }
     }
-}
-
-/// Class histories fetched in the background, one batch at a time.
-#[derive(Default)]
-pub(crate) struct Histories {
-    /// `<semester>/<course key>` → when it was last tried (ms); held through a batch.
-    tries: smol::lock::Mutex<HashMap<String, i64>>,
 }
 
 /// A course is tried at most once in this long per semester.
 const HISTORY_RETRY_MS: i64 = 15 * 60_000;
 
-/// What Task 7 adds to the core: the semester choice, the health lock and the histories.
+/// Sync state on the core: the semester choice, the health lock and active `FetchAll` counters.
 #[derive(Default)]
 pub(crate) struct SyncState {
     pub(crate) choice: crate::semester_choice::Choice,
     pub(crate) health: Mutex<()>,
-    histories: Histories,
+    fetch_all_counts: Mutex<Arc<SyncCounts>>,
 }
 
-/// Forgets a history's try when the batch stops before it ends (the screen moved on).
-struct Trying<'a> {
-    tries: &'a mut HashMap<String, i64>,
-    key: Option<String>,
-}
+/// Fetches one course's attendance history in `flow`.
+pub(crate) type HistoryFetch =
+    Arc<dyn Fn(String, String) -> BoxFuture<'static, Result<(), CoreError>> + Send + Sync>;
 
-impl Drop for Trying<'_> {
-    fn drop(&mut self) {
-        if let Some(key) = self.key.take() {
-            self.tries.remove(&key);
+impl Core {
+    /// [`Core::histories_refresh`] over `fetch`, each course queued through
+    /// [`crate::schedule::Flight`] and gated per semester by [`crate::schedule::Tries`].
+    pub(crate) async fn histories_refresh_with(
+        self: &Arc<Self>,
+        flow: String,
+        src: String,
+        semester: Option<String>,
+        keys: Vec<String>,
+        fetch: HistoryFetch,
+    ) -> Vec<String> {
+        let try_key = |key: &str| {
+            semester.as_ref().map(|sem| RunKey::Page {
+                page: PageId::AttendanceDetail,
+                item: key.to_owned(),
+                semester: Some(sem.clone()),
+            })
+        };
+        let due: Vec<String> = keys
+            .into_iter()
+            .filter(|key| {
+                let flight_key = self.run_key(PageId::AttendanceDetail, key);
+                if self.schedule.flight.is_running(&flight_key) {
+                    return true;
+                }
+                try_key(key).is_none_or(|tk| !self.schedule.tries.is_recent(&tk, HISTORY_RETRY_MS))
+            })
+            .collect();
+        if due.is_empty() {
+            return Vec::new();
         }
+        let ui = format!("ui.{src}");
+        log(
+            "info",
+            &ui,
+            &flow,
+            "histories to fetch",
+            [("courses", due.len().to_string())],
+        );
+        let count = due.len().to_string();
+        let mut arrived = Vec::new();
+        for key in due {
+            let flight_key = self.run_key(PageId::AttendanceDetail, &key);
+            let try_guard = if self.schedule.flight.is_running(&flight_key) {
+                None
+            } else if let Some(tk) = try_key(&key) {
+                let Some(guard) = self.schedule.tries.begin(tk, HISTORY_RETRY_MS) else {
+                    continue;
+                };
+                Some(guard)
+            } else {
+                None
+            };
+            let opts = RunOpts {
+                source: RunSource::History,
+                user: false,
+                has_cache: false,
+                priority: None,
+            };
+            let core = self.clone();
+            let fetch = fetch.clone();
+            let flow_run = flow.clone();
+            let key_run = key.clone();
+            let run = self
+                .schedule
+                .flight
+                .start(flight_key, &flow, opts, async move {
+                    core.schedule
+                        .activity
+                        .track("Refreshing class history", &flow_run, async {
+                            fetch(flow_run.clone(), key_run).await
+                        })
+                        .await
+                });
+            match run.result.await {
+                Ok(()) => {
+                    if let Some(guard) = try_guard {
+                        guard.keep();
+                    }
+                    arrived.push(key);
+                }
+                Err(FlightError::Failed(error)) => {
+                    if let Some(guard) = try_guard {
+                        guard.keep();
+                    }
+                    log(
+                        "warn",
+                        &ui,
+                        &flow,
+                        "history not fetched",
+                        [("course", key), ("error", error.kind().into())],
+                    );
+                }
+                Err(FlightError::Dropped) => {}
+                Err(FlightError::Cancelled) => break,
+            }
+        }
+        log(
+            "info",
+            &ui,
+            &flow,
+            "histories fetched",
+            [("fetched", arrived.len().to_string()), ("due", count)],
+        );
+        arrived
     }
 }
 
@@ -618,76 +834,24 @@ impl Core {
     /// Fetches the class histories of `keys` in `flow` (`<src>.histories`, log src `ui.<src>`);
     /// with `semester`, each course at most once per 15 minutes in it. The keys that arrived.
     pub async fn histories_refresh(
-        &self,
+        self: Arc<Self>,
         flow: String,
         src: String,
         semester: Option<String>,
         keys: Vec<String>,
     ) -> Vec<String> {
-        let mut tries = self.sync.histories.tries.lock().await;
-        let clock = self.schedule.runtime.clock().clone();
-        let now = clock.now_ms();
-        let tried = |key: &String| semester.as_ref().map(|s| format!("{s}/{key}"));
-        let due: Vec<String> = keys
-            .into_iter()
-            .filter(|key| {
-                tried(key)
-                    .and_then(|at| tries.get(&at).copied())
-                    .is_none_or(|at| now - at >= HISTORY_RETRY_MS)
-            })
-            .collect();
-        if due.is_empty() {
-            return Vec::new();
-        }
-        let ui = format!("ui.{src}");
-        log(
-            "info",
-            &ui,
-            &flow,
-            "histories to fetch",
-            [("courses", due.len().to_string())],
-        );
-        let count = due.len().to_string();
-        let arrived = self
-            .schedule
-            .activity
-            .track("Refreshing class history", &flow, async {
-                let mut arrived = Vec::new();
-                for key in due {
-                    let mut trying = Trying {
-                        tries: &mut tries,
-                        key: tried(&key),
-                    };
-                    if let Some(at) = &trying.key {
-                        trying.tries.insert(at.clone(), clock.now_ms());
-                    }
-                    let fetched = self
-                        .fetch_attendance_detail(flow.clone(), key.clone())
-                        .await;
-                    trying.key = None;
-                    match fetched {
-                        Ok(_) => arrived.push(key),
-                        Err(error) => log(
-                            "warn",
-                            &ui,
-                            &flow,
-                            "history not fetched",
-                            [("course", key), ("error", error.kind().into())],
-                        ),
-                    }
-                }
-                Ok::<_, CoreError>(arrived)
-            })
-            .await
-            .unwrap_or_default();
-        log(
-            "info",
-            &ui,
-            &flow,
-            "histories fetched",
-            [("fetched", arrived.len().to_string()), ("due", count)],
-        );
-        arrived
+        let core = self.clone();
+        self.histories_refresh_with(
+            flow,
+            src,
+            semester,
+            keys,
+            Arc::new(move |flow, key| {
+                let core = core.clone();
+                async move { core.fetch_attendance_detail(flow, key).await.map(drop) }.boxed()
+            }),
+        )
+        .await
     }
 }
 

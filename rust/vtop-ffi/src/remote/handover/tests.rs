@@ -465,6 +465,7 @@ impl AppEvents for Unanswered {
     }
     fn on_semesters(&self, _state: crate::SemesterState) {}
     fn on_sync_health(&self, _health: crate::SyncHealth, _paused: Option<String>) {}
+    fn on_fetch_all(&self, _running: bool) {}
 }
 
 #[tokio::test]

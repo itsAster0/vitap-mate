@@ -23,3 +23,13 @@ object SyncHealthState {
         pausedText = paused
     }
 }
+
+/** Whether Rust's foreground Fetch all (`RunKey.FetchAll`) is currently running. */
+object FetchAllState {
+    var running by mutableStateOf(false)
+        private set
+
+    internal fun mirror(now: Boolean) {
+        running = now
+    }
+}
