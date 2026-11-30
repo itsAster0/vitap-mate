@@ -115,6 +115,18 @@ A page or route change reaches more than one place. Check each:
 - consent kinds: `CookieKind::Route` (a server route fetching), `Account` (the server
   checking who the student is) and `Handover` (a connected app asking for a session).
 
+## Seams
+
+Each seam joins parts that change on their own schedules. A change that
+crosses a seam updates its guard in the same change.
+
+| Seam | Contract | Guard |
+|---|---|---|
+| Kotlin ↔ Rust | UniFFI records and enums in `rust/vtop-ffi`, never `vtop-proto` types | `mise run rust-android`, `./kotlin build` |
+| App ↔ engine, the phone's cache, demo data | `PageSpec` names and args, and the page types in `rust/vtop-proto/src/types.rs` | `rust/vtop-proto/tests/spec_contract.txt`, parser snapshots, `rust/vtop-ffi/src/demo/tests.rs` |
+| App, engine ↔ backend formats | `rust/vtop-shared` (device_sig, mail_seal, tokens) | `rust/vtop-shared/vectors`, `backend/convex/lib/vectors.test.ts` |
+| Extension, MCP clients, engine ↔ backend | `backend/API.md` | `cd backend && bunx vitest run` |
+
 ## Rules
 
 - Keep the same UI and feel. Change visuals only when asked. Use Material 3
@@ -123,7 +135,40 @@ A page or route change reaches more than one place. Check each:
   better traces, logs and errors.
 - Write the fewest lines that do the job: no pass-through layers that add
   nothing (Wire/Stored types and a flow's local driver are fine), and stubs
-  for parts not built yet.
+  for parts not built yet. Before you add code, check in this order: does it
+  need to exist, does a primitive below already do it, then the standard
+  library, then a dependency the project already has.
+- Delete beats add. Remove dead code when you find it. A plan step that
+  deletes a file is done only when the file is gone.
+- Build on a few deep primitives. A primitive is deep when a small interface
+  hides a lot of work, as `Core::fetch(&spec)` hides the routes, the queue,
+  the cache and consent. The primitives are `PageSpec` with `Core::fetch`,
+  `rememberPage` with `PageScaffold`, `flow()`, and the runtime's `Clock`.
+- A module hides more than it exposes. Don't write a one-method forwarder.
+  Don't add a flag for one caller. Add a spec field or a small separate
+  function instead.
+- Make a new primitive at the third real use, not before.
+- When cases share one shape, put them in a table and write one loop over it,
+  so a new case is a new row, not a new branch. The repo's tables are
+  `spec::each`, `ROWS` in `rust/vtop-ffi/src/page_watch.rs`, `TunableKey`,
+  `app/src/vitapmate/Features.kt`, `spec_contract.txt`,
+  `backend/guides/updates.json` and `backend/guides/demo.json`. Keep a rule's
+  numbers (the 75% line, grade points, mark weights) in one Rust table and send
+  them to Kotlin in records. Test a table with one loop over it, not a test
+  per row. Screens and flows differ in shape, so they stay code. Don't hide
+  UniFFI exports behind a macro or a generic call that returns any page:
+  Kotlin needs the typed functions, and `rg` needs to find them.
+- Give each concept one owner: one time module, and one page format per
+  boundary.
+- Don't split a function only because it is long.
+- The page types in `rust/vtop-proto/src/types.rs` are also a disk and wire
+  format. The phone's cache, the engine's answers to older apps, and
+  `backend/guides/demo.json` all use them. Make a new field an `Option` or
+  give it `#[serde(default)]`. Never rename or remove a field.
+- Never expose a `vtop-proto` type over UniFFI. Map it to a record in
+  `rust/vtop-ffi`, as the `From` impls in `rust/vtop-ffi/src/pages/` do.
+- Domain logic reads the time from the runtime's `Clock`. Don't call
+  `SystemTime::now` there. Network timeouts and log timestamps may call it.
 - When something could be done better, ask and say what you will do by
   default, then carry on.
 - Call Rust off the main thread, once per screen state.
@@ -147,16 +192,17 @@ A page or route change reaches more than one place. Check each:
   doesn't matter. `#[expect(lint, reason = "...")]` over `#[allow]`. A
   `// SAFETY:` comment on every `unsafe` block.
 - Comments say why, not what, and carry no session history ("now", "changed to").
+- Mark a known limit in the code as `// shortcut: <the limit>, <when to
+  upgrade>`, so deferred work stays searchable.
 - State has one owner. Server state lives in Convex and is watched live.
   Domain state (session, identity, pages, forwarding, consent, routes) and
   every calculation on it (attendance, grades, plans) live in Rust and cross
   UniFFI as enums and records. Kotlin keeps only temporary UI state (input
   being typed, a picked day, an open sheet, scroll) and Android-only state
   (permissions, Keystore, the password manager). A Kotlin screen never copies
-  or recomputes domain state.
-- Keep the core logic in Rust and Kotlin a shell. New rules, timers, retries,
-  queues, persistence formats and calculations go in Rust, never in Kotlin,
-  even when a Kotlin version would be shorter. Kotlin's state holders
+  or recomputes domain state. New rules, timers, retries, queues, persistence
+  formats and calculations go in Rust, even when a Kotlin version would be
+  shorter. Kotlin's state holders
   (`Settings`, `Activity`, `SemesterChoice`, `SyncHealth`, `PageHandle`) only
   mirror what Rust pushes and send changes back; they decide nothing.
 - Rust calls Kotlin listeners (`AppEvents`, `PageListener`, ...) on its own

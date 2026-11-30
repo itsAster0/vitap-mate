@@ -1,0 +1,1 @@
+Smoother moves between screens, and a nav bar you can slide across, with a filled icon for the open tab. Widgets, live updates, In class and the Mess or exams tab now agree on the class, paper or meal that's on now and next. Problem messages and the semester pill read more clearly, and settings, help pages and sign-out are steadier.
