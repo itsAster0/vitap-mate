@@ -149,6 +149,32 @@ pub(crate) fn fall_2026() -> AcademicCalendarData {
 }
 
 #[test]
+fn no_classes_before_the_first_listed_day() {
+    // Classes start Wednesday 2026-12-02; Tuesday 2026-12-01 is not listed.
+    let data = AcademicCalendarData {
+        entries: vec![
+            entry("2026-12-02", "Instructional Day", "First Instructional Day"),
+            entry("2026-12-03", "Instructional Day", "WorkingDay"),
+        ],
+        semester_id: "AP2026273".into(),
+        update_time: 0,
+    };
+    let calendar = SemesterCalendar::of(&data);
+    let state = |date| calendar.class_day(day(date), false, &[]);
+    for (date, want) in [
+        ("2026-11-30", ClassDay::Off),
+        ("2026-12-01", ClassDay::Off),
+        ("2026-12-02", ClassDay::Held),
+        ("2026-12-03", ClassDay::Held),
+        // After the last listed day, later months may not be listed yet.
+        ("2026-12-04", ClassDay::Held),
+    ] {
+        assert_eq!(state(date), want, "{date}");
+    }
+    assert_eq!(calendar.first_class_day(), Some(day("2026-12-02")));
+}
+
+#[test]
 fn months_days_and_events() {
     let data = fall_2026();
     let calendar = SemesterCalendar::of(&data);

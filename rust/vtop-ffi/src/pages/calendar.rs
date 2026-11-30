@@ -390,13 +390,15 @@ impl SemesterCalendar {
             .map(|entry| (entry.mark, entry.title.clone()))
     }
 
-    /// Whether `day` falls between the first and last listed day; outside
-    /// that the calendar says nothing and the plain timetable applies.
+    /// Whether the calendar decides `day`: every day up to the last listed
+    /// one. VTOP lists the semester from its first month, so a day before the
+    /// first listed day has no classes. After the last listed day the plain
+    /// timetable applies, in case later months are not listed yet.
     pub(crate) fn covers(&self, day: i32) -> bool {
-        match (self.entries.keys().next(), self.entries.keys().next_back()) {
-            (Some(&first), Some(&last)) => (first..=last).contains(&day),
-            _ => false,
-        }
+        self.entries
+            .keys()
+            .next_back()
+            .is_some_and(|&last| day <= last)
     }
 
     /// The timetable weekday (0 = Monday) `day` follows: its own, or the
