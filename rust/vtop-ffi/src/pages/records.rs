@@ -221,6 +221,12 @@ pub struct AttendanceProjection {
     pub attended: i32,
     /// Projected held count (in sessions for labs).
     pub total: i32,
+    /// `base_percent` as shown: one decimal, cut so 74.96 never reads 75 ("74.9", "75").
+    pub base_label: String,
+    /// `percent` as shown, cut like `base_label`.
+    pub label: String,
+    /// The change between the two labels ("+1.7", "−0.4"); None when they match.
+    pub delta_label: Option<String>,
 }
 
 /// How remaining classes split into must-attend and can-miss for a target percentage.

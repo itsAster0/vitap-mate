@@ -1,22 +1,10 @@
 package vitapmate.features.exams
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
+import androidx.compose.ui.*
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import vitapmate.ui.AppTheme
@@ -56,7 +44,7 @@ internal fun DayHeader(day: Int, today: Int, count: Int, modifier: Modifier = Mo
 @Composable
 internal fun DateBlock(day: Int, tone: Tone, modifier: Modifier = Modifier) {
     Column(
-        modifier.widthIn(min = 46.dp).heightIn(min = 50.dp).background(tone.subtle, RoundedCornerShape(16.dp)).padding(horizontal = 6.dp, vertical = 4.dp),
+        modifier.widthIn(min = 46.dp).heightIn(min = 50.dp).background(tone.subtle, MaterialTheme.shapes.large).padding(horizontal = 6.dp, vertical = 4.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

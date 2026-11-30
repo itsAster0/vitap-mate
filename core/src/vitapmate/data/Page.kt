@@ -2,15 +2,7 @@ package vitapmate.data
 
 import android.os.Handler
 import android.os.Looper
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.Stable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.*
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -201,7 +193,7 @@ internal val PageState<*>.fetching: Boolean
  * The page [page] (its id is the log src `ui.<id>` and flows `<id>.open` / `<id>.refresh`): Rust
  * reads the cached copy first, then fetches when nothing is saved; with Auto Refresh on
  * ([Settings.autoRefresh]) also when the page was not fetched yet in this process, and when the
- * data is older than [Tunable.PageMaxAge] (6 h; on open or when the app comes back). Fetches
+ * data is older than [TunableKey.PAGE_MAX_AGE] (6 h; on open or when the app comes back). Fetches
  * outlive the screen: one shown again while its fetch runs or waits joins it, or, when it just
  * finished, shows its saved copy with no second request. [item] tells apart pages of one id (a
  * course's history: its key; see [PageId]). [cached] gets the flow id to pass as the first

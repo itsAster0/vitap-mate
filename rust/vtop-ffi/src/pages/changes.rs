@@ -198,11 +198,7 @@ impl Core {
 
     /// How many changes came after the inbox (or their page) was last seen.
     pub fn unseen_changes(&self, flow: String) -> u32 {
-        traced_sync("unseen_changes", &flow, || {
-            let store = self.store();
-            Ok(store.changes.iter().filter(|c| store.unseen(c)).count() as u32)
-        })
-        .unwrap_or(0)
+        traced_sync("unseen_changes", &flow, || Ok(self.store().unseen_count())).unwrap_or(0)
     }
 
     /// The ids of the changes [`Self::unseen_changes`] counts.

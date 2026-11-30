@@ -18,11 +18,12 @@ fn cancel(id: &str) -> HandoverEffect {
     }
 }
 
-fn notify(id: &str, expires_at: i64) -> HandoverEffect {
+fn notify(id: &str, expires_at: i64, timeout_ms: i64) -> HandoverEffect {
     HandoverEffect::Notify {
         request_id: id.into(),
         notification_id: notification_id(id),
         expires_at,
+        timeout_ms,
         asker: None,
     }
 }
@@ -58,7 +59,7 @@ fn expired_requests_are_dropped_before_notifying_or_answering() {
 fn a_notified_request_is_answered_once_the_app_shows() {
     let mut board = Board::default();
     let first = board.arrived("req-1", Some(60_000), Wake::Away, 1_000);
-    assert_eq!(first, [notify("req-1", 60_000)]);
+    assert_eq!(first, [notify("req-1", 60_000, 59_000)]);
     assert_eq!(
         board.get("req-1"),
         Some(Request::Notified { expires_at: 60_000 })
@@ -146,7 +147,7 @@ fn a_request_without_an_expiry_gets_the_server_s_lifetime() {
     let mut board = Board::default();
     assert_eq!(
         board.arrived("req", None, Wake::Away, 1_000),
-        [notify("req", 1_000 + TTL_MS)]
+        [notify("req", 1_000 + TTL_MS, 60_000)]
     );
     // A sooner expiry from a later copy wins.
     board.arrived("req", Some(5_000), Wake::Away, 1_000);
@@ -336,6 +337,7 @@ fn a_push_names_who_asked_in_its_notification() {
             request_id: "req-a".into(),
             notification_id: notification_id("req-a"),
             expires_at: 4_102_444_800_000,
+            timeout_ms: 60_000,
             asker: Some(asker),
         }]
     );
@@ -466,6 +468,7 @@ impl AppEvents for Unanswered {
     fn on_semesters(&self, _state: crate::SemesterState) {}
     fn on_sync_health(&self, _health: crate::SyncHealth, _paused: Option<String>) {}
     fn on_fetch_all(&self, _running: bool) {}
+    fn on_unseen_changes(&self, _count: u32) {}
 }
 
 #[tokio::test]

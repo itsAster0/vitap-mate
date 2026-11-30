@@ -3,10 +3,7 @@ package vitapmate.ui
 import android.os.Build
 import android.view.HapticFeedbackConstants as H
 import android.view.View
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.Stable
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalView
 import vitapmate.data.Settings
 

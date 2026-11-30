@@ -1,41 +1,15 @@
 package vitapmate.features.wrapped
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialShapes
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.toShape
+import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
+import androidx.compose.ui.*
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.CalendarRange
 import com.composables.icons.lucide.Clock
@@ -44,6 +18,7 @@ import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.RefreshCw
 import com.composables.icons.lucide.Share
 import vitapmate.core.WrappedReport
+import vitapmate.ui.Corners
 
 // The last screen: what to do with the story now.
 
@@ -86,7 +61,7 @@ internal fun outroSlide(r: WrappedReport) = Slide("outro", null, fixed = false, 
                             list.take(3).forEach { (id, name) ->
                                 Text(
                                     semesterChip(name),
-                                    Modifier.background(MaterialTheme.colorScheme.surface.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
+                                    Modifier.background(MaterialTheme.colorScheme.surface.copy(alpha = 0.45f), Corners.tile)
                                         .clickable(role = Role.Button, onClickLabel = "Switch to $name") { o.pick(id) }
                                         .testTag("wrapped.outro.semester")
                                         .padding(horizontal = 10.dp, vertical = 8.dp),
@@ -104,8 +79,8 @@ internal fun outroSlide(r: WrappedReport) = Slide("outro", null, fixed = false, 
                         if (campus.running) {
                             HubLine("Adding your class days, ${campus.done} of ${campus.total}")
                             val part = if (campus.total > 0) campus.done.toFloat() / campus.total else 0f
-                            Box(Modifier.padding(top = 6.dp).fillMaxWidth().height(6.dp).background(LocalInks.current.text.copy(alpha = 0.2f), RoundedCornerShape(3.dp))) {
-                                Box(Modifier.fillMaxWidth(part.coerceIn(0.03f, 1f)).height(6.dp).background(LocalInks.current.shape, RoundedCornerShape(3.dp)))
+                            Box(Modifier.padding(top = 6.dp).fillMaxWidth().height(6.dp).background(LocalInks.current.text.copy(alpha = 0.2f), Corners.bar)) {
+                                Box(Modifier.fillMaxWidth(part.coerceIn(0.03f, 1f)).height(6.dp).background(LocalInks.current.shape, Corners.bar))
                             }
                         } else HubLine("Gate and hostel times for ${count(campus.missing.size, "class day")}")
                     }
@@ -138,7 +113,7 @@ internal fun outroSlide(r: WrappedReport) = Slide("outro", null, fixed = false, 
 private fun Hub(modifier: Modifier, tone: Ink, icon: ImageVector, title: String, onClick: (() -> Unit)?, content: @Composable ColumnScope.() -> Unit) {
     val t = inks(tone)
     val compact = LocalFrame.current.compact
-    var m = modifier.heightIn(min = if (compact) 104.dp else 124.dp).background(t.bg, RoundedCornerShape(24.dp))
+    var m = modifier.heightIn(min = if (compact) 104.dp else 124.dp).background(t.bg, MaterialTheme.shapes.extraLarge)
     if (onClick != null) m = m.clickable(onClick = onClick).semantics { role = Role.Button; contentDescription = title }
     androidx.compose.runtime.CompositionLocalProvider(LocalInks provides t) {
         Column(m.padding(start = 14.dp, top = 12.dp, end = 14.dp, bottom = 14.dp)) {
@@ -185,8 +160,8 @@ private fun Deck(r: WrappedReport, modifier: Modifier) {
                     Box(Modifier.size(64.dp * k).background(t.shape, MaterialShapes.Cookie9Sided.toShape()), Alignment.Center) {
                         Text(value, color = t.onShape, style = type(19f * k, 800, -0.05f, 1f), maxLines = 1)
                     }
-                    Box(Modifier.padding(top = 18.dp * k).size(54.dp * k, 8.dp * k).background(t.text.copy(alpha = 0.8f), RoundedCornerShape(4.dp)))
-                    Box(Modifier.padding(top = 8.dp * k).size(38.dp * k, 6.dp * k).background(t.text.copy(alpha = 0.45f), RoundedCornerShape(3.dp)))
+                    Box(Modifier.padding(top = 18.dp * k).size(54.dp * k, 8.dp * k).background(t.text.copy(alpha = 0.8f), Corners.tight))
+                    Box(Modifier.padding(top = 8.dp * k).size(38.dp * k, 6.dp * k).background(t.text.copy(alpha = 0.45f), Corners.bar))
                 }
             }
         }

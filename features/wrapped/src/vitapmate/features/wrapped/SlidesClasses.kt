@@ -1,38 +1,18 @@
 package vitapmate.features.wrapped
 
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredWidth
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.TextAutoSize
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.MaterialShapes
-import androidx.compose.material3.Text
-import androidx.compose.material3.toShape
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
+import androidx.compose.material3.*
+import androidx.compose.ui.*
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.*
 import kotlin.math.roundToInt
 import vitapmate.core.WrappedReport
+import vitapmate.ui.Corners
 
 // Streaks, courses, close calls, rhythm and class time.
 
@@ -51,10 +31,10 @@ internal fun streakSlide(r: WrappedReport): Slide? {
         Txt(340) {
             if (total != null && share != null) {
                 // Every posted class of the semester in time order, the run where it fell.
-                BoxWithConstraints(Modifier.fillMaxWidth().height(44.dp).background(ink.text.copy(alpha = 0.14f), RoundedCornerShape(22.dp))) {
+                BoxWithConstraints(Modifier.fillMaxWidth().height(44.dp).background(ink.text.copy(alpha = 0.14f), Corners.panel)) {
                     val run = (maxWidth * s.length / total).coerceIn(16.dp, maxWidth)
                     val x = (maxWidth * s.offset.coerceAtLeast(0) / total).coerceIn(0.dp, maxWidth - run)
-                    Box(Modifier.offset(x = x).width(run).fillMaxHeight().background(ink.shape, RoundedCornerShape(22.dp)))
+                    Box(Modifier.offset(x = x).width(run).fillMaxHeight().background(ink.shape, Corners.panel))
                 }
                 Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(day(r.firstDay), color = ink.text.copy(alpha = 0.8f), style = type(12f, 600, 0f, 1.2f))
@@ -109,7 +89,7 @@ internal fun rhythmSlide(r: WrappedReport): Slide? {
                             val on = if (d.morning) i < 4 else i >= 6
                             Box(
                                 Modifier.weight(1f).fillMaxHeight((n.toFloat() / most).coerceAtLeast(0.05f))
-                                    .background(if (on) ink.shape else ink.text.copy(alpha = 0.16f), RoundedCornerShape(10.dp)),
+                                    .background(if (on) ink.shape else ink.text.copy(alpha = 0.16f), Corners.chip),
                             )
                         }
                     }
@@ -128,7 +108,7 @@ internal fun rhythmSlide(r: WrappedReport): Slide? {
             if (h != null && minis.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(top = 14.dp).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 minis.forEach { (day, line, isWorst) ->
                     val pick = if (isWorst) Ink.Danger.tone().base else ink.shape
-                    Column(Modifier.weight(1f).fillMaxHeight().background(ink.panel, RoundedCornerShape(22.dp)).padding(horizontal = 14.dp, vertical = 11.dp)) {
+                    Column(Modifier.weight(1f).fillMaxHeight().background(ink.panel, Corners.panel).padding(horizontal = 14.dp, vertical = 11.dp)) {
                         Text(WEEKDAYS[day], color = pick, style = type(21f, 800, -0.04f, 1.15f), maxLines = 1, autoSize = TextAutoSize.StepBased(minFontSize = 14.sp, maxFontSize = 21.sp))
                         Text(line, color = ink.text, style = type(12f, 600, -0.01f, 1.3f), maxLines = 2)
                         // Each weekday's misses (worst) or classes a day (quietest), Monday to Saturday.
@@ -136,7 +116,7 @@ internal fun rhythmSlide(r: WrappedReport): Slide? {
                         val top = values.maxOrNull()?.coerceAtLeast(1) ?: 1
                         Row(Modifier.padding(top = 8.dp).height(22.dp), horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.Bottom) {
                             values.forEachIndexed { i, v ->
-                                Box(Modifier.width(6.dp).height((4f + 18f * v / top).dp).background(if (i == day) pick else ink.text.copy(alpha = 0.26f), RoundedCornerShape(3.dp)))
+                                Box(Modifier.width(6.dp).height((4f + 18f * v / top).dp).background(if (i == day) pick else ink.text.copy(alpha = 0.26f), Corners.bar))
                             }
                         }
                     }
@@ -144,7 +124,7 @@ internal fun rhythmSlide(r: WrappedReport): Slide? {
                 if (minis.size == 1) Box(Modifier.weight(1f))
             }
             if (early != null) Row(
-                Modifier.fillMaxWidth().padding(top = 8.dp).background(ink.panel, RoundedCornerShape(26.dp)).padding(horizontal = 20.dp, vertical = 10.dp),
+                Modifier.fillMaxWidth().padding(top = 8.dp).background(ink.panel, Corners.card).padding(horizontal = 20.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {
@@ -194,7 +174,7 @@ internal fun coursesSlide(r: WrappedReport): Slide? {
         top.drop(1).forEachIndexed { i, (name, percent) ->
             Row(
                 Modifier.offset(24.dp, (182 + 54 * i).dp).width((300 - 32 * i).dp).height(48.dp)
-                    .background(ink.mid, RoundedCornerShape(24.dp)).padding(horizontal = 16.dp),
+                    .background(ink.mid, MaterialTheme.shapes.extraLarge).padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text("$percent%", Modifier.width(62.dp), color = ink.text, style = type(20f, 800, -0.04f, 1f), maxLines = 1)
@@ -206,7 +186,7 @@ internal fun coursesSlide(r: WrappedReport): Slide? {
         if (never.isNotEmpty()) Box(Modifier.offset(24.dp, (182 + 54 * (top.size - 1)).dp)) {
             Chip(if (never.size == 1) "Never missed: ${titled(never[0])}" else "Never missed in ${never.size} courses")
         }
-        Shaped(RoundedCornerShape(36.dp), 22, 356, 132, 72, color = lab.shape, text = "${a.leastPercent}%", size = 38f, textColor = lab.onShape, rotate = -6f)
+        Shaped(MaterialTheme.shapes.extraExtraLarge, 22, 356, 132, 72, color = lab.shape, text = "${a.leastPercent}%", size = 38f, textColor = lab.onShape, rotate = -6f)
         Txt(446) {
             Text("Least attended", color = lab.text.copy(alpha = 0.8f), style = type(14f, 600, -0.01f, 1.3f))
             Text(titled(a.least), Modifier.padding(top = 8.dp), color = lab.text, style = type(32f))
@@ -242,9 +222,9 @@ internal fun closeCallSlide(r: WrappedReport): Slide? {
         // 50% to 100%, the 75% line, the moment's percent.
         Txt(332) {
             val at = ((c.percent - 50) / 50f).coerceIn(0f, 1f)
-            BoxWithConstraints(Modifier.fillMaxWidth().height(44.dp).background(ink.text.copy(alpha = 0.14f), RoundedCornerShape(22.dp))) {
-                Box(Modifier.width(maxWidth * at).fillMaxHeight().background(ink.shape, RoundedCornerShape(22.dp)))
-                Box(Modifier.offset(maxWidth / 2 - 3.dp, (-10).dp).size(6.dp, 64.dp).background(ink.text, RoundedCornerShape(3.dp)))
+            BoxWithConstraints(Modifier.fillMaxWidth().height(44.dp).background(ink.text.copy(alpha = 0.14f), Corners.panel)) {
+                Box(Modifier.width(maxWidth * at).fillMaxHeight().background(ink.shape, Corners.panel))
+                Box(Modifier.offset(maxWidth / 2 - 3.dp, (-10).dp).size(6.dp, 64.dp).background(ink.text, Corners.bar))
                 Box(Modifier.offset(x = (maxWidth * at - 22.dp).coerceIn(0.dp, maxWidth - 44.dp)).size(44.dp).background(ink.onShape, MaterialShapes.Cookie9Sided.toShape()))
             }
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -305,12 +285,12 @@ internal fun timeSlide(r: WrappedReport): Slide? {
             }
             Spacer(Modifier.weight(1f).heightIn(min = 12.dp))
             if (room != null || faculty != null) Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (room != null) Column(Modifier.weight(1f).fillMaxHeight().background(ink.panel, RoundedCornerShape(22.dp)).padding(horizontal = 14.dp, vertical = 12.dp)) {
+                if (room != null) Column(Modifier.weight(1f).fillMaxHeight().background(ink.panel, Corners.panel).padding(horizontal = 14.dp, vertical = 12.dp)) {
                     Text("Your room", color = ink.text.copy(alpha = 0.8f), style = type(12f, 600, -0.01f, 1.2f))
                     Text(room, Modifier.padding(top = 4.dp), color = ink.shape, style = type(26f, 800, -0.04f, 1.1f), maxLines = 2)
                     Text("${count(roomHours, "hour")} here, more than anywhere", Modifier.padding(top = 4.dp), color = ink.text, style = type(12f, 600, -0.01f, 1.3f), maxLines = 3)
                 }
-                if (faculty != null) Column(Modifier.weight(1f).fillMaxHeight().background(ink.panel, RoundedCornerShape(22.dp)).padding(horizontal = 14.dp, vertical = 12.dp)) {
+                if (faculty != null) Column(Modifier.weight(1f).fillMaxHeight().background(ink.panel, Corners.panel).padding(horizontal = 14.dp, vertical = 12.dp)) {
                     Text("Your faculty", color = ink.text.copy(alpha = 0.8f), style = type(12f, 600, -0.01f, 1.2f))
                     Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         val initials = faculty.split(' ').filter { it.isNotBlank() && !it.endsWith('.') }.take(2).joinToString("") { it.take(1) }

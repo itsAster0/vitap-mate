@@ -16,12 +16,7 @@ import android.provider.CalendarContract.Calendars
 import android.provider.CalendarContract.Events
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
@@ -34,39 +29,32 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import vitapmate.core.CalendarDay
-import vitapmate.core.CalendarMark
-import vitapmate.core.Core
+import vitapmate.core.CalendarRow
+import vitapmate.core.SyncEvent
 import vitapmate.data.AppCore
-import vitapmate.data.CalendarDiff
-import vitapmate.data.DAY_MS
 import vitapmate.data.Foreground
 import vitapmate.data.Settings
-import vitapmate.data.SyncEvent
 import vitapmate.data.attempt
-import vitapmate.data.istDay
+import vitapmate.data.clockMs
 import vitapmate.observability.Log
 import vitapmate.observability.flow
 import vitapmate.observability.logAction
 import vitapmate.ui.AppTheme
 import vitapmate.ui.Palette
-import vitapmate.ui.clock
 import vitapmate.ui.rememberHaptics
 
 /**
- * Settings → Calendar (off by default): the next [DAYS] days of classes, the dated exam papers and
+ * Settings → Calendar (off by default): the next two weeks of classes, the dated exam papers and
  * the academic calendar's holidays, exam and no-class days, written from the cache into a local
  * "Vitap Mate" calendar on the phone (CalendarContract), so Google Calendar, watches and assistants
  * show them. Each event carries a stable key (SYNC_DATA1) and a sync writes only the difference
- * ([CalendarDiff]); turning it off deletes the calendar. Runs on turning on, on opening the app and
+ * (Rust's `calendar_plan`); turning it off deletes the calendar. Runs on turning on, on opening the app and
  * after each background sync. Flow `calendar.sync`, log src `calendar`.
  */
 object CalendarSync {
-    const val DAYS = 14
     private const val NAME = "Vitap Mate"
     private val PERMISSIONS = arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR)
     private val IST: TimeZone = TimeZone.getTimeZone("Asia/Kolkata")
-    private val MARKED = setOf(CalendarMark.HOLIDAY, CalendarMark.EXAM, CalendarMark.LAB_FAT, CalendarMark.NO_CLASSES)
     private val PROJECTION = arrayOf(Events._ID, Events.SYNC_DATA1, Events.TITLE, Events.DTSTART, Events.DTEND, Events.ALL_DAY, Events.EVENT_LOCATION, Events.DESCRIPTION)
 
     /** One sync at a time, so two can't insert the same events. */
@@ -85,24 +73,23 @@ object CalendarSync {
                         Settings.calendarSync = false
                         return@withLock Log.warn("calendar", "permission revoked, turned off", f)
                     }
-                    val wanted = attempt { events(AppCore.await(), f, istDay(System.currentTimeMillis())) }
+                    val c = attempt { AppCore.await() }
                         .onFailure { Log.warn("calendar", "cache unavailable: ${it::class.simpleName}", f) }.getOrNull() ?: return@withLock
                     val cr = app.contentResolver
                     val cal = calendarId(cr) ?: create(cr)
                     val rows = cr.query(Events.CONTENT_URI, PROJECTION, "${Events.CALENDAR_ID}=? AND ${Events.DELETED}=0", arrayOf("$cal"), null)?.use { c ->
-                        buildMap {
-                            while (c.moveToNext()) put(c.getLong(0), c.getString(1)?.let { SyncEvent(it, c.getString(2).orEmpty(), c.getLong(3), c.getLong(4), c.getInt(5) == 1, c.getString(6).orEmpty(), c.getString(7).orEmpty()) })
+                        buildList {
+                            while (c.moveToNext()) add(CalendarRow(c.getLong(0), c.getString(1)?.let { SyncEvent(it, c.getString(2).orEmpty(), c.getLong(3), c.getLong(4), c.getInt(5) == 1, c.getString(6).orEmpty(), c.getString(7).orEmpty()) }))
                         }
                     }.orEmpty()
-                    // From today's midnight in India: earlier events stay as they were.
-                    val d = CalendarDiff.of(rows, wanted, istDay(System.currentTimeMillis()) * DAY_MS - IST.rawOffset)
+                    val d = c.calendarPlan(f, clockMs(), rows)
                     val uri = Events.CONTENT_URI.asAdapter()
                     val ops = ArrayList<ContentProviderOperation>()
                     d.insert.mapTo(ops) { ContentProviderOperation.newInsert(uri).withValues(values(cal, it)).build() }
-                    d.update.mapTo(ops) { (id, e) -> ContentProviderOperation.newUpdate(ContentUris.withAppendedId(uri, id)).withValues(values(cal, e)).build() }
+                    d.update.mapNotNullTo(ops) { r -> r.event?.let { ContentProviderOperation.newUpdate(ContentUris.withAppendedId(uri, r.id)).withValues(values(cal, it)).build() } }
                     d.delete.mapTo(ops) { ContentProviderOperation.newDelete(ContentUris.withAppendedId(uri, it)).build() }
                     ops.chunked(200).forEach { cr.applyBatch(AUTHORITY, ArrayList(it)) }
-                    Log.info("calendar", "synced", f, mapOf("inserted" to "${d.insert.size}", "updated" to "${d.update.size}", "deleted" to "${d.delete.size}", "events" to "${wanted.size}"))
+                    Log.info("calendar", "synced", f, mapOf("inserted" to "${d.insert.size}", "updated" to "${d.update.size}", "deleted" to "${d.delete.size}"))
                 }
             }
         }
@@ -120,45 +107,6 @@ object CalendarSync {
             }
         }
     }
-
-    /** Classes, exam papers and marked days, each with its stable key. */
-    private fun events(c: Core, f: String, today: Int): List<SyncEvent> {
-        val classes = c.scheduledDays(f, today, DAYS).orEmpty().flatMap { (day, slots) ->
-            slots.map { s ->
-                SyncEvent(
-                    "class.$day.${s.start}.${s.code}", s.name, at(day, s.start), at(day, s.end),
-                    location = join(" ", s.block, s.room), description = join(" · ", s.slot, s.faculty, s.code),
-                )
-            }
-        }
-        val exams = c.cachedExams(f)?.groups.orEmpty().flatMap { g ->
-            g.papers.mapNotNull { p ->
-                val day = p.day ?: return@mapNotNull null
-                val about = join(" · ", p.reporting?.let { "Reporting ${clock(it, true)}" }, p.seat?.let { "Seat $it" }, p.seatNo?.let { "Seat no. $it" }, p.slot, p.code)
-                val key = "exam.${g.name}.${p.key}"
-                val title = "${g.name}: ${p.name}"
-                val start = p.start
-                if (start == null) SyncEvent(key, title, day * DAY_MS, (day + 1) * DAY_MS, true, p.venue.orEmpty(), about)
-                else SyncEvent(key, title, at(day, start), at(day, p.end ?: (start + 180)), false, p.venue.orEmpty(), about)
-            }
-        }
-        // A run of days with one title (a week of CATs) is one all-day event.
-        val runs = mutableListOf<MutableList<CalendarDay>>()
-        c.cachedCalendar(f)?.months.orEmpty().flatMap { it.days }.filter { it.mark in MARKED }.distinctBy { it.day }.sortedBy { it.day }.forEach { d ->
-            val last = runs.lastOrNull()?.last()
-            if (last != null && last.day + 1 == d.day && last.title == d.title) runs.last() += d else runs += mutableListOf(d)
-        }
-        val days = runs.map { r ->
-            val first = r.first()
-            SyncEvent("day.${first.day}", first.title.ifEmpty { first.label }, first.day * DAY_MS, (r.last().day + 1) * DAY_MS, true, description = first.label)
-        }
-        return classes + exams + days
-    }
-
-    /** Epoch ms of [minute] past midnight in India on [day]. */
-    private fun at(day: Int, minute: Int): Long = day * DAY_MS + minute * 60_000L - IST.rawOffset
-
-    private fun join(sep: String, vararg parts: String?) = parts.filterNot { it.isNullOrEmpty() }.joinToString(sep)
 
     private fun values(cal: Long, e: SyncEvent) = ContentValues().apply {
         put(Events.CALENDAR_ID, cal)

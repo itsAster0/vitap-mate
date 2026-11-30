@@ -1,47 +1,19 @@
 package vitapmate.features.wrapped
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.TextAutoSize
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.ReadOnlyComposable
-import androidx.compose.runtime.Stable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.*
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.*
 import androidx.compose.ui.layout.LastBaseline
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.em
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.style.*
+import androidx.compose.ui.unit.*
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -49,6 +21,7 @@ import vitapmate.core.WrappedReport
 import vitapmate.core.WrappedTitle
 import vitapmate.ui.AppTheme
 import vitapmate.ui.Tone
+import vitapmate.ui.Corners
 
 /*
  * The story's slides, in design dp. On screen the frame is the screen's width over a scale of
@@ -303,7 +276,7 @@ internal fun BigBeside(number: String, size: Float, heading: String, headingSize
 @Composable
 internal fun Chip(text: String, modifier: Modifier = Modifier) {
     val ink = LocalInks.current
-    Box(modifier.heightIn(min = 32.dp).background(ink.text.copy(alpha = 0.14f), RoundedCornerShape(16.dp)).padding(horizontal = 14.dp, vertical = 6.dp), Alignment.CenterStart) {
+    Box(modifier.heightIn(min = 32.dp).background(ink.text.copy(alpha = 0.14f), MaterialTheme.shapes.large).padding(horizontal = 14.dp, vertical = 6.dp), Alignment.CenterStart) {
         Text(text, color = ink.text, style = type(13f, 600, -0.01f, 1.2f), maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
@@ -353,7 +326,7 @@ internal fun Minis(y: Int, items: List<Pair<String, String>>, columns: Int = 2) 
             items.chunked(columns).forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     row.forEach { (value, label) ->
-                        Column(Modifier.weight(1f).background(ink.panel, RoundedCornerShape(22.dp)).padding(horizontal = 14.dp, vertical = 12.dp)) {
+                        Column(Modifier.weight(1f).background(ink.panel, Corners.panel).padding(horizontal = 14.dp, vertical = 12.dp)) {
                             Text(value, color = ink.shape, style = type(22f, 800, -0.04f, 1.15f), maxLines = 2, overflow = TextOverflow.Ellipsis)
                             Text(label, color = ink.text, style = type(12f, 600, -0.01f, 1.3f))
                         }
@@ -369,7 +342,7 @@ internal fun Minis(y: Int, items: List<Pair<String, String>>, columns: Int = 2) 
 @Composable
 internal fun Panel(y: Int, modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
     Box(
-        Modifier.offset(24.dp, y.dp).width(312.dp).background(LocalInks.current.panel, RoundedCornerShape(28.dp)).then(modifier),
+        Modifier.offset(24.dp, y.dp).width(312.dp).background(LocalInks.current.panel, MaterialTheme.shapes.extraLargeIncreased).then(modifier),
         content = content,
     )
 }
@@ -395,7 +368,7 @@ internal fun MiniRow(items: List<Pair<String, String>>, modifier: Modifier = Mod
         items.chunked(columns).forEach { row ->
             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 row.forEach { (value, label) ->
-                    Column(Modifier.weight(1f).fillMaxHeight().background(ink.panel, RoundedCornerShape(22.dp)).padding(horizontal = 14.dp, vertical = 11.dp)) {
+                    Column(Modifier.weight(1f).fillMaxHeight().background(ink.panel, Corners.panel).padding(horizontal = 14.dp, vertical = 11.dp)) {
                         Text(value, color = ink.shape, style = type(22f, 800, -0.04f, 1.15f), maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Text(label, color = ink.text, style = type(12f, 600, -0.01f, 1.3f), maxLines = 3, overflow = TextOverflow.Ellipsis)
                     }

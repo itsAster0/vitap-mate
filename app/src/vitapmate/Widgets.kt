@@ -7,9 +7,7 @@ import android.os.Build
 import androidx.annotation.DrawableRes
 import androidx.collection.intSetOf
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.unit.TextUnit
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.*
 import androidx.glance.ColorFilter
 import androidx.glance.GlanceModifier
 import androidx.glance.GlanceTheme

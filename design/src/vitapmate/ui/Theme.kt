@@ -1,25 +1,11 @@
 package vitapmate.ui
 
 import android.os.Build
-import androidx.compose.animation.core.FiniteAnimationSpec
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.*
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.LocalTextStyle
-import androidx.compose.material3.MaterialExpressiveTheme
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MotionScheme
-import androidx.compose.material3.Shapes
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.ReadOnlyComposable
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -43,6 +29,27 @@ object Radii {
     val lg = 16.dp
     val xl = 24.dp
     val pill = 999.dp
+}
+
+/**
+ * Corners screens repeat between the M3 steps (`MaterialTheme.shapes`: 6, 8, 12, 16, 20, 24, 28,
+ * 36 dp); a radius on that scale uses the M3 shape instead.
+ */
+object Corners {
+    /** 3 dp: bars, ticks and legend swatches. */
+    val bar = RoundedCornerShape(3.dp)
+    /** 4 dp: nearly square (a page, a failed run). */
+    val tight = RoundedCornerShape(4.dp)
+    /** 10 dp: small chips and grid cells. */
+    val chip = RoundedCornerShape(10.dp)
+    /** 14 dp: icon tiles, badges and notes inside a card. */
+    val tile = RoundedCornerShape(14.dp)
+    /** 18 dp: blocks inset in a card or sheet. */
+    val inset = RoundedCornerShape(18.dp)
+    /** 22 dp: Wrapped's slide panels. */
+    val panel = RoundedCornerShape(22.dp)
+    /** 26 dp: large cards (a document, the calculator). */
+    val card = RoundedCornerShape(26.dp)
 }
 
 /** Motion durations in ms for hand-written tweens; M3 components use [AppMotionScheme]. */

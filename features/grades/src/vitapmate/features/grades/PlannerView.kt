@@ -1,50 +1,20 @@
 package vitapmate.features.grades
 
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.*
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
-import androidx.compose.material3.CircularWavyProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.*
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.ArrowRight
 import com.composables.icons.lucide.CalendarDays
@@ -74,6 +44,7 @@ import vitapmate.ui.ToneBadge
 import vitapmate.ui.nums
 import vitapmate.ui.tappable
 import vitapmate.data.attempt
+import vitapmate.ui.labelMediumSemiBold
 
 /**
  * The GPA planner: planned courses (this semester's from the saved timetable to start) give the
@@ -163,7 +134,7 @@ internal fun PlannerView(planner: Planner, history: GradeHistory?, list: LazyLis
 private fun PlanSummary(planner: Planner, plan: GpaPlan, count: Int, joined: Boolean) {
     val muted = AppTheme.tones.accentTone.onSubtle
     val tone = gradeTone(plan.letter)
-    val label = MaterialTheme.typography.labelMedium
+    val label = MaterialTheme.typography.labelMediumSemiBold
     val ring by animateFloatAsState((plan.semesterGpa / 10).toFloat(), MaterialTheme.motionScheme.defaultSpatialSpec())
     AccentBlock(Modifier.fillMaxWidth().testTag("grades.plan.summary"), attached(0, if (joined) 2 else 1)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -173,10 +144,10 @@ private fun PlanSummary(planner: Planner, plan: GpaPlan, count: Int, joined: Boo
             }
             Spacer(Modifier.width(Space.lg))
             Column(Modifier.weight(1f)) {
-                Text("Semester GPA", style = label, fontWeight = FontWeight.SemiBold, color = muted)
+                Text("Semester GPA", style = label, color = muted)
                 Text("$count ${if (count == 1) "course" else "courses"} · ${plan.credits.creditsLabel()} credits", style = MaterialTheme.typography.bodyMedium)
                 Spacer(Modifier.height(Space.md))
-                Text("Projected CGPA", style = label, fontWeight = FontWeight.SemiBold, color = muted)
+                Text("Projected CGPA", style = label, color = muted)
                 val current = plan.current
                 val projected = plan.projected
                 if (current == null || projected == null) {
@@ -208,7 +179,7 @@ private fun PlanSummary(planner: Planner, plan: GpaPlan, count: Int, joined: Boo
                 style = MaterialTheme.typography.labelMedium,
                 color = muted,
             )
-            Text(if (planner.editBase) "Done" else "Edit", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = AppTheme.tones.accent)
+            Text(if (planner.editBase) "Done" else "Edit", style = MaterialTheme.typography.labelMediumSemiBold, color = AppTheme.tones.accent)
         }
         val motion = MaterialTheme.motionScheme
         AnimatedVisibility(
@@ -247,7 +218,7 @@ private fun TargetCard(plan: GpaPlan, modifier: Modifier, onTarget: (Double) -> 
     val needed = plan.needed ?: return
     SectionCard(modifier.fillMaxWidth().testTag("grades.plan.target"), shape = attached(1, 2)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Target CGPA", Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = scheme.onSurfaceVariant)
+            Text("Target CGPA", Modifier.weight(1f), style = MaterialTheme.typography.labelMediumSemiBold, color = scheme.onSurfaceVariant)
             StepButton(Lucide.Minus, if (plan.target > 5) ({ onTarget(plan.target - 0.05) }) else null, "Lower target", Modifier.testTag("grades.plan.target.less"))
             Text(plan.target.fixed2(), Modifier.width(64.dp), style = MaterialTheme.typography.titleLargeEmphasized.nums(), textAlign = TextAlign.Center)
             StepButton(Lucide.Plus, if (plan.target < 9.995) ({ onTarget(minOf(10.0, plan.target + 0.05)) }) else null, "Raise target", Modifier.testTag("grades.plan.target.more"))

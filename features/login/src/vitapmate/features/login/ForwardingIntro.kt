@@ -1,21 +1,10 @@
 package vitapmate.features.login
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.size
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.Icon
-import androidx.compose.material3.LoadingIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.*
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -28,6 +17,7 @@ import com.composables.icons.lucide.Lock
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Smartphone
 import kotlinx.coroutines.delay
+import vitapmate.core.ForwardingOp
 import vitapmate.ui.AppTheme
 import vitapmate.ui.Button
 import vitapmate.ui.Space
@@ -56,7 +46,7 @@ internal fun ForwardingIntro(onSetUp: () -> Unit) {
         color = scheme.onSurfaceVariant,
     )
     ForwardingFeedbackNote()
-    val busy = MailForwarding.busy == ForwardingOp.Setup
+    val busy = MailForwarding.busy == ForwardingOp.SETUP
     Button(if (busy) null else onSetUp, Modifier.fillMaxWidth().testTag("forwarding.setup"), prefix = if (busy) null else Lucide.Forward) {
         if (busy) LoadingIndicator(Modifier.size(20.dp))
         Text(if (busy) proofStage() else "Set up my address")

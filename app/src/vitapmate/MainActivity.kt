@@ -9,10 +9,8 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.runtime.*
+import androidx.compose.ui.platform.*
 import androidx.compose.ui.unit.Density
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.withStarted
@@ -22,7 +20,7 @@ import vitapmate.data.AppCore
 import vitapmate.data.AppScope
 import vitapmate.data.Foreground
 import vitapmate.data.Settings
-import vitapmate.data.ThemeMode
+import vitapmate.core.ThemeMode
 import vitapmate.ui.Palette
 import vitapmate.ui.AppTheme
 import kotlin.time.Duration.Companion.microseconds
@@ -61,9 +59,9 @@ class MainActivity : ComponentActivity() {
         SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT).let { enableEdgeToEdge(it, it) }
         setContent {
             val dark = when (Settings.themeMode) {
-                ThemeMode.System -> isSystemInDarkTheme()
-                ThemeMode.Light -> false
-                ThemeMode.Dark -> true
+                ThemeMode.SYSTEM -> isSystemInDarkTheme()
+                ThemeMode.LIGHT -> false
+                ThemeMode.DARK -> true
             }
             // Transparent bars whose icons follow the theme (the activity handles uiMode itself).
             DisposableEffect(dark) {

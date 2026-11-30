@@ -2,59 +2,22 @@ package vitapmate.features.docs
 
 import vitapmate.ui.rememberHaptics
 import android.graphics.BitmapFactory
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LoadingIndicator
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
-import androidx.compose.runtime.remember
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.*
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.platform.*
+import androidx.compose.ui.text.*
+import androidx.compose.ui.text.font.*
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.*
 import com.composables.icons.lucide.ExternalLink
 import com.composables.icons.lucide.FileX
 import com.composables.icons.lucide.LocateFixed
@@ -64,8 +27,8 @@ import com.composables.icons.lucide.X
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import vitapmate.data.Doc
-import vitapmate.data.DocKind
+import vitapmate.core.Doc
+import vitapmate.core.DocKind
 import vitapmate.data.Docs
 import vitapmate.data.attempt
 import vitapmate.data.readSpreadsheet
@@ -108,13 +71,13 @@ internal fun DocContent(doc: Doc, embedded: Boolean, inTab: Boolean = false) {
         false -> return EmptyView(Lucide.FileX, "File missing")
         true -> Unit
     }
-    failed?.let { return EmptyView(Lucide.FileX, "Couldn't read this file", message = (it as? vitapmate.data.MessMenuFormatException)?.message) }
+    failed?.let { return EmptyView(Lucide.FileX, "Couldn't read this file", message = (it as? vitapmate.core.MessMenuException.Format)?.reason) }
     when {
-        doc.kind == DocKind.Spreadsheet && doc.asMessMenu -> MessMenuView(doc, compact = embedded, onFailed = fail, inTab = inTab)
-        doc.kind == DocKind.Pdf -> PdfView(doc, embedded, fail)
-        doc.kind == DocKind.Image -> ImageView(doc, embedded, fail)
-        doc.kind == DocKind.Spreadsheet -> SheetView(doc, embedded, fail)
-        doc.kind == DocKind.Text -> TextView(doc, embedded, fail)
+        doc.kind == DocKind.SPREADSHEET && doc.asMessMenu -> MessMenuView(doc, compact = embedded, onFailed = fail, inTab = inTab)
+        doc.kind == DocKind.PDF -> PdfView(doc, embedded, fail)
+        doc.kind == DocKind.IMAGE -> ImageView(doc, embedded, fail)
+        doc.kind == DocKind.SPREADSHEET -> SheetView(doc, embedded, fail)
+        doc.kind == DocKind.TEXT -> TextView(doc, embedded, fail)
         else -> {
             val context = LocalContext.current
             EmptyView(Lucide.ExternalLink, doc.name, action = { OutlinedButton({ openWith(context, doc) }) { Text("Open with…") } })
@@ -158,7 +121,7 @@ private fun TextView(doc: Doc, embedded: Boolean, onFailed: (Throwable) -> Unit)
     Column(Modifier.fillMaxSize().testTag("docs.viewer.text")) {
         if (!embedded) ViewerSearch(query) { query = it }
         SelectionContainer {
-            LazyColumn(Modifier.fillMaxSize().padding(horizontal = Space.sm).background(AppTheme.colors.card, RoundedCornerShape(Radii.md)).padding(Space.md)) {
+            LazyColumn(Modifier.fillMaxSize().padding(horizontal = Space.sm).background(AppTheme.colors.card, MaterialTheme.shapes.medium).padding(Space.md)) {
                 if (lines.isEmpty()) item { Text("No matches found.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 items(lines) { line ->
                     Text(marked(line, needle, highlight), fontFamily = FontFamily.Monospace, fontSize = 13.sp, lineHeight = 19.sp)

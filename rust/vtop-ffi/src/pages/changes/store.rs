@@ -125,6 +125,11 @@ pub(super) fn upgraded(mut store: Store) -> Store {
 }
 
 impl Store {
+    pub(super) fn unseen_count(&self) -> u32 {
+        let unseen = self.changes.iter().filter(|c| self.unseen(c)).count();
+        u32::try_from(unseen).unwrap_or(u32::MAX)
+    }
+
     pub(super) fn unseen(&self, change: &Change) -> bool {
         let kind = self.seen_kinds.get(&change.kind).copied().unwrap_or(0);
         change.at_ms > self.seen_ms.max(kind)
@@ -233,6 +238,16 @@ impl Core {
         let mut store = upgraded(self.read::<Store>(FILE).unwrap_or_default());
         change(&mut store);
         self.write_plain(FILE, &store);
+        let unseen = store.unseen_count();
+        self.events
+            .tell("unseen", |listener| listener.on_unseen_changes(unseen));
+    }
+
+    /// Tells the app the inbox's unseen count ([`crate::events::AppEvents::on_unseen_changes`]).
+    pub(crate) fn push_unseen(&self) {
+        let unseen = self.store().unseen_count();
+        self.events
+            .tell("unseen", |listener| listener.on_unseen_changes(unseen));
     }
 }
 

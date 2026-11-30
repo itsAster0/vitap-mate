@@ -1,28 +1,16 @@
 package vitapmate.features.attendance
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
+import androidx.compose.ui.*
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.*
 import com.composables.icons.lucide.BadgeCheck
 import com.composables.icons.lucide.Check
 import com.composables.icons.lucide.CircleDot
@@ -41,6 +29,8 @@ import vitapmate.ui.connected
 import vitapmate.ui.formatDay
 import vitapmate.ui.is24Hour
 import vitapmate.ui.nums
+import vitapmate.ui.labelSmallSemiBold
+import vitapmate.ui.Corners
 
 /**
  * Every class, newest first, by month (`attendance.detail.history`, rows
@@ -90,21 +80,20 @@ private fun ClassRow(row: AttendedClass, shape: Shape) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(
-            Modifier.size(44.dp).background(if (tint) tone.subtle else scheme.surfaceContainer, RoundedCornerShape(14.dp)),
+            Modifier.size(44.dp).background(if (tint) tone.subtle else scheme.surfaceContainer, Corners.tile),
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             val ink = if (tint) tone.onSubtle else scheme.onSurface
             Text(formatDay(row.day, "d"), style = MaterialTheme.typography.titleSmallEmphasized.nums(fontWeight = FontWeight.W800, lineHeight = 18.sp), color = ink)
-            Text(formatDay(row.day, "EEE"), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = ink.copy(alpha = 0.8f))
+            Text(formatDay(row.day, "EEE"), style = MaterialTheme.typography.labelSmallSemiBold, color = ink.copy(alpha = 0.8f))
         }
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             val time = row.start?.let { start -> row.end?.let { "${clock(start, h24)}–${clock(it, h24)}" } ?: clock(start, h24) }
             Text(
                 listOfNotNull(row.slot.ifBlank { null }, time).joinToString(" · "),
-                style = MaterialTheme.typography.bodyMedium.nums(),
-                fontWeight = FontWeight.SemiBold,
+                style = MaterialTheme.typography.bodyMediumEmphasized.nums(),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

@@ -26,69 +26,14 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import vitapmate.core.Doc
+import vitapmate.core.DocSort
 import vitapmate.core.FileLink
 import vitapmate.core.FolderFile
 import vitapmate.core.docKindOf
+import vitapmate.core.newestMessMenu
 import vitapmate.observability.Log
 import vitapmate.observability.flow
-import vitapmate.core.Doc as RustDoc
-import vitapmate.core.DocKind as RustDocKind
-import vitapmate.core.DocSort as RustDocSort
-import vitapmate.core.newestMessMenu as rustNewestMessMenu
-import vitapmate.core.queryDocs as rustQueryDocs
-
-/** What Docs can show a file as, from its extension; anything else is a plain [File]. */
-enum class DocKind {
-    Pdf,
-    Image,
-    Spreadsheet,
-    Text,
-    File;
-
-    companion object {
-        fun of(fileName: String): DocKind = docKindOf(fileName).toKotlin()
-    }
-}
-
-/**
- * A saved document: the file at [uri] in the download folder ([Downloads]), [file] its file name
- * there (for the kind and type); [source] is where it came from ("import", "vtop", "outing", ...).
- * [page] and [zoom] are where the viewer was left.
- */
-data class Doc(
-    val id: String,
-    val name: String,
-    val file: String,
-    /** Null only for a document still in app storage from before (moved out at start). */
-    val uri: String?,
-    val kind: DocKind,
-    val size: Long,
-    val source: String,
-    val addedAt: Long,
-    val lastOpenedAt: Long? = null,
-    /** A spreadsheet read as the mess menu instead of a table; the file is unchanged. */
-    val asMessMenu: Boolean = false,
-    val page: Int = 0,
-    val zoom: Float = 1f,
-)
-
-/** The Flutter app's Docs sort options. */
-enum class DocSort(val label: String) {
-    RecentlyOpened("Recently opened"),
-    RecentlyAdded("Recently added"),
-    NameAscending("Name A–Z"),
-    NameDescending("Name Z–A"),
-    Largest("Largest first"),
-    /** By kind (PDFs, images, sheets, ...), then name. */
-    Type("Type"),
-}
-
-/** [docs] whose name contains [query] (of [kind] when given), in [sort] order; ties by name, then id (Flutter's `queryDocs`). */
-fun queryDocs(docs: List<Doc>, sort: DocSort, query: String = "", kind: DocKind? = null): List<Doc> =
-    rustQueryDocs(docs.map(Doc::toRust), sort.toRust(), query, kind?.toRust()).map(RustDoc::toKotlin)
-
-/** The newest of these documents read as the mess menu. */
-fun List<Doc>.newestMessMenu(): Doc? = rustNewestMessMenu(map(Doc::toRust))?.toKotlin()
 
 /**
  * The app's view of the files it saved for the student (VTOP downloads, outing passes, imported
@@ -101,7 +46,7 @@ object Docs {
     private const val DOWNLOAD_RECHECK_MS = 30_000L
 
     private val state = mutableStateOf<List<Doc>>(emptyList())
-    private val sortState = mutableStateOf(DocSort.RecentlyOpened)
+    private val sortState = mutableStateOf(DocSort.RECENTLY_OPENED)
     private val lock = Mutex()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val ready = CompletableDeferred<Unit>()
@@ -127,7 +72,7 @@ object Docs {
     }
 
     /** The newest document read as the mess menu, once the index has been read. */
-    suspend fun messMenu(): Doc? = loaded().newestMessMenu()
+    suspend fun messMenu(): Doc? = newestMessMenu(loaded())
 
     /** A sort picked but not yet written; it wins over the index's when picked before that is read. */
     private val pickedSort = AtomicReference<DocSort?>(null)
@@ -147,7 +92,7 @@ object Docs {
                     // Null: a later pick's write already saved it.
                     val latest = pickedSort.getAndSet(null) ?: return@withLock
                     sortState.value = latest
-                    flow("docs.sort") { f -> AppCore.await().docsSortSet(f, latest.toRust()) }
+                    flow("docs.sort") { f -> AppCore.await().docsSortSet(f, latest) }
                 }
             }
         }
@@ -174,12 +119,12 @@ object Docs {
                     attempt {
                         flow("docs.init") { f ->
                             val core = AppCore.await()
-                            val savedSort = core.docsSort(f).toKotlin()
+                            val savedSort = core.docsSort(f)
                             val picked = pickedSort.getAndSet(null)
                             val activeSort = picked ?: savedSort
-                            if (picked != null) core.docsSortSet(f, picked.toRust())
+                            if (picked != null) core.docsSortSet(f, picked)
                             sortState.value = activeSort
-                            state.value = core.docs(f).map(RustDoc::toKotlin)
+                            state.value = core.docs(f)
                         }
                     }.onFailure { Log.error("docs", "index unreadable: ${it::class.simpleName}") }
                 }
@@ -190,9 +135,11 @@ object Docs {
             // Where Rust used to stream course files, with any partial ones: nothing writes there now.
             File(ctx.filesDir, "downloads").deleteRecursively()
             migrate()
-            downloads(ctx).all.forEach { (key, value) ->
-                val saved = value as? String ?: return@forEach
-                key.toLongOrNull()?.let { watchDownload(ctx, it, saved.substringAfter('/'), saved.substringBefore('/')) }
+            val old = ctx.getSharedPreferences("docs_downloads", Context.MODE_PRIVATE)
+            attempt {
+                val pending = flow("docs.resume") { f -> AppCore.await().docsDownloadsPending(f, old.all.mapValues { "${it.value}" }) }
+                old.edit().clear().apply()
+                pending.forEach { watch(ctx, it.id, it.name, it.source) }
             }
         }
     }
@@ -384,7 +331,7 @@ object Docs {
                 val core = AppCore.await()
                 withContext(Dispatchers.IO) {
                     core.docRemove(f, id)
-                    state.value = core.docs(f).map(RustDoc::toKotlin)
+                    state.value = core.docs(f)
                 }
             }
         }
@@ -396,8 +343,13 @@ object Docs {
      * copy. Kept across launches until done.
      */
     fun watchDownload(context: Context, downloadId: Long, name: String, source: String) {
-        val prefs = downloads(context)
-        prefs.edit().putString("$downloadId", "$source/$name").apply()
+        scope.launch {
+            flow("docs.download") { f -> AppCore.await().docsDownloadStarted(f, downloadId, source, name) }
+            watch(context, downloadId, name, source)
+        }
+    }
+
+    private fun watch(context: Context, downloadId: Long, name: String, source: String) {
         scope.launch {
             flow("docs.download") { f ->
                 val manager = context.getSystemService(DownloadManager::class.java)
@@ -407,12 +359,10 @@ object Docs {
                     add(name, null, source, "$source:$name", f, done.size) { context.contentResolver.openInputStream(file) ?: error("can't read the file") }
                     manager.remove(downloadId)
                 }.onFailure { Log.warn("docs", "download failed: ${it::class.simpleName}", f) }
-                prefs.edit().remove("$downloadId").apply()
+                AppCore.await().docsDownloadFinished(f, downloadId)
             }
         }
     }
-
-    private fun downloads(context: Context) = context.getSharedPreferences("docs_downloads", Context.MODE_PRIVATE)
 
     private fun mimeOf(fileName: String, fallback: String?): String =
         MimeTypeMap.getSingleton().getMimeTypeFromExtension(fileName.substringAfterLast('.', "").lowercase()) ?: fallback ?: "application/octet-stream"
@@ -444,14 +394,14 @@ object Docs {
                 fileName.substringBeforeLast('.').ifEmpty { fileName },
                 fileName,
                 uri.toString(),
-                DocKind.of(fileName),
+                docKindOf(fileName),
                 size,
                 source,
                 System.currentTimeMillis(),
             )
             val core = AppCore.await()
-            val updated = withContext(Dispatchers.IO) { core.docAdd(flow ?: "docs.save", doc.toRust()) }
-            state.value = updated.map(RustDoc::toKotlin)
+            val updated = withContext(Dispatchers.IO) { core.docAdd(flow ?: "docs.save", doc) }
+            state.value = updated
             Log.info("docs", "saved", flow, mapOf("kind" to doc.kind.name, "bytes" to "${doc.size}", "source" to source, "count" to "${docs.size}"))
             doc
         }
@@ -471,7 +421,7 @@ object Docs {
                     core.docsReconcile(f, files.map { FolderFile(it.uri, it.name, it.size) }, System.currentTimeMillis())
                 }
                 if (!res.changed) return@flow
-                state.value = res.docs.map(RustDoc::toKotlin)
+                state.value = res.docs
                 Log.info("docs", "folder caught up", f, mapOf("removed" to "${res.removed}", "renamed" to "${res.renamed}", "added" to "${res.added}", "count" to "${docs.size}"))
             }
         }
@@ -483,7 +433,7 @@ object Docs {
         lock.withLock {
             flow("docs.remap") { f ->
                 val core = AppCore.await()
-                state.value = withContext(Dispatchers.IO) { core.docsRemap(f, moves) }.map(RustDoc::toKotlin)
+                state.value = withContext(Dispatchers.IO) { core.docsRemap(f, moves) }
             }
         }
     }
@@ -522,7 +472,7 @@ object Docs {
                 // Gone everywhere: dropped. Still in app storage after a failed write: kept for next time.
                 val next = docs.mapNotNull { doc -> if (doc.uri != null) doc else byId[doc.id] ?: doc.takeIf { File(d, it.file).exists() } }
                 val core = AppCore.await()
-                state.value = withContext(Dispatchers.IO) { core.docsReplaceAll(f, next.map(Doc::toRust)) }.map(RustDoc::toKotlin)
+                state.value = withContext(Dispatchers.IO) { core.docsReplaceAll(f, next) }
             }
             // Only the index stays in app storage.
             val keep = docs.filter { it.uri == null }.map { it.file.substringBefore('/') }.toSet()
@@ -531,77 +481,13 @@ object Docs {
         }
     }
 
-    private suspend fun mutate(flowName: String, op: (vitapmate.core.Core, String) -> List<RustDoc>) {
+    private suspend fun mutate(flowName: String, op: (vitapmate.core.Core, String) -> List<Doc>) {
         ready.await()
         lock.withLock {
             flow(flowName) { f ->
                 val core = AppCore.await()
-                state.value = withContext(Dispatchers.IO) { op(core, f) }.map(RustDoc::toKotlin)
+                state.value = withContext(Dispatchers.IO) { op(core, f) }
             }
         }
     }
 }
-
-private fun RustDocKind.toKotlin(): DocKind = when (this) {
-    RustDocKind.PDF -> DocKind.Pdf
-    RustDocKind.IMAGE -> DocKind.Image
-    RustDocKind.SPREADSHEET -> DocKind.Spreadsheet
-    RustDocKind.TEXT -> DocKind.Text
-    RustDocKind.FILE -> DocKind.File
-}
-
-private fun DocKind.toRust(): RustDocKind = when (this) {
-    DocKind.Pdf -> RustDocKind.PDF
-    DocKind.Image -> RustDocKind.IMAGE
-    DocKind.Spreadsheet -> RustDocKind.SPREADSHEET
-    DocKind.Text -> RustDocKind.TEXT
-    DocKind.File -> RustDocKind.FILE
-}
-
-private fun RustDocSort.toKotlin(): DocSort = when (this) {
-    RustDocSort.RECENTLY_OPENED -> DocSort.RecentlyOpened
-    RustDocSort.RECENTLY_ADDED -> DocSort.RecentlyAdded
-    RustDocSort.NAME_ASCENDING -> DocSort.NameAscending
-    RustDocSort.NAME_DESCENDING -> DocSort.NameDescending
-    RustDocSort.LARGEST -> DocSort.Largest
-    RustDocSort.TYPE -> DocSort.Type
-}
-
-private fun DocSort.toRust(): RustDocSort = when (this) {
-    DocSort.RecentlyOpened -> RustDocSort.RECENTLY_OPENED
-    DocSort.RecentlyAdded -> RustDocSort.RECENTLY_ADDED
-    DocSort.NameAscending -> RustDocSort.NAME_ASCENDING
-    DocSort.NameDescending -> RustDocSort.NAME_DESCENDING
-    DocSort.Largest -> RustDocSort.LARGEST
-    DocSort.Type -> RustDocSort.TYPE
-}
-
-private fun RustDoc.toKotlin(): Doc = Doc(
-    id = id,
-    name = name,
-    file = file,
-    uri = uri,
-    kind = kind.toKotlin(),
-    size = size,
-    source = source,
-    addedAt = addedAt,
-    lastOpenedAt = lastOpenedAt,
-    asMessMenu = asMessMenu,
-    page = page,
-    zoom = zoom.toFloat(),
-)
-
-private fun Doc.toRust(): RustDoc = RustDoc(
-    id = id,
-    name = name,
-    file = file,
-    uri = uri,
-    kind = kind.toRust(),
-    size = size,
-    source = source,
-    addedAt = addedAt,
-    lastOpenedAt = lastOpenedAt,
-    asMessMenu = asMessMenu,
-    page = page,
-    zoom = zoom.toDouble(),
-)

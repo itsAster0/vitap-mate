@@ -1,17 +1,10 @@
 package vitapmate.features.calendar
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
+import androidx.compose.ui.*
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -38,7 +31,7 @@ fun DayLine(day: CalendarDay, today: Int, modifier: Modifier = Modifier) {
         else -> if (d > 0) "In $d days" else "${-d} days ago"
     }
     Row(
-        modifier.fillMaxWidth().background(tone?.subtle ?: scheme.surfaceContainerHigh, RoundedCornerShape(16.dp)).padding(horizontal = 14.dp, vertical = 10.dp).testTag("calendar.selected"),
+        modifier.fillMaxWidth().background(tone?.subtle ?: scheme.surfaceContainerHigh, MaterialTheme.shapes.large).padding(horizontal = 14.dp, vertical = 10.dp).testTag("calendar.selected"),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

@@ -1,6 +1,5 @@
 package vitapmate.features.docs
 
-import vitapmate.ui.OpenHaptic
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.Context
@@ -8,47 +7,18 @@ import android.content.Intent
 import android.net.Uri
 import android.webkit.MimeTypeMap
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.input.TextFieldLineLimits
-import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SheetValue
-import androidx.compose.material3.Text
-import androidx.compose.material3.rememberBottomSheetState
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.text.input.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.focus.*
+import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.testTagsAsResourceId
+import androidx.compose.ui.platform.*
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import com.composables.icons.lucide.ExternalLink
 import com.composables.icons.lucide.Lucide
@@ -59,19 +29,23 @@ import com.composables.icons.lucide.Trash2
 import com.composables.icons.lucide.Utensils
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
-import vitapmate.data.Doc
-import vitapmate.data.DocKind
+import vitapmate.core.Doc
+import vitapmate.core.DocKind
 import vitapmate.data.Docs
-import vitapmate.data.MessMenuFormatException
+import vitapmate.core.MessMenuException
 import vitapmate.observability.Log
 import vitapmate.observability.flow
 import vitapmate.ui.AppDialog
 import vitapmate.ui.AppTheme
 import vitapmate.ui.LocalContentPadding
-import vitapmate.ui.Radii
-import vitapmate.ui.Space
 import vitapmate.ui.showToast
 import vitapmate.data.attempt
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.unit.dp
+import vitapmate.ui.Radii
+import vitapmate.ui.Space
+import vitapmate.ui.AppSheet
+import vitapmate.ui.rememberAppSheetState
 
 /**
  * [doc]'s content URI in the download folder, shared as is; a plain file (Android 9 and older,
@@ -129,7 +103,7 @@ internal fun DocActions(doc: Doc, scope: CoroutineScope, onDismiss: () -> Unit) 
     // The sheet's own scope ends with it; [act] runs on the screen's [scope].
     val sheetScope = rememberCoroutineScope()
     var dialog by remember { mutableStateOf<String?>(null) }
-    val sheet = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded))
+    val sheet = rememberAppSheetState()
     fun act(name: String, block: suspend (String) -> Unit) {
         scope.launch {
             attempt {
@@ -138,7 +112,7 @@ internal fun DocActions(doc: Doc, scope: CoroutineScope, onDismiss: () -> Unit) 
                     Log.info(SRC, name, f, mapOf("kind" to doc.kind.name, "count" to "${Docs.docs.size}"))
                 }
             }.onFailure { e ->
-                if (e is MessMenuFormatException) return@onFailure showToast("Not a mess menu", "${e.message} It stays a spreadsheet.")
+                if (e is MessMenuException.Format) return@onFailure showToast("Not a mess menu", "${e.reason} It stays a spreadsheet.")
                 Log.warn(SRC, "$name failed: ${e::class.simpleName}")
                 showToast("Something went wrong", "Please try again.")
             }
@@ -150,13 +124,7 @@ internal fun DocActions(doc: Doc, scope: CoroutineScope, onDismiss: () -> Unit) 
     }
 
     if (dialog == null) {
-        OpenHaptic()
-        ModalBottomSheet(
-            onDismiss,
-            Modifier.semantics { testTagsAsResourceId = true }.testTag("docs.actions"),
-            sheet,
-            containerColor = MaterialTheme.colorScheme.surface,
-        ) {
+        AppSheet(onDismiss, "docs.actions", sheet, MaterialTheme.colorScheme.surface) {
             CompositionLocalProvider(LocalContentPadding provides PaddingValues()) {
                 Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = Space.sm)) {
                     Text(
@@ -167,7 +135,7 @@ internal fun DocActions(doc: Doc, scope: CoroutineScope, onDismiss: () -> Unit) 
                         overflow = TextOverflow.Ellipsis,
                     )
                     Action(Lucide.PencilLine, "Rename", "docs.action.rename") { close { dialog = "rename" } }
-                    if (doc.kind == DocKind.Spreadsheet) {
+                    if (doc.kind == DocKind.SPREADSHEET) {
                         Action(if (doc.asMessMenu) Lucide.Sheet else Lucide.Utensils, if (doc.asMessMenu) "Show as spreadsheet" else "Show as mess menu", "docs.action.menu") {
                             close {
                                 onDismiss()

@@ -17,6 +17,16 @@ use crate::{Core, CoreError, traced_sync};
 
 const INDEX_FILE: &str = "docs/index.json";
 const DOWNLOADS_FILE: &str = "docs/downloads.json";
+/// DownloadManager downloads still to copy into the download folder, kept across launches.
+const PENDING_FILE: &str = "docs/pending.json";
+
+/// A VTOP download DownloadManager is still fetching, to save as `name` from `source` once done.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize, uniffi::Record)]
+pub struct PendingDownload {
+    pub id: i64,
+    pub source: String,
+    pub name: String,
+}
 
 /// What Docs can show a file as, from its extension; anything else is a plain [`DocKind::File`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, uniffi::Enum)]
@@ -107,6 +117,22 @@ impl DocSort {
     }
 }
 
+#[uniffi::export]
+impl DocSort {
+    /// The sort menu's text.
+    pub fn label(&self) -> String {
+        match self {
+            Self::RecentlyOpened => "Recently opened",
+            Self::RecentlyAdded => "Recently added",
+            Self::NameAscending => "Name A–Z",
+            Self::NameDescending => "Name Z–A",
+            Self::Largest => "Largest first",
+            Self::Type => "Type",
+        }
+        .to_owned()
+    }
+}
+
 /// One saved document in the student's download folder.
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct Doc {
@@ -119,9 +145,15 @@ pub struct Doc {
     pub size: i64,
     pub source: String,
     pub added_at: i64,
+    #[uniffi(default = None)]
     pub last_opened_at: Option<i64>,
+    /// A spreadsheet read as the mess menu instead of a table; the file is unchanged.
+    #[uniffi(default = false)]
     pub as_mess_menu: bool,
+    /// Where the viewer was left.
+    #[uniffi(default = 0)]
     pub page: i32,
+    #[uniffi(default = 1.0)]
     pub zoom: f64,
 }
 
@@ -674,6 +706,42 @@ impl Core {
         })
     }
 
+    /// DownloadManager download `id` started; [`Self::docs_downloads_pending`] lists it until
+    /// [`Self::docs_download_finished`].
+    pub fn docs_download_started(&self, flow: String, id: i64, source: String, name: String) {
+        self.update_pending(&flow, |pending| {
+            pending.retain(|p| p.id != id);
+            pending.push(PendingDownload { id, source, name });
+        });
+    }
+
+    /// Download `id` was saved or failed: it is not resumed again.
+    pub fn docs_download_finished(&self, flow: String, id: i64) {
+        self.update_pending(&flow, |pending| pending.retain(|p| p.id != id));
+    }
+
+    /// Downloads to resume at launch. `legacy` is older versions' `"docs_downloads"` prefs (the
+    /// id → `"<source>/<name>"`), taken in once.
+    pub fn docs_downloads_pending(
+        &self,
+        flow: String,
+        legacy: HashMap<String, String>,
+    ) -> Vec<PendingDownload> {
+        self.update_pending(&flow, |pending| {
+            for (id, saved) in legacy {
+                if let (Ok(id), Some((source, name))) = (id.parse(), saved.split_once('/'))
+                    && !pending.iter().any(|p| p.id == id)
+                {
+                    pending.push(PendingDownload {
+                        id,
+                        source: source.to_owned(),
+                        name: name.to_owned(),
+                    });
+                }
+            }
+        })
+    }
+
     /// True while `docs/downloads.json` has not been created yet (one-time import from
     /// `"downloads"` SharedPreferences needed).
     pub fn downloads_needs_import(&self, flow: String) -> bool {
@@ -800,6 +868,31 @@ impl Core {
                 map.insert(file.name.clone(), file.uri.clone());
             }
             Ok(map)
+        })
+        .unwrap_or_default()
+    }
+}
+
+impl Core {
+    fn update_pending(
+        &self,
+        flow: &str,
+        change: impl FnOnce(&mut Vec<PendingDownload>),
+    ) -> Vec<PendingDownload> {
+        traced_sync("docs_pending", flow, || {
+            let _one = self
+                .shared
+                .docs
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            let mut pending: Vec<PendingDownload> = self.read(PENDING_FILE).unwrap_or_default();
+            let before = pending.clone();
+            change(&mut pending);
+            if pending != before {
+                fs::create_dir_all(self.at("docs"))?;
+                self.write_plain(PENDING_FILE, &pending);
+            }
+            Ok(pending)
         })
         .unwrap_or_default()
     }

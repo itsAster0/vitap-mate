@@ -1,43 +1,12 @@
 package vitapmate
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialShapes
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Text
-import androidx.compose.material3.SheetValue
-import androidx.compose.material3.rememberBottomSheetState
-import androidx.compose.material3.toShape
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.testTagsAsResourceId
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.*
+import androidx.compose.ui.platform.*
+import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.Contact
 import com.composables.icons.lucide.Lucide
 import kotlinx.coroutines.launch
@@ -50,9 +19,14 @@ import vitapmate.data.coreFlow
 import vitapmate.data.orNull
 import vitapmate.features.login.MailForwarding
 import vitapmate.ui.AppTheme
-import vitapmate.ui.Space
 import vitapmate.ui.rememberHaptics
 import vitapmate.ui.showToast
+import vitapmate.ui.rememberAppSheetState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.unit.dp
+import vitapmate.ui.Space
+import vitapmate.ui.AppSheet
 
 /**
  * [RegnoConsent.pending] as the "Share your registration number?" sheet: Share or Not now;
@@ -63,7 +37,7 @@ import vitapmate.ui.showToast
 fun RegnoSheet() {
     val pending by RegnoConsent.pending.collectAsState()
     val request = pending ?: return
-    val sheet = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded))
+    val sheet = rememberAppSheetState()
     val scope = rememberCoroutineScope()
     val haptics = rememberHaptics()
     // The sheet slides away first, then Rust hears the answer.
@@ -74,12 +48,7 @@ fun RegnoSheet() {
     }
     val scheme = MaterialTheme.colorScheme
     val tones = AppTheme.tones
-    ModalBottomSheet(
-        { RegnoConsent.answer(request, RegnoAnswer.DISMISSED) },
-        Modifier.semantics { testTagsAsResourceId = true }.testTag("regno.sheet"),
-        sheet,
-        containerColor = scheme.surfaceContainerLow,
-    ) {
+    AppSheet({ RegnoConsent.answer(request, RegnoAnswer.DISMISSED) }, "regno.sheet", sheet, haptic = false) {
         // No taps through an overlay another app draws over the sheet (tapjacking).
         val view = LocalView.current
         DisposableEffect(view) { view.filterTouchesWhenObscured = true; onDispose {} }

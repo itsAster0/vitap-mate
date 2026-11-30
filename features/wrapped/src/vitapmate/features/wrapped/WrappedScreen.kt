@@ -3,93 +3,26 @@ package vitapmate.features.wrapped
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.*
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.foundation.*
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.TextButton
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.unit.Dp
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.ui.draw.*
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.unit.*
 import com.composables.icons.lucide.Check
 import com.composables.icons.lucide.Download
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBars
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.Icon
-import androidx.compose.material3.LoadingIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.*
 import androidx.compose.ui.graphics.drawscope.clipRect
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.*
 import androidx.work.WorkInfo
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Share
@@ -111,7 +44,7 @@ import vitapmate.data.Problem
 import vitapmate.data.ProblemKind
 import vitapmate.data.SemesterChoice
 import vitapmate.data.Settings
-import vitapmate.data.Tunable
+import vitapmate.core.TunableKey
 import vitapmate.data.askedOtp
 import vitapmate.data.problemOf
 import vitapmate.observability.Log
@@ -123,6 +56,10 @@ import vitapmate.ui.ProblemView
 import vitapmate.ui.ToastTone
 import vitapmate.ui.rememberHaptics
 import vitapmate.ui.showToast
+import androidx.compose.foundation.shape.RoundedCornerShape
+import vitapmate.ui.AppSheet
+import vitapmate.ui.rememberAppSheetState
+import vitapmate.ui.Corners
 
 /** The design frame's width (the mockups' phone); a share image is laid out at it. */
 internal const val DESIGN_WIDTH = 360f
@@ -183,7 +120,7 @@ internal fun WrappedScreen() {
                 false
             }
             if (reread()) {
-                problem = fetchMissing(f, semester, loaded?.report)
+                problem = fetchMissing(f, semester)
                 reread()
                 Log.info("ui.wrapped", "open", f, mapOf("report" to "${loaded?.report != null}", "missing_days" to "${loaded?.missing?.size}", "problem" to "${problem?.kind}"))
             }
@@ -268,11 +205,11 @@ private fun firstName(name: String) = name.trim().split(Regex("\\s+")).filter { 
 /**
  * Fetches, one at a time, the pages the story reads that aren't cached (grades also while no
  * grade is posted, and the grade history while the report has no CGPA, when older than
- * [Tunable.WrappedRefetch]), then the last semester's attendance. A failure logs a
+ * [TunableKey.WRAPPED_REFETCH]), then the last semester's attendance. A failure logs a
  * warning and the rest go on, unless it would fail them all too (offline, signed out, VTOP
  * down); the first one is returned.
  */
-private suspend fun fetchMissing(f: String, semester: String, report: WrappedReport?): Problem? {
+private suspend fun fetchMissing(f: String, semester: String): Problem? {
     val core = AppCore.await()
     var first: Problem? = null
     /** Runs [block] off the main thread; false when the rest should stop. */
@@ -289,18 +226,16 @@ private suspend fun fetchMissing(f: String, semester: String, report: WrappedRep
         p.kind == ProblemKind.UNEXPECTED
     }
     suspend fun <T> cached(read: (Core) -> T): T = withContext(Dispatchers.IO) { read(core) }
-    val maxAge = Settings.tunable(Tunable.WrappedRefetch) * 3600L
-    /** Not cached, or cached while [missing] and older than [Tunable.WrappedRefetch]. */
-    fun stale(updatedAt: Long?, missing: Boolean) = updatedAt == null || missing && System.currentTimeMillis() / 1000 - updatedAt > maxAge
     if (cached { it.cachedAttendance(f) } == null && !step("attendance") { it.fetchAttendance(f) }) return first
     val histories = cached { c -> c.cachedAttendance(f)?.courses?.map { it.key }.orEmpty().filter { c.cachedAttendanceDetail(f, it) == null } + c.mismatchedAttendanceDetails(f) }.distinct()
     for (key in histories) if (!step("history") { it.fetchAttendanceDetail(f, key) }) return first
+    val stale = cached { it.wrappedStale(f, semester) }
     val pages = listOf<Triple<String, (Core) -> Boolean, suspend (Core) -> Unit>>(
         Triple("timetable", { it.cachedTimetable(f) == null }, { it.fetchTimetable(f) }),
         Triple("calendar", { it.cachedCalendar(f) == null }, { it.fetchCalendar(f) }),
         Triple("marks", { it.cachedMarks(f) == null }, { it.fetchMarks(f) }),
-        Triple("grades", { stale(it.cachedGrades(f, semester)?.updatedAt, report?.grades == null) }, { it.fetchGrades(f, semester) }),
-        Triple("grade_history", { stale(it.cachedGradeHistory(f)?.updatedAt, report?.cgpa == null) }, { it.fetchGradeHistory(f) }),
+        Triple("grades", { stale.grades }, { it.fetchGrades(f, semester) }),
+        Triple("grade_history", { stale.gradeHistory }, { it.fetchGradeHistory(f) }),
         Triple("exams", { it.cachedExams(f) == null }, { it.fetchExams(f) }),
         Triple("general_outing", { it.cachedGeneralOuting(f) == null }, { it.fetchGeneralOuting(f) }),
         Triple("weekend_outing", { it.cachedWeekendOuting(f) == null }, { it.fetchWeekendOuting(f) }),
@@ -569,7 +504,7 @@ private fun ShareSheet(
 ) {
     var wallpaper by rememberSaveable { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
-    ModalBottomSheet(onDismiss, Modifier.testTag("wrapped.sheet"), containerColor = colors.surfaceContainerLow) {
+    AppSheet(onDismiss, "wrapped.sheet", rememberAppSheetState(halfStop = true), haptic = false) {
         Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 20.dp)) {
             Text("Share as", style = MaterialTheme.typography.titleLarge)
             Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -579,7 +514,7 @@ private fun ShareSheet(
                         val on = wallpaper == wall
                         // A border and a check as well as the colour: dynamic colours can make the
                         // two containers look alike.
-                        val shape = RoundedCornerShape(18.dp)
+                        val shape = Corners.inset
                         Row(
                             Modifier.fillMaxWidth()
                                 .background(if (on) colors.secondaryContainer else colors.surfaceContainerHighest, shape)
@@ -637,7 +572,7 @@ private fun ShareSheet(
 @Composable
 private fun Preview(slide: Slide, context: SlideContext, wallpaper: Boolean, width: Dp) {
     val base = LocalDensity.current.density
-    val shape = RoundedCornerShape(14.dp)
+    val shape = Corners.tile
     Box(Modifier.size(width, width * (CONTENT_HEIGHT + FOOTER_HEIGHT) / DESIGN_WIDTH).clip(shape).border(2.dp, MaterialTheme.colorScheme.primary, shape)) {
         CompositionLocalProvider(LocalDensity provides Density(base * width.value / DESIGN_WIDTH, 1f), LocalFrame provides shareFrame(wallpaper)) {
             SlideCanvas(slide, context)
@@ -656,13 +591,13 @@ private fun Bars(count: Int, at: Int, ink: Inks, modifier: Modifier) {
     }
     Row(modifier.fillMaxWidth().height(3.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
         repeat(count) { i ->
-            Box(Modifier.weight(1f).fillMaxHeight().background(ink.text.copy(alpha = 0.28f), RoundedCornerShape(3.dp))) {
+            Box(Modifier.weight(1f).fillMaxHeight().background(ink.text.copy(alpha = 0.28f), Corners.bar)) {
                 val part = when {
                     i < at -> 1f
                     i == at -> fill.value
                     else -> 0f
                 }
-                if (part > 0f) Box(Modifier.fillMaxWidth(part).fillMaxHeight().background(ink.text, RoundedCornerShape(3.dp)))
+                if (part > 0f) Box(Modifier.fillMaxWidth(part).fillMaxHeight().background(ink.text, Corners.bar))
             }
         }
     }

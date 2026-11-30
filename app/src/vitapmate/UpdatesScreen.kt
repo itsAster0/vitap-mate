@@ -1,110 +1,46 @@
 package vitapmate
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItemDefaults
-import androidx.compose.material3.LoadingIndicator
-import androidx.compose.material3.MaterialShapes
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.toShape
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
+import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.style.*
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.*
 import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.ChevronDown
 import com.composables.icons.lucide.ChevronUp
 import com.composables.icons.lucide.ChevronsDown
+import com.composables.icons.lucide.Github
 import com.composables.icons.lucide.Globe
 import com.composables.icons.lucide.Instagram
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Sparkles
-import org.json.JSONObject
 import vitapmate.ui.AppTheme
 import vitapmate.ui.ConnectedChoice
 import vitapmate.ui.ProblemView
 import vitapmate.ui.StatusChip
 import vitapmate.ui.heroCookie
 import vitapmate.ui.rememberGuide
+import vitapmate.core.GuideRelease
+import vitapmate.core.GuideSection
 import vitapmate.ui.tappable
 
 /** Route id of More → About. */
 const val UPDATES = "updates"
 
 private const val WEBSITE = "https://aster0.dev/vitapmate"
+private const val GITHUB = "https://github.com/itsAster0/vitap-mate"
 private const val INSTAGRAM = "https://www.instagram.com/itsaster0/"
-
-/** One version's notes: a line on what it is, then what changed, by section. */
-private class Release(val version: String, val summary: String, val sections: Sections)
-
-/** Titled lists of notes. */
-private typealias Sections = List<Pair<String, List<String>>>
-
-/**
- * `guides/updates.json` on the edge, for this version: what's new up to it, newest first, and
- * everything it does, in More's sections. The Play Store's short notes are
- * `fastlane/metadata/android/en-GB/changelogs`.
- */
-private class Updates(val releases: List<Release>, val features: Sections)
-
-/** [key]'s sections; an item is a string, or `{ text, since }`, left out when [code] is older than `since`. */
-private fun JSONObject.sections(key: String, code: Long = Long.MAX_VALUE): Sections {
-    val list = getJSONArray(key)
-    return List(list.length()) { i ->
-        val section = list.getJSONObject(i)
-        val items = section.getJSONArray("items")
-        section.getString("title") to (0 until items.length()).mapNotNull { j ->
-            val item = items.optJSONObject(j) ?: return@mapNotNull items.getString(j)
-            item.getString("text").takeIf { item.optLong("since") <= code }
-        }
-    }.filter { it.second.isNotEmpty() }
-}
-
-/** The releases up to this app's [code] (newer ones aren't on this phone) and the features it has. */
-private fun updates(json: JSONObject, code: Long): Updates {
-    val releases = json.getJSONArray("releases")
-    return Updates(
-        (0 until releases.length()).map(releases::getJSONObject).filter { it.getLong("code") <= code }
-            .map { Release(it.getString("version"), it.getString("summary"), it.sections("sections")) },
-        json.sections("features", code),
-    )
-}
 
 /** Notes shown before "Show more" on a long list. */
 private const val NOTES_SHOWN = 3
@@ -122,7 +58,7 @@ fun UpdatesScreen() {
     val version = rememberAppVersion()
     val context = LocalContext.current
     val code = remember { runCatching { context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode }.getOrDefault(Long.MAX_VALUE) }
-    val loaded = rememberGuide("updates.json") { updates(it, code) }
+    val loaded = rememberGuide(code, { it.cachedUpdatesGuide(code) }) { c, f -> c.fetchUpdatesGuide(f, code) }
     Page("About", UPDATES) { padding ->
         LazyColumn(contentPadding = padding) {
             item("hero") { Hero(version) }
@@ -167,6 +103,7 @@ private fun Hero(version: String?) {
                 solid = true,
             )
             HeroLink("Website", "updates.hero.website", Lucide.Globe) { uri.openUri(WEBSITE) }
+            HeroLink("Source code", "updates.hero.github", Lucide.Github) { uri.openUri(GITHUB) }
             HeroLink("Instagram", "updates.hero.instagram", Lucide.Instagram) { uri.openUri(INSTAGRAM) }
         }
     }
@@ -182,12 +119,12 @@ private fun HeroLink(label: String, tag: String, icon: ImageVector, onClick: () 
 /** This version: its summary's first sentence as the headline, the rest folded to two lines, then its notes by section. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun LatestRelease(release: Release) {
+private fun LatestRelease(release: GuideRelease) {
     val scheme = MaterialTheme.colorScheme
     var picked by rememberSaveable { mutableStateOf<String?>(null) }
     var expanded by rememberSaveable { mutableStateOf(false) }
     var allNotes by rememberSaveable { mutableStateOf(false) }
-    val section = picked?.takeIf { p -> release.sections.any { it.first == p } } ?: release.sections.first().first
+    val section = picked?.takeIf { p -> release.sections.any { it.title == p } } ?: release.sections.first().title
     // The first sentence leads; a summary of one sentence has no rest.
     val cut = release.summary.indexOf(". ")
     val headline = if (cut < 0) release.summary else release.summary.substring(0, cut + 1)
@@ -214,22 +151,22 @@ private fun LatestRelease(release: Release) {
             }
         }
         ConnectedChoice(
-            release.sections.map { it.first },
+            release.sections.map { it.title },
             section,
             { picked = it; allNotes = false },
             tag = "updates.section",
             key = { it },
-            label = { title -> "$title · ${release.sections.first { it.first == title }.second.size}" },
+            label = { title -> "$title · ${release.sections.first { it.title == title }.items.size}" },
             modifier = Modifier.padding(top = 10.dp),
         )
-        NoteSegments(release.sections.first { it.first == section }.second, Modifier.padding(top = 10.dp), if (allNotes) null else NOTES_SHOWN) { allNotes = true }
+        NoteSegments(release.sections.first { it.title == section }.items, Modifier.padding(top = 10.dp), if (allNotes) null else NOTES_SHOWN) { allNotes = true }
     }
 }
 
 /** Older versions, folded; one opens at a time with its summary and a few notes from each section. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun EarlierReleases(releases: List<Release>) {
+private fun EarlierReleases(releases: List<GuideRelease>) {
     var open by rememberSaveable { mutableStateOf<String?>(null) }
     var all by rememberSaveable { mutableStateOf(false) }
     val shapes = listOf(MaterialShapes.Clover4Leaf, MaterialShapes.Cookie7Sided, MaterialShapes.Pill, MaterialShapes.Sunny)
@@ -250,7 +187,7 @@ private fun EarlierReleases(releases: List<Release>) {
 /** One earlier version: a badge with its minor version, its counts, and when [open] its summary and notes. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun ReleaseRow(release: Release, shape: Shape, open: Boolean, all: Boolean, onToggle: () -> Unit, onShowAll: () -> Unit) {
+private fun ReleaseRow(release: GuideRelease, shape: Shape, open: Boolean, all: Boolean, onToggle: () -> Unit, onShowAll: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     GroupSegment(Modifier.testTag("updates.release.${release.version}")) {
         Row(
@@ -284,8 +221,8 @@ private fun ReleaseRow(release: Release, shape: Shape, open: Boolean, all: Boole
                     }
                     (if (all) notes else notes.take(NOTES_PER_SECTION)).forEach { NoteLine(it, Modifier.padding(top = 8.dp)) }
                 }
-                val total = release.sections.sumOf { it.second.size }
-                if (!all && release.sections.any { it.second.size > NOTES_PER_SECTION }) {
+                val total = release.sections.sumOf { it.items.size }
+                if (!all && release.sections.any { it.items.size > NOTES_PER_SECTION }) {
                     MoreButton("Show all $total notes", false, "updates.release.${release.version}.all", onShowAll)
                 }
             }
@@ -295,10 +232,10 @@ private fun ReleaseRow(release: Release, shape: Shape, open: Boolean, all: Boole
 
 /** What the app does: a tile per More section (in its shape and first feature's icon), then the picked one's notes. */
 @Composable
-private fun FeatureSections(features: Sections) {
+private fun FeatureSections(features: List<GuideSection>) {
     var picked by rememberSaveable { mutableStateOf<String?>(null) }
     var all by rememberSaveable { mutableStateOf(false) }
-    val feature = picked?.takeIf { p -> features.any { it.first == p } } ?: features.first().first
+    val feature = picked?.takeIf { p -> features.any { it.title == p } } ?: features.first().title
     Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
         GroupTitle("What's in the app", Modifier.padding(horizontal = 16.dp))
         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -309,7 +246,7 @@ private fun FeatureSections(features: Sections) {
             }
         }
         NoteSegments(
-            features.first { it.first == feature }.second,
+            features.first { it.title == feature }.items,
             Modifier.padding(start = 16.dp, top = 10.dp, end = 16.dp).testTag("updates.features.$feature"),
             if (all) null else NOTES_SHOWN,
         ) { all = true }
@@ -321,7 +258,7 @@ private fun FeatureSections(features: Sections) {
 private fun SectionTile(title: String, count: Int, icon: ImageVector, shape: Shape, on: Boolean, onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     Column(
-        Modifier.width(96.dp).clip(RoundedCornerShape(24.dp)).background(if (on) scheme.primaryContainer else AppTheme.colors.card)
+        Modifier.width(96.dp).clip(MaterialTheme.shapes.extraLarge).background(if (on) scheme.primaryContainer else AppTheme.colors.card)
             .tappable(onClick, if (on) "$title, shown" else title, Role.Tab).testTag("updates.feature_chip.$title")
             .padding(start = 6.dp, top = 12.dp, end = 6.dp, bottom = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -342,7 +279,7 @@ private fun SectionTile(title: String, count: Int, icon: ImageVector, shape: Sha
     }
 }
 
-/** The website and Instagram tiles (open in the browser), and who builds the app. */
+/** The website, source code and Instagram tiles (open in the browser), and who builds the app. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun Credits() {
@@ -350,6 +287,7 @@ private fun Credits() {
     ListGroup("Credits", footer = "Built by Aster0.") {
         Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
             Tile("Website", "updates.website", Lucide.Globe, CircleShape, "aster0.dev/vitapmate", false, Modifier.weight(1f), onClick = { uri.openUri(WEBSITE) })
+            Tile("Source code", "updates.github", Lucide.Github, MaterialShapes.Clover4Leaf.toShape(), "itsAster0/vitap-mate", false, Modifier.weight(1f), onClick = { uri.openUri(GITHUB) })
             Tile("Instagram", "updates.instagram", Lucide.Instagram, MaterialShapes.Cookie7Sided.toShape(), "@itsaster0", false, Modifier.weight(1f), onClick = { uri.openUri(INSTAGRAM) })
         }
     }

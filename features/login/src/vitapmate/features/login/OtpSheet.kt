@@ -1,77 +1,32 @@
 package vitapmate.features.login
 
-import vitapmate.ui.OpenHaptic
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.wrapContentSize
-import androidx.compose.material3.IconButton
+import androidx.compose.animation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
 import com.composables.icons.lucide.Minimize2
 import vitapmate.observability.Log
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.offset
-import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.*
 import vitapmate.ui.NavBarSpace
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.Icon
-import androidx.compose.material3.LoadingIndicator
-import androidx.compose.material3.MaterialShapes
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.SheetValue
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberBottomSheetState
-import androidx.compose.material3.toShape
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.testTagsAsResourceId
+import androidx.compose.foundation.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.*
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.Forward
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.MailCheck
 import kotlinx.coroutines.launch
-import vitapmate.core.CoreInterface
+import vitapmate.core.Core
 import vitapmate.data.AppCore
 import vitapmate.observability.logAction
 import vitapmate.ui.AppTheme
 import vitapmate.ui.ProgressBar
 import vitapmate.ui.StatusChip
-import vitapmate.ui.Space
 import vitapmate.ui.nums
+import androidx.compose.ui.platform.testTag
+import vitapmate.ui.Space
+import vitapmate.ui.AppSheet
+import vitapmate.ui.rememberAppSheetState
 
 /**
  * The OTP prompt as a modal bottom sheet: VTOP's message, six digit cells (a full code submits),
@@ -88,11 +43,11 @@ internal fun OtpSheet(
     onSubmit: () -> Unit,
     onResend: () -> Unit,
     onCancel: () -> Unit,
-    core: suspend () -> CoreInterface = { AppCore.await() },
+    core: suspend () -> Core = { AppCore.await() },
 ) {
     val scheme = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
-    LaunchedEffect(challenge, challenge.round) { challenge.countDown(core) }
+    LaunchedEffect(challenge) { challenge.countDown(core()) }
     val submit by rememberUpdatedState(onSubmit)
     LaunchedEffect(challenge, challenge.round) { challenge.autofill { if (challenge.canSubmit) submit() } }
     fun minimize(open: Boolean) {
@@ -112,14 +67,10 @@ internal fun OtpSheet(
         exit = scaleOut() + fadeOut(),
     ) { OtpPill(challenge, { minimize(open = true) }) }
     if (challenge.minimized) return
-    val sheet = rememberBottomSheetState(
-        initialValue = SheetValue.Hidden,
-        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
-    ) { it != SheetValue.Hidden || !challenge.submitting }
+    val sheet = rememberAppSheetState { it != SheetValue.Hidden || !challenge.submitting }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
-    OpenHaptic()
-    ModalBottomSheet({ minimize(open = false) }, Modifier.semantics { testTagsAsResourceId = true }.testTag("otp.prompt"), sheet) {
+    AppSheet({ minimize(open = false) }, "otp.prompt", sheet) {
         Box(Modifier.fillMaxWidth()) {
             IconButton(
                 { scope.launch { sheet.hide() }.invokeOnCompletion { minimize(open = false) } },

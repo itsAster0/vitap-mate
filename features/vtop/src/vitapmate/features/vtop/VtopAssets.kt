@@ -12,16 +12,15 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asExecutor
 import org.json.JSONObject
+import vitapmate.core.VtopAssetPlan
+import vitapmate.core.vtopAssetPlan
 import vitapmate.observability.Log
 
 /**
- * VTOP's public static files for the web view, kept in `cache/vtop-assets` (VTOP sends them all
- * `no-store`, so the web view downloads them again on every open). Fetched without cookies:
- * nothing here is a page or needs the login. `/vtop/webjars/` has the version in its path, so a
- * saved copy is served at once and checked at most daily; `/vtop/assets/` images and CSS are
- * served at once and checked in the background (a change shows on the next open); its JS is
- * checked first (old JS on a new page can break it). A check is `If-Modified-Since`, a 304 when
- * nothing changed. Anything that fails returns null, so the web view loads the file itself.
+ * VTOP's public static files for the web view, kept in `cache/vtop-assets`; Rust's
+ * [vtopAssetPlan] says which are kept and when a copy is checked again. Fetched without cookies:
+ * nothing here is a page or needs the login. A check is `If-Modified-Since`, a 304 when nothing
+ * changed. Anything that fails returns null, so the web view loads the file itself.
  */
 internal class VtopAssets(cacheDir: File) {
     private val dir = File(cacheDir, "vtop-assets")
@@ -32,8 +31,6 @@ internal class VtopAssets(cacheDir: File) {
     private val updated = AtomicInteger()
     private val failed = AtomicInteger()
 
-    private enum class Kind(val recheckMs: Long) { Versioned(DAY_MS), Static(MINUTE_MS), Script(0) }
-
     private class Saved(val body: File, val meta: File, val lastModified: String?, val type: String, val checked: Long)
 
     /** From `shouldInterceptRequest` (a web view thread): the saved file, or null to load it normally. */
@@ -41,21 +38,16 @@ internal class VtopAssets(cacheDir: File) {
         val uri = request.url
         if (request.method != "GET" || request.isForMainFrame || !VtopBrowser.isVtop(uri) || uri.query != null) return null
         val path = uri.path ?: return null
-        if (".." in path) return null
-        val kind = when {
-            path.startsWith("/vtop/webjars/") -> Kind.Versioned
-            path.startsWith("/vtop/assets/") -> if (path.endsWith(".js", ignoreCase = true)) Kind.Script else Kind.Static
-            else -> return null
-        }
         return try {
             val saved = read(path)
-            when {
-                saved == null -> fetch(path, null, userAgent)?.let(::response)
+            when (val plan = vtopAssetPlan(path, saved?.checked, System.currentTimeMillis())) {
+                VtopAssetPlan.Pass -> null
+                VtopAssetPlan.Fetch -> fetch(path, null, userAgent)?.let(::response)
                 // Offline or VTOP failing: the saved copy beats none.
-                kind == Kind.Script -> response(runCatching { fetch(path, saved, userAgent) }.getOrNull() ?: saved)
-                else -> {
-                    if (System.currentTimeMillis() - saved.checked >= kind.recheckMs) checkLater(path, saved, userAgent)
-                    response(saved)
+                VtopAssetPlan.CheckFirst -> saved?.let { response(runCatching { fetch(path, it, userAgent) }.getOrNull() ?: it) }
+                is VtopAssetPlan.Serve -> saved?.let {
+                    if (plan.recheck) checkLater(path, it, userAgent)
+                    response(it)
                 }
             }
         } catch (e: Exception) {
@@ -188,7 +180,5 @@ internal class VtopAssets(cacheDir: File) {
     private companion object {
         const val MAX_BYTES = 20L * 1024 * 1024
         const val TIMEOUT_MS = 10_000
-        const val MINUTE_MS = 60_000L
-        const val DAY_MS = 24 * 60 * MINUTE_MS
     }
 }

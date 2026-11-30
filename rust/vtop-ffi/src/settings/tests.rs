@@ -687,6 +687,13 @@ fn stored_roundtrip() {
         sync_course: Some("MAT1001".into()),
         notify_off: vec![ChangeKind::Calendar],
         tuned: BTreeMap::from([("dev_fetch_lanes".into(), 3)]),
+        vtop_compact: false,
+        vtop_desktop: true,
+        outing_contact: Some("9876543210".into()),
+        download_folder: DownloadFolder::Chosen {
+            uri: "content://tree/1".into(),
+        },
+        ..StoredSettings::default()
     };
     let json = serde_json::to_string(&stored).unwrap();
     let parsed: StoredSettings = serde_json::from_str(&json).unwrap();
@@ -840,6 +847,47 @@ fn forget_student_clears_student_fields_and_keeps_device_prefs() {
     assert!(!s.wrapped_hide_hostel);
     assert!(!s.storage_note_seen);
     assert_eq!(s.student, None);
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn legacy_prefs_land_over_saved_settings() {
+    let dir = scratch("legacy");
+    let store = SettingsStore::open(dir.to_string_lossy().into_owned());
+    store.set(SettingChange::Haptics { value: false });
+    let s = store
+        .import_legacy(HashMap::from([
+            (
+                "settings/settings_vtop_compact_mode".into(),
+                PrefValue::Bool { value: false },
+            ),
+            (
+                "settings/outing_contact_number".into(),
+                PrefValue::Str {
+                    value: "9876543210".into(),
+                },
+            ),
+            ("downloads/asked".into(), PrefValue::Bool { value: true }),
+        ]))
+        .unwrap();
+    assert!(!s.haptics && !s.vtop_compact && !s.vtop_desktop);
+    assert_eq!(s.outing_contact.as_deref(), Some("9876543210"));
+    assert_eq!(s.download_folder, DownloadFolder::Default);
+    let s = store
+        .import_legacy(HashMap::from([(
+            "downloads/tree".into(),
+            PrefValue::Str {
+                value: "content://tree/1".into(),
+            },
+        )]))
+        .unwrap();
+    assert_eq!(
+        s.download_folder,
+        DownloadFolder::Chosen {
+            uri: "content://tree/1".into()
+        }
+    );
+    assert_eq!(store.set(SettingChange::ForgetStudent).outing_contact, None);
     let _ = fs::remove_dir_all(&dir);
 }
 

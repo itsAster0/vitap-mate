@@ -2,25 +2,10 @@ package vitapmate.features.timetable
 
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -39,7 +24,7 @@ import vitapmate.data.Histories
 import vitapmate.data.AppCore
 import vitapmate.data.SemesterChoice
 import vitapmate.data.Settings
-import vitapmate.data.TimetableViewMode
+import vitapmate.core.TimetableViewMode
 import vitapmate.data.clockShiftMin
 import vitapmate.data.istDay
 import vitapmate.data.rememberPage
@@ -163,7 +148,7 @@ private fun TimetableContent(tt: Timetable) {
 
     Column(Modifier.fillMaxSize()) {
         Crossfade(mode, Modifier.weight(1f), label = "timetable-view") { m ->
-            if (m == TimetableViewMode.Agenda) {
+            if (m == TimetableViewMode.AGENDA) {
                 AgendaView(ext.days, ext.attendance, selectedWeek, selectedDay, ::select, ::open, now, h24, Modifier.testTag("timetable.agenda"))
             } else {
                 val classDays = remember(tt.slots) { tt.slots.map { it.day + 1 }.distinct().sorted() }

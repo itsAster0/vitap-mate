@@ -1,56 +1,27 @@
 package vitapmate.features.vtop
 
-import vitapmate.ui.OpenHaptic
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.background
-import androidx.compose.foundation.text.input.clearText
-import androidx.compose.foundation.text.input.rememberTextFieldState
-import androidx.compose.material3.SearchBarDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
-import androidx.compose.material3.LoadingIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Text
-import androidx.compose.material3.SearchBarValue
-import androidx.compose.material3.SheetValue
-import androidx.compose.material3.rememberBottomSheetState
-import androidx.compose.material3.rememberSearchBarState
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.testTagsAsResourceId
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.text.input.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.*
 import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.ChevronRight
 import com.composables.icons.lucide.History
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Search
 import com.composables.icons.lucide.X
+import vitapmate.ui.AppSheet
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
 import vitapmate.ui.Space
+import vitapmate.ui.labelSmallSemiBold
 
 /**
  * Every VTOP sidebar page, searchable, with recently opened pages first (the Flutter app's
@@ -69,10 +40,7 @@ internal fun VtopSearch(pages: List<VtopPage>?, recent: List<VtopPage>, onSelect
     val matches = all.filter { p -> "${p.title} ${p.section}".lowercase().let { t -> words.all(t::contains) } }
         .sortedBy { if (words.isNotEmpty() && it.title.lowercase().contains(words.first())) 0 else 1 }
     val sections = all.groupBy { it.section }.let { g -> g.filterKeys { it.isNotEmpty() } + (g[""]?.let { mapOf("Other" to it) } ?: emptyMap()) }
-    val sheet = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded))
-    // The sheet is its own window: its tags need their own resource-id switch.
-    OpenHaptic()
-    ModalBottomSheet(onDismiss, Modifier.semantics { testTagsAsResourceId = true }.testTag("vtop.search"), sheet) {
+    AppSheet(onDismiss, "vtop.search") {
         Column(Modifier.fillMaxHeight(0.88f)) {
             // M3's search field, in the sheet as the Flutter app has it.
             // No search bar to expand: the results list sits below, always shown.
@@ -94,8 +62,7 @@ internal fun VtopSearch(pages: List<VtopPage>?, recent: List<VtopPage>, onSelect
                         Text(
                             title.uppercase(),
                             Modifier.padding(start = Space.page + Space.xs, top = Space.lg, bottom = Space.xs),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
+                            style = MaterialTheme.typography.labelSmallSemiBold,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }

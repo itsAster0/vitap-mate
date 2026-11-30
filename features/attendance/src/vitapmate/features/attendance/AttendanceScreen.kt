@@ -1,30 +1,13 @@
 package vitapmate.features.attendance
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
 import com.composables.icons.lucide.CalendarMinus
-import androidx.compose.ui.Alignment
-import androidx.compose.material3.Icon
-import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.ui.*
+import androidx.compose.material3.*
 import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import com.composables.icons.lucide.ClipboardList
 import com.composables.icons.lucide.Lucide
@@ -186,10 +169,10 @@ private fun CourseList(courses: List<AttendanceCourse>, state: LazyListState, ou
                         }
                     }
                 },
-                Modifier.animateItem(),
+                Modifier.animateItem(placementSpec = null),
             )
         }
-        if (!insights) item("insights.hint") { InsightsHint(Modifier.animateItem()) }
+        if (!insights) item("insights.hint") { InsightsHint(Modifier.animateItem(placementSpec = null)) }
         item("updated") { UpdatedFooter() }
     }
 }

@@ -1,103 +1,60 @@
 package vitapmate
 
-import vitapmate.ui.rememberHaptics
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
-import android.content.pm.ApplicationInfo
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItemDefaults
-import androidx.compose.material3.MaterialShapes
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.toShape
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.shape.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.*
 import androidx.compose.ui.unit.dp
-import com.composables.icons.lucide.CalendarRange
-import com.composables.icons.lucide.CalendarX
-import com.composables.icons.lucide.CircleMinus
-import com.composables.icons.lucide.ClipboardList
-import com.composables.icons.lucide.Cookie
-import com.composables.icons.lucide.Database
-import com.composables.icons.lucide.Download
-import com.composables.icons.lucide.KeySquare
-import com.composables.icons.lucide.BellRing
 import com.composables.icons.lucide.Bug
-import com.composables.icons.lucide.FlaskConical
 import com.composables.icons.lucide.Lucide
-import com.composables.icons.lucide.Radio
-import com.composables.icons.lucide.RefreshCw
-import com.composables.icons.lucide.RotateCw
-import com.composables.icons.lucide.Scan
 import com.composables.icons.lucide.Server
 import com.composables.icons.lucide.Share2
-import com.composables.icons.lucide.SquareActivity
-import com.composables.icons.lucide.Trash
 import com.composables.icons.lucide.Smartphone
+import com.composables.icons.lucide.SquareActivity
 import com.composables.icons.lucide.Unplug
-import com.composables.icons.lucide.Zap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import vitapmate.core.CacheScope
 import vitapmate.core.Core
+import vitapmate.core.CustomRow
 import vitapmate.core.ServerDevice
+import vitapmate.core.SettingAction
+import vitapmate.core.SettingChange
+import vitapmate.core.SettingsPage
+import vitapmate.core.tunables
 import vitapmate.data.AppCore
 import vitapmate.data.OtpPrompt
 import vitapmate.data.PageFetches
 import vitapmate.data.SemesterChoice
 import vitapmate.data.Settings
-import vitapmate.data.Tunable
+import vitapmate.data.attempt
+import vitapmate.features.login.ago
 import vitapmate.observability.Log
 import vitapmate.observability.flow
-import vitapmate.ui.AppDialog
 import vitapmate.ui.AppTheme
-import vitapmate.features.login.ago
 import vitapmate.ui.StatusChip
-import vitapmate.ui.neutralTone
-import vitapmate.ui.nums
 import vitapmate.ui.ToastTone
+import vitapmate.ui.neutralTone
+import vitapmate.ui.rememberHaptics
 import vitapmate.ui.showToast
-import vitapmate.data.attempt
 
 /** Route id of Settings → Developer (not a tab choice). */
 const val DEVELOPER = "developer"
 
 
-/** A destructive action waiting for its confirmation. */
-private class Confirm(val title: String, val body: String, val action: String, val run: suspend () -> Unit)
-
 /**
  * Settings → Developer, the Flutter app's Debug page: logs and the Inspector, the session, refresh
- * times, saved data and mail forwarding. Actions are flows `dev.*` (log src `ui.dev`); clearing
- * never signs out: the saved account signs in again on the next fetch.
+ * times, saved data and mail forwarding, as Rust's rows. Actions are flows `dev.*` (log src
+ * `ui.dev`); clearing never signs out: the saved account signs in again on the next fetch.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -105,15 +62,14 @@ fun DeveloperScreen() {
     val nav = LocalNav.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var confirm by remember { mutableStateOf<Confirm?>(null) }
-    var editing by remember { mutableStateOf<Tunable?>(null) }
     var editServer by remember { mutableStateOf(false) }
     var setAccount by remember { mutableStateOf(false) }
     var previewUpdate by remember { mutableStateOf(false) }
     val haptics = rememberHaptics()
     var serverRead by remember { mutableIntStateOf(0) }
     val server by produceState<String?>(null, serverRead) { value = dev("dev.server") { c, f -> c.devForwardingServer(f) } }
-    val debuggable = remember { context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0 }
+    val rows = rememberSettingsRows(SettingsPage.DEVELOPER)
+    val onSwitch = rememberSwitchEffects()
 
     /** Runs [work] in flow [name]; [done] is the toast. A failure is logged and toasted. */
     fun act(name: String, done: (String) -> Pair<String, String>?, work: suspend (Core, String) -> String) = scope.launch {
@@ -121,44 +77,77 @@ fun DeveloperScreen() {
             ?: showToast("Didn't work", "See flow $name in the Inspector.", tone = ToastTone.Error)
     }
 
-    /** A number: its value in a badge in place of an icon, filled with a "Default …" chip when it differs. */
-    @Composable
-    fun tunable(t: Tunable) {
-        val v = Settings.tunable(t)
-        val changed = v != t.default
-        val scheme = MaterialTheme.colorScheme
-        GroupItem(
-            t.title,
-            "dev.${t.key.removePrefix("dev_")}",
-            supporting = t.note,
-            onClick = { editing = t },
-            lead = {
-                Box(
-                    Modifier.size(64.dp, 40.dp).background(if (changed) scheme.primary else scheme.secondaryContainer, RoundedCornerShape(14.dp)).padding(horizontal = 4.dp),
-                    Alignment.Center,
-                ) {
-                    Text(valueText(t, v), style = MaterialTheme.typography.labelMedium.nums(), color = if (changed) scheme.onPrimary else scheme.onSecondaryContainer, maxLines = 1)
-                }
-            },
-            below = if (changed) ({ StatusChip("Default ${valueText(t, t.default)}", neutralTone, Modifier.padding(top = 6.dp)) }) else null,
-        )
+    fun turnOff() {
+        Settings.developerEnabled = false
+        haptics.toggle(false)
+        nav.pop()
     }
-    val refreshTimes = listOf(
-        Tunable.PageMaxAge, Tunable.JustFetched, Tunable.CalendarMaxAge, Tunable.SweepMaxAge, Tunable.SweepCooldown,
-        Tunable.SweepQuick, Tunable.SlowPage, Tunable.FetchLanes, Tunable.FetchLanesMin, Tunable.FetchLanesMax,
-        Tunable.SlowFetch, Tunable.QueueDrop,
-        Tunable.QueueUserWeight, Tunable.QueueShownWeight, Tunable.QueueScreenWeight, Tunable.QueueSyncWeight,
-        Tunable.QueueSweepWeight, Tunable.QueueHistoryWeight, Tunable.QueueWaiterWeight, Tunable.QueueAgeWeight,
-    )
 
-    Page("Developer", DEVELOPER) { padding ->
-        LazyColumn(contentPadding = padding) {
-            item {
-                // As on Android: on from tapping the version 7 times, off here (and Developer leaves Settings).
+    val onAction: (SettingAction) -> Unit = { action ->
+        when (action) {
+            SettingAction.STATE_DUMP -> {
+                context.sendBroadcast(Intent("vitapmate.DUMP").setPackage(context.packageName))
+                showToast("State dumped", "files/state.json")
+            }
+            SettingAction.SET_ACCOUNT -> setAccount = true
+            SettingAction.COPY_COOKIES -> scope.launch {
+                val json = dev("dev.copy_cookies") { c, f -> c.devCookieEditorJson(f).orEmpty() }
+                when {
+                    json == null -> showToast("Didn't work", "See flow dev.copy_cookies in the Inspector.", tone = ToastTone.Error)
+                    json.isEmpty() -> showToast("No saved cookies", "Refresh a page once and try again.")
+                    else -> {
+                        context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("VTOP cookies", json))
+                        showToast("Copied", "Cookie-Editor JSON is on the clipboard.")
+                    }
+                }
+            }
+            SettingAction.CLEAR_SESSION -> scope.launch {
+                if (OtpPrompt.pending) OtpPrompt.cancel()
+                dev("dev.clear_session") { c, f -> c.devClearSession(f) }?.let {
+                    // The web view's cookies are the same session's.
+                    runCatching { android.webkit.CookieManager.getInstance().removeAllCookies(null) }
+                    showToast("Session cleared", "The next fetch signs in again.")
+                } ?: showToast("Didn't work", "See flow dev.clear_session in the Inspector.", tone = ToastTone.Error)
+            }
+            SettingAction.SYNC_NOW -> {
+                BackgroundSync.runNow(context)
+                showToast("Background sync started", "Go to the home screen; a notification shows if anything changed.")
+            }
+            SettingAction.TEST_NOTIFICATION -> BackgroundSync.notifyTest(context)
+            SettingAction.PREVIEW_LIVE_UPDATES -> LiveUpdates.preview(context)
+            SettingAction.PREVIEW_UPDATE -> previewUpdate = true
+            SettingAction.RESET_TIMES -> {
+                tunables().forEach { Settings.set(SettingChange.Tunable(it.key, null)) }
+                Log.info("ui.dev", "tunables reset")
+                showToast("Defaults back", "Timeout and session reuse apply from the next launch.")
+            }
+            SettingAction.CLEAR_SEMESTER -> scope.launch { clearCache(CacheScope.SEMESTER, "This semester's pages fetch again.") }
+            SettingAction.CLEAR_ALL -> scope.launch { clearCache(CacheScope.ALL, "Pages fetch again when they open.") }
+            SettingAction.RESET_SEMESTER -> scope.launch {
+                dev("dev.reset_semester") { c, f -> c.devResetSemester(f).also { SemesterChoice.readCache(f) } }?.let {
+                    showToast("Semester reset", "Choose the semester to show.")
+                } ?: showToast("Didn't work", "See flow dev.reset_semester in the Inspector.", tone = ToastTone.Error)
+            }
+            SettingAction.DROP_HISTORY ->
+                act("dev.drop_history", { "History trimmed" to "Dropped the latest entry from $it courses." }) { c, f -> "${c.devDropLatestHistory(f)}" }
+            SettingAction.CLEAR_ATTENDANCE ->
+                act("dev.clear_attendance", { if (it == "true") "Attendance cleared" to "Refresh to bring it back." else "No attendance saved" to "Nothing to clear." }) { c, f ->
+                    "${c.devClearAttendance(f)}"
+                }
+            SettingAction.SIMULATE_CHANGES ->
+                act("dev.simulate_changes", { n -> "Rolled back $n pages" to "Fetch all (More) or a background run now records them in Changes." }) { c, f ->
+                    "${c.devSimulateChanges(f)}"
+                }
+        }
+    }
+    val custom: @Composable (CustomRow) -> Unit = { id ->
+        when (id) {
+            // As on Android: on from tapping the version 7 times, off here (and Developer leaves Settings).
+            CustomRow.DEVELOPER_OPTIONS -> {
                 val warning = AppTheme.tones.warning
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).clip(MaterialTheme.shapes.extraLarge).background(warning.subtle)
-                        .clickable { Settings.developerEnabled = false; haptics.toggle(false); nav.pop() }.testTag("dev.enabled").padding(horizontal = 16.dp, vertical = 14.dp),
+                        .clickable { turnOff() }.testTag("dev.enabled").padding(horizontal = 16.dp, vertical = 14.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -166,200 +155,26 @@ fun DeveloperScreen() {
                         Icon(Lucide.Bug, null, Modifier.size(20.dp), tint = warning.subtle)
                     }
                     Text("Developer options", Modifier.weight(1f), style = MaterialTheme.typography.titleMediumEmphasized, color = warning.onSubtle)
-                    ItemSwitch(true, { if (!it) { Settings.developerEnabled = false; haptics.toggle(false); nav.pop() } })
+                    ItemSwitch(true, { if (!it) turnOff() })
                 }
             }
-            item {
-                ListGroup("What happened") {
-                    Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
-                        Tile("Inspector", "dev.inspector", Lucide.SquareActivity, MaterialShapes.Cookie9Sided.toShape(), "Flows with their Kotlin and Rust lines", true, Modifier.weight(1f), onClick = { nav.push(Route.Screen(INSPECTOR)) })
-                        Tile("Share logs", "dev.share_logs", Lucide.Share2, CircleShape, "The log file, through the share sheet", false, Modifier.weight(1f), onClick = { scope.launch { shareLogs(context) } })
-                    }
-                    if (debuggable) {
-                        GroupItem("Write state dump", "dev.state_dump", Lucide.ClipboardList, "files/state.json, as the vitapmate.DUMP broadcast", onClick = {
-                            context.sendBroadcast(Intent("vitapmate.DUMP").setPackage(context.packageName))
-                            showToast("State dumped", "files/state.json")
-                        })
-                    }
-                    GroupItem(
-                        "Inspect traffic",
-                        "dev.inspect_traffic",
-                        Lucide.Scan,
-                        "Wi-Fi proxy and user CAs, from the next launch",
-                        onClick = { Settings.inspectTraffic = !Settings.inspectTraffic; haptics.toggle(Settings.inspectTraffic) },
-                        trailing = { ItemSwitch(Settings.inspectTraffic, { Settings.inspectTraffic = it; haptics.toggle(it) }) },
-                        on = Settings.inspectTraffic,
-                    )
-                    if (android.os.Build.VERSION.SDK_INT >= 34) GroupItem(
-                        "HttpEngine",
-                        "dev.http_engine",
-                        Lucide.Zap,
-                        "Android 14+, HTTP/3; from the next launch",
-                        onClick = { Settings.httpEngine = !Settings.httpEngine; haptics.toggle(Settings.httpEngine) },
-                        trailing = { ItemSwitch(Settings.httpEngine, { Settings.httpEngine = it; haptics.toggle(it) }) },
-                        on = Settings.httpEngine,
-                    )
-                }
+            CustomRow.DEVELOPER_TILES -> Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+                Tile("Inspector", "dev.inspector", Lucide.SquareActivity, MaterialShapes.Cookie9Sided.toShape(), "Flows with their Kotlin and Rust lines", true, Modifier.weight(1f), onClick = { nav.push(Route.Screen(INSPECTOR)) })
+                Tile("Share logs", "dev.share_logs", Lucide.Share2, CircleShape, "The log file, through the share sheet", false, Modifier.weight(1f), onClick = { scope.launch { shareLogs(context) } })
             }
-            item {
-                ListGroup("Session") {
-                    GroupItem("Set credentials without checking", "dev.set_account", Lucide.KeySquare, "Replace the saved ones; VTOP isn't asked", onClick = { setAccount = true })
-                    tunable(Tunable.SessionReuse)
-                    tunable(Tunable.VtopTimeout)
-                    tunable(Tunable.SessionAnswer)
-                    GroupItem("Copy saved cookies", "dev.copy_cookies", Lucide.Cookie, "Cookie-Editor JSON, for a browser", onClick = {
-                        scope.launch {
-                            val json = dev("dev.copy_cookies") { c, f -> c.devCookieEditorJson(f).orEmpty() }
-                            when {
-                                json == null -> showToast("Didn't work", "See flow dev.copy_cookies in the Inspector.", tone = ToastTone.Error)
-                                json.isEmpty() -> showToast("No saved cookies", "Refresh a page once and try again.")
-                                else -> {
-                                    context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("VTOP cookies", json))
-                                    showToast("Copied", "Cookie-Editor JSON is on the clipboard.")
-                                }
-                            }
-                        }
-                    })
-                    GroupItem("Clear session", "dev.clear_session", Lucide.Unplug, "Drop VTOP's cookies; the next fetch signs in again", tone = AppTheme.tones.danger, onClick = {
-                        confirm = Confirm("Clear the session?", "The saved VTOP session is dropped. Your account stays; the next fetch signs in again, and VTOP may ask for an OTP.", "Clear") {
-                            if (OtpPrompt.pending) OtpPrompt.cancel()
-                            dev("dev.clear_session") { c, f -> c.devClearSession(f) }?.let {
-                                // The web view's cookies are the same session's.
-                                runCatching { android.webkit.CookieManager.getInstance().removeAllCookies(null) }
-                                showToast("Session cleared", "The next fetch signs in again.")
-                            } ?: showToast("Didn't work", "See flow dev.clear_session in the Inspector.", tone = ToastTone.Error)
-                        }
-                    })
-                }
-            }
-            item {
-                ListGroup("Refresh", footer = "Auto refresh and background sync are in Settings → Sync.") {
-                    GroupItem(
-                        "Show background errors",
-                        "dev.background_errors",
-                        Lucide.BellRing,
-                        "Toasts when automatic refreshes fail",
-                        onClick = { Settings.showBackgroundErrors = !Settings.showBackgroundErrors; haptics.toggle(Settings.showBackgroundErrors) },
-                        trailing = { ItemSwitch(Settings.showBackgroundErrors, { Settings.showBackgroundErrors = it; haptics.toggle(it) }) },
-                        on = Settings.showBackgroundErrors,
-                    )
-                    GroupItem(
-                        "Run background sync now",
-                        "dev.sync_now",
-                        Lucide.RefreshCw,
-                        if (Settings.backgroundSync) "Once, in the background, as a scheduled run would" else "Turn on background sync in Settings first",
-                        enabled = Settings.backgroundSync,
-                        onClick = {
-                            BackgroundSync.runNow(context)
-                            showToast("Background sync started", "Go to the home screen; a notification shows if anything changed.")
-                        },
-                    )
-                    GroupItem(
-                        "Show a test notification",
-                        "dev.test_notification",
-                        Lucide.BellRing,
-                        "A sample change, the way background sync posts them",
-                        onClick = { BackgroundSync.notifyTest(context) },
-                    )
-                    if (LiveUpdates.supported()) GroupItem(
-                        "Preview live updates",
-                        "dev.live_preview",
-                        Lucide.Radio,
-                        if (Settings.liveUpdates) "A sample class on now and an approved outing" else "Turn on Live updates in Settings first",
-                        enabled = Settings.liveUpdates,
-                        onClick = { LiveUpdates.preview(context) },
-                    )
-                    GroupItem("Preview an update", "dev.update_preview", Lucide.Download, "The update pill (on the tabs) or the level 5 screen, without Play", onClick = { previewUpdate = true })
-                }
-            }
-            item {
-                val changed = refreshTimes.count { Settings.tunable(it) != it.default }
-                ListGroup("Refresh times", titleEnd = if (changed > 0) "$changed changed" else null) {
-                    refreshTimes.forEach { tunable(it) }
-                    GroupItem("Reset times", "dev.reset_times", Lucide.RotateCw, "Every number on this page back to its default", onClick = {
-                        Tunable.entries.forEach { Settings.setTunable(it, null) }
-                        Log.info("ui.dev", "tunables reset")
-                        showToast("Defaults back", "Timeout and session reuse apply from the next launch.")
-                    })
-                }
-            }
-            item {
-                ListGroup("Saved data", footer = "Pages fetch again when they open. You stay signed in.") {
-                    GroupItem("Clear this semester's cache", "dev.clear_semester", Lucide.Database, "Its pages, class histories and marks seen", tone = AppTheme.tones.danger, onClick = {
-                        confirm = Confirm("Clear this semester's cache?", "Every saved page of the semester shown is removed from this phone, with class histories and when marks were first seen.", "Clear") {
-                            clearCache(CacheScope.SEMESTER, "This semester's pages fetch again.")
-                        }
-                    })
-                    GroupItem("Clear all cached pages", "dev.clear_all", Lucide.Trash, "Every semester, the profile and grade history", tone = AppTheme.tones.danger, onClick = {
-                        confirm = Confirm("Clear all cached pages?", "Every saved page of every semester, the profile and the grade history are removed from this phone. The semester list and your pick stay.", "Clear") {
-                            clearCache(CacheScope.ALL, "Pages fetch again when they open.")
-                        }
-                    })
-                    GroupItem("Reset semester", "dev.reset_semester", Lucide.CalendarRange, "Ask which semester to show again", tone = AppTheme.tones.danger, onClick = {
-                        confirm = Confirm("Reset the semester?", "The app forgets which semester it shows and asks again. Saved pages stay.", "Reset") {
-                            dev("dev.reset_semester") { c, f -> c.devResetSemester(f).also { SemesterChoice.readCache(f) } }?.let {
-                                showToast("Semester reset", "Choose the semester to show.")
-                            } ?: showToast("Didn't work", "See flow dev.reset_semester in the Inspector.", tone = ToastTone.Error)
-                        }
-                    })
-                    val helper = MaterialShapes.Cookie7Sided.toShape()
-                    GroupItem("Drop latest history entry", "dev.drop_history", Lucide.CalendarX, "Every course, saved until the next refresh", iconShape = helper, onClick = {
-                        act("dev.drop_history", { "History trimmed" to "Dropped the latest entry from $it courses." }) { c, f -> "${c.devDropLatestHistory(f)}" }
-                    })
-                    GroupItem("Clear attendance", "dev.clear_attendance", Lucide.CircleMinus, "Show it as not posted, until the next refresh", iconShape = helper, onClick = {
-                        act("dev.clear_attendance", { if (it == "true") "Attendance cleared" to "Refresh to bring it back." else "No attendance saved" to "Nothing to clear." }) { c, f ->
-                            "${c.devClearAttendance(f)}"
-                        }
-                    })
-                    GroupItem("Simulate VTOP changes", "dev.simulate_changes", Lucide.FlaskConical, "Roll back one class, one score, one slot and one exam; the next fetch finds them", iconShape = helper, onClick = {
-                        act("dev.simulate_changes", { n -> "Rolled back $n pages" to "Fetch all (More) or a background run now records them in Changes." }) { c, f ->
-                            "${c.devSimulateChanges(f)}"
-                        }
-                    })
-                }
-            }
-            item {
-                ListGroup("Server", footer = "Requests carry a short-lived token from your account proof, renewed with a key only this phone holds.") {
-                    GroupItem("Server", "dev.forwarding_server", Lucide.Server, server ?: "…", onClick = { editServer = true })
-                    tunable(Tunable.OtpPoll)
-                    ServerDeviceRows()
-                }
-            }
+            CustomRow.SERVER -> GroupItem("Server", "dev.forwarding_server", Lucide.Server, server ?: "…", onClick = { editServer = true })
+            CustomRow.SERVER_DEVICE -> ServerDeviceRows()
+            // Settings' own.
+            else -> Unit
         }
     }
 
-    confirm?.let { c ->
-        AppDialog(
-            { confirm = null },
-            c.title,
-            c.action,
-            {
-                confirm = null
-                scope.launch { c.run() }
-            },
-            icon = Lucide.Trash,
-            danger = true,
-            confirmTag = "dev.confirm",
-            dismissTag = "dev.cancel",
-        ) { Text(c.body) }
-    }
-    editing?.let { t ->
-        TextDialog(
-            t.title,
-            "${t.note}. Default ${t.default} ${t.unit}; ${t.range.first} to ${t.range.last}.",
-            "${Settings.tunable(t)}",
-            number = true,
-            check = { it.toIntOrNull()?.takeIf { v -> v in t.range } != null },
-            onDismiss = { editing = null },
-            onDefault = {
-                Settings.setTunable(t, null)
-                Log.info("ui.dev", "tunable default", fields = mapOf("key" to t.key))
-            },
-        ) {
-            Settings.setTunable(t, it.toInt())
-            Log.info("ui.dev", "tunable set", fields = mapOf("key" to t.key, "value" to it))
+    Page("Developer", DEVELOPER) { padding ->
+        LazyColumn(contentPadding = padding) {
+            items(rows.groups()) { SettingsGroup(it, custom, onSwitch, onAction) }
         }
     }
+
     if (previewUpdate) UpdatePreviewDialog { previewUpdate = false }
     if (setAccount) CredentialsDialog({ setAccount = false }) { username, password ->
         scope.launch {
@@ -384,9 +199,6 @@ fun DeveloperScreen() {
         }
     }
 }
-
-/** A [Tunable]'s value as its row shows it; session reuse 0 is "Any age". */
-private fun valueText(t: Tunable, v: Int) = if (t == Tunable.SessionReuse && v == 0) "Any age" else "$v ${t.unit}"
 
 /** Clears cached pages: running fetches stop (they'd save again) and open pages read nothing, so they fetch. */
 private suspend fun clearCache(scope: CacheScope, done: String) {

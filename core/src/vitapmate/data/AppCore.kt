@@ -21,13 +21,14 @@ import kotlinx.coroutines.withContext
 import vitapmate.core.Core
 import vitapmate.core.DevConfig
 import vitapmate.core.Platform
+import vitapmate.core.TunableKey
 import vitapmate.core.ProofConnectivity
 import vitapmate.core.UrlOpener
 import vitapmate.core.obsInit
 import vitapmate.observability.Inspector
 import vitapmate.observability.Log
 import vitapmate.observability.StateDump
-import vitapmate.observability.ActivityHistory
+import vitapmate.core.activitySave
 import vitapmate.observability.flow
 
 /** [block] with the [Core] on [Dispatchers.IO], in flow [name] (its id is [block]'s second argument). */
@@ -81,7 +82,7 @@ object AppCore {
                     otp = OtpPrompt,
                     secrets = SecretFiles(app),
                     urls = Browser(app),
-                    dev = DevConfig(Settings.tunable(Tunable.SessionReuse).toUInt(), Settings.tunable(Tunable.VtopTimeout).toUInt(), debuggable),
+                    dev = DevConfig(Settings.tunable(TunableKey.SESSION_REUSE).toUInt(), Settings.tunable(TunableKey.VTOP_TIMEOUT).toUInt(), debuggable),
                     deviceLabel = if (Build.MODEL.startsWith(Build.MANUFACTURER, ignoreCase = true)) Build.MODEL else "${Build.MANUFACTURER} ${Build.MODEL}",
                 )
                 runBlocking {
@@ -100,7 +101,7 @@ object AppCore {
             }
             // History kept past the log roll-over, then the 20 MB cap; never in the way of start.
             runCatching {
-                ActivityHistory.save()
+                activitySave(app.cacheDir.path, Inspector.startedAt)
                 runBlocking { flow("store.start") { StoreCap.enforce(app, it) } }
             }.onFailure { Log.warn("store", "start housekeeping failed: ${it::class.simpleName}") }
             leaveOldForwarding()

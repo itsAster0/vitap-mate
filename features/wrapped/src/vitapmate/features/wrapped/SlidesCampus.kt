@@ -1,25 +1,14 @@
 package vitapmate.features.wrapped
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
+import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.scale
-import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.*
+import androidx.compose.ui.geometry.*
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.*
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.Info
@@ -27,6 +16,7 @@ import com.composables.icons.lucide.Lucide
 import java.util.Locale
 import vitapmate.core.WrappedCampus
 import vitapmate.core.WrappedReport
+import vitapmate.ui.Corners
 
 // Outings, campus times, the hostel and moves.
 
@@ -127,9 +117,9 @@ internal fun movesSlide(r: WrappedReport): Slide? {
     return Slide("moves", Ink.Lab, tiles = listOf(Tile(Ink.Lab, "${m.floors}", "floors climbed, ${count(m.rooms, "room")}", span = 3))) {
         val ink = LocalInks.current
         // A staircase at the top right.
-        Shaped(RoundedCornerShape(14.dp), 262, 196, 84, 44, color = lerp(ink.bg, ink.shape, 0.35f))
-        Shaped(RoundedCornerShape(14.dp), 290, 152, 56, 44, color = lerp(ink.bg, ink.shape, 0.6f))
-        Shaped(RoundedCornerShape(14.dp), 318, 108, 28, 44)
+        Shaped(Corners.tile, 262, 196, 84, 44, color = lerp(ink.bg, ink.shape, 0.35f))
+        Shaped(Corners.tile, 290, 152, 56, 44, color = lerp(ink.bg, ink.shape, 0.6f))
+        Shaped(Corners.tile, 318, 108, 28, 44)
         Txt(58) { Label("On the move") }
         Txt(86) { Big("${m.floors}", if (m.floors >= 1000) 96f else 120f) }
         Txt(212) {

@@ -1,39 +1,18 @@
 package vitapmate.features.docs
 
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.FilterChip
+import androidx.compose.foundation.lazy.*
+import androidx.compose.material3.*
 import com.composables.icons.lucide.CheckCheck
 import com.composables.icons.lucide.EllipsisVertical
 import com.composables.icons.lucide.Share2
 import com.composables.icons.lucide.SquareCheckBig
 import com.composables.icons.lucide.Trash2
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.TextFieldLineLimits
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MenuDefaults
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
+import androidx.compose.runtime.*
+import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
@@ -46,13 +25,14 @@ import com.composables.icons.lucide.Image
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Search
 import com.composables.icons.lucide.X
-import vitapmate.data.DocKind
-import vitapmate.data.DocSort
+import vitapmate.core.DocKind
+import vitapmate.core.DocSort
 import vitapmate.data.Docs
 import vitapmate.observability.logAction
 import vitapmate.ui.AppTheme
 import vitapmate.ui.Radii
 import vitapmate.ui.Space
+import vitapmate.ui.Corners
 
 /** Selection mode's bar in place of the count: how many, select all, share, delete, and the actions for one. */
 @Composable
@@ -83,11 +63,11 @@ internal fun KindChips(kinds: List<DocKind>, picked: DocKind?, onPick: (DocKind?
 }
 
 private fun kindsLabel(kind: DocKind) = when (kind) {
-    DocKind.Pdf -> "PDFs"
-    DocKind.Image -> "Images"
-    DocKind.Spreadsheet -> "Sheets"
-    DocKind.Text -> "Text"
-    DocKind.File -> "Other"
+    DocKind.PDF -> "PDFs"
+    DocKind.IMAGE -> "Images"
+    DocKind.SPREADSHEET -> "Sheets"
+    DocKind.TEXT -> "Text"
+    DocKind.FILE -> "Other"
 }
 
 @Composable
@@ -111,14 +91,14 @@ internal fun SearchRow(query: String, onQuery: (String) -> Unit, sort: DocSort) 
                 DocSort.entries.forEach { option ->
                     val picked = option == sort
                     DropdownMenuItem(
-                        text = { Text(option.label, fontWeight = if (picked) FontWeight.SemiBold else null) },
+                        text = { Text(option.label(), fontWeight = if (picked) FontWeight.SemiBold else null) },
                         onClick = {
                             menu = false
                             Docs.sort = option
                             scope.logAction("docs.sort", SRC, "sort ${option.name}")
                         },
                         leadingIcon = { Icon(if (picked) Lucide.Check else Lucide.ArrowUpDown, null, Modifier.size(18.dp)) },
-                        modifier = Modifier.padding(horizontal = 6.dp).clip(RoundedCornerShape(14.dp))
+                        modifier = Modifier.padding(horizontal = 6.dp).clip(Corners.tile)
                             .background(if (picked) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
                             .testTag("docs.sort.${option.name.lowercase()}"),
                         colors = if (picked) MenuDefaults.itemColors(

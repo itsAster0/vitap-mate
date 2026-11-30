@@ -1,54 +1,40 @@
 package vitapmate
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.unit.Dp
+import androidx.compose.material3.*
+import androidx.compose.ui.*
+import androidx.compose.ui.unit.*
 import com.composables.icons.lucide.Plus
 import vitapmate.ui.AppTheme
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.ArrowDown
 import com.composables.icons.lucide.ArrowUp
 import com.composables.icons.lucide.CircleMinus
 import com.composables.icons.lucide.Lock
 import com.composables.icons.lucide.Lucide
-import vitapmate.data.NavTabs
+import vitapmate.core.defaultSettings
+import vitapmate.core.navTabsAdd
+import vitapmate.core.navTabsMax
 import vitapmate.data.Settings
 import vitapmate.observability.Log
 
-/** Settings → Tabs in the bar: pick up to 5 and order them (core's [NavTabs] rules apply). */
+/** Settings → Tabs in the bar: pick up to 5 and order them (Rust's rules apply). */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun TabsScreen() {
     val tabs = navTabs
-    val full = tabs.size >= NavTabs.MAX
+    val max = navTabsMax().toInt()
+    val full = tabs.size >= max
     fun save(next: List<String>) {
         Settings.setNavTabs(next)
         Log.info("ui.settings", "tabs ${Settings.navTabs.joinToString(",")}")
     }
     Page("Tabs in the bar", "settings.tabs", actions = {
-        TextButton({ save(NavTabs.DEFAULT) }, Modifier.testTag("settings.tabs.reset")) { Text("Reset") }
+        TextButton({ save(defaultSettings().navTabs) }, Modifier.testTag("settings.tabs.reset")) { Text("Reset") }
     }) { padding ->
         LazyColumn(contentPadding = padding) {
             item("preview") {
@@ -62,7 +48,7 @@ fun TabsScreen() {
                 }
             }
             item {
-                ListGroup("In the bar (${tabs.size} of ${NavTabs.MAX})", footer = "More always stays: it holds everything else.") {
+                ListGroup("In the bar (${tabs.size} of $max)", footer = "More always stays: it holds everything else.") {
                     tabs.forEachIndexed { i, id ->
                         val f = featureById(id) ?: return@forEachIndexed
                         GroupItem(f.label, "settings.tab.$id", f.icon, trailing = {
@@ -86,7 +72,7 @@ fun TabsScreen() {
                                         Icon(Lucide.ArrowDown, "Move ${f.label} down", Modifier.size(20.dp))
                                     }
                                 }
-                                if (id == NavTabs.MORE) {
+                                if (id == MORE) {
                                     IconButton({}, Modifier.testTag("settings.tab.$id.locked"), enabled = false) { Icon(Lucide.Lock, "More can't be removed") }
                                 } else {
                                     IconButton(
@@ -104,7 +90,7 @@ fun TabsScreen() {
                 ListGroup("Not in the bar", Modifier.padding(top = 8.dp), footer = if (full) "The bar is full; remove a tab to add another." else null) {
                     tabChoices.filter { it.id !in tabs && available(it) }.forEach { f ->
                         GroupItem(f.label, "settings.add.${f.id}", f.icon, if (f.id == MessOrExams.ID) "Exams from an hour before a paper until 20 min into it, else the meal on now, else the whole mess menu" else null, enabled = !full, trailing = {
-                            FilledTonalButton(onClick = { save(NavTabs.add(tabs, f.id)) }, modifier = Modifier.testTag("settings.add.${f.id}.add"), enabled = !full, shapes = ButtonDefaults.shapes()) {
+                            FilledTonalButton(onClick = { save(navTabsAdd(tabs, f.id)) }, modifier = Modifier.testTag("settings.add.${f.id}.add"), enabled = !full, shapes = ButtonDefaults.shapes()) {
                                 Icon(Lucide.Plus, "Add ${f.label}", Modifier.size(18.dp))
                                 Spacer(Modifier.size(6.dp))
                                 Text("Add")

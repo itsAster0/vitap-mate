@@ -1,46 +1,24 @@
 package vitapmate.features.outing
 
 import vitapmate.ui.rememberHaptics
-import android.content.Context
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.*
 import androidx.compose.ui.unit.dp
 import vitapmate.core.OutingResult
+import vitapmate.core.SettingChange
 import vitapmate.core.WeekendOuting
 import vitapmate.core.WeekendOutingForm
 import vitapmate.core.checkWeekendOuting
+import vitapmate.data.Settings
 import vitapmate.ui.Space
 import vitapmate.ui.formatDay
 import vitapmate.ui.rememberNow
-
-/** The last contact number used, so it needs no typing every week (Flutter's key). */
-private const val CONTACT = "outing_contact_number"
-
-private fun prefs(context: Context) = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
 
 /**
  * The weekend outing form: a day VTOP offers (from tomorrow), a time slot, a place, the purpose
@@ -50,13 +28,12 @@ private fun prefs(context: Context) = context.getSharedPreferences("settings", C
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun WeekendSheet(form: WeekendOuting, onDismiss: () -> Unit, onMaybeSent: () -> Unit, onSent: (OutingResult) -> Unit) {
-    val context = LocalContext.current
     val haptics = rememberHaptics()
     var day by rememberSaveable { mutableStateOf(form.dates.firstOrNull()) }
     var slot by rememberSaveable { mutableStateOf(form.slots.firstOrNull()?.value) }
     var place by rememberSaveable { mutableStateOf(form.places.firstOrNull()?.value) }
     var purpose by rememberSaveable { mutableStateOf("") }
-    var contact by rememberSaveable { mutableStateOf(prefs(context).getString(CONTACT, null).orEmpty()) }
+    var contact by rememberSaveable { mutableStateOf(Settings.current.outingContact.orEmpty()) }
     var showErrors by rememberSaveable { mutableStateOf(false) }
     var phase by rememberSaveable(stateSaver = ApplyPhase.Saver) { mutableStateOf<ApplyPhase>(ApplyPhase.Editing()) }
     val now by rememberNow()
@@ -148,7 +125,8 @@ internal fun WeekendSheet(form: WeekendOuting, onDismiss: () -> Unit, onMaybeSen
                     onResult = { result ->
                         if (result.done) {
                             haptics.confirm()
-                            prefs(context).edit().putString(CONTACT, application.contact).apply()
+                            // The last contact number used, so it needs no typing every week.
+                            Settings.set(SettingChange.OutingContact(application.contact))
                             phase = ApplyPhase.Sent(result)
                         } else phase = ApplyPhase.Editing(result.message)
                     },

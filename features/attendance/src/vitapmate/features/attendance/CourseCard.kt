@@ -3,45 +3,20 @@ package vitapmate.features.attendance
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialShapes
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.toPath
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.*
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.center
-import androidx.compose.ui.graphics.Matrix
-import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.*
 import androidx.graphics.shapes.Morph
 import com.composables.icons.lucide.Ban
 import com.composables.icons.lucide.Info
@@ -57,6 +32,7 @@ import vitapmate.ui.Space
 import vitapmate.ui.Tone
 import vitapmate.ui.nums
 import vitapmate.ui.tappable
+import vitapmate.ui.Corners
 
 /**
  * One course: VTOP's percentage in a badge shaped by its standing, beside the name (two lines at
@@ -147,7 +123,7 @@ internal fun CourseCard(
         }
         debarLine?.let {
             Row(
-                Modifier.padding(top = Space.md).fillMaxWidth().background(tone.subtle, RoundedCornerShape(14.dp)).padding(horizontal = Space.md, vertical = 9.dp),
+                Modifier.padding(top = Space.md).fillMaxWidth().background(tone.subtle, Corners.tile).padding(horizontal = Space.md, vertical = 9.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(if (course.debarred) Lucide.Ban else Lucide.Info, null, Modifier.size(16.dp), tint = tone.base)

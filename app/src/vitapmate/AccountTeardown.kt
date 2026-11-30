@@ -20,11 +20,10 @@ import vitapmate.data.PageFetches
 import vitapmate.data.SemesterChoice
 import vitapmate.data.Settings
 import vitapmate.data.attempt
+import vitapmate.data.orNull
 import vitapmate.features.login.MailForwarding
-import vitapmate.features.vtop.forgetRecentVtopPages
 import vitapmate.observability.Log
 import vitapmate.observability.flow
-import vitapmate.ui.AvatarPhoto
 
 /**
  * The one way a student's things leave the phone: Settings' sign-out ([signOut]) and another
@@ -39,11 +38,11 @@ object AccountTeardown {
     val settled: StateFlow<String?> = settledAs.asStateFlow()
 
     /**
-     * Follows Rust's [AccountWatch.heard] for the life of the process, once: when another
-     * student than [Settings.student] signs in, wherever their code was accepted (the login
-     * screen, Account, a page's OTP prompt), the last one's things go ([forgetStudent]), the
-     * new one's semesters are read, the last one's forwarding address is left and the new one
-     * is proved; then [settled] names them. Signing in as the same student again keeps it all.
+     * Follows Rust's [AccountWatch.heard] for the life of the process, once: when Rust says
+     * another student signed in, wherever their code was accepted (the login screen, Account, a
+     * page's OTP prompt), the last one's things go ([forgetStudent]), the new one's semesters
+     * are read, the last one's forwarding address is left and the new one is proved; then
+     * [settled] names them. Signing in as the same student again keeps it all.
      */
     fun follow(context: Context) {
         if (!following.compareAndSet(false, true)) return
@@ -51,8 +50,8 @@ object AccountTeardown {
         AppScope.launch {
             AccountWatch.heard.filterNotNull().collect { status ->
                 val student = (status as? AccountStatus.SignedIn)?.username
-                val last = Settings.student
-                if (student != null && last != null && !last.equals(student, ignoreCase = true)) {
+                val another = student != null && orNull { withContext(Dispatchers.IO) { AppCore.await().isAnotherStudent(student) } } == true
+                if (another) {
                     flow("account.switch") { f ->
                         Log.info("account", "another student signed in", f)
                         forgetStudent(app, f)
@@ -89,20 +88,20 @@ object AccountTeardown {
     }
 
     /**
-     * What Kotlin keeps for the student who signed out or was replaced: a collapsed OTP prompt
-     * and running page fetches (not over the login screen, not into the next account), their
-     * photo, Gmail grant and the sync built on it, and their recent VTOP pages. The new
+     * The student who signed out or was replaced: a collapsed OTP prompt and running page fetches
+     * end (not over the login screen, not into the next account), their Gmail grant goes, then
+     * Rust forgets their photo and setup; the sync job and forwarding mirror follow. The new
      * student's VTOP cookies are already in place on a switch, so cookies are [signOut]'s alone.
      */
     private suspend fun forgetStudent(context: Context, flow: String) {
         OtpPrompt.cancel()
         PageFetches.cancelAll()
-        AvatarPhoto.remove()
         attempt { Gmail.disconnect(flow) }.onFailure { Log.warn("ui.account", "gmail not disconnected: ${it::class.simpleName}", flow) }
-        Settings.forgetStudent()
+        attempt { withContext(Dispatchers.IO) { AppCore.await().forgetStudent(flow) } }
+        // The sync job below reads the settings Rust just changed.
+        Settings.refresh()
         // Rust already cleared forwarding.json on sign-out or switch; refresh before sync or the next student reads it.
         MailForwarding.load("forget_student")
         BackgroundSync.apply(context)
-        forgetRecentVtopPages(context)
     }
 }

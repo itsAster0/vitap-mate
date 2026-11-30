@@ -1,8 +1,6 @@
 package vitapmate.features.login
 
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.*
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -11,33 +9,17 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import vitapmate.core.CoreException
 import vitapmate.core.Forwarding
-import vitapmate.core.ForwardingReadiness
-import vitapmate.core.ForwardingUses
+import vitapmate.core.ForwardingOp
+import vitapmate.core.ForwardingPhase
 import vitapmate.data.AppCore
 import vitapmate.data.AppScope
-import vitapmate.data.OtpSource
+import vitapmate.core.OtpSource
 import vitapmate.data.Settings
 import vitapmate.data.askedOtp
 import vitapmate.observability.Log
 import vitapmate.observability.StateRegistry
 import vitapmate.observability.flow
 import vitapmate.ui.showToast
-
-/**
- * An action the student starts on the address; [tag] names its flow, `forwarding.<tag>`. A [local]
- * one only writes the phone's own progress file (Rust orders it with the rest), so it never waits
- * for, or is turned away by, an action on the network.
- */
-enum class ForwardingOp(val tag: String, val local: Boolean = false) {
-    Setup("setup"),
-    Check("check"),
-    MarkDone("done", local = true),
-    Confirm("confirm", local = true),
-    IgnoreConfirm("ignore", local = true),
-    Dismiss("dismiss", local = true),
-    TurnOff("off"),
-    Delete("delete"),
-}
 
 /** What the sheet says about the last action, in the sheet itself (the toasts sit under it). */
 sealed interface ForwardingFeedback {
@@ -47,61 +29,6 @@ sealed interface ForwardingFeedback {
     data class Failed(override val title: String, override val message: String) : ForwardingFeedback
 
     data class Note(override val title: String, override val message: String) : ForwardingFeedback
-}
-
-/** The sheet's view of the address: the last status Rust gave, and the student's action running, if any. */
-sealed interface ForwardingPhase {
-    val status: Forwarding?
-
-    data class Idle(override val status: Forwarding?) : ForwardingPhase
-
-    data class Busy(val op: ForwardingOp, override val status: Forwarding?) : ForwardingPhase
-
-    /** Network [op] starting; null while another runs (one at a time), and for a local one, which never marks the sheet busy. */
-    fun start(op: ForwardingOp): Busy? = when {
-        op.local -> null
-        this is Idle -> Busy(op, status)
-        else -> null
-    }
-
-    /** Whether [op] may run now: a local one always does. */
-    fun admits(op: ForwardingOp): Boolean = op.local || this is Idle
-
-    /** [value] read from Rust, keeping the action running. */
-    fun shown(value: Forwarding): ForwardingPhase = when (this) {
-        is Idle -> Idle(value)
-        is Busy -> Busy(op, value)
-    }
-
-    fun finish(): Idle = Idle(status)
-}
-
-/** How far setup has progressed, as decided by Rust. */
-val Forwarding?.readiness: ForwardingReadiness
-    get() = when (this) {
-        null -> ForwardingReadiness.OFF
-        is Forwarding.Off -> readiness
-        is Forwarding.Waiting -> readiness
-        is Forwarding.On -> readiness
-    }
-
-/** What forwarding is good for now (OTP auto-fill, background sync), as decided by Rust; null before it loaded. */
-val Forwarding?.uses: ForwardingUses?
-    get() = when (this) {
-        null -> null
-        is Forwarding.Off -> uses
-        is Forwarding.Waiting -> uses
-        is Forwarding.On -> uses
-    }
-
-/** Whether the phone has an address, set up or not. */
-val Forwarding?.hasAddress get() = readiness != ForwardingReadiness.OFF
-
-/** Unix seconds of the latest forwarded mail of either kind. */
-val Forwarding.lastMailAt get() = when (this) {
-    is Forwarding.Off -> null
-    is Forwarding.Waiting -> lastMailAt
-    is Forwarding.On -> lastMailAt
 }
 
 /**
@@ -115,10 +42,10 @@ object MailForwarding {
     var phase by mutableStateOf<ForwardingPhase>(ForwardingPhase.Idle(null))
         private set
 
-    val status get() = phase.status
+    val status get() = phase.status()
 
     /** The student's action running, if any. */
-    val busy get() = (phase as? ForwardingPhase.Busy)?.op
+    val busy get() = phase.busy()
 
     /** The last action's failure or note, shown in the sheet, which covers the toasts. */
     var feedback by mutableStateOf<ForwardingFeedback?>(null)
@@ -127,15 +54,11 @@ object MailForwarding {
     /** Bumped on every local write, so an older in-flight read/poll/action never stomps its result. */
     private var writeSeq = 0
 
-    val readiness get() = status.readiness
-
     /** Whether the OTP prompt fills in forwarded codes (Rust's `ForwardingUses`). */
-    val usableForAutofill get() = status.uses?.usableForAutofill == true
+    val usableForAutofill get() = status?.uses()?.usableForAutofill == true
 
     /** Whether background sync may sign in with forwarded codes (Rust's `ForwardingUses`). */
-    val readyForSync get() = status.uses?.readyForSync == true
-
-    val isOn get() = status.hasAddress
+    val readyForSync get() = status?.uses()?.readyForSync == true
 
     /** Held by each call into Rust that hits the network: a quiet check never runs beside an action. */
     private val calls = Mutex()
@@ -163,7 +86,7 @@ object MailForwarding {
 
     /** Makes or joins the address; runs on after the sheet closes. */
     fun setUp() {
-        AppScope.launch { run(ForwardingOp.Setup) { id -> AppCore.await().setUpForwarding(id) }?.let { Settings.otpSource = OtpSource.Forwarding } }
+        AppScope.launch { run(ForwardingOp.SETUP) { id -> AppCore.await().setUpForwarding(id) }?.let { Settings.otpSource = OtpSource.FORWARDING } }
     }
 
     /**
@@ -173,8 +96,8 @@ object MailForwarding {
      */
     suspend fun check(quiet: Boolean = false) {
         if (quiet) return poll()
-        val before = status?.lastMailAt
-        val after = run(ForwardingOp.Check) { id -> AppCore.await().checkForwarding(id) } ?: return
+        val before = status?.lastMailAt()
+        val after = run(ForwardingOp.CHECK) { id -> AppCore.await().checkForwarding(id) } ?: return
         if (after is Forwarding.Waiting && after.lastMailAt == before) {
             note("Nothing yet", "No mail has reached your address in the last 5 minutes. Gmail can take a minute.")
         }
@@ -182,28 +105,28 @@ object MailForwarding {
 
     /** Marks setup done once Gmail's confirmation arrived; no network. */
     fun markDone() {
-        AppScope.launch { write(ForwardingOp.MarkDone) { id -> AppCore.await().markForwardingDone(id) } }
+        AppScope.launch { write(ForwardingOp.MARK_DONE) { id -> AppCore.await().markForwardingDone(id) } }
     }
 
     /** The student opened Gmail's confirm link: the sheet moves on to the filter. No network. */
     fun openedConfirm() {
-        AppScope.launch { write(ForwardingOp.Confirm) { id -> AppCore.await().openedForwardingConfirm(id) } }
+        AppScope.launch { write(ForwardingOp.CONFIRM) { id -> AppCore.await().openedForwardingConfirm(id) } }
     }
 
     /** Sets the shown Gmail confirmation aside (another Gmail asked, say). No network. */
     fun ignoreConfirm() {
-        AppScope.launch { write(ForwardingOp.IgnoreConfirm) { id -> AppCore.await().ignoreForwardingConfirm(id) } }
+        AppScope.launch { write(ForwardingOp.IGNORE_CONFIRM) { id -> AppCore.await().ignoreForwardingConfirm(id) } }
     }
 
     /** Hides the typed-OTP hint until another OTP is typed. No network. */
     fun dismissHint() {
-        AppScope.launch { write(ForwardingOp.Dismiss) { id -> AppCore.await().dismissForwardingHint(id) } }
+        AppScope.launch { write(ForwardingOp.DISMISS) { id -> AppCore.await().dismissForwardingHint(id) } }
     }
 
     /** Takes this phone off the address; runs on after the sheet closes. */
     fun turnOff() {
         AppScope.launch {
-            run(ForwardingOp.TurnOff) { id ->
+            run(ForwardingOp.TURN_OFF) { id ->
                 AppCore.await().turnOffForwarding(id)
                 AppCore.await().forwardingStatus(id)
             }
@@ -213,7 +136,7 @@ object MailForwarding {
     /** Deletes the address for every phone on it; runs on after the sheet closes. */
     fun deleteEverywhere() {
         AppScope.launch {
-            run(ForwardingOp.Delete) { id ->
+            run(ForwardingOp.DELETE) { id ->
                 AppCore.await().deleteForwardingEverywhere(id)
                 AppCore.await().forwardingStatus(id)
             }
@@ -232,7 +155,7 @@ object MailForwarding {
                 // An action started meanwhile waits for this call, then shows its own result;
                 // a local write landed meanwhile needs the merged status reread instead of this older one.
                 if (phase is ForwardingPhase.Idle) {
-                    if (writeSeq == seq) show(value, id, "action" to ForwardingOp.Check.tag) else reread = true
+                    if (writeSeq == seq) show(value, id, "action" to ForwardingOp.CHECK.tag()) else reread = true
                 }
             }
         } catch (e: CancellationException) {
@@ -267,19 +190,19 @@ object MailForwarding {
         var flowId = ""
         try {
             writes.withLock {
-                flow("forwarding.${op.tag}") { id ->
+                flow("forwarding.${op.tag()}") { id ->
                     flowId = id
                     val value = withContext(Dispatchers.IO) { call(id) }
                     writeSeq++
-                    show(value, id, "action" to op.tag)
+                    show(value, id, "action" to op.tag())
                 }
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
-            Log.warn("ui.forwarding", "${op.tag} failed: ${e::class.simpleName}", flowId)
+            Log.warn("ui.forwarding", "${op.tag()} failed: ${e::class.simpleName}", flowId)
             problem(e).let { failed(it.first, it.second) }
-            load("after_${op.tag}")
+            load("after_${op.tag()}")
         }
     }
 
@@ -293,17 +216,17 @@ object MailForwarding {
         var broke = false
         val value = try {
             calls.withLock {
-                flow("forwarding.${op.tag}") { id ->
+                flow("forwarding.${op.tag()}") { id ->
                     flowId = id
                     withContext(Dispatchers.IO) { call(id) }.also {
-                        if (writeSeq == seq) show(it, id, "action" to op.tag)
+                        if (writeSeq == seq) show(it, id, "action" to op.tag())
                     }
                 }
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
-            Log.warn("ui.forwarding", "${op.tag} failed: ${e::class.simpleName}", flowId)
+            Log.warn("ui.forwarding", "${op.tag()} failed: ${e::class.simpleName}", flowId)
             askedOtp(e)
             problem(e).let { failed(it.first, it.second) }
             broke = true
@@ -313,7 +236,7 @@ object MailForwarding {
             report()
         }
         val wroteDuring = writeSeq != seq
-        if (broke || wroteDuring) load("after_${op.tag}")
+        if (broke || wroteDuring) load("after_${op.tag()}")
         value?.let { if (wroteDuring) status ?: it else it }
     }
 
@@ -334,11 +257,11 @@ object MailForwarding {
             "forwarding",
             mapOf(
                 "state" to s?.let { it::class.simpleName?.uppercase() },
-                "hasAddress" to s.hasAddress,
+                "hasAddress" to (s != null && s !is Forwarding.Off),
                 "confirmation" to ((s as? Forwarding.Waiting)?.confirmation != null || (s as? Forwarding.On)?.confirmation != null),
-                "lastMailAt" to s?.lastMailAt,
+                "lastMailAt" to s?.lastMailAt(),
                 "lastOtpAt" to (s as? Forwarding.On)?.lastOtpAt,
-                "busy" to busy?.tag,
+                "busy" to busy?.tag(),
             ),
         )
     }

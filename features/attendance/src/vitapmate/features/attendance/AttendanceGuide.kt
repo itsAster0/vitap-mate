@@ -1,25 +1,12 @@
 package vitapmate.features.attendance
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
+import androidx.compose.ui.*
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
@@ -41,13 +28,6 @@ import vitapmate.ui.Tone
 
 /** The attendance feature's detail item for [AttendanceGuide]. */
 const val ATTENDANCE_GUIDE = "guide"
-
-/** The disclaimer shown before "Classes you can skip" turns on. */
-const val SKIP_DISCLAIMER =
-    "These are estimates from VTOP's attendance, your timetable and the academic calendar. " +
-        "They can be wrong, for example when a day follows another day's timetable or a holiday " +
-        "is announced late. Check VTOP before you skip a class. The app isn't responsible for " +
-        "attendance you lose by relying on these numbers."
 
 /**
  * Settings → How the numbers work (the Flutter app's attendance guide): what each number on a

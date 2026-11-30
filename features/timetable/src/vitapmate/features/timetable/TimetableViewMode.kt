@@ -1,21 +1,12 @@
 package vitapmate.features.timetable
 
 import vitapmate.ui.rememberHaptics
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.EnterExitState
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
+import androidx.compose.animation.*
+import androidx.compose.animation.core.*
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.material3.*
+import androidx.compose.ui.semantics.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
@@ -25,7 +16,7 @@ import com.composables.icons.lucide.ListTodo
 import com.composables.icons.lucide.Lucide
 import kotlinx.coroutines.launch
 import vitapmate.data.Settings
-import vitapmate.data.TimetableViewMode
+import vitapmate.core.TimetableViewMode
 import vitapmate.observability.Log
 import vitapmate.observability.flow
 
@@ -42,7 +33,7 @@ fun TimetableViewToggleButton() {
     val scope = rememberCoroutineScope()
     val current = timetableViewMode()
     val label = when {
-        current == TimetableViewMode.Agenda -> "Show weekly timetable"
+        current == TimetableViewMode.AGENDA -> "Show weekly timetable"
         else -> "Show agenda"
     }
     IconButton(
@@ -50,7 +41,7 @@ fun TimetableViewToggleButton() {
             haptics.tick()
             scope.launch {
                 flow("timetable.toggle") { id ->
-                    val next = if (current == TimetableViewMode.Agenda) TimetableViewMode.Weekly else TimetableViewMode.Agenda
+                    val next = if (current == TimetableViewMode.AGENDA) TimetableViewMode.WEEKLY else TimetableViewMode.AGENDA
                     Settings.timetableView = next
                     Log.info("ui.timetable", "view ${next.name.lowercase()}", id, mapOf("view" to next.name.lowercase()))
                 }
@@ -62,7 +53,7 @@ fun TimetableViewToggleButton() {
         AnimatedContent(current, transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(200)) }, label = "view-icon") { m ->
             val turn by transition.animateFloat({ tween(200) }, label = "turn") { if (it == EnterExitState.Visible) 0f else -90f }
             Icon(
-                if (m == TimetableViewMode.Agenda) Lucide.Columns3 else Lucide.ListTodo,
+                if (m == TimetableViewMode.AGENDA) Lucide.Columns3 else Lucide.ListTodo,
                 null,
                 Modifier.size(24.dp).graphicsLayer { rotationZ = turn },
             )

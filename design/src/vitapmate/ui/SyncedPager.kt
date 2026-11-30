@@ -1,12 +1,7 @@
 package vitapmate.ui
 
-import androidx.compose.foundation.pager.PagerState
-import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.snapshotFlow
+import androidx.compose.foundation.pager.*
+import androidx.compose.runtime.*
 
 /**
  * A pager over [pages] that opens on [selected]; a swipe that settles on another page calls

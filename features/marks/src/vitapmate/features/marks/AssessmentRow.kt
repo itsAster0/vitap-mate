@@ -1,30 +1,14 @@
 package vitapmate.features.marks
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.*
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.*
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.style.*
 import androidx.compose.ui.unit.dp
 import vitapmate.core.Assessment
 import vitapmate.core.ScoreBand
@@ -34,6 +18,7 @@ import vitapmate.ui.Space
 import vitapmate.ui.StatusChip
 import vitapmate.ui.neutralTone
 import vitapmate.ui.nums
+import vitapmate.ui.Corners
 
 /**
  * One assessment: what it adds to the total (its band's square without a weightage), title and chips, scored / max; a small bar of the score
@@ -63,11 +48,11 @@ internal fun AssessmentRow(assessment: Assessment, latest: Boolean, insights: Bo
             if (insights) {
                 // What it adds to the total, in its band's tone; the band's square without a weightage.
                 if (weight != null) {
-                    Box(Modifier.widthIn(min = 48.dp).height(30.dp).background(tone.subtle, RoundedCornerShape(10.dp)).padding(horizontal = 6.dp), Alignment.Center) {
+                    Box(Modifier.widthIn(min = 48.dp).height(30.dp).background(tone.subtle, Corners.chip).padding(horizontal = 6.dp), Alignment.Center) {
                         Text(weightedValue?.let { "+${it.marks()}" } ?: "–", style = MaterialTheme.typography.labelMedium.nums(), color = tone.onSubtle, maxLines = 1)
                     }
                 } else {
-                    Box(Modifier.size(10.dp).background(tone.base, RoundedCornerShape(3.dp)))
+                    Box(Modifier.size(10.dp).background(tone.base, Corners.bar))
                 }
                 Spacer(Modifier.width(Space.sm))
             }

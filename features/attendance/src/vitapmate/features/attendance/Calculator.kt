@@ -1,67 +1,29 @@
 package vitapmate.features.attendance
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.material3.*
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.X
 import com.composables.icons.lucide.Check
-import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Icon
 import vitapmate.ui.connected
 import vitapmate.ui.formatDay
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.runtime.*
 import vitapmate.ui.Tone
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.material3.TextButton
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.background
-import androidx.compose.foundation.Canvas
-import androidx.compose.material3.Text
-import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.geometry.*
+import androidx.compose.foundation.shape.*
+import androidx.compose.foundation.*
+import androidx.compose.ui.text.*
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.*
 import com.composables.icons.lucide.CalendarDays
 import com.composables.icons.lucide.ChevronUp
 import vitapmate.core.PlanDay
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
+import androidx.compose.ui.*
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.unit.dp
-import kotlin.math.abs
 import kotlin.math.floor
 import kotlinx.coroutines.launch
 import vitapmate.core.AttendanceCourse
@@ -76,6 +38,7 @@ import vitapmate.ui.LocalContentPadding
 import vitapmate.ui.SectionCard
 import vitapmate.ui.Space
 import vitapmate.ui.nums
+import vitapmate.ui.Corners
 
 /**
  * The detail page's Calculator tab. "What if": attend N / skip N more → the exact percentage, not
@@ -122,9 +85,7 @@ internal fun Calculator(course: AttendanceCourse, plans: List<AttendancePlan>, m
         item("whatif") {
             val reset = attending > 0 || missing > 0 || od > 0
             val projection = remember(course, attending, missing, od) { projectAttendance(course, attending, missing, od) }
-            val shown = percentText(projection.percent)
-            // The change between the two figures as shown, so "+1.7" matches 74.3 → 76.
-            val delta = shown.toDouble() - percentText(projection.basePercent).toDouble()
+            val shown = projection.label
             val tone = if (projection.safe) tones.success else tones.danger
             val card = AppTheme.colors.card
             // The card takes the tone the what-if lands in; neutral while nothing is changed.
@@ -157,9 +118,9 @@ internal fun Calculator(course: AttendanceCourse, plans: List<AttendancePlan>, m
                             color = ink,
                             maxLines = 1,
                         )
-                        if (delta != 0.0) {
+                        projection.deltaLabel?.let { delta ->
                             Text(
-                                (if (delta > 0) "+" else "−") + percentText(abs(delta)),
+                                delta,
                                 Modifier.padding(start = Space.md, bottom = Space.sm)
                                     .background(tone.base, CircleShape)
                                     .padding(horizontal = 10.dp, vertical = 3.dp)
@@ -173,8 +134,7 @@ internal fun Calculator(course: AttendanceCourse, plans: List<AttendancePlan>, m
                             Text(
                                 "${projection.attended} of ${projection.total}",
                                 Modifier.padding(bottom = Space.sm),
-                                style = MaterialTheme.typography.titleSmall.nums(),
-                                fontWeight = FontWeight.SemiBold,
+                                style = MaterialTheme.typography.titleSmallEmphasized.nums(),
                                 color = ink,
                             )
                         }
@@ -190,7 +150,7 @@ internal fun Calculator(course: AttendanceCourse, plans: List<AttendancePlan>, m
                     )
                 }
                 // The controls on a card-coloured panel inside.
-                Column(Modifier.fillMaxWidth().background(card, RoundedCornerShape(26.dp)).padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 14.dp)) {
+                Column(Modifier.fillMaxWidth().background(card, Corners.card).padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 14.dp)) {
                     val hairline = MaterialTheme.colorScheme.surfaceContainerHigh
                     Stepper("Attend", attend, { attend = it; log("attend", mapOf("attend" to "$it", "skip" to "$skip")) }, "attendance.detail.calc.attend", Modifier.padding(vertical = Space.sm))
                     HorizontalDivider(color = hairline)

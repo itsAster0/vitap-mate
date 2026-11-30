@@ -1,13 +1,7 @@
 package vitapmate.ui
 
-import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.snapshotFlow
+import androidx.compose.foundation.text.input.*
+import androidx.compose.runtime.*
 
 /**
  * A [TextFieldState] for a caller that keeps the text as a String: the user's edits go to

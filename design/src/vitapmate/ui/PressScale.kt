@@ -3,8 +3,7 @@ package vitapmate.ui
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.*
 
 /** Makes [content] tappable; it shrinks slightly while pressed (on top of the tap bounce). */
 @Composable

@@ -1,13 +1,9 @@
 package vitapmate
 
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.Stable
-import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.saveable.listSaver
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.*
 import androidx.compose.runtime.snapshots.Snapshot
-import androidx.compose.runtime.staticCompositionLocalOf
-import vitapmate.data.NavTabs
+import vitapmate.core.defaultSettings
 import vitapmate.data.Settings
 
 /** A place in the app: a feature or built-in screen by id, the tab editor, or one flow's log lines. */
@@ -43,7 +39,7 @@ sealed interface Route {
 
 /** Bar tabs: the saved ids that still exist (core keeps at most 5 and always More). */
 val navTabs: List<String>
-    get() = Settings.navTabs.filter { id -> tabChoices.any { it.id == id && available(it) } }.ifEmpty { NavTabs.DEFAULT }
+    get() = Settings.navTabs.filter { id -> tabChoices.any { it.id == id && available(it) } }.ifEmpty { defaultSettings().navTabs }
 
 /**
  * The back stack. Its root is a bar tab; everything opened from there is pushed on top. Survives process death as route keys.

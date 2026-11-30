@@ -3,9 +3,7 @@ package vitapmate
 import android.content.Context
 import android.text.format.DateFormat
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.unit.DpSize
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.*
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.GlanceTheme
@@ -18,8 +16,8 @@ import androidx.glance.layout.width
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
+import vitapmate.data.clockMs
 import vitapmate.data.istDay
-import vitapmate.data.istMinute
 import vitapmate.observability.Log
 import vitapmate.ui.clock
 import vitapmate.ui.formatDay
@@ -55,22 +53,14 @@ object ExamsWidget : GlanceAppWidget() {
         provideContent { GlanceTheme { Widget(Schedule(today, papers)) } }
     }
 
-    private suspend fun load(context: Context, h24: Boolean): Schedule? {
-        val ms = System.currentTimeMillis()
-        val today = istDay(ms)
-        val now = istMinute(ms)
-        return Widgets.cached(context, "exams") { c, f ->
-            val groups = c.cachedExams(f)?.groups ?: return@cached null
-            val papers = groups.flatMap { g -> g.papers.map { g.name to it } }
-                .filter { (_, p) -> p.day.let { it != null && (it > today || it == today && (p.end ?: p.start ?: 1440) > now) } }
-                .sortedWith(compareBy({ it.second.day }, { it.second.start }))
-                .map { (exam, p) ->
-                    val seat = p.seat ?: p.seatNo?.let { "Seat $it" }
-                    Paper(exam, p.name, p.day!!, p.start?.let { clock(it, h24) } ?: p.session.orEmpty(), p.venue.orEmpty(), seat.orEmpty())
-                }
-            Log.info("widget", "exams", f, mapOf("coming" to "${papers.size}", "next_in_days" to "${papers.firstOrNull()?.let { it.day - today }}"))
-            Schedule(today, papers)
-        }
+    private suspend fun load(context: Context, h24: Boolean): Schedule? = Widgets.cached(context, "exams") { c, f ->
+        val now = c.now(f, clockMs())
+        val papers = now.papersAhead?.map { (exam, p, day) ->
+            val seat = p.seat ?: p.seatNo?.let { "Seat $it" }
+            Paper(exam, p.name, day, p.start?.let { clock(it, h24) } ?: p.session.orEmpty(), p.venue.orEmpty(), seat.orEmpty())
+        } ?: return@cached null
+        Log.info("widget", "exams", f, mapOf("coming" to "${papers.size}", "next_in_days" to "${papers.firstOrNull()?.let { it.day - now.today }}"))
+        Schedule(now.today, papers)
     }
 
     /** "today", "tomorrow" or "in 4 days". */

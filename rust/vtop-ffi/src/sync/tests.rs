@@ -499,6 +499,7 @@ fn fetch_all_second_caller_joins_running_one_and_pushes_state() {
         fn on_fetch_all(&self, running: bool) {
             self.0.lock().unwrap().push(running);
         }
+        fn on_unseen_changes(&self, _count: u32) {}
     }
 
     let lab = lab("fetch-all-join");

@@ -1,37 +1,18 @@
 package vitapmate.features.calendar
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.MaterialShapes
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.toShape
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.drawscope.Fill
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.*
+import androidx.compose.ui.draw.*
+import androidx.compose.ui.geometry.*
+import androidx.compose.ui.graphics.drawscope.*
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.*
 import vitapmate.core.CalendarDay
 import vitapmate.core.CalendarMark
 import vitapmate.core.CalendarMonth
@@ -39,6 +20,7 @@ import vitapmate.ui.AppTheme
 import vitapmate.ui.formatDay
 import vitapmate.ui.nums
 import vitapmate.ui.tappable
+import vitapmate.ui.labelMediumSemiBold
 
 /** A week row: the 40 dp band plus the gap to the next row. */
 val CELL_HEIGHT: Dp = 46.dp
@@ -58,7 +40,7 @@ fun WeekdayHeader(modifier: Modifier = Modifier) {
             Text(
                 it,
                 Modifier.weight(1f),
-                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                style = MaterialTheme.typography.labelMediumSemiBold,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
             )
@@ -141,7 +123,7 @@ private fun DayCell(
         Box(
             Modifier.size(36.dp)
                 .then(if (isToday) Modifier.background(scheme.primary, MaterialShapes.Cookie9Sided.toShape()) else Modifier)
-                .then(if (selected) Modifier.border(2.dp, tones.accent, RoundedCornerShape(12.dp)) else Modifier),
+                .then(if (selected) Modifier.border(2.dp, tones.accent, MaterialTheme.shapes.medium) else Modifier),
             Alignment.Center,
         ) {
             Text(

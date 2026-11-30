@@ -1,51 +1,16 @@
 package vitapmate
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearWavyProgressIndicator
-import androidx.compose.material3.ListItemDefaults
-import androidx.compose.material3.LoadingIndicator
-import androidx.compose.material3.MaterialShapes
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.SheetValue
-import androidx.compose.material3.Text
-import androidx.compose.material3.rememberBottomSheetState
-import androidx.compose.material3.toShape
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.testTagsAsResourceId
+import androidx.compose.ui.platform.*
+import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.Bot
 import com.composables.icons.lucide.Check
 import com.composables.icons.lucide.Globe
@@ -61,9 +26,13 @@ import vitapmate.data.HandoverConsent.Sheet
 import vitapmate.data.byAiApp
 import vitapmate.data.who
 import vitapmate.ui.AppTheme
-import vitapmate.ui.Space
 import vitapmate.ui.rememberHaptics
 import vitapmate.ui.rememberNow
+import vitapmate.ui.AppSheet
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.*
+import androidx.compose.ui.unit.dp
+import vitapmate.ui.Space
 
 /** How long the "signed in" sheet stays before it closes itself. */
 private const val SENT_CLOSE_MS = 2_500L
@@ -78,7 +47,6 @@ private const val SENT_CLOSE_MS = 2_500L
 fun HandoverSheet() {
     val current by HandoverConsent.sheet.collectAsState()
     val shown = current ?: return
-    val sheet = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded))
     val haptics = rememberHaptics()
     val scheme = MaterialTheme.colorScheme
     if (shown is Sheet.Sent) LaunchedEffect(shown) {
@@ -86,12 +54,7 @@ fun HandoverSheet() {
         delay(SENT_CLOSE_MS)
         HandoverConsent.close()
     }
-    ModalBottomSheet(
-        { HandoverConsent.close() },
-        Modifier.semantics { testTagsAsResourceId = true }.testTag("handover.sheet"),
-        sheet,
-        containerColor = scheme.surfaceContainerLow,
-    ) {
+    AppSheet({ HandoverConsent.close() }, "handover.sheet", haptic = false) {
         // No taps through an overlay another app draws over the sheet (tapjacking).
         val view = LocalView.current
         DisposableEffect(view) { view.filterTouchesWhenObscured = true; onDispose {} }
@@ -203,7 +166,7 @@ private fun DetailRow(icon: ImageVector, label: String, value: String, tag: Stri
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Box(
-            Modifier.size(36.dp).background(if (warn) tones.warning.subtle else scheme.surfaceContainerHighest, RoundedCornerShape(12.dp)),
+            Modifier.size(36.dp).background(if (warn) tones.warning.subtle else scheme.surfaceContainerHighest, MaterialTheme.shapes.medium),
             Alignment.Center,
         ) { Icon(icon, null, Modifier.size(18.dp), tint = if (warn) tones.warning.onSubtle else tones.accentTone.base) }
         Column(Modifier.weight(1f)) {
@@ -218,7 +181,7 @@ private fun DetailRow(icon: ImageVector, label: String, value: String, tag: Stri
         chip?.let {
             Text(
                 it.text,
-                Modifier.background(it.background, RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 4.dp),
+                Modifier.background(it.background, CircleShape).padding(horizontal = 10.dp, vertical = 4.dp),
                 style = MaterialTheme.typography.labelMedium,
                 color = it.content,
                 maxLines = 1,

@@ -2,44 +2,24 @@ package vitapmate
 
 import vitapmate.ui.rememberHaptics
 import android.os.Build
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredSize
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
+import androidx.compose.foundation.shape.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.*
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.unit.*
 import com.composables.icons.lucide.Check
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.ZoomIn
-import vitapmate.data.DISPLAY_SIZES
+import vitapmate.core.displaySizes
 import vitapmate.ui.ConnectedChoice
 import com.composables.icons.lucide.Moon
 import com.composables.icons.lucide.Smile
@@ -49,38 +29,18 @@ import com.composables.icons.lucide.PanelBottom
 import com.composables.icons.lucide.SunMoon
 import com.composables.icons.lucide.Wallpaper
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ColorScheme
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.MaterialShapes
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Matrix
-import androidx.compose.ui.graphics.Outline
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.asComposePath
+import androidx.compose.ui.geometry.*
 import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.graphics.shapes.Morph
 import androidx.graphics.shapes.toPath
 import vitapmate.ui.AppTheme
 import vitapmate.data.Settings
-import vitapmate.data.ThemeMode
+import vitapmate.core.ThemeMode
 import vitapmate.observability.Log
 import vitapmate.ui.Palette
 import vitapmate.ui.appColorScheme
 import vitapmate.ui.showToast
+import vitapmate.ui.Corners
 
 /** Settings → Appearance: light/dark, the colours (wallpaper or a palette), the app icon ([AppIcon]) and the nav bar's tabs. */
 @Composable
@@ -98,30 +58,31 @@ fun AppearanceGroup() {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ThemeMode.entries.forEach { mode ->
                     val selected = mode == Settings.themeMode
+                    val label = mode.name.lowercase().replaceFirstChar { it.uppercase() }
                     val scheme = MaterialTheme.colorScheme
                     Box(Modifier.weight(1f)) {
                         Column(
-                            Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(scheme.surfaceContainerHigh)
-                                .border(2.dp, if (selected) scheme.primary else Color.Transparent, RoundedCornerShape(18.dp))
+                            Modifier.fillMaxWidth().clip(Corners.inset).background(scheme.surfaceContainerHigh)
+                                .border(2.dp, if (selected) scheme.primary else Color.Transparent, Corners.inset)
                                 .selectable(selected, role = Role.RadioButton) {
                                     haptics.tick()
                                     Settings.themeMode = mode
                                     Log.info("ui.settings", "theme ${mode.name.lowercase()}")
                                 }
-                                .semantics { contentDescription = if (mode == ThemeMode.System) "Follow the system" else mode.name }
+                                .semantics { contentDescription = if (mode == ThemeMode.SYSTEM) "Follow the system" else label }
                                 .testTag("settings.theme.${mode.name.lowercase()}")
                                 .padding(start = 8.dp, top = 8.dp, end = 8.dp, bottom = 9.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             ThemePreview(
                                 when (mode) {
-                                    ThemeMode.System -> listOf(light, dark)
-                                    ThemeMode.Light -> listOf(light)
-                                    ThemeMode.Dark -> listOf(dark)
+                                    ThemeMode.SYSTEM -> listOf(light, dark)
+                                    ThemeMode.LIGHT -> listOf(light)
+                                    ThemeMode.DARK -> listOf(dark)
                                 },
                             )
                             Text(
-                                mode.name,
+                                label,
                                 Modifier.padding(top = 7.dp).clearAndSetSemantics {},
                                 style = MaterialTheme.typography.labelMedium,
                                 color = if (selected) scheme.onSurface else scheme.onSurfaceVariant,
@@ -153,7 +114,7 @@ fun AppearanceGroup() {
         GroupSegment(Modifier.testTag("settings.display_size.row")) {
             Label("Display size", Lucide.ZoomIn)
             ConnectedChoice(
-                DISPLAY_SIZES,
+                displaySizes(),
                 Settings.displaySize,
                 onSelect = { size ->
                     Settings.displaySize = size

@@ -1,42 +1,28 @@
 package vitapmate.features.calendar
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.*
+import androidx.compose.ui.draw.*
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.style.*
+import androidx.compose.ui.unit.*
 import vitapmate.core.CalendarEvent
 import vitapmate.core.CalendarEventPart
 import vitapmate.core.CalendarMonth
 import vitapmate.ui.AppTheme
 import vitapmate.ui.Dot
-import vitapmate.ui.Radii
 import vitapmate.ui.Space
 import vitapmate.ui.StatusChip
 import vitapmate.ui.ToneBadge
 import vitapmate.ui.formatDay
 import vitapmate.ui.neutralTone
 import vitapmate.ui.nums
+import vitapmate.ui.labelMediumSemiBold
 
 /**
  * The rows touching [month] (a run from a neighbouring month included whole) as segments, each led
@@ -80,19 +66,19 @@ private fun EventRow(event: CalendarEvent, startsBefore: Boolean, past: Boolean,
         if (range && !mixed) "$days days" else null,
     ).joinToString(" · ")
     Column(
-        Modifier.fillMaxWidth().alpha(if (past) 0.5f else 1f).background(AppTheme.colors.card, RoundedCornerShape(6.dp))
+        Modifier.fillMaxWidth().alpha(if (past) 0.5f else 1f).background(AppTheme.colors.card, MaterialTheme.shapes.extraSmall)
             .testTag("calendar.event.${event.firstDate}").padding(horizontal = Space.lg, vertical = Space.md),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(
-                Modifier.size(DATE_WIDTH, 52.dp).background(tone.subtle, RoundedCornerShape(16.dp)),
+                Modifier.size(DATE_WIDTH, 52.dp).background(tone.subtle, MaterialTheme.shapes.large),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
                 // A run begun last month shows that month, not a weekday.
                 Text(
                     formatDay(event.first, if (startsBefore) "MMM" else "EEE"),
-                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                    style = MaterialTheme.typography.labelSmallEmphasized,
                     color = tone.onSubtle,
                 )
                 Text(formatDay(event.first, "d"), style = MaterialTheme.typography.titleLarge.nums(fontWeight = FontWeight.ExtraBold, color = tone.onSubtle, lineHeight = 22.sp))
@@ -138,12 +124,12 @@ private fun PartLine(part: CalendarEventPart) {
     val tone = markTone(part.mark) ?: neutralTone
     val days = if (part.first == part.last) formatDay(part.first, "EEE d") else "${formatDay(part.first, "EEE d")} – ${formatDay(part.last, "EEE d")}"
     Row(
-        Modifier.fillMaxWidth().background(scheme.surfaceContainerHigh, RoundedCornerShape(Radii.sm)).padding(horizontal = Space.md, vertical = Space.sm),
+        Modifier.fillMaxWidth().background(scheme.surfaceContainerHigh, MaterialTheme.shapes.small).padding(horizontal = Space.md, vertical = Space.sm),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Dot(size = 6.dp, color = if (hollow(part.mark)) Color.Transparent else tone.base, ring = if (hollow(part.mark)) tone.base else null)
         Spacer(Modifier.width(Space.sm))
-        Text(days, Modifier.width(96.dp), style = MaterialTheme.typography.labelMedium.nums(fontWeight = FontWeight.SemiBold, color = scheme.onSurfaceVariant))
+        Text(days, Modifier.width(96.dp), style = MaterialTheme.typography.labelMediumSemiBold.nums(color = scheme.onSurfaceVariant))
         Text(part.title, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }

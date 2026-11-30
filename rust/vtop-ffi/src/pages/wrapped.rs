@@ -10,6 +10,7 @@ use vtop_core::types::{
     WeekendOutingData,
 };
 
+use crate::TunableKey;
 use crate::pages::biometric::{BiometricDay, Punch, PunchKind};
 use crate::pages::calendar::{SemesterCalendar, exam_name};
 use crate::pages::exams::Exams;
@@ -723,6 +724,13 @@ pub struct WrappedWeekSlot {
     pub lab: bool,
 }
 
+/// The pages [`Core::wrapped_stale`] says to fetch.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
+pub struct WrappedStale {
+    pub grades: bool,
+    pub grade_history: bool,
+}
+
 /// A title the facts earn and how strongly, 1 to 100.
 #[derive(Debug, Clone, Default, PartialEq, uniffi::Record)]
 pub struct WrappedTrait {
@@ -773,6 +781,29 @@ impl Core {
         })
         .ok()
         .flatten()
+    }
+
+    /// Which of the grades of `semester_id` and the grade history to fetch for the story: not
+    /// saved, or saved while the story lacks them (no grade posted, no CGPA) and older than
+    /// [`TunableKey::WrappedRefetch`].
+    pub fn wrapped_stale(&self, flow: String, semester_id: String) -> WrappedStale {
+        let max_age = i64::from(self.settings().tunable(TunableKey::WrappedRefetch)) * 3600;
+        let now = self.shared.runtime.clock().now_ms() / 1000;
+        let report = self.cached_wrapped(flow.clone());
+        let stale = |updated_at: Option<i64>, missing: bool| {
+            updated_at.is_none_or(|at| missing && now - at > max_age)
+        };
+        WrappedStale {
+            grades: stale(
+                self.cached_grades(flow.clone(), semester_id)
+                    .map(|g| g.updated_at),
+                report.as_ref().is_none_or(|r| r.grades.is_none()),
+            ),
+            grade_history: stale(
+                self.cached_grade_history(flow).map(|g| g.updated_at),
+                report.as_ref().is_none_or(|r| r.cgpa.is_none()),
+            ),
+        }
     }
 
     /// The selected semester's class days up to today without a complete cached biometric

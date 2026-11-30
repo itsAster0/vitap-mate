@@ -2,41 +2,18 @@ package vitapmate.features.outing
 
 import vitapmate.ui.rememberHaptics
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.ListItemDefaults
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TimePicker
-import androidx.compose.material3.TimePickerDialog
-import androidx.compose.material3.rememberTimePickerState
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.*
+import androidx.compose.ui.draw.*
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.*
 import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.Calendar
 import com.composables.icons.lucide.Clock
@@ -57,6 +34,7 @@ import vitapmate.ui.clock
 import vitapmate.ui.formatDay
 import vitapmate.ui.is24Hour
 import vitapmate.ui.rememberNow
+import vitapmate.ui.labelMediumSemiBold
 
 private enum class Picking { LeaveDate, LeaveTime, BackDate, BackTime }
 
@@ -128,7 +106,7 @@ internal fun GeneralSheet(form: GeneralOuting, onDismiss: () -> Unit, onMaybeSen
                 Text(
                     it,
                     Modifier.padding(horizontal = Space.sm).background(AppTheme.tones.accentTone.subtle, RoundedCornerShape(Radii.pill)).padding(horizontal = Space.md, vertical = Space.xs).testTag("outing.away"),
-                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.W600),
+                    style = MaterialTheme.typography.labelMediumSemiBold,
                     color = AppTheme.tones.accentTone.onSubtle,
                 )
                 Box(Modifier.weight(1f).then(dashed))

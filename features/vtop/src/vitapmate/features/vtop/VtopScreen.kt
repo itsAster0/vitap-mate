@@ -10,40 +10,15 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.LinearWavyProgressIndicator
-import androidx.compose.material3.LoadingIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
-import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.platform.*
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -56,8 +31,11 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
-import vitapmate.core.Core
+import vitapmate.core.SettingChange
+import vitapmate.core.SwitchKey
+import vitapmate.core.VtopRecentPage
 import vitapmate.data.AppCore
+import vitapmate.data.Settings
 import vitapmate.data.askedOtp
 import vitapmate.data.coreFlow
 import vitapmate.data.orNull
@@ -72,10 +50,6 @@ import vitapmate.ui.showToast
 import vitapmate.data.attempt
 
 private const val SRC = VtopBrowser.SRC
-private const val PREFS = "settings"
-// The Flutter app's keys and defaults.
-private const val COMPACT = "settings_vtop_compact_mode"
-private const val DESKTOP = "settings_vtop_desktop_mode"
 
 private class PrepareSlot(var job: Job? = null)
 
@@ -90,20 +64,18 @@ private class PrepareSlot(var job: Job? = null)
 internal fun VtopScreen() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val prefs = remember { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
     val background = MaterialTheme.colorScheme.background
     var webState by remember { mutableStateOf(VtopWebState()) }
     val prepare = remember { PrepareSlot() }
     var dark by remember { mutableStateOf(background.luminance() < 0.5f) }
-    var compact by remember { mutableStateOf(prefs.getBoolean(COMPACT, true)) }
-    var desktop by remember { mutableStateOf(prefs.getBoolean(DESKTOP, false)) }
+    val compact = Settings.current.vtopCompact
+    val desktop = Settings.current.vtopDesktop
     var fileCallback by remember { mutableStateOf<ValueCallback<Array<Uri>>?>(null) }
     val files = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         fileCallback?.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result.resultCode, result.data))
         fileCallback = null
     }
 
-    var user by remember { mutableStateOf<String?>(null) }
     var recent by remember { mutableStateOf(emptyList<VtopPage>()) }
     var searching by remember { mutableStateOf(false) }
     var sidebar by remember { mutableStateOf<List<VtopPage>?>(null) }
@@ -170,7 +142,11 @@ internal fun VtopScreen() {
             },
         )
     }
-    browser.onVisit = { page -> recent = VtopRecent.add(context, user, page) }
+    browser.onVisit = { page ->
+        scope.launch {
+            orNull { coreFlow("vtop.visit") { c, f -> c.vtopVisited(f, VtopRecentPage(page.url, page.title, page.section)) } }?.let { recent = it.map(::vtopPage) }
+        }
+    }
     browser.onPull = { d -> scope.launch { pull.snapTo((d / pullPx).coerceAtMost(1.5f)) } }
     browser.onPullEnd = { d ->
         if (d >= pullPx) reload("pull") else scope.launch { pull.animateToHidden() }
@@ -191,8 +167,7 @@ internal fun VtopScreen() {
     browser.desktop = desktop
 
     LaunchedEffect(Unit) {
-        user = orNull { coreFlow("vtop.user", Core::signedInUser) }
-        recent = VtopRecent.read(context, user)
+        recent = orNull { recentPages(context) }.orEmpty()
     }
     LaunchedEffect(Unit) { dispatch(VtopWebEvent.Open) }
     DisposableEffect(Unit) {
@@ -257,15 +232,13 @@ internal fun VtopScreen() {
                 toggles = listOf(
                     VtopToggle("dark", "Dark pages", dark) { dark = !dark; browser.dark = dark; browser.applyPreferences() },
                     VtopToggle("compact", "Compact view", compact) {
-                        compact = !compact
-                        prefs.edit().putBoolean(COMPACT, compact).apply()
-                        browser.compact = compact
+                        Settings.set(SettingChange.Switch(SwitchKey.VTOP_COMPACT, !compact))
+                        browser.compact = !compact
                         browser.applyPreferences()
                     },
                     VtopToggle("desktop", "Desktop mode", desktop) {
-                        desktop = !desktop
-                        prefs.edit().putBoolean(DESKTOP, desktop).apply()
-                        browser.desktop = desktop
+                        Settings.set(SettingChange.Switch(SwitchKey.VTOP_DESKTOP, !desktop))
+                        browser.desktop = !desktop
                         browser.applyPreferences()
                     },
                 ),
@@ -349,3 +322,17 @@ internal fun VtopScreen() {
         ) { Text("VTOP could not restore your session. Try signing in again?") }
     }
 }
+
+/** The prefs key older versions kept the recent pages under (the Flutter app's `VtopRecentPages`). */
+private const val LEGACY_RECENT = "settings_vtop_recent_pages"
+
+/** The signed-in student's recent VTOP pages (Rust's); the list older versions kept goes to Rust once. */
+private suspend fun recentPages(context: Context): List<VtopPage> {
+    val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+    val legacy = prefs.getString(LEGACY_RECENT, null)
+    val pages = coreFlow("vtop.recent") { c, f -> c.vtopRecent(f, legacy) }
+    if (legacy != null) prefs.edit().remove(LEGACY_RECENT).apply()
+    return pages.map(::vtopPage)
+}
+
+private fun vtopPage(page: VtopRecentPage) = VtopPage(page.url, page.title, page.section)

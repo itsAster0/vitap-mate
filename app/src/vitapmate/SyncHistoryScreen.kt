@@ -1,33 +1,22 @@
 package vitapmate
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.*
 import androidx.compose.ui.unit.dp
 import vitapmate.data.Settings
 import vitapmate.data.epochDayOf
 import vitapmate.data.minuteOf
-import vitapmate.observability.StepState
+import vitapmate.core.StepState
 import vitapmate.ui.AppTheme
 import vitapmate.ui.clock
 import vitapmate.ui.formatDay
 import vitapmate.ui.is24Hour
+import vitapmate.ui.Corners
 
 /** Route id of Settings → Sync → Background sync. */
 const val SYNC_HISTORY = "sync_history"
@@ -53,7 +42,7 @@ fun SyncHistoryScreen() {
             item("setting") {
                 BackgroundSyncSetting { on ->
                     Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        SyncStat("Last sync", "sync.last", last?.let { atText(it.startT, h24) } ?: "None yet", last?.steps?.lastOrNull()?.let { s -> if (s.state == StepState.Skipped) "skipped: ${s.reason}" else s.label })
+                        SyncStat("Last sync", "sync.last", last?.let { atText(it.startT, h24) } ?: "None yet", last?.steps?.lastOrNull()?.let { s -> if (s.state == StepState.SKIPPED) "skipped: ${s.reason}" else s.label })
                         if (on) SyncStat("Next sync", "sync.next", next?.let { atText(it, h24) } ?: "Once the phone is online", null)
                     }
                     // How far along the wait from the last run to the next is.
@@ -74,7 +63,7 @@ fun SyncHistoryScreen() {
 @Composable
 private fun RowScope.SyncStat(label: String, tag: String, value: String, note: String?) {
     val scheme = MaterialTheme.colorScheme
-    Column(Modifier.weight(1f).background(AppTheme.colors.card, RoundedCornerShape(18.dp)).testTag(tag).padding(horizontal = 12.dp, vertical = 11.dp)) {
+    Column(Modifier.weight(1f).background(AppTheme.colors.card, Corners.inset).testTag(tag).padding(horizontal = 12.dp, vertical = 11.dp)) {
         Text(label, style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant)
         Text(value, style = MaterialTheme.typography.titleSmall, color = scheme.onSurface)
         note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant) }

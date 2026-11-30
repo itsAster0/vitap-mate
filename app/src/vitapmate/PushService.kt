@@ -37,7 +37,7 @@ import vitapmate.data.Live
 import vitapmate.data.Settings
 import vitapmate.data.attempt
 import vitapmate.data.coreFlow
-import vitapmate.data.Tunable
+import vitapmate.core.TunableKey
 import vitapmate.data.problemOf
 import vitapmate.data.toasts
 import vitapmate.observability.Log
@@ -93,7 +93,7 @@ object Push {
     /**
      * Tells Rust of a connected app's session request (FCM, `sessions:pending`, a notification
      * tap) or the app coming on screen, and does what it says: post or take down a notification,
-     * or answer within [Tunable.SessionAnswer] plus [Tunable.CookieAsk]. Flow
+     * or answer within [TunableKey.SESSION_ANSWER] plus [TunableKey.COOKIE_ASK]. Flow
      * `push.session_request`; no cookies in the log.
      */
     suspend fun handover(context: Context, event: HandoverEvent) {
@@ -101,7 +101,7 @@ object Push {
         flow("push.session_request") { f ->
             val effects = attempt { withContext(Dispatchers.IO) { AppCore.await().handover(f, event) } }.getOrDefault(emptyList())
             for (effect in effects) when (effect) {
-                is HandoverEffect.Notify -> asked(app, effect.requestId, effect.notificationId, effect.expiresAt, effect.asker)
+                is HandoverEffect.Notify -> asked(app, effect.requestId, effect.notificationId, effect.expiresAt, effect.timeoutMs, effect.asker)
                 is HandoverEffect.Cancel -> NotificationManagerCompat.from(app).cancel(effect.notificationId)
                 is HandoverEffect.Answer -> AppScope.launch { answer(effect.requestId, effect.attempt) }
             }
@@ -115,7 +115,7 @@ object Push {
 
     private suspend fun answer(requestId: String, attemptId: ULong) =
         flow("push.session_request") { f ->
-            val limit = Settings.tunable(Tunable.SessionAnswer) + Settings.tunable(Tunable.CookieAsk)
+            val limit = Settings.tunable(TunableKey.SESSION_ANSWER) + Settings.tunable(TunableKey.COOKIE_ASK)
             val result = attempt { withContext(Dispatchers.IO) { AppCore.await().answerHandover(f, requestId, attemptId, limit.toUInt()) } }
             Log.info("push", "session request", f, mapOf("answered" to "${result.isSuccess}", "error" to (result.exceptionOrNull()?.let { it::class.simpleName } ?: "-")))
             // On screen, say so: the app waiting on it only times out.
@@ -252,7 +252,7 @@ object Push {
     private fun connectedAppsChannel(context: Context) = context.getSystemService(NotificationManager::class.java)
         .createNotificationChannel(NotificationChannel(ASKED, "Connected apps", NotificationManager.IMPORTANCE_HIGH).apply { description = "When a browser extension or AI app asks for your VTOP session" })
 
-    private fun asked(context: Context, requestId: String, notificationId: Int, expiresAtMs: Long, asker: HandoverAsker?) {
+    private fun asked(context: Context, requestId: String, notificationId: Int, expiresAtMs: Long, timeoutMs: Long, asker: HandoverAsker?) {
         if (!canNotify(context)) return
         connectedAppsChannel(context)
         val open = PendingIntent.getActivity(
@@ -263,7 +263,6 @@ object Push {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val timeoutMs = (expiresAtMs - System.currentTimeMillis()).coerceIn(1_000L, ASKED_TIMEOUT_MS)
         val n = NotificationCompat.Builder(context, ASKED)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(asker?.let { "${it.keyLabel} wants to sign in" } ?: "An app wants your VTOP data")

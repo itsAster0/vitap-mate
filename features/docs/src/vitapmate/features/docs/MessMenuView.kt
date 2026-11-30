@@ -1,60 +1,18 @@
 package vitapmate.features.docs
 
-import android.content.Context
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.animation.*
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.CornerSize
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
-import androidx.compose.runtime.remember
+import androidx.compose.foundation.shape.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.*
+import androidx.compose.ui.draw.*
+import androidx.compose.ui.graphics.*
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.ChevronDown
@@ -72,21 +30,18 @@ import java.util.Calendar
 import java.util.TimeZone
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import vitapmate.data.Doc
-import vitapmate.data.Docs
-import vitapmate.data.Meal
-import vitapmate.data.MealWindow
-import vitapmate.data.MessItem
-import vitapmate.data.MessMenu
-import vitapmate.data.MessSheet
+import vitapmate.core.Doc
+import vitapmate.core.Meal
+import vitapmate.core.MealWindow
+import vitapmate.core.MessItem
+import vitapmate.core.MessMenu
+import vitapmate.core.MessSheet
+import vitapmate.core.currentOrNextMeal
 import vitapmate.data.MessTimings
 import vitapmate.data.attempt
-import vitapmate.data.currentOrNextMeal
 import vitapmate.data.epochDayOf
-import vitapmate.data.messMenuYear
 import vitapmate.data.minuteOf
-import vitapmate.data.parseMessMenu
-import vitapmate.data.readSpreadsheet
+import vitapmate.data.readMessMenu
 import vitapmate.ui.AppTheme
 import vitapmate.ui.ConnectedChoice
 import vitapmate.ui.EmptyView
@@ -103,14 +58,13 @@ import vitapmate.ui.is24Hour
 import vitapmate.ui.isoWeekday
 import vitapmate.ui.nums
 import vitapmate.ui.rememberNow
+import vitapmate.ui.Corners
 
-/** Reads [doc] as the mess menu; throws [vitapmate.data.MessMenuFormatException] when it isn't one. */
-internal suspend fun loadMessMenu(doc: Doc): MessMenu = withContext(Dispatchers.Default) {
+/** Reads [doc] as the mess menu; throws [vitapmate.core.MessMenuException.Format] when it isn't one. */
+internal suspend fun loadMessMenu(doc: Doc): MessMenu = withContext(Dispatchers.IO) {
     val now = Calendar.getInstance()
-    parseMessMenu(withContext(Dispatchers.IO) { Docs.withFile(doc, ::readSpreadsheet) }) { month -> messMenuYear(month, doc.name, now.get(Calendar.YEAR), now.get(Calendar.MONTH) + 1) }
+    readMessMenu(doc, now.get(Calendar.YEAR), now.get(Calendar.MONTH) + 1)
 }
-
-private const val SHEET_KEY = "mess_menu_sheet"
 
 /**
  * A spreadsheet read as the monthly mess menu: opens on today, with the meal on now (or up next)
@@ -122,14 +76,12 @@ private const val SHEET_KEY = "mess_menu_sheet"
 internal fun MessMenuView(doc: Doc, compact: Boolean, onFailed: (Throwable) -> Unit, inTab: Boolean = false) {
     val menu by produceState<MessMenu?>(null, doc.uri) { value = attempt { loadMessMenu(doc) }.onFailure(onFailed).getOrNull() }
     val data = menu ?: return Loading()
-    val context = LocalContext.current
-    val prefs = remember { context.getSharedPreferences("settings", Context.MODE_PRIVATE) }
-    // The Regular/Special choice, remembered across opens (the Flutter key).
-    var sheetIndex by rememberSaveable { mutableIntStateOf(data.sheets.indexOfFirst { it.name == prefs.getString(SHEET_KEY, null) }.coerceAtLeast(0)) }
+    // The Regular/Special choice, remembered across opens.
+    var sheetIndex by rememberSaveable { mutableIntStateOf(data.sheets.indexOfFirst { it.name == MessTimings.sheet }.coerceAtLeast(0)) }
     val now by rememberNow()
     val today = epochDayOf(now)
     val cal = remember(today) { calendarOf(today) }
-    val year = messMenuYear(data.month, doc.name, cal.get(Calendar.YEAR), cal.get(Calendar.MONTH) + 1)
+    val year = data.year ?: cal.get(Calendar.YEAR)
     val month = data.month ?: (cal.get(Calendar.MONTH) + 1)
     val sheet = data.sheets[sheetIndex.coerceIn(0, data.sheets.lastIndex)]
     val windows = MessTimings.windows
@@ -147,7 +99,7 @@ internal fun MessMenuView(doc: Doc, compact: Boolean, onFailed: (Throwable) -> U
                 sheet.name,
                 onSelect = { name ->
                     sheetIndex = data.sheets.indexOfFirst { it.name == name }
-                    prefs.edit().putString(SHEET_KEY, name).apply()
+                    MessTimings.sheet = name
                 },
                 tag = "docs.mess.sheet",
                 key = { it.lowercase().replace(Regex("[^a-z0-9]+"), "-") },
@@ -186,7 +138,7 @@ internal fun MessMenuView(doc: Doc, compact: Boolean, onFailed: (Throwable) -> U
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    if (!sheet.days.containsKey(dom)) {
+                    if (!sheet.hasDay(dom)) {
                         EmptyView(Lucide.UtensilsCrossed, "No menu for this day")
                     } else {
                         // The day's meals as one segmented stack: small inner corners, the ends rounded.
@@ -195,7 +147,7 @@ internal fun MessMenuView(doc: Doc, compact: Boolean, onFailed: (Throwable) -> U
                         Meal.entries.forEach { meal ->
                             val status = when {
                                 focusMeal == null -> if (onToday) MealStatus.Past else MealStatus.Normal
-                                meal == focusMeal -> if (minute >= windows.getValue(meal).start) MealStatus.Now else MealStatus.Next
+                                meal == focusMeal -> if (minute >= windows[meal.ordinal].start) MealStatus.Now else MealStatus.Next
                                 meal.ordinal < focusMeal.ordinal -> MealStatus.Past
                                 else -> MealStatus.Normal
                             }
@@ -205,7 +157,7 @@ internal fun MessMenuView(doc: Doc, compact: Boolean, onFailed: (Throwable) -> U
                                 bottomEnd = if (meal.ordinal == Meal.entries.lastIndex) end else inner,
                                 bottomStart = if (meal.ordinal == Meal.entries.lastIndex) end else inner,
                             )
-                            MealCard(meal, sheet.itemsFor(dom, meal), windows.getValue(meal), status, minute, Modifier.padding(bottom = 3.dp), shape = shape)
+                            MealCard(meal, sheet.itemsFor(dom, meal), windows[meal.ordinal], status, minute, Modifier.padding(bottom = 3.dp), shape = shape)
                         }
                     }
                 }
@@ -241,17 +193,17 @@ internal fun MessMenuView(doc: Doc, compact: Boolean, onFailed: (Throwable) -> U
 
 /** The meal on now or next (tomorrow's breakfast after dinner). */
 @Composable
-private fun UpNext(sheet: MessSheet, year: Int, month: Int, today: Int, minute: Int, windows: Map<Meal, MealWindow>, framed: Boolean) {
-    val meal = currentOrNextMeal(minute, windows) ?: Meal.Breakfast
+private fun UpNext(sheet: MessSheet, year: Int, month: Int, today: Int, minute: Int, windows: List<MealWindow>, framed: Boolean) {
+    val meal = currentOrNextMeal(minute, windows) ?: Meal.BREAKFAST
     val day = if (currentOrNextMeal(minute, windows) == null) today + 1 else today
     val cal = calendarOf(day)
-    val inMenu = cal.get(Calendar.YEAR) == year && cal.get(Calendar.MONTH) + 1 == month && sheet.days.containsKey(cal.get(Calendar.DAY_OF_MONTH))
+    val inMenu = cal.get(Calendar.YEAR) == year && cal.get(Calendar.MONTH) + 1 == month && sheet.hasDay(cal.get(Calendar.DAY_OF_MONTH))
     if (!inMenu) {
         return Box(Modifier.fillMaxWidth().padding(Space.lg), Alignment.Center) {
             Text("No menu for ${formatDay(day, "d MMMM")} in this file", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
-    val window = windows.getValue(meal)
+    val window = windows[meal.ordinal]
     Column(Modifier.verticalScroll(rememberScrollState()).padding(Space.md).padding(bottom = if (framed) 96.dp else 0.dp)) {
         MealCard(
             meal,
@@ -267,11 +219,11 @@ private fun UpNext(sheet: MessSheet, year: Int, month: Int, today: Int, minute: 
 }
 
 /** Today's heading in the Mess tab: the meal on now and when it ends, the next and when it starts, or done for the day. */
-private fun mealsStand(meal: Meal?, minute: Int, windows: Map<Meal, MealWindow>): String {
+private fun mealsStand(meal: Meal?, minute: Int, windows: List<MealWindow>): String {
     meal ?: return "Done for today"
-    val window = windows.getValue(meal)
-    return if (minute >= window.start) "${meal.label} now · ends in ${formatMinutes(window.end - minute)}"
-    else "${meal.label} in ${formatMinutes(window.start - minute)}"
+    val window = windows[meal.ordinal]
+    return if (minute >= window.start) "${meal.label()} now · ends in ${formatMinutes(window.end - minute)}"
+    else "${meal.label()} in ${formatMinutes(window.start - minute)}"
 }
 
 /** Mon–Sun of the selected week, with arrows to step through the month. */
@@ -333,7 +285,7 @@ private fun MealCard(
     modifier: Modifier = Modifier,
     framed: Boolean = true,
     whenLabel: String? = null,
-    shape: Shape = RoundedCornerShape(8.dp),
+    shape: Shape = MaterialTheme.shapes.small,
 ) {
     val scheme = MaterialTheme.colorScheme
     val accent = AppTheme.tones.accentTone
@@ -348,10 +300,10 @@ private fun MealCard(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (framed) {
                     val icon = when (meal) {
-                        Meal.Breakfast -> Lucide.Coffee
-                        Meal.Lunch -> Lucide.Soup
-                        Meal.Snacks -> Lucide.Cookie
-                        Meal.Dinner -> Lucide.Moon
+                        Meal.BREAKFAST -> Lucide.Coffee
+                        Meal.LUNCH -> Lucide.Soup
+                        Meal.SNACKS -> Lucide.Cookie
+                        Meal.DINNER -> Lucide.Moon
                     }
                     Box(Modifier.size(40.dp).background(if (hero) AppTheme.colors.card else scheme.surfaceContainerHigh, CircleShape), Alignment.Center) {
                         Icon(icon, null, Modifier.size(20.dp), tint = if (hero) accent.base else scheme.onSurfaceVariant)
@@ -360,7 +312,7 @@ private fun MealCard(
                 }
                 Column(Modifier.weight(1f)) {
                     Text(
-                        listOfNotNull(whenLabel, meal.label).joinToString(" · "),
+                        listOfNotNull(whenLabel, meal.label()).joinToString(" · "),
                         style = if (hero) MaterialTheme.typography.headlineSmallEmphasized else MaterialTheme.typography.titleMediumEmphasized,
                         color = content,
                     )
@@ -406,7 +358,7 @@ private fun MealCard(
 private fun ItemPill(item: MessItem, onLive: Boolean) {
     val scheme = MaterialTheme.colorScheme
     Row(
-        Modifier.background(if (onLive) scheme.surfaceContainerLowest.copy(alpha = 0.7f) else scheme.surfaceContainerHigh, RoundedCornerShape(10.dp))
+        Modifier.background(if (onLive) scheme.surfaceContainerLowest.copy(alpha = 0.7f) else scheme.surfaceContainerHigh, Corners.chip)
             .padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

@@ -26,18 +26,17 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import vitapmate.core.BiometricStallNext
-import vitapmate.core.BiometricStep
-import vitapmate.core.biometricAfterStall
+import vitapmate.core.BiometricProgress
+import vitapmate.core.BiometricRun
+import vitapmate.core.biometricBackoffSecs
 import vitapmate.observability.Log
 import vitapmate.observability.flow
 
 /**
- * Wrapped's campus times: a WorkManager job, started only by the student's Fetch, that loops
- * Rust's [vitapmate.core.Core.biometricStep] for a semester's missing biometric days. Unique per
- * semester (KEEP), so a second tap joins the run; days already complete in the cache are skipped
- * in Rust. Before Android's 10-minute limit, or when VTOP drops after some days came in, it
- * appends a fresh run of itself to the unique work and ends, so WorkManager's retry count and
+ * Wrapped's campus times: a WorkManager job, started only by the student's Fetch, whose runs are
+ * Rust's [vitapmate.core.Core.biometricRun] for a semester's missing biometric days. Unique per
+ * semester (KEEP), so a second tap joins the run. Rust decides how a run ends; on a hand-over
+ * this appends a fresh run of itself to the unique work and ends, so WorkManager's retry count and
  * backoff only ever count attempts that fetched nothing. Flow `wrapped.biometric`, log src
  * `wrapped`.
  */
@@ -56,7 +55,7 @@ object BiometricFetch {
     internal fun request(semester: String, total: Int, delaySecs: Long = 0): OneTimeWorkRequest =
         OneTimeWorkRequestBuilder<BiometricFetchWorker>()
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
-            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, BACKOFF_SECS, TimeUnit.SECONDS)
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, biometricBackoffSecs().toLong(), TimeUnit.SECONDS)
             .setInitialDelay(delaySecs, TimeUnit.SECONDS)
             .setInputData(workDataOf(BiometricFetchWorker.SEMESTER to semester, BiometricFetchWorker.TOTAL to total))
             .build()
@@ -66,9 +65,6 @@ object BiometricFetch {
         WorkManager.getInstance(context).getWorkInfosForUniqueWorkFlow(work(semester)).map { infos ->
             infos.firstOrNull { it.state == WorkInfo.State.RUNNING } ?: infos.firstOrNull { !it.state.isFinished } ?: infos.firstOrNull()
         }
-
-    /** First retry 30 s after a stalled attempt, then 60, 120, 240. */
-    internal const val BACKOFF_SECS = 30L
 }
 
 class BiometricFetchWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
@@ -94,79 +90,34 @@ class BiometricFetchWorker(context: Context, params: WorkerParameters) : Corouti
         }
     }
 
-    private suspend fun run(semester: String, initialTotal: Int): Result {
-        val started = System.currentTimeMillis()
+    private suspend fun run(semester: String, total: Int): Result {
         // A sign-in or couldn't-reach notice from an earlier run is out of date now.
         notifications.cancel(END_ID)
         return flow("wrapped.biometric") { f ->
-            var fetched = 0
-            var total = initialTotal
-            fun ended(result: Result, why: String) = result.also {
-                Log.info("wrapped", "campus times $why", f, mapOf("days" to "$total", "fetched" to "$fetched", "attempt" to "$runAttemptCount"))
-                if (it !is Result.Success) Log.warn("wrapped", "campus times ended: $why", f, mapOf("result" to "$it"))
+            val progress = object : BiometricProgress {
+                override fun onProgress(done: UInt, total: UInt) {
+                    setProgressAsync(workDataOf(DONE to done.toInt(), TOTAL to total.toInt()))
+                    show(done.toInt(), total.toInt(), semester)
+                }
             }
-            fun unreachable(why: String, done: Int): Result = when (biometricAfterStall(fetched.toUInt(), runAttemptCount.toUInt())) {
-                BiometricStallNext.RERUN -> ended(rerun(semester, total, BiometricFetch.BACKOFF_SECS, done), "resumes after $why")
-                BiometricStallNext.RETRY -> {
+            val end = withContext(Dispatchers.IO) { AppCore.await().biometricRun(f, semester, total.toUInt(), runAttemptCount.toUInt(), progress) }
+            val (done, all) = end.done.toInt() to end.total.toInt()
+            when (val outcome = end.outcome) {
+                BiometricRun.Done -> Result.success()
+                is BiometricRun.Rerun -> rerun(semester, all, outcome.delaySecs.toLong(), done)
+                BiometricRun.Retry -> {
                     keepNotification = true
-                    show(done, total, semester, waiting = true)
-                    ended(Result.retry(), "retry after $why")
+                    show(done, all, semester, waiting = true)
+                    Result.retry()
                 }
-                BiometricStallNext.GIVE_UP -> {
+                BiometricRun.SignIn -> {
+                    post(END_ID, notification("Open vitapmate to sign in and continue").setAutoCancel(true).build())
+                    Result.failure()
+                }
+                BiometricRun.GiveUp -> {
                     post(END_ID, notification("Couldn't reach VTOP. Open Wrapped to try again.").setAutoCancel(true).build())
-                    ended(Result.failure(), "gave up after $why")
+                    Result.failure()
                 }
-            }
-            withContext(Dispatchers.IO) {
-                val core = AppCore.await()
-                val initialMissing = core.wrappedMissingDays(f).size
-                if (total <= 0) total = initialMissing
-                var done = (total - initialMissing).coerceIn(0, total)
-                show(done, total, semester)
-
-                while (true) {
-                    val remaining = RUN_LIMIT_MS - (System.currentTimeMillis() - started)
-                    if (remaining <= 0) {
-                        return@withContext ended(rerun(semester, total, 0, done), "handed to a rerun")
-                    }
-                    val stepBudget = remaining.coerceAtMost(STEP_BUDGET_MS)
-                    val stepStart = System.currentTimeMillis()
-                    when (val step = core.biometricStep(f, semester, stepBudget.toULong())) {
-                        is BiometricStep.Done -> {
-                            fetched += step.fetched.toInt()
-                            done = total
-                            setProgress(workDataOf(DONE to done, TOTAL to total))
-                            show(done, total, semester)
-                            return@withContext ended(Result.success(), "fetched")
-                        }
-                        is BiometricStep.More -> {
-                            fetched += step.fetched.toInt()
-                            val missingNow = core.wrappedMissingDays(f).size
-                            done = (total - missingNow).coerceIn(0, total)
-                            setProgress(workDataOf(DONE to done, TOTAL to total))
-                            show(done, total, semester)
-                            val elapsed = System.currentTimeMillis() - started
-                            val stepElapsed = System.currentTimeMillis() - stepStart
-                            if (elapsed >= RUN_LIMIT_MS) {
-                                return@withContext ended(rerun(semester, total, 0, done), "handed to a rerun")
-                            }
-                            if (stepElapsed < stepBudget) {
-                                return@withContext ended(rerun(semester, total, BiometricFetch.BACKOFF_SECS, done), "resumes after VTOP unreachable")
-                            }
-                        }
-                        is BiometricStep.Failed -> {
-                            fetched += step.fetched.toInt()
-                            val kind = step.problem.kind
-                            if (kind == ProblemKind.SIGN_IN_NEEDED || kind == ProblemKind.OTP_NEEDED) {
-                                post(END_ID, notification("Open vitapmate to sign in and continue").setAutoCancel(true).build())
-                                return@withContext ended(Result.failure(), "need a sign-in: ${kind.name}")
-                            }
-                            return@withContext unreachable(kind.name, done)
-                        }
-                    }
-                }
-                @Suppress("UNREACHABLE_CODE")
-                Result.success()
             }
         }
     }
@@ -224,10 +175,6 @@ class BiometricFetchWorker(context: Context, params: WorkerParameters) : Corouti
         internal const val ID = 0x5168
         /** The end notices: sign in, or couldn't reach VTOP. */
         private const val END_ID = ID + 1
-        /** Under the 10 minutes Android gives an ordinary job, with room for the days in flight. */
-        private const val RUN_LIMIT_MS = 8 * 60_000L
-        /** Slice length per [vitapmate.core.Core.biometricStep] call so progress updates smoothly. */
-        private const val STEP_BUDGET_MS = 15_000L
     }
 }
 

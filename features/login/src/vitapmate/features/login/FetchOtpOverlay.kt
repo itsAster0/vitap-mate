@@ -1,12 +1,7 @@
 package vitapmate.features.login
 
 import vitapmate.ui.rememberHaptics
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.*
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.launch
 import vitapmate.data.AppCore
@@ -33,7 +28,7 @@ fun FetchOtpOverlay() {
     val open = shown ?: return
     val challenge = remember(open.id) { OtpChallenge(open.message, open.issuedAt.toLong(), "fetch_otp", "ui.otp") }
     // A fresh sign-in under the same prompt mails a new code.
-    LaunchedEffect(challenge, open.issuedAt) { challenge.issuedAt = open.issuedAt.toLong() }
+    LaunchedEffect(challenge, open.issuedAt) { challenge.reissued(open.issuedAt.toLong()) }
     OtpSheet(
         challenge,
         onSubmit = {

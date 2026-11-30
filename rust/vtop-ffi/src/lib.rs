@@ -26,6 +26,8 @@
 mod macros;
 
 mod app_files;
+mod assistant;
+mod calendar_diff;
 mod convex;
 mod demo;
 mod dev;
@@ -33,9 +35,14 @@ mod device;
 mod docs;
 mod events;
 mod gmail;
+mod guides;
+mod inspector;
 mod mess_menu;
+mod nav_tabs;
+mod now;
 mod obs;
 mod otp;
+mod otp_entry;
 mod page_watch;
 mod pages;
 mod problem;
@@ -48,11 +55,14 @@ mod settings;
 mod store;
 mod sync;
 mod sync_health;
+mod teardown;
 #[cfg(test)]
 mod test_edge;
 #[cfg(test)]
 mod test_vtop;
 mod transport;
+mod vtop_assets;
+mod vtop_recent;
 mod web;
 
 use std::fs;
@@ -118,7 +128,7 @@ const SELECTED: &str = "semester.json";
 const PAGES: &str = "pages";
 /// The signed-in student's own files, forgotten (with every cached page) on sign-out and when
 /// another account signs in over the saved one.
-const STUDENT_FILES: [&str; 7] = [
+const STUDENT_FILES: [&str; 8] = [
     SEMESTERS,
     SELECTED,
     remote::forwarding::FILE,
@@ -126,6 +136,7 @@ const STUDENT_FILES: [&str; 7] = [
     pages::changes::FILE,
     remote::consent::FILE,
     demo::FILE,
+    vtop_recent::FILE,
 ];
 const ATTENDANCE: &str = spec::ATTENDANCE.file;
 const TIMETABLE: &str = spec::TIMETABLE.file;

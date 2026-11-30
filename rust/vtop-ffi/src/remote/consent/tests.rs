@@ -143,6 +143,7 @@ impl AppEvents for TestGate {
     fn on_semesters(&self, _state: crate::SemesterState) {}
     fn on_sync_health(&self, _health: crate::SyncHealth, _paused: Option<String>) {}
     fn on_fetch_all(&self, _running: bool) {}
+    fn on_unseen_changes(&self, _count: u32) {}
 }
 
 /// Gives `core` a fresh gate (and no remembered kinds).
@@ -487,6 +488,7 @@ impl AppEvents for ManualEvents {
     fn on_semesters(&self, _state: crate::SemesterState) {}
     fn on_sync_health(&self, _health: crate::SyncHealth, _paused: Option<String>) {}
     fn on_fetch_all(&self, _running: bool) {}
+    fn on_unseen_changes(&self, _count: u32) {}
 }
 
 fn manual_core() -> (Core, ManualClock, Arc<ManualEvents>) {

@@ -74,6 +74,10 @@ pub struct GmailAccount {
     pub grant_ends_at_ms: i64,
     /// Google turned the grant down: reconnect with the same client.
     pub ended: bool,
+    /// The grant ended, or its end had passed when this was read.
+    pub needs_reconnect: bool,
+    /// Days until the grant ends (0 on the last day); None when it doesn't end.
+    pub days_left: Option<i64>,
 }
 
 impl fmt::Debug for GmailAccount {
@@ -262,7 +266,7 @@ impl StoredGmailAccount {
         (self.grant_ends_at_ms > 0).then(|| ((self.grant_ends_at_ms - now_ms) / 86_400_000).max(0))
     }
 
-    fn to_public(&self) -> GmailAccount {
+    fn to_public(&self, now_ms: i64) -> GmailAccount {
         GmailAccount {
             email: self.email.clone(),
             client: GmailClient {
@@ -274,6 +278,8 @@ impl StoredGmailAccount {
             delete_after_reading: self.delete_after_reading,
             grant_ends_at_ms: self.grant_ends_at_ms,
             ended: self.ended,
+            needs_reconnect: self.needs_reconnect(now_ms),
+            days_left: self.days_left(now_ms),
         }
     }
 }
@@ -350,7 +356,9 @@ impl Core {
     /// The connected Gmail account, if any; reads the sealed file on first call.
     pub fn gmail_account(&self, flow: String) -> Option<GmailAccount> {
         traced_sync("gmail_account", &flow, || {
-            Ok(self.gmail_load().map(|a| a.to_public()))
+            Ok(self
+                .gmail_load()
+                .map(|a| a.to_public(self.shared.runtime.clock().now_ms())))
         })
         .ok()
         .flatten()
@@ -436,7 +444,7 @@ impl Core {
             };
             latest.delete_after_reading = on;
             self.gmail_save(&latest);
-            Ok(Some(latest.to_public()))
+            Ok(Some(latest.to_public(self.shared.runtime.clock().now_ms())))
         })
         .await
         .ok()
@@ -708,7 +716,7 @@ impl Core {
                 .days_left(now_ms)
                 .map_or_else(|| "-".into(), |d| d.to_string());
             info!(grant_days, "connected");
-            Ok(saved.to_public())
+            Ok(saved.to_public(now_ms))
         }
         .await;
 

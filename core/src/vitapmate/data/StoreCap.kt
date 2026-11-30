@@ -4,7 +4,8 @@ import android.content.Context
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import vitapmate.observability.ActivityHistory
+import vitapmate.core.activityBytes
+import vitapmate.core.activityTrim
 import vitapmate.observability.Log
 
 /**
@@ -23,12 +24,12 @@ object StoreCap {
             val logs = File(context.cacheDir, "logs")
             val rolled = File(logs, "app.jsonl.1")
             val logBytes = logs.listFiles().orEmpty().sumOf { it.length() }
-            val activity = ActivityHistory.bytes
+            val activity = activityBytes(context.cacheDir.path).toLong()
             val changes = core.changesBytes(flow).toLong()
             val total = logBytes + activity + changes
             if (total <= MAX_BYTES) return@withContext
             val share = TARGET_BYTES.toDouble() / total
-            ActivityHistory.trim((activity * share).toLong())
+            activityTrim(context.cacheDir.path, (activity * share).toLong().toULong())
             core.trimChanges(flow, (changes * share).toULong())
             // The current log is at most 1 MB (Rust rolls it); the older one is what can go.
             rolled.delete()

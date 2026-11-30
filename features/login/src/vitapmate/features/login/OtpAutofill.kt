@@ -11,10 +11,11 @@ import kotlinx.coroutines.withTimeoutOrNull
 import vitapmate.core.CoreException
 import vitapmate.core.GmailGrant
 import vitapmate.core.LiveTopic
+import vitapmate.core.otpLifetimeSecs
 import vitapmate.data.AppCore
 import vitapmate.data.Gmail
 import vitapmate.data.LiveWake
-import vitapmate.data.OtpSource
+import vitapmate.core.OtpSource
 import vitapmate.core.PauseReason
 import vitapmate.data.Settings
 import vitapmate.observability.Log
@@ -27,25 +28,25 @@ import vitapmate.observability.flow
  */
 object OtpAutofill {
     /** The pick; before there is one, whichever is set up (forwarding first). */
-    fun selected(): OtpSource = Settings.otpSource ?: if (!MailForwarding.usableForAutofill && Gmail.account != null) OtpSource.Gmail else OtpSource.Forwarding
+    fun selected(): OtpSource = Settings.otpSource ?: if (!MailForwarding.usableForAutofill && Gmail.account != null) OtpSource.GMAIL else OtpSource.FORWARDING
 
     fun ready(source: OtpSource) = when (source) {
-        OtpSource.Forwarding -> MailForwarding.usableForAutofill
-        OtpSource.Gmail -> Gmail.account?.needsReconnect == false
+        OtpSource.FORWARDING -> MailForwarding.usableForAutofill
+        OtpSource.GMAIL -> Gmail.account?.needsReconnect == false
     }
 
     /** The one the OTP prompt reads, or null when the pick isn't set up (or needs reconnecting). [MailForwarding.load] first. */
     fun inUse(): OtpSource? = selected().takeIf(::ready)
 
     /** Gmail access for the server's saved password while Gmail is in use; null means forwarding. */
-    fun serverGrant(): GmailGrant? = Gmail.account?.takeIf { inUse() == OtpSource.Gmail }
+    fun serverGrant(): GmailGrant? = Gmail.account?.takeIf { inUse() == OtpSource.GMAIL }
         ?.let { GmailGrant(it.refreshToken, it.client.id, it.client.secret, it.deleteAfterReading) }
 
     /** What the server would need to hear about: the auto-fill in use and Gmail's grant. Holds the token; never log it. */
     internal fun serverKey(): Any? = when (inUse()) {
         null -> null
-        OtpSource.Forwarding -> OtpSource.Forwarding
-        OtpSource.Gmail -> Gmail.account?.let { it.refreshToken to it.deleteAfterReading }
+        OtpSource.FORWARDING -> OtpSource.FORWARDING
+        OtpSource.GMAIL -> Gmail.account?.let { it.refreshToken to it.deleteAfterReading }
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -75,7 +76,7 @@ object OtpAutofill {
      * How long a code stays good, in seconds. Assumed: VTOP's mail and pages don't say; the OTP
      * prompt counts down from it too.
      */
-    const val LIFETIME_S = 180
+    val LIFETIME_S = otpLifetimeSecs().toInt()
 
     /**
      * Gets VTOP's pending OTP accepted with nobody watching (background sync): pulls the code
@@ -87,7 +88,7 @@ object OtpAutofill {
      */
     suspend fun solve(flow: String, issuedAt: Long?): PauseReason? {
         MailForwarding.load("sync")
-        val source = inUse() ?: return if (selected() == OtpSource.Gmail) PauseReason.GmailReconnect else PauseReason.NotSetUp
+        val source = inUse() ?: return if (selected() == OtpSource.GMAIL) PauseReason.GmailReconnect else PauseReason.NotSetUp
         val core = AppCore.await()
         var issued = issuedAt ?: (System.currentTimeMillis() / 1000)
         // Codes already submitted, and Gmail messages already read.
@@ -113,14 +114,14 @@ object OtpAutofill {
             val since = issued - 30
             withTimeoutOrNull(((issued + LIFETIME_S) * 1000 - System.currentTimeMillis()).coerceAtLeast(0)) {
                 // Forwarded mail wakes the loop as it lands; Gmail is pulled every few seconds.
-                val wake = if (source == OtpSource.Forwarding) LiveWake(this, LiveTopic.MAIL_INBOX) else null
+                val wake = if (source == OtpSource.FORWARDING) LiveWake(this, LiveTopic.MAIL_INBOX) else null
                 try {
                     while (true) {
                         val code = try {
                             withContext(Dispatchers.IO) {
                                 when (source) {
-                                    OtpSource.Forwarding -> core.fetchForwardedOtp(flow, since)
-                                    OtpSource.Gmail -> Gmail.findOtp(since, read, flow)?.also { gmail = it; read += it.messageId }?.code
+                                    OtpSource.FORWARDING -> core.fetchForwardedOtp(flow, since)
+                                    OtpSource.GMAIL -> Gmail.findOtp(since, read, flow)?.also { gmail = it; read += it.messageId }?.code
                                 }
                             }
                         } catch (e: CancellationException) {

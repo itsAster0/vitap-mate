@@ -15,16 +15,20 @@ use serde::{Deserialize, Serialize};
 use tracing::warn;
 
 use crate::CoreError;
+use crate::mess_menu::{MealWindow, default_meal_windows};
 use crate::pages::changes::ChangeKind;
 use crate::store::write_atomic;
+
+mod rows;
+use rows::SwitchKey;
 
 const FILE: &str = "settings.json";
 const DISPLAY_SIZES: [i32; 4] = [0, 90, 100, 110];
 const DISPLAY_SIZE_DEFAULT: i32 = 100;
 const SYNC_HOURS: [i32; 4] = [3, 6, 12, 24];
 const SYNC_HOURS_DEFAULT: i32 = 3;
-const NAV_TABS_MAX: usize = 5;
-const NAV_TABS_MORE: &str = "more";
+pub(crate) const NAV_TABS_MAX: usize = 5;
+pub(crate) const NAV_TABS_MORE: &str = "more";
 const WALLPAPER: &str = "wallpaper";
 
 /// Every SharedPreferences key (in `"settings"`) owned by [`SettingsStore`], for post-import cleanup.
@@ -97,6 +101,18 @@ pub enum TimetableViewMode {
 pub enum OtpSource {
     Forwarding,
     Gmail,
+}
+
+/// Where saved files go: not asked yet, Downloads/vitapmate, or a folder the student chose
+/// (a Storage Access Framework tree URI).
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, uniffi::Enum)]
+pub enum DownloadFolder {
+    #[default]
+    Unasked,
+    Default,
+    Chosen {
+        uri: String,
+    },
 }
 
 /// A number tuned in Settings → Developer (the Flutter app's `Tunable`).
@@ -522,9 +538,15 @@ pub struct TunableInfo {
 /// Every tunable in Developer screen order.
 #[uniffi::export]
 pub fn tunables() -> Vec<TunableInfo> {
-    TUNABLE_SPECS
-        .iter()
-        .map(|spec| TunableInfo {
+    TUNABLE_SPECS.iter().map(|spec| spec.key.info()).collect()
+}
+
+#[uniffi::export]
+impl TunableKey {
+    /// This tunable's metadata.
+    pub fn info(&self) -> TunableInfo {
+        let spec = self.spec();
+        TunableInfo {
             key: spec.key,
             pref_key: spec.pref_key.to_owned(),
             title: spec.title.to_owned(),
@@ -533,8 +555,26 @@ pub fn tunables() -> Vec<TunableInfo> {
             min: spec.min,
             max: spec.max,
             note: spec.note.to_owned(),
-        })
-        .collect()
+        }
+    }
+}
+
+/// The settings before anything is saved: what Kotlin shows until the store opens.
+#[uniffi::export]
+pub fn default_settings() -> Settings {
+    Settings::default()
+}
+
+/// Settings → Appearance → Display size's choices, in percent; 0 follows the phone.
+#[uniffi::export]
+pub fn display_sizes() -> Vec<i32> {
+    DISPLAY_SIZES.to_vec()
+}
+
+/// The background sync intervals on offer, in hours.
+#[uniffi::export]
+pub fn sync_hour_choices() -> Vec<i32> {
+    SYNC_HOURS.to_vec()
 }
 
 /// Every key in Android's `"settings"` SharedPreferences that [`SettingsStore::import`] consumes,
@@ -553,6 +593,23 @@ pub fn settings_pref_keys() -> Vec<String> {
         keys.push(notify_pref_key(kind).to_owned());
     }
     keys
+}
+
+/// Values older versions kept in SharedPreferences outside `settings.json`'s import, as
+/// `"<prefs file>/<key>"`. Kotlin hands over the ones still there to
+/// [`SettingsStore::import_legacy`] and removes them once that is saved.
+const LEGACY_PREF_KEYS: [&str; 5] = [
+    "settings/settings_vtop_compact_mode",
+    "settings/settings_vtop_desktop_mode",
+    "settings/outing_contact_number",
+    "downloads/tree",
+    "downloads/asked",
+];
+
+/// [`LEGACY_PREF_KEYS`], for Kotlin to read.
+#[uniffi::export]
+pub fn legacy_pref_keys() -> Vec<String> {
+    LEGACY_PREF_KEYS.iter().map(|k| (*k).to_owned()).collect()
 }
 
 /// One typed value from Android's SharedPreferences, for one-time import.
@@ -604,6 +661,16 @@ pub struct Settings {
     pub sync_course: Option<String>,
     pub notify_off: Vec<ChangeKind>,
     pub tuned: HashMap<String, i32>,
+    /// VTOP's web view: compact layout, and the desktop site.
+    pub vtop_compact: bool,
+    pub vtop_desktop: bool,
+    /// The last contact number a weekend outing went with.
+    pub outing_contact: Option<String>,
+    pub download_folder: DownloadFolder,
+    /// Settings → Mess Timings, Breakfast to Dinner; None for VIT-AP's.
+    pub mess_timings: Option<Vec<MealWindow>>,
+    /// The mess menu's sheet picked in Docs ("Special"); None for the first.
+    pub mess_sheet: Option<String>,
 }
 
 impl Default for Settings {
@@ -644,10 +711,17 @@ impl Default for Settings {
             sync_course: None,
             notify_off: Vec::new(),
             tuned: HashMap::new(),
+            vtop_compact: true,
+            vtop_desktop: false,
+            outing_contact: None,
+            download_folder: DownloadFolder::Unasked,
+            mess_timings: None,
+            mess_sheet: None,
         }
     }
 }
 
+#[uniffi::export]
 impl Settings {
     /// Current value of `key`, in its unit, clamped to its valid range.
     pub fn tunable(&self, key: TunableKey) -> i32 {
@@ -659,6 +733,20 @@ impl Settings {
             .clamp(spec.min, spec.max)
     }
 
+    /// Whether skip advice shows: it needs calculated insights on too.
+    pub fn effective_skip_advice(&self) -> bool {
+        self.calculated_insights && self.show_skip_advice
+    }
+
+    /// The mess timings, Breakfast to Dinner.
+    pub fn mess_windows(&self) -> Vec<MealWindow> {
+        self.mess_timings
+            .clone()
+            .unwrap_or_else(default_meal_windows)
+    }
+}
+
+impl Settings {
     fn apply(&mut self, change: SettingChange) {
         match change {
             SettingChange::ShowSkipAdvice { value } => self.show_skip_advice = value,
@@ -705,6 +793,12 @@ impl Settings {
                 self.sync_paused = paused;
             }
             SettingChange::SyncCourse { value } => self.sync_course = value,
+            SettingChange::OutingContact { value } => {
+                self.outing_contact = value.filter(|v| !v.is_empty());
+            }
+            SettingChange::DownloadFolder { value } => self.download_folder = value,
+            SettingChange::MessTimings { windows } => self.mess_timings = windows,
+            SettingChange::MessSheet { value } => self.mess_sheet = value,
             SettingChange::Notifies { kind, on } => {
                 if on {
                     self.notify_off.retain(|&k| k != kind);
@@ -713,6 +807,7 @@ impl Settings {
                     self.notify_off.sort();
                 }
             }
+            SettingChange::Switch { key, value } => *self.switch_mut(key) = value,
             SettingChange::Tunable { key, value } => {
                 let spec = key.spec();
                 match value.map(|v| v.clamp(spec.min, spec.max)) {
@@ -736,6 +831,8 @@ impl Settings {
                 self.wrapped_hide_hostel = false;
                 self.storage_note_seen = false;
                 self.student = None;
+                self.outing_contact = None;
+                self.avatar_path = None;
             }
         }
     }
@@ -841,9 +938,27 @@ pub enum SettingChange {
     SyncCourse {
         value: Option<String>,
     },
+    OutingContact {
+        value: Option<String>,
+    },
+    DownloadFolder {
+        value: DownloadFolder,
+    },
+    /// None resets to VIT-AP's.
+    MessTimings {
+        windows: Option<Vec<MealWindow>>,
+    },
+    MessSheet {
+        value: Option<String>,
+    },
     Notifies {
         kind: ChangeKind,
         on: bool,
+    },
+    /// A settings row's switch ([`rows::SettingRow::Switch`]).
+    Switch {
+        key: SwitchKey,
+        value: bool,
     },
     Tunable {
         key: TunableKey,
@@ -897,6 +1012,12 @@ struct StoredSettings {
     sync_course: Option<String>,
     notify_off: Vec<ChangeKind>,
     tuned: BTreeMap<String, i32>,
+    vtop_compact: bool,
+    vtop_desktop: bool,
+    outing_contact: Option<String>,
+    download_folder: DownloadFolder,
+    mess_timings: Option<Vec<MealWindow>>,
+    mess_sheet: Option<String>,
 }
 
 impl Default for StoredSettings {
@@ -958,8 +1079,14 @@ impl From<&Settings> for StoredSettings {
                 s.sync_otp_misses.max(0)
             },
             sync_course: s.sync_course.clone(),
+            vtop_compact: s.vtop_compact,
+            vtop_desktop: s.vtop_desktop,
+            outing_contact: s.outing_contact.clone(),
+            download_folder: s.download_folder.clone(),
             notify_off,
             tuned,
+            mess_timings: s.mess_timings.clone(),
+            mess_sheet: s.mess_sheet.clone(),
         }
     }
 }
@@ -1019,8 +1146,14 @@ impl From<StoredSettings> for Settings {
             sync_paused,
             sync_otp_misses,
             sync_course: stored.sync_course,
+            vtop_compact: stored.vtop_compact,
+            vtop_desktop: stored.vtop_desktop,
+            outing_contact: stored.outing_contact,
+            download_folder: stored.download_folder,
             notify_off,
             tuned,
+            mess_timings: stored.mess_timings,
+            mess_sheet: stored.mess_sheet,
         }
     }
 }
@@ -1139,6 +1272,25 @@ impl SettingsStore {
             state.current = imported.clone();
             state.has_file = true;
             (imported, state.listener.clone())
+        };
+        notify(listener.as_deref(), snapshot.clone());
+        Ok(snapshot)
+    }
+}
+
+#[uniffi::export]
+impl SettingsStore {
+    /// Applies the [`LEGACY_PREF_KEYS`] values Kotlin found over the current settings and saves
+    /// them; memory changes only once the file is written.
+    pub fn import_legacy(&self, prefs: HashMap<String, PrefValue>) -> Result<Settings, CoreError> {
+        let (snapshot, listener) = {
+            let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+            let mut next = state.current.clone();
+            apply_legacy(&mut next, &prefs);
+            self.persist(&next)?;
+            state.current = next.clone();
+            state.has_file = true;
+            (next, state.listener.clone())
         };
         notify(listener.as_deref(), snapshot.clone());
         Ok(snapshot)
@@ -1315,6 +1467,31 @@ fn from_prefs(prefs: &HashMap<String, PrefValue>) -> Settings {
     s
 }
 
+fn apply_legacy(s: &mut Settings, prefs: &HashMap<String, PrefValue>) {
+    let bool_of = |key: &str| match prefs.get(key) {
+        Some(PrefValue::Bool { value }) => Some(*value),
+        _ => None,
+    };
+    let str_of = |key: &str| match prefs.get(key) {
+        Some(PrefValue::Str { value }) if !value.is_empty() => Some(value.clone()),
+        _ => None,
+    };
+    if let Some(v) = bool_of("settings/settings_vtop_compact_mode") {
+        s.vtop_compact = v;
+    }
+    if let Some(v) = bool_of("settings/settings_vtop_desktop_mode") {
+        s.vtop_desktop = v;
+    }
+    if let Some(v) = str_of("settings/outing_contact_number") {
+        s.outing_contact = Some(v);
+    }
+    if let Some(uri) = str_of("downloads/tree") {
+        s.download_folder = DownloadFolder::Chosen { uri };
+    } else if bool_of("downloads/asked") == Some(true) {
+        s.download_folder = DownloadFolder::Default;
+    }
+}
+
 fn notify_pref_key(kind: ChangeKind) -> &'static str {
     match kind {
         ChangeKind::Attendance => "settings_notify_attendance",
@@ -1336,7 +1513,7 @@ fn default_nav_tabs() -> Vec<String> {
     ]
 }
 
-fn normalize_nav_tabs(ids: impl IntoIterator<Item = String>) -> Vec<String> {
+pub(crate) fn normalize_nav_tabs(ids: impl IntoIterator<Item = String>) -> Vec<String> {
     let mut clean = Vec::new();
     for raw in ids {
         let trimmed = raw.trim();

@@ -15,6 +15,8 @@ pub(crate) const GRACE_MS: i64 = 30_000;
 
 /// A notification id range of its own, so session requests never collide with the account's or
 /// live updates' notifications.
+/// The longest a request's notification stays up.
+const NOTIFY_TIMEOUT_MS: i64 = 60_000;
 const NOTIFICATION_BASE: i32 = 0x4000_0000;
 const NOTIFICATION_MASK: i32 = 0x0fff_ffff;
 
@@ -117,6 +119,7 @@ impl Board {
                     request_id: id.into(),
                     notification_id: notification_id(id),
                     expires_at: expiry,
+                    timeout_ms: (expiry - now).clamp(1_000, NOTIFY_TIMEOUT_MS),
                     asker: None,
                 });
             }

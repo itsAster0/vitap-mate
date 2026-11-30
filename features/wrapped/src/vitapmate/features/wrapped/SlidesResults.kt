@@ -1,36 +1,18 @@
 package vitapmate.features.wrapped
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.MaterialShapes
-import androidx.compose.material3.Text
-import androidx.compose.material3.toShape
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.*
+import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
+import androidx.compose.ui.*
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import java.time.LocalDate
 import vitapmate.core.WrappedReport
+import vitapmate.ui.Corners
 
 // Marks, exams, grades and the last semester.
 
@@ -96,7 +78,7 @@ internal fun marksSlide(r: WrappedReport): Slide? {
 private fun Wide(value: String, line: String, name: String?) {
     val ink = LocalInks.current
     Row(
-        Modifier.fillMaxWidth().background(ink.panel, RoundedCornerShape(22.dp)).padding(horizontal = 14.dp, vertical = 12.dp),
+        Modifier.fillMaxWidth().background(ink.panel, Corners.panel).padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
@@ -142,7 +124,7 @@ internal fun examsSlide(r: WrappedReport): Slide? {
                     Text("${e.fats} FAT", color = ink.text, style = type(18f, 800, -0.03f, 1f), maxLines = 1)
                 }
                 if (hours > 0) Column(Modifier.align(Alignment.TopEnd).width(w * 0.34f), horizontalAlignment = Alignment.End) {
-                    Box(Modifier.fillMaxWidth().height(size * 0.56f).rotate(-8f).background(ink.shape, RoundedCornerShape(50)), Alignment.Center) {
+                    Box(Modifier.fillMaxWidth().height(size * 0.56f).rotate(-8f).background(ink.shape, CircleShape), Alignment.Center) {
                         Text("$hours h", color = ink.onShape, style = type(26f, 800, -0.04f, 1f), maxLines = 1)
                     }
                     Text("in exam halls", Modifier.padding(top = 8.dp), color = ink.text.copy(alpha = 0.85f), style = type(12f, 600, 0f, 1.2f))
@@ -159,7 +141,7 @@ internal fun examsSlide(r: WrappedReport): Slide? {
                         c.byDay.forEachIndexed { i, n ->
                             val on = i == busiest
                             Column(
-                                Modifier.weight(1f).then(if (on) Modifier.background(ink.shape.copy(alpha = 0.22f), RoundedCornerShape(24.dp)).padding(vertical = 8.dp) else Modifier.padding(vertical = 8.dp)),
+                                Modifier.weight(1f).then(if (on) Modifier.background(ink.shape.copy(alpha = 0.22f), MaterialTheme.shapes.extraLarge).padding(vertical = 8.dp) else Modifier.padding(vertical = 8.dp)),
                                 verticalArrangement = Arrangement.spacedBy(6.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
@@ -292,7 +274,7 @@ private fun Compare(label: String, before: String, after: String, change: String
             Alignment.CenterStart,
         ) { Text(before, color = ink.text, style = type(13f, 700, -0.01f, 1.2f), maxLines = 1) }
         Row(
-            Modifier.padding(top = 6.dp).fillMaxWidth().height(52.dp).background(ink.shape, RoundedCornerShape(26.dp)).padding(horizontal = 18.dp),
+            Modifier.padding(top = 6.dp).fillMaxWidth().height(52.dp).background(ink.shape, Corners.card).padding(horizontal = 18.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {

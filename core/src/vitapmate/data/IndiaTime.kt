@@ -20,6 +20,9 @@ val clockShiftMin: Long = runCatching {
 
 private fun shifted(ms: Long) = ms + clockShiftMin * 60_000
 
+/** The wall clock as the timetable reads it (with [clockShiftMin]), for Rust's `Core.now`. */
+fun clockMs(): Long = shifted(System.currentTimeMillis())
+
 /** The epoch day in India at wall clock [ms]. */
 fun istDay(ms: Long): Int = shifted(ms).let { Math.floorDiv(it + IST.getOffset(it), DAY_MS).toInt() }
 

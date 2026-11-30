@@ -1,7 +1,6 @@
 package vitapmate.features.docs
 
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -9,7 +8,7 @@ import com.composables.icons.lucide.Files
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Utensils
 import vitapmate.data.Docs
-import vitapmate.data.newestMessMenu
+import vitapmate.core.newestMessMenu
 import vitapmate.ui.EmptyView
 import vitapmate.ui.Feature
 
@@ -23,7 +22,7 @@ val messFeature = Feature("mess", "Mess", Lucide.Utensils) { MessMenu() }
 @Composable
 fun MessMenu(mealOnly: Boolean = false) {
     if (!Docs.isLoaded) return Loading()
-    val doc = Docs.docs.newestMessMenu()
+    val doc = newestMessMenu(Docs.docs)
         ?: return EmptyView(Lucide.Utensils, "No mess menu yet", Modifier.testTag("mess.empty"), message = "Import the menu spreadsheet in More → Docs as a mess menu.")
     // The menu leaves room for the nav bar itself and scrolls under it.
     Box(Modifier.fillMaxSize().testTag("mess.menu")) { DocContent(doc, embedded = mealOnly, inTab = true) }

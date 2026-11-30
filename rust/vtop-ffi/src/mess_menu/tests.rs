@@ -189,12 +189,12 @@ fn current_or_next_meal_and_year() {
     );
     assert_eq!(current_or_next_meal(21 * 60, defaults), None);
     assert_eq!(
-        mess_menu_year(Some(10), "Menu October 2025".into(), 2026, 11),
+        mess_menu_year(Some(10), "Menu October 2025", 2026, 11),
         2025
     );
-    assert_eq!(mess_menu_year(Some(1), "Menu".into(), 2026, 11), 2027);
-    assert_eq!(mess_menu_year(Some(12), "Menu".into(), 2026, 2), 2025);
-    assert_eq!(mess_menu_year(None, "Menu".into(), 2026, 2), 2026);
+    assert_eq!(mess_menu_year(Some(1), "Menu", 2026, 11), 2027);
+    assert_eq!(mess_menu_year(Some(12), "Menu", 2026, 2), 2025);
+    assert_eq!(mess_menu_year(None, "Menu", 2026, 2), 2026);
 }
 
 #[test]

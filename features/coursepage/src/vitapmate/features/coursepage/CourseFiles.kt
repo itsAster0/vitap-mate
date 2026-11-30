@@ -11,7 +11,7 @@ import kotlinx.coroutines.withContext
 import vitapmate.core.Core
 import vitapmate.core.FileLink
 import vitapmate.data.AppCore
-import vitapmate.data.DocKind
+import vitapmate.core.DocKind
 import vitapmate.data.Docs
 import vitapmate.data.askedOtp
 import vitapmate.data.problemOf
@@ -41,7 +41,7 @@ internal suspend fun openCourseFile(
         flow("coursepage.file") { f ->
             val (doc, kept) = Docs.download(context, "coursepage:$id", "coursepage", f, reuse = keep) { withContext(Dispatchers.IO) { fetch(AppCore.await(), f) } }
             Log.info("ui.coursepage", "file ready", f, mapOf("kind" to kind, "kept" to "$kept", "bytes" to "${doc.size}"))
-            if (doc.kind != DocKind.File) {
+            if (doc.kind != DocKind.FILE) {
                 opener.open("docs", doc.id, doc.name)
                 return@flow
             }

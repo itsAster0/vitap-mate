@@ -33,7 +33,7 @@ pub enum Meal {
 }
 
 impl Meal {
-    const ALL: [Self; 4] = [Self::Breakfast, Self::Lunch, Self::Snacks, Self::Dinner];
+    pub(crate) const ALL: [Self; 4] = [Self::Breakfast, Self::Lunch, Self::Snacks, Self::Dinner];
 
     fn from_header(lower: &str) -> Option<Self> {
         match lower {
@@ -55,6 +55,19 @@ impl Meal {
     }
 }
 
+#[uniffi::export]
+impl Meal {
+    pub fn label(&self) -> String {
+        match self {
+            Self::Breakfast => "Breakfast",
+            Self::Lunch => "Lunch",
+            Self::Snacks => "Snacks",
+            Self::Dinner => "Dinner",
+        }
+        .to_owned()
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct MessItem {
     pub name: String,
@@ -62,7 +75,9 @@ pub struct MessItem {
 }
 
 /// A meal's serving hours, minutes since midnight.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize, uniffi::Record,
+)]
 pub struct MealWindow {
     pub start: i32,
     pub end: i32,
@@ -107,7 +122,14 @@ pub struct MessSheet {
     pub instructions: Vec<String>,
 }
 
+#[uniffi::export]
 impl MessSheet {
+    /// Whether the sheet lists day of month `day`.
+    pub fn has_day(&self, day: i32) -> bool {
+        self.days.iter().any(|d| d.day == day)
+    }
+
+    /// `meal`'s dishes on day of month `day`, date-specific variants resolved.
     pub fn items_for(&self, day: i32, meal: Meal) -> Vec<MessItem> {
         let Some(entry) = self.days.iter().find(|d| d.day == day) else {
             return Vec::new();
@@ -124,6 +146,8 @@ impl MessSheet {
 pub struct MessMenu {
     pub sheets: Vec<MessSheet>,
     pub month: Option<i32>,
+    /// The year its dates fall in ([`mess_menu_year`]); None when parsed without one.
+    pub year: Option<i32>,
 }
 
 /// Why a spreadsheet failed to parse as a mess menu. Field is `reason` (not `message`) because
@@ -143,10 +167,22 @@ impl fmt::Display for MessMenuError {
 
 impl std::error::Error for MessMenuError {}
 
+/// Reads decoded sheets as the mess menu of document `name`, its year from the name or the one
+/// nearest to today (`now_year`, `now_month` 1–12).
+#[uniffi::export]
+pub fn read_mess_menu(
+    tables: Vec<MessTable>,
+    name: String,
+    now_year: i32,
+    now_month: i32,
+) -> Result<MessMenu, MessMenuError> {
+    let year = mess_menu_year(detect_mess_menu_month(&tables), &name, now_year, now_month);
+    parse_mess_menu(tables, Some(year))
+}
+
 /// Returns the first month (1–12) named by any mess-menu sheet in `tables`, so callers can work
 /// out the menu's year before calling [`parse_mess_menu`].
-#[uniffi::export]
-pub fn detect_mess_menu_month(tables: Vec<MessTable>) -> Option<i32> {
+pub fn detect_mess_menu_month(tables: &[MessTable]) -> Option<i32> {
     tables
         .iter()
         .find_map(|table| detect_sheet_month(&table.rows))
@@ -155,7 +191,6 @@ pub fn detect_mess_menu_month(tables: Vec<MessTable>) -> Option<i32> {
 /// Parses decoded sheets (in workbook order); sheets that don't look like a mess menu are skipped.
 /// With `year`, dates that fall on another weekday than their block's day are dropped, and unlisted
 /// dates take the block two weeks before or after on the same weekday.
-#[uniffi::export]
 pub fn parse_mess_menu(
     tables: Vec<MessTable>,
     year: Option<i32>,
@@ -170,12 +205,15 @@ pub fn parse_mess_menu(
         });
     }
     let month = sheets.iter().find_map(|sheet| sheet.month);
-    Ok(MessMenu { sheets, month })
+    Ok(MessMenu {
+        sheets,
+        month,
+        year,
+    })
 }
 
 /// "Aloo Mutter Curry (1), Chickpea Masala (15, 29)" on the 15th → "Chickpea Masala"; None when
 /// no variant falls on `day`. Numbers in brackets only count as dates when all belong to `block`.
-#[uniffi::export]
 pub fn resolve_mess_item(raw: String, day: i32, block: Vec<i32>) -> Option<MessItem> {
     resolve_item(&raw, day, &block)
 }
@@ -257,9 +295,8 @@ pub fn current_or_next_meal(minute: i32, windows: Vec<MealWindow>) -> Option<Mea
 
 /// The menu only names the month; the year comes from the document name ("… October 2026") or is
 /// the one nearest to today (`now_year`, `now_month` 1–12).
-#[uniffi::export]
-pub fn mess_menu_year(month: Option<i32>, name: String, now_year: i32, now_month: i32) -> i32 {
-    if let Some(year) = find_four_digit_20xx(&name) {
+pub fn mess_menu_year(month: Option<i32>, name: &str, now_year: i32, now_month: i32) -> i32 {
+    if let Some(year) = find_four_digit_20xx(name) {
         return year;
     }
     let Some(month) = month else {
@@ -274,7 +311,7 @@ pub fn mess_menu_year(month: Option<i32>, name: String, now_year: i32, now_month
     now_year
 }
 
-fn window_at(windows: &[MealWindow], meal: Meal) -> MealWindow {
+pub(crate) fn window_at(windows: &[MealWindow], meal: Meal) -> MealWindow {
     windows
         .get(meal.index())
         .or_else(|| DEFAULT_WINDOWS.get(meal.index()))

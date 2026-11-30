@@ -8,9 +8,7 @@ import android.os.Build
 import android.os.Environment
 import android.provider.DocumentsContract
 import android.provider.MediaStore
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.*
 import androidx.core.content.edit
 import java.io.File
 import java.io.InputStream
@@ -24,6 +22,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import vitapmate.core.Core
+import vitapmate.core.DownloadFolder
+import vitapmate.core.SettingChange
 import vitapmate.core.decodeSavedFiles
 import vitapmate.observability.Log
 import vitapmate.observability.flow
@@ -48,14 +48,13 @@ object Downloads {
     private val prefs get() = ctx.getSharedPreferences("downloads", Context.MODE_PRIVATE)
     @Volatile private var imported = false
 
-    /** The chosen folder (a tree URI), or null for Downloads/vitapmate. Compose state; [folder] and [prompt] change under `this`. */
-    var folder by mutableStateOf<Uri?>(null)
-        private set
+    /** The chosen folder (a tree URI), or null for Downloads/vitapmate. Compose state (Rust's [Settings]). */
+    val folder: Uri? get() = (Settings.current.downloadFolder as? DownloadFolder.Chosen)?.uri?.let(Uri::parse)
 
     /** Told the old → new URI of each file a folder change moved (Docs follows them). */
     var onMoved: ((Map<String, String>) -> Unit)? = null
 
-    /** Set while a save waits for the student to pick a folder the first time; complete it to go on. */
+    /** Set while a save waits for the student to pick a folder the first time; complete it to go on. Changes under `this`. */
     var prompt by mutableStateOf<CompletableDeferred<Unit>?>(null)
         private set
 
@@ -63,7 +62,6 @@ object Downloads {
     fun init(context: Context) {
         if (app != null) return
         app = context.applicationContext
-        folder = prefs.getString("tree", null)?.let(Uri::parse)
     }
 
     /**
@@ -72,7 +70,7 @@ object Downloads {
      */
     suspend fun target(): Uri? {
         val ask = synchronized(this) {
-            if (prefs.getBoolean("asked", false)) null else prompt ?: CompletableDeferred<Unit>().also { prompt = it }
+            if (Settings.current.downloadFolder != DownloadFolder.Unasked) null else prompt ?: CompletableDeferred<Unit>().also { prompt = it }
         }
         ask?.await()
         return folder
@@ -183,8 +181,7 @@ object Downloads {
         val old = folder
         tree?.let { context.contentResolver.takePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
         val waiting = synchronized(this) {
-            folder = tree
-            prefs.edit().putString("tree", tree?.toString()).putBoolean("asked", true).apply()
+            Settings.set(SettingChange.DownloadFolder(tree?.let { DownloadFolder.Chosen(it.toString()) } ?: DownloadFolder.Default))
             prompt.also { prompt = null }
         }
         waiting?.complete(Unit)

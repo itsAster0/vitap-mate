@@ -1,8 +1,6 @@
 package vitapmate.ui
 
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.*
 
 /**
  * How far the floating nav bar's top edge is above the window's bottom, in px, as it slides with

@@ -3,31 +3,11 @@ package vitapmate.features.biometric
 import vitapmate.core.PageId
 import vitapmate.data.istDay
 import vitapmate.ui.rememberHaptics
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -38,6 +18,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import vitapmate.data.PageState
 import vitapmate.data.Settings
+import vitapmate.data.coreFlow
+import vitapmate.data.orNull
 import vitapmate.data.rememberPage
 import vitapmate.observability.Log
 import vitapmate.observability.StateRegistry
@@ -78,10 +60,8 @@ fun BiometricScreen() {
             return@LaunchedEffect
         }
         if (!Settings.autoRefresh) return@LaunchedEffect
-        val s = snapshotFlow { page.state }.first { it !is PageState.Loading } as? PageState.Ready ?: return@LaunchedEffect
-        // Over when fetched: VTOP adds nothing more. Just fetched (no copy saved): no second request.
-        if (s.data.complete || System.currentTimeMillis() / 1000 - s.updatedAt < 60) return@LaunchedEffect
-        page.refresh("pick", user = false)
+        snapshotFlow { page.state }.first { it !is PageState.Loading } as? PageState.Ready ?: return@LaunchedEffect
+        if (orNull { coreFlow("biometric.pick") { c, f -> c.biometricRefetch(f, day) } } == true) page.refresh("pick", user = false)
     }
     fun select(target: Int, by: String) {
         if (target == day) return

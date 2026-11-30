@@ -10,6 +10,8 @@ import java.io.File
 import kotlin.concurrent.thread
 import org.json.JSONArray
 import org.json.JSONObject
+import vitapmate.core.LogLevel
+import vitapmate.core.LogView
 
 /**
  * The agent state dump (debuggable builds only): `adb shell am broadcast -a vitapmate.DUMP -p
@@ -43,7 +45,7 @@ internal object StateDump {
 
     private fun write(file: File, settings: Map<String, Any?>) {
         val registry = StateRegistry.snapshot()
-        val flows = groupFlows(Inspector.read()).take(20)
+        val flows = LogView(Inspector.cacheDir, 2000u).use { it.poll(); it.flows(LogLevel.TRACE, "") }.take(20)
         val json = JSONObject()
             .put("t", System.currentTimeMillis())
             .put("route", registry["route"]?.let { JSONObject(it) } ?: JSONObject.NULL)
@@ -55,15 +57,14 @@ internal object StateDump {
                 "flows",
                 JSONArray(
                     flows.map { f ->
-                        val worst = f.lines.lastOrNull { it.level == "error" || it.level == "warn" }
                         JSONObject()
                             .put("id", f.id)
                             .put("name", f.name)
                             .put("startT", f.startT)
                             .put("ms", f.ms ?: JSONObject.NULL)
                             .put("outcome", f.outcome ?: "running")
-                            .put("lines", f.lines.size)
-                            .put("lastWarning", worst?.let { "${it.src}: ${it.msg}" } ?: JSONObject.NULL)
+                            .put("lines", f.lines.toInt())
+                            .put("lastWarning", f.lastWarning ?: JSONObject.NULL)
                     },
                 ),
             )

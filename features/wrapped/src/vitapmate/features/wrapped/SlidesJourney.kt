@@ -1,42 +1,19 @@
 package vitapmate.features.wrapped
 
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.MaterialShapes
-import androidx.compose.material3.Text
-import androidx.compose.material3.toShape
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.ui.*
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.text.TextMeasurer
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.drawText
-import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.geometry.*
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.*
+import androidx.compose.ui.text.*
 import androidx.compose.ui.unit.dp
 import vitapmate.core.WrappedReport
 import vitapmate.core.WrappedRoiVerdict
 import vitapmate.core.WrappedScoreSource
+import vitapmate.ui.Corners
 
 // Grades over time: did showing up pay off, and the degree journey.
 
@@ -72,7 +49,7 @@ internal fun roiSlide(r: WrappedReport): Slide? {
             )
             val minX = minOf(70, (roi.points.minOf { it.attendance } - 5) / 5 * 5).coerceAtLeast(0)
             val minY = minOf(50, (roi.points.minOf { it.score } - 5) / 5 * 5).coerceAtLeast(0)
-            BoxWithConstraints(Modifier.fillMaxWidth().weight(1f).padding(top = 14.dp).heightIn(min = 120.dp).background(ink.panel, RoundedCornerShape(24.dp))) {
+            BoxWithConstraints(Modifier.fillMaxWidth().weight(1f).padding(top = 14.dp).heightIn(min = 120.dp).background(ink.panel, MaterialTheme.shapes.extraLarge)) {
                 val pad = 18.dp
                 val w = maxWidth - pad * 2
                 val h = maxHeight - pad * 2
@@ -136,7 +113,7 @@ internal fun roiSlide(r: WrappedReport): Slide? {
                                 val p = m.measure(c.copy(minWidth = 0))
                                 layout(p.width, p.height) { p.place(if (left) -p.width else 0, 0) }
                             }
-                            .background(color, RoundedCornerShape(10.dp)).padding(horizontal = 8.dp, vertical = 3.dp),
+                            .background(color, Corners.chip).padding(horizontal = 8.dp, vertical = 3.dp),
                     ) { Text(text, color = ink.onShape, style = type(11.5f, 800, 0f, 1.1f), maxLines = 1) }
                 }
                 if (grind != null) callout(grind.attendance, grind.score, "Hardest grind", danger, grindLeft)

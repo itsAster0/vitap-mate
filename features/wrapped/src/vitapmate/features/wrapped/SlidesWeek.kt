@@ -1,34 +1,12 @@
 package vitapmate.features.wrapped
 
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialShapes
-import androidx.compose.material3.Text
-import androidx.compose.material3.toShape
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.*
+import androidx.compose.ui.draw.*
+import androidx.compose.ui.geometry.*
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -40,6 +18,7 @@ import vitapmate.core.WrappedFfcs
 import vitapmate.core.WrappedFfcsPart
 import vitapmate.core.WrappedGrade
 import vitapmate.core.WrappedReport
+import vitapmate.ui.Corners
 
 // The week's timetable graded, and the absences VTOP put down to a missing punch.
 
@@ -99,7 +78,7 @@ internal fun ffcsSlide(r: WrappedReport): Slide? {
             if (f.week.any { it.lab }) Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 listOf(ink.shape to "Theory", Ink.Lab.tone().base to "Lab").forEach { (color, label) ->
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Box(Modifier.size(10.dp).background(color, RoundedCornerShape(3.dp)))
+                        Box(Modifier.size(10.dp).background(color, Corners.bar))
                         Text(label, color = ink.text.copy(alpha = 0.85f), style = type(11f, 700, 0f, 1.2f))
                     }
                 }
@@ -190,11 +169,11 @@ internal fun trapsSlide(r: WrappedReport): Slide? {
                 FlowRow(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     repeat(shown) { i ->
                         val hit = i < t.punched
-                        Box(Modifier.size(cell).background(if (hit) ink.shape else ink.text.copy(alpha = 0.14f), RoundedCornerShape(10.dp)), Alignment.Center) {
+                        Box(Modifier.size(cell).background(if (hit) ink.shape else ink.text.copy(alpha = 0.14f), Corners.chip), Alignment.Center) {
                             Icon(Lucide.ScanFace, null, Modifier.size(17.dp), tint = if (hit) ink.onShape else ink.text)
                         }
                     }
-                    if (shown < t.trapped) Box(Modifier.size(cell).background(ink.text.copy(alpha = 0.14f), RoundedCornerShape(10.dp)), Alignment.Center) {
+                    if (shown < t.trapped) Box(Modifier.size(cell).background(ink.text.copy(alpha = 0.14f), Corners.chip), Alignment.Center) {
                         Text("+${t.trapped - shown}", color = ink.text, style = type(11f, 800, 0f, 1f), maxLines = 1)
                     }
                 }
@@ -206,7 +185,7 @@ internal fun trapsSlide(r: WrappedReport): Slide? {
             Spacer(Modifier.heightIn(min = 6.dp))
             t.byCourse.take(if (LocalFrame.current.compact) 2 else 3).forEachIndexed { i, c ->
                 Row(
-                    Modifier.fillMaxWidth().padding(top = 6.dp).rotate(listOf(-1.2f, 0.8f, -0.5f)[i]).background(ink.panel, RoundedCornerShape(22.dp)).padding(horizontal = 11.dp, vertical = 9.dp),
+                    Modifier.fillMaxWidth().padding(top = 6.dp).rotate(listOf(-1.2f, 0.8f, -0.5f)[i]).background(ink.panel, Corners.panel).padding(horizontal = 11.dp, vertical = 9.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {

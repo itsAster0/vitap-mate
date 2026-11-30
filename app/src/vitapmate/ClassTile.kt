@@ -9,12 +9,12 @@ import android.text.format.DateFormat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import vitapmate.core.ClassUp
 import vitapmate.data.AppCore
 import vitapmate.data.AppScope
 import vitapmate.data.Settings
 import vitapmate.data.attempt
-import vitapmate.data.istDay
-import vitapmate.data.istMinute
+import vitapmate.data.clockMs
 import vitapmate.observability.Log
 import vitapmate.observability.flow
 import vitapmate.ui.clock
@@ -58,13 +58,12 @@ class ClassTile : TileService() {
 
     /** The class on now ("… · until 10:50") or the next one today ("… · 11:00"), or null. */
     private suspend fun next(f: String): String? {
-        val c = AppCore.await()
-        val ms = System.currentTimeMillis()
-        val now = istMinute(ms)
-        val slots = c.scheduledDays(f, istDay(ms), 1)?.firstOrNull()?.second ?: return null
-        val s = slots.firstOrNull { it.end > now } ?: return null
+        val now = AppCore.await().now(f, clockMs())
+        val up = now.classUp as? ClassUp.Up ?: return null
+        if (up.day != now.today) return null
+        val s = up.slot
         val h24 = DateFormat.is24HourFormat(applicationContext)
-        val time = if (s.start <= now) "until ${clock(s.end, h24)}" else clock(s.start, h24)
+        val time = if (up.onNow) "until ${clock(s.end, h24)}" else clock(s.start, h24)
         return listOf(s.name, listOf(s.block, s.room).filter { it.isNotEmpty() }.joinToString(" "), time).filter { it.isNotEmpty() }.joinToString(" · ")
     }
 

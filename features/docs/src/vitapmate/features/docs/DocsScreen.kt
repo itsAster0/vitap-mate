@@ -6,38 +6,13 @@ import com.composables.icons.lucide.Trash2
 import vitapmate.ui.AppDialog
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.itemsIndexed
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.material3.Button
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.*
+import androidx.compose.ui.platform.*
 import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.File
 import com.composables.icons.lucide.FilePlus
@@ -45,12 +20,12 @@ import com.composables.icons.lucide.Files
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Search
 import kotlinx.coroutines.launch
-import vitapmate.data.Doc
-import vitapmate.data.DocKind
-import vitapmate.data.DocSort
+import vitapmate.core.Doc
+import vitapmate.core.DocKind
+import vitapmate.core.DocSort
 import vitapmate.data.Docs
-import vitapmate.data.MessMenuFormatException
-import vitapmate.data.queryDocs
+import vitapmate.core.MessMenuException
+import vitapmate.core.queryDocs
 import vitapmate.observability.Log
 import vitapmate.observability.StateRegistry
 import vitapmate.observability.flow
@@ -112,13 +87,13 @@ internal fun DocsScreen() {
                     val doc = Docs.import(context, uri, f)
                     Log.info(SRC, "imported", f, mapOf("kind" to doc.kind.name, "bytes" to "${doc.size}", "count" to "${Docs.docs.size}"))
                     if (menu) {
-                        if (doc.kind != DocKind.Spreadsheet) return@flow showToast("Added as a document", "Only the .xlsx mess menu can be shown as a menu.")
+                        if (doc.kind != DocKind.SPREADSHEET) return@flow showToast("Added as a document", "Only the .xlsx mess menu can be shown as a menu.")
                         loadMessMenu(doc)
                         Docs.setMessMenu(doc.id, true)
                     }
                 }
             }.onFailure { e ->
-                if (e is MessMenuFormatException) return@onFailure showToast("Not a mess menu", "${e.message} It stays a spreadsheet.")
+                if (e is MessMenuException.Format) return@onFailure showToast("Not a mess menu", "${e.reason} It stays a spreadsheet.")
                 Log.warn(SRC, "import failed: ${e::class.simpleName}")
                 showToast("Couldn't add that file", "Please try another file.")
             }
@@ -131,7 +106,7 @@ internal fun DocsScreen() {
     fun open(doc: Doc) {
         scope.launch {
             flow("docs.open") { f -> Log.info(SRC, "open", f, mapOf("kind" to doc.kind.name, "menu" to "${doc.asMessMenu}")) }
-            if (doc.kind == DocKind.File) {
+            if (doc.kind == DocKind.FILE) {
                 openWith(context, doc)
                 Docs.opened(doc.id)
             } else {
@@ -155,7 +130,7 @@ internal fun DocsScreen() {
         }
     }
 
-    val recent = remember(shown) { shown.filter { it.kind != DocKind.File && it.lastOpenedAt != null }.maxByOrNull { it.lastOpenedAt ?: 0L } }
+    val recent = remember(shown) { shown.filter { it.kind != DocKind.FILE && it.lastOpenedAt != null }.maxByOrNull { it.lastOpenedAt ?: 0L } }
     val grid = rememberLazyGridState()
     val bottom = LocalContentPadding.current.calculateBottomPadding()
     LazyVerticalGrid(
@@ -189,7 +164,7 @@ internal fun DocsScreen() {
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Text(
-                        if (sort == DocSort.RecentlyOpened || sort == DocSort.RecentlyAdded) "${sort.label} first" else sort.label,
+                        if (sort == DocSort.RECENTLY_OPENED || sort == DocSort.RECENTLY_ADDED) "${sort.label()} first" else sort.label(),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

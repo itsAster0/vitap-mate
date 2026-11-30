@@ -5,7 +5,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import vitapmate.core.OutingKind
 import vitapmate.data.AppCore
-import vitapmate.data.Doc
+import vitapmate.core.Doc
 import vitapmate.data.Docs
 import vitapmate.observability.Log
 

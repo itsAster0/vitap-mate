@@ -1,68 +1,23 @@
 package vitapmate
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.background
+import androidx.compose.animation.*
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.*
 import com.composables.icons.lucide.ChevronRight
-import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.*
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.snapshotFlow
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.ui.draw.*
+import androidx.compose.runtime.*
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.Icon
-import androidx.compose.material3.LoadingIndicator
-import androidx.compose.material3.MaterialShapes
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.toShape
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.material3.*
 import vitapmate.data.minuteOf
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.*
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.*
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.Check
 import com.composables.icons.lucide.CircleMinus
@@ -72,10 +27,10 @@ import com.composables.icons.lucide.Mail
 import com.composables.icons.lucide.SquareActivity
 import com.composables.icons.lucide.X
 import vitapmate.data.LocalInspector
-import vitapmate.observability.Run
-import vitapmate.observability.RunStep
-import vitapmate.observability.RunTrigger
-import vitapmate.observability.StepState
+import vitapmate.core.Run
+import vitapmate.core.RunStep
+import vitapmate.core.RunTrigger
+import vitapmate.core.StepState
 import vitapmate.ui.AppTheme
 import vitapmate.ui.Tone
 import vitapmate.ui.clock
@@ -84,6 +39,7 @@ import vitapmate.ui.StatusChip
 import vitapmate.ui.neutralTone
 import vitapmate.ui.nums
 import vitapmate.ui.rememberNow
+import vitapmate.ui.Corners
 
 /** One run: a header row (state, title, what set it off and when) over its one-line step chain; tapped, each step's time and pages. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -131,10 +87,10 @@ private fun RunGlyph(run: Run) {
         else {
             val look = lookOf(
                 when {
-                    run.failed -> StepState.Failed
-                    run.waiting -> StepState.WaitingOtp
-                    run.steps.all { it.state == StepState.Skipped } -> StepState.Skipped
-                    else -> StepState.Done
+                    run.failed -> StepState.FAILED
+                    run.waiting -> StepState.WAITING_OTP
+                    run.steps.all { it.state == StepState.SKIPPED } -> StepState.SKIPPED
+                    else -> StepState.DONE
                 },
             )
             val neutral = look.tone == neutralTone
@@ -170,17 +126,17 @@ private fun StepLine(steps: List<RunStep>, latest: Boolean, modifier: Modifier) 
         Row(Modifier.horizontalScroll(scroll, enabled = false), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
             steps.forEachIndexed { i, s ->
                 if (i > 0) Icon(Lucide.ChevronRight, null, Modifier.size(13.dp), tint = scheme.outline)
-                val muted = s.state == StepState.Skipped || s.state == StepState.Cached || s.state == StepState.WaitingOtp
+                val muted = s.state == StepState.SKIPPED || s.state == StepState.CACHED || s.state == StepState.WAITING_OTP
                 Row(
                     Modifier.height(25.dp).background(scheme.surfaceContainerHigh, CircleShape).padding(horizontal = 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(Modifier.size(7.dp)) { Dot(dotColor(s.state), s.state == StepState.Running) }
+                    Box(Modifier.size(7.dp)) { Dot(dotColor(s.state), s.state == StepState.RUNNING) }
                     Text(
                         buildAnnotatedString {
-                            withStyle(SpanStyle(color = if (muted) scheme.onSurfaceVariant else scheme.onSurface)) { append(s.label + if (s.count > 1) " ×${s.count}" else "") }
-                            noteOf(s)?.let { withStyle(SpanStyle(color = if (s.state == StepState.Failed) danger else scheme.onSurfaceVariant)) { append(" ($it)") } }
+                            withStyle(SpanStyle(color = if (muted) scheme.onSurfaceVariant else scheme.onSurface)) { append(s.label + if (s.count > 1u) " ×${s.count}" else "") }
+                            noteOf(s)?.let { withStyle(SpanStyle(color = if (s.state == StepState.FAILED) danger else scheme.onSurfaceVariant)) { append(" ($it)") } }
                         },
                         style = MaterialTheme.typography.labelMedium,
                         maxLines = 1,
@@ -205,22 +161,22 @@ private fun Dot(color: Color, running: Boolean) {
 private fun dotColor(state: StepState): Color {
     val tones = AppTheme.tones
     return when (state) {
-        StepState.Done -> tones.success.base
-        StepState.Running -> tones.accent
-        StepState.Failed -> tones.danger.base
+        StepState.DONE -> tones.success.base
+        StepState.RUNNING -> tones.accent
+        StepState.FAILED -> tones.danger.base
         // Waiting for the OTP is part of signing in: neutral, like a skipped or cached step.
-        StepState.WaitingOtp, StepState.Skipped, StepState.Cached -> MaterialTheme.colorScheme.outline
+        StepState.WAITING_OTP, StepState.SKIPPED, StepState.CACHED -> MaterialTheme.colorScheme.outline
     }
 }
 
 /** The few words after a step's name in the chain. */
 private fun noteOf(s: RunStep): String? = when (s.state) {
-    StepState.Failed, StepState.Skipped -> s.reason?.lowercase()
-    StepState.WaitingOtp -> s.reason?.lowercase() ?: "waiting"
-    StepState.Cached -> "saved copy"
+    StepState.FAILED, StepState.SKIPPED -> s.reason?.lowercase()
+    StepState.WAITING_OTP -> s.reason?.lowercase() ?: "waiting"
+    StepState.CACHED -> "saved copy"
     // Waiting for a lane.
-    StepState.Running -> s.reason?.let { "waiting" }
-    StepState.Done -> null
+    StepState.RUNNING -> s.reason?.let { "waiting" }
+    StepState.DONE -> null
 }
 
 /** Each step with its time, and the VTOP pages it fetched. */
@@ -230,7 +186,7 @@ private fun StepDetails(run: Run, now: Long) {
     val scheme = MaterialTheme.colorScheme
     val rail = scheme.outlineVariant
     // In an inset container, so the steps read as one block under the chain.
-    Column(Modifier.padding(start = 45.dp, top = 12.dp).fillMaxWidth().background(scheme.surfaceContainerHighest, RoundedCornerShape(18.dp)).padding(12.dp)) {
+    Column(Modifier.padding(start = 45.dp, top = 12.dp).fillMaxWidth().background(scheme.surfaceContainerHighest, Corners.inset).padding(12.dp)) {
         // The steps on a rail: a 2 dp line through their dots.
         Column(
             Modifier.drawBehind { drawLine(rail, Offset(3.5.dp.toPx(), 0f), Offset(3.5.dp.toPx(), size.height), 2.dp.toPx()) },
@@ -241,12 +197,12 @@ private fun StepDetails(run: Run, now: Long) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(7.dp).background(dotColor(step.state), CircleShape))
                         Spacer(Modifier.width(8.dp))
-                        Text(step.label + if (step.count > 1) " ×${step.count}" else "", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+                        Text(step.label + if (step.count > 1u) " ×${step.count}" else "", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
                         Spacer(Modifier.width(8.dp))
                         Text(duration((step.endT ?: now) - step.startT), style = MaterialTheme.typography.labelSmall.nums(), color = scheme.onSurfaceVariant)
                     }
                     (step.reason ?: stateText(step.state))?.let {
-                        Text(it, Modifier.padding(start = 15.dp), style = MaterialTheme.typography.labelSmall, color = if (step.state == StepState.Failed) AppTheme.tones.danger.base else scheme.onSurfaceVariant)
+                        Text(it, Modifier.padding(start = 15.dp), style = MaterialTheme.typography.labelSmall, color = if (step.state == StepState.FAILED) AppTheme.tones.danger.base else scheme.onSurfaceVariant)
                     }
                     step.pages.forEach { hit ->
                         Row(Modifier.padding(start = 15.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -279,31 +235,31 @@ private class Look(val icon: ImageVector, val tone: Tone)
 private fun lookOf(state: StepState): Look {
     val tones = AppTheme.tones
     return when (state) {
-        StepState.Done -> Look(Lucide.Check, tones.success)
-        StepState.Running -> Look(Lucide.Check, tones.accentTone)
+        StepState.DONE -> Look(Lucide.Check, tones.success)
+        StepState.RUNNING -> Look(Lucide.Check, tones.accentTone)
         // Part of signing in, not a failure.
-        StepState.WaitingOtp -> Look(Lucide.Mail, neutralTone)
-        StepState.Failed -> Look(Lucide.X, tones.danger)
-        StepState.Skipped -> Look(Lucide.CircleMinus, neutralTone)
-        StepState.Cached -> Look(Lucide.History, neutralTone)
+        StepState.WAITING_OTP -> Look(Lucide.Mail, neutralTone)
+        StepState.FAILED -> Look(Lucide.X, tones.danger)
+        StepState.SKIPPED -> Look(Lucide.CircleMinus, neutralTone)
+        StepState.CACHED -> Look(Lucide.History, neutralTone)
     }
 }
 
 private fun stateText(state: StepState): String? = when (state) {
-    StepState.Cached -> "Served the saved copy"
-    StepState.WaitingOtp -> "Waiting for the OTP"
+    StepState.CACHED -> "Served the saved copy"
+    StepState.WAITING_OTP -> "Waiting for the OTP"
     else -> null
 }
 
 private fun triggerText(trigger: RunTrigger) = when (trigger) {
-    RunTrigger.Opened -> "Opened"
-    RunTrigger.Pulled -> "Pulled"
-    RunTrigger.Retried -> "Retried"
-    RunTrigger.Automatic -> "Auto"
-    RunTrigger.Returned -> "Resumed"
-    RunTrigger.AfterOtp -> "After OTP"
-    RunTrigger.SignedIn -> "Signed in"
-    RunTrigger.Tapped -> "Tapped"
+    RunTrigger.OPENED -> "Opened"
+    RunTrigger.PULLED -> "Pulled"
+    RunTrigger.RETRIED -> "Retried"
+    RunTrigger.AUTOMATIC -> "Auto"
+    RunTrigger.RETURNED -> "Resumed"
+    RunTrigger.AFTER_OTP -> "After OTP"
+    RunTrigger.SIGNED_IN -> "Signed in"
+    RunTrigger.TAPPED -> "Tapped"
 }
 
 /** "now", "5 min" within the hour, else the clock time. */

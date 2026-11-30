@@ -1,9 +1,7 @@
 package vitapmate.data
 
 import android.content.Context
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.*
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -11,6 +9,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import vitapmate.core.Core
 import vitapmate.core.GmailAccount
+import vitapmate.core.OtpSource
 import vitapmate.core.GmailClient
 import vitapmate.core.GmailException as CoreGmailException
 import vitapmate.core.GmailOtp
@@ -48,11 +47,11 @@ object Gmail {
         val grantEndsAtMs: Long get() = raw.grantEndsAtMs
         val ended: Boolean get() = raw.ended
 
-        /** The grant ended, or its end has passed. */
-        val needsReconnect get() = ended || (grantEndsAtMs > 0 && System.currentTimeMillis() >= grantEndsAtMs)
+        /** The grant ended, or its end had passed when Rust read it. */
+        val needsReconnect: Boolean get() = raw.needsReconnect
 
         /** Days until the grant ends (0 on the last day), or null when it doesn't end. */
-        val daysLeft get() = grantEndsAtMs.takeIf { it > 0 }?.let { ((it - System.currentTimeMillis()) / 86_400_000).coerceAtLeast(0) }
+        val daysLeft: Long? get() = raw.daysLeft
     }
 
     /** A code found in the mailbox; [messageId] so a code VTOP turns down isn't tried again. */
@@ -103,7 +102,7 @@ object Gmail {
             val saved = mapErrors { AppCore.await().gmailConnect(flow, client.raw, regno) }
             Account(saved).also {
                 account = it
-                Settings.otpSource = OtpSource.Gmail
+                Settings.otpSource = OtpSource.GMAIL
                 AppCore.await().syncHealthResumeIf(flow, SyncResume.GMAIL)
             }
         } finally {

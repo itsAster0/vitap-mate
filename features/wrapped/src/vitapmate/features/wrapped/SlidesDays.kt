@@ -1,48 +1,18 @@
 package vitapmate.features.wrapped
 
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.MaterialShapes
-import androidx.compose.material3.Text
-import androidx.compose.material3.toShape
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.*
+import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
+import androidx.compose.ui.*
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.drawText
-import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.geometry.*
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.*
+import androidx.compose.ui.text.*
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.*
 import java.time.LocalDate
 import kotlin.math.ceil
 import kotlin.math.roundToInt
@@ -51,6 +21,7 @@ import vitapmate.core.WrappedDay
 import vitapmate.core.WrappedPhase
 import vitapmate.core.WrappedReport
 import vitapmate.core.WrappedTitle
+import vitapmate.ui.Corners
 
 // The semester day by day: the attendance mosaic and the attendance arc.
 
@@ -150,7 +121,7 @@ private fun MonthLabel(month: Int, percent: Int?, best: Boolean, worst: Boolean,
     val name = monthName(month)
     when {
         percent != null && (best || worst) -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            val shape = if (best) MaterialShapes.Cookie9Sided.toShape() else RoundedCornerShape(50)
+            val shape = if (best) MaterialShapes.Cookie9Sided.toShape() else CircleShape
             val color = if (best) ink.shape else Ink.Danger.tone().base
             Box(Modifier.size(if (best) size else size * 1.15f, if (best) size else size * 0.62f).rotate(if (worst) -6f else 0f).background(color, shape), Alignment.Center) {
                 Text("$percent%", color = ink.onShape, style = type(if (size > 56.dp) 22f else 18f, 800, -0.05f, 1f), maxLines = 1)
@@ -199,7 +170,7 @@ private fun Legend(modifier: Modifier, c: DayInks) {
                 row.forEach { (color, label) ->
                     Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         val swatch = Modifier.size(12.dp)
-                        Box(if (color != null) swatch.background(color, RoundedCornerShape(4.dp)) else swatch.border(1.5.dp, c.holiday, RoundedCornerShape(4.dp)))
+                        Box(if (color != null) swatch.background(color, Corners.tight) else swatch.border(1.5.dp, c.holiday, Corners.tight))
                         Text(label, color = ink.text, style = type(12f, 600, -0.01f, 1.2f), maxLines = 1)
                     }
                 }
@@ -253,10 +224,10 @@ internal fun arcSlide(r: WrappedReport): Slide? {
             ArcChart(r, Modifier.fillMaxWidth().weight(1f).padding(top = 30.dp, bottom = 24.dp).heightIn(min = 90.dp))
             if (a.phases.isNotEmpty()) Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 a.phases.take(3).forEach { phase ->
-                    Column(Modifier.weight(1f).fillMaxHeight().background(ink.panel, RoundedCornerShape(22.dp)).padding(horizontal = 12.dp, vertical = 11.dp)) {
+                    Column(Modifier.weight(1f).fillMaxHeight().background(ink.panel, Corners.panel).padding(horizontal = 12.dp, vertical = 11.dp)) {
                         Text("${phase.percent}%", color = ink.shape, style = type(22f, 800, -0.04f, 1.15f), maxLines = 1)
                         Text(phase.label(), color = ink.text, style = type(12f, 600, -0.01f, 1.25f), maxLines = 2)
-                        if (phase.lowest) Box(Modifier.padding(top = 4.dp).background(Ink.Danger.tone().base, RoundedCornerShape(8.dp)).padding(horizontal = 6.dp, vertical = 2.dp)) {
+                        if (phase.lowest) Box(Modifier.padding(top = 4.dp).background(Ink.Danger.tone().base, MaterialTheme.shapes.small).padding(horizontal = 6.dp, vertical = 2.dp)) {
                             Text("lowest", color = ink.onShape, style = type(11f, 800, 0f, 1.1f))
                         }
                     }

@@ -1,10 +1,10 @@
 //! Wrapped's campus-times fetch job: picks a semester's missing biometric days, fetches them a
-//! few VTOP requests at a time within a time budget, and reports whether the job finished, needs
-//! another run, or failed. WorkManager scheduling and notifications stay in Kotlin
-//! (`BiometricFetch.kt`).
+//! few VTOP requests at a time within a time budget, and decides how each worker run ends: done,
+//! handed to a fresh run, retried by WorkManager, or stopped. WorkManager and notifications stay
+//! in Kotlin (`BiometricFetch.kt`).
 
 use std::collections::{HashMap, HashSet};
-use std::sync::PoisonError;
+use std::sync::{Arc, PoisonError};
 
 use futures::future::join_all;
 use tracing::{info, warn};
@@ -12,7 +12,7 @@ use vtop_core::types::AcademicCalendarData;
 
 use crate::pages::biometric::is_complete;
 use crate::pages::calendar::SemesterCalendar;
-use crate::problem::Problem;
+use crate::problem::{Problem, ProblemKind};
 use crate::schedule::{RunOpts, RunSource, asking};
 use crate::settings::TunableKey;
 use crate::{CALENDAR, Core, CoreError, PAGES, traced};
@@ -22,6 +22,13 @@ use crate::{CALENDAR, Core, CoreError, PAGES, traced};
 const MAX_RANGE_DAYS: i32 = 14;
 /// How many consecutive stalled attempts (fetching 0 days) before giving up.
 const MAX_STALLS: u32 = 5;
+/// Under the 10 minutes Android gives an ordinary job, with room for the days in flight.
+const RUN_LIMIT_MS: i64 = 8 * 60_000;
+/// Each [`Core::biometric_step`] slice, so progress updates smoothly.
+const STEP_BUDGET_MS: i64 = 15_000;
+/// WorkManager's first retry after a stalled run (then 60, 120, 240 s), and a fresh run's wait
+/// after VTOP dropped.
+const BACKOFF_SECS: u64 = 30;
 
 /// Outcome of one [`Core::biometric_step`] slice.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
@@ -34,8 +41,44 @@ pub enum BiometricStep {
     Failed { problem: Problem, fetched: u32 },
 }
 
-/// What a worker run that ended on Offline / VTOP unavailable does next.
+/// How a worker run ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum BiometricRun {
+    /// Every missing day is in.
+    Done,
+    /// Hand on to a fresh run (attempt 0) after `delay_secs`: the run's time is up, or VTOP
+    /// dropped after some days came in.
+    Rerun { delay_secs: u64 },
+    /// VTOP unreachable with nothing fetched: WorkManager retries with its backoff.
+    Retry,
+    /// A sign-in is needed first.
+    SignIn,
+    /// Unreachable [`MAX_STALLS`] runs in a row.
+    GiveUp,
+}
+
+/// A worker run's end, with `done` of `total` days in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
+pub struct BiometricRunEnd {
+    pub outcome: BiometricRun,
+    pub done: u32,
+    pub total: u32,
+}
+
+/// Told `done` of `total` days as they come in, for the worker's progress and notification.
+#[uniffi::export(with_foreign)]
+pub trait BiometricProgress: Send + Sync {
+    fn on_progress(&self, done: u32, total: u32);
+}
+
+/// WorkManager's backoff for [`BiometricRun::Retry`], in seconds.
+#[uniffi::export]
+pub fn biometric_backoff_secs() -> u64 {
+    BACKOFF_SECS
+}
+
+/// What a worker run that ended on Offline / VTOP unavailable does next.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BiometricStallNext {
     Rerun,
     Retry,
@@ -80,7 +123,6 @@ fn windows(days: &[i32]) -> Vec<(i32, i32)> {
 }
 
 /// Progress (`fetched > 0`) resets stalls to a fresh rerun; otherwise retry up to [`MAX_STALLS`].
-#[uniffi::export]
 pub fn biometric_after_stall(fetched: u32, attempt: u32) -> BiometricStallNext {
     if fetched > 0 {
         BiometricStallNext::Rerun
@@ -136,6 +178,92 @@ impl Core {
             problem: Problem::of(&error, &flow, false),
             fetched: 0,
         })
+    }
+
+    /// One WorkManager run of the job for `semester`: steps until every day is in or the run's
+    /// time is up, telling `progress` as days come in. `total` is the job's first day count (0:
+    /// count now); `attempt` is WorkManager's for this run.
+    pub async fn biometric_run(
+        &self,
+        flow: String,
+        semester: String,
+        total: u32,
+        attempt: u32,
+        progress: Arc<dyn BiometricProgress>,
+    ) -> BiometricRunEnd {
+        let clock = self.shared.runtime.clock().clone();
+        let started = clock.now_ms();
+        let missing = || {
+            let today = today_ist_day(clock.now_ms());
+            let days = self.semester_missing_days(&semester, today, &HashSet::new());
+            u32::try_from(days.len()).unwrap_or(u32::MAX)
+        };
+        let total = if total == 0 { missing() } else { total };
+        let mut done = total.saturating_sub(missing());
+        progress.on_progress(done, total);
+        let mut fetched = 0;
+        let outcome = loop {
+            let elapsed = clock.now_ms() - started;
+            if elapsed >= RUN_LIMIT_MS {
+                break BiometricRun::Rerun { delay_secs: 0 };
+            }
+            let budget = (RUN_LIMIT_MS - elapsed).min(STEP_BUDGET_MS);
+            let step_started = clock.now_ms();
+            let step = self
+                .biometric_step(flow.clone(), semester.clone(), budget.unsigned_abs())
+                .await;
+            match step {
+                BiometricStep::Done { fetched: more } => {
+                    fetched += more;
+                    done = total;
+                    progress.on_progress(done, total);
+                    break BiometricRun::Done;
+                }
+                BiometricStep::More { fetched: more } => {
+                    fetched += more;
+                    done = total.saturating_sub(missing());
+                    progress.on_progress(done, total);
+                    let now = clock.now_ms();
+                    if now - started >= RUN_LIMIT_MS {
+                        break BiometricRun::Rerun { delay_secs: 0 };
+                    }
+                    // Ended before its budget: VTOP dropped after some days came in.
+                    if now - step_started < budget {
+                        break BiometricRun::Rerun {
+                            delay_secs: BACKOFF_SECS,
+                        };
+                    }
+                }
+                BiometricStep::Failed {
+                    problem,
+                    fetched: more,
+                } => {
+                    fetched += more;
+                    if matches!(
+                        problem.kind,
+                        ProblemKind::SignInNeeded | ProblemKind::OtpNeeded
+                    ) {
+                        break BiometricRun::SignIn;
+                    }
+                    break match biometric_after_stall(fetched, attempt) {
+                        BiometricStallNext::Rerun => BiometricRun::Rerun {
+                            delay_secs: BACKOFF_SECS,
+                        },
+                        BiometricStallNext::Retry => BiometricRun::Retry,
+                        BiometricStallNext::GiveUp => BiometricRun::GiveUp,
+                    };
+                }
+            }
+        };
+        info!(
+            ?outcome,
+            total, done, fetched, attempt, "campus times run ended"
+        );
+        BiometricRunEnd {
+            outcome,
+            done,
+            total,
+        }
     }
 }
 
@@ -299,199 +427,4 @@ impl Core {
 }
 
 #[cfg(test)]
-mod tests {
-    use std::collections::VecDeque;
-    use std::fs;
-    use std::sync::{Arc, Mutex};
-
-    use vtop_core::SessionState;
-    use vtop_core::types::{AcademicCalendarData, BiometricData, CalendarEntry};
-
-    use super::*;
-    use crate::problem::ProblemKind;
-    use crate::runtime::ManualClock;
-    use crate::settings::SettingChange;
-    use crate::transport::{Foreign, HttpRequest, HttpResponse, HttpTransport, TransportError};
-    use crate::{Account, Session, Shared};
-
-    const SEM: &str = "AP2024253";
-    /// 2026-07-10.
-    const DAY0: i32 = 20_644;
-
-    struct ScriptedHttp {
-        replies: Mutex<VecDeque<Result<HttpResponse, TransportError>>>,
-        calls: Mutex<Vec<String>>,
-    }
-
-    #[async_trait::async_trait]
-    impl HttpTransport for ScriptedHttp {
-        async fn send(&self, request: HttpRequest) -> Result<HttpResponse, TransportError> {
-            self.calls.lock().unwrap().push(request.url.clone());
-            self.replies.lock().unwrap().pop_front().unwrap_or_else(|| {
-                Err(TransportError::Connect {
-                    reason: "offline".into(),
-                })
-            })
-        }
-    }
-
-    fn bio_html() -> HttpResponse {
-        HttpResponse {
-            status: 200,
-            headers: Vec::new(),
-            url: "https://vtop.vitap.ac.in/vtop/processViewBiometricDetails".into(),
-            body: br#"<table><tr><th>S.No</th><th>Date</th><th>In Time</th><th>Location</th></tr>
-                <tr><td>1</td><td>10/07/2026</td><td>09:00:00</td><td>AB1-FACE-IN-1</td></tr></table>"#
-                .to_vec(),
-            saved_size: None,
-        }
-    }
-
-    fn setup(
-        name: &str,
-        class_days_dates: &[u32],
-        replies: Vec<Result<HttpResponse, TransportError>>,
-    ) -> (Core, ManualClock, Arc<ScriptedHttp>) {
-        let dir =
-            std::env::temp_dir().join(format!("vtop-ffi-biojob-{name}-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(dir.join(PAGES).join(SEM)).unwrap();
-        fs::create_dir_all(dir.join(PAGES).join(vtop_core::spec::BIOMETRIC.file)).unwrap();
-
-        let clock = ManualClock::default();
-        // Set clock to 2026-07-20 12:00 IST (well after July 10..15).
-        let now_s = i64::from(DAY0 + 10) * 86_400;
-        clock.advance((now_s * 1000) as u64);
-
-        let http = Arc::new(ScriptedHttp {
-            replies: Mutex::new(replies.into()),
-            calls: Mutex::new(Vec::new()),
-        });
-        let shared = Shared {
-            http: Some(Arc::new(Foreign(http.clone()))),
-            ..Shared::default()
-        };
-        let core = Core::for_test_with_clock(&dir, shared, Arc::new(clock.clone()));
-        // Install a signed-in session logged in just now so ensure_fresh_session does not re-login.
-        let account = Account {
-            username: "22BCE0001".into(),
-            password: "pw".into(),
-            registration_number: Some("22BCE0001".into()),
-        };
-        let session = Session::new(account, &core.shared).unwrap();
-        session
-            .client
-            .resume_session(&SessionState {
-                cookies: "JSESSIONID=live".into(),
-                csrf_token: Some("csrf".into()),
-                registration_number: Some("22BCE0001".into()),
-                otp_issued_at: None,
-                logged_in_at: Some(crate::unix_now() as u64),
-            })
-            .unwrap();
-        core.install(session);
-
-        // Set batch size = 1 and gap = 0 for deterministic per-day tests.
-        core.settings.set(SettingChange::Tunable {
-            key: TunableKey::CampusFetchAtOnce,
-            value: Some(1),
-        });
-        core.settings.set(SettingChange::Tunable {
-            key: TunableKey::CampusFetchGap,
-            value: Some(0),
-        });
-
-        let calendar = AcademicCalendarData {
-            semester_id: SEM.into(),
-            entries: class_days_dates
-                .iter()
-                .map(|&d| CalendarEntry {
-                    date: format!("2026-07-{d:02}"),
-                    kind: "Instructional Day".into(),
-                    group: "General (Semester)".into(),
-                    note: String::new(),
-                })
-                .collect(),
-            update_time: 1_700_000_000,
-        };
-        core.write(&format!("{PAGES}/{SEM}/{CALENDAR}"), &calendar);
-        (core, clock, http)
-    }
-
-    #[test]
-    fn windows_cover_the_days_in_fourteen_day_ranges() {
-        assert_eq!(windows(&[]), Vec::<(i32, i32)>::new());
-        assert_eq!(windows(&[100]), vec![(100, 113)]);
-        assert_eq!(
-            windows(&[113, 100, 114, 127, 100]),
-            vec![(100, 113), (114, 127)]
-        );
-        assert_eq!(windows(&[100, 105, 200]), vec![(100, 113), (200, 213)]);
-        let many: Vec<i32> = (0..120).collect();
-        assert_eq!(windows(&many).len(), 9);
-    }
-
-    #[test]
-    fn progress_resets_the_stalls_and_the_fifth_stall_gives_up() {
-        assert_eq!(biometric_after_stall(3, 4), BiometricStallNext::Rerun);
-        assert_eq!(biometric_after_stall(0, 0), BiometricStallNext::Retry);
-        assert_eq!(biometric_after_stall(0, 3), BiometricStallNext::Retry);
-        assert_eq!(biometric_after_stall(0, 4), BiometricStallNext::GiveUp);
-    }
-
-    #[tokio::test]
-    async fn skips_complete_days() {
-        // July 10 (DAY0) and July 11 (DAY0 + 1). Mark July 10 as complete in cache.
-        let (core, _clock, http) = setup("skips-complete", &[10, 11], vec![Ok(bio_html())]);
-        let completed_at = (i64::from(DAY0 + 2) * 86_400) as u64;
-        core.write(
-            &format!("{PAGES}/{}/{DAY0}.json", vtop_core::spec::BIOMETRIC.file),
-            &BiometricData {
-                records: Vec::new(),
-                requested_date: "10/07/2026".into(),
-                update_time: completed_at,
-            },
-        );
-
-        let step = core.biometric_step("f".into(), SEM.into(), 60_000).await;
-        assert_eq!(step, BiometricStep::Done { fetched: 1 });
-        assert_eq!(http.calls.lock().unwrap().len(), 1);
-    }
-
-    #[tokio::test]
-    async fn more_after_partial_drop() {
-        // July 10 succeeds, July 11 drops with Connect error -> More { fetched: 1 }.
-        let (core, _clock, _http) = setup(
-            "partial-drop",
-            &[10, 11],
-            vec![
-                Ok(bio_html()),
-                Err(TransportError::Connect {
-                    reason: "reset".into(),
-                }),
-            ],
-        );
-        let step = core.biometric_step("f".into(), SEM.into(), 60_000).await;
-        assert_eq!(step, BiometricStep::More { fetched: 1 });
-    }
-
-    #[tokio::test]
-    async fn failed_only_when_nothing_fetched() {
-        // July 10 drops immediately -> Failed { fetched: 0, kind: Offline }.
-        let (core, _clock, _http) = setup(
-            "nothing-fetched",
-            &[10, 11],
-            vec![Err(TransportError::Connect {
-                reason: "offline".into(),
-            })],
-        );
-        let step = core.biometric_step("f".into(), SEM.into(), 60_000).await;
-        match step {
-            BiometricStep::Failed { problem, fetched } => {
-                assert_eq!(fetched, 0);
-                assert_eq!(problem.kind, ProblemKind::Offline);
-            }
-            other => panic!("expected Failed, got {other:?}"),
-        }
-    }
-}
+mod tests;

@@ -35,13 +35,14 @@ import vitapmate.core.SyncKind
 import vitapmate.core.SyncOtp
 import vitapmate.data.AppCore
 import vitapmate.data.AppScope
-import vitapmate.data.OtpSource
+import vitapmate.core.OtpSource
 import vitapmate.data.Settings
 import vitapmate.data.StoreCap
 import vitapmate.data.coreFlow
 import vitapmate.features.login.MailForwarding
 import vitapmate.features.login.OtpAutofill
-import vitapmate.observability.ActivityHistory
+import vitapmate.core.activitySave
+import vitapmate.observability.Inspector
 import vitapmate.observability.Log
 import vitapmate.observability.flow
 
@@ -64,8 +65,8 @@ object BackgroundSync {
      */
     fun available(): Boolean = when (OtpAutofill.inUse()) {
         null -> false
-        OtpSource.Forwarding -> MailForwarding.readyForSync
-        OtpSource.Gmail -> true
+        OtpSource.FORWARDING -> MailForwarding.readyForSync
+        OtpSource.GMAIL -> true
     }
 
     /** Schedules or cancels the job to match the settings; call after any of them changes. */
@@ -206,7 +207,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         flow("sync.background", unattended = true) { f ->
             MailForwarding.load("sync")
             if (!BackgroundSync.available()) {
-                val reason = if (OtpAutofill.selected() == OtpSource.Gmail) PauseReason.GmailReconnect else PauseReason.NotSetUp
+                val reason = if (OtpAutofill.selected() == OtpSource.GMAIL) PauseReason.GmailReconnect else PauseReason.NotSetUp
                 withContext(Dispatchers.IO) { AppCore.await().setSyncHealth(f, SyncHealth.Paused(reason)) }
                 Log.info("sync", "skipped: ${reason::class.simpleName}", f)
                 return@flow
@@ -233,7 +234,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             }
             val notified = if (posted) batch.changes.size else 0
             Log.info("sync", "background done", f, mapOf("outcome" to result.outcome.name.lowercase(), "fetched" to "${result.fetched}", "notified" to "$notified"))
-            withContext(Dispatchers.IO) { ActivityHistory.save() }
+            withContext(Dispatchers.IO) { activitySave(app.cacheDir.path, Inspector.startedAt) }
             StoreCap.enforce(app, f)
         }
         return Result.success()

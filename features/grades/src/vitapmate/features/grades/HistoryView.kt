@@ -2,25 +2,13 @@ package vitapmate.features.grades
 
 import vitapmate.ui.rememberHaptics
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.FileX
 import com.composables.icons.lucide.Lucide
@@ -107,8 +95,7 @@ internal fun HistoryView(
                             Text(
                                 "GPA ${gpa.fixed2()}",
                                 Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(11.dp)).padding(horizontal = 10.dp, vertical = 3.dp),
-                                style = MaterialTheme.typography.labelMedium.nums(),
-                                fontWeight = FontWeight.Bold,
+                                style = MaterialTheme.typography.labelMediumEmphasized.nums(),
                                 color = MaterialTheme.colorScheme.onSurface,
                             )
                         }

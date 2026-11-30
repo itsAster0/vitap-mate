@@ -5,21 +5,6 @@ import kotlin.test.assertEquals
 
 class GmailLinksTest {
     @Test
-    fun urlsCarryTheAccountAndPage() {
-        assertEquals("https://mail.google.com/mail/?authuser=a.22bce0001%40vitapstudent.ac.in#settings/fwdandpop", gmailUrl(GmailPage.Forwarding, "a.22bce0001@vitapstudent.ac.in"))
-        assertEquals("https://mail.google.com/mail/u/0/#settings/filters", gmailUrl(GmailPage.Filters, null))
-    }
-
-    @Test
-    fun withoutTheCollegeMailGoogleAsksWhichAccount() {
-        assertEquals(gmailUrl(GmailPage.Forwarding, "a@vitapstudent.ac.in"), collegeGmailUrl(GmailPage.Forwarding, "a@vitapstudent.ac.in"))
-        assertEquals(
-            "https://accounts.google.com/AccountChooser?service=mail&continue=https%3A%2F%2Fmail.google.com%2Fmail%2F%23settings%2Ffwdandpop",
-            collegeGmailUrl(GmailPage.Forwarding, null),
-        )
-    }
-
-    @Test
     fun linksNeverGoToTheGmailApp() {
         assertEquals(
             listOf("org.mozilla.firefox", "com.brave.browser"),

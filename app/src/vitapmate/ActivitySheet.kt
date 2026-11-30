@@ -1,79 +1,33 @@
 package vitapmate
 
-import vitapmate.ui.OpenHaptic
-import androidx.compose.foundation.background
-import vitapmate.ui.Radii
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyItemScope
-import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.SheetValue
-import androidx.compose.material3.rememberBottomSheetState
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import vitapmate.data.epochDayOf
-import vitapmate.observability.ActivityHistory
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.Dispatchers
-import androidx.compose.runtime.produceState
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
+import androidx.compose.ui.*
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.*
+import androidx.compose.ui.text.*
+import androidx.compose.ui.unit.*
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.SquareActivity
-import kotlinx.coroutines.flow.StateFlow
-import vitapmate.data.OtpPrompt
 import vitapmate.observability.Inspector
-import vitapmate.observability.Run
-import vitapmate.observability.settleOtp
+import vitapmate.core.Run
 import vitapmate.ui.AppTheme
 import vitapmate.ui.EmptyState
 import vitapmate.ui.clock
 import vitapmate.ui.formatDay
+import androidx.compose.foundation.background
+import vitapmate.ui.Radii
+import androidx.compose.foundation.shape.*
+import vitapmate.ui.AppSheet
 
 const val ACTIVITY = "activity"
 
 /** [ActivityScreen] with the older saved history already shown (from Settings). */
 const val ACTIVITY_HISTORY = "activity.history"
 
-
-/** [source]'s runs with the OTP prompt's state, only this process's unless [older]; null until first read. */
-@Composable
-private fun rememberRuns(source: StateFlow<List<Run>?>, older: Boolean = false): List<Run>? {
-    val runs by source.collectAsState()
-    val pending = OtpPrompt.challenge.collectAsState().value != null
-    return remember(runs, pending, older) {
-        runs?.let { all -> if (older) all else all.filter { it.startT >= Inspector.startedAt } }?.settleOtp(pending, Inspector.startedAt)
-    }
-}
 
 /**
  * What the app did on VTOP lately, the way the student lived it: what runs now, then the last
@@ -85,12 +39,10 @@ private fun rememberRuns(source: StateFlow<List<Run>?>, older: Boolean = false):
 fun ActivitySheet(onDismiss: () -> Unit) {
     // Opens once the runs are read, straight at its height (wrapping them, at most 4/5 of the
     // screen): no half-height stop, no jump when they arrive.
-    val runs = rememberRuns(Inspector.recentRuns) ?: return
+    val runs = Inspector.recentRuns.collectAsState().value ?: return
     val nav = LocalNav.current
-    val state = rememberBottomSheetState(SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded))
     val max = (LocalConfiguration.current.screenHeightDp * 0.8f).dp
-    OpenHaptic()
-    ModalBottomSheet(onDismiss, Modifier.testTag("activity.sheet"), sheetState = state, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+    AppSheet(onDismiss, "activity.sheet") {
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Activity", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
             TextButton({ onDismiss(); nav.push(Route.Screen(ACTIVITY)) }, Modifier.testTag("activity.all")) { Text("See all") }
@@ -105,7 +57,7 @@ fun ActivitySheet(onDismiss: () -> Unit) {
 /**
  * This app session's runs: Now, Earlier today, ...; "Show older" at the end (or [showOlder], from
  * Settings) adds every run the log files still hold from earlier sessions and the saved history
- * ([ActivityHistory]), grouped by day.
+ * (Rust's `activity.jsonl`), grouped by day.
  */
 @Composable
 fun ActivityScreen(showOlder: Boolean = false) {
@@ -129,18 +81,13 @@ fun ActivityScreen(showOlder: Boolean = false) {
     }
 }
 
-/** This session's runs and, when [older], every earlier one the logs and [ActivityHistory] hold; newest first, null until read. */
+/** This session's runs and, when [older], every earlier one the logs and the saved history hold; newest first, null until read. */
 @Composable
 internal fun rememberAllRuns(older: Boolean): List<Run>? {
-    val recent = rememberRuns(Inspector.recentRuns)
+    val recent by Inspector.recentRuns.collectAsState()
+    if (!older) return recent
     // This session's runs stay while both files are read.
-    val logged = (if (older) rememberRuns(Inspector.allRuns, older = true) else null) ?: recent
-    // Older still: runs saved before the logs rolled over (ActivityHistory).
-    val saved by produceState(emptyList<Run>(), older) { if (older) value = withContext(Dispatchers.IO) { ActivityHistory.load() } }
-    return remember(logged, saved) {
-        // Both newest first in the order they happened (not by clock time, which can jump); saved ones are older.
-        logged?.let { live -> live + saved.filter { s -> live.none { it.id == s.id } } }
-    }
+    return Inspector.allRuns.collectAsState().value ?: recent
 }
 
 private const val SHEET_RUNS = 6

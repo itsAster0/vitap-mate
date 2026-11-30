@@ -1,18 +1,14 @@
 package vitapmate
 
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import com.composables.icons.lucide.Forward
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Mail
 import vitapmate.core.Forwarding
 import vitapmate.core.ForwardingHint
 import vitapmate.data.Gmail
-import vitapmate.data.OtpSource
+import vitapmate.core.OtpSource
 import vitapmate.features.login.MailForwarding
 import vitapmate.features.login.OtpAutofill
 import vitapmate.features.login.OtpAutofillSheet
@@ -33,18 +29,18 @@ fun OtpAutofillSetting() {
     val account = Gmail.account
     val warning = otpWarning()
     val hint = warning ?: when (picked) {
-        OtpSource.Forwarding -> when (forwarding) {
+        OtpSource.FORWARDING -> when (forwarding) {
             null -> "…"
             is Forwarding.Off -> "Mail forwarding · not set up yet, so OTPs are typed by hand"
             is Forwarding.Waiting -> "Mail forwarding · finish setting up in Gmail"
             is Forwarding.On -> "Mail forwarding" + (forwarding.lastOtpAt?.let { " · last OTP ${ago(it)}" } ?: "")
         }
-        OtpSource.Gmail -> if (account == null) "Gmail · not connected yet" else "Gmail · ${account.email}"
+        OtpSource.GMAIL -> if (account == null) "Gmail · not connected yet" else "Gmail · ${account.email}"
     }
     GroupItem(
         "OTP auto-fill",
         "settings.otp_autofill",
-        if (picked == OtpSource.Gmail) Lucide.Mail else Lucide.Forward,
+        if (picked == OtpSource.GMAIL) Lucide.Mail else Lucide.Forward,
         hint,
         onClick = { open = true },
         trailing = { Chevron() },
@@ -58,13 +54,13 @@ fun OtpAutofillSetting() {
  * forwarding's typed-OTP hint from Rust, or Gmail's grant ending within 2 days. Null otherwise.
  */
 fun otpWarning(): String? = when (OtpAutofill.selected()) {
-    OtpSource.Forwarding -> (MailForwarding.status as? Forwarding.On)?.let { on ->
+    OtpSource.FORWARDING -> (MailForwarding.status as? Forwarding.On)?.let { on ->
         when (on.hint) {
             is ForwardingHint.TypedOtp -> "Mail forwarding · OTP typed by hand, check your filter"
             null -> if (on.confirmation != null) "Mail forwarding · new confirmation in Gmail" else null
         }
     }
-    OtpSource.Gmail -> {
+    OtpSource.GMAIL -> {
         val account = Gmail.account ?: return null
         val days = account.daysLeft
         when {

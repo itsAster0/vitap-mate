@@ -1,50 +1,17 @@
 package vitapmate.features.attendance
 
-import androidx.compose.foundation.background
 import com.composables.icons.lucide.ChevronUp
 import com.composables.icons.lucide.CalendarDays
 import androidx.compose.animation.animateContentSize
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.SheetValue
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberBottomSheetState
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.Modifier
+import androidx.compose.ui.*
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.Check
 import com.composables.icons.lucide.Info
 import com.composables.icons.lucide.Lucide
@@ -58,10 +25,12 @@ import vitapmate.observability.Log
 import vitapmate.observability.logAction
 import vitapmate.ui.AppTheme
 import vitapmate.ui.ConnectedChoice
-import vitapmate.ui.OpenHaptic
 import vitapmate.ui.Space
 import vitapmate.ui.formatDay
 import vitapmate.ui.nums
+import vitapmate.ui.AppSheet
+import androidx.compose.foundation.background
+import androidx.compose.ui.unit.dp
 
 /** What a tap on a day marks it as. */
 private enum class Mark { Skip, Attend }
@@ -88,18 +57,7 @@ internal fun SkipDaySheet(courses: List<AttendanceCourse>, outlook: Map<String, 
     val log: (String, Map<String, String>) -> Unit = { what, fields ->
         scope.logAction("attendance.plan_days", "ui.attendance", "plan days $what", fields)
     }
-    OpenHaptic()
-    ModalBottomSheet(
-        onDismiss,
-        Modifier.semantics { testTagsAsResourceId = true }.testTag("attendance.skip_day"),
-        rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)),
-        containerColor = MaterialTheme.colorScheme.surface,
-        dragHandle = {
-            Box(Modifier.fillMaxWidth().padding(top = Space.sm, bottom = Space.xs), Alignment.Center) {
-                Box(Modifier.size(32.dp, 4.dp).background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f), CircleShape))
-            }
-        },
-    ) {
+    AppSheet(onDismiss, "attendance.skip_day", containerColor = MaterialTheme.colorScheme.surface, slimHandle = true) {
         Column(Modifier.fillMaxWidth().fillMaxHeight(0.9f)) {
             Row(Modifier.padding(start = Space.lg, end = Space.sm, top = Space.sm), verticalAlignment = Alignment.CenterVertically) {
                 Text("Plan days", Modifier.weight(1f), style = MaterialTheme.typography.titleLargeEmphasized)
@@ -181,7 +139,7 @@ internal fun SkipDaySheet(courses: List<AttendanceCourse>, outlook: Map<String, 
                                 { d -> stateOf(d)?.let { if (it == Mark.Skip) tones.danger else tones.success } },
                                 toggle,
                                 Modifier.padding(horizontal = Space.lg).testTag("attendance.skip_day.month"),
-                                RoundedCornerShape(12.dp),
+                                MaterialTheme.shapes.medium,
                             ) { d, tone ->
                                 stateOf(d)?.let { st ->
                                     Icon(if (st == Mark.Skip) Lucide.X else Lucide.Check, null, Modifier.size(12.dp).align(Alignment.TopEnd).padding(top = 4.dp, end = 4.dp), tint = tone?.base ?: Color.Unspecified)
@@ -245,7 +203,7 @@ internal fun SkipDaySheet(courses: List<AttendanceCourse>, outlook: Map<String, 
 private fun UnpostedNote(courses: Int, modifier: Modifier = Modifier) {
     val tone = AppTheme.tones.warning
     Row(
-        modifier.fillMaxWidth().background(tone.subtle, RoundedCornerShape(12.dp)).padding(Space.md).testTag("attendance.skip_day.unposted"),
+        modifier.fillMaxWidth().background(tone.subtle, MaterialTheme.shapes.medium).padding(Space.md).testTag("attendance.skip_day.unposted"),
         verticalAlignment = Alignment.Top,
     ) {
         Icon(Lucide.Info, null, Modifier.size(16.dp).padding(top = 2.dp), tint = tone.base)
@@ -287,10 +245,10 @@ private fun PlanRow(row: PlannedCourse, unposted: Int, modifier: Modifier = Modi
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Text("${percentText(projection.basePercent)}% → ", style = MaterialTheme.typography.labelLarge.nums(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("${projection.baseLabel}% → ", style = MaterialTheme.typography.labelLarge.nums(), color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(
-            "${percentText(projection.percent)}%",
-            Modifier.background(tone.subtle, RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 2.dp),
+            "${projection.label}%",
+            Modifier.background(tone.subtle, MaterialTheme.shapes.small).padding(horizontal = 8.dp, vertical = 2.dp),
             style = MaterialTheme.typography.labelLargeEmphasized.nums(),
             color = tone.onSubtle,
         )

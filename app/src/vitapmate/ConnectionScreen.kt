@@ -1,42 +1,15 @@
 package vitapmate
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialShapes
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.toShape
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.*
+import androidx.compose.ui.draw.*
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
@@ -73,6 +46,7 @@ import vitapmate.ui.neutralTone
 import vitapmate.ui.rememberHaptics
 import vitapmate.ui.rememberNow
 import vitapmate.ui.showToast
+import vitapmate.ui.Corners
 
 /** Route id of Settings → Connection. */
 const val CONNECTION = "connection"
@@ -115,10 +89,8 @@ fun ConnectionScreen() {
     // the soonest skip ends. Keyed on the run itself: a long flow can hold more than one.
     val lastRun = Activity.state.collectAsState().value.recent.firstOrNull()
     LaunchedEffect(lastRun) { load() }
-    val skipEnds = status?.skipped?.minOfOrNull { it.until }
-    LaunchedEffect(skipEnds) {
-        skipEnds ?: return@LaunchedEffect
-        delay((skipEnds * 1000 - System.currentTimeMillis()).coerceAtLeast(0))
+    LaunchedEffect(status) {
+        delay((status?.retryInSecs ?: return@LaunchedEffect) * 1000)
         load()
     }
     fun choose(route: VtopRoute, consented: Boolean = false) {
@@ -173,7 +145,7 @@ fun ConnectionScreen() {
                                 }
                             },
                             highlight = selected,
-                            iconShape = if (selected) RoundedCornerShape(14.dp) else null,
+                            iconShape = if (selected) Corners.tile else null,
                         )
                     }
                 }
@@ -286,7 +258,7 @@ private fun SkipNote(skip: SkippedRoute) {
     val warning = AppTheme.tones.warning
     val until = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(skip.until * 1000))
     Row(
-        Modifier.padding(top = 8.dp).fillMaxWidth().background(warning.subtle, RoundedCornerShape(14.dp)).padding(horizontal = 11.dp, vertical = 9.dp)
+        Modifier.padding(top = 8.dp).fillMaxWidth().background(warning.subtle, Corners.tile).padding(horizontal = 11.dp, vertical = 9.dp)
             .testTag("connection.skipped.${skip.route.name.lowercase()}"),
         horizontalArrangement = Arrangement.spacedBy(9.dp),
     ) {

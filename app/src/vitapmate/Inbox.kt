@@ -1,42 +1,16 @@
 package vitapmate
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.ListItemDefaults
-import androidx.compose.material3.MaterialShapes
-import androidx.compose.material3.toShape
-import androidx.compose.runtime.collectAsState
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.material3.*
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Shape
 import androidx.graphics.shapes.RoundedPolygon
 import vitapmate.ui.Dot
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
+import androidx.compose.runtime.*
+import androidx.compose.ui.*
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -56,7 +30,7 @@ import kotlinx.coroutines.withContext
 import vitapmate.core.Change
 import vitapmate.core.ChangeKind
 import vitapmate.core.Core
-import vitapmate.data.Activity
+import vitapmate.data.UnseenChanges
 import vitapmate.data.AppCore
 import vitapmate.data.coreFlow
 import vitapmate.data.epochDayOf
@@ -85,29 +59,15 @@ class OpenRequest {
 
 val LocalOpenRequest = staticCompositionLocalOf { OpenRequest() }
 
-/** The unread count for the bell, read again after each VTOP run finishes. */
-private object Unseen {
-    var count by mutableIntStateOf(0)
-
-    suspend fun read() {
-        count = orNull { coreFlow("inbox.unseen") { c, id -> c.unseenChanges(id).toInt() } } ?: count
-    }
-}
-
-/** A page was opened: the changes it shows count as seen, and the bell's count follows. */
+/** A page was opened: the changes it shows count as seen (Rust pushes the bell's new count). */
 suspend fun pageOpened(page: String) {
     val kind = ChangeKind.entries.firstOrNull { pageOf(it) == page } ?: return
-    orNull { coreFlow("inbox.page_seen") { c, id -> c.markPageSeen(id, kind) } } ?: return
-    Unseen.read()
+    orNull { coreFlow("inbox.page_seen") { c, id -> c.markPageSeen(id, kind) } }
 }
 
-/** The unread count, read again after each VTOP run finishes (More's card and Changes row). */
+/** The unread count Rust pushes (More's card and Changes row). */
 @Composable
-fun rememberUnseenChanges(): Int {
-    val last = Activity.state.collectAsState().value.recent.firstOrNull()?.flow
-    LaunchedEffect(last) { Unseen.read() }
-    return Unseen.count
-}
+fun rememberUnseenChanges(): Int = UnseenChanges.count
 
 /** More → Changes: the unread [count] beside it; opens the inbox. */
 @Composable
@@ -151,7 +111,6 @@ fun InboxScreen() {
                 changes = core.changes(id)
                 core.markChangesSeen(id)
             }
-            Unseen.count = 0
             Log.info("ui.inbox", "open", id, mapOf("changes" to "${changes?.size}", "new" to "${fresh.size}"))
         }
     }

@@ -99,12 +99,13 @@ pub enum HandoverEvent {
 /// What Android does next, in order.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
 pub enum HandoverEffect {
-    /// Post the request's notification (its tap brings [`HandoverEvent::Tapped`]); it times out at
-    /// `expires_at` (unix ms) and names `asker` when known.
+    /// Post the request's notification (its tap brings [`HandoverEvent::Tapped`]); it times out
+    /// after `timeout_ms` (by `expires_at`, unix ms, within a minute) and names `asker` when known.
     Notify {
         request_id: String,
         notification_id: i32,
         expires_at: i64,
+        timeout_ms: i64,
         asker: Option<HandoverAsker>,
     },
     /// Take a notification down.
@@ -157,11 +158,13 @@ impl Core {
                         request_id,
                         notification_id,
                         expires_at,
+                        timeout_ms,
                         asker: None,
                     } => HandoverEffect::Notify {
                         request_id,
                         notification_id,
                         expires_at,
+                        timeout_ms,
                         asker: asker.clone(),
                     },
                     effect => effect,

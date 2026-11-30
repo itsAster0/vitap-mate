@@ -1,30 +1,20 @@
 package vitapmate.features.calendar
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.*
 import vitapmate.core.AcademicCalendar
 import vitapmate.ui.AppTheme
 import vitapmate.ui.formatDay
 import vitapmate.ui.nums
+import vitapmate.ui.labelMediumSemiBold
 
 /**
  * Two attached tiles: the class days left, large, and the next holiday when there is one. Read
@@ -36,8 +26,8 @@ fun Outlook(cal: AcademicCalendar, modifier: Modifier = Modifier) {
     val tones = AppTheme.tones
     val days = if (cal.daysLeft == 0) "No class days left" else "${cal.daysLeft} class ${if (cal.daysLeft == 1) "day" else "days"} left"
     val said = days + (cal.nextHoliday?.let { h -> " · Next holiday ${formatDay(h.day, "EEE d MMM")}" + if (h.title != "Holiday") ", ${h.title}" else "" } ?: "")
-    val label = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold)
-    val tile = RoundedCornerShape(6.dp)
+    val label = MaterialTheme.typography.labelMediumSemiBold
+    val tile = MaterialTheme.shapes.extraSmall
     Row(
         modifier.fillMaxWidth().height(IntrinsicSize.Min).clip(MaterialTheme.shapes.extraLarge)
             .testTag("calendar.outlook").clearAndSetSemantics { contentDescription = said },

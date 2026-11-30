@@ -1,37 +1,16 @@
 package vitapmate.features.grades
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.LoadingIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
+import androidx.compose.ui.*
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.RefreshCw
@@ -44,6 +23,7 @@ import vitapmate.ui.ProgressBar
 import vitapmate.ui.Skeleton
 import vitapmate.ui.Space
 import vitapmate.ui.nums
+import vitapmate.ui.labelMediumSemiBold
 
 /** A course's grade cut-offs (its own highlighted) and marks by section, with a refresh button. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -77,16 +57,16 @@ internal fun GradeDetailsPanel(course: GradeCourse, details: GradeDetails?, load
         if (!insights && details.grandTotal.isNotEmpty() && details.sections.size > 1) {
             Row(Modifier.fillMaxWidth().padding(top = Space.md), verticalAlignment = Alignment.CenterVertically) {
                 Label("Grand total", Modifier.weight(1f))
-                Text(details.grandTotal, style = MaterialTheme.typography.labelMedium.nums(), fontWeight = FontWeight.SemiBold)
+                Text(details.grandTotal, style = MaterialTheme.typography.labelMediumSemiBold.nums())
             }
         }
         details.sections.forEach { section ->
             Row(Modifier.fillMaxWidth().padding(top = Space.lg, bottom = Space.xs), verticalAlignment = Alignment.CenterVertically) {
                 Label(section.title, Modifier.weight(1f))
                 if (insights && section.total.isNotEmpty()) {
-                    Text("${section.total} weighted", style = MaterialTheme.typography.labelMedium.nums(), fontWeight = FontWeight.SemiBold)
+                    Text("${section.total} weighted", style = MaterialTheme.typography.labelMediumSemiBold.nums())
                 } else if (!insights && details.sections.size == 1 && details.grandTotal.isNotEmpty()) {
-                    Text("Total ${details.grandTotal}", style = MaterialTheme.typography.labelMedium.nums(), fontWeight = FontWeight.SemiBold)
+                    Text("Total ${details.grandTotal}", style = MaterialTheme.typography.labelMediumSemiBold.nums())
                 }
             }
             section.marks.forEachIndexed { i, mark ->
@@ -106,7 +86,7 @@ internal fun GradeDetailsPanel(course: GradeCourse, details: GradeDetails?, load
 
 @Composable
 private fun Label(text: String, modifier: Modifier = Modifier) {
-    Text(text, modifier, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Text(text, modifier, style = MaterialTheme.typography.labelMediumSemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
 @Composable

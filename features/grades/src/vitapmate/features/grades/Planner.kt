@@ -1,11 +1,6 @@
 package vitapmate.features.grades
 
-import androidx.compose.runtime.Stable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.*
 import vitapmate.core.PlanCourse
 
 /** A planned course: credits and the grade hoped for; code and name when it came from the timetable. */

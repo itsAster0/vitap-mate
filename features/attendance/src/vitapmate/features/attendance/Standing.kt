@@ -2,7 +2,6 @@ package vitapmate.features.attendance
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import kotlin.math.floor
 import kotlin.math.roundToInt
 import vitapmate.core.AttendanceCourse
 import vitapmate.core.AttendancePlan
@@ -65,9 +64,3 @@ internal val AttendancePlan.semesterOver get() = until == null && upcoming + unp
 
 /** " lab" / " labs" after a count for labs, which count in sessions; nothing for theory. */
 internal fun AttendanceCourse.labs(n: Int) = if (!isLab) "" else if (n == 1) " lab" else " labs"
-
-/** [percent] to one decimal, cut rather than rounded so 74.96 never reads 75: "74.9", "75". */
-internal fun percentText(percent: Double): String {
-    val tenths = floor(percent * 10 + 1e-6).toLong()
-    return if (tenths % 10 == 0L) "${tenths / 10}" else "${tenths / 10}.${tenths % 10}"
-}

@@ -1,16 +1,11 @@
 package vitapmate.ui
 
 import androidx.compose.material3.Typography
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.*
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontVariation
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.*
 import androidx.compose.ui.text.style.LineHeightStyle
-import androidx.compose.ui.unit.em
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.*
 import design.generated.resources.Res
 import design.generated.resources.inter
 import kotlin.math.exp
@@ -82,3 +77,9 @@ class AppType(private val family: FontFamily = FontFamily.Default) {
     val xl7: TextStyle = tracked(96f, 1f, family)
     val xl8: TextStyle = tracked(108f, 1f, family)
 }
+
+/** labelMedium at 600, between it (500) and labelMediumEmphasized (700): card captions and totals. */
+val Typography.labelMediumSemiBold: TextStyle get() = labelMedium.copy(fontWeight = FontWeight.SemiBold)
+
+/** labelSmall at 600, between it (500) and labelSmallEmphasized (700): section and weekday captions. */
+val Typography.labelSmallSemiBold: TextStyle get() = labelSmall.copy(fontWeight = FontWeight.SemiBold)

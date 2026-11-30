@@ -1,26 +1,15 @@
 package vitapmate.features.login
 
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.LoadingIndicator
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
+import androidx.compose.ui.*
 import com.composables.icons.lucide.Forward
 import com.composables.icons.lucide.Lucide
 import kotlinx.coroutines.launch
 import vitapmate.core.Forwarding
 import vitapmate.core.LiveTopic
-import vitapmate.core.SetupStep
 import vitapmate.data.Foreground
 import vitapmate.data.LiveWake
 import vitapmate.observability.Log
@@ -47,7 +36,7 @@ internal fun ForwardingContent() {
         flow("forwarding.open") { Log.info("ui.forwarding", "open", it, mapOf("state" to "${status?.let { it::class.simpleName?.uppercase() }}")) }
         MailForwarding.load("open")
         // Waiting is checked by the watch below; a hint may be stale since the OTP that raised it.
-        if (MailForwarding.status is Forwarding.On && MailForwarding.status.worthQuietCheck) MailForwarding.check(quiet = true)
+        if ((MailForwarding.status as? Forwarding.On)?.worthQuietCheck() == true) MailForwarding.check(quiet = true)
     }
     // Back from Chrome (Gmail's confirm link or the filter): the inbox may have changed while the
     // live socket was closed in the background.
@@ -56,19 +45,19 @@ internal fun ForwardingContent() {
         snapshotFlow { Foreground.resumes }.collect { resumes ->
             if (resumes == seen) return@collect
             seen = resumes
-            if (MailForwarding.status.worthQuietCheck) MailForwarding.check(quiet = true)
+            if (MailForwarding.status?.worthQuietCheck() == true) MailForwarding.check(quiet = true)
         }
     }
     // Keyed on the address: a rejoin onto a new one starts a fresh watch. Not while rejoining,
     // where the server doesn't know this phone on the address yet.
-    val watched = status.watchedAddress
+    val watched = status?.watchedAddress()
     LaunchedEffect(watched) {
         if (watched == null) return@LaunchedEffect
         // Checks again when the server says the inbox changed; every few seconds only while the
         // live socket is down.
         val wake = LiveWake(this, LiveTopic.MAIL_INBOX)
         try {
-            while (MailForwarding.status.watchedAddress == watched) {
+            while (MailForwarding.status?.watchedAddress() == watched) {
                 MailForwarding.check(quiet = true)
                 wake.next(WAITING_POLL_MS)
             }
@@ -104,11 +93,3 @@ internal fun ForwardingContent() {
         )
     }
 }
-
-/** The address the sheet watches for Gmail's mail: while waiting, and not while rejoining. */
-internal val Forwarding?.watchedAddress: String?
-    get() = (this as? Forwarding.Waiting)?.takeIf { it.step != SetupStep.REJOINING }?.address
-
-/** Whether coming back to the sheet is worth a quiet check: Gmail's mail awaited, a newer confirmation, or a typed-OTP hint shown. */
-internal val Forwarding?.worthQuietCheck: Boolean
-    get() = watchedAddress != null || (this as? Forwarding.On)?.let { it.hint != null || it.confirmation != null } == true

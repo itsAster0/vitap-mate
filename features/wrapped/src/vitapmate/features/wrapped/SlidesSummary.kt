@@ -1,73 +1,26 @@
 package vitapmate.features.wrapped
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
+import androidx.compose.animation.*
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.GenericShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialShapes
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.toShape
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.*
+import androidx.compose.ui.draw.*
+import androidx.compose.ui.geometry.*
+import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.*
+import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.*
+import androidx.compose.ui.text.style.*
+import androidx.compose.ui.unit.*
 import com.composables.icons.lucide.Lock
 import com.composables.icons.lucide.Lucide
 import kotlinx.coroutines.launch
@@ -75,6 +28,7 @@ import vitapmate.ui.rememberHaptics
 import kotlin.math.roundToInt
 import vitapmate.core.WrappedReport
 import vitapmate.core.WrappedTitle
+import vitapmate.ui.Corners
 
 // The title, the summary card and its receipt.
 
@@ -255,7 +209,7 @@ private fun Unsealed(r: WrappedReport, c: SlideContext) {
         reason(title, r)?.let { P(it, 15f, top = 12) }
         traits.getOrNull(1)?.let { next ->
             Row(
-                Modifier.padding(top = 12.dp).background(ink.shape, RoundedCornerShape(16.dp)).padding(horizontal = 12.dp, vertical = 7.dp),
+                Modifier.padding(top = 12.dp).background(ink.shape, MaterialTheme.shapes.large).padding(horizontal = 12.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -264,7 +218,7 @@ private fun Unsealed(r: WrappedReport, c: SlideContext) {
             }
         }
         Spacer(Modifier.weight(1f).heightIn(min = 12.dp))
-        if (traits.size > 1) Column(Modifier.fillMaxWidth().background(ink.panel, RoundedCornerShape(28.dp)).padding(horizontal = 16.dp, vertical = 12.dp)) {
+        if (traits.size > 1) Column(Modifier.fillMaxWidth().background(ink.panel, MaterialTheme.shapes.extraLargeIncreased).padding(horizontal = 16.dp, vertical = 12.dp)) {
             Text("Your top traits", color = ink.text.copy(alpha = 0.8f), style = type(12f, 600, -0.01f, 1.2f))
             traits.take(3).forEachIndexed { i, t ->
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -275,8 +229,8 @@ private fun Unsealed(r: WrappedReport, c: SlideContext) {
                             Text(short(t.title, r), color = ink.text.copy(alpha = 0.75f), style = type(11f, 600, 0f, 1.2f), maxLines = 1)
                         }
                         // How strongly the facts earn it.
-                        Box(Modifier.padding(top = 5.dp).fillMaxWidth().height(8.dp).background(ink.text.copy(alpha = 0.14f), RoundedCornerShape(4.dp))) {
-                            Box(Modifier.fillMaxWidth(t.score.coerceIn(4, 100) / 100f).fillMaxHeight().background(ink.shape, RoundedCornerShape(4.dp)))
+                        Box(Modifier.padding(top = 5.dp).fillMaxWidth().height(8.dp).background(ink.text.copy(alpha = 0.14f), Corners.tight)) {
+                            Box(Modifier.fillMaxWidth(t.score.coerceIn(4, 100) / 100f).fillMaxHeight().background(ink.shape, Corners.tight))
                         }
                     }
                 }
@@ -324,7 +278,7 @@ internal fun summarySlide(story: List<Slide>) = Slide("summary", null, grades = 
       }
         val accent = inks(Ink.Accent)
         Row(
-            Modifier.fillMaxWidth().background(accent.shape, RoundedCornerShape(18.dp)).padding(horizontal = 11.dp, vertical = 8.dp),
+            Modifier.fillMaxWidth().background(accent.shape, Corners.inset).padding(horizontal = 11.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(t.label(), Modifier.weight(1f), color = accent.onShape, style = type(22f, 800, -0.04f, 1.1f))
@@ -493,7 +447,7 @@ private fun rows(tiles: List<Tile>): List<List<Tile>> {
 private fun TileView(tile: Tile, modifier: Modifier) {
     val ink = inks(tile.ink)
     val (bg, value, text) = if (tile.key) Triple(ink.shape, ink.onShape, ink.onShape) else Triple(ink.bg, ink.shape, ink.text)
-    Column(modifier.defaultMinSize(minHeight = 60.dp).background(bg, RoundedCornerShape(18.dp)).padding(horizontal = 11.dp, vertical = 8.dp)) {
+    Column(modifier.defaultMinSize(minHeight = 60.dp).background(bg, Corners.inset).padding(horizontal = 11.dp, vertical = 8.dp)) {
         Text(tile.value, color = value, style = type(if (tile.small) 15f else 22f, 800, -0.04f, 1.1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
         Text(tile.label, Modifier.padding(top = 2.dp), color = text, style = type(11f, 600, 0f, 1.25f), maxLines = 2, overflow = TextOverflow.Ellipsis)
     }

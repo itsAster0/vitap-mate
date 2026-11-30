@@ -2,26 +2,10 @@ package vitapmate.features.grades
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.*
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -34,6 +18,7 @@ import vitapmate.ui.Space
 import vitapmate.ui.connected
 import vitapmate.ui.nums
 import vitapmate.ui.tappable
+import vitapmate.ui.labelMediumSemiBold
 
 /**
  * The semester's GPA (credit-weighted, credits from the grade history), a bar with a segment per
@@ -48,7 +33,7 @@ internal fun SemesterSummaryCard(courses: List<GradeCourse>, summary: SemesterSu
     AccentBlock(modifier.fillMaxWidth().testTag("grades.summary")) {
         Row(verticalAlignment = Alignment.Bottom) {
             Column(Modifier.weight(1f)) {
-                Text("Semester GPA", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = muted)
+                Text("Semester GPA", style = MaterialTheme.typography.labelMediumSemiBold, color = muted)
                 val big = MaterialTheme.typography.displayLargeEmphasized.nums()
                 val gpa = summary.gpa
                 if (gpa == null) Text("—", Modifier.testTag("grades.gpa"), style = big, color = muted)

@@ -1,32 +1,15 @@
 package vitapmate.features.grades
 
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.ToggleButton
-import androidx.compose.material3.ToggleButtonDefaults
-import androidx.compose.material3.ToggleButtonShapes
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.*
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.*
 import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Minus
@@ -84,7 +67,7 @@ internal fun PlanCourseCard(
                     checked = on,
                     onCheckedChange = { haptics.tick(); onGrade(grade) },
                     modifier = Modifier.weight(weight).height(40.dp).semantics { role = Role.RadioButton }.testTag("grades.plan.row.$index.grade.$grade"),
-                    shapes = ToggleButtonShapes(connected(i, PICKER.size, 20.dp, 8.dp), connected(i, PICKER.size, 12.dp, 4.dp), RoundedCornerShape(20.dp)),
+                    shapes = ToggleButtonShapes(connected(i, PICKER.size, 20.dp, 8.dp), connected(i, PICKER.size, 12.dp, 4.dp), MaterialTheme.shapes.largeIncreased),
                     colors = ToggleButtonDefaults.colors(
                         containerColor = scheme.surfaceContainerHigh,
                         contentColor = scheme.onSurfaceVariant,

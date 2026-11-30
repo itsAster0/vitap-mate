@@ -808,6 +808,7 @@ fn sign_out_leaves_only_the_phone_files() {
         changes::FILE,
         consent::FILE,
         demo::FILE,
+        vtop_recent::FILE,
     ];
     for file in student.iter().chain(&kept) {
         fs::write(dir.join(file), "{}").unwrap();

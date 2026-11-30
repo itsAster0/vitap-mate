@@ -2,45 +2,16 @@ package vitapmate.features.docs
 
 import vitapmate.ui.rememberHaptics
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.foundation.border
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.MaterialShapes
-import androidx.compose.material3.toShape
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
+import androidx.compose.foundation.*
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.interaction.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -56,13 +27,15 @@ import com.composables.icons.lucide.Image
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Utensils
 import kotlinx.coroutines.delay
-import vitapmate.data.Doc
-import vitapmate.data.DocKind
+import vitapmate.core.Doc
+import vitapmate.core.DocKind
 import vitapmate.ui.AppTheme
 import vitapmate.ui.Space
 import vitapmate.ui.Tone
 import vitapmate.ui.ToneBadge
 import vitapmate.ui.neutralTone
+import vitapmate.ui.labelMediumSemiBold
+import vitapmate.ui.Corners
 
 /** Icon and tone for [doc]'s kind (the Flutter app's `visualFor`). */
 @Composable
@@ -70,20 +43,20 @@ private fun visualOf(doc: Doc): Pair<Tone, ImageVector> {
     val t = AppTheme.tones
     if (doc.asMessMenu) return t.warning to Lucide.Utensils
     return when (doc.kind) {
-        DocKind.Pdf -> t.danger to Lucide.FileText
-        DocKind.Image -> t.accentTone to Lucide.Image
-        DocKind.Spreadsheet -> t.success to Lucide.FileSpreadsheet
-        DocKind.Text -> t.lab to Lucide.FileCode
-        DocKind.File -> neutralTone to Lucide.File
+        DocKind.PDF -> t.danger to Lucide.FileText
+        DocKind.IMAGE -> t.accentTone to Lucide.Image
+        DocKind.SPREADSHEET -> t.success to Lucide.FileSpreadsheet
+        DocKind.TEXT -> t.lab to Lucide.FileCode
+        DocKind.FILE -> neutralTone to Lucide.File
     }
 }
 
 private fun kindLabel(doc: Doc) = if (doc.asMessMenu) "Menu" else when (doc.kind) {
-    DocKind.Pdf -> "PDF"
-    DocKind.Image -> "Image"
-    DocKind.Spreadsheet -> "Sheet"
-    DocKind.Text -> "Text"
-    DocKind.File -> "File"
+    DocKind.PDF -> "PDF"
+    DocKind.IMAGE -> "Image"
+    DocKind.SPREADSHEET -> "Sheet"
+    DocKind.TEXT -> "Text"
+    DocKind.FILE -> "File"
 }
 
 private fun openedLabel(ms: Long?): String {
@@ -120,9 +93,9 @@ internal fun DocCard(doc: Doc, index: Int, modifier: Modifier, selected: Boolean
                 scaleX = press
                 scaleY = press
             }
-            .clip(RoundedCornerShape(26.dp))
+            .clip(Corners.card)
             .background(AppTheme.colors.card)
-            .border(3.dp, ring, RoundedCornerShape(26.dp))
+            .border(3.dp, ring, Corners.card)
             .combinedClickable(interaction, null, onClick = onOpen, onLongClick = {
                 haptics.longPress()
                 onLongPress()
@@ -134,7 +107,7 @@ internal fun DocCard(doc: Doc, index: Int, modifier: Modifier, selected: Boolean
         Row(Modifier.fillMaxWidth().height(66.dp).background(tone.subtle).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             val shape = when {
                 doc.asMessMenu -> MaterialShapes.Cookie9Sided.toShape()
-                doc.kind == DocKind.Image -> MaterialShapes.Cookie7Sided.toShape()
+                doc.kind == DocKind.IMAGE -> MaterialShapes.Cookie7Sided.toShape()
                 else -> CircleShape
             }
             Box(Modifier.size(42.dp).background(MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.7f), shape), Alignment.Center) {
@@ -150,7 +123,7 @@ internal fun DocCard(doc: Doc, index: Int, modifier: Modifier, selected: Boolean
             }
         }
         Column(Modifier.weight(1f).padding(start = 14.dp, top = 10.dp, end = 14.dp, bottom = 14.dp)) {
-            Text(doc.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(doc.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyMediumEmphasized, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(Space.xs))
             Text(openedLabel(doc.lastOpenedAt), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
         }
@@ -164,7 +137,7 @@ internal fun DocCard(doc: Doc, index: Int, modifier: Modifier, selected: Boolean
 @Composable
 internal fun Recent(doc: Doc, onOpen: () -> Unit) {
     val (tone, icon) = visualOf(doc)
-    val inner = RoundedCornerShape(6.dp)
+    val inner = MaterialTheme.shapes.extraSmall
     Column(
         Modifier.fillMaxWidth().padding(bottom = Space.xs).clip(MaterialTheme.shapes.extraLarge).testTag("docs.recent"),
         verticalArrangement = Arrangement.spacedBy(3.dp),
@@ -175,7 +148,7 @@ internal fun Recent(doc: Doc, onOpen: () -> Unit) {
             }
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
-                Text("Continue viewing", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = tone.onSubtle)
+                Text("Continue viewing", style = MaterialTheme.typography.labelMediumSemiBold, color = tone.onSubtle)
                 Text(doc.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }

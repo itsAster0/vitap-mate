@@ -1,36 +1,13 @@
 package vitapmate.features.timetable
 
-import vitapmate.ui.OpenHaptic
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CornerSize
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.*
+import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
+import androidx.compose.ui.*
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.Award
 import com.composables.icons.lucide.ChevronRight
 import com.composables.icons.lucide.Clock
@@ -48,6 +25,11 @@ import vitapmate.ui.clock
 import vitapmate.ui.formatMinutes
 import vitapmate.ui.nums
 import vitapmate.ui.tappable
+import androidx.compose.foundation.background
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import vitapmate.ui.AppSheet
+import vitapmate.ui.rememberAppSheetState
 
 private val WEEKDAYS = listOf("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 
@@ -81,8 +63,7 @@ fun ClassSheet(
             Text(text, style = MaterialTheme.typography.titleSmallEmphasized.nums())
         }
 
-    OpenHaptic()
-    ModalBottomSheet(onDismissRequest = onDismiss, modifier = Modifier.testTag("timetable.sheet"), containerColor = scheme.surfaceContainerLow) {
+    AppSheet(onDismiss, "timetable.sheet", rememberAppSheetState(halfStop = true)) {
         Column(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 24.dp)) {
             val lab = slot.kind == ClassKind.LAB
             val tone = if (labFat) AppTheme.tones.warning else if (lab) AppTheme.tones.lab else AppTheme.tones.accentTone

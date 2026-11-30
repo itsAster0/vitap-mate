@@ -1,58 +1,37 @@
 package vitapmate
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
+import android.Manifest
+import android.content.pm.ApplicationInfo
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SuggestionChip
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
+import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.*
 import androidx.compose.ui.unit.dp
-import com.composables.icons.lucide.Bug
+import com.composables.icons.lucide.BookOpen
 import com.composables.icons.lucide.ChevronRight
 import com.composables.icons.lucide.FolderDown
-import com.composables.icons.lucide.History
 import com.composables.icons.lucide.LogOut
-import com.composables.icons.lucide.Network
-import com.composables.icons.lucide.CircleUser
 import com.composables.icons.lucide.Lucide
-import com.composables.icons.lucide.Unplug
-import com.composables.icons.lucide.RefreshCcw
+import com.composables.icons.lucide.Network
 import com.composables.icons.lucide.TriangleAlert
 import com.composables.icons.lucide.Utensils
 import kotlinx.coroutines.launch
 import vitapmate.core.Core
+import vitapmate.core.CustomRow
+import vitapmate.core.SettingRow
+import vitapmate.core.SettingsHost
+import vitapmate.core.SettingsPage
+import vitapmate.core.SwitchKey
+import vitapmate.core.settingsRows
 import vitapmate.data.AccountWatch
 import vitapmate.data.Downloads
 import vitapmate.data.Foreground
@@ -63,12 +42,12 @@ import vitapmate.features.attendance.ATTENDANCE_GUIDE
 import vitapmate.features.docs.MessTimingsSheet
 import vitapmate.features.docs.messTimingsSummary
 import vitapmate.features.login.OtpAutofillSheet
+import vitapmate.observability.logAction
 import vitapmate.ui.AppDialog
 import vitapmate.ui.AppTheme
 import vitapmate.ui.DownloadFolderDialog
 import vitapmate.ui.StatusChip
 import vitapmate.ui.neutralTone
-import vitapmate.ui.rememberHaptics
 
 /** Last cached profile summary per user so Settings renders its header on frame 1 without popping in. */
 private var lastSettingsProfile: Pair<String?, Triple<String, String, String>>? = null
@@ -82,7 +61,6 @@ private var lastSettingsProfile: Pair<String?, Triple<String, String, String>>? 
 fun SettingsScreen(jump: String? = null) {
     val nav = LocalNav.current
     val scope = rememberCoroutineScope()
-    val haptics = rememberHaptics()
     val currentUser = LocalUser.current
     val user by produceState(currentUser, accountVersion) {
         value = orNull { coreFlow("settings.user", Core::signedInUser) }
@@ -117,18 +95,51 @@ fun SettingsScreen(jump: String? = null) {
         if (remember(resumes) { ClassMode.blocked(context) }) add(Need("Allow Do Not Disturb access", "Nothing is silenced until you allow vitapmate", "class_mode") { ClassMode.allow(context) })
         if (remember(resumes) { liveUpdatesBlocked(context) }) add(Need("Allow Live updates", "Android shows them as plain notifications until you allow it", "live_updates") { allowLiveUpdates(context) })
     }
+    val rows = rememberSettingsRows(SettingsPage.MAIN)
+    val groups = remember(rows) { rows.groups() }
+    val onSwitch = rememberSwitchEffects()
     // Each group's title and its item's index in the list below (the profile, "Needs you" and these chips come first).
-    val jumps = listOfNotNull(
-        "Account" to 3, "Sync" to 4, "Connections" to 5, "Insights" to 6,
-        ("Live updates" to 7).takeIf { LiveUpdates.supported() },
-        ("In class" to 8).takeIf { ClassMode.supported() },
-        ("Assistant" to 9).takeIf { android.os.Build.VERSION.SDK_INT >= 36 },
-        "Calendar" to 10, "Appearance" to 11, "Files and mess" to 12, "Diagnostics" to 13,
-    )
+    val jumps = groups.mapIndexedNotNull { i, group -> group.title?.let { it to 3 + i } }
     LaunchedEffect(jump) { jumps.firstOrNull { it.first == jump }?.let { list.scrollToItem(it.second) } }
     var confirmSignOut by remember { mutableStateOf(false) }
     var messTimings by remember { mutableStateOf(false) }
     var downloadFolder by remember { mutableStateOf(false) }
+    val custom: @Composable (CustomRow) -> Unit = { id ->
+        when (id) {
+            CustomRow.SEMESTER -> SemesterSetting()
+            CustomRow.OTP_AUTOFILL -> OtpAutofillSetting()
+            CustomRow.BACKGROUND_SYNC -> BackgroundSyncRow { nav.push(Route.Screen(SYNC_HISTORY)) }
+            CustomRow.CONNECTION -> GroupItem(
+                "Connection",
+                "settings.connection",
+                Lucide.Network,
+                "How the app reaches VTOP",
+                onClick = { nav.push(Route.Screen(CONNECTION)) },
+                trailing = { Chevron() },
+                below = route?.let { { StatusChip(it.title(), neutralTone, Modifier.padding(top = 6.dp)) } },
+            )
+            CustomRow.ATTENDANCE_GUIDE -> GroupItem(
+                "How the numbers work",
+                "settings.attendance_guide",
+                Lucide.BookOpen,
+                "What each number means and when it can be off",
+                onClick = { nav.push(Route.Detail("attendance", ATTENDANCE_GUIDE, "How the numbers work")) },
+                trailing = { Chevron() },
+            )
+            CustomRow.ALLOW_LIVE_UPDATES -> AllowLiveUpdates()
+            CustomRow.CLASS_MODE -> ClassModeSetting()
+            CustomRow.ASSISTANT -> AssistantSetting()
+            CustomRow.CALENDAR -> CalendarSync.Setting()
+            CustomRow.APPEARANCE -> AppearanceGroup()
+            CustomRow.DOWNLOAD_FOLDER ->
+                GroupItem("Download folder", "settings.download_folder", Lucide.FolderDown, Downloads.label(), onClick = { downloadFolder = true }, trailing = { Chevron() })
+            CustomRow.MESS_TIMINGS ->
+                GroupItem("Mess timings", "settings.mess_timings", Lucide.Utensils, messTimingsSummary(), onClick = { messTimings = true }, trailing = { Chevron() })
+            CustomRow.SIGN_OUT -> SignOutButton { confirmSignOut = true }
+            // Developer's own.
+            else -> Unit
+        }
+    }
 
     Page("Settings", SETTINGS) { padding ->
         LazyColumn(state = list, contentPadding = padding) {
@@ -146,107 +157,7 @@ fun SettingsScreen(jump: String? = null) {
                     }
                 }
             }
-            item {
-                ListGroup("Account") {
-                    if (!AccountWatch.demo) GroupItem(
-                        "Your account",
-                        "settings.account",
-                        Lucide.CircleUser,
-                        if (AccountWatch.rejected) "VTOP rejected the saved password" else "VTOP sign-in, server and linked phones",
-                        onClick = { nav.push(Route.Screen(ACCOUNT)) },
-                        trailing = { Chevron() },
-                        tone = if (AccountWatch.rejected) AppTheme.tones.warning else null,
-                    )
-                    SemesterSetting()
-                    if (!AccountWatch.demo) OtpAutofillSetting()
-                }
-            }
-            item {
-                ListGroup("Sync") {
-                    GroupItem(
-                        "Auto refresh",
-                        "settings.auto_refresh",
-                        Lucide.RefreshCcw,
-                        "Fetch pages on open, when old and when you come back",
-                        onClick = { Settings.autoRefresh = !Settings.autoRefresh; haptics.toggle(Settings.autoRefresh) },
-                        trailing = { ItemSwitch(Settings.autoRefresh, { Settings.autoRefresh = it; haptics.toggle(it) }) },
-                        on = Settings.autoRefresh,
-                    )
-                    BackgroundSyncRow { nav.push(Route.Screen(SYNC_HISTORY)) }
-                }
-            }
-            // The demo account reaches nothing: the item stays, empty, so the chips keep their indices.
-            item {
-                if (!AccountWatch.demo) ListGroup("Connections", footer = "How the app reaches VTOP, and the apps that use your VTOP account. Account has your server account.") {
-                    GroupItem(
-                        "Connection",
-                        "settings.connection",
-                        Lucide.Network,
-                        "How the app reaches VTOP",
-                        onClick = { nav.push(Route.Screen(CONNECTION)) },
-                        trailing = { Chevron() },
-                        below = route?.let { { StatusChip(it.title(), neutralTone, Modifier.padding(top = 6.dp)) } },
-                    )
-                    GroupItem(
-                        "Connected apps",
-                        "settings.connected_apps",
-                        Lucide.Unplug,
-                        "Browser extension and AI apps (MCP)",
-                        onClick = { nav.push(Route.Screen(CONNECTED_APPS)) },
-                        trailing = { Chevron() },
-                    )
-                }
-            }
-            item {
-                InsightsSetting(onGuide = { nav.push(Route.Detail("attendance", ATTENDANCE_GUIDE, "How the numbers work")) })
-            }
-            item { LiveUpdatesSetting() }
-            item { ClassModeSetting() }
-            item { AssistantSetting() }
-            item { CalendarSync.Setting() }
-            item { AppearanceGroup() }
-            item {
-                ListGroup("Files and mess") {
-                    GroupItem("Download folder", "settings.download_folder", Lucide.FolderDown, Downloads.label(), onClick = { downloadFolder = true }, trailing = { Chevron() })
-                    GroupItem("Mess timings", "settings.mess_timings", Lucide.Utensils, messTimingsSummary(), onClick = { messTimings = true }, trailing = { Chevron() })
-                }
-            }
-            item {
-                ListGroup("Diagnostics") {
-                    GroupItem(
-                        "Activity",
-                        "settings.activity",
-                        Lucide.History,
-                        "What the app fetched from VTOP",
-                        onClick = { nav.push(Route.Screen(ACTIVITY_HISTORY)) },
-                        trailing = { Chevron() },
-                    )
-                    if (Settings.developerEnabled) {
-                        GroupItem(
-                            "Developer",
-                            "settings.developer",
-                            Lucide.Bug,
-                            "Session, cache, refresh times and tools",
-                            onClick = { nav.push(Route.Screen(DEVELOPER)) },
-                            trailing = { Chevron() },
-                            tone = AppTheme.tones.warning,
-                        )
-                    }
-                }
-            }
-            item {
-                val danger = AppTheme.tones.danger
-                Button(
-                    { confirmSignOut = true },
-                    Modifier.fillMaxWidth().padding(start = 18.dp, top = 26.dp, end = 18.dp, bottom = 12.dp).height(58.dp).testTag("settings.sign_out"),
-                    shape = CircleShape,
-                    colors = ButtonDefaults.buttonColors(containerColor = danger.subtle, contentColor = danger.onSubtle),
-                ) {
-                    Icon(Lucide.LogOut, null, Modifier.size(20.dp), tint = danger.base)
-                    Spacer(Modifier.width(10.dp))
-                    Text("Sign out", style = MaterialTheme.typography.titleSmallEmphasized)
-                }
-            }
+            items(groups) { SettingsGroup(it, custom, onSwitch) }
         }
     }
 
@@ -298,3 +209,74 @@ private fun NeedsYou(needs: List<Need>) {
         }
     }
 }
+
+/** Settings' last item: sign out, in the danger tone. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun SignOutButton(onClick: () -> Unit) {
+    val danger = AppTheme.tones.danger
+    Button(
+        onClick,
+        Modifier.fillMaxWidth().padding(start = 18.dp, top = 26.dp, end = 18.dp, bottom = 12.dp).height(58.dp).testTag("settings.sign_out"),
+        shape = CircleShape,
+        colors = ButtonDefaults.buttonColors(containerColor = danger.subtle, contentColor = danger.onSubtle),
+    ) {
+        Icon(Lucide.LogOut, null, Modifier.size(20.dp), tint = danger.base)
+        Spacer(Modifier.width(10.dp))
+        Text("Sign out", style = MaterialTheme.typography.titleSmallEmphasized)
+    }
+}
+
+/** Rust's rows for [page], again whenever a setting or what the phone can do changes. */
+@Composable
+fun rememberSettingsRows(page: SettingsPage): List<SettingRow> {
+    val context = LocalContext.current
+    val host = SettingsHost(
+        demo = AccountWatch.demo,
+        rejected = AccountWatch.rejected,
+        liveUpdates = LiveUpdates.supported(),
+        classMode = ClassMode.supported(),
+        assistant = Build.VERSION.SDK_INT >= 36,
+        httpEngine = Build.VERSION.SDK_INT >= 34,
+        debuggable = context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0,
+    )
+    val settings = Settings.current
+    return remember(page, settings, host) { settingsRows(page, settings, host) }
+}
+
+/**
+ * What the phone does after a switch is saved: calculated insights redraw the widgets and live
+ * surfaces; Live updates asks for the notification permission when turned on.
+ */
+@Composable
+fun rememberSwitchEffects(): (SwitchKey, Boolean) -> Unit {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        scope.logAction("settings.notifications", "ui.settings", "notification permission", mapOf("granted" to "$granted"))
+        scope.launch { LiveUpdates.refresh(context, "live.settings"); LiveUpdates.outings(context, "live.settings") }
+    }
+    return { key, on ->
+        when (key) {
+            SwitchKey.CALCULATED_INSIGHTS, SwitchKey.SHOW_SKIP_ADVICE -> scope.launch {
+                Widgets.refresh(context)
+                LiveUpdates.refresh(context, "settings.insights")
+                ClassMode.refresh(context, "classmode.insights")
+                CalendarSync.sync(context, "calendar.insights")
+            }
+            SwitchKey.LIVE_UPDATES -> if (on) ask.launch(Manifest.permission.POST_NOTIFICATIONS) else scope.launch { LiveUpdates.refresh(context, "live.settings") }
+            else -> Unit
+        }
+    }
+}
+
+/** [page]'s groups outside a lazy list (onboarding). */
+@Composable
+fun SettingsRows(page: SettingsPage, custom: @Composable (CustomRow) -> Unit = {}) {
+    val onSwitch = rememberSwitchEffects()
+    rememberSettingsRows(page).groups().forEach { SettingsGroup(it, custom, onSwitch) }
+}
+
+/** Onboarding's Insights group: Calculated insights and Classes you can skip, each asked first. */
+@Composable
+fun InsightsSetting() = SettingsRows(SettingsPage.INSIGHTS)

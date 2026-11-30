@@ -1,37 +1,14 @@
 package vitapmate.features.exams
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
+import androidx.compose.animation.*
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.*
 import androidx.compose.ui.draw.clip
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.*
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.Calendar
@@ -49,6 +26,7 @@ import vitapmate.ui.is24Hour
 import vitapmate.ui.neutralTone
 import vitapmate.ui.nums
 import vitapmate.ui.tappable
+import vitapmate.ui.Corners
 
 /**
  * One paper. To come: course and code, start and end, then venue, seat, seat number and
@@ -150,7 +128,7 @@ private fun Full(paper: ScheduledPaper, today: Int, minute: Int, next: Boolean, 
         )
         // In tiles, two to a row; on the next paper, where to go and sit read larger.
         val tile = if (next) AppTheme.colors.card else scheme.surfaceContainerHigh
-        if (facts.isNotEmpty()) Column(Modifier.padding(top = Space.md).clip(RoundedCornerShape(16.dp)), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (facts.isNotEmpty()) Column(Modifier.padding(top = Space.md).clip(MaterialTheme.shapes.large), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             facts.chunked(2).forEach { row ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     row.forEach { (label, value) -> Fact(label, value, tile, next && (label == "Venue" || label == "Seat no."), Modifier.weight(1f)) }
@@ -165,7 +143,7 @@ private fun Full(paper: ScheduledPaper, today: Int, minute: Int, next: Boolean, 
 @Composable
 private fun Fact(label: String, value: String, fill: Color, large: Boolean, modifier: Modifier) {
     val scheme = MaterialTheme.colorScheme
-    Column(modifier.background(fill, RoundedCornerShape(4.dp)).padding(horizontal = Space.md, vertical = Space.sm)) {
+    Column(modifier.background(fill, Corners.tight).padding(horizontal = Space.md, vertical = Space.sm)) {
         Text(label.uppercase(), style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
         Spacer(Modifier.height(2.dp))
         Text(value, style = (if (large) MaterialTheme.typography.titleLargeEmphasized else MaterialTheme.typography.titleSmall).nums(), maxLines = 1, overflow = TextOverflow.Ellipsis)

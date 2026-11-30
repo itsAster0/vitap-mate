@@ -370,3 +370,26 @@ fn operations_reconcile_remap_and_downloads_persist() {
     );
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn pending_downloads_take_in_legacy_prefs_and_survive_a_restart() {
+    let dir = scratch("pending");
+    let core = Core::for_test(&dir);
+    let legacy = HashMap::from([
+        ("7".into(), "vtop/Hall ticket.pdf".into()),
+        ("bad".into(), "vtop/x.pdf".into()),
+    ]);
+    core.docs_download_started("f".into(), 8, "outing".into(), "pass.pdf".into());
+    let pending = core.docs_downloads_pending("f".into(), legacy);
+    assert_eq!(pending.len(), 2);
+    assert!(pending.contains(&PendingDownload {
+        id: 7,
+        source: "vtop".into(),
+        name: "Hall ticket.pdf".into(),
+    }));
+    core.docs_download_finished("f".into(), 8);
+    let reopened = Core::for_test(&dir);
+    let left = reopened.docs_downloads_pending("f".into(), HashMap::new());
+    assert_eq!(left.iter().map(|p| p.id).collect::<Vec<_>>(), [7]);
+    let _ = fs::remove_dir_all(&dir);
+}

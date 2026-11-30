@@ -3,59 +3,19 @@ package vitapmate
 import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.em
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.unit.*
+import androidx.compose.foundation.*
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.input.InputTransformation
-import androidx.compose.foundation.text.input.TextFieldLineLimits
-import androidx.compose.foundation.text.input.maxLengthReject
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LoadingIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SheetValue
-import androidx.compose.material3.Text
-import androidx.compose.material3.rememberBottomSheetState
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.testTag
+import androidx.compose.foundation.text.input.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.*
+import androidx.compose.ui.focus.*
+import androidx.compose.ui.platform.*
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.*
 import com.composables.icons.lucide.Copy
 import com.composables.icons.lucide.History
 import com.composables.icons.lucide.Lucide
@@ -79,12 +39,14 @@ import vitapmate.ui.AppDialog
 import vitapmate.ui.AppTheme
 import vitapmate.ui.Button
 import vitapmate.ui.ButtonVariant
-import vitapmate.ui.OpenHaptic
 import vitapmate.ui.ProblemView
-import vitapmate.ui.Space
 import vitapmate.ui.proofStage
 import vitapmate.ui.rememberHaptics
 import vitapmate.ui.showToast
+import vitapmate.ui.AppSheet
+import androidx.compose.foundation.shape.CircleShape
+import vitapmate.ui.Space
+import vitapmate.ui.Corners
 
 /** `ABCDE12345` as the extension shows it. */
 private fun shown(code: String) = "${code.take(5)}-${code.drop(5)}"
@@ -92,9 +54,7 @@ private fun shown(code: String) = "${code.take(5)}-${code.drop(5)}"
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun Sheet(tag: String, onDismiss: () -> Unit, full: Boolean = false, content: @Composable () -> Unit) {
-    val sheet = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded))
-    OpenHaptic()
-    ModalBottomSheet(onDismiss, Modifier.testTag(tag), sheet, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+    AppSheet(onDismiss, tag) {
         Column(
             // [full]: a list that can come near the screen's height; see SemesterSheet for why it then fills it.
             Modifier.fillMaxWidth().then(if (full) Modifier.fillMaxHeight() else Modifier).verticalScroll(rememberScrollState())
@@ -287,7 +247,7 @@ internal fun NewMcpSheet(onDone: () -> Unit, onDismiss: () -> Unit) {
             val mcpUrl = key.mcpUrl.ifBlank { "$server/mcp" }
             Copyable("MCP URL", mcpUrl, "connected_apps.mcp_url") { copy(context, "MCP URL", mcpUrl) }
             val warning = AppTheme.tones.warning
-            Row(Modifier.fillMaxWidth().background(warning.subtle, RoundedCornerShape(18.dp)).padding(horizontal = 14.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.fillMaxWidth().background(warning.subtle, Corners.inset).padding(horizontal = 14.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Icon(Lucide.TriangleAlert, null, Modifier.size(18.dp), tint = warning.base)
                 Text("This key is shown only once. Copy it into your AI app now; if you lose it, revoke it and make another.", style = MaterialTheme.typography.bodyMedium, color = warning.onSubtle)
             }
@@ -350,7 +310,7 @@ internal fun KeySheet(key: AccessKey, onChanged: () -> Unit, onDismiss: () -> Un
             }
             IconButton({ renaming = label }, Modifier.testTag("connected_apps.rename"), enabled = !busy) { Icon(Lucide.Pencil, "Rename") }
         }
-        Column(Modifier.clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(horizontal = 14.dp)) {
+        Column(Modifier.clip(MaterialTheme.shapes.largeIncreased).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(horizontal = 14.dp)) {
             GroupItem(
                 "Outings",
                 "connected_apps.key_outings",
@@ -376,7 +336,7 @@ internal fun KeySheet(key: AccessKey, onChanged: () -> Unit, onDismiss: () -> Un
         Column {
             Text("Last uses", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
             if (key.uses.isEmpty()) Note("Not used yet.")
-            else Column(Modifier.padding(top = 8.dp).clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(vertical = 4.dp)) {
+            else Column(Modifier.padding(top = 8.dp).clip(MaterialTheme.shapes.largeIncreased).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(vertical = 4.dp)) {
                 key.uses.forEachIndexed { i, use ->
                     TimelineItem(if (use.via == KeyKind.BROWSER) "Browser extension" else "AI app (MCP)", "connected_apps.use.$i", ago(use.at))
                 }
@@ -465,7 +425,7 @@ internal fun SignInsSheet(onDismiss: () -> Unit) {
             ServerLoad.Loading -> LoadingIndicator(Modifier.testTag("connected_apps.sign_ins.loading"))
             is ServerLoad.Failed -> ProblemView(p.problem, onRetry = { phase = ServerLoad.Loading; load() }, Modifier.fillMaxWidth())
             is ServerLoad.Ready -> if (p.value.isEmpty()) Note("No sign-ins yet.") else {
-                Column(Modifier.clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(vertical = 4.dp)) {
+                Column(Modifier.clip(MaterialTheme.shapes.largeIncreased).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(vertical = 4.dp)) {
                     p.value.forEachIndexed { i, signIn ->
                         val failed = signIn.outcome as? SignInOutcome.Failed
                         TimelineItem(

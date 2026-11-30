@@ -258,22 +258,48 @@ pub fn project_attendance(
         f64::from(base_attended) * 100.0 / f64::from(base_held)
     };
     let total = i64::from(base_held) + i64::from(attend) + i64::from(skip);
-    if total <= 0 {
-        return AttendanceProjection {
-            base_percent,
-            percent: 0.0,
-            safe: true,
-            attended: 0,
-            total: 0,
-        };
-    }
-    let attended = i64::from(base_attended) + i64::from(attend) + i64::from(od);
+    let (percent, safe, attended, total) = if total <= 0 {
+        (0.0, true, 0, 0)
+    } else {
+        let attended = i64::from(base_attended) + i64::from(attend) + i64::from(od);
+        let percent = attended as f64 * 100.0 / total as f64;
+        (
+            percent,
+            attended * 4 >= total * 3,
+            attended as i32,
+            total as i32,
+        )
+    };
+    let delta = tenths(percent) - tenths(base_percent);
     AttendanceProjection {
         base_percent,
-        percent: attended as f64 * 100.0 / total as f64,
-        safe: attended * 4 >= total * 3,
-        attended: attended as i32,
-        total: total as i32,
+        percent,
+        safe,
+        attended,
+        total,
+        base_label: tenths_text(tenths(base_percent)),
+        label: tenths_text(tenths(percent)),
+        delta_label: (delta != 0).then(|| {
+            format!(
+                "{}{}",
+                if delta > 0 { "+" } else { "−" },
+                tenths_text(delta.abs())
+            )
+        }),
+    }
+}
+
+/// `percent` in whole tenths, cut rather than rounded (the nudge absorbs float error: 0.7 × 100).
+fn tenths(percent: f64) -> i64 {
+    (percent * 10.0 + 1e-6).floor() as i64
+}
+
+/// Tenths as text, the decimal left out when it is 0: 749 → "74.9", 750 → "75".
+fn tenths_text(tenths: i64) -> String {
+    if tenths % 10 == 0 {
+        format!("{}", tenths / 10)
+    } else {
+        format!("{}.{}", tenths / 10, tenths % 10)
     }
 }
 

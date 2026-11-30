@@ -2,6 +2,7 @@ package vitapmate.data
 
 import android.os.Handler
 import android.os.Looper
+import androidx.compose.runtime.*
 import vitapmate.core.ActivityEntry
 import vitapmate.core.AppEvents
 import vitapmate.core.ConsentAsk
@@ -44,4 +45,14 @@ object AppEventsBridge : AppEvents {
     override fun onFetchAll(running: Boolean) {
         main.post { FetchAllState.mirror(running) }
     }
+
+    override fun onUnseenChanges(count: UInt) {
+        main.post { UnseenChanges.count = count.toInt() }
+    }
+}
+
+/** How many changes the inbox has unseen, as Rust pushes it. Compose state. */
+object UnseenChanges {
+    var count by mutableIntStateOf(0)
+        internal set
 }

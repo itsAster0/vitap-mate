@@ -990,3 +990,28 @@ fn goal_split_matches_fewest_classes_to_reach_goal() {
         }
     }
 }
+
+#[test]
+fn projection_labels_cut_to_one_decimal_and_never_round_up_to_75() {
+    let label = |attended, total| {
+        project_attendance(
+            synthetic_course(attended, total, total, ClassKind::Theory),
+            0,
+            0,
+            0,
+        )
+        .base_label
+    };
+    assert_eq!(label(0, 0), "0");
+    assert_eq!(label(3, 4), "75");
+    assert_eq!(label(1874, 2500), "74.9");
+    assert_eq!(label(2, 3), "66.6");
+    assert_eq!(label(7, 10), "70");
+    let skip = project_attendance(synthetic_course(3, 4, 4, ClassKind::Theory), 0, 1, 0);
+    assert_eq!(
+        (skip.label.as_str(), skip.delta_label.as_deref()),
+        ("60", Some("−15"))
+    );
+    let same = project_attendance(synthetic_course(3, 4, 4, ClassKind::Theory), 0, 0, 0);
+    assert_eq!(same.delta_label, None);
+}

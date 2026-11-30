@@ -17,20 +17,23 @@ import android.text.format.DateFormat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import vitapmate.core.AttendanceCourse
+import vitapmate.core.ClassAdvice
 import vitapmate.core.ClassKind
 import vitapmate.core.ClassSlot
 import vitapmate.core.Core
+import vitapmate.core.ExamNow
+import vitapmate.core.LiveClass
+import vitapmate.core.Now
+import vitapmate.core.NowPaper
 import vitapmate.core.OutingRequest
 import vitapmate.core.OutingStanding
+import vitapmate.core.OutingUpdate
 import vitapmate.core.ScheduledPaper
 import vitapmate.data.AppCore
 import vitapmate.data.AppScope
 import vitapmate.data.Settings
 import vitapmate.data.attempt
-import vitapmate.data.istDay
-import vitapmate.data.istMinute
-import vitapmate.data.istSecond
+import vitapmate.data.clockMs
 import vitapmate.observability.Log
 import vitapmate.observability.flow
 import vitapmate.ui.clock
@@ -41,27 +44,14 @@ import vitapmate.ui.clock
  * its room and a bar until it ends, then the next one, gone after the day's last class; and an
  * outing request while VTOP has it pending, then approved or rejected once a fetched outing page
  * says so. The class one carries the course's attendance advice, in Android 17's caution or
- * danger colour when it is close to 75%. On an exam day, an exam paper from [EXAM_LEAD_MIN]
- * minutes before its start until its end, in place of the class one. Both are redrawn by an
- * inexact alarm ([LiveUpdateReceiver]) at each class or paper boundary and every [TICK_MIN]
- * minutes during the day. Flows `live.*`.
+ * danger colour when it is close to 75%. On an exam day, an exam paper from an hour before its
+ * start until its end, in place of the class one. What shows and when to redraw are Rust's
+ * (`now.rs`); an inexact alarm ([LiveUpdateReceiver]) redraws them. Flows `live.*`.
  */
 object LiveUpdates {
     private const val CHANNEL = "live"
     private const val CLASS_ID = 300
     private const val EXAM_ID = 301
-
-    /** The next class shows from this many minutes before the day's first one. */
-    private const val LEAD_MIN = 30
-
-    /** The exam update shows from this many minutes before a paper starts. */
-    private const val EXAM_LEAD_MIN = 60
-
-    /** A paper's length when VTOP gives no end and no other paper of its exam has one. */
-    private const val EXAM_MIN = 90
-
-    /** How often the bar moves on (the countdown runs on its own). */
-    private const val TICK_MIN = 5
 
     fun supported(): Boolean = Build.VERSION.SDK_INT >= 36
 
@@ -72,106 +62,43 @@ object LiveUpdates {
     private fun allowed(context: Context) = supported() && Settings.liveUpdates &&
         context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
-    /** Brings the class update and its alarm in step with the setting and the cached timetable. */
+    /** Brings the class update and its alarm in step with the setting and Rust's `now`. */
     suspend fun refresh(context: Context, flowName: String) = flow(flowName) { f ->
         val app = context.applicationContext
         val manager = app.getSystemService(NotificationManager::class.java)
         if (!allowed(app)) {
-            app.getSystemService(AlarmManager::class.java).cancel(alarm(app))
             if (supported()) manager.activeNotifications.forEach { if (it.notification.channelId == CHANNEL) manager.cancel(it.id) }
             return@flow
         }
         channel(manager)
-        val ms = System.currentTimeMillis()
-        val today = istDay(ms)
-        val now = istMinute(ms)
-        // Days from today with their classes, start order; null without a cached timetable.
-        val insights = Settings.calculatedInsights
-        val days = cached(f, "timetable") { c -> c.scheduledDays(f, today, 8) }
-        val attendance = if (insights) cached(f, "attendance") { c -> c.cachedAttendance(f)?.courses?.associateBy { it.key } } else null
-        // Dated papers from today on, start order, in minutes from today's midnight.
-        val papers = cached(f, "exams") { c ->
-            c.cachedExams(f)?.groups.orEmpty().flatMap { g ->
-                val length = g.papers.firstNotNullOfOrNull { p -> p.end?.let { e -> p.start?.let { e - it } } } ?: EXAM_MIN
-                g.papers.mapNotNull { p ->
-                    val d = p.day ?: return@mapNotNull null
-                    val start = p.start ?: return@mapNotNull null
-                    if (d < today) null else Paper(g.name, p, (d - today) * 1440 + start, (d - today) * 1440 + (p.end ?: (start + length)))
-                }
-            }.sortedBy { it.start }
-        }.orEmpty()
-        val exam = papers.firstOrNull { it.start - EXAM_LEAD_MIN <= now && now < it.end }
-        if (exam != null) postExam(app, manager, exam, ms, now) else manager.cancel(EXAM_ID)
-        val todays = days?.firstOrNull { it.first == today }?.second.orEmpty()
-        val current = todays.firstOrNull { it.start <= now && now < it.end }
-        val next = todays.firstOrNull { it.start > now }
-        val before = todays.lastOrNull { it.end <= now }
-        val showing: String
-        // Minutes from today's midnight to the next redraw.
-        val wake: Int?
-        fun course(slot: ClassSlot) = attendance?.get("${slot.code}.${if (slot.kind == ClassKind.LAB) "lab" else "theory"}")
-        if (exam != null) {
-            showing = "exam"
-            manager.cancel(CLASS_ID)
-            wake = minOf(if (now < exam.start) exam.start else exam.end, now + TICK_MIN)
-        } else if (current != null) {
-            showing = "now"
-            post(app, manager, current, true, current.start, current.end, todays.firstOrNull { it.start >= current.end }, course(current), ms, now)
-            wake = minOf(current.end, now + TICK_MIN)
-        } else if (next != null && (before != null || next.start - now <= LEAD_MIN)) {
-            showing = "next"
-            post(app, manager, next, false, before?.end ?: (next.start - LEAD_MIN), next.start, null, course(next), ms, now)
-            wake = minOf(next.start, now + TICK_MIN)
-        } else {
-            showing = "none"
-            manager.cancel(CLASS_ID)
-            wake = next?.let { it.start - LEAD_MIN }
-                ?: days?.firstOrNull { it.first > today && it.second.isNotEmpty() }?.let { (it.first - today) * 1440 + it.second.first().start - LEAD_MIN }
-        }
-        val wakeAt = listOfNotNull(wake, papers.firstOrNull { it.start - EXAM_LEAD_MIN > now }?.let { it.start - EXAM_LEAD_MIN }).minOrNull()
-        if (wakeAt != null) app.getSystemService(AlarmManager::class.java).setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMinute(ms, wakeAt), alarm(app))
-        Log.info(
-            "live", "class", f,
-            mapOf("today" to "${todays.size}", "exams_today" to "${papers.count { it.start < 1440 }}", "showing" to showing, "wake_in_min" to "${wakeAt?.minus(now)}"),
-        )
+        val at = clockMs()
+        val now = cached(f, "now") { c -> c.now(f, at) } ?: return@flow
+        val exam = now.examNow
+        val live = now.liveClass
+        if (exam != null) postExam(app, manager, exam, at) else manager.cancel(EXAM_ID)
+        if (exam == null && live != null) post(app, manager, live, at) else manager.cancel(CLASS_ID)
+        alarm(app, now, at)
+        Log.info("live", "class", f, mapOf("showing" to if (exam != null) "exam" else live?.let { if (it.onNow) "now" else "next" } ?: "none"))
     }
 
-    /**
-     * Compares the cached outing requests with the last look: one pending for a trip still ahead
-     * (VTOP keeps old ones pending) shows as pending, one that went from pending to approved or
-     * rejected shows its outcome for an hour, one gone (cancelled) goes.
-     */
+    /** Shows or takes down outing requests as Rust compares them with the last look. */
     suspend fun outings(context: Context, flowName: String) = flow(flowName) { f ->
         val app = context.applicationContext
         if (!allowed(app)) return@flow
-        val requests = cached(f, "outings") { c -> c.cachedGeneralOuting(f)?.requests.orEmpty() + c.cachedWeekendOuting(f)?.requests.orEmpty() } ?: return@flow
-        val prefs = app.getSharedPreferences("live", Context.MODE_PRIVATE)
-        val seen = prefs.getStringSet("outings", null)?.associate { it.substringBefore('=') to it.substringAfter('=') }
+        // Older versions kept the last look here; Rust starts afresh.
+        app.deleteSharedPreferences("live")
+        val updates = cached(f, "outings") { c -> c.outingUpdates(f) } ?: return@flow
         val manager = app.getSystemService(NotificationManager::class.java)
         channel(manager)
-        val now = requests.associateBy { "${it.kind.name}.${it.key}" }
-        var posted = 0
-        for ((key, r) in now) {
-            val was = seen?.get(key)
-            if (r.standing == OutingStanding.PENDING && r.highlight == null) {
-                manager.cancel(outingId(key))
-            } else if (r.standing == OutingStanding.PENDING || (was == OutingStanding.PENDING.name && r.standing.name != was)) {
-                // Pending for a trip still ahead (also newly applied), or just decided.
-                postOuting(app, manager, key, r)
-                posted++
-            }
+        for (u in updates) when (u) {
+            is OutingUpdate.Show -> postOuting(app, manager, u.key, u.request)
+            is OutingUpdate.Hide -> manager.cancel(outingId(u.key))
         }
-        seen?.forEach { (key, was) -> if (was == OutingStanding.PENDING.name && key !in now) manager.cancel(outingId(key)) }
-        prefs.edit().putStringSet("outings", now.map { (k, r) -> "$k=${r.standing.name}" }.toSet()).apply()
-        Log.info("live", "outings", f, mapOf("requests" to "${requests.size}", "posted" to "$posted", "first" to "${seen == null}"))
     }
 
     /** [read] on the cache, off the main thread; null (logged) when it fails. */
     private suspend fun <T> cached(f: String, what: String, read: (Core) -> T): T? =
         attempt { withContext(Dispatchers.IO) { read(AppCore.await()) } }.onFailure { Log.warn("live", "$what unavailable: ${it::class.simpleName}", f) }.getOrNull()
-
-    /** An exam [paper] of [exam], from [start] to [end] in minutes from today's midnight in India. */
-    private class Paper(val exam: String, val paper: ScheduledPaper, val start: Int, val end: Int)
 
     /** Developer → Preview: a class on now (half way, attendance at risk), a paper soon and an approved outing, from made-up data. */
     fun preview(context: Context) {
@@ -179,13 +106,12 @@ object LiveUpdates {
         if (!allowed(app)) return
         val manager = app.getSystemService(NotificationManager::class.java)
         channel(manager)
-        val ms = System.currentTimeMillis()
-        val now = istMinute(ms)
+        val at = System.currentTimeMillis()
+        val min = 60_000L
         fun slot(start: Int, name: String, block: String, room: String, code: String) = ClassSlot(0, start, start + 50, "", name, ClassKind.THEORY, room, block, code, "", null)
-        val risky = AttendanceCourse("A1.theory", "", "", "A1", "Data Structures", ClassKind.THEORY, "", "", 30, 41, 41, 30, 41, 0, 73.2, 73.2, false, 0, 3, "Attend 3", false, null, null, "")
-        post(app, manager, slot(now - 25, "Data Structures", "AB1", "204", "A1"), true, now - 25, now + 25, slot(now + 35, "Operating Systems", "CB", "312", "B1"), risky, ms, now)
-        val paper = ScheduledPaper("B1.theory", "B1", "Operating Systems", ClassKind.THEORY, "ETH", "B1", null, now + 20, now + 110, now + 5, "FN", "AB1-204", "R6 · C6", "36")
-        postExam(app, manager, Paper("CAT-II", paper, now + 20, now + 110), ms, now)
+        post(app, manager, LiveClass(slot(600, "Data Structures", "AB1", "204", "A1"), true, slot(660, "Operating Systems", "CB", "312", "B1"), at - 25 * min, at + 25 * min, ClassAdvice("Attend 3", true)), at)
+        val paper = ScheduledPaper("B1.theory", "B1", "Operating Systems", ClassKind.THEORY, "ETH", "B1", null, 600, 690, 585, "FN", "AB1-204", "R6 · C6", "36")
+        postExam(app, manager, ExamNow(NowPaper("CAT-II", paper, 0, 690, at + 20 * min, at + 110 * min), at - 40 * min), at)
         postOuting(app, manager, "preview", OutingRequest("preview", vitapmate.core.OutingKind.GENERAL, "Vijayawada", "Shopping", "Approved", OutingStanding.APPROVED, "APPROVED", listOf(vitapmate.core.OutingWhen("Out", "Sat 14 Nov, 9:00 AM")), "IN 4 DAYS", null, null))
     }
 
@@ -200,42 +126,41 @@ object LiveUpdates {
     }
 
     /**
-     * The class [slot], on now ([live]) or next: the bar runs from [from] to [to] (minutes), [then]
-     * after it. With [course]'s attendance close to 75%, its advice leads the text, the bar and the
-     * advice in Android 17's danger (no class to spare) or caution (one or two) colour.
+     * The class [c], on now or next, its bar running to its end or start. With its course's
+     * attendance close to 75%, Rust's advice leads the text, the bar and the advice in Android 17's
+     * danger (no class to spare) or caution (one or two) colour.
      */
-    private fun post(context: Context, manager: NotificationManager, slot: ClassSlot, live: Boolean, from: Int, to: Int, then: ClassSlot?, course: AttendanceCourse?, ms: Long, now: Int) {
+    private fun post(context: Context, manager: NotificationManager, c: LiveClass, at: Long) {
         if (Build.VERSION.SDK_INT < 36) return
         val h24 = DateFormat.is24HourFormat(context)
-        val insights = Settings.calculatedInsights
-        val skips = Settings.effectiveSkipAdvice
-        val danger = insights && course != null && course.total > 0 && (!course.safe || course.debarred || (skips && course.canSkip == 0))
-        val advice = if (!insights) null else course?.advice?.ifEmpty { null }?.takeIf { danger || (skips && course.canSkip in 1..2) }
-        val semantic = if (advice == null || Build.VERSION.SDK_INT < 37) null else if (danger) Notification.SEMANTIC_STYLE_DANGER else Notification.SEMANTIC_STYLE_CAUTION
+        val slot = c.slot
+        val advice = c.advice?.text
+        val semantic = if (advice == null || Build.VERSION.SDK_INT < 37) null else if (c.advice!!.danger) Notification.SEMANTIC_STYLE_DANGER else Notification.SEMANTIC_STYLE_CAUTION
         val text = SpannableString(listOfNotNull(
             advice,
             place(slot),
             slot.slot.ifEmpty { null },
             "${clock(slot.start, h24)} – ${clock(slot.end, h24)}",
-            then?.let { "then ${it.name} at ${clock(it.start, h24)}" + (place(it)?.let { p -> " in $p" } ?: "") },
+            c.then?.let { "then ${it.name} at ${clock(it.start, h24)}" + (place(it)?.let { p -> " in $p" } ?: "") },
         ).joinToString(" · "))
-        val bar = Notification.ProgressStyle.Segment((to - from).coerceAtLeast(1))
+        val length = ((c.toMs - c.fromMs) / 60_000).toInt().coerceAtLeast(1)
+        val bar = Notification.ProgressStyle.Segment(length)
         if (semantic != null && Build.VERSION.SDK_INT >= 37) {
             text.setSpan(Notification.createSemanticStyleAnnotation(semantic), 0, advice!!.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             bar.setSemanticStyle(semantic)
         }
         val style = Notification.ProgressStyle()
             .setProgressSegments(listOf(bar))
-            .setProgress((now - from).coerceIn(0, (to - from).coerceAtLeast(1)))
+            .setProgress(((at - c.fromMs) / 60_000).toInt().coerceIn(0, length))
             .setStyledByProgress(true)
         val n = Notification.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(if (live) slot.name else "Next: ${slot.name}")
+            .setContentTitle(if (c.onNow) slot.name else "Next: ${slot.name}")
             .setContentText(text)
-            .setSubText(if (live) "Class on now" else "Next class")
+            .setSubText(if (c.onNow) "Class on now" else "Next class")
             .setStyle(style)
             .setShortCriticalText(place(slot) ?: clock(slot.start, h24))
-            .setWhen(atMinute(ms, to))
+            .setWhen(wall(c.toMs, at))
             .setShowWhen(true)
             .setUsesChronometer(true)
             .setChronometerCountDown(true)
@@ -244,25 +169,30 @@ object LiveUpdates {
             .setRequestPromotedOngoing(true)
             .setCategory(Notification.CATEGORY_EVENT)
             // Gone on its own if the next alarm is late.
-            .setTimeoutAfter(atMinute(ms, to) - ms + 10 * 60_000L)
+            .setTimeoutAfter(c.toMs - at + 10 * 60_000L)
             .setContentIntent(open(context, "timetable", CLASS_ID))
             .build()
         manager.notify(CLASS_ID, n)
     }
 
     /**
-     * An exam [p]: the bar runs from [EXAM_LEAD_MIN] before its start to its end, with points at
-     * both, the countdown to the start, then to the end; in Android 17's info colour.
+     * An exam [e]: the bar runs from when it shows (an hour before its start) to its end, with
+     * points at both, the countdown to the start, then to the end; in Android 17's info colour.
      */
-    private fun postExam(context: Context, manager: NotificationManager, p: Paper, ms: Long, now: Int) {
+    private fun postExam(context: Context, manager: NotificationManager, e: ExamNow, at: Long) {
         if (Build.VERSION.SDK_INT < 36) return
+        val p = e.paper
+        val startMs = p.startMs ?: return
+        val endMs = p.endMs ?: return
+        val start = p.paper.start ?: return
         val h24 = DateFormat.is24HourFormat(context)
-        val started = now >= p.start
+        val started = at >= startMs
         val title = SpannableString("${p.exam}: ${p.paper.name}")
-        val length = (p.end - p.start).coerceAtLeast(1)
-        val wait = Notification.ProgressStyle.Segment(EXAM_LEAD_MIN)
+        val lead = ((startMs - e.fromMs) / 60_000).toInt()
+        val length = ((endMs - startMs) / 60_000).toInt().coerceAtLeast(1)
+        val wait = Notification.ProgressStyle.Segment(lead)
         val sitting = Notification.ProgressStyle.Segment(length)
-        val points = listOf(Notification.ProgressStyle.Point(EXAM_LEAD_MIN), Notification.ProgressStyle.Point(EXAM_LEAD_MIN + length))
+        val points = listOf(Notification.ProgressStyle.Point(lead), Notification.ProgressStyle.Point(lead + length))
         if (Build.VERSION.SDK_INT >= 37) {
             title.setSpan(Notification.createSemanticStyleAnnotation(Notification.SEMANTIC_STYLE_INFO), 0, p.exam.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             sitting.setSemanticStyle(Notification.SEMANTIC_STYLE_INFO)
@@ -271,12 +201,12 @@ object LiveUpdates {
         val style = Notification.ProgressStyle()
             .setProgressSegments(listOf(wait, sitting))
             .setProgressPoints(points)
-            .setProgress((now - p.start + EXAM_LEAD_MIN).coerceIn(0, EXAM_LEAD_MIN + length))
+            .setProgress(((at - e.fromMs) / 60_000).toInt().coerceIn(0, lead + length))
             .setStyledByProgress(true)
         val text = listOfNotNull(
             p.paper.venue,
             p.paper.seat?.let { "Seat $it" },
-            "${clock(p.start % 1440, h24)} – ${clock(p.end % 1440, h24)}",
+            "${clock(start, h24)} – ${clock(p.end ?: start, h24)}",
             p.paper.reporting?.takeIf { !started }?.let { "report by ${clock(it, h24)}" },
         ).joinToString(" · ")
         val n = Notification.Builder(context, CHANNEL)
@@ -285,8 +215,8 @@ object LiveUpdates {
             .setContentText(text)
             .setSubText(if (started) "Exam on now" else "Exam soon")
             .setStyle(style)
-            .setShortCriticalText(p.paper.venue ?: clock(p.start % 1440, h24))
-            .setWhen(atMinute(ms, if (started) p.end else p.start))
+            .setShortCriticalText(p.paper.venue ?: clock(start, h24))
+            .setWhen(wall(if (started) endMs else startMs, at))
             .setShowWhen(true)
             .setUsesChronometer(true)
             .setChronometerCountDown(true)
@@ -294,7 +224,7 @@ object LiveUpdates {
             .setOnlyAlertOnce(true)
             .setRequestPromotedOngoing(true)
             .setCategory(Notification.CATEGORY_EVENT)
-            .setTimeoutAfter(atMinute(ms, p.end) - ms + 10 * 60_000L)
+            .setTimeoutAfter(endMs - at + 10 * 60_000L)
             .setContentIntent(open(context, "exams", EXAM_ID))
             .build()
         manager.notify(EXAM_ID, n)
@@ -352,12 +282,19 @@ object LiveUpdates {
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
-    private fun alarm(context: Context) = PendingIntent.getBroadcast(
-        context, 0, Intent(context, LiveUpdateReceiver::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-    )
+    /**
+     * Sets the one alarm (this and [ClassMode] share it) for when Rust's `now` next changes, or
+     * cancels it; the receiver redraws both.
+     */
+    fun alarm(context: Context, now: Now, at: Long) {
+        val alarms = context.getSystemService(AlarmManager::class.java)
+        val intent = PendingIntent.getBroadcast(context, 0, Intent(context, LiveUpdateReceiver::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val wake = now.wakeAtMs
+        if (wake == null) alarms.cancel(intent) else alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, wall(wake, at), intent)
+    }
 
-    /** Wall-clock ms of [minute] minutes after today's midnight in India (the timetable's clock). */
-    private fun atMinute(ms: Long, minute: Int): Long = ms + (minute * 60L - istSecond(ms)) * 1000
+    /** The wall clock at [ms] of the timetable's clock read at [at] (they differ by the debug clock shift). */
+    private fun wall(ms: Long, at: Long): Long = System.currentTimeMillis() + (ms - at)
 }
 
 /** The class update's alarm and [ClassMode]'s, and after a reboot or an update (alarms don't survive them). */
