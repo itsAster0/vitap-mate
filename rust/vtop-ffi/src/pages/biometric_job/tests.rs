@@ -83,7 +83,7 @@ fn setup(
             csrf_token: Some("csrf".into()),
             registration_number: Some("22BCE0001".into()),
             otp_issued_at: None,
-            logged_in_at: Some(crate::unix_now() as u64),
+            logged_in_at: Some(core.shared.unix_now().unsigned_abs()),
         })
         .unwrap();
     core.install(session);

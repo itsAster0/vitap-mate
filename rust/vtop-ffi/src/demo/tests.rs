@@ -126,6 +126,12 @@ async fn edge_demo_signs_in_and_every_page_reads() {
     let bundle: Bundle = serde_json::from_str(EDGE_DEMO).unwrap();
     assert!(bundle.schema <= SCHEMA, "the edge's demo needs a newer app");
     assert!(!bundle.pages.is_empty());
+    for name in spec::names() {
+        assert!(
+            bundle.pages.keys().any(|key| parts(key).0 == name),
+            "backend/guides/demo.json has no {name} page, so the demo account can't show it"
+        );
+    }
     for (key, page) in &bundle.pages {
         // One arm per page in `spec::each`; a name the app doesn't know fails.
         macro_rules! pages {

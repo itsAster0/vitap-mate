@@ -235,7 +235,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             val notified = if (posted) batch.changes.size else 0
             Log.info("sync", "background done", f, mapOf("outcome" to result.outcome.name.lowercase(), "fetched" to "${result.fetched}", "notified" to "$notified"))
             withContext(Dispatchers.IO) { activitySave(app.cacheDir.path, Inspector.startedAt) }
-            StoreCap.enforce(app, f)
+            StoreCap.enforce(f)
         }
         return Result.success()
     }

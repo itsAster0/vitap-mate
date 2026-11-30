@@ -37,7 +37,7 @@ internal fun WeekendSheet(form: WeekendOuting, onDismiss: () -> Unit, onMaybeSen
     var showErrors by rememberSaveable { mutableStateOf(false) }
     var phase by rememberSaveable(stateSaver = ApplyPhase.Saver) { mutableStateOf<ApplyPhase>(ApplyPhase.Editing()) }
     val now by rememberNow()
-    val check = remember(form.rules, purpose, day, contact, now) { checkWeekendOuting(form.rules, purpose, day, contact) }
+    val check = remember(form.rules, purpose, day, contact, now) { checkWeekendOuting(form.rules, purpose, day, contact, now) }
     fun shown(error: String?) = error.takeIf { showErrors }
 
     ApplySheet(

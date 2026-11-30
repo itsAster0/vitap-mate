@@ -14,7 +14,7 @@ use super::{Backend, Kind};
 use crate::convex::{CallError, ConvexClient, Served};
 use crate::device::EdgeError;
 use crate::remote::server_code::ServerCode;
-use crate::{Core, CoreError, unix_now};
+use crate::{Core, CoreError};
 
 /// How long a call may take; engine calls (`vtop:*`) get [`ENGINE_TIMEOUT`].
 const TIMEOUT: Duration = Duration::from_secs(15);
@@ -217,7 +217,7 @@ impl Core {
         let mut retried = false;
         loop {
             let device = self.device();
-            let time = unix_now().saturating_add(device.clock_offset);
+            let time = self.shared.unix_now().saturating_add(device.clock_offset);
             let signed = json!({
                 "key": device_sig::public_key(&device.seed).unwrap_or_default(),
                 "time": time,
@@ -234,9 +234,8 @@ impl Core {
                     // The edge answered seconds; a Convex function may answer ms.
                     let server_time =
                         server_time.map(|t| if t > 10_000_000_000 { t / 1000 } else { t });
-                    let offset = server_time
-                        .unwrap_or_else(unix_now)
-                        .saturating_sub(unix_now());
+                    let now = self.shared.unix_now();
+                    let offset = server_time.unwrap_or(now).saturating_sub(now);
                     info!(offset, "clock offset from the server");
                     self.set_clock_offset(offset);
                     retried = true;

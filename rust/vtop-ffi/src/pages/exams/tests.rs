@@ -107,6 +107,37 @@ fn opens_on_the_next_exam_else_the_last_dated() {
     assert_eq!(Exams::new(data(vec![]), (0, 0)).opens, 0);
 }
 
+#[test]
+fn a_paper_is_done_once_its_start_passes_in_india() {
+    let paper = |date: &str, time: &str| ScheduledPaper::from(&record("A", "TH", date, time));
+    let timed = paper("10-Aug-2026", "09:30 AM - 11:00 AM");
+    let untimed = paper("10-Aug-2026", "");
+    let undated = paper("-", "-");
+    // Unix ms at `minute` on 2026-08-10 in India (UTC+05:30).
+    let at = |days: i32, minute: i64| {
+        (i64::from(day("2026-08-10") + days) * 86_400 + minute * 60 - 19_800) * 1000
+    };
+    for (paper, at_ms, done) in [
+        (&timed, at(-1, 23 * 60), false),
+        (&timed, at(0, 9 * 60 + 29), false),
+        (&timed, at(0, 9 * 60 + 30), true),
+        (&timed, at(1, 0), true),
+        (&untimed, at(0, 23 * 60 + 58), false),
+        (&untimed, at(0, 23 * 60 + 59), true),
+        // 00:10 the next day in India is still the 10th in UTC.
+        (&untimed, at(1, 10), true),
+        (&undated, at(400, 0), false),
+    ] {
+        assert_eq!(
+            exam_paper_done(paper.clone(), at_ms),
+            done,
+            "{:?} {:?} at {at_ms}",
+            paper.day,
+            paper.start
+        );
+    }
+}
+
 /// Fall 2024-25 (freshers'): one CAT, which VTOP lists after the FAT.
 #[test]
 fn exams_in_date_order() {

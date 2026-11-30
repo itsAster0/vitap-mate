@@ -3,7 +3,7 @@
 //! flows, filtered, and turned into the student's runs ([`runs`]); finished runs outlive the
 //! logs in `<cache>/activity.jsonl` ([`history`]).
 
-mod history;
+pub(crate) mod history;
 mod runs;
 #[cfg(test)]
 mod tests;

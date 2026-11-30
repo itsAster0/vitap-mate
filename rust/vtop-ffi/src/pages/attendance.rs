@@ -129,7 +129,7 @@ impl Core {
             ) else {
                 return Ok(Vec::new());
             };
-            let (today, minute) = records::ist_now();
+            let (today, minute) = self.ist_now();
             let outlook: Vec<CourseOutlook> = Attendance::from(attendance)
                 .courses
                 .iter()
@@ -168,7 +168,7 @@ impl Core {
             let calendar = self
                 .read_page::<AcademicCalendarData>(CALENDAR)
                 .map(|data| calendar::SemesterCalendar::of(&data));
-            let (today, _) = records::ist_now();
+            let (today, _) = self.ist_now();
             let held: Vec<(String, ClassKind)> =
                 records::timetable_days(&slots, from_day, count, calendar.as_ref())
                     .iter()
@@ -199,7 +199,7 @@ impl Core {
     /// calendar; none without a calendar (its last class day is unknown).
     pub(crate) fn plans(&self, course: &AttendanceCourse) -> Vec<AttendancePlan> {
         self.plan_inputs().map_or_default(|(calendar, slots)| {
-            let (today, minute) = records::ist_now();
+            let (today, minute) = self.ist_now();
             let through = self
                 .cached_history(course)
                 .and_then(|classes| records::counted_through(course, &classes));

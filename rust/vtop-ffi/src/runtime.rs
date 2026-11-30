@@ -52,14 +52,16 @@ pub(crate) trait Clock: Send + Sync {
     fn sleep(&self, ms: u64) -> Pin<Box<dyn Future<Output = ()> + Send>>;
 }
 
-/// The phone's clock and smol's timer.
-pub(crate) struct SystemClock;
+/// The phone's clock, moved by a shift in ms (the debug hook `DevConfig::clock_shift_min`, so
+/// Rust's "now" matches the times Kotlin passes in), and smol's timer.
+pub(crate) struct SystemClock(pub(crate) i64);
 
 impl Clock for SystemClock {
     fn now_ms(&self) -> i64 {
         SystemTime::now()
             .duration_since(SystemTime::UNIX_EPOCH)
             .map_or(0, |elapsed| elapsed.as_millis() as i64)
+            + self.0
     }
 
     fn sleep(&self, ms: u64) -> Pin<Box<dyn Future<Output = ()> + Send>> {
@@ -79,7 +81,7 @@ pub(crate) struct Runtime {
 
 impl Default for Runtime {
     fn default() -> Self {
-        Self::new(Arc::new(SystemClock))
+        Self::new(Arc::new(SystemClock(0)))
     }
 }
 

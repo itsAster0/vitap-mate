@@ -262,32 +262,24 @@ impl Core {
             Ok(())
         });
     }
+}
 
+impl Core {
     /// The inbox file's size, for the app's storage cap.
-    pub fn changes_bytes(&self, flow: String) -> u64 {
-        traced_sync("changes_bytes", &flow, || {
-            Ok(fs::metadata(self.at(FILE)).map_or(0, |meta| meta.len()))
-        })
-        .unwrap_or(0)
+    pub(crate) fn changes_bytes(&self) -> u64 {
+        fs::metadata(self.at(FILE)).map_or(0, |meta| meta.len())
     }
 
     /// Drops the oldest changes until the file is at most `max_bytes`.
-    pub fn trim_changes(&self, flow: String, max_bytes: u64) {
-        #[expect(
-            clippy::let_underscore_must_use,
-            reason = "traced_sync already logs the error"
-        )]
-        let _ = traced_sync("trim_changes", &flow, || {
-            self.update_store(|store| {
-                let before = store.changes.len();
-                trim(store, max_bytes);
-                info!(
-                    dropped = before - store.changes.len(),
-                    kept = store.changes.len(),
-                    "changes trimmed"
-                );
-            });
-            Ok(())
+    pub(crate) fn trim_changes(&self, max_bytes: u64) {
+        self.update_store(|store| {
+            let before = store.changes.len();
+            trim(store, max_bytes);
+            info!(
+                dropped = before - store.changes.len(),
+                kept = store.changes.len(),
+                "changes trimmed"
+            );
         });
     }
 }

@@ -777,7 +777,7 @@ impl Core {
     /// instructional day) or without a calendar. No network.
     pub fn cached_wrapped(&self, flow: String) -> Option<WrappedReport> {
         traced_sync("cached_wrapped", &flow, || {
-            Ok(self.wrapped(&flow, records::today_ist_day()))
+            Ok(self.wrapped(&flow, self.ist_now().0))
         })
         .ok()
         .flatten()
@@ -810,7 +810,7 @@ impl Core {
     /// copy. No network.
     pub fn wrapped_missing_days(&self, flow: String) -> Vec<i32> {
         traced_sync("wrapped_missing_days", &flow, || {
-            let today = records::today_ist_day();
+            let today = self.ist_now().0;
             let missing: Vec<i32> = self
                 .class_days()
                 .into_iter()

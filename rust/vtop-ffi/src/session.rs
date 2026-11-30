@@ -1,7 +1,6 @@
 //! Sign-in, the OTP prompt, signing in again when VTOP ends the session, and sign-out.
 
 use std::sync::Arc;
-use std::time::SystemTime;
 
 use tracing::{info, warn};
 use vtop_core::VtopError;
@@ -11,7 +10,7 @@ use crate::remote::route;
 use crate::store::account::{AccountFile, SavedPassword};
 use crate::{
     ACCOUNT, Account, Core, CoreError, OtpRejection, OtpVia, SESSION, STUDENT_FILES, SavedAccount,
-    Session, SignIn, Slot, demo, obs, traced, traced_sync, unix_now,
+    Session, SignIn, Slot, demo, obs, traced, traced_sync,
 };
 
 #[uniffi::export]
@@ -221,7 +220,7 @@ impl Core {
             let age = session
                 .client
                 .logged_in_at()
-                .map(|at| (unix_now() as u64).saturating_sub(at));
+                .map(|at| self.shared.unix_now().unsigned_abs().saturating_sub(at));
             if age.is_some_and(|age| age <= max_age_secs) {
                 return Ok(());
             }
@@ -432,9 +431,7 @@ impl Core {
             // next server call proves this one.
             self.set_aside_identity();
         }
-        let saved_at_ms = SystemTime::now()
-            .duration_since(SystemTime::UNIX_EPOCH)
-            .map_or(0, |elapsed| elapsed.as_millis() as u64);
+        let saved_at_ms = u64::try_from(self.shared.runtime.clock().now_ms()).unwrap_or(0);
         let mut account = session.account.clone();
         if let Ok(regno) = session.client.registration_number() {
             account.registration_number = Some(regno);

@@ -213,11 +213,6 @@ pub(crate) fn next_after(ids: &[String], last: Option<&str>) -> Option<String> {
     ids.get(at).cloned()
 }
 
-/// Today in India, days since 1970-01-01.
-fn ist_day(now_ms: i64) -> i32 {
-    i32::try_from((now_ms.div_euclid(1000) + 19_800).div_euclid(86_400)).unwrap_or(i32::MAX)
-}
-
 /// Why a run stopped before its end.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Stop {
@@ -427,7 +422,7 @@ impl Run {
         pages.extend(selected.map(|semester| SyncPage::Page(PageId::Grades, semester)));
         pages.push(SyncPage::of(PageId::GradeHistory));
         // Recent biometric days not final yet, so campus times build up over the semester.
-        let today = ist_day(self.core.schedule.runtime.clock().now_ms());
+        let today = crate::pages::records::ist_day(self.core.schedule.runtime.clock().now_ms());
         let complete = self.source.complete_days(flow, today - 13, today);
         let days = self
             .core

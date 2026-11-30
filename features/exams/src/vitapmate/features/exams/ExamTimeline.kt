@@ -30,8 +30,8 @@ private sealed interface Line {
  * between them; past days without headers, their papers carrying the date. Papers without a
  * date close the list, then the data's age. The first paper still to come is [Line.Paper.next].
  */
-private fun lines(papers: List<ScheduledPaper>, today: Int, minute: Int, showGaps: Boolean): List<Line> {
-    val next = papers.firstOrNull { it.day != null && !it.done(today, minute) }
+private fun lines(papers: List<ScheduledPaper>, today: Int, done: Set<ScheduledPaper>, showGaps: Boolean): List<Line> {
+    val next = papers.firstOrNull { it.day != null && it !in done }
     val days = papers.mapNotNull { it.day }.distinct().sorted()
     val out = mutableListOf<Line>()
     days.forEachIndexed { i, day ->
@@ -51,12 +51,13 @@ internal fun ExamTimeline(
     state: LazyListState,
     today: Int,
     minute: Int,
+    done: Set<ScheduledPaper>,
     expanded: List<String>,
     showGaps: Boolean = true,
     onToggle: (ScheduledPaper) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val lines = lines(group.papers, today, minute, showGaps)
+    val lines = lines(group.papers, today, done, showGaps)
     val undated = group.papers.filter { it.day == null }
     LazyColumn(
         modifier.fillMaxSize(),
@@ -69,7 +70,7 @@ internal fun ExamTimeline(
         ),
     ) {
         // Written papers that stay folded, by line: consecutive ones join into one block.
-        val folded = lines.map { it is Line.Paper && it.paper.done(today, minute) && "${group.name}/${it.paper.key}" !in expanded }
+        val folded = lines.map { it is Line.Paper && it.paper in done && "${group.name}/${it.paper.key}" !in expanded }
         itemsIndexed(lines, key = { _, l -> l.key }) { i, line ->
             val joinedAbove = folded[i] && folded.getOrElse(i - 1) { false }
             val joinedBelow = folded[i] && folded.getOrElse(i + 1) { false }
@@ -79,14 +80,14 @@ internal fun ExamTimeline(
                 is Line.Gap -> GapRow(line.days, item)
                 is Line.Paper -> {
                     val paper = line.paper
-                    val done = paper.done(today, minute)
+                    val written = paper in done
                     ExamCard(
                         paper,
                         today,
                         minute,
-                        done,
+                        written,
                         line.next,
-                        open = !done || "${group.name}/${paper.key}" in expanded,
+                        open = !written || "${group.name}/${paper.key}" in expanded,
                         onToggle = { onToggle(paper) },
                         item.testTag("exams.paper.${group.name.tagKey()}.${paper.key}"),
                         shape = RoundedCornerShape(
@@ -117,10 +118,4 @@ internal fun ExamTimeline(
             UpdatedFooter()
         }
     }
-}
-
-/** Written already: the day is past, or today's start (the day's end without a time) has gone. */
-internal fun ScheduledPaper.done(today: Int, minute: Int): Boolean {
-    val day = day ?: return false
-    return day < today || day == today && (start ?: (23 * 60 + 59)) <= minute
 }

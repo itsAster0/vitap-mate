@@ -1302,11 +1302,7 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_vtop_ffi_checksum_func_gmail_parse_client(
     ): Int
-    external fun uniffi_vtop_ffi_checksum_func_activity_bytes(
-    ): Int
     external fun uniffi_vtop_ffi_checksum_func_activity_save(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_func_activity_trim(
     ): Int
     external fun uniffi_vtop_ffi_checksum_func_current_or_next_meal(
     ): Int
@@ -1337,6 +1333,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_vtop_ffi_checksum_func_page_id_name(
     ): Int
     external fun uniffi_vtop_ffi_checksum_func_biometric_backoff_secs(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_func_exam_paper_done(
     ): Int
     external fun uniffi_vtop_ffi_checksum_func_gmail_otp(
     ): Int
@@ -1540,8 +1538,6 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_vtop_ffi_checksum_method_core_changes(
     ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_changes_bytes(
-    ): Int
     external fun uniffi_vtop_ffi_checksum_method_core_changes_to_notify(
     ): Int
     external fun uniffi_vtop_ffi_checksum_method_core_clear_changes(
@@ -1551,8 +1547,6 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_vtop_ffi_checksum_method_core_mark_changes_seen(
     ): Int
     external fun uniffi_vtop_ffi_checksum_method_core_mark_page_seen(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_trim_changes(
     ): Int
     external fun uniffi_vtop_ffi_checksum_method_core_unseen_change_ids(
     ): Int
@@ -1777,6 +1771,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_vtop_ffi_checksum_method_core_signed_in_user(
     ): Int
     external fun uniffi_vtop_ffi_checksum_method_core_submit_otp(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_enforce_store_cap(
     ): Int
     external fun uniffi_vtop_ffi_checksum_method_core_password_rejected_on_server(
     ): Int
@@ -2154,8 +2150,6 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_vtop_ffi_fn_method_core_changes(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_vtop_ffi_fn_method_core_changes_bytes(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Long
     external fun uniffi_vtop_ffi_fn_method_core_changes_to_notify(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_vtop_ffi_fn_method_core_clear_changes(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -2165,8 +2159,6 @@ internal object UniffiLib {
     external fun uniffi_vtop_ffi_fn_method_core_mark_changes_seen(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     external fun uniffi_vtop_ffi_fn_method_core_mark_page_seen(`ptr`: Long,`flow`: RustBuffer.ByValue,`kind`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    external fun uniffi_vtop_ffi_fn_method_core_trim_changes(`ptr`: Long,`flow`: RustBuffer.ByValue,`maxBytes`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     external fun uniffi_vtop_ffi_fn_method_core_unseen_change_ids(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -2392,6 +2384,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_vtop_ffi_fn_method_core_submit_otp(`ptr`: Long,`flow`: RustBuffer.ByValue,`code`: RustBuffer.ByValue,
     ): Long
+    external fun uniffi_vtop_ffi_fn_method_core_enforce_store_cap(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
     external fun uniffi_vtop_ffi_fn_method_core_password_rejected_on_server(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     external fun uniffi_vtop_ffi_fn_method_core_watch_account(`ptr`: Long,`flow`: RustBuffer.ByValue,`listener`: Long,uniffi_out_err: UniffiRustCallStatus, 
@@ -2764,11 +2758,7 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_vtop_ffi_fn_func_gmail_parse_client(`bytes`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_vtop_ffi_fn_func_activity_bytes(`cacheDir`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Long
     external fun uniffi_vtop_ffi_fn_func_activity_save(`cacheDir`: RustBuffer.ByValue,`since`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    external fun uniffi_vtop_ffi_fn_func_activity_trim(`cacheDir`: RustBuffer.ByValue,`max`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     external fun uniffi_vtop_ffi_fn_func_current_or_next_meal(`minute`: Int,`windows`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -2800,17 +2790,19 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_vtop_ffi_fn_func_biometric_backoff_secs(uniffi_out_err: UniffiRustCallStatus, 
     ): Long
+    external fun uniffi_vtop_ffi_fn_func_exam_paper_done(`paper`: RustBuffer.ByValue,`atMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
     external fun uniffi_vtop_ffi_fn_func_gmail_otp(`messageJson`: RustBuffer.ByValue,`since`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_vtop_ffi_fn_func_plan_gpa(`courses`: RustBuffer.ByValue,`cgpa`: RustBuffer.ByValue,`completedCredits`: RustBuffer.ByValue,`target`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_vtop_ffi_fn_func_semester_summary(`courses`: RustBuffer.ByValue,`history`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_vtop_ffi_fn_func_check_general_outing(`rules`: RustBuffer.ByValue,`place`: RustBuffer.ByValue,`purpose`: RustBuffer.ByValue,`leaving`: RustBuffer.ByValue,`returning`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_vtop_ffi_fn_func_check_general_outing(`rules`: RustBuffer.ByValue,`place`: RustBuffer.ByValue,`purpose`: RustBuffer.ByValue,`leaving`: RustBuffer.ByValue,`returning`: RustBuffer.ByValue,`atMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_vtop_ffi_fn_func_check_weekend_outing(`rules`: RustBuffer.ByValue,`purpose`: RustBuffer.ByValue,`day`: RustBuffer.ByValue,`contact`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_vtop_ffi_fn_func_check_weekend_outing(`rules`: RustBuffer.ByValue,`purpose`: RustBuffer.ByValue,`day`: RustBuffer.ByValue,`contact`: RustBuffer.ByValue,`atMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_vtop_ffi_fn_func_general_outing_times(`rules`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_vtop_ffi_fn_func_general_outing_times(`rules`: RustBuffer.ByValue,`atMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_vtop_ffi_fn_func_general_return_last_day(`day`: Int,uniffi_out_err: UniffiRustCallStatus, 
     ): Int
@@ -2992,13 +2984,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_vtop_ffi_checksum_func_gmail_parse_client() and 0xFFFF) != 23010) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_func_activity_bytes() and 0xFFFF) != 61036) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
     if ((lib.uniffi_vtop_ffi_checksum_func_activity_save() and 0xFFFF) != 47303) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_vtop_ffi_checksum_func_activity_trim() and 0xFFFF) != 57183) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_func_current_or_next_meal() and 0xFFFF) != 56095) {
@@ -3046,6 +3032,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_vtop_ffi_checksum_func_biometric_backoff_secs() and 0xFFFF) != 32703) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_vtop_ffi_checksum_func_exam_paper_done() and 0xFFFF) != 36941) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_vtop_ffi_checksum_func_gmail_otp() and 0xFFFF) != 37942) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -3055,13 +3044,13 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_vtop_ffi_checksum_func_semester_summary() and 0xFFFF) != 44107) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_func_check_general_outing() and 0xFFFF) != 13709) {
+    if ((lib.uniffi_vtop_ffi_checksum_func_check_general_outing() and 0xFFFF) != 39551) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_func_check_weekend_outing() and 0xFFFF) != 26010) {
+    if ((lib.uniffi_vtop_ffi_checksum_func_check_weekend_outing() and 0xFFFF) != 27371) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_func_general_outing_times() and 0xFFFF) != 40461) {
+    if ((lib.uniffi_vtop_ffi_checksum_func_general_outing_times() and 0xFFFF) != 46137) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_func_general_return_last_day() and 0xFFFF) != 52181) {
@@ -3349,9 +3338,6 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_vtop_ffi_checksum_method_core_changes() and 0xFFFF) != 36752) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_changes_bytes() and 0xFFFF) != 34191) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
     if ((lib.uniffi_vtop_ffi_checksum_method_core_changes_to_notify() and 0xFFFF) != 31695) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -3365,9 +3351,6 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_method_core_mark_page_seen() and 0xFFFF) != 48595) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_trim_changes() and 0xFFFF) != 34611) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_method_core_unseen_change_ids() and 0xFFFF) != 14555) {
@@ -3704,6 +3687,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_method_core_submit_otp() and 0xFFFF) != 18234) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_enforce_store_cap() and 0xFFFF) != 39266) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_method_core_password_rejected_on_server() and 0xFFFF) != 43802) {
@@ -7326,11 +7312,6 @@ public interface CoreInterface {
     fun `changes`(`flow`: kotlin.String): List<Change>
     
     /**
-     * The inbox file's size, for the app's storage cap.
-     */
-    fun `changesBytes`(`flow`: kotlin.String): kotlin.ULong
-    
-    /**
      * Changes since the last notification watermark (defaulting to 24 h on first run) whose kind
      * is enabled in settings. Does not advance the watermark until [`Self::mark_changes_notified`]
      * is called after Kotlin posts them.
@@ -7356,11 +7337,6 @@ public interface CoreInterface {
      * The student opened the page that shows `kind`: its changes so far count as seen.
      */
     fun `markPageSeen`(`flow`: kotlin.String, `kind`: ChangeKind)
-    
-    /**
-     * Drops the oldest changes until the file is at most `max_bytes`.
-     */
-    fun `trimChanges`(`flow`: kotlin.String, `maxBytes`: kotlin.ULong)
     
     /**
      * The ids of the changes [`Self::unseen_changes`] counts.
@@ -8011,6 +7987,13 @@ public interface CoreInterface {
     fun `signedInUser`(`flow`: kotlin.String): kotlin.String?
     
     suspend fun `submitOtp`(`flow`: kotlin.String, `code`: kotlin.String)
+    
+    /**
+     * Keeps the app's history small: past [`STORE_MAX_BYTES`] together, each store is cut to
+     * its share of [`STORE_TARGET_BYTES`], oldest first. Runs at start and after each sync.
+     * Blocking.
+     */
+    fun `enforceStoreCap`(`flow`: kotlin.String)
     
     /**
      * VTOP rejected the password the server keeps (its `credentials_rejected` push): kept with
@@ -9820,23 +9803,6 @@ open class Core: Disposable, AutoCloseable, CoreInterface
 
     
     /**
-     * The inbox file's size, for the app's storage cap.
-     */override fun `changesBytes`(`flow`: kotlin.String): kotlin.ULong {
-            return FfiConverterULong.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_changes_bytes(
-        it,
-        
-        FfiConverterString.lower(`flow`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
      * Changes since the last notification watermark (defaulting to 24 h on first run) whose kind
      * is enabled in settings. Does not advance the watermark until [`Self::mark_changes_notified`]
      * is called after Kotlin posts them.
@@ -9915,23 +9881,6 @@ open class Core: Disposable, AutoCloseable, CoreInterface
         
         FfiConverterString.lower(`flow`),
         FfiConverterTypeChangeKind.lower(`kind`),_status)
-}
-    }
-    
-    
-
-    
-    /**
-     * Drops the oldest changes until the file is at most `max_bytes`.
-     */override fun `trimChanges`(`flow`: kotlin.String, `maxBytes`: kotlin.ULong)
-        = 
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_trim_changes(
-        it,
-        
-        FfiConverterString.lower(`flow`),
-        FfiConverterULong.lower(`maxBytes`),_status)
 }
     }
     
@@ -12580,6 +12529,24 @@ open class Core: Disposable, AutoCloseable, CoreInterface
         CoreException.ErrorHandler,
     )
     }
+
+    
+    /**
+     * Keeps the app's history small: past [`STORE_MAX_BYTES`] together, each store is cut to
+     * its share of [`STORE_TARGET_BYTES`], oldest first. Runs at start and after each sync.
+     * Blocking.
+     */override fun `enforceStoreCap`(`flow`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_enforce_store_cap(
+        it,
+        
+        FfiConverterString.lower(`flow`),_status)
+}
+    }
+    
+    
 
     
     /**
@@ -21020,6 +20987,12 @@ data class AttendancePlan (
      * The days of `upcoming`, oldest first, with how many classes each holds.
      */
     val `days`: List<PlanDay>
+    , 
+    /**
+     * No classes left this semester (to the semester's end, none upcoming or unposted): nothing
+     * to skip or attend.
+     */
+    val `semesterOver`: kotlin.Boolean
     
 ){
     
@@ -21046,6 +21019,7 @@ public object FfiConverterTypeAttendancePlan: FfiConverterRustBuffer<AttendanceP
             FfiConverterOptionalInt.read(buf),
             FfiConverterDouble.read(buf),
             FfiConverterSequenceTypePlanDay.read(buf),
+            FfiConverterBoolean.read(buf),
         )
     }
 
@@ -21059,7 +21033,8 @@ public object FfiConverterTypeAttendancePlan: FfiConverterRustBuffer<AttendanceP
             FfiConverterInt.allocationSize(value.`canMiss`) +
             FfiConverterOptionalInt.allocationSize(value.`mustAttend`) +
             FfiConverterDouble.allocationSize(value.`bestPercent`) +
-            FfiConverterSequenceTypePlanDay.allocationSize(value.`days`)
+            FfiConverterSequenceTypePlanDay.allocationSize(value.`days`) +
+            FfiConverterBoolean.allocationSize(value.`semesterOver`)
     )
 
     override fun write(value: AttendancePlan, buf: ByteBuffer) {
@@ -21073,6 +21048,7 @@ public object FfiConverterTypeAttendancePlan: FfiConverterRustBuffer<AttendanceP
             FfiConverterOptionalInt.write(value.`mustAttend`, buf)
             FfiConverterDouble.write(value.`bestPercent`, buf)
             FfiConverterSequenceTypePlanDay.write(value.`days`, buf)
+            FfiConverterBoolean.write(value.`semesterOver`, buf)
     }
 }
 
@@ -22716,6 +22692,12 @@ data class DevConfig (
      * `debug_assertions`.
      */
     val `debuggable`: kotlin.Boolean
+    , 
+    /**
+     * Minutes the clock is moved by (`debug.vitapmate.clock_shift_min`, which Kotlin's
+     * `clockMs()` applies too); 0 when unset.
+     */
+    val `clockShiftMin`: kotlin.Long
     
 ){
     
@@ -22735,19 +22717,22 @@ public object FfiConverterTypeDevConfig: FfiConverterRustBuffer<DevConfig> {
             FfiConverterUInt.read(buf),
             FfiConverterUInt.read(buf),
             FfiConverterBoolean.read(buf),
+            FfiConverterLong.read(buf),
         )
     }
 
     override fun allocationSize(value: DevConfig) = (
             FfiConverterUInt.allocationSize(value.`sessionReuseMinutes`) +
             FfiConverterUInt.allocationSize(value.`requestTimeoutS`) +
-            FfiConverterBoolean.allocationSize(value.`debuggable`)
+            FfiConverterBoolean.allocationSize(value.`debuggable`) +
+            FfiConverterLong.allocationSize(value.`clockShiftMin`)
     )
 
     override fun write(value: DevConfig, buf: ByteBuffer) {
             FfiConverterUInt.write(value.`sessionReuseMinutes`, buf)
             FfiConverterUInt.write(value.`requestTimeoutS`, buf)
             FfiConverterBoolean.write(value.`debuggable`, buf)
+            FfiConverterLong.write(value.`clockShiftMin`, buf)
     }
 }
 
@@ -50170,20 +50155,6 @@ public object FfiConverterMapStringTypePrefValue: FfiConverterRustBuffer<Map<kot
     
 
         /**
-         * How big the saved history is.
-         */ fun `activityBytes`(`cacheDir`: kotlin.String): kotlin.ULong {
-            return FfiConverterULong.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_func_activity_bytes(
-    
-        
-        FfiConverterString.lower(`cacheDir`),_status)
-}
-    )
-    }
-    
-
-        /**
          * Saves the finished runs in `<cache_dir>/logs` that aren't saved yet, oldest first. `since`
          * is when this process started (flows before it without an end were cut off). Blocking.
          */ fun `activitySave`(`cacheDir`: kotlin.String, `since`: kotlin.Long)
@@ -50194,20 +50165,6 @@ public object FfiConverterMapStringTypePrefValue: FfiConverterRustBuffer<Map<kot
         
         FfiConverterString.lower(`cacheDir`),
         FfiConverterLong.lower(`since`),_status)
-}
-    
-    
-
-        /**
-         * Drops the oldest saved runs until the file is at most `max` bytes. Blocking.
-         */ fun `activityTrim`(`cacheDir`: kotlin.String, `max`: kotlin.ULong)
-        = 
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_func_activity_trim(
-    
-        
-        FfiConverterString.lower(`cacheDir`),
-        FfiConverterULong.lower(`max`),_status)
 }
     
     
@@ -50433,6 +50390,21 @@ public object FfiConverterMapStringTypePrefValue: FfiConverterRustBuffer<Map<kot
     
 
         /**
+         * Whether `paper` is written already at unix ms `at_ms` (read in India).
+         */ fun `examPaperDone`(`paper`: ScheduledPaper, `atMs`: kotlin.Long): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_func_exam_paper_done(
+    
+        
+        FfiConverterTypeScheduledPaper.lower(`paper`),
+        FfiConverterLong.lower(`atMs`),_status)
+}
+    )
+    }
+    
+
+        /**
          * The OTP in a Gmail API message (`users.messages.get`, `format=full`, as
          * JSON) when VTOP sent it at or after `since` (unix seconds); None for an
          * older mail, another sender, no code or JSON that is not a message.
@@ -50485,8 +50457,8 @@ public object FfiConverterMapStringTypePrefValue: FfiConverterRustBuffer<Map<kot
     
 
         /**
-         * The problems with a general outing, by field, as of now in India.
-         */ fun `checkGeneralOuting`(`rules`: GeneralOutingRules, `place`: kotlin.String, `purpose`: kotlin.String, `leaving`: OutingMoment, `returning`: OutingMoment): GeneralOutingCheck {
+         * The problems with a general outing, by field, as of unix ms `at_ms` (read in India).
+         */ fun `checkGeneralOuting`(`rules`: GeneralOutingRules, `place`: kotlin.String, `purpose`: kotlin.String, `leaving`: OutingMoment, `returning`: OutingMoment, `atMs`: kotlin.Long): GeneralOutingCheck {
             return FfiConverterTypeGeneralOutingCheck.lift(
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_vtop_ffi_fn_func_check_general_outing(
@@ -50496,15 +50468,16 @@ public object FfiConverterMapStringTypePrefValue: FfiConverterRustBuffer<Map<kot
         FfiConverterString.lower(`place`),
         FfiConverterString.lower(`purpose`),
         FfiConverterTypeOutingMoment.lower(`leaving`),
-        FfiConverterTypeOutingMoment.lower(`returning`),_status)
+        FfiConverterTypeOutingMoment.lower(`returning`),
+        FfiConverterLong.lower(`atMs`),_status)
 }
     )
     }
     
 
         /**
-         * The problems with a weekend outing, by field, as of today in India.
-         */ fun `checkWeekendOuting`(`rules`: WeekendOutingRules, `purpose`: kotlin.String, `day`: kotlin.Int?, `contact`: kotlin.String): WeekendOutingCheck {
+         * The problems with a weekend outing, by field, as of `at_ms`'s day in India.
+         */ fun `checkWeekendOuting`(`rules`: WeekendOutingRules, `purpose`: kotlin.String, `day`: kotlin.Int?, `contact`: kotlin.String, `atMs`: kotlin.Long): WeekendOutingCheck {
             return FfiConverterTypeWeekendOutingCheck.lift(
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_vtop_ffi_fn_func_check_weekend_outing(
@@ -50513,21 +50486,23 @@ public object FfiConverterMapStringTypePrefValue: FfiConverterRustBuffer<Map<kot
         FfiConverterTypeWeekendOutingRules.lower(`rules`),
         FfiConverterString.lower(`purpose`),
         FfiConverterOptionalInt.lower(`day`),
-        FfiConverterString.lower(`contact`),_status)
+        FfiConverterString.lower(`contact`),
+        FfiConverterLong.lower(`atMs`),_status)
 }
     )
     }
     
 
         /**
-         * Where the general outing form starts.
-         */ fun `generalOutingTimes`(`rules`: GeneralOutingRules): GeneralOutingTimes {
+         * Where the general outing form starts, opened at unix ms `at_ms`.
+         */ fun `generalOutingTimes`(`rules`: GeneralOutingRules, `atMs`: kotlin.Long): GeneralOutingTimes {
             return FfiConverterTypeGeneralOutingTimes.lift(
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_vtop_ffi_fn_func_general_outing_times(
     
         
-        FfiConverterTypeGeneralOutingRules.lower(`rules`),_status)
+        FfiConverterTypeGeneralOutingRules.lower(`rules`),
+        FfiConverterLong.lower(`atMs`),_status)
 }
     )
     }

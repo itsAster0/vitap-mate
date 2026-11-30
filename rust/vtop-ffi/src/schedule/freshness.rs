@@ -67,11 +67,6 @@ pub(crate) fn report_background_problem(core: &Core, error: &CoreError, flow: &s
     }
 }
 
-/// IST epoch day (days since 1970-01-01 in India, UTC+05:30) for wall time `now_ms`.
-pub(crate) fn ist_day_of(now_ms: i64) -> i32 {
-    (now_ms.div_euclid(1000) + 19_800).div_euclid(86_400) as i32
-}
-
 /// One Rust-initiated flow (`<src>.calendar`, `<src>.exams`, `sync.stale`): logs `start`, `done`,
 /// or `cancelled` (on drop) as Kotlin's `flow()` does, and registers unattended flows in
 /// [`crate::remote::consent::State::unattended`] until it ends or is dropped.
@@ -367,7 +362,7 @@ impl Freshness {
             if !core.settings().auto_refresh {
                 return false;
             }
-            let today = ist_day_of(core.schedule.runtime.clock().now_ms());
+            let today = crate::pages::records::ist_day(core.schedule.runtime.clock().now_ms());
             if !source.has_exam_on("", today) {
                 return false;
             }
@@ -393,7 +388,7 @@ impl Freshness {
             let flow =
                 FlowRun::start_with_id(&core_run, format!("{src_owned}.exams"), id_run, false);
             let id = flow.id().to_owned();
-            let today = ist_day_of(core_run.schedule.runtime.clock().now_ms());
+            let today = crate::pages::records::ist_day(core_run.schedule.runtime.clock().now_ms());
             if !source.has_exam_on(&id, today) {
                 flow.done();
                 return Ok(false);

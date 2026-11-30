@@ -6,7 +6,7 @@ use vtop_core::types::{
 };
 
 use super::diff::detect;
-use super::store::{FORMAT, Store, add, migrate, now_ms, prime, trim, upgraded};
+use super::store::{FORMAT, Store, add, migrate, prime, trim, upgraded};
 use super::*;
 use crate::pages::grades::GRADES;
 use crate::pages::marks::MARKS;
@@ -567,7 +567,7 @@ fn store_primes_dedupes_and_trims() {
 
 #[test]
 fn core_records_only_after_a_primed_copy() {
-    let dir = std::env::temp_dir().join(format!("changes-{}", now_ms()));
+    let dir = std::env::temp_dir().join(format!("changes-core-{}", std::process::id()));
     fs::create_dir_all(dir.join(format!("{PAGES}/S"))).unwrap();
     let core = Core::for_test(&dir);
     core.write_plain(SELECTED, &"S".to_string());

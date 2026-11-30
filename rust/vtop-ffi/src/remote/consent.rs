@@ -26,7 +26,7 @@ use tracing::{info, warn};
 use crate::remote::handover::{HandoverAsk, HandoverStatus};
 use crate::remote::regno::RegnoAnswer;
 use crate::settings::TunableKey;
-use crate::{Core, CoreError, Shared, store, traced_sync, unix_now};
+use crate::{Core, CoreError, Shared, store, traced_sync};
 
 pub(crate) const FILE: &str = "consent.json";
 /// How long an answer covers the rest of its flow (one screen's pages, `sync.all`).
@@ -851,7 +851,7 @@ async fn decide(
     loop {
         {
             let mut state = shared.consent();
-            let now = unix_now();
+            let now = shared.unix_now();
             state.answered.retain(|_, (at, _)| now - *at < FLOW_GRANT_S);
             if flow.is_empty() || !shared.events.has_listener() {
                 return Denied(DeniedWhy::NoGate);
@@ -905,7 +905,8 @@ async fn decide(
         let send = matches!(answer, CookieAnswer::Allow { .. });
         let (decision, waiters) = {
             let mut state = shared.consent();
-            state.answered.insert(key.clone(), (unix_now(), send));
+            let now = shared.unix_now();
+            state.answered.insert(key.clone(), (now, send));
             if let CookieAnswer::Allow { remember: true } = answer {
                 state.remembered.insert(kind);
                 save(&state);

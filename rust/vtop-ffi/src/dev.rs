@@ -42,6 +42,9 @@ pub struct DevConfig {
     /// (`demo_record.json`). The .so is always a release build, so this comes from the app, not
     /// `debug_assertions`.
     pub debuggable: bool,
+    /// Minutes the clock is moved by (`debug.vitapmate.clock_shift_min`, which Kotlin's
+    /// `clockMs()` applies too); 0 when unset.
+    pub clock_shift_min: i64,
 }
 
 /// Whether the app said it is debuggable; false without a platform (host tests).

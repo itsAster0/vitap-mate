@@ -195,14 +195,12 @@ pub fn activity_save(cache_dir: String, since: i64) {
 }
 
 /// How big the saved history is.
-#[uniffi::export]
-pub fn activity_bytes(cache_dir: String) -> u64 {
+pub(crate) fn activity_bytes(cache_dir: String) -> u64 {
     fs::metadata(path(Path::new(&cache_dir))).map_or(0, |meta| meta.len())
 }
 
 /// Drops the oldest saved runs until the file is at most `max` bytes. Blocking.
-#[uniffi::export]
-pub fn activity_trim(cache_dir: String, max: u64) {
+pub(crate) fn activity_trim(cache_dir: String, max: u64) {
     let path = path(Path::new(&cache_dir));
     let _lock = locked(&LOCK);
     let Ok(text) = fs::read_to_string(&path) else {

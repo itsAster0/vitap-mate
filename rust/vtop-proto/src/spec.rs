@@ -6,6 +6,7 @@
 //! engine already use; never rename one.
 
 use serde::Serialize;
+use serde::de::DeserializeOwned;
 
 use crate::error::VtopResult;
 use crate::http::{Request, Response};
@@ -74,9 +75,13 @@ pub struct PageSpec<T> {
     pub build: fn(&Query) -> VtopResult<Start<T>>,
 }
 
-/// Each [`PageSpec`] in turn, for a list of every page (the engine's).
+/// Each [`PageSpec`] in turn, for a list of every page (the engine's). Pages are read back too
+/// (the phone's cache, older apps), hence `DeserializeOwned`.
 pub trait Visit {
-    fn page<T: Serialize + Send + 'static>(&mut self, spec: &'static PageSpec<T>);
+    fn page<T: Serialize + DeserializeOwned + Send + 'static>(
+        &mut self,
+        spec: &'static PageSpec<T>,
+    );
 }
 
 pub fn each(visit: &mut impl Visit) {
@@ -98,6 +103,21 @@ pub fn each(visit: &mut impl Visit) {
     visit.page(&COURSE_PAGE_COURSES);
     visit.page(&COURSE_PAGE_CLASSES);
     visit.page(&COURSE_PAGE_DETAIL);
+}
+
+/// Each spec's name, in [`each`]'s order.
+pub fn names() -> Vec<&'static str> {
+    struct Names(Vec<&'static str>);
+
+    impl Visit for Names {
+        fn page<T: Serialize + Send + 'static>(&mut self, spec: &'static PageSpec<T>) {
+            self.0.push(spec.name);
+        }
+    }
+
+    let mut names = Names(Vec::new());
+    each(&mut names);
+    names.0
 }
 
 pub const SEMESTERS: PageSpec<SemesterData> = PageSpec {
@@ -415,14 +435,6 @@ impl<T> Machine for Pages<T> {
 mod tests {
     use super::*;
 
-    struct Names(Vec<&'static str>);
-
-    impl Visit for Names {
-        fn page<T: Serialize + Send + 'static>(&mut self, spec: &'static PageSpec<T>) {
-            self.0.push(spec.name);
-        }
-    }
-
     /// One `name args file` line per spec, args comma-joined (`-` for none).
     struct Contract(Vec<String>);
 
@@ -456,12 +468,11 @@ mod tests {
 
     #[test]
     fn every_page_named_once() {
-        let mut names = Names(Vec::new());
-        each(&mut names);
-        let count = names.0.len();
-        names.0.sort_unstable();
-        names.0.dedup();
-        assert_eq!(names.0.len(), count);
+        let mut names = names();
+        let count = names.len();
+        names.sort_unstable();
+        names.dedup();
+        assert_eq!(names.len(), count);
     }
 
     /// Old apps and the deployed engine use each spec's name, args and file, so the checked-in

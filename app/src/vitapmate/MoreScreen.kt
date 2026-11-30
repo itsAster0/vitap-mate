@@ -98,14 +98,13 @@ fun MoreScreen() {
             }
             item("app") {
                 ListGroup("App") {
-                    val context = LocalContext.current
                     InboxRow(unseen)
                     GroupItem(
                         "Fetch all",
                         "more.fetch_all",
                         Lucide.CloudDownload,
                         FetchAll.status ?: "Refresh every VTOP page now",
-                        onClick = { FetchAll.start(context) },
+                        onClick = { FetchAll.start() },
                         trailing = { if (FetchAll.running) LoadingIndicator(Modifier.size(30.dp)) },
                         on = FetchAll.running,
                         below = { if (FetchAll.running) LinearWavyProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp)) },

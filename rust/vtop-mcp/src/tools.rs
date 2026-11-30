@@ -1017,3 +1017,17 @@ impl ServerHandler for VtopTools {
         .with_instructions(INSTRUCTIONS)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    /// A read page with no tool is out of MCP clients' reach. The router macro collects the
+    /// tools from methods, so this reads the source for each spec's constant.
+    #[test]
+    fn every_spec_has_a_tool() {
+        let tools = include_str!("tools.rs");
+        for name in super::spec::names() {
+            let spec = format!("spec::{}", name.to_uppercase());
+            assert!(tools.contains(&spec), "no MCP tool fetches {spec}");
+        }
+    }
+}

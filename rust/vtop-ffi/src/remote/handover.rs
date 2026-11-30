@@ -9,7 +9,7 @@ mod board;
 
 use std::collections::HashMap;
 use std::sync::{MutexGuard, PoisonError};
-use std::time::{Duration, SystemTime};
+use std::time::Duration;
 
 use futures::future::{Either, select};
 use tracing::info;
@@ -120,7 +120,7 @@ impl Core {
     /// tap, drop expired requests and duplicates. No I/O.
     pub fn handover(&self, flow: String, event: HandoverEvent) -> Vec<HandoverEffect> {
         traced_sync("handover", &flow, || {
-            let now = unix_ms();
+            let now = self.shared.runtime.clock().now_ms();
             let mut board = self.shared.handover();
             let (kind, asker, effects) = match event {
                 HandoverEvent::Pushed { data, foreground } => (
@@ -196,11 +196,8 @@ impl Core {
         limit_secs: u32,
     ) -> Result<(), CoreError> {
         traced("answer_handover", &flow, async {
-            match self
-                .shared
-                .handover()
-                .start(&request_id, attempt, unix_ms())
-            {
+            let now = self.shared.runtime.clock().now_ms();
+            match self.shared.handover().start(&request_id, attempt, now) {
                 Start::Run => {}
                 skipped => {
                     info!(?skipped, "session request not answered");
@@ -244,9 +241,8 @@ impl Core {
                 }
             };
             held.finished = true;
-            self.shared
-                .handover()
-                .finish(&request_id, attempt, unix_ms());
+            let now = self.shared.runtime.clock().now_ms();
+            self.shared.handover().finish(&request_id, attempt, now);
             result
         })
         .await
@@ -272,7 +268,8 @@ impl Drop for Held<'_> {
     fn drop(&mut self) {
         if !self.finished {
             info!("session request answer cancelled");
-            (self.shared.handover()).abandon(self.request_id, self.attempt, unix_ms());
+            let now = self.shared.runtime.clock().now_ms();
+            (self.shared.handover()).abandon(self.request_id, self.attempt, now);
         }
     }
 }
@@ -313,12 +310,6 @@ fn push_asker(data: &HashMap<String, String>) -> Option<HandoverAsker> {
         via,
         ip,
     })
-}
-
-fn unix_ms() -> i64 {
-    SystemTime::now()
-        .duration_since(SystemTime::UNIX_EPOCH)
-        .map_or(0, |elapsed| elapsed.as_millis() as i64)
 }
 
 #[cfg(test)]

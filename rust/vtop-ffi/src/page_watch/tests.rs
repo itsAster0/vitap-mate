@@ -1026,3 +1026,30 @@ fn hold_lane_with_a_page(
     );
     (release, blocker.result)
 }
+
+/// Each spec is a [`PageId`] row's one request, or listed here with why it has no row of its own.
+#[test]
+fn every_spec_has_a_page_row_or_a_reason() {
+    let without_row = [
+        // The semester list: read with the timetable's machine, not a page on screen.
+        vtop_core::spec::SEMESTERS.name,
+        // Pages with arguments, reached through a row's item: AttendanceDetail, Grades (the
+        // semester), Biometric (the day), CoursePageCourse (classes and plans).
+        vtop_core::spec::FULL_ATTENDANCE.name,
+        vtop_core::spec::GRADES.name,
+        vtop_core::spec::BIOMETRIC.name,
+        vtop_core::spec::COURSE_PAGE_CLASSES.name,
+        vtop_core::spec::COURSE_PAGE_DETAIL.name,
+        // One course's breakdown, fetched when it is opened in Grades.
+        vtop_core::spec::GRADE_DETAILS.name,
+        // Saved by Profile's fetch.
+        vtop_core::spec::MENTOR.name,
+    ];
+    for name in vtop_core::spec::names() {
+        assert_ne!(
+            PageId::of_spec(name).is_some(),
+            without_row.contains(&name),
+            "{name}: give it a PageId row, or list it here with why not"
+        );
+    }
+}

@@ -13,7 +13,7 @@ use vtop_shared::{device_sig, mail_seal};
 use crate::remote::backend::Kind;
 use crate::remote::backend::identity::Refresh;
 use crate::remote::server_code::ServerCode;
-use crate::{Core, CoreError, traced, unix_now};
+use crate::{Core, CoreError, traced};
 
 const FILE: &str = "device.json";
 
@@ -141,7 +141,9 @@ impl Core {
 
     /// Current unix time in seconds adjusted for the server's clock (`unix_now() + clock_offset`).
     pub(crate) fn server_now(&self) -> i64 {
-        unix_now().saturating_add(self.device().clock_offset)
+        self.shared
+            .unix_now()
+            .saturating_add(self.device().clock_offset)
     }
 
     pub(crate) fn set_clock_offset(&self, offset: i64) {

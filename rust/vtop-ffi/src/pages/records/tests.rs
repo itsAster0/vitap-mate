@@ -238,6 +238,10 @@ fn plans_count_classes_left_by_the_calendar() {
     );
     assert_eq!((plan.can_miss, plan.must_attend), (0, Some(2)));
     assert!((plan.best_percent - 32.0 / 42.0 * 100.0).abs() < 1e-9);
+    assert!(!plan.semester_over);
+    // After the last class day nothing is left to attend.
+    let over = &attendance_plans(theory, &slots, &calendar, 20_773, 0, None)[0];
+    assert!(over.semester_over);
     // Labs stop at the Lab FAT; the 2 sessions not posted yet still count.
     let lab = &courses(vec![record("ELA", "22", "32", "79%")])[0];
     let plan = &attendance_plans(lab, &slots, &calendar, 20_762, 540, None)[0];

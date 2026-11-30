@@ -117,3 +117,25 @@ fn a_failed_write_leaves_no_temporary_file() {
     );
     fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn the_store_cap_trims_each_store_to_its_share() {
+    const MB: u64 = 1024 * 1024;
+    // (bytes used per store, the sizes each is trimmed to)
+    let cases: [(&[u64], Option<&[u64]>); 4] = [
+        (&[], None),
+        (&[10 * MB, 5 * MB, 5 * MB], None),
+        (
+            &[20 * MB, 10 * MB, 10 * MB],
+            Some(&[5 * MB, 5 * MB / 2, 5 * MB / 2]),
+        ),
+        (&[0, 0, 21 * MB], Some(&[0, 0, 10 * MB])),
+    ];
+    for (used, trimmed) in cases {
+        assert_eq!(
+            super::store_shares(used).as_deref(),
+            trimmed,
+            "used {used:?}"
+        );
+    }
+}

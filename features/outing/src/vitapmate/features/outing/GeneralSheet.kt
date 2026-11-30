@@ -48,7 +48,8 @@ private enum class Picking { LeaveDate, LeaveTime, BackDate, BackTime }
 @Composable
 internal fun GeneralSheet(form: GeneralOuting, onDismiss: () -> Unit, onMaybeSent: () -> Unit, onSent: (OutingResult) -> Unit) {
     val haptics = rememberHaptics()
-    val start = remember(form.rules) { generalOutingTimes(form.rules) }
+    val now by rememberNow()
+    val start = remember(form.rules) { generalOutingTimes(form.rules, now) }
     var place by rememberSaveable { mutableStateOf("") }
     var purpose by rememberSaveable { mutableStateOf("") }
     var leaveDay by rememberSaveable { mutableIntStateOf(start.leaving.day) }
@@ -58,10 +59,9 @@ internal fun GeneralSheet(form: GeneralOuting, onDismiss: () -> Unit, onMaybeSen
     var showErrors by rememberSaveable { mutableStateOf(false) }
     var phase by rememberSaveable(stateSaver = ApplyPhase.Saver) { mutableStateOf<ApplyPhase>(ApplyPhase.Editing()) }
     var picking by remember { mutableStateOf<Picking?>(null) }
-    val now by rememberNow()
     val leaving = OutingMoment(leaveDay, leaveMinute)
     val returning = OutingMoment(backDay, backMinute)
-    val check = remember(form.rules, place, purpose, leaving, returning, now) { checkGeneralOuting(form.rules, place, purpose, leaving, returning) }
+    val check = remember(form.rules, place, purpose, leaving, returning, now) { checkGeneralOuting(form.rules, place, purpose, leaving, returning, now) }
     val h24 = is24Hour()
     fun moment(m: OutingMoment, pattern: String = "EEE d MMM") = "${formatDay(m.day, pattern)}, ${clock(m.minute, h24)}"
 

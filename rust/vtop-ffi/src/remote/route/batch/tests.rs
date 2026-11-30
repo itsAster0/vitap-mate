@@ -127,16 +127,6 @@ async fn a_page_without_a_batch_is_refused_on_its_own() {
 
 #[test]
 fn batched_pages_are_engine_pages() {
-    struct Names(Vec<&'static str>);
-    impl vtop_core::spec::Visit for Names {
-        fn page<T: serde::Serialize + Send + 'static>(
-            &mut self,
-            spec: &'static vtop_core::spec::PageSpec<T>,
-        ) {
-            self.0.push(spec.name);
-        }
-    }
-    let mut names = Names(Vec::new());
-    vtop_core::spec::each(&mut names);
-    assert!(BATCHED.iter().all(|name| names.0.contains(name)));
+    let names = vtop_core::spec::names();
+    assert!(BATCHED.iter().all(|name| names.contains(name)));
 }

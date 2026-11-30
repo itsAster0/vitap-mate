@@ -136,9 +136,9 @@ pub(super) struct Standing {
 /// `lab` names the unit in the advice ("Attend 2 labs").
 pub(super) fn standing(attended: i32, total: i32, reported: Option<f64>, lab: bool) -> Standing {
     let (a, t) = (i64::from(attended), i64::from(total));
-    let by_counts = t == 0 || a as f64 / t as f64 * 100.0 >= THRESHOLD;
+    let by_counts = t == 0 || a as f64 / t as f64 * 100.0 >= f64::from(THRESHOLD);
     let safe = match reported {
-        Some(percent) if t > 0 => percent >= THRESHOLD,
+        Some(percent) if t > 0 => percent >= f64::from(THRESHOLD),
         _ => by_counts,
     };
     let (can_skip, must_attend) = if safe {
@@ -383,10 +383,11 @@ pub(crate) fn attendance_plans(
         let days = upcoming(until_day);
         let upcoming: i32 = days.iter().map(|day| day.classes).sum();
         let left = upcoming + unposted;
-        let split = attendance_goal_split(75, attended, held, left);
+        let split = attendance_goal_split(THRESHOLD, attended, held, left);
         let (a, t, l) = (i64::from(attended), i64::from(held), i64::from(left));
         let total = t + l;
         AttendancePlan {
+            semester_over: until.is_none() && left == 0,
             until,
             until_day,
             attended,

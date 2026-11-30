@@ -18,11 +18,11 @@ use vtop_shared::mail_seal;
 use vtop_shared::wire_page::{NEED_SESSION, WirePageRequest, WirePageResponse, session_hash};
 use vtop_wire::client::{self as wire, ClientConfig, WireError};
 
+use crate::Core;
 use crate::remote::backend::Kind;
 use crate::remote::route::unpacked;
 use crate::remote::server_code::ServerCode;
 use crate::transport::TransportError;
-use crate::{Core, unix_now};
 
 const GATEWAY: &str = "udp-gateway.json";
 pub(crate) const WIRE_DIR: &str = "udp";
@@ -253,7 +253,7 @@ impl Core {
         let started = self.current().ok();
         let net = Foreign(self.shared.udp.clone().ok_or("no UDP network set")?);
         let server = self.forwarding_server();
-        let now = unix_now();
+        let now = self.shared.unix_now();
         let server_now = now.saturating_add(self.device().clock_offset);
         let cached = self.read::<Gateway>(GATEWAY).filter(|g| {
             g.server == server
@@ -364,7 +364,7 @@ impl Core {
             ports: wire.ports,
             keys: wire.keys,
             server: server.to_string(),
-            fetched: unix_now(),
+            fetched: self.shared.unix_now(),
         };
         self.write_plain(GATEWAY, &gateway);
         info!(

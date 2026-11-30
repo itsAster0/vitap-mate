@@ -236,7 +236,7 @@ impl Core {
         traced_sync("cached_general_outing", &flow, || {
             Ok(self
                 .read_kept::<GeneralOutingData>(&format!("{PAGES}/{GENERAL}"))
-                .map(|data| logged_general(GeneralOuting::new(data, now()))))
+                .map(|data| logged_general(GeneralOuting::new(data, self.ist_now()))))
         })
         .ok()
         .flatten()
@@ -249,7 +249,7 @@ impl Core {
             let data = self
                 .saved(&spec::GENERAL_OUTING, None, &[], Some(path))
                 .await?;
-            Ok(logged_general(GeneralOuting::new(data, now())))
+            Ok(logged_general(GeneralOuting::new(data, self.ist_now())))
         })
         .await
     }
@@ -258,7 +258,7 @@ impl Core {
         traced_sync("cached_weekend_outing", &flow, || {
             Ok(self
                 .read_kept::<WeekendOutingData>(&format!("{PAGES}/{WEEKEND}"))
-                .map(|data| logged_weekend(WeekendOuting::new(data, now()))))
+                .map(|data| logged_weekend(WeekendOuting::new(data, self.ist_now()))))
         })
         .ok()
         .flatten()
@@ -271,7 +271,7 @@ impl Core {
             let data = self
                 .saved(&spec::WEEKEND_OUTING, None, &[], Some(path))
                 .await?;
-            Ok(logged_weekend(WeekendOuting::new(data, now())))
+            Ok(logged_weekend(WeekendOuting::new(data, self.ist_now())))
         })
         .await
     }
@@ -294,7 +294,7 @@ impl Core {
                     &form.purpose,
                     form.leaving,
                     form.returning,
-                    now(),
+                    self.ist_now(),
                 )
                 .first()
                 .map_or(Ok(()), refused)?;
@@ -329,7 +329,7 @@ impl Core {
                     &form.purpose,
                     Some(form.day),
                     &form.contact,
-                    now().0,
+                    self.ist_now().0,
                 )
                 .first()
                 .map_or(Ok(()), refused)?;
@@ -401,7 +401,7 @@ impl Core {
     }
 }
 
-/// The problems with a general outing, by field, as of now in India.
+/// The problems with a general outing, by field, as of unix ms `at_ms` (read in India).
 #[uniffi::export]
 pub fn check_general_outing(
     rules: GeneralOutingRules,
@@ -409,25 +409,34 @@ pub fn check_general_outing(
     purpose: String,
     leaving: OutingMoment,
     returning: OutingMoment,
+    at_ms: i64,
 ) -> GeneralOutingCheck {
-    general_check(&rules, &place, &purpose, leaving, returning, now())
+    general_check(
+        &rules,
+        &place,
+        &purpose,
+        leaving,
+        returning,
+        records::ist_at(at_ms),
+    )
 }
 
-/// The problems with a weekend outing, by field, as of today in India.
+/// The problems with a weekend outing, by field, as of `at_ms`'s day in India.
 #[uniffi::export]
 pub fn check_weekend_outing(
     rules: WeekendOutingRules,
     purpose: String,
     day: Option<i32>,
     contact: String,
+    at_ms: i64,
 ) -> WeekendOutingCheck {
-    weekend_check(&rules, &purpose, day, &contact, now().0)
+    weekend_check(&rules, &purpose, day, &contact, records::ist_day(at_ms))
 }
 
-/// Where the general outing form starts.
+/// Where the general outing form starts, opened at unix ms `at_ms`.
 #[uniffi::export]
-pub fn general_outing_times(rules: GeneralOutingRules) -> GeneralOutingTimes {
-    let leaving = earliest_leaving(&rules, now());
+pub fn general_outing_times(rules: GeneralOutingRules, at_ms: i64) -> GeneralOutingTimes {
+    let leaving = earliest_leaving(&rules, records::ist_at(at_ms));
     GeneralOutingTimes {
         leaving,
         returning: default_return(&rules, leaving),
@@ -438,10 +447,6 @@ pub fn general_outing_times(rules: GeneralOutingRules) -> GeneralOutingTimes {
 #[uniffi::export]
 pub fn general_return_last_day(day: i32) -> i32 {
     day + RETURN_PICKER_DAYS
-}
-
-fn now() -> (i32, i32) {
-    records::ist_now()
 }
 
 fn refused(message: String) -> Result<(), CoreError> {

@@ -38,7 +38,7 @@ use crate::remote::backend::Kind;
 use crate::remote::consent::{self, CookieKind};
 use crate::remote::server_code::ServerCode;
 use crate::remote::udp::UdpFetchError;
-use crate::{Core, CoreError, Shared, Slot, traced_sync, transport, unix_now};
+use crate::{Core, CoreError, Shared, Slot, traced_sync, transport};
 
 use plan::{Next, Outcome, RoutePlan, ServerError, ServerFetch};
 
@@ -167,7 +167,7 @@ impl Shared {
     pub(crate) fn last_over_udp(&self) -> bool {
         self.routes()
             .plan
-            .status(unix_now())
+            .status(self.unix_now())
             .last_use
             .is_some_and(|used| used.route == Route::Udp)
     }
@@ -194,18 +194,21 @@ impl Shared {
 
     /// [`RoutePlan::active`] now.
     fn active(&self, route: Route) -> bool {
-        self.routes().plan.active(route, unix_now())
+        self.routes().plan.active(route, self.unix_now())
     }
 
     fn failed(&self, route: Route, reason: &str) {
         warn!(?route, reason, "route failed; skipped for 5 min");
         let outcome = Outcome::Failed(reason.to_string());
-        self.routes().plan.on_result(route, outcome, unix_now());
+        self.routes()
+            .plan
+            .on_result(route, outcome, self.unix_now());
     }
 
     fn used(&self, route: Route) {
         let mut state = self.routes();
-        state.plan.on_result(route, Outcome::Used, unix_now());
+        let now = self.unix_now();
+        state.plan.on_result(route, Outcome::Used, now);
         let span = tracing::Span::current().id().map(|id| id.into_u64());
         if state.logged != Some((span, route)) {
             state.logged = Some((span, route));
@@ -235,7 +238,7 @@ impl Core {
     /// With the Proxy route chosen, the proxy's URL from the server when none is kept or it is
     /// [`PROXY_KEEP_SECS`] old; a server without one leaves the route to fail over to Direct.
     async fn ensure_proxy(&self, flow: &str) {
-        let now = unix_now();
+        let now = self.shared.unix_now();
         {
             let state = self.shared.routes();
             if state.plan.chosen != Route::Proxy
@@ -283,7 +286,7 @@ impl Core {
             reason = "traced_sync already logs the error"
         )]
         let _ = traced_sync("route_status", &flow, || Ok(()));
-        self.shared.routes().plan.status(unix_now())
+        self.shared.routes().plan.status(self.shared.unix_now())
     }
 
     /// Saves the choice; earlier failures are forgotten so it is tried straight away.
@@ -507,7 +510,7 @@ impl Core {
         action: &str,
         send: impl Fn(Value) -> F,
     ) -> Option<Result<R, CoreError>> {
-        self.shared.routes().plan.next(unix_now())?;
+        self.shared.routes().plan.next(self.shared.unix_now())?;
         let slot = self.current().ok()?;
         // Asked once and before the first fetch, never across the lock: a code that goes in
         // meanwhile can't let the session (or, on expiry, the password) go out unasked.
@@ -633,7 +636,7 @@ impl Core {
                 .get("message")
                 .and_then(Value::as_str)
                 .unwrap_or("Enter the OTP VTOP emailed you.");
-            let sent_at = engine_mailed_at(&session);
+            let sent_at = engine_mailed_at(&session, self.shared.unix_now());
             session.begin_otp(crate::OtpVia::Server, message.to_string(), sent_at);
             info!("server sign-in waits for the otp");
             return Err(ServerError::Expired);
@@ -695,7 +698,7 @@ impl Core {
                 .map_err(|_| CoreError::from(VtopError::InvalidResponse))?;
         session.client.resume_session(&state)?;
         if code.is_none() {
-            let sent_at = engine_mailed_at(&session);
+            let sent_at = engine_mailed_at(&session, self.shared.unix_now());
             session.otp_resent(sent_at);
         }
         if code.is_some() && answer.get("status").is_some_and(|status| status == "ok") {
@@ -708,9 +711,9 @@ impl Core {
 }
 
 /// When the engine had VTOP mail the code `session` resumed with; for an engine that sends no
-/// time for it, now, so auto-fill takes mail from here on.
-fn engine_mailed_at(session: &crate::Session) -> u64 {
-    (session.client.otp_issued_at()).unwrap_or_else(|| unix_now().unsigned_abs())
+/// time for it, `now`, so auto-fill takes mail from here on.
+fn engine_mailed_at(session: &crate::Session, now: i64) -> u64 {
+    (session.client.otp_issued_at()).unwrap_or(now.unsigned_abs())
 }
 
 /// The engine's refusal of a server sign-in's OTP, as the OTP sheet tells it.

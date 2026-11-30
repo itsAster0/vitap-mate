@@ -44,7 +44,7 @@ pub enum AssistantAsk {
 impl Core {
     /// `ask`'s answer as JSON; `null` when nothing is saved for it.
     pub fn assistant(&self, flow: String, ask: AssistantAsk) -> String {
-        let (today, minute) = records::ist_now();
+        let (today, minute) = self.ist_now();
         let insights = self.settings().calculated_insights;
         let answer = match ask {
             AssistantAsk::NextClass => match self.now(flow, now::at(today, minute)).class_up {

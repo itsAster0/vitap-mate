@@ -16,10 +16,10 @@ import vitapmate.data.AppCore
 import vitapmate.data.AppScope
 import vitapmate.data.Gmail
 import vitapmate.data.OtpPrompt
-import vitapmate.data.PageFetches
 import vitapmate.data.SemesterChoice
 import vitapmate.data.Settings
 import vitapmate.data.attempt
+import vitapmate.data.coreFlow
 import vitapmate.data.orNull
 import vitapmate.features.login.MailForwarding
 import vitapmate.observability.Log
@@ -95,7 +95,7 @@ object AccountTeardown {
      */
     private suspend fun forgetStudent(context: Context, flow: String) {
         OtpPrompt.cancel()
-        PageFetches.cancelAll()
+        AppScope.launch { attempt { coreFlow("fetch.cancel") { core, f -> core.cancelFetches(f) } } }
         attempt { Gmail.disconnect(flow) }.onFailure { Log.warn("ui.account", "gmail not disconnected: ${it::class.simpleName}", flow) }
         attempt { withContext(Dispatchers.IO) { AppCore.await().forgetStudent(flow) } }
         // The sync job below reads the settings Rust just changed.

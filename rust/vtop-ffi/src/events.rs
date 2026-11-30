@@ -119,7 +119,9 @@ impl Shown {
     }
 }
 
-/// A core's events and its schedule, whose activity tracker pushes through them.
+/// A core's events and its schedule, whose activity tracker pushes through them, on the system
+/// clock (the app's core builds its runtime itself, with the debug clock shift).
+#[cfg(test)]
 pub(crate) fn wired(settings: Arc<crate::settings::SettingsStore>) -> (Arc<Events>, Schedule) {
     wired_on(Arc::new(crate::runtime::Runtime::default()), settings)
 }

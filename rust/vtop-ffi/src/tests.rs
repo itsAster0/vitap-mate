@@ -696,6 +696,7 @@ fn core_signed_in_ago(base: String, name: &str, age: u64) -> (Core, Arc<Slot>, P
     let dir = std::env::temp_dir().join(format!("vtop-ffi-fresh-{name}-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
+    let core = Core::for_test(&dir);
     let client = VtopClient::builder()
         .config(VtopConfig {
             base_url: base,
@@ -712,10 +713,9 @@ fn core_signed_in_ago(base: String, name: &str, age: u64) -> (Core, Arc<Slot>, P
             csrf_token: Some("csrf".into()),
             registration_number: Some("22BCE0001".into()),
             otp_issued_at: None,
-            logged_in_at: Some(unix_now() as u64 - age),
+            logged_in_at: Some(core.shared.unix_now().unsigned_abs() - age),
         })
         .unwrap();
-    let core = Core::for_test(&dir);
     let slot = core.install(Session::for_test(
         client,
         Account {
@@ -741,7 +741,7 @@ async fn fresh_session_skips_sign_in() {
 async fn stale_session_signs_in_again() {
     let (base, logins) = login_vtop(false).await;
     let (core, slot, dir) = core_signed_in_ago(base, "stale", 1000);
-    let before = unix_now() as u64;
+    let before = core.shared.unix_now().unsigned_abs();
     core.ensure_fresh_session("f".into(), 900).await.unwrap();
     assert_eq!(logins.load(std::sync::atomic::Ordering::SeqCst), 1);
     let session = slot.read().await;

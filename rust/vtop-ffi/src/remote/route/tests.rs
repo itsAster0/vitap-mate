@@ -239,7 +239,7 @@ async fn server_otp_rejects_stale_challenge_and_udp_adopt_clears_otp() {
         csrf_token: Some("csrf-fresh".into()),
         registration_number: Some("22BCE0001".into()),
         otp_issued_at: None,
-        logged_in_at: Some(unix_now() as u64),
+        logged_in_at: Some(core.shared.unix_now().unsigned_abs()),
     })
     .unwrap();
     core.adopt_renewed(&renewed, Some(&slot)).await;
@@ -285,7 +285,7 @@ async fn three_hops(yes: bool, proxy: Option<&str>, proxy_down: bool) -> (Vec<St
         state.proxy = proxy.map(|url| ProxyUrl {
             server: "https://edge.test".into(),
             url: url.into(),
-            fetched: unix_now(),
+            fetched: core.shared.unix_now(),
         });
     }
     let hops = Arc::new(Hops {
@@ -321,7 +321,7 @@ async fn three_hops(yes: bool, proxy: Option<&str>, proxy_down: bool) -> (Vec<St
 }
 
 fn skipped(core: &Core) -> Vec<Route> {
-    let status = core.shared.routes().plan.status(unix_now());
+    let status = core.shared.routes().plan.status(core.shared.unix_now());
     status.skipped.iter().map(|skip| skip.route).collect()
 }
 

@@ -19,8 +19,6 @@ pub(super) const TRAPS_MIN: i32 = 3;
 pub(super) const PUNCH_EARLY: i32 = 15;
 /// The guess's ranges: four of this many points, the last open-ended.
 pub(super) const GUESS_WIDTH: i32 = 5;
-/// VTOP's attendance floor, in percent.
-pub(super) const ATTENDANCE_FLOOR: i32 = 75;
 /// "8 AM" classes start before this minute.
 pub(super) const EARLY_BEFORE: i32 = 9 * 60;
 /// Courses on the Courses slide's podium.
@@ -269,10 +267,11 @@ pub(super) fn close_call(classes: &[Taken]) -> Option<WrappedCloseCall> {
             else {
                 continue;
             };
-            let spare = (now >= ATTENDANCE_FLOOR).then(|| {
+            let spare = (now >= records::THRESHOLD).then(|| {
                 (1..)
                     .take_while(|k| {
-                        percent(attended, counted + k * unit).is_some_and(|p| p >= ATTENDANCE_FLOOR)
+                        percent(attended, counted + k * unit)
+                            .is_some_and(|p| p >= records::THRESHOLD)
                     })
                     .count() as i32
             });

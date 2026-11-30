@@ -8,7 +8,7 @@
 use std::collections::HashMap;
 use std::fs::{self, File, OpenOptions};
 use std::io::Write;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, Once, PoisonError};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
@@ -22,6 +22,32 @@ use tracing_subscriber::registry::LookupSpan;
 use tracing_subscriber::util::SubscriberInitExt;
 
 const MAX_BYTES: u64 = 1024 * 1024;
+const LOG_FILE: &str = "app.jsonl";
+
+fn logs_dir(cache_dir: &Path) -> PathBuf {
+    cache_dir.join("logs")
+}
+
+/// The log files' size together, for the storage cap.
+pub(crate) fn logs_bytes(cache_dir: &Path) -> u64 {
+    fs::read_dir(logs_dir(cache_dir)).map_or(0, |entries| {
+        entries
+            .filter_map(|entry| entry.ok()?.metadata().ok())
+            .map(|meta| meta.len())
+            .sum()
+    })
+}
+
+/// Drops the rolled log whole: the current one stays near [`MAX_BYTES`], so the older is what
+/// can go.
+pub(crate) fn drop_rolled_log(cache_dir: &Path) {
+    let rolled = logs_dir(cache_dir).join(LOG_FILE).with_extension("jsonl.1");
+    if let Err(error) = fs::remove_file(rolled)
+        && error.kind() != std::io::ErrorKind::NotFound
+    {
+        tracing::warn!(src = "store", %error, "rolled log not removed");
+    }
+}
 
 struct LogFile {
     path: PathBuf,
@@ -59,7 +85,7 @@ pub fn obs_init(data_dir: String) {
     if log.is_some() {
         return;
     }
-    let path = PathBuf::from(data_dir).join("logs").join("app.jsonl");
+    let path = logs_dir(Path::new(&data_dir)).join(LOG_FILE);
     let opened = fs::create_dir_all(path.parent().unwrap_or(&path))
         .and_then(|()| OpenOptions::new().create(true).append(true).open(&path));
     match opened {

@@ -32,7 +32,7 @@ fn the_device_is_read_once_and_kept_per_core() {
     core.set_clock_offset(42);
     // Every signed call asks for the clock: it comes from memory, not the file.
     fs::write(dir.join(FILE), "not json").unwrap();
-    assert_eq!(core.server_now() - unix_now(), 42);
+    assert_eq!(core.server_now() - core.shared.unix_now(), 42);
     assert_eq!(core.device().seed, seed);
     core.set_clock_offset(7);
 

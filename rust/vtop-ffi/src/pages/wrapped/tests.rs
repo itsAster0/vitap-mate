@@ -171,7 +171,7 @@ impl Drop for Fixture {
 #[test]
 fn none_before_classes_end() {
     let fixture = Fixture::new("before");
-    let today = records::today_ist_day();
+    let today = fixture.core.ist_now().0;
     fixture.page(CALENDAR, &calendar(today - 5..=today + 1, &[]));
     assert_eq!(fixture.core.cached_wrapped("f".into()), None);
     // The day after the last class is still too early.
@@ -926,7 +926,7 @@ fn missing_days_skip_complete_cache() {
 /// A calendar whose classes ended two days ago and whose last entry (the FAT) is three weeks
 /// ahead, so the outing and exam windows run past today.
 fn calendar_ending_after_today(fixture: &Fixture) -> i32 {
-    let today = records::today_ist_day();
+    let today = fixture.core.ist_now().0;
     fixture.page(
         CALENDAR,
         &calendar(

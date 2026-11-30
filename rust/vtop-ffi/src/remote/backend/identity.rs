@@ -11,7 +11,7 @@ use super::Kind;
 use super::auth::{self, Blocked, Effect, Grant, Stamp, Step, StepInput};
 use super::rpc::edge_error;
 use crate::device::EdgeError;
-use crate::{Core, CoreError, unix_now};
+use crate::{Core, CoreError};
 
 /// A JWT this close to its end is renewed first.
 pub(super) const RENEW_AHEAD_MS: i64 = 60_000;
@@ -166,9 +166,7 @@ impl Core {
     /// Unix ms on the server's clock, as the JWT's expiry is: a phone set minutes off would
     /// otherwise renew on every call, or hold on to an expired JWT.
     pub(super) fn server_now_ms(&self) -> i64 {
-        unix_now()
-            .saturating_add(self.device().clock_offset)
-            .saturating_mul(1000)
+        self.server_now().saturating_mul(1000)
     }
 
     async fn take_identity(

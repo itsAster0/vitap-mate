@@ -82,7 +82,7 @@ object AppCore {
                     otp = OtpPrompt,
                     secrets = SecretFiles(app),
                     urls = Browser(app),
-                    dev = DevConfig(Settings.tunable(TunableKey.SESSION_REUSE).toUInt(), Settings.tunable(TunableKey.VTOP_TIMEOUT).toUInt(), debuggable),
+                    dev = DevConfig(Settings.tunable(TunableKey.SESSION_REUSE).toUInt(), Settings.tunable(TunableKey.VTOP_TIMEOUT).toUInt(), debuggable, clockShiftMin),
                     deviceLabel = if (Build.MODEL.startsWith(Build.MANUFACTURER, ignoreCase = true)) Build.MODEL else "${Build.MANUFACTURER} ${Build.MODEL}",
                 )
                 runBlocking {
@@ -102,7 +102,7 @@ object AppCore {
             // History kept past the log roll-over, then the 20 MB cap; never in the way of start.
             runCatching {
                 activitySave(app.cacheDir.path, Inspector.startedAt)
-                runBlocking { flow("store.start") { StoreCap.enforce(app, it) } }
+                runBlocking { flow("store.start") { StoreCap.enforce(it) } }
             }.onFailure { Log.warn("store", "start housekeeping failed: ${it::class.simpleName}") }
             leaveOldForwarding()
         }

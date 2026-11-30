@@ -12,6 +12,7 @@ use vtop_core::types::AcademicCalendarData;
 
 use crate::pages::biometric::is_complete;
 use crate::pages::calendar::SemesterCalendar;
+use crate::pages::records;
 use crate::problem::{Problem, ProblemKind};
 use crate::schedule::{RunOpts, RunSource, asking};
 use crate::settings::TunableKey;
@@ -147,10 +148,6 @@ fn is_unreachable(error: &CoreError) -> bool {
     )
 }
 
-fn today_ist_day(now_ms: i64) -> i32 {
-    ((now_ms.div_euclid(1000) + 19_800).div_euclid(86_400)) as i32
-}
-
 enum DayOutcome {
     Done,
     SignIn(CoreError),
@@ -194,7 +191,7 @@ impl Core {
         let clock = self.shared.runtime.clock().clone();
         let started = clock.now_ms();
         let missing = || {
-            let today = today_ist_day(clock.now_ms());
+            let today = records::ist_day(clock.now_ms());
             let days = self.semester_missing_days(&semester, today, &HashSet::new());
             u32::try_from(days.len()).unwrap_or(u32::MAX)
         };
@@ -296,7 +293,7 @@ impl Core {
     ) -> BiometricStep {
         let clock = self.shared.runtime.clock().clone();
         let started_ms = clock.now_ms();
-        let today = today_ist_day(started_ms);
+        let today = records::ist_day(started_ms);
         let student = self.student().unwrap_or_default();
         let skip_key = (student, semester.to_owned());
 

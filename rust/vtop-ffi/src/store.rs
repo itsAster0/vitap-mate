@@ -12,6 +12,8 @@ use serde::de::DeserializeOwned;
 use tracing::{debug, info, warn};
 
 use crate::device::Device;
+use crate::inspector::history;
+use crate::obs;
 use crate::pages::changes;
 use crate::remote::{consent, regno, udp};
 use crate::store::account::AccountFile;
@@ -265,6 +267,58 @@ pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
         debug!(%error, "folder not synced");
     }
     written
+}
+
+/// Past this together, the app's history (the change inbox, the saved Activity history and the
+/// log files) is cut back. Cached VTOP pages and the student's files are not part of it.
+const STORE_MAX_BYTES: u64 = 20 * 1024 * 1024;
+/// What the history is cut back to, each store to its share.
+const STORE_TARGET_BYTES: u64 = 10 * 1024 * 1024;
+
+/// A store under the cap: its name in logs, its bytes used, and its trim to at most N bytes.
+type CappedStore<'a> = (&'static str, u64, &'a dyn Fn(u64));
+
+/// Each store's size to trim to, in proportion to its use, or `None` while under the cap.
+fn store_shares(used: &[u64]) -> Option<Vec<u64>> {
+    let total: u64 = used.iter().sum();
+    (total > STORE_MAX_BYTES).then(|| {
+        used.iter()
+            .map(|&bytes| {
+                (u128::from(bytes) * u128::from(STORE_TARGET_BYTES) / u128::from(total)) as u64
+            })
+            .collect()
+    })
+}
+
+#[uniffi::export]
+impl Core {
+    /// Keeps the app's history small: past [`STORE_MAX_BYTES`] together, each store is cut to
+    /// its share of [`STORE_TARGET_BYTES`], oldest first. Runs at start and after each sync.
+    /// Blocking.
+    pub fn enforce_store_cap(&self, flow: String) {
+        crate::span("enforce_store_cap", &flow).in_scope(|| {
+            let cache = self.cache.to_string_lossy().into_owned();
+            let stores: [CappedStore<'_>; 3] = [
+                // The current log rolls at 1 MB, so only the rolled one can go, whole.
+                ("logs", obs::logs_bytes(&self.cache), &|_| {
+                    obs::drop_rolled_log(&self.cache)
+                }),
+                ("activity", history::activity_bytes(cache.clone()), &|max| {
+                    history::activity_trim(cache.clone(), max);
+                }),
+                ("changes", self.changes_bytes(), &|max| {
+                    self.trim_changes(max)
+                }),
+            ];
+            let Some(shares) = store_shares(&stores.map(|(_, bytes, _)| bytes)) else {
+                return;
+            };
+            for ((store, before, trim), max) in stores.into_iter().zip(shares) {
+                trim(max);
+                info!(src = "store", store, before, max, "trimmed");
+            }
+        });
+    }
 }
 
 fn decode<T: DeserializeOwned>(file: &str, bytes: &[u8]) -> Option<T> {

@@ -554,7 +554,7 @@ async fn a_general_application_is_checked_then_sent_once() {
         fetched.requests
     );
 
-    let (today, _) = records::ist_now();
+    let (today, _) = core.ist_now();
     let form = |place: &str| GeneralOutingForm {
         place: place.into(),
         purpose: "Visit".into(),
@@ -617,7 +617,7 @@ async fn weekend_cancel_and_pass() {
 
     // A weekend application for a day the saved form doesn't offer is refused before sending.
     core.fetch_weekend_outing("f".into()).await.unwrap();
-    let (today, _) = records::ist_now();
+    let (today, _) = core.ist_now();
     let refused = core
         .apply_weekend_outing(
             "f".into(),

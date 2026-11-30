@@ -1,6 +1,5 @@
 package vitapmate
 
-import android.content.Context
 import androidx.compose.runtime.*
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -33,7 +32,7 @@ object FetchAll {
     var status by mutableStateOf<String?>(null)
         private set
 
-    fun start(context: Context) {
+    fun start() {
         if (!running) status = "Starting…"
         AppScope.launch {
             // The page being fetched, from the activity entries the sync adds, or the OTP its sign-in waits for.
@@ -57,7 +56,7 @@ object FetchAll {
                 // Signed out meanwhile: nothing to say.
                 SyncOutcome.CANCELLED -> null
             }
-            flow("store.after_fetch_all") { StoreCap.enforce(context, it) }
+            flow("store.after_fetch_all") { StoreCap.enforce(it) }
         }
     }
 

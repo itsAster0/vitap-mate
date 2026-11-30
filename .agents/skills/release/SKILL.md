@@ -27,6 +27,8 @@ Nothing here runs without the user asking for a release. Each step marked
      `"since": <versionCode>` on the features it adds.
    - A line in `UPDATE_PRIORITIES` in `fastlane/Fastfile` if the priority isn't
      the default (2).
+   - The parser snapshots frozen as this release reads them:
+     `mkdir rust/vtop-proto/tests/frozen/<versionCode> && cp rust/vtop-proto/tests/fixtures/*.expected.json rust/vtop-proto/tests/frozen/<versionCode>/`.
 4. Check: `mise run check`, then a release build on the emulator
    (`mise run release`, `adb install -r build/vitapmate-release.apk`).
 5. Commit only when asked (`chore(release): <versionName>`), with jj.

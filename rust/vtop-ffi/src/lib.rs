@@ -68,7 +68,6 @@ mod web;
 use std::fs;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::SystemTime;
 
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -636,6 +635,7 @@ impl From<Platform> for Shared {
             session_reuse_minutes = dev.session_reuse_minutes,
             request_timeout_s = dev.request_timeout_s,
             debuggable = dev.debuggable,
+            clock_shift_min = dev.clock_shift_min,
             "platform: foreign"
         );
         let shared = Self {
@@ -743,8 +743,16 @@ impl Core {
     ) -> Result<Arc<Self>, CoreError> {
         obs::obs_init(cache_dir.clone());
         let settings = SettingsStore::open(data_dir.clone());
-        let (events, schedule) = events::wired(settings.clone());
+        let shift_ms = shared
+            .dev
+            .as_ref()
+            .map_or(0, |dev| dev.clock_shift_min * 60_000);
+        let runtime = Arc::new(runtime::Runtime::new(Arc::new(runtime::SystemClock(
+            shift_ms,
+        ))));
+        let (events, schedule) = events::wired_on(runtime.clone(), settings.clone());
         shared.events = events.clone();
+        shared.runtime = runtime;
         shared.settings = Some(settings.clone());
         let core = Self {
             dir: PathBuf::from(data_dir),
@@ -1182,10 +1190,11 @@ impl Core {
     }
 }
 
-fn unix_now() -> i64 {
-    SystemTime::now()
-        .duration_since(SystemTime::UNIX_EPOCH)
-        .map_or(0, |elapsed| elapsed.as_secs() as i64)
+impl Shared {
+    /// Unix seconds on the runtime's clock, so tests drive it by hand.
+    fn unix_now(&self) -> i64 {
+        self.runtime.clock().now_ms().div_euclid(1000)
+    }
 }
 
 fn span(call: &str, flow: &str) -> Span {

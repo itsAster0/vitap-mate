@@ -32,11 +32,12 @@ import vitapmate.core.SettingChange
 import vitapmate.core.SettingsPage
 import vitapmate.core.tunables
 import vitapmate.data.AppCore
+import vitapmate.data.AppScope
 import vitapmate.data.OtpPrompt
-import vitapmate.data.PageFetches
 import vitapmate.data.SemesterChoice
 import vitapmate.data.Settings
 import vitapmate.data.attempt
+import vitapmate.data.coreFlow
 import vitapmate.features.login.ago
 import vitapmate.observability.Log
 import vitapmate.observability.flow
@@ -202,7 +203,7 @@ fun DeveloperScreen() {
 
 /** Clears cached pages: running fetches stop (they'd save again) and open pages read nothing, so they fetch. */
 private suspend fun clearCache(scope: CacheScope, done: String) {
-    PageFetches.cancelAll()
+    AppScope.launch { attempt { coreFlow("fetch.cancel") { core, f -> core.cancelFetches(f) } } }
     dev("dev.clear_cache") { c, f -> c.devClearCache(f, scope).also { Log.info("ui.dev", "cache cleared", f, mapOf("scope" to scope.name)) } }
         ?.let { showToast("Cache cleared", done) }
         ?: showToast("Didn't work", "See flow dev.clear_cache in the Inspector.", tone = ToastTone.Error)

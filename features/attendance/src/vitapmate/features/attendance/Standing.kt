@@ -4,7 +4,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import kotlin.math.roundToInt
 import vitapmate.core.AttendanceCourse
-import vitapmate.core.AttendancePlan
 import vitapmate.core.ClassKind
 import vitapmate.ui.AppTheme
 import vitapmate.ui.Tone
@@ -58,9 +57,6 @@ internal fun AttendanceCourse.advice(showSkip: Boolean): String? = when {
     !showSkip -> null
     else -> advice
 }
-
-/** No classes left this semester: nothing to skip or attend, so no advice shows. */
-internal val AttendancePlan.semesterOver get() = until == null && upcoming + unposted == 0
 
 /** " lab" / " labs" after a count for labs, which count in sessions; nothing for theory. */
 internal fun AttendanceCourse.labs(n: Int) = if (!isLab) "" else if (n == 1) " lab" else " labs"

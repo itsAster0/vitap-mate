@@ -12,9 +12,11 @@ import com.composables.icons.lucide.CalendarX
 import com.composables.icons.lucide.Lucide
 import kotlinx.coroutines.launch
 import vitapmate.core.PageId
+import vitapmate.core.examPaperDone
 import vitapmate.data.Settings
-import vitapmate.data.epochDayOf
-import vitapmate.data.minuteOf
+import vitapmate.data.clockMs
+import vitapmate.data.istDay
+import vitapmate.data.istMinute
 import vitapmate.data.rememberPage
 import vitapmate.observability.Log
 import vitapmate.observability.StateRegistry
@@ -52,8 +54,10 @@ fun ExamsScreen() {
         empty = { EmptyView(Lucide.CalendarX, "No exam schedule yet", Modifier.testTag("exams.empty")) },
     ) { data ->
         val groups = data.groups
-        val today = epochDayOf(now)
-        val minute = minuteOf(now)
+        val today = istDay(now)
+        val minute = istMinute(now)
+        // Rust's rule for a written paper, once a tick.
+        val done = remember(data, now) { groups.flatMap { it.papers }.filter { examPaperDone(it, clockMs()) }.toSet() }
         val start = groups.indexOfFirst { it.name == picked }.takeIf { it >= 0 } ?: data.opens.coerceIn(0, groups.lastIndex)
         // A swipe that lands on another exam picks it.
         val pager = rememberSyncedPager(groups.map { it.name }, groups[start].name) { name ->
@@ -63,7 +67,7 @@ fun ExamsScreen() {
         val lists = remember(groups.size) { List(groups.size) { LazyListState() } }
         ScrollToTopOnReselect(lists[pager.currentPage.coerceIn(0, groups.lastIndex)])
         val group = groups[pager.settledPage.coerceIn(0, groups.lastIndex)]
-        LaunchedEffect(data, group, expanded, today) {
+        LaunchedEffect(data, group, expanded, done) {
             StateRegistry.report(
                 "ui.exams",
                 mapOf(
@@ -71,9 +75,9 @@ fun ExamsScreen() {
                     "exams" to groups.map { it.name },
                     "papers" to groups.sumOf { it.papers.size },
                     "shown" to group.papers.size,
-                    "ahead" to group.papers.count { !it.done(today, minute) },
+                    "ahead" to group.papers.count { it !in done },
                     "undated" to group.papers.count { it.day == null },
-                    "next" to group.papers.firstOrNull { !it.done(today, minute) }?.key,
+                    "next" to group.papers.firstOrNull { it !in done }?.key,
                     "expanded" to expanded,
                 ),
             )
@@ -98,7 +102,7 @@ fun ExamsScreen() {
             val insights = Settings.calculatedInsights
             val shown = groups[pager.targetPage.coerceIn(0, groups.lastIndex)].papers.filter { it.day != null }
             if (insights && shown.isNotEmpty()) {
-                val written = shown.count { it.done(today, minute) }
+                val written = shown.count { it in done }
                 Column(Modifier.padding(start = Space.lg, end = Space.lg, bottom = Space.sm).testTag("exams.progress")) {
                     Text(
                         "${shown.size - written} to go · $written written",
@@ -115,6 +119,7 @@ fun ExamsScreen() {
                     lists[i],
                     today,
                     minute,
+                    done,
                     expanded,
                     showGaps = insights,
                     onToggle = { paper ->

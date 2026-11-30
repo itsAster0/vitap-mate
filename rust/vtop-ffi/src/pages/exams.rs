@@ -68,7 +68,7 @@ impl Core {
         traced_sync("cached_exams", &flow, || {
             Ok(self
                 .read_page::<ExamScheduleData>(EXAMS)
-                .map(|data| logged(Exams::new(data, records::ist_now()))))
+                .map(|data| logged(Exams::new(data, self.ist_now()))))
         })
         .ok()
         .flatten()
@@ -81,7 +81,7 @@ impl Core {
             let data = self
                 .fetch(&vtop_core::spec::EXAM_SCHEDULE, None, &[])
                 .await?;
-            Ok(logged(Exams::new(data, records::ist_now())))
+            Ok(logged(Exams::new(data, self.ist_now())))
         })
         .await
     }
@@ -195,15 +195,27 @@ fn rank(name: &str) -> i32 {
     }
 }
 
-fn opens(groups: &[ExamGroup], (today, minute): (i32, i32)) -> i32 {
-    let ahead = |paper: &ScheduledPaper| match paper.day {
-        None => true,
-        // Without a time a paper lasts the day, as in the Flutter app.
-        Some(day) => day > today || (day == today && paper.start.unwrap_or(23 * 60 + 59) > minute),
-    };
+impl ScheduledPaper {
+    /// Written already at `(today, minute)` in India: its day is past, or today's start has gone.
+    /// Not dated yet: still to come.
+    fn done(&self, (today, minute): (i32, i32)) -> bool {
+        self.day.is_some_and(|day| {
+            // Without a time a paper lasts the day, as in the Flutter app.
+            day < today || (day == today && self.start.unwrap_or(23 * 60 + 59) <= minute)
+        })
+    }
+}
+
+/// Whether `paper` is written already at unix ms `at_ms` (read in India).
+#[uniffi::export]
+pub fn exam_paper_done(paper: ScheduledPaper, at_ms: i64) -> bool {
+    paper.done(records::ist_at(at_ms))
+}
+
+fn opens(groups: &[ExamGroup], now: (i32, i32)) -> i32 {
     groups
         .iter()
-        .position(|group| group.papers.iter().any(ahead))
+        .position(|group| group.papers.iter().any(|paper| !paper.done(now)))
         .or_else(|| {
             groups
                 .iter()

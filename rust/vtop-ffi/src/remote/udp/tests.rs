@@ -121,7 +121,7 @@ async fn fetches_a_page_over_udp() {
     std::fs::create_dir_all(&dir).unwrap();
     let core = with_network(&dir);
     let (port, public) = spawn_gateway();
-    let now = unix_now();
+    let now = core.shared.unix_now();
     core.write_plain(
         GATEWAY,
         &json!({
@@ -182,7 +182,7 @@ async fn gateway_key_uses_server_adjusted_time_when_clock_is_skewed() {
     let active_key = mail_seal::key32(&active_pub).unwrap();
     let local_key = mail_seal::key32(&local_pub).unwrap();
 
-    let local_now = unix_now();
+    let local_now = core.shared.unix_now();
     let skew = 7 * 86_400;
 
     // Phone clock 7 days slow (clock_offset = +7 days).
@@ -274,7 +274,7 @@ async fn udp_keys_come_from_the_server_and_go_by_its_clock() {
     let server = serve(edge.clone()).await;
     core.dev_set_forwarding_server("f".into(), Some(server))
         .unwrap();
-    can_keys(&edge, unix_now() + skew, udp_port, &public);
+    can_keys(&edge, core.shared.unix_now() + skew, udp_port, &public);
 
     let request = PageFetch {
         session: json!({ "cookies": "JSESSIONID=x" }),
@@ -296,8 +296,8 @@ async fn udp_keys_come_from_the_server_and_go_by_its_clock() {
         assert_eq!(asked[0].body, json!({}), "udp:keys takes no arguments");
     }
     let saved = core.read::<Gateway>(GATEWAY).unwrap();
-    assert!((saved.fetched - unix_now()).abs() <= 5);
-    assert!(saved.key(unix_now()).is_none());
+    assert!((saved.fetched - core.shared.unix_now()).abs() <= 5);
+    assert!(saved.key(core.shared.unix_now()).is_none());
     assert!(saved.key(core.server_now()).is_some());
 
     let _ = std::fs::remove_dir_all(&dir);

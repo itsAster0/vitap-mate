@@ -14,7 +14,7 @@ use super::{Change, ChangeKind, Context, Draft, EXAMS, FILE, NO_SEMESTER, PLANS}
 use crate::pages::grades::GRADES;
 use crate::pages::marks::MARKS;
 use crate::pages::outing::{GENERAL, WEEKEND};
-use crate::pages::records::{Attendance, today_ist_day};
+use crate::pages::records::Attendance;
 use crate::{ATTENDANCE, ATTENDANCE_DETAIL, CALENDAR, Core, PAGES, SELECTED, TIMETABLE};
 
 /// The same change again within this window is one change.
@@ -52,6 +52,8 @@ pub(super) const FORMAT: u8 = 1;
 /// A change recorded before [`FORMAT`] (title "Attendance posted", body "Course: …") in the
 /// current shape; one it can't read stays as it was.
 pub(super) fn migrate(mut change: Change) -> Change {
+    // The titles below are what old versions saved, so they stay as written even if the line in
+    // `records::THRESHOLD` moves; changes since then carry `urgent` instead.
     let what = change.title.trim().to_string();
     let body = change.body.trim().to_string();
     if what.contains("below 75") {
@@ -166,7 +168,7 @@ impl Core {
         }
         let context = Context {
             names: self.course_names(semester),
-            today: today_ist_day(),
+            today: self.ist_now().0,
         };
         let old = Saved { core: self, file };
         let drafts = detect(page, &old, &Written { value, json: new }, &context);
@@ -177,7 +179,7 @@ impl Core {
             if drafts.is_empty() {
                 return;
             }
-            let at_ms = now_ms();
+            let at_ms = self.shared.runtime.clock().now_ms();
             let added = add(store, drafts, semester, at_ms);
             let mut kinds: BTreeMap<&str, usize> = BTreeMap::new();
             for change in store.changes.iter().take(added) {
@@ -340,12 +342,6 @@ fn kind_name(kind: ChangeKind) -> &'static str {
         ChangeKind::Files => "files",
         ChangeKind::Calendar => "calendar",
     }
-}
-
-pub(super) fn now_ms() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |elapsed| elapsed.as_millis() as i64)
 }
 
 /// The copy on disk, through the decoded-page cache (a screen likely read it already).

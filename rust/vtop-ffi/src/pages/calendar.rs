@@ -9,7 +9,7 @@ use tracing::info;
 use vtop_core::spec;
 use vtop_core::types::{AcademicCalendarData, CalendarEntry};
 
-use crate::pages::records::{self, CalendarMark, ClassDay, civil_date, epoch_day, weekday};
+use crate::pages::records::{CalendarMark, ClassDay, civil_date, epoch_day, weekday};
 use crate::{CALENDAR, Core, CoreError, traced, traced_sync};
 
 const WEEKDAYS: [&str; 7] = [
@@ -661,7 +661,7 @@ impl Core {
         traced_sync("cached_calendar", &flow, || {
             Ok(self
                 .read_page::<AcademicCalendarData>(CALENDAR)
-                .map(|data| calendar_view(&data)))
+                .map(|data| calendar_view(&data, self.ist_now().0)))
         })
         .ok()
         .flatten()
@@ -672,15 +672,15 @@ impl Core {
     pub async fn fetch_calendar(&self, flow: String) -> Result<AcademicCalendar, CoreError> {
         traced("fetch_calendar", &flow, async {
             let data = self.fetch(&spec::ACADEMIC_CALENDAR, None, &[]).await?;
-            Ok(calendar_view(&data))
+            Ok(calendar_view(&data, self.ist_now().0))
         })
         .await
     }
 }
 
-/// The month view of `data`, with what it holds logged.
-fn calendar_view(data: &AcademicCalendarData) -> AcademicCalendar {
-    let view = SemesterCalendar::of(data).view(data, records::today_ist_day());
+/// The month view of `data` as of `today`, with what it holds logged.
+fn calendar_view(data: &AcademicCalendarData, today: i32) -> AcademicCalendar {
+    let view = SemesterCalendar::of(data).view(data, today);
     info!(
         entries = data.entries.len(),
         months = view.months.len(),

@@ -12,8 +12,8 @@ pub(crate) use attendance::{
 };
 pub(crate) use timetable::{next_classes, timetable_days};
 
-/// Minimum attendance VIT requires, in percent.
-const THRESHOLD: f64 = 75.0;
+/// Minimum attendance VIT requires, in percent: the one owner of the 75% line.
+pub(crate) const THRESHOLD: i32 = 75;
 
 /// VTOP's day names, Monday first.
 const DAYS: [&str; 7] = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"];
@@ -206,6 +206,9 @@ pub struct AttendancePlan {
     pub best_percent: f64,
     /// The days of `upcoming`, oldest first, with how many classes each holds.
     pub days: Vec<PlanDay>,
+    /// No classes left this semester (to the semester's end, none upcoming or unposted): nothing
+    /// to skip or attend.
+    pub semester_over: bool,
 }
 
 /// Projected attendance after hypothetical attended, skipped and on-duty classes.
@@ -376,17 +379,26 @@ pub struct NextClass {
     pub start: i32,
 }
 
-/// Now in India (VIT-AP's time zone): days since 1970-01-01 and minutes
-/// since midnight.
-pub(crate) fn ist_now() -> (i32, i32) {
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |elapsed| elapsed.as_secs() as i64)
-        + 19_800;
+/// Unix ms `now_ms` in India (VIT-AP's time zone): days since 1970-01-01 and minutes since
+/// midnight.
+pub(crate) fn ist_at(now_ms: i64) -> (i32, i32) {
+    let now = now_ms.div_euclid(1000) + 19_800;
     (
         now.div_euclid(86_400) as i32,
         (now.rem_euclid(86_400) / 60) as i32,
     )
+}
+
+/// Days since 1970-01-01 in India at unix ms `now_ms`.
+pub(crate) fn ist_day(now_ms: i64) -> i32 {
+    ist_at(now_ms).0
+}
+
+impl crate::Core {
+    /// [`ist_at`] now, by the runtime's clock.
+    pub(crate) fn ist_now(&self) -> (i32, i32) {
+        ist_at(self.shared.runtime.clock().now_ms())
+    }
 }
 
 /// "CSE2001 - Data Structures - Embedded Theory" → ("CSE2001", "Data
@@ -448,11 +460,6 @@ pub(crate) fn minutes(raw: &str) -> Option<i32> {
 fn credits(raw: &str) -> Option<f64> {
     raw.trim().parse().ok()
 }
-/// Today in India, days since 1970-01-01.
-pub(crate) fn today_ist_day() -> i32 {
-    dates::today_in_india() as i32
-}
-
 /// 0 = Monday, for days since 1970-01-01 (a Thursday).
 pub(crate) fn weekday(day: i32) -> i32 {
     (day + 3).rem_euclid(7)
