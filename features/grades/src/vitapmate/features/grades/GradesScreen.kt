@@ -16,6 +16,7 @@ import vitapmate.core.Grades
 import vitapmate.core.PageId
 import vitapmate.data.PageState
 import vitapmate.data.SemesterChoice
+import vitapmate.ui.SemesterPicker
 import vitapmate.data.Settings
 import vitapmate.data.rememberPage
 import vitapmate.observability.Log
@@ -40,8 +41,8 @@ fun GradesScreen() {
     val history = rememberPage(PageId.GRADE_HISTORY, { core, flow -> core.cachedGradeHistory(flow) })
     val scope = rememberCoroutineScope()
     var view by rememberSaveable { mutableStateOf(View.Semester) }
-    // The semester shown; empty: the picked one (or the one before while it has no grades).
-    var viewed by rememberSaveable(SemesterChoice.selected) { mutableStateOf("") }
+    // The semester shown on this visit; empty: the picked one (or the one before while it has no grades).
+    var viewed by remember(SemesterChoice.selected) { mutableStateOf("") }
     var expanded by rememberSaveable { mutableStateOf(listOf<String>()) }
     var historyOpen by rememberSaveable { mutableStateOf(listOf<String>()) }
     var filter by rememberSaveable { mutableStateOf<String?>(null) }
@@ -76,6 +77,12 @@ fun GradesScreen() {
         )
     }
     Column(Modifier.fillMaxSize()) {
+        // Only the Semester view is per semester, so a pick shows it.
+        SemesterPicker(shown?.semesterId ?: viewed.ifEmpty { SemesterChoice.selected.orEmpty() }, "grades") { id ->
+            viewed = id
+            view = View.Semester
+            scope.launch { pager.animateScrollToPage(views.indexOf(View.Semester)) }
+        }
         ConnectedChoice(
             views,
             views[pager.targetPage.coerceIn(0, views.lastIndex)],
@@ -102,7 +109,6 @@ fun GradesScreen() {
             when (current) {
                 View.Semester -> SemesterView(
                     viewed,
-                    onView = { viewed = it },
                     history = historyData,
                     details = details,
                     expanded = expanded,

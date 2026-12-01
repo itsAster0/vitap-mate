@@ -174,28 +174,30 @@ struct CoreFreshness(Arc<Core>);
 impl FreshnessSource for CoreFreshness {
     fn cached_calendar_at(&self, flow: &str) -> Option<i64> {
         self.0
-            .cached_calendar(flow.to_owned())
+            .cached_calendar(flow.to_owned(), String::new())
             .map(|cal| cal.updated_at)
     }
 
     fn fetch_calendar(&self, flow: String) -> BoxFuture<'static, Result<usize, CoreError>> {
         let core = self.0.clone();
-        async move { Ok(core.fetch_calendar(flow).await?.months.len()) }.boxed()
+        async move { Ok(core.fetch_calendar(flow, String::new()).await?.months.len()) }.boxed()
     }
 
     fn has_exam_on(&self, flow: &str, day: i32) -> bool {
-        self.0.cached_exams(flow.to_owned()).is_some_and(|exams| {
-            exams
-                .groups
-                .iter()
-                .any(|group| group.papers.iter().any(|paper| paper.day == Some(day)))
-        })
+        self.0
+            .cached_exams(flow.to_owned(), String::new())
+            .is_some_and(|exams| {
+                exams
+                    .groups
+                    .iter()
+                    .any(|group| group.papers.iter().any(|paper| paper.day == Some(day)))
+            })
     }
 
     fn fetch_exams(&self, flow: String) -> BoxFuture<'static, Result<usize, CoreError>> {
         let core = self.0.clone();
         async move {
-            let exams = core.fetch_exams(flow).await?;
+            let exams = core.fetch_exams(flow, String::new()).await?;
             Ok(exams.groups.iter().map(|group| group.papers.len()).sum())
         }
         .boxed()

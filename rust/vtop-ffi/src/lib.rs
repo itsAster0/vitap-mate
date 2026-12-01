@@ -994,13 +994,50 @@ impl Core {
         args: &[(&str, &str)],
     ) -> Result<T, CoreError> {
         self.current()?; // Signed out wins over no pick.
-        let semester = self
-            .read_kept::<SemesterData>(SEMESTERS)
-            .and_then(|list| self.pick(&list))
-            .ok_or(CoreError::SemesterNeeded)?;
+        let semester = self.semester_of("")?;
         let path = format!("{PAGES}/{semester}/{}", file.unwrap_or(spec.file));
         self.saved_as(key, spec, Some(&semester), args, Some(path))
             .await
+    }
+
+    /// Page `spec` of `semester` (empty: the selected one), fetched and cached under it. One
+    /// not selected queues under `page`'s key for it, the key its page watch waits on.
+    async fn fetch_in<T: Serialize + DeserializeOwned + Clone + Send + Sync + 'static>(
+        &self,
+        page: PageId,
+        spec: &'static PageSpec<T>,
+        semester: &str,
+    ) -> Result<T, CoreError> {
+        if semester.is_empty() {
+            return self.fetch(spec, None, &[]).await;
+        }
+        self.current()?;
+        let semester = self.semester_of(semester)?;
+        let path = format!("{PAGES}/{semester}/{}", spec.file);
+        let key = self.run_key(page, semester.as_str());
+        self.saved_as(Some(key), spec, Some(&semester), &[], Some(path))
+            .await
+    }
+
+    /// `requested` when VTOP lists it, else (when empty) the selected semester.
+    fn semester_of(&self, requested: &str) -> Result<String, CoreError> {
+        let list = self
+            .read_kept::<SemesterData>(SEMESTERS)
+            .ok_or(CoreError::SemesterNeeded)?;
+        if requested.is_empty() {
+            return self.pick(&list).ok_or(CoreError::SemesterNeeded);
+        }
+        if list
+            .semesters
+            .iter()
+            .any(|semester| semester.id == requested)
+        {
+            Ok(requested.to_owned())
+        } else {
+            Err(CoreError::Other {
+                reason: format!("unknown semester {requested}"),
+            })
+        }
     }
 
     /// Page `spec` from the server when the route says so (`Core::server_page`), else from
@@ -1185,8 +1222,17 @@ impl Core {
         &self,
         file: &str,
     ) -> Option<T> {
-        let list = self.read_kept::<SemesterData>(SEMESTERS)?;
-        self.read_kept(&format!("{PAGES}/{}/{file}", self.pick(&list)?))
+        self.read_page_in("", file)
+    }
+
+    /// A cached page of `semester` (empty: the selected one); none for one VTOP doesn't list.
+    fn read_page_in<T: DeserializeOwned + Clone + Send + Sync + 'static>(
+        &self,
+        semester: &str,
+        file: &str,
+    ) -> Option<T> {
+        let semester = self.semester_of(semester).ok()?;
+        self.read_kept(&format!("{PAGES}/{semester}/{file}"))
     }
 }
 

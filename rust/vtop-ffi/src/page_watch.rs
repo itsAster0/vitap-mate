@@ -36,6 +36,7 @@ pub enum PageId {
     /// `item`: the course key.
     AttendanceDetail,
     Timetable,
+    /// `item`: the semester id, empty for the selected one (also for marks and exams).
     Calendar,
     Marks,
     Exams,
@@ -99,12 +100,12 @@ const ROWS: [PageRow; 14] = [
         |v| data(v.updated_at, v.classes.len())),
     row!("timetable", "timetable", Some((spec::TIMETABLE.name, "")), |c, f, _i|
         c.cached_timetable(f), c.fetch_timetable(f), |v| data(v.updated_at, v.slots.len())),
-    row!("calendar", "calendar", Some((spec::ACADEMIC_CALENDAR.name, "")), |c, f, _i|
-        c.cached_calendar(f), c.fetch_calendar(f), |v| data(v.updated_at, v.months.len())),
-    row!("marks", "marks", Some((spec::MARKS.name, "")), |c, f, _i|
-        c.cached_marks(f), c.fetch_marks(f), |v| data(v.updated_at, v.courses.len())),
-    row!("exams", "exams", Some((spec::EXAM_SCHEDULE.name, "")), |c, f, _i|
-        c.cached_exams(f), c.fetch_exams(f), |v| data(v.updated_at, exam_rows(&v))),
+    row!("calendar", "calendar", Some((spec::ACADEMIC_CALENDAR.name, "")), |c, f, i|
+        c.cached_calendar(f, i), c.fetch_calendar(f, i), |v| data(v.updated_at, v.months.len())),
+    row!("marks", "marks", Some((spec::MARKS.name, "")), |c, f, i|
+        c.cached_marks(f, i), c.fetch_marks(f, i), |v| data(v.updated_at, v.courses.len())),
+    row!("exams", "exams", Some((spec::EXAM_SCHEDULE.name, "")), |c, f, i|
+        c.cached_exams(f, i), c.fetch_exams(f, i), |v| data(v.updated_at, exam_rows(&v))),
     row!("grades", "grades", None, |c, f, i|
         c.cached_grades(f, i), c.fetch_grades(f, i), |v| data(v.updated_at, v.courses.len())),
     row!("grade_history", "grade_history", Some((spec::GRADE_HISTORY.name, "")), |c, f, _i|

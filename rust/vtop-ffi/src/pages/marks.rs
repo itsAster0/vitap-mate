@@ -8,6 +8,7 @@ use std::collections::{HashMap, HashSet};
 use tracing::info;
 use vtop_core::types::{MarksData, MarksRecord, MarksRecordEach};
 
+use crate::page_watch::PageId;
 use crate::{ClassKind, Core, CoreError, PAGES, traced, traced_sync};
 
 pub(crate) const MARKS: &str = vtop_core::spec::MARKS.file;
@@ -102,23 +103,27 @@ pub struct Assessment {
 
 #[uniffi::export]
 impl Core {
-    /// The selected semester's cached marks.
-    pub fn cached_marks(&self, flow: String) -> Option<Marks> {
+    /// `semester_id`'s cached marks (empty: the selected semester's).
+    pub fn cached_marks(&self, flow: String, semester_id: String) -> Option<Marks> {
         traced_sync("cached_marks", &flow, || {
-            Ok(self.read_page::<MarksData>(MARKS).map(|data| {
-                let seen = self.read_page(SEEN).unwrap_or_default();
-                logged(Marks::new(data, &seen))
-            }))
+            Ok(self
+                .read_page_in::<MarksData>(&semester_id, MARKS)
+                .map(|data| {
+                    let seen = self.read_page_in(&semester_id, SEEN).unwrap_or_default();
+                    logged(Marks::new(data, &seen))
+                }))
         })
         .ok()
         .flatten()
     }
 
-    /// Fetches the selected semester's marks and caches them, noting when
-    /// each assessment first showed up.
-    pub async fn fetch_marks(&self, flow: String) -> Result<Marks, CoreError> {
+    /// Fetches `semester_id`'s marks (empty: the selected semester's) and
+    /// caches them, noting when each assessment first showed up.
+    pub async fn fetch_marks(&self, flow: String, semester_id: String) -> Result<Marks, CoreError> {
         traced("fetch_marks", &flow, async {
-            let data = self.fetch(&vtop_core::spec::MARKS, None, &[]).await?;
+            let data = self
+                .fetch_in(PageId::Marks, &vtop_core::spec::MARKS, &semester_id)
+                .await?;
             let path = format!("{PAGES}/{}/{SEEN}", data.semester_id);
             let mut seen = self.read_kept(&path).unwrap_or_default();
             if note_posted(&data, &mut seen) {

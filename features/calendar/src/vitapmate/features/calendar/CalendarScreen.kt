@@ -32,6 +32,8 @@ import vitapmate.ui.SectionHeader
 import vitapmate.ui.Skeleton
 import vitapmate.ui.Space
 import vitapmate.ui.formatDay
+import vitapmate.data.SemesterChoice
+import vitapmate.ui.SemesterPicker
 
 /**
  * The academic calendar (`page.calendar`, log src `ui.calendar`, flows `calendar.open`,
@@ -40,24 +42,32 @@ import vitapmate.ui.formatDay
  */
 @Composable
 fun CalendarScreen() {
-    val page = rememberPage(PageId.CALENDAR, { c, f -> c.cachedCalendar(f) })
-    PageScaffold(
-        page.state,
-        { page.refresh("pull") },
-        isEmpty = { it.months.isEmpty() },
-        empty = {
-            EmptyView(
-                Lucide.CalendarX,
-                "No calendar yet",
-                Modifier.testTag("calendar.empty"),
-                message = "VTOP hasn't published this semester's calendar. Pull down to check again.",
-            )
-        },
-        loading = { CalendarSkeleton() },
-    ) {
-        // Its own state per semester: the shown month and day are saved (and reused when the
-        // content outlives a semester switch), so another semester would open on this one's page.
-        key(it.semesterId) { CalendarContent(it) }
+    // A semester shown on this visit only (empty: the app's pick, also after a pick elsewhere).
+    var viewed by remember(SemesterChoice.selected) { mutableStateOf("") }
+    val page = rememberPage(PageId.CALENDAR, { c, f -> c.cachedCalendar(f, viewed) }, item = viewed)
+    Column(Modifier.fillMaxSize()) {
+        SemesterPicker(viewed.ifEmpty { SemesterChoice.selected.orEmpty() }, "calendar") { id ->
+            viewed = id.takeIf { it != SemesterChoice.selected }.orEmpty()
+        }
+        PageScaffold(
+            page.state,
+            { page.refresh("pull") },
+            isEmpty = { it.months.isEmpty() },
+            empty = {
+                EmptyView(
+                    Lucide.CalendarX,
+                    "No calendar yet",
+                    Modifier.testTag("calendar.empty"),
+                    message = "VTOP hasn't published this semester's calendar. Pull down to check again.",
+                )
+            },
+            loading = { CalendarSkeleton() },
+            modifier = Modifier.weight(1f),
+        ) {
+            // Its own state per semester: the shown month and day are saved (and reused when the
+            // content outlives a semester switch), so another semester would open on this one's page.
+            key(it.semesterId) { CalendarContent(it) }
+        }
     }
 }
 

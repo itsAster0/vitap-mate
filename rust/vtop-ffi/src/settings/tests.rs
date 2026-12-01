@@ -23,6 +23,7 @@ fn defaults_match_kotlin() {
     assert!(s.haptics);
     assert!(s.auto_refresh);
     assert!(!s.show_background_errors);
+    assert!(s.semester_picker);
     assert_eq!(s.timetable_view, TimetableViewMode::Agenda);
     assert_eq!(s.theme_mode, ThemeMode::System);
     assert_eq!(s.color_choice, None);
@@ -689,6 +690,7 @@ fn stored_roundtrip() {
         tuned: BTreeMap::from([("dev_fetch_lanes".into(), 3)]),
         vtop_compact: false,
         vtop_desktop: true,
+        semester_picker: false,
         outing_contact: Some("9876543210".into()),
         download_folder: DownloadFolder::Chosen {
             uri: "content://tree/1".into(),

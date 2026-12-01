@@ -79,7 +79,7 @@ impl Core {
                 .collect(),
             AssistantAsk::AttendancePlan => self.attendance_plan_json(flow, insights),
             AssistantAsk::Exams { include_past } => {
-                let exams = self.cached_exams(flow);
+                let exams = self.cached_exams(flow, String::new());
                 let opens = exams.as_ref().map(|e| e.opens);
                 let groups = exams.map(|e| e.groups).unwrap_or_default();
                 let mut papers = Vec::new();
@@ -106,7 +106,7 @@ impl Core {
                 Value::Array(papers)
             }
             AssistantAsk::Marks => self
-                .cached_marks(flow)
+                .cached_marks(flow, String::new())
                 .map(|m| m.courses)
                 .unwrap_or_default()
                 .into_iter()
@@ -193,7 +193,7 @@ impl Core {
                 days,
             } => {
                 let from = today + from_days_from_today;
-                self.cached_calendar(flow)
+                self.cached_calendar(flow, String::new())
                     .map(|c| c.months)
                     .unwrap_or_default()
                     .into_iter()

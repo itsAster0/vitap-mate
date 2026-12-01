@@ -2144,9 +2144,9 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_vtop_ffi_fn_method_core_biometric_step(`ptr`: Long,`flow`: RustBuffer.ByValue,`semester`: RustBuffer.ByValue,`budgetMs`: Long,
     ): Long
-    external fun uniffi_vtop_ffi_fn_method_core_cached_calendar(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_vtop_ffi_fn_method_core_cached_calendar(`ptr`: Long,`flow`: RustBuffer.ByValue,`semesterId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_vtop_ffi_fn_method_core_fetch_calendar(`ptr`: Long,`flow`: RustBuffer.ByValue,
+    external fun uniffi_vtop_ffi_fn_method_core_fetch_calendar(`ptr`: Long,`flow`: RustBuffer.ByValue,`semesterId`: RustBuffer.ByValue,
     ): Long
     external fun uniffi_vtop_ffi_fn_method_core_changes(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -2176,9 +2176,9 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_vtop_ffi_fn_method_core_fetch_course_view(`ptr`: Long,`flow`: RustBuffer.ByValue,`courseId`: RustBuffer.ByValue,`classId`: RustBuffer.ByValue,`matchTimetable`: Byte,
     ): Long
-    external fun uniffi_vtop_ffi_fn_method_core_cached_exams(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_vtop_ffi_fn_method_core_cached_exams(`ptr`: Long,`flow`: RustBuffer.ByValue,`semesterId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_vtop_ffi_fn_method_core_fetch_exams(`ptr`: Long,`flow`: RustBuffer.ByValue,
+    external fun uniffi_vtop_ffi_fn_method_core_fetch_exams(`ptr`: Long,`flow`: RustBuffer.ByValue,`semesterId`: RustBuffer.ByValue,
     ): Long
     external fun uniffi_vtop_ffi_fn_method_core_cached_grade_details(`ptr`: Long,`flow`: RustBuffer.ByValue,`semesterId`: RustBuffer.ByValue,`courseId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -2194,9 +2194,9 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_vtop_ffi_fn_method_core_planner_courses(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_vtop_ffi_fn_method_core_cached_marks(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_vtop_ffi_fn_method_core_cached_marks(`ptr`: Long,`flow`: RustBuffer.ByValue,`semesterId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_vtop_ffi_fn_method_core_fetch_marks(`ptr`: Long,`flow`: RustBuffer.ByValue,
+    external fun uniffi_vtop_ffi_fn_method_core_fetch_marks(`ptr`: Long,`flow`: RustBuffer.ByValue,`semesterId`: RustBuffer.ByValue,
     ): Long
     external fun uniffi_vtop_ffi_fn_method_core_apply_general_outing(`ptr`: Long,`flow`: RustBuffer.ByValue,`form`: RustBuffer.ByValue,
     ): Long
@@ -3329,10 +3329,10 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_vtop_ffi_checksum_method_core_biometric_step() and 0xFFFF) != 21545) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_cached_calendar() and 0xFFFF) != 10719) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_cached_calendar() and 0xFFFF) != 49478) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_calendar() and 0xFFFF) != 647) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_calendar() and 0xFFFF) != 63438) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_method_core_changes() and 0xFFFF) != 36752) {
@@ -3377,10 +3377,10 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_course_view() and 0xFFFF) != 57496) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_cached_exams() and 0xFFFF) != 7261) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_cached_exams() and 0xFFFF) != 10376) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_exams() and 0xFFFF) != 13351) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_exams() and 0xFFFF) != 33554) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_method_core_cached_grade_details() and 0xFFFF) != 20750) {
@@ -3404,10 +3404,10 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_vtop_ffi_checksum_method_core_planner_courses() and 0xFFFF) != 52202) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_cached_marks() and 0xFFFF) != 6897) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_cached_marks() and 0xFFFF) != 7848) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_marks() and 0xFFFF) != 32464) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_marks() and 0xFFFF) != 41480) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_method_core_apply_general_outing() and 0xFFFF) != 33423) {
@@ -7295,16 +7295,17 @@ public interface CoreInterface {
     suspend fun `biometricStep`(`flow`: kotlin.String, `semester`: kotlin.String, `budgetMs`: kotlin.ULong): BiometricStep
     
     /**
-     * The selected semester's cached academic calendar as months, as of
-     * today in India.
+     * `semester_id`'s cached academic calendar (empty: the selected
+     * semester's) as months, as of today in India.
      */
-    fun `cachedCalendar`(`flow`: kotlin.String): AcademicCalendar?
+    fun `cachedCalendar`(`flow`: kotlin.String, `semesterId`: kotlin.String): AcademicCalendar?
     
     /**
-     * Fetches the selected semester's academic calendar (one request for
-     * the month list, then one per month) and caches it.
+     * Fetches `semester_id`'s academic calendar (empty: the selected
+     * semester's; one request for the month list, then one per month) and
+     * caches it.
      */
-    suspend fun `fetchCalendar`(`flow`: kotlin.String): AcademicCalendar
+    suspend fun `fetchCalendar`(`flow`: kotlin.String, `semesterId`: kotlin.String): AcademicCalendar
     
     /**
      * The recorded changes, newest first.
@@ -7383,15 +7384,16 @@ public interface CoreInterface {
     suspend fun `fetchCourseView`(`flow`: kotlin.String, `courseId`: kotlin.String, `classId`: kotlin.String?, `matchTimetable`: kotlin.Boolean): CourseView
     
     /**
-     * The selected semester's cached exam schedule.
+     * `semester_id`'s cached exam schedule (empty: the selected semester's).
      */
-    fun `cachedExams`(`flow`: kotlin.String): Exams?
+    fun `cachedExams`(`flow`: kotlin.String, `semesterId`: kotlin.String): Exams?
     
     /**
-     * Fetches the selected semester's exam schedule and caches it; the
-     * timetable's days read their papers from that copy.
+     * Fetches `semester_id`'s exam schedule (empty: the selected
+     * semester's) and caches it; the timetable's days read their papers
+     * from the selected one's copy.
      */
-    suspend fun `fetchExams`(`flow`: kotlin.String): Exams
+    suspend fun `fetchExams`(`flow`: kotlin.String, `semesterId`: kotlin.String): Exams
     
     /**
      * The cached breakdown of `course_id` in `semester_id`'s grades.
@@ -7435,15 +7437,15 @@ public interface CoreInterface {
     fun `plannerCourses`(`flow`: kotlin.String): List<PlanCourse>
     
     /**
-     * The selected semester's cached marks.
+     * `semester_id`'s cached marks (empty: the selected semester's).
      */
-    fun `cachedMarks`(`flow`: kotlin.String): Marks?
+    fun `cachedMarks`(`flow`: kotlin.String, `semesterId`: kotlin.String): Marks?
     
     /**
-     * Fetches the selected semester's marks and caches them, noting when
-     * each assessment first showed up.
+     * Fetches `semester_id`'s marks (empty: the selected semester's) and
+     * caches them, noting when each assessment first showed up.
      */
-    suspend fun `fetchMarks`(`flow`: kotlin.String): Marks
+    suspend fun `fetchMarks`(`flow`: kotlin.String, `semesterId`: kotlin.String): Marks
     
     /**
      * Sends a general outing application once. Checked first against the
@@ -9742,16 +9744,17 @@ open class Core: Disposable, AutoCloseable, CoreInterface
 
     
     /**
-     * The selected semester's cached academic calendar as months, as of
-     * today in India.
-     */override fun `cachedCalendar`(`flow`: kotlin.String): AcademicCalendar? {
+     * `semester_id`'s cached academic calendar (empty: the selected
+     * semester's) as months, as of today in India.
+     */override fun `cachedCalendar`(`flow`: kotlin.String, `semesterId`: kotlin.String): AcademicCalendar? {
             return FfiConverterOptionalTypeAcademicCalendar.lift(
     callWithHandle {
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_vtop_ffi_fn_method_core_cached_calendar(
         it,
         
-        FfiConverterString.lower(`flow`),_status)
+        FfiConverterString.lower(`flow`),
+        FfiConverterString.lower(`semesterId`),_status)
 }
     }
     )
@@ -9760,18 +9763,20 @@ open class Core: Disposable, AutoCloseable, CoreInterface
 
     
     /**
-     * Fetches the selected semester's academic calendar (one request for
-     * the month list, then one per month) and caches it.
+     * Fetches `semester_id`'s academic calendar (empty: the selected
+     * semester's; one request for the month list, then one per month) and
+     * caches it.
      */
     @Throws(CoreException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `fetchCalendar`(`flow`: kotlin.String) : AcademicCalendar {
+    override suspend fun `fetchCalendar`(`flow`: kotlin.String, `semesterId`: kotlin.String) : AcademicCalendar {
         return uniffiRustCallAsync(
         callWithHandle { uniffiHandle ->
             UniffiLib.uniffi_vtop_ffi_fn_method_core_fetch_calendar(
                 uniffiHandle,
                 
         FfiConverterString.lower(`flow`),
+        FfiConverterString.lower(`semesterId`),
             )
         },
         { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
@@ -10068,15 +10073,16 @@ open class Core: Disposable, AutoCloseable, CoreInterface
 
     
     /**
-     * The selected semester's cached exam schedule.
-     */override fun `cachedExams`(`flow`: kotlin.String): Exams? {
+     * `semester_id`'s cached exam schedule (empty: the selected semester's).
+     */override fun `cachedExams`(`flow`: kotlin.String, `semesterId`: kotlin.String): Exams? {
             return FfiConverterOptionalTypeExams.lift(
     callWithHandle {
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_vtop_ffi_fn_method_core_cached_exams(
         it,
         
-        FfiConverterString.lower(`flow`),_status)
+        FfiConverterString.lower(`flow`),
+        FfiConverterString.lower(`semesterId`),_status)
 }
     }
     )
@@ -10085,18 +10091,20 @@ open class Core: Disposable, AutoCloseable, CoreInterface
 
     
     /**
-     * Fetches the selected semester's exam schedule and caches it; the
-     * timetable's days read their papers from that copy.
+     * Fetches `semester_id`'s exam schedule (empty: the selected
+     * semester's) and caches it; the timetable's days read their papers
+     * from the selected one's copy.
      */
     @Throws(CoreException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `fetchExams`(`flow`: kotlin.String) : Exams {
+    override suspend fun `fetchExams`(`flow`: kotlin.String, `semesterId`: kotlin.String) : Exams {
         return uniffiRustCallAsync(
         callWithHandle { uniffiHandle ->
             UniffiLib.uniffi_vtop_ffi_fn_method_core_fetch_exams(
                 uniffiHandle,
                 
         FfiConverterString.lower(`flow`),
+        FfiConverterString.lower(`semesterId`),
             )
         },
         { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
@@ -10266,15 +10274,16 @@ open class Core: Disposable, AutoCloseable, CoreInterface
 
     
     /**
-     * The selected semester's cached marks.
-     */override fun `cachedMarks`(`flow`: kotlin.String): Marks? {
+     * `semester_id`'s cached marks (empty: the selected semester's).
+     */override fun `cachedMarks`(`flow`: kotlin.String, `semesterId`: kotlin.String): Marks? {
             return FfiConverterOptionalTypeMarks.lift(
     callWithHandle {
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_vtop_ffi_fn_method_core_cached_marks(
         it,
         
-        FfiConverterString.lower(`flow`),_status)
+        FfiConverterString.lower(`flow`),
+        FfiConverterString.lower(`semesterId`),_status)
 }
     }
     )
@@ -10283,18 +10292,19 @@ open class Core: Disposable, AutoCloseable, CoreInterface
 
     
     /**
-     * Fetches the selected semester's marks and caches them, noting when
-     * each assessment first showed up.
+     * Fetches `semester_id`'s marks (empty: the selected semester's) and
+     * caches them, noting when each assessment first showed up.
      */
     @Throws(CoreException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `fetchMarks`(`flow`: kotlin.String) : Marks {
+    override suspend fun `fetchMarks`(`flow`: kotlin.String, `semesterId`: kotlin.String) : Marks {
         return uniffiRustCallAsync(
         callWithHandle { uniffiHandle ->
             UniffiLib.uniffi_vtop_ffi_fn_method_core_fetch_marks(
                 uniffiHandle,
                 
         FfiConverterString.lower(`flow`),
+        FfiConverterString.lower(`semesterId`),
             )
         },
         { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
@@ -29183,6 +29193,12 @@ data class Settings (
     val `vtopDesktop`: kotlin.Boolean
     , 
     /**
+     * A semester line under the titles of Exams, Marks, Grades and Calendar, to show
+     * another semester there without changing the app's.
+     */
+    val `semesterPicker`: kotlin.Boolean
+    , 
+    /**
      * The last contact number a weekend outing went with.
      */
     val `outingContact`: kotlin.String?
@@ -29291,6 +29307,7 @@ public object FfiConverterTypeSettings: FfiConverterRustBuffer<Settings> {
             FfiConverterMapStringInt.read(buf),
             FfiConverterBoolean.read(buf),
             FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
             FfiConverterOptionalString.read(buf),
             FfiConverterTypeDownloadFolder.read(buf),
             FfiConverterOptionalSequenceTypeMealWindow.read(buf),
@@ -29336,6 +29353,7 @@ public object FfiConverterTypeSettings: FfiConverterRustBuffer<Settings> {
             FfiConverterMapStringInt.allocationSize(value.`tuned`) +
             FfiConverterBoolean.allocationSize(value.`vtopCompact`) +
             FfiConverterBoolean.allocationSize(value.`vtopDesktop`) +
+            FfiConverterBoolean.allocationSize(value.`semesterPicker`) +
             FfiConverterOptionalString.allocationSize(value.`outingContact`) +
             FfiConverterTypeDownloadFolder.allocationSize(value.`downloadFolder`) +
             FfiConverterOptionalSequenceTypeMealWindow.allocationSize(value.`messTimings`) +
@@ -29380,6 +29398,7 @@ public object FfiConverterTypeSettings: FfiConverterRustBuffer<Settings> {
             FfiConverterMapStringInt.write(value.`tuned`, buf)
             FfiConverterBoolean.write(value.`vtopCompact`, buf)
             FfiConverterBoolean.write(value.`vtopDesktop`, buf)
+            FfiConverterBoolean.write(value.`semesterPicker`, buf)
             FfiConverterOptionalString.write(value.`outingContact`, buf)
             FfiConverterTypeDownloadFolder.write(value.`downloadFolder`, buf)
             FfiConverterOptionalSequenceTypeMealWindow.write(value.`messTimings`, buf)
@@ -38653,6 +38672,9 @@ enum class PageId {
      */
     ATTENDANCE_DETAIL,
     TIMETABLE,
+    /**
+     * `item`: the semester id, empty for the selected one (also for marks and exams).
+     */
     CALENDAR,
     MARKS,
     EXAMS,
@@ -42368,7 +42390,8 @@ enum class SwitchKey {
      * VTOP's web view toolbar, not a settings row.
      */
     VTOP_COMPACT,
-    VTOP_DESKTOP;
+    VTOP_DESKTOP,
+    SEMESTER_PICKER;
 
     
 

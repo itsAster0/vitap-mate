@@ -78,6 +78,7 @@ pub enum SwitchKey {
     /// VTOP's web view toolbar, not a settings row.
     VtopCompact,
     VtopDesktop,
+    SemesterPicker,
 }
 
 /// Something a row does on the phone when tapped (after its confirmation, if it has one).
@@ -266,6 +267,16 @@ fn main_page(rows: &mut Vec<SettingRow>, s: &Settings, host: &SettingsHost) {
         rows.push(link(item, "account"));
     }
     rows.push(custom(CustomRow::Semester));
+    rows.push(switch(
+        item(
+            "settings.semester_picker",
+            SettingIcon::CalendarRange,
+            "Semester on pages",
+            "Show another semester on Exams, Marks, Grades and Calendar",
+        ),
+        SwitchKey::SemesterPicker,
+        s.semester_picker,
+    ));
     if !host.demo {
         rows.push(custom(CustomRow::OtpAutofill));
     }
@@ -656,6 +667,7 @@ impl Settings {
             SwitchKey::ShowBackgroundErrors => &mut self.show_background_errors,
             SwitchKey::VtopCompact => &mut self.vtop_compact,
             SwitchKey::VtopDesktop => &mut self.vtop_desktop,
+            SwitchKey::SemesterPicker => &mut self.semester_picker,
         }
     }
 }

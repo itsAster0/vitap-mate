@@ -488,17 +488,7 @@ impl Core {
             .read_kept::<SemesterData>(SEMESTERS)
             .ok_or(CoreError::SemesterNeeded)?;
         if !requested.is_empty() {
-            return if list
-                .semesters
-                .iter()
-                .any(|semester| semester.id == requested)
-            {
-                Ok((requested.to_string(), None))
-            } else {
-                Err(CoreError::Other {
-                    reason: format!("unknown semester {requested}"),
-                })
-            };
+            return Ok((self.semester_of(requested)?, None));
         }
         let picked = self.pick(&list).ok_or(CoreError::SemesterNeeded)?;
         let previous = list

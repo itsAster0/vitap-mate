@@ -9,6 +9,7 @@ use tracing::info;
 use vtop_core::spec;
 use vtop_core::types::{AcademicCalendarData, CalendarEntry};
 
+use crate::page_watch::PageId;
 use crate::pages::records::{CalendarMark, ClassDay, civil_date, epoch_day, weekday};
 use crate::{CALENDAR, Core, CoreError, traced, traced_sync};
 
@@ -657,23 +658,30 @@ fn month_start(day: i32) -> i32 {
 
 #[uniffi::export]
 impl Core {
-    /// The selected semester's cached academic calendar as months, as of
-    /// today in India.
-    pub fn cached_calendar(&self, flow: String) -> Option<AcademicCalendar> {
+    /// `semester_id`'s cached academic calendar (empty: the selected
+    /// semester's) as months, as of today in India.
+    pub fn cached_calendar(&self, flow: String, semester_id: String) -> Option<AcademicCalendar> {
         traced_sync("cached_calendar", &flow, || {
             Ok(self
-                .read_page::<AcademicCalendarData>(CALENDAR)
+                .read_page_in::<AcademicCalendarData>(&semester_id, CALENDAR)
                 .map(|data| calendar_view(&data, self.ist_now().0)))
         })
         .ok()
         .flatten()
     }
 
-    /// Fetches the selected semester's academic calendar (one request for
-    /// the month list, then one per month) and caches it.
-    pub async fn fetch_calendar(&self, flow: String) -> Result<AcademicCalendar, CoreError> {
+    /// Fetches `semester_id`'s academic calendar (empty: the selected
+    /// semester's; one request for the month list, then one per month) and
+    /// caches it.
+    pub async fn fetch_calendar(
+        &self,
+        flow: String,
+        semester_id: String,
+    ) -> Result<AcademicCalendar, CoreError> {
         traced("fetch_calendar", &flow, async {
-            let data = self.fetch(&spec::ACADEMIC_CALENDAR, None, &[]).await?;
+            let data = self
+                .fetch_in(PageId::Calendar, &spec::ACADEMIC_CALENDAR, &semester_id)
+                .await?;
             Ok(calendar_view(&data, self.ist_now().0))
         })
         .await

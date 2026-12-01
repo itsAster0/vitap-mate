@@ -940,8 +940,8 @@ impl Core {
                     .filter(|day| day.complete)
             })
             .collect();
-        let schedule = self.cached_exams(flow.to_string());
-        let marks_page = self.cached_marks(flow.to_string());
+        let schedule = self.cached_exams(flow.to_string(), String::new());
+        let marks_page = self.cached_marks(flow.to_string(), String::new());
         // FFCS starts in the second semester: an exam session dated before this one's classes.
         let started = day_month(first_day);
         let first_semester = history.as_ref().is_none_or(|history| {

@@ -225,7 +225,7 @@ fn the_cached_calendar_shapes_the_agenda() {
     fs::create_dir_all(dir.join(PAGES).join("AP1")).unwrap();
     fs::write(
         dir.join(SEMESTERS),
-        r#"{"semesters":[{"id":"AP1","name":"Fall Semester 2026-27"}],"update_time":1}"#,
+        r#"{"semesters":[{"id":"AP1","name":"Fall Semester 2026-27"},{"id":"AP0","name":"Winter Semester 2025-26"}],"update_time":1}"#,
     )
     .unwrap();
     fs::write(dir.join(SELECTED), r#""AP1""#).unwrap();
@@ -236,17 +236,29 @@ fn the_cached_calendar_shapes_the_agenda() {
     let saturday = 20_764;
     let plain = core.timetable_days("f".into(), saturday, 1);
     assert_eq!(plain[0].classes[0].state, ClassDay::Held);
-    assert!(core.cached_calendar("f".into()).is_none());
+    assert!(core.cached_calendar("f".into(), String::new()).is_none());
 
     let calendar = r#"{"entries":[{"date":"2026-11-06","kind":"Instructional Day","group":"General (Semester)","note":"WorkingDay"},{"date":"2026-11-07","kind":"Holiday","group":"General (Semester)","note":"Deepavali"}],"semester_id":"AP1","update_time":5}"#;
     fs::write(dir.join(PAGES).join("AP1").join(CALENDAR), calendar).unwrap();
     let days = core.timetable_days("f".into(), saturday, 1);
     assert_eq!(days[0].classes[0].state, ClassDay::Off);
     assert_eq!(days[0].title.as_deref(), Some("Deepavali"));
-    let view = core.cached_calendar("f".into()).unwrap();
+    let view = core.cached_calendar("f".into(), String::new()).unwrap();
     assert_eq!((view.semester_id.as_str(), view.updated_at), ("AP1", 5));
     assert_eq!(view.months.len(), 1);
     assert_eq!(view.months[0].days[6].kind, Some(CalendarKind::Holiday));
+
+    // Another listed semester reads its own copy; one VTOP doesn't list reads none.
+    assert!(core.cached_calendar("f".into(), "AP0".into()).is_none());
+    fs::create_dir_all(dir.join(PAGES).join("AP0")).unwrap();
+    fs::write(
+        dir.join(PAGES).join("AP0").join(CALENDAR),
+        calendar.replace("AP1", "AP0"),
+    )
+    .unwrap();
+    let other = core.cached_calendar("f".into(), "AP0".into()).unwrap();
+    assert_eq!(other.semester_id, "AP0");
+    assert!(core.cached_calendar("f".into(), "../AP1".into()).is_none());
     let _ = fs::remove_dir_all(&dir);
 }
 

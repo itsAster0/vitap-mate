@@ -232,11 +232,11 @@ private suspend fun fetchMissing(f: String, semester: String): Problem? {
     val stale = cached { it.wrappedStale(f, semester) }
     val pages = listOf<Triple<String, (Core) -> Boolean, suspend (Core) -> Unit>>(
         Triple("timetable", { it.cachedTimetable(f) == null }, { it.fetchTimetable(f) }),
-        Triple("calendar", { it.cachedCalendar(f) == null }, { it.fetchCalendar(f) }),
-        Triple("marks", { it.cachedMarks(f) == null }, { it.fetchMarks(f) }),
+        Triple("calendar", { it.cachedCalendar(f, "") == null }, { it.fetchCalendar(f, "") }),
+        Triple("marks", { it.cachedMarks(f, "") == null }, { it.fetchMarks(f, "") }),
         Triple("grades", { stale.grades }, { it.fetchGrades(f, semester) }),
         Triple("grade_history", { stale.gradeHistory }, { it.fetchGradeHistory(f) }),
-        Triple("exams", { it.cachedExams(f) == null }, { it.fetchExams(f) }),
+        Triple("exams", { it.cachedExams(f, "") == null }, { it.fetchExams(f, "") }),
         Triple("general_outing", { it.cachedGeneralOuting(f) == null }, { it.fetchGeneralOuting(f) }),
         Triple("weekend_outing", { it.cachedWeekendOuting(f) == null }, { it.fetchWeekendOuting(f) }),
         // Fetches only when the older semester's attendance isn't cached.

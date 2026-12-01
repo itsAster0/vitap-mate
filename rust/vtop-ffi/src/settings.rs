@@ -664,6 +664,9 @@ pub struct Settings {
     /// VTOP's web view: compact layout, and the desktop site.
     pub vtop_compact: bool,
     pub vtop_desktop: bool,
+    /// A semester line under the titles of Exams, Marks, Grades and Calendar, to show
+    /// another semester there without changing the app's.
+    pub semester_picker: bool,
     /// The last contact number a weekend outing went with.
     pub outing_contact: Option<String>,
     pub download_folder: DownloadFolder,
@@ -713,6 +716,7 @@ impl Default for Settings {
             tuned: HashMap::new(),
             vtop_compact: true,
             vtop_desktop: false,
+            semester_picker: true,
             outing_contact: None,
             download_folder: DownloadFolder::Unasked,
             mess_timings: None,
@@ -1014,6 +1018,7 @@ struct StoredSettings {
     tuned: BTreeMap<String, i32>,
     vtop_compact: bool,
     vtop_desktop: bool,
+    semester_picker: bool,
     outing_contact: Option<String>,
     download_folder: DownloadFolder,
     mess_timings: Option<Vec<MealWindow>>,
@@ -1081,6 +1086,7 @@ impl From<&Settings> for StoredSettings {
             sync_course: s.sync_course.clone(),
             vtop_compact: s.vtop_compact,
             vtop_desktop: s.vtop_desktop,
+            semester_picker: s.semester_picker,
             outing_contact: s.outing_contact.clone(),
             download_folder: s.download_folder.clone(),
             notify_off,
@@ -1148,6 +1154,7 @@ impl From<StoredSettings> for Settings {
             sync_course: stored.sync_course,
             vtop_compact: stored.vtop_compact,
             vtop_desktop: stored.vtop_desktop,
+            semester_picker: stored.semester_picker,
             outing_contact: stored.outing_contact,
             download_folder: stored.download_folder,
             notify_off,

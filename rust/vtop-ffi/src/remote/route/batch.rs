@@ -137,9 +137,9 @@ impl Core {
             "semesters" => self.fetch_semesters(flow).await.map(drop),
             "attendance" => self.fetch_attendance(flow).await.map(drop),
             "timetable" => self.fetch_timetable(flow).await.map(drop),
-            "marks" => self.fetch_marks(flow).await.map(drop),
-            "exam_schedule" => self.fetch_exams(flow).await.map(drop),
-            "academic_calendar" => self.fetch_calendar(flow).await.map(drop),
+            "marks" => self.fetch_marks(flow, String::new()).await.map(drop),
+            "exam_schedule" => self.fetch_exams(flow, String::new()).await.map(drop),
+            "academic_calendar" => self.fetch_calendar(flow, String::new()).await.map(drop),
             _ => Err(CoreError::Other {
                 reason: format!("{name} is not fetched in a batch"),
             }),

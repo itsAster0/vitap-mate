@@ -29,6 +29,8 @@ import vitapmate.ui.ScrollToTopOnReselect
 import vitapmate.ui.Space
 import vitapmate.ui.UpdatedFooter
 import vitapmate.ui.rememberSyncedPager
+import vitapmate.data.SemesterChoice
+import vitapmate.ui.SemesterPicker
 
 /** Which courses the list shows. */
 private enum class Kind { All, Theory, Lab }
@@ -46,78 +48,86 @@ private fun List<MarksCourse>.of(kind: Kind) = when (kind) {
  */
 @Composable
 fun MarksScreen() {
-    val page = rememberPage(PageId.MARKS, { core, flow -> core.cachedMarks(flow) })
+    // A semester shown on this visit only (empty: the app's pick, also after a pick elsewhere).
+    var viewed by remember(SemesterChoice.selected) { mutableStateOf("") }
+    val page = rememberPage(PageId.MARKS, { core, flow -> core.cachedMarks(flow, viewed) }, item = viewed)
     val scope = rememberCoroutineScope()
     var filter by rememberSaveable { mutableStateOf(Kind.All) }
     // Open cards by key; several may be open, kept across filters, refreshes and process death.
     var expanded by rememberSaveable { mutableStateOf(listOf<String>()) }
-    PageScaffold(
-        page.state,
-        { page.refresh("pull") },
-        isEmpty = { it.courses.isEmpty() },
-        empty = { EmptyView(Lucide.ClipboardList, "No marks yet", Modifier.testTag("marks.empty")) },
-    ) { data ->
-        val labs = data.courses.count { it.isLab }
-        // With one kind only there is no filter and no pager.
-        val pages = if (labs in 1..<data.courses.size) Kind.entries else listOf(Kind.All)
-        // A swipe that lands on another list moves the filter with it.
-        val pager = rememberSyncedPager(pages, filter) { kind ->
-            filter = kind
-            flow("marks.filter") { id -> Log.info("ui.marks", "filter ${kind.name.lowercase()} (swipe)", id, mapOf("filter" to kind.name.lowercase(), "by" to "swipe")) }
+    Column(Modifier.fillMaxSize()) {
+        SemesterPicker(viewed.ifEmpty { SemesterChoice.selected.orEmpty() }, "marks") { id ->
+            viewed = id.takeIf { it != SemesterChoice.selected }.orEmpty()
         }
-        val lists = Kind.entries.map { rememberLazyListState() }
-        ScrollToTopOnReselect(lists[pages[pager.currentPage.coerceIn(0, pages.lastIndex)].ordinal])
-        LaunchedEffect(data, filter, expanded) {
-            StateRegistry.report(
-                "ui.marks",
-                mapOf(
-                    "filter" to filter.name.lowercase(),
-                    "shown" to data.courses.of(filter).size,
-                    "courses" to data.courses.size,
-                    "assessments" to data.courses.sumOf { it.assessments.size },
-                    "assessed" to data.courses.count { it.maxWeighted > 0 },
-                    "expanded" to expanded,
-                ),
-            )
-        }
-        Column(Modifier.fillMaxSize()) {
-            if (pages.size > 1) {
-                val counts = mapOf(Kind.All to data.courses.size, Kind.Theory to data.courses.size - labs, Kind.Lab to labs)
-                ConnectedChoice(
-                    Kind.entries,
-                    pages[pager.targetPage.coerceIn(0, pages.lastIndex)],
-                    onSelect = { kind ->
-                        filter = kind
-                        scope.launch { pager.animateScrollToPage(pages.indexOf(kind)) }
-                        scope.launch {
-                            flow("marks.filter") { id -> Log.info("ui.marks", "filter ${kind.name.lowercase()}", id, mapOf("filter" to kind.name.lowercase(), "by" to "tap")) }
-                        }
-                    },
-                    tag = "marks.filter",
-                    key = { it.name.lowercase() },
-                    label = { "${it.name} ${counts[it] ?: 0}" },
-                    icon = { when (it) { Kind.All -> Lucide.LayoutGrid; Kind.Theory -> Lucide.BookOpen; Kind.Lab -> Lucide.FlaskConical } },
-                    labelOnSelected = true,
-                    modifier = Modifier.padding(start = Space.sm, top = Space.xs, end = Space.sm, bottom = Space.sm),
+        PageScaffold(
+            page.state,
+            { page.refresh("pull") },
+            isEmpty = { it.courses.isEmpty() },
+            empty = { EmptyView(Lucide.ClipboardList, "No marks yet", Modifier.testTag("marks.empty")) },
+            modifier = Modifier.weight(1f),
+        ) { data ->
+            val labs = data.courses.count { it.isLab }
+            // With one kind only there is no filter and no pager.
+            val pages = if (labs in 1..<data.courses.size) Kind.entries else listOf(Kind.All)
+            // A swipe that lands on another list moves the filter with it.
+            val pager = rememberSyncedPager(pages, filter) { kind ->
+                filter = kind
+                flow("marks.filter") { id -> Log.info("ui.marks", "filter ${kind.name.lowercase()} (swipe)", id, mapOf("filter" to kind.name.lowercase(), "by" to "swipe")) }
+            }
+            val lists = Kind.entries.map { rememberLazyListState() }
+            ScrollToTopOnReselect(lists[pages[pager.currentPage.coerceIn(0, pages.lastIndex)].ordinal])
+            LaunchedEffect(data, filter, expanded) {
+                StateRegistry.report(
+                    "ui.marks",
+                    mapOf(
+                        "filter" to filter.name.lowercase(),
+                        "shown" to data.courses.of(filter).size,
+                        "courses" to data.courses.size,
+                        "assessments" to data.courses.sumOf { it.assessments.size },
+                        "assessed" to data.courses.count { it.maxWeighted > 0 },
+                        "expanded" to expanded,
+                    ),
                 )
             }
-            HorizontalPager(pager, Modifier.weight(1f).testTag("marks.pager"), key = { pages[it].name }) { i ->
-                CourseList(
-                    data.courses.of(pages[i]),
-                    lists[pages[i].ordinal],
-                    expanded,
-                    onToggle = { course ->
-                        val open = course.key !in expanded
-                        expanded = if (open) expanded + course.key else expanded - course.key
-                        scope.launch {
-                            val what = if (open) "expand" else "collapse"
-                            flow("marks.$what") { id ->
-                                Log.info("ui.marks", "$what ${course.key}", id, mapOf("course" to course.key, "assessments" to "${course.assessments.size}", "band" to course.band.name))
+            Column(Modifier.fillMaxSize()) {
+                if (pages.size > 1) {
+                    val counts = mapOf(Kind.All to data.courses.size, Kind.Theory to data.courses.size - labs, Kind.Lab to labs)
+                    ConnectedChoice(
+                        Kind.entries,
+                        pages[pager.targetPage.coerceIn(0, pages.lastIndex)],
+                        onSelect = { kind ->
+                            filter = kind
+                            scope.launch { pager.animateScrollToPage(pages.indexOf(kind)) }
+                            scope.launch {
+                                flow("marks.filter") { id -> Log.info("ui.marks", "filter ${kind.name.lowercase()}", id, mapOf("filter" to kind.name.lowercase(), "by" to "tap")) }
                             }
-                        }
-                    },
-                    Modifier.testTag("marks.list.${pages[i].name.lowercase()}"),
-                )
+                        },
+                        tag = "marks.filter",
+                        key = { it.name.lowercase() },
+                        label = { "${it.name} ${counts[it] ?: 0}" },
+                        icon = { when (it) { Kind.All -> Lucide.LayoutGrid; Kind.Theory -> Lucide.BookOpen; Kind.Lab -> Lucide.FlaskConical } },
+                        labelOnSelected = true,
+                        modifier = Modifier.padding(start = Space.sm, top = Space.xs, end = Space.sm, bottom = Space.sm),
+                    )
+                }
+                HorizontalPager(pager, Modifier.weight(1f).testTag("marks.pager"), key = { pages[it].name }) { i ->
+                    CourseList(
+                        data.courses.of(pages[i]),
+                        lists[pages[i].ordinal],
+                        expanded,
+                        onToggle = { course ->
+                            val open = course.key !in expanded
+                            expanded = if (open) expanded + course.key else expanded - course.key
+                            scope.launch {
+                                val what = if (open) "expand" else "collapse"
+                                flow("marks.$what") { id ->
+                                    Log.info("ui.marks", "$what ${course.key}", id, mapOf("course" to course.key, "assessments" to "${course.assessments.size}", "band" to course.band.name))
+                                }
+                            }
+                        },
+                        Modifier.testTag("marks.list.${pages[i].name.lowercase()}"),
+                    )
+                }
             }
         }
     }

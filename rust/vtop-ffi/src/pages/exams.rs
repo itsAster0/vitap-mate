@@ -8,6 +8,7 @@ use std::collections::HashSet;
 use tracing::info;
 use vtop_core::types::{ExamScheduleData, ExamScheduleRecord};
 
+use crate::page_watch::PageId;
 use crate::pages::calendar::exam_name;
 use crate::pages::records::{self, ExamPaper, TimetableDay};
 use crate::{ClassKind, Core, CoreError, traced, traced_sync};
@@ -63,23 +64,24 @@ pub struct ScheduledPaper {
 
 #[uniffi::export]
 impl Core {
-    /// The selected semester's cached exam schedule.
-    pub fn cached_exams(&self, flow: String) -> Option<Exams> {
+    /// `semester_id`'s cached exam schedule (empty: the selected semester's).
+    pub fn cached_exams(&self, flow: String, semester_id: String) -> Option<Exams> {
         traced_sync("cached_exams", &flow, || {
             Ok(self
-                .read_page::<ExamScheduleData>(EXAMS)
+                .read_page_in::<ExamScheduleData>(&semester_id, EXAMS)
                 .map(|data| logged(Exams::new(data, self.ist_now()))))
         })
         .ok()
         .flatten()
     }
 
-    /// Fetches the selected semester's exam schedule and caches it; the
-    /// timetable's days read their papers from that copy.
-    pub async fn fetch_exams(&self, flow: String) -> Result<Exams, CoreError> {
+    /// Fetches `semester_id`'s exam schedule (empty: the selected
+    /// semester's) and caches it; the timetable's days read their papers
+    /// from the selected one's copy.
+    pub async fn fetch_exams(&self, flow: String, semester_id: String) -> Result<Exams, CoreError> {
         traced("fetch_exams", &flow, async {
             let data = self
-                .fetch(&vtop_core::spec::EXAM_SCHEDULE, None, &[])
+                .fetch_in(PageId::Exams, &vtop_core::spec::EXAM_SCHEDULE, &semester_id)
                 .await?;
             Ok(logged(Exams::new(data, self.ist_now())))
         })

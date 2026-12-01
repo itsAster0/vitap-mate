@@ -171,7 +171,7 @@ impl Core {
     pub fn now_tab(&self, flow: String, at_ms: i64) -> NowTab {
         let (today, minute) = ist(at_ms);
         let groups = self
-            .cached_exams(flow)
+            .cached_exams(flow, String::new())
             .map(|e| e.groups)
             .unwrap_or_default();
         tab_of(today, minute, &groups, &self.settings().mess_windows())
@@ -185,11 +185,11 @@ impl Core {
             .scheduled_days(&flow, today, CALENDAR_DAYS)
             .unwrap_or_default();
         let groups = self
-            .cached_exams(flow.clone())
+            .cached_exams(flow.clone(), String::new())
             .map(|e| e.groups)
             .unwrap_or_default();
         let marked: Vec<_> = (self
-            .cached_calendar(flow)
+            .cached_calendar(flow, String::new())
             .map(|c| c.months)
             .unwrap_or_default())
         .into_iter()
@@ -277,7 +277,9 @@ impl Core {
         };
         Inputs {
             days: self.scheduled_days(flow, ist(at_ms).0, AHEAD),
-            exams: self.cached_exams(flow.to_owned()).map(|e| e.groups),
+            exams: self
+                .cached_exams(flow.to_owned(), String::new())
+                .map(|e| e.groups),
             attendance,
             settings,
         }

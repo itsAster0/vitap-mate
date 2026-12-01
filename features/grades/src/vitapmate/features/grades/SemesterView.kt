@@ -1,7 +1,6 @@
 package vitapmate.features.grades
 
 import vitapmate.core.PageId
-import vitapmate.ui.rememberHaptics
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.material3.*
@@ -16,29 +15,26 @@ import vitapmate.core.GradeHistory
 import vitapmate.core.Grades
 import vitapmate.core.semesterSummary
 import vitapmate.data.PageState
-import vitapmate.data.SemesterChoice
 import vitapmate.data.Settings
 import vitapmate.data.rememberPage
 import vitapmate.observability.Log
-import vitapmate.observability.logAction
 import vitapmate.ui.EmptyView
 import vitapmate.ui.InsightsHint
 import vitapmate.ui.LocalContentPadding
 import vitapmate.ui.PageScaffold
 import vitapmate.ui.Space
 import vitapmate.ui.UpdatedFooter
-import vitapmate.ui.shortSemesterName
 
 /**
  * One semester's grades (`page.grades`, cached per semester): [viewed], or with none the picked
  * semester's, falling back to the one before while the picked one has none yet (as Flutter opens
- * the page). Chips pick any semester VTOP lists; the summary's GPA takes credits from [history].
+ * the page; [GradesScreen]'s semester line picks another). The summary's GPA takes credits from
+ * [history].
  * A card expands in place to its breakdown ([Details]). [shown] reports the semester on screen.
  */
 @Composable
 internal fun SemesterView(
     viewed: String,
-    onView: (String) -> Unit,
     history: GradeHistory?,
     details: Details,
     expanded: List<String>,
@@ -52,10 +48,6 @@ internal fun SemesterView(
     val data = (page.state as? PageState.Ready)?.data
     LaunchedEffect(data) { shown(data) }
     Column(Modifier.fillMaxSize()) {
-        SemesterChips(data?.semesterId ?: semester.ifEmpty { SemesterChoice.selected.orEmpty() }) { id ->
-            onView(id)
-            scope.logAction("grades.semester", "ui.grades", "semester $id", mapOf("semester" to id))
-        }
         PageScaffold(
             page.state,
             { page.refresh("pull") },
@@ -101,34 +93,6 @@ internal fun SemesterView(
                 }
                 item("updated") { UpdatedFooter() }
             }
-        }
-    }
-}
-
-/** Every semester VTOP lists, newest first, as a row of chips; [selected] filled. */
-@Composable
-private fun SemesterChips(selected: String, onSelect: (String) -> Unit) {
-    val semesters = SemesterChoice.semesters?.items.orEmpty()
-    if (semesters.isEmpty()) return
-    val row = rememberLazyListState()
-    LaunchedEffect(selected, semesters) {
-        val at = semesters.indexOfFirst { it.id == selected }
-        if (at > 0) row.animateScrollToItem(at)
-    }
-    LazyRow(
-        Modifier.testTag("grades.semesters"),
-        row,
-        contentPadding = PaddingValues(horizontal = Space.sm, vertical = Space.xs),
-        horizontalArrangement = Arrangement.spacedBy(Space.sm),
-    ) {
-        itemsIndexed(semesters, key = { _, s -> s.id }) { _, semester ->
-            val haptics = rememberHaptics()
-            FilterChip(
-                selected = semester.id == selected,
-                onClick = { haptics.tick(); if (semester.id != selected) onSelect(semester.id) },
-                label = { Text(listOf(shortSemesterName(semester), semester.note).filter { it.isNotBlank() }.joinToString(" "), maxLines = 1) },
-                modifier = Modifier.testTag("grades.semester.${semester.id}"),
-            )
         }
     }
 }
