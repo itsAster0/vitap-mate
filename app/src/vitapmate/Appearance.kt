@@ -47,7 +47,8 @@ import vitapmate.ui.Corners
 fun AppearanceGroup() {
     val nav = LocalNav.current
     val haptics = rememberHaptics()
-    ListGroup("Appearance") {
+    // The page's title names it.
+    ListGroup(null) {
         GroupSegment(Modifier.testTag("settings.theme.row")) {
             Label("Theme", Lucide.SunMoon)
             val context = LocalContext.current
@@ -94,13 +95,15 @@ fun AppearanceGroup() {
             }
         }
         // Only matters while the app is dark (Dark, or System with the system dark).
-        if (MaterialTheme.colorScheme.background.luminance() < 0.5f) GroupItem(
+        val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+        GroupItem(
             "Pure black",
             "settings.pure_black",
             Lucide.Moon,
-            "In dark mode",
+            if (dark) "Black backgrounds, for OLED screens" else "Only in dark theme",
+            enabled = dark,
             onClick = { Settings.pureBlack = !Settings.pureBlack; haptics.toggle(Settings.pureBlack) },
-            trailing = { ItemSwitch(Settings.pureBlack, { Settings.pureBlack = it; haptics.toggle(it) }) },
+            trailing = { ItemSwitch(Settings.pureBlack, { Settings.pureBlack = it; haptics.toggle(it) }, enabled = dark) },
             on = Settings.pureBlack,
         )
         GroupItem(
@@ -141,7 +144,6 @@ fun AppearanceGroup() {
                         }
                     }
                 }
-                val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
                 Palette.entries.forEach { p ->
                     Swatch(p.label, "settings.colors.${p.name.lowercase()}", p == selected, { pick(p.name) }, ring = null) {
                         val scheme = remember(p, dark) { appColorScheme(dark, p) }

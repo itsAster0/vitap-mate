@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
+import vitapmate.core.SettingsPage
 import vitapmate.data.Foreground
 import vitapmate.observability.Log
 import vitapmate.observability.StateRegistry
@@ -263,6 +264,7 @@ fun Shell(nav: Nav) {
 private fun Entry(route: Route, tabStates: SaveableStateHolder) {
     when (route) {
         Route.Tabs -> TabsScreen()
+        is Route.Settings -> SettingsPageScreen(route.page)
         is Route.FlowLog -> FlowScreen(route.flow)
         is Route.Detail -> {
             val detail = featureById(route.feature)?.detail ?: return Page(route.title, "detail") { ComingSoon(route.feature) }
@@ -281,7 +283,7 @@ private fun Entry(route: Route, tabStates: SaveableStateHolder) {
         is Route.Screen -> when (route.id) {
             MORE -> MoreScreen()
             SETTINGS -> SettingsScreen()
-            INSIGHTS_SETTING -> SettingsScreen(jump = "Insights")
+            INSIGHTS_SETTING -> SettingsPageScreen(SettingsPage.INSIGHTS)
             INSPECTOR -> InspectorScreen()
             ACTIVITY -> ActivityScreen()
             ACTIVITY_HISTORY -> ActivityScreen(showOlder = true)

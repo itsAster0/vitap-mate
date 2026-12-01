@@ -10,6 +10,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.BellRing
 import com.composables.icons.lucide.Bug
+import com.composables.icons.lucide.CalendarCheck
 import com.composables.icons.lucide.CalendarMinus
 import com.composables.icons.lucide.CalendarRange
 import com.composables.icons.lucide.CalendarX
@@ -23,6 +24,7 @@ import com.composables.icons.lucide.FlaskConical
 import com.composables.icons.lucide.History
 import com.composables.icons.lucide.KeySquare
 import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.Palette
 import com.composables.icons.lucide.Radio
 import com.composables.icons.lucide.RefreshCcw
 import com.composables.icons.lucide.RefreshCw
@@ -31,6 +33,8 @@ import com.composables.icons.lucide.Scan
 import com.composables.icons.lucide.Sparkles
 import com.composables.icons.lucide.Trash
 import com.composables.icons.lucide.Unplug
+import com.composables.icons.lucide.Utensils
+import com.composables.icons.lucide.Wrench
 import com.composables.icons.lucide.Zap
 import kotlinx.coroutines.delay
 import vitapmate.core.CustomRow
@@ -57,14 +61,6 @@ fun List<SettingRow>.groups(): List<List<SettingRow>> = fold(mutableListOf<Mutab
     groups
 }
 
-/** A group's name for a page's jump chips, if it has one. */
-val List<SettingRow>.title: String?
-    get() = when (val head = first()) {
-        is SettingRow.Section -> head.title
-        is SettingRow.Block -> head.title
-        else -> null
-    }
-
 /** A confirmation waiting to be accepted; [tag] is its row's. */
 private class Pending(val confirm: SettingConfirm, val tag: String, val run: () -> Unit)
 
@@ -72,7 +68,7 @@ private class Pending(val confirm: SettingConfirm, val tag: String, val run: () 
  * One group of Rust's rows ([groups]) with the look of [ListGroup] and [GroupItem]: [custom] draws
  * Custom and Block rows, a switch saves to [Settings] and then runs [onSwitch] (the platform's
  * side effects), an Action runs [onAction] once confirmed, a Link pushes its screen, a Number
- * edits in a dialog.
+ * edits in a dialog, a Page opens that settings page.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -116,6 +112,12 @@ fun SettingsGroup(
             is SettingRow.Link -> GroupItem(
                 row.item.label, row.item.tag, row.item.icon?.vector, row.item.detail,
                 onClick = { nav.push(Route.Screen(row.to)) },
+                trailing = { Chevron() },
+                tone = row.item.tone?.tone,
+            )
+            is SettingRow.Page -> GroupItem(
+                row.item.label, row.item.tag, row.item.icon?.vector, row.item.detail,
+                onClick = { nav.push(Route.Settings(row.page)) },
                 trailing = { Chevron() },
                 tone = row.item.tone?.tone,
             )
@@ -212,6 +214,7 @@ private val RowTone.tone: Tone
 private val SettingIcon.vector: ImageVector
     get() = when (this) {
         SettingIcon.BELL_RING -> Lucide.BellRing
+        SettingIcon.CALENDAR_CHECK -> Lucide.CalendarCheck
         SettingIcon.CALENDAR_MINUS -> Lucide.CalendarMinus
         SettingIcon.CALENDAR_RANGE -> Lucide.CalendarRange
         SettingIcon.CALENDAR_X -> Lucide.CalendarX
@@ -225,6 +228,7 @@ private val SettingIcon.vector: ImageVector
         SettingIcon.HISTORY -> Lucide.History
         SettingIcon.KEY_SQUARE -> Lucide.KeySquare
         SettingIcon.BUG -> Lucide.Bug
+        SettingIcon.PALETTE -> Lucide.Palette
         SettingIcon.RADIO -> Lucide.Radio
         SettingIcon.REFRESH_CCW -> Lucide.RefreshCcw
         SettingIcon.REFRESH_CW -> Lucide.RefreshCw
@@ -233,5 +237,7 @@ private val SettingIcon.vector: ImageVector
         SettingIcon.SPARKLES -> Lucide.Sparkles
         SettingIcon.TRASH -> Lucide.Trash
         SettingIcon.UNPLUG -> Lucide.Unplug
+        SettingIcon.UTENSILS -> Lucide.Utensils
+        SettingIcon.WRENCH -> Lucide.Wrench
         SettingIcon.ZAP -> Lucide.Zap
     }

@@ -10,13 +10,15 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Sparkles
+import vitapmate.data.AccountWatch
 import vitapmate.data.SemesterChoice
+import vitapmate.data.Settings
 import vitapmate.ui.Space
 import vitapmate.ui.shortSemesterName
 
 /**
  * Once per install, after the first semester pick: Settings' own rows for the things worth turning
- * on at the start (In class, Live updates, Background sync, Calendar), each asking for its
+ * on at the start (In class, Live updates, OTP auto-fill, Check for changes, Calendar), each asking for its
  * permission as it does there. [onDone] marks it seen.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -47,7 +49,12 @@ fun Onboarding(onDone: () -> Unit) {
                 InsightsSetting()
                 ClassModeSetting()
                 LiveUpdatesSetting()
+                // Check for changes signs in while the app is closed, so OTP auto-fill comes first.
+                if (!AccountWatch.demo) {
+                    ListGroup("OTP auto-fill", footer = "Fills in VTOP's code for you, so the app can check for changes while it's closed.") { OtpAutofillSetting() }
+                }
                 BackgroundSyncSetting {}
+                if (Settings.backgroundSync) SyncOptions()
                 CalendarSync.Setting()
                 Spacer(Modifier.height(Space.lg))
             }

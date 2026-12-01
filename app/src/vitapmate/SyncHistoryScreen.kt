@@ -18,13 +18,14 @@ import vitapmate.ui.formatDay
 import vitapmate.ui.is24Hour
 import vitapmate.ui.Corners
 
-/** Route id of Settings → Sync → Background sync. */
+/** Route id of Settings → Notifications & updates → Sync history. */
 const val SYNC_HISTORY = "sync_history"
 
+/** The title Rust gives background sync runs. */
 private const val BACKGROUND_SYNC = "Background sync"
 
 /**
- * Background sync's page: its switch and options (how often, which changes notify), how the last
+ * Sync history: Check for changes' switch, how the last
  * run went and when the next is due, then every run (skipped ones with their reason, finished ones with what they notified),
  * from this session, the logs and the saved history.
  */
@@ -37,13 +38,13 @@ fun SyncHistoryScreen() {
     val last = runs?.firstOrNull { !it.running }
     val card = AppTheme.colors.card
     val h24 = is24Hour()
-    Page(BACKGROUND_SYNC, SYNC_HISTORY) { padding ->
+    Page("Sync history", SYNC_HISTORY) { padding ->
         LazyColumn(contentPadding = padding, verticalArrangement = Arrangement.spacedBy(RUN_GAP)) {
             item("setting") {
                 BackgroundSyncSetting { on ->
                     Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        SyncStat("Last sync", "sync.last", last?.let { atText(it.startT, h24) } ?: "None yet", last?.steps?.lastOrNull()?.let { s -> if (s.state == StepState.SKIPPED) "skipped: ${s.reason}" else s.label })
-                        if (on) SyncStat("Next sync", "sync.next", next?.let { atText(it, h24) } ?: "Once the phone is online", null)
+                        SyncStat("Last check", "sync.last", last?.let { atText(it.startT, h24) } ?: "None yet", last?.steps?.lastOrNull()?.let { s -> if (s.state == StepState.SKIPPED) "skipped: ${s.reason}" else s.label })
+                        if (on) SyncStat("Next check", "sync.next", next?.let { atText(it, h24) } ?: "Once the phone is online", null)
                     }
                     // How far along the wait from the last run to the next is.
                     val from = last?.startT
@@ -54,12 +55,12 @@ fun SyncHistoryScreen() {
                     }
                 }
             }
-            runItems(runs, Int.MAX_VALUE, card, inset = 16.dp, empty = "No background syncs yet")
+            runItems(runs, Int.MAX_VALUE, card, inset = 16.dp, empty = "No checks yet")
         }
     }
 }
 
-/** One of the status card's two figures: Last or Next sync, its time and an outcome under it. */
+/** One of the status card's two figures: Last or Next check, its time and an outcome under it. */
 @Composable
 private fun RowScope.SyncStat(label: String, tag: String, value: String, note: String?) {
     val scheme = MaterialTheme.colorScheme

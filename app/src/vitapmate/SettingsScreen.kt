@@ -35,12 +35,14 @@ import vitapmate.core.settingsRows
 import vitapmate.data.AccountWatch
 import vitapmate.data.Downloads
 import vitapmate.data.Foreground
+import vitapmate.data.SemesterChoice
 import vitapmate.data.Settings
 import vitapmate.data.coreFlow
 import vitapmate.data.orNull
 import vitapmate.features.attendance.ATTENDANCE_GUIDE
 import vitapmate.features.docs.MessTimingsSheet
 import vitapmate.features.docs.messTimingsSummary
+import vitapmate.features.login.MailForwarding
 import vitapmate.features.login.OtpAutofillSheet
 import vitapmate.observability.logAction
 import vitapmate.ui.AppDialog
@@ -48,19 +50,18 @@ import vitapmate.ui.AppTheme
 import vitapmate.ui.DownloadFolderDialog
 import vitapmate.ui.StatusChip
 import vitapmate.ui.neutralTone
+import vitapmate.ui.shortSemesterName
 
 /** Last cached profile summary per user so Settings renders its header on frame 1 without popping in. */
 private var lastSettingsProfile: Pair<String?, Triple<String, String, String>>? = null
 
 /**
- * Account (with the semester), appearance (theme, colours, tabs), diagnostics and about. [jump] is
- * a group title to open scrolled to, as its chip would.
+ * The Settings hub: the profile, what needs the student, then a row per settings page (Rust's
+ * [SettingsPage.MAIN]) with a summary of it.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun SettingsScreen(jump: String? = null) {
+fun SettingsScreen() {
     val nav = LocalNav.current
-    val scope = rememberCoroutineScope()
     val currentUser = LocalUser.current
     val user by produceState(currentUser, accountVersion) {
         value = orNull { coreFlow("settings.user", Core::signedInUser) }
@@ -75,21 +76,14 @@ fun SettingsScreen(jump: String? = null) {
             value = loaded
         }
     }
-    // The chosen route, for the Connection row's chip (shared with ConnectionScreen so it opens without jumping).
-    val route by produceState(lastRouteStatus?.chosen) {
-        val loaded = orNull { coreFlow("settings.route") { c, f -> c.routeStatus(f) } }
-        if (loaded != null) {
-            lastRouteStatus = loaded
-            value = loaded.chosen
-        }
-    }
+    // OTP auto-fill's state, for its warning and the hub's summaries.
+    LaunchedEffect(Unit) { MailForwarding.load("settings") }
     val context = LocalContext.current
-    val list = rememberLazyListState()
     var otpSheet by rememberSaveable { mutableStateOf(false) }
     // What already shows as a warning on a row, repeated at the top; each does what its row does.
     val needs = buildList {
         if (AccountWatch.rejected) add(Need("Your account", "VTOP rejected the saved password", "account") { nav.push(Route.Screen(ACCOUNT)) })
-        syncPaused()?.let { add(Need("Background sync", "Paused: $it", "sync") { nav.push(Route.Screen(SYNC_HISTORY)) }) }
+        syncPaused()?.let { add(Need("Check for changes", "Paused: $it", "sync") { nav.push(Route.Settings(SettingsPage.NOTIFICATIONS)) }) }
         if (!AccountWatch.demo) otpWarning()?.let { add(Need("OTP auto-fill", it, "otp") { otpSheet = true }) }
         val resumes = Foreground.resumes
         if (remember(resumes) { ClassMode.blocked(context) }) add(Need("Allow Do Not Disturb access", "Nothing is silenced until you allow vitapmate", "class_mode") { ClassMode.allow(context) })
@@ -97,88 +91,94 @@ fun SettingsScreen(jump: String? = null) {
     }
     val rows = rememberSettingsRows(SettingsPage.MAIN)
     val groups = remember(rows) { rows.groups() }
-    val onSwitch = rememberSwitchEffects()
-    // Each group's title and its item's index in the list below (the profile, "Needs you" and these chips come first).
-    val jumps = groups.mapIndexedNotNull { i, group -> group.title?.let { it to 3 + i } }
-    LaunchedEffect(jump) { jumps.firstOrNull { it.first == jump }?.let { list.scrollToItem(it.second) } }
-    var confirmSignOut by remember { mutableStateOf(false) }
-    var messTimings by remember { mutableStateOf(false) }
-    var downloadFolder by remember { mutableStateOf(false) }
-    val custom: @Composable (CustomRow) -> Unit = { id ->
-        when (id) {
-            CustomRow.SEMESTER -> SemesterSetting()
-            CustomRow.OTP_AUTOFILL -> OtpAutofillSetting()
-            CustomRow.BACKGROUND_SYNC -> BackgroundSyncRow { nav.push(Route.Screen(SYNC_HISTORY)) }
-            CustomRow.CONNECTION -> GroupItem(
-                "Connection",
-                "settings.connection",
-                Lucide.Network,
-                "How the app reaches VTOP",
-                onClick = { nav.push(Route.Screen(CONNECTION)) },
-                trailing = { Chevron() },
-                below = route?.let { { StatusChip(it.title(), neutralTone, Modifier.padding(top = 6.dp)) } },
-            )
-            CustomRow.ATTENDANCE_GUIDE -> GroupItem(
-                "How the numbers work",
-                "settings.attendance_guide",
-                Lucide.BookOpen,
-                "What each number means and when it can be off",
-                onClick = { nav.push(Route.Detail("attendance", ATTENDANCE_GUIDE, "How the numbers work")) },
-                trailing = { Chevron() },
-            )
-            CustomRow.ALLOW_LIVE_UPDATES -> AllowLiveUpdates()
-            CustomRow.CLASS_MODE -> ClassModeSetting()
-            CustomRow.ASSISTANT -> AssistantSetting()
-            CustomRow.CALENDAR -> CalendarSync.Setting()
-            CustomRow.APPEARANCE -> AppearanceGroup()
-            CustomRow.DOWNLOAD_FOLDER ->
-                GroupItem("Download folder", "settings.download_folder", Lucide.FolderDown, Downloads.label(), onClick = { downloadFolder = true }, trailing = { Chevron() })
-            CustomRow.MESS_TIMINGS ->
-                GroupItem("Mess timings", "settings.mess_timings", Lucide.Utensils, messTimingsSummary(), onClick = { messTimings = true }, trailing = { Chevron() })
-            CustomRow.SIGN_OUT -> SignOutButton { confirmSignOut = true }
-            // Developer's own.
-            else -> Unit
-        }
-    }
 
     Page("Settings", SETTINGS) { padding ->
-        LazyColumn(state = list, contentPadding = padding) {
+        LazyColumn(contentPadding = padding) {
             item { ProfileHeader(user ?: LocalUser.current, profile?.first, profile?.second, profile?.third) }
-            // Always an item (empty when nothing is wrong), so the groups keep their indices for the chips.
-            item { if (needs.isNotEmpty()) NeedsYou(needs) }
-            item {
-                LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(jumps) { (title, index) ->
-                        SuggestionChip(
-                            { scope.launch { list.animateScrollToItem(index) } },
-                            { Text(title) },
-                            Modifier.testTag("settings.jump.${title.lowercase().replace(' ', '_')}"),
-                        )
-                    }
-                }
-            }
-            items(groups) { SettingsGroup(it, custom, onSwitch) }
+            if (needs.isNotEmpty()) item { NeedsYou(needs) }
+            items(groups) { SettingsGroup(it, { id -> SettingsCustomRow(id) }) }
         }
     }
 
     if (otpSheet) OtpAutofillSheet { otpSheet = false }
-    if (messTimings) MessTimingsSheet { messTimings = false }
-    if (downloadFolder) DownloadFolderDialog({ downloadFolder = false })
+}
 
-    if (confirmSignOut) {
-        AppDialog(
-            { confirmSignOut = false },
-            "Sign out?",
-            "Sign out",
-            {
-                confirmSignOut = false
-                AccountTeardown.signOut(context)
-            },
-            icon = Lucide.LogOut,
-            danger = true,
-            confirmTag = "settings.sign_out.confirm",
-        ) { Text("The saved account and cached pages are removed from this phone.") }
+/** One of the hub's pages ([page]), titled as its hub row is. */
+@Composable
+fun SettingsPageScreen(page: SettingsPage) {
+    val title = rememberSettingsRows(SettingsPage.MAIN).firstNotNullOfOrNull { (it as? SettingRow.Page)?.takeIf { row -> row.page == page }?.item?.label }
+    val rows = rememberSettingsRows(page)
+    val groups = remember(rows) { rows.groups() }
+    val onSwitch = rememberSwitchEffects()
+    Page(title ?: "Settings", "settings.${page.name.lowercase()}") { padding ->
+        LazyColumn(contentPadding = padding) {
+            items(groups) { SettingsGroup(it, { id -> SettingsCustomRow(id) }, onSwitch) }
+        }
     }
+}
+
+/** A row or group Rust leaves to the platform, with any sheet or dialog it opens. */
+@Composable
+private fun SettingsCustomRow(id: CustomRow) {
+    val nav = LocalNav.current
+    when (id) {
+        CustomRow.SEMESTER -> SemesterSetting()
+        CustomRow.OTP_AUTOFILL -> OtpAutofillSetting()
+        CustomRow.BACKGROUND_SYNC -> {
+            BackgroundSyncSetting {}
+            SyncOptions()
+        }
+        CustomRow.CONNECTION -> ConnectionRow()
+        CustomRow.ATTENDANCE_GUIDE -> GroupItem(
+            "How the numbers work",
+            "settings.attendance_guide",
+            Lucide.BookOpen,
+            "What each number means and when it can be off",
+            onClick = { nav.push(Route.Detail("attendance", ATTENDANCE_GUIDE, "How the numbers work")) },
+            trailing = { Chevron() },
+        )
+        CustomRow.ALLOW_LIVE_UPDATES -> AllowLiveUpdates()
+        CustomRow.CLASS_MODE -> ClassModeSetting()
+        CustomRow.ASSISTANT -> AssistantSetting()
+        CustomRow.CALENDAR -> CalendarSync.Setting()
+        CustomRow.APPEARANCE -> AppearanceGroup()
+        CustomRow.DOWNLOAD_FOLDER -> {
+            var open by remember { mutableStateOf(false) }
+            GroupItem("Download folder", "settings.download_folder", Lucide.FolderDown, Downloads.label(), onClick = { open = true }, trailing = { Chevron() })
+            if (open) DownloadFolderDialog({ open = false })
+        }
+        CustomRow.MESS_TIMINGS -> {
+            var open by remember { mutableStateOf(false) }
+            GroupItem("Mess timings", "settings.mess_timings", Lucide.Utensils, messTimingsSummary(), onClick = { open = true }, trailing = { Chevron() })
+            if (open) MessTimingsSheet { open = false }
+        }
+        CustomRow.SIGN_OUT -> SignOutButton()
+        // Developer's own.
+        else -> Unit
+    }
+}
+
+/** How the app reaches VTOP: the chosen route in a chip; opens [ConnectionScreen]. */
+@Composable
+private fun ConnectionRow() {
+    val nav = LocalNav.current
+    // Shared with ConnectionScreen so it opens without jumping.
+    val route by produceState(lastRouteStatus?.chosen) {
+        val loaded = orNull { coreFlow("settings.route") { c, f -> c.routeStatus(f) } }
+        if (loaded != null) {
+            lastRouteStatus = loaded
+            value = loaded.chosen
+        }
+    }
+    GroupItem(
+        "How the app reaches VTOP",
+        "settings.connection",
+        Lucide.Network,
+        "Choose a faster or lighter way when your network is slow",
+        onClick = { nav.push(Route.Screen(CONNECTION)) },
+        trailing = { Chevron() },
+        below = route?.let { { StatusChip(it.title(), neutralTone, Modifier.padding(top = 6.dp)) } },
+    )
 }
 
 /** A problem in "Needs you": a row's [title] and warning [text]; [onClick] does what tapping that row does. */
@@ -210,13 +210,15 @@ private fun NeedsYou(needs: List<Need>) {
     }
 }
 
-/** Settings' last item: sign out, in the danger tone. */
+/** Account & semester's last item: sign out, in the danger tone, asked first. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun SignOutButton(onClick: () -> Unit) {
+private fun SignOutButton() {
+    val context = LocalContext.current
     val danger = AppTheme.tones.danger
+    var confirm by remember { mutableStateOf(false) }
     Button(
-        onClick,
+        { confirm = true },
         Modifier.fillMaxWidth().padding(start = 18.dp, top = 26.dp, end = 18.dp, bottom = 12.dp).height(58.dp).testTag("settings.sign_out"),
         shape = CircleShape,
         colors = ButtonDefaults.buttonColors(containerColor = danger.subtle, contentColor = danger.onSubtle),
@@ -225,12 +227,31 @@ private fun SignOutButton(onClick: () -> Unit) {
         Spacer(Modifier.width(10.dp))
         Text("Sign out", style = MaterialTheme.typography.titleSmallEmphasized)
     }
+    if (confirm) {
+        AppDialog(
+            { confirm = false },
+            "Sign out?",
+            "Sign out",
+            {
+                confirm = false
+                AccountTeardown.signOut(context)
+            },
+            icon = Lucide.LogOut,
+            danger = true,
+            confirmTag = "settings.sign_out.confirm",
+        ) { Text("The saved account and cached pages are removed from this phone.") }
+    }
 }
 
 /** Rust's rows for [page], again whenever a setting or what the phone can do changes. */
 @Composable
 fun rememberSettingsRows(page: SettingsPage): List<SettingRow> {
     val context = LocalContext.current
+    // Read again on return from a system setting.
+    val resumes = Foreground.resumes
+    val dndAccess = remember(resumes) { ClassMode.supported() && ClassMode.granted(context) }
+    val livePromoted = remember(resumes) { LiveUpdates.promotable(context) }
+    val semesters = SemesterChoice.semesters
     val host = SettingsHost(
         demo = AccountWatch.demo,
         rejected = AccountWatch.rejected,
@@ -239,6 +260,11 @@ fun rememberSettingsRows(page: SettingsPage): List<SettingRow> {
         assistant = Build.VERSION.SDK_INT >= 36,
         httpEngine = Build.VERSION.SDK_INT >= 34,
         debuggable = context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0,
+        otpReady = BackgroundSync.available(),
+        otpWarning = if (AccountWatch.demo) null else otpWarning(),
+        dndAccess = dndAccess,
+        livePromoted = livePromoted,
+        semester = semesters?.items?.firstOrNull { it.id == semesters.selected }?.let(::shortSemesterName),
     )
     val settings = Settings.current
     return remember(page, settings, host) { settingsRows(page, settings, host) }

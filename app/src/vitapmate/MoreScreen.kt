@@ -110,7 +110,7 @@ fun MoreScreen() {
                         below = { if (FetchAll.running) LinearWavyProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp)) },
                     )
                     // The demo account reaches no server, so it has no keys to make.
-                    if (!AccountWatch.demo) GroupItem("Connected apps", "more.connected_apps", Lucide.Unplug, "Browser extension and AI apps (MCP)", onClick = { nav.push(Route.Screen(CONNECTED_APPS)) }, trailing = { Chevron() })
+                    if (!AccountWatch.demo) GroupItem("Connected apps", "more.connected_apps", Lucide.Unplug, "Browser extension and AI apps", onClick = { nav.push(Route.Screen(CONNECTED_APPS)) }, trailing = { Chevron() })
                     // Settings when it isn't already in the bar.
                     builtIns.filter { it.id != MORE && it.id != INSPECTOR && it.id !in tabs }.forEach { f ->
                         GroupItem(f.label, "more.${f.id}", f.icon, onClick = { nav.push(Route.Screen(f.id)) }, trailing = { Chevron() })

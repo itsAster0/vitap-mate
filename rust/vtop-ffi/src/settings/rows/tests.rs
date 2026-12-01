@@ -1,16 +1,6 @@
 use super::*;
 use crate::settings::SettingChange;
 
-fn titles(rows: &[SettingRow]) -> Vec<&str> {
-    rows.iter()
-        .filter_map(|row| match row {
-            SettingRow::Section { title, .. } => Some(title.as_str()),
-            SettingRow::Block { title, .. } => title.as_deref(),
-            _ => None,
-        })
-        .collect()
-}
-
 fn switch_of(rows: &[SettingRow], want: SwitchKey) -> (bool, bool) {
     rows.iter()
         .find_map(|row| match row {
@@ -22,40 +12,243 @@ fn switch_of(rows: &[SettingRow], want: SwitchKey) -> (bool, bool) {
         .unwrap()
 }
 
-#[test]
-fn main_page_groups_follow_the_phone_and_account() {
-    let phone = SettingsHost {
+/// The hub's page rows: (page, detail, warning).
+fn hub(s: &Settings, host: &SettingsHost) -> Vec<(SettingsPage, String, bool)> {
+    settings_rows(SettingsPage::Main, s.clone(), host.clone())
+        .into_iter()
+        .filter_map(|row| match row {
+            SettingRow::Page { item, page } => {
+                Some((page, item.detail, item.tone == Some(RowTone::Warning)))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+fn phone() -> SettingsHost {
+    SettingsHost {
         live_updates: true,
         class_mode: true,
         assistant: true,
+        otp_ready: true,
+        dnd_access: true,
+        live_promoted: true,
+        semester: Some("Fall 2026-27".into()),
         ..SettingsHost::default()
+    }
+}
+
+/// What a row leads to, so a test can check every option is still somewhere.
+#[derive(Debug, PartialEq)]
+enum Reach {
+    Switch(SwitchKey),
+    Custom(CustomRow),
+    Link(String),
+}
+
+#[test]
+fn every_option_is_on_one_hub_page() {
+    let host = phone();
+    let s = Settings {
+        calculated_insights: true,
+        live_updates: true,
+        class_mode: true,
+        developer_enabled: true,
+        ..Settings::default()
     };
-    let rows = settings_rows(SettingsPage::Main, Settings::default(), phone);
+    let pages: Vec<_> = hub(&s, &host).into_iter().map(|(page, ..)| page).collect();
+    assert_eq!(pages, GROUPS.map(|(page, ..)| page));
+    let reach: Vec<(SettingsPage, Reach)> = pages
+        .iter()
+        .flat_map(|&page| {
+            settings_rows(page, s.clone(), host.clone())
+                .into_iter()
+                .filter_map(move |row| match row {
+                    SettingRow::Switch { key, .. } => Some((page, Reach::Switch(key))),
+                    SettingRow::Custom { id } | SettingRow::Block { id } => {
+                        Some((page, Reach::Custom(id)))
+                    }
+                    SettingRow::Link { to, .. } => Some((page, Reach::Link(to))),
+                    _ => None,
+                })
+        })
+        .collect();
+    use SettingsPage as P;
+    let want = [
+        (P::Account, Reach::Link("account".into())),
+        (P::Account, Reach::Custom(CustomRow::Semester)),
+        (P::Account, Reach::Switch(SwitchKey::SemesterPicker)),
+        (P::Account, Reach::Custom(CustomRow::OtpAutofill)),
+        (P::Account, Reach::Custom(CustomRow::SignOut)),
+        (P::Notifications, Reach::Custom(CustomRow::BackgroundSync)),
+        (P::Notifications, Reach::Switch(SwitchKey::AutoRefresh)),
+        (P::Notifications, Reach::Link("sync_history".into())),
+        (P::Notifications, Reach::Switch(SwitchKey::LiveUpdates)),
+        (P::Notifications, Reach::Custom(CustomRow::AllowLiveUpdates)),
+        (P::Notifications, Reach::Custom(CustomRow::ClassMode)),
+        (P::Appearance, Reach::Custom(CustomRow::Appearance)),
+        (P::Insights, Reach::Switch(SwitchKey::CalculatedInsights)),
+        (P::Insights, Reach::Switch(SwitchKey::ShowSkipAdvice)),
+        (P::Insights, Reach::Custom(CustomRow::AttendanceGuide)),
+        (P::CalendarApps, Reach::Custom(CustomRow::Calendar)),
+        (P::CalendarApps, Reach::Custom(CustomRow::Assistant)),
+        (P::CalendarApps, Reach::Link("connected_apps".into())),
+        (P::MessDownloads, Reach::Custom(CustomRow::MessTimings)),
+        (P::MessDownloads, Reach::Custom(CustomRow::DownloadFolder)),
+        (P::Advanced, Reach::Custom(CustomRow::Connection)),
+        (P::Advanced, Reach::Link("activity.history".into())),
+        (P::Advanced, Reach::Link("developer".into())),
+    ];
+    for (page, what) in want {
+        assert!(
+            reach.iter().any(|(p, r)| *p == page && *r == what),
+            "{what:?} not on {page:?}"
+        );
+    }
+    // Sign out is only on Account & semester.
     assert_eq!(
-        titles(&rows),
-        [
-            "Account",
-            "Sync",
-            "Connections",
-            "Insights",
-            "Live updates",
-            "In class",
-            "Assistant",
-            "Calendar",
-            "Appearance",
-            "Files and mess",
-            "Diagnostics"
-        ]
+        reach
+            .iter()
+            .filter(|(_, r)| *r == Reach::Custom(CustomRow::SignOut))
+            .count(),
+        1
     );
+
     let demo = SettingsHost {
         demo: true,
         ..SettingsHost::default()
     };
-    let rows = settings_rows(SettingsPage::Main, Settings::default(), demo);
-    assert!(!titles(&rows).contains(&"Connections"));
-    assert!(!rows.contains(&SettingRow::Custom {
-        id: CustomRow::OtpAutofill
-    }));
+    for (page, ..) in GROUPS {
+        let rows = settings_rows(page, Settings::default(), demo.clone());
+        for gone in [CustomRow::OtpAutofill, CustomRow::Connection] {
+            assert!(!rows.contains(&SettingRow::Custom { id: gone }));
+        }
+    }
+}
+
+#[test]
+fn hub_rows_sum_up_their_page_and_show_its_warning() {
+    let paused = Settings {
+        background_sync: true,
+        sync_paused: Some("no_code".into()),
+        ..Settings::default()
+    };
+    let dark = Settings {
+        theme_mode: ThemeMode::Dark,
+        pure_black: true,
+        ..Settings::default()
+    };
+    let custom = Settings {
+        calendar_sync: true,
+        calculated_insights: true,
+        show_skip_advice: true,
+        mess_timings: Some(Vec::new()),
+        background_sync: true,
+        sync_hours: 6,
+        live_updates: true,
+        ..Settings::default()
+    };
+    let rejected = SettingsHost {
+        rejected: true,
+        ..phone()
+    };
+    let no_dnd = SettingsHost {
+        dnd_access: false,
+        ..phone()
+    };
+    let class = Settings {
+        class_mode: true,
+        ..Settings::default()
+    };
+    use SettingsPage as P;
+    let cases = [
+        (
+            P::Account,
+            Settings::default(),
+            phone(),
+            "Fall 2026-27 · OTP auto-fill on",
+            false,
+        ),
+        (
+            P::Account,
+            Settings::default(),
+            rejected,
+            "VTOP rejected the saved password",
+            true,
+        ),
+        (
+            P::Notifications,
+            Settings::default(),
+            phone(),
+            "Not checking for changes",
+            false,
+        ),
+        (
+            P::Notifications,
+            custom.clone(),
+            phone(),
+            "Every 6 h · Live updates on",
+            false,
+        ),
+        (
+            P::Notifications,
+            paused,
+            phone(),
+            "Paused: No code came in time",
+            true,
+        ),
+        (
+            P::Notifications,
+            class,
+            no_dnd,
+            "Allow Do Not Disturb access",
+            true,
+        ),
+        (P::Appearance, dark, phone(), "Dark · Pure black", false),
+        (P::Insights, Settings::default(), phone(), "Off", false),
+        (
+            P::Insights,
+            custom.clone(),
+            phone(),
+            "On · Classes you can skip",
+            false,
+        ),
+        (
+            P::CalendarApps,
+            custom.clone(),
+            phone(),
+            "Calendar on · Connected apps",
+            false,
+        ),
+        (
+            P::MessDownloads,
+            Settings::default(),
+            phone(),
+            "VIT-AP timings · Downloads",
+            false,
+        ),
+        (
+            P::MessDownloads,
+            custom,
+            phone(),
+            "Your mess timings · Downloads",
+            false,
+        ),
+        (
+            P::Advanced,
+            Settings::default(),
+            phone(),
+            "How the app reaches VTOP · Activity",
+            false,
+        ),
+    ];
+    for (page, s, host, detail, warn) in cases {
+        let got = hub(&s, &host)
+            .into_iter()
+            .find(|(p, ..)| *p == page)
+            .unwrap();
+        assert_eq!((got.1.as_str(), got.2), (detail, warn), "{page:?}");
+    }
 }
 
 #[test]
@@ -84,7 +277,7 @@ fn a_changed_tunable_shows_its_default_and_counts() {
     let rows = settings_rows(SettingsPage::Developer, s, SettingsHost::default());
     assert!(rows.iter().any(|row| matches!(
         row,
-        SettingRow::Section { title, note: Some(note), .. } if title == "Refresh times" && note == "1 changed"
+        SettingRow::Section { title: Some(title), note: Some(note), .. } if title == "Refresh times" && note == "1 changed"
     )));
     let defaults: Vec<_> = rows
         .iter()

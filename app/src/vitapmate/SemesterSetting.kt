@@ -12,7 +12,7 @@ import vitapmate.ui.SemesterSheet
 import vitapmate.ui.shortSemesterName
 
 /**
- * Settings → Account → Semester, as in the Flutter app: the semester pages show; tapping opens
+ * Settings → Account & semester → Semester, as in the Flutter app: the semester pages show; tapping opens
  * [SemesterSheet].
  */
 @Composable

@@ -571,10 +571,27 @@ pub fn display_sizes() -> Vec<i32> {
     DISPLAY_SIZES.to_vec()
 }
 
-/// The background sync intervals on offer, in hours.
+/// One of "How often" checks for changes run.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct SyncHoursChoice {
+    pub hours: i32,
+    pub label: String,
+}
+
+/// The background sync intervals on offer.
 #[uniffi::export]
-pub fn sync_hour_choices() -> Vec<i32> {
-    SYNC_HOURS.to_vec()
+pub fn sync_hour_choices() -> Vec<SyncHoursChoice> {
+    SYNC_HOURS
+        .iter()
+        .map(|&hours| SyncHoursChoice {
+            hours,
+            label: if hours == 24 {
+                "Daily".into()
+            } else {
+                format!("{hours} h")
+            },
+        })
+        .collect()
 }
 
 /// Every key in Android's `"settings"` SharedPreferences that [`SettingsStore::import`] consumes,

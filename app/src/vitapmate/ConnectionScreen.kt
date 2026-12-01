@@ -48,7 +48,7 @@ import vitapmate.ui.rememberNow
 import vitapmate.ui.showToast
 import vitapmate.ui.Corners
 
-/** Route id of Settings → Connection. */
+/** Route id of Settings → Advanced → How the app reaches VTOP. */
 const val CONNECTION = "connection"
 
 /** Last read route status, so Connection renders its hero on frame 1 while refreshing in place. */
@@ -57,10 +57,10 @@ internal var lastRouteStatus: RouteStatus? = null
 private class RouteChoice(val route: VtopRoute, val title: String, val icon: ImageVector, val summary: String)
 
 private val CHOICES = listOf(
-    RouteChoice(VtopRoute.DIRECT, "Direct", Lucide.Smartphone, "The phone signs in and fetches from VTOP itself"),
-    RouteChoice(VtopRoute.PROXY, "Compressing proxy", Lucide.Minimize2, "The same requests through the vitapmate server, about 6× smaller"),
-    RouteChoice(VtopRoute.SERVER, "Server fetch", Lucide.Server, "The server fetches pages; the phone gets only the data"),
-    RouteChoice(VtopRoute.UDP, "Server fetch over UDP", Lucide.Radio, "Server fetch over vitapmate's UDP link, for slow or lossy networks"),
+    RouteChoice(VtopRoute.DIRECT, "Direct", Lucide.Smartphone, "The phone signs in and gets your pages from VTOP itself"),
+    RouteChoice(VtopRoute.PROXY, "Data saver", Lucide.Minimize2, "The same requests through vitapmate, about 6× smaller"),
+    RouteChoice(VtopRoute.SERVER, "Sign in for me", Lucide.Server, "vitapmate signs in and gets your pages; the phone gets only the data"),
+    RouteChoice(VtopRoute.UDP, "Weak network", Lucide.Radio, "Sign in for me, built for slow or patchy networks"),
 )
 
 fun VtopRoute.title() = CHOICES.first { it.route == this }.title
@@ -101,7 +101,7 @@ fun ConnectionScreen() {
             if (route == VtopRoute.SERVER || route == VtopRoute.UDP) {
                 val sharing = orNull { coreFlow("connection.regno") { c, f -> c.askRegnoSharing(f, RegnoAsk.FOR_FEATURE) } }
                 if (sharing != RegnoSharing.SHARED) {
-                    showToast("Not changed", "${route.title()} needs your registration number on the server.")
+                    showToast("Not changed", "${route.title()} needs your registration number shared with vitapmate.")
                     return@launch
                 }
                 AppCore.proveInBackground()
@@ -116,14 +116,14 @@ fun ConnectionScreen() {
         if (route == VtopRoute.SERVER || route == VtopRoute.UDP) asking = route else choose(route)
     }
 
-    Page("Connection", CONNECTION) { padding ->
+    Page("How the app reaches VTOP", CONNECTION) { padding ->
         LazyColumn(contentPadding = padding) {
             status?.let { current -> item(key = "hero") { RouteHero(current, Modifier.animateItem()) } }
             item(key = "choices") {
                 ListGroup(
-                    "How the app reaches VTOP",
+                    "Choose one",
                     Modifier.animateItem(),
-                    footer = "If a route through the server fails, the app skips it for 5 minutes and goes straight to VTOP, so you still get your data.",
+                    footer = "If a way through vitapmate fails, the app skips it for 5 minutes and goes straight to VTOP, so you still get your data.",
                 ) {
                     CHOICES.forEach { choice ->
                         val selected = status?.chosen == choice.route
@@ -139,7 +139,7 @@ fun ConnectionScreen() {
                             below = if (skip == null && !signsIn) null else {
                                 {
                                     if (signsIn) {
-                                        StatusChip("Server signs in", if (selected) AppTheme.tones.accentTone else neutralTone, Modifier.padding(top = 6.dp), solid = selected)
+                                        StatusChip("Signs in for you", if (selected) AppTheme.tones.accentTone else neutralTone, Modifier.padding(top = 6.dp), solid = selected)
                                     }
                                     skip?.let { SkipNote(it) }
                                 }
@@ -151,19 +151,19 @@ fun ConnectionScreen() {
                 }
             }
             item {
-                ListGroup("Privacy", footer = "Proxy, Server fetch and UDP send your VTOP cookie through the vitapmate server. With this off, they send it without asking, also from background sync.") {
-                    CookieAskSetting(CookieKind.ROUTE, "Ask before sending your VTOP cookie", "connection.ask_cookie")
+                ListGroup("Privacy", footer = "Data saver, Sign in for me and Weak network send your VTOP sign-in through vitapmate. With this off, they send it without asking, also when checking for changes.") {
+                    CookieAskSetting(CookieKind.ROUTE, "Ask before sending your VTOP sign-in", "connection.ask_cookie")
                 }
             }
         }
     }
 
     asking?.let { route ->
-        AppDialog({ asking = null }, "Let the server sign in?", "Use ${route.title()}", { asking = null; choose(route, consented = true) }, icon = Lucide.Server) {
+        AppDialog({ asking = null }, "Let vitapmate sign in?", "Use ${route.title()}", { asking = null; choose(route, consented = true) }, icon = Lucide.Server) {
             Text(
-                "With ${route.title()}, the vitapmate server signs in to VTOP for you when your session runs out. " +
-                    "Your username and password are sent to the server each time it signs in, and aren't kept for this. " +
-                    "Your VTOP sign-in cookie goes to the server with each fetch too, and isn't kept. " +
+                "With ${route.title()}, vitapmate signs in to VTOP for you when your session runs out. " +
+                    "Your username and password are sent each time it signs in, and aren't kept for this. " +
+                    "Your VTOP sign-in goes along with each page too, and isn't kept. " +
                     "Changing what VTOP holds (outings) and downloads still happen on your phone.",
             )
         }
@@ -180,8 +180,7 @@ private fun RouteHero(status: RouteStatus, modifier: Modifier = Modifier) {
     val (first, second) = when (route) {
         VtopRoute.DIRECT -> null to null
         VtopRoute.PROXY -> "6× smaller" to null
-        VtopRoute.SERVER -> "data only" to "fetches"
-        VtopRoute.UDP -> "UDP" to "fetches"
+        VtopRoute.SERVER, VtopRoute.UDP -> "data only" to "signs in"
     }
     Column(
         modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).clip(MaterialTheme.shapes.extraLarge)
@@ -192,7 +191,7 @@ private fun RouteHero(status: RouteStatus, modifier: Modifier = Modifier) {
         Row(Modifier.fillMaxWidth().padding(vertical = 16.dp)) {
             PathNode(Lucide.Smartphone, "This phone", CircleShape)
             PathLink(first, dashed = route == VtopRoute.UDP)
-            PathNode(Lucide.Server, "vitapmate server", MaterialShapes.Cookie7Sided.toShape(), dim = route == VtopRoute.DIRECT)
+            PathNode(Lucide.Server, "vitapmate", MaterialShapes.Cookie7Sided.toShape(), dim = route == VtopRoute.DIRECT)
             PathLink(second)
             PathNode(Lucide.School, "VTOP", CircleShape)
         }
@@ -207,7 +206,7 @@ private fun RouteHero(status: RouteStatus, modifier: Modifier = Modifier) {
         ) {
             Dot(size = 8.dp, color = if (last != null) tones.success.base else scheme.outlineVariant)
             Text(
-                if (last != null && ago != null) "Last refresh: ${last.route.title()}, $ago" else "Nothing fetched since the app opened",
+                if (last != null && ago != null) "Last refresh: ${last.route.title()}, $ago" else "Nothing loaded since the app opened",
                 style = MaterialTheme.typography.bodyMedium,
                 color = scheme.onSurface,
             )

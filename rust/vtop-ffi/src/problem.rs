@@ -112,7 +112,7 @@ impl Problem {
             CoreError::SemesterNeeded => p(
                 K::SemesterNeeded,
                 "Choose your semester",
-                "Pick the semester to show in Settings → Account → Semester.",
+                "Pick the semester to show in Settings → Account & semester.",
             )
             .not_retryable(),
             CoreError::ConsentDenied => p(
@@ -124,7 +124,7 @@ impl Problem {
             CoreError::RegnoNotShared => p(
                 K::ConsentDenied,
                 "Not shared",
-                "This needs your registration number shared with vitapmate. Share it from Settings → Connections.",
+                "This needs your registration number shared with vitapmate. Share it from Settings → Account & semester → Your account.",
             ),
             CoreError::Other { reason } if server => {
                 p(K::Unexpected, "Something went wrong", &or(reason, UNEXPECTED))

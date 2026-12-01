@@ -6,21 +6,29 @@
 #[cfg(test)]
 mod tests;
 
-use super::{Settings, TunableKey};
+use super::{DownloadFolder, Settings, ThemeMode, TunableKey};
+use crate::sync_health::PauseReason;
 
 /// A page (or part of one) described here.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum SettingsPage {
+    /// The hub: a row for each page below, with a summary of it.
     Main,
-    /// The Insights group alone, as onboarding shows it (without the guide link).
+    Account,
+    Notifications,
+    Appearance,
+    /// Numbers & insights; onboarding shows it too (where its guide row draws nothing).
     Insights,
+    CalendarApps,
+    MessDownloads,
+    Advanced,
     /// The Live updates group alone, as onboarding shows it.
     LiveUpdates,
     Developer,
 }
 
 /// What only the platform knows: the phone's features and the build, and the account's standing.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, uniffi::Record)]
 pub struct SettingsHost {
     pub demo: bool,
     /// VTOP rejected the saved password.
@@ -30,11 +38,22 @@ pub struct SettingsHost {
     pub assistant: bool,
     pub http_engine: bool,
     pub debuggable: bool,
+    /// OTP auto-fill is set up and working, so checks in the background can sign in.
+    pub otp_ready: bool,
+    /// The OTP auto-fill row's warning, when it has one.
+    pub otp_warning: Option<String>,
+    /// Android lets the app turn Do Not Disturb on.
+    pub dnd_access: bool,
+    /// Android shows the app's Live updates as such, not as plain notifications.
+    pub live_promoted: bool,
+    /// The semester pages show, short ("Fall 2026-27").
+    pub semester: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum SettingIcon {
     BellRing,
+    CalendarCheck,
     CalendarMinus,
     CalendarRange,
     CalendarX,
@@ -48,6 +67,7 @@ pub enum SettingIcon {
     History,
     KeySquare,
     Bug,
+    Palette,
     Radio,
     RefreshCcw,
     RefreshCw,
@@ -56,6 +76,8 @@ pub enum SettingIcon {
     Sparkles,
     Trash,
     Unplug,
+    Utensils,
+    Wrench,
     Zap,
 }
 
@@ -69,6 +91,7 @@ pub enum RowTone {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum SwitchKey {
     AutoRefresh,
+    SemesterPicker,
     CalculatedInsights,
     ShowSkipAdvice,
     LiveUpdates,
@@ -78,7 +101,6 @@ pub enum SwitchKey {
     /// VTOP's web view toolbar, not a settings row.
     VtopCompact,
     VtopDesktop,
-    SemesterPicker,
 }
 
 /// Something a row does on the phone when tapped (after its confirmation, if it has one).
@@ -106,6 +128,7 @@ pub enum SettingAction {
 pub enum CustomRow {
     Semester,
     OtpAutofill,
+    /// "Check for changes": its card, how often and what it tells about.
     BackgroundSync,
     Connection,
     AttendanceGuide,
@@ -148,15 +171,14 @@ pub struct RowItem {
 pub enum SettingRow {
     /// Starts a group: the rows after it, up to the next `Section` or `Block`, sit in it.
     Section {
-        title: String,
+        title: Option<String>,
         footer: Option<String>,
         /// A short note at the title's end (a count).
         note: Option<String>,
     },
-    /// A whole group the platform draws; `title` names it for the page's jump chips.
+    /// A whole group the platform draws.
     Block {
         id: CustomRow,
-        title: Option<String>,
     },
     Custom {
         id: CustomRow,
@@ -185,6 +207,11 @@ pub enum SettingRow {
     Link {
         item: RowItem,
         to: String,
+    },
+    /// Opens settings page `page`, titled with the item's label; its detail sums the page up.
+    Page {
+        item: RowItem,
+        page: SettingsPage,
     },
     Action {
         item: RowItem,
@@ -230,6 +257,52 @@ const REFRESH_TIMES: [TunableKey; 20] = [
     TunableKey::QueueAgeWeight,
 ];
 
+/// The hub's rows, in order: the page, its row's tag, icon and title.
+const GROUPS: [(SettingsPage, &str, SettingIcon, &str); 7] = [
+    (
+        SettingsPage::Account,
+        "settings.group.account",
+        SettingIcon::CircleUser,
+        "Account & semester",
+    ),
+    (
+        SettingsPage::Notifications,
+        "settings.group.notifications",
+        SettingIcon::BellRing,
+        "Notifications & updates",
+    ),
+    (
+        SettingsPage::Appearance,
+        "settings.group.appearance",
+        SettingIcon::Palette,
+        "Appearance",
+    ),
+    (
+        SettingsPage::Insights,
+        "settings.group.insights",
+        SettingIcon::Sparkles,
+        "Numbers & insights",
+    ),
+    (
+        SettingsPage::CalendarApps,
+        "settings.group.calendar_apps",
+        SettingIcon::CalendarCheck,
+        "Calendar & apps",
+    ),
+    (
+        SettingsPage::MessDownloads,
+        "settings.group.mess_downloads",
+        SettingIcon::Utensils,
+        "Mess & downloads",
+    ),
+    (
+        SettingsPage::Advanced,
+        "settings.group.advanced",
+        SettingIcon::Wrench,
+        "Advanced",
+    ),
+];
+
 /// `page`'s rows for `settings` on a phone like `host`.
 #[uniffi::export]
 pub fn settings_rows(
@@ -238,17 +311,156 @@ pub fn settings_rows(
     host: SettingsHost,
 ) -> Vec<SettingRow> {
     let mut rows = Vec::new();
-    match page {
-        SettingsPage::Main => main_page(&mut rows, &settings, &host),
-        SettingsPage::Insights => insights(&mut rows, &settings, false),
-        SettingsPage::LiveUpdates => live_updates(&mut rows, &settings, &host),
-        SettingsPage::Developer => developer(&mut rows, &settings, &host),
-    }
+    page_rows(page, &mut rows, &settings, &host);
     rows
 }
 
+fn page_rows(page: SettingsPage, rows: &mut Vec<SettingRow>, s: &Settings, host: &SettingsHost) {
+    match page {
+        SettingsPage::Main => main_page(rows, s, host),
+        SettingsPage::Account => account(rows, s, host),
+        SettingsPage::Notifications => notifications(rows, s, host),
+        SettingsPage::Appearance => rows.push(block(CustomRow::Appearance)),
+        SettingsPage::Insights => insights(rows, s),
+        SettingsPage::CalendarApps => calendar_apps(rows, host),
+        SettingsPage::MessDownloads => {
+            rows.push(group());
+            rows.push(custom(CustomRow::MessTimings));
+            rows.push(custom(CustomRow::DownloadFolder));
+        }
+        SettingsPage::Advanced => advanced(rows, s, host),
+        SettingsPage::LiveUpdates => live_updates(rows, s, host),
+        SettingsPage::Developer => developer(rows, s, host),
+    }
+}
+
+/// The hub: a row per page, its detail the page's first warning, else its summary.
 fn main_page(rows: &mut Vec<SettingRow>, s: &Settings, host: &SettingsHost) {
-    rows.push(section("Account", None));
+    rows.push(group());
+    for (page, tag, icon, title) in GROUPS {
+        let warn = if page == SettingsPage::Advanced {
+            // Advanced sits apart, and Developer's warning tone marks it rather than a problem.
+            rows.push(group());
+            None
+        } else {
+            let mut inner = Vec::new();
+            page_rows(page, &mut inner, s, host);
+            inner.iter().find_map(|row| warning(row, s, host))
+        };
+        let item = RowItem {
+            tone: warn.is_some().then_some(RowTone::Warning),
+            ..item(
+                tag,
+                icon,
+                title,
+                &warn.unwrap_or_else(|| summary(page, s, host)),
+            )
+        };
+        rows.push(SettingRow::Page { item, page });
+    }
+}
+
+/// A row's warning, also for the rows the platform draws (from what `host` says of them).
+fn warning(row: &SettingRow, s: &Settings, host: &SettingsHost) -> Option<String> {
+    match row {
+        SettingRow::Link { item, .. }
+        | SettingRow::Switch { item, .. }
+        | SettingRow::Action { item, .. } => {
+            (item.tone == Some(RowTone::Warning)).then(|| item.detail.clone())
+        }
+        SettingRow::Custom { id } | SettingRow::Block { id } => match id {
+            CustomRow::OtpAutofill => host.otp_warning.clone(),
+            CustomRow::BackgroundSync => s
+                .sync_paused
+                .as_deref()
+                .filter(|_| s.background_sync && host.otp_ready)
+                .map(|saved| format!("Paused: {}", PauseReason::parse(saved).text())),
+            CustomRow::ClassMode => (host.class_mode && s.class_mode && !host.dnd_access)
+                .then(|| "Allow Do Not Disturb access".into()),
+            CustomRow::AllowLiveUpdates => {
+                (!host.live_promoted).then(|| "Allow Live updates".into())
+            }
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// `page`'s row on the hub, in a few words: what is on.
+fn summary(page: SettingsPage, s: &Settings, host: &SettingsHost) -> String {
+    let on_off = |on: bool, yes: &str, no: &str| Some(if on { yes } else { no }.to_owned());
+    let parts: Vec<Option<String>> = match page {
+        SettingsPage::Account => vec![
+            Some(
+                host.semester
+                    .clone()
+                    .unwrap_or_else(|| "Semester not chosen".into()),
+            ),
+            on_off(host.otp_ready, "OTP auto-fill on", "OTP auto-fill off").filter(|_| !host.demo),
+        ],
+        SettingsPage::Notifications => vec![
+            if s.background_sync && host.otp_ready {
+                Some(every(s.sync_hours))
+            } else {
+                Some("Not checking for changes".into())
+            },
+            (host.live_updates && s.live_updates).then(|| "Live updates on".into()),
+            (host.class_mode && s.class_mode).then(|| "Silent in class".into()),
+        ],
+        SettingsPage::Appearance => vec![
+            Some(
+                match s.theme_mode {
+                    ThemeMode::System => "System theme",
+                    ThemeMode::Light => "Light",
+                    ThemeMode::Dark => "Dark",
+                }
+                .into(),
+            ),
+            (s.pure_black && s.theme_mode != ThemeMode::Light).then(|| "Pure black".into()),
+        ],
+        SettingsPage::Insights => vec![
+            on_off(s.calculated_insights, "On", "Off"),
+            s.effective_skip_advice()
+                .then(|| "Classes you can skip".into()),
+        ],
+        SettingsPage::CalendarApps => vec![
+            on_off(s.calendar_sync, "Calendar on", "Calendar off"),
+            (host.assistant && s.assistant).then(|| "Assistant on".into()),
+            (!host.demo).then(|| "Connected apps".into()),
+        ],
+        SettingsPage::MessDownloads => vec![
+            on_off(
+                s.mess_timings.is_some(),
+                "Your mess timings",
+                "VIT-AP timings",
+            ),
+            on_off(
+                matches!(s.download_folder, DownloadFolder::Chosen { .. }),
+                "Your folder",
+                "Downloads",
+            ),
+        ],
+        SettingsPage::Advanced => vec![
+            (!host.demo).then(|| "How the app reaches VTOP".into()),
+            Some("Activity".into()),
+            s.developer_enabled.then(|| "Developer".into()),
+        ],
+        SettingsPage::Main | SettingsPage::LiveUpdates | SettingsPage::Developer => Vec::new(),
+    };
+    parts.into_iter().flatten().collect::<Vec<_>>().join(" · ")
+}
+
+/// How often checks run, as the hub says it.
+fn every(hours: i32) -> String {
+    if hours == 24 {
+        "Daily checks".into()
+    } else {
+        format!("Every {hours} h")
+    }
+}
+
+fn account(rows: &mut Vec<SettingRow>, s: &Settings, host: &SettingsHost) {
+    rows.push(group());
     if !host.demo {
         let (detail, tone) = if host.rejected {
             ("VTOP rejected the saved password", Some(RowTone::Warning))
@@ -271,8 +483,8 @@ fn main_page(rows: &mut Vec<SettingRow>, s: &Settings, host: &SettingsHost) {
         item(
             "settings.semester_picker",
             SettingIcon::CalendarRange,
-            "Semester on pages",
-            "Show another semester on Exams, Marks, Grades and Calendar",
+            "Show another semester on pages",
+            "On Exams, Marks, Grades and Calendar",
         ),
         SwitchKey::SemesterPicker,
         s.semester_picker,
@@ -280,55 +492,68 @@ fn main_page(rows: &mut Vec<SettingRow>, s: &Settings, host: &SettingsHost) {
     if !host.demo {
         rows.push(custom(CustomRow::OtpAutofill));
     }
-    rows.push(section("Sync", None));
+    rows.push(block(CustomRow::SignOut));
+}
+
+fn notifications(rows: &mut Vec<SettingRow>, s: &Settings, host: &SettingsHost) {
+    rows.push(block(CustomRow::BackgroundSync));
+    rows.push(group());
     rows.push(switch(
         item(
             "settings.auto_refresh",
             SettingIcon::RefreshCcw,
-            "Auto refresh",
-            "Fetch pages on open, when old and when you come back",
+            "Keep pages up to date",
+            "When you open a page, and when you come back to the app",
         ),
         SwitchKey::AutoRefresh,
         s.auto_refresh,
     ));
-    rows.push(custom(CustomRow::BackgroundSync));
+    rows.push(link(
+        item(
+            "settings.sync_history",
+            SettingIcon::History,
+            "Sync history",
+            "Every check, and what it told you",
+        ),
+        "sync_history",
+    ));
+    live_updates(rows, s, host);
+    if host.class_mode {
+        rows.push(block(CustomRow::ClassMode));
+    }
+}
+
+fn calendar_apps(rows: &mut Vec<SettingRow>, host: &SettingsHost) {
+    rows.push(block(CustomRow::Calendar));
+    if host.assistant {
+        rows.push(block(CustomRow::Assistant));
+    }
     // The demo account reaches nothing.
     if !host.demo {
-        rows.push(section(
-            "Connections",
-            Some("How the app reaches VTOP, and the apps that use your VTOP account. Account has your server account."),
-        ));
-        rows.push(custom(CustomRow::Connection));
+        rows.push(group());
         rows.push(link(
             item(
                 "settings.connected_apps",
                 SettingIcon::Unplug,
                 "Connected apps",
-                "Browser extension and AI apps (MCP)",
+                "Browser extension and AI apps",
             ),
             "connected_apps",
         ));
     }
-    insights(rows, s, true);
-    live_updates(rows, s, host);
-    if host.class_mode {
-        rows.push(block(CustomRow::ClassMode, "In class"));
+}
+
+fn advanced(rows: &mut Vec<SettingRow>, s: &Settings, host: &SettingsHost) {
+    rows.push(group());
+    if !host.demo {
+        rows.push(custom(CustomRow::Connection));
     }
-    if host.assistant {
-        rows.push(block(CustomRow::Assistant, "Assistant"));
-    }
-    rows.push(block(CustomRow::Calendar, "Calendar"));
-    rows.push(block(CustomRow::Appearance, "Appearance"));
-    rows.push(section("Files and mess", None));
-    rows.push(custom(CustomRow::DownloadFolder));
-    rows.push(custom(CustomRow::MessTimings));
-    rows.push(section("Diagnostics", None));
     rows.push(link(
         item(
             "settings.activity",
             SettingIcon::History,
             "Activity",
-            "What the app fetched from VTOP",
+            "What the app checked on VTOP",
         ),
         "activity.history",
     ));
@@ -344,13 +569,8 @@ fn main_page(rows: &mut Vec<SettingRow>, s: &Settings, host: &SettingsHost) {
         };
         rows.push(link(item, "developer"));
     }
-    rows.push(SettingRow::Block {
-        id: CustomRow::SignOut,
-        title: None,
-    });
 }
-
-fn insights(rows: &mut Vec<SettingRow>, s: &Settings, guide: bool) {
+fn insights(rows: &mut Vec<SettingRow>, s: &Settings) {
     let on = s.calculated_insights;
     rows.push(section("Insights", None));
     rows.push(SettingRow::Switch {
@@ -395,7 +615,7 @@ fn insights(rows: &mut Vec<SettingRow>, s: &Settings, guide: bool) {
             wait_s: 0,
         }),
     });
-    if on && guide {
+    if on {
         rows.push(custom(CustomRow::AttendanceGuide));
     }
 }
@@ -405,14 +625,14 @@ fn live_updates(rows: &mut Vec<SettingRow>, s: &Settings, host: &SettingsHost) {
         return;
     }
     rows.push(section(
-        "Live updates",
+        "On your lock screen",
         Some("On the lock screen and in the status bar, from what the app has saved."),
     ));
     rows.push(switch(
         item(
             "settings.live_updates",
             SettingIcon::Radio,
-            "Class, exam and outing",
+            "Live updates",
             "The class on now and the next one; an exam paper on its day; an outing request until VTOP decides",
         ),
         SwitchKey::LiveUpdates,
@@ -424,10 +644,7 @@ fn live_updates(rows: &mut Vec<SettingRow>, s: &Settings, host: &SettingsHost) {
 }
 
 fn developer(rows: &mut Vec<SettingRow>, s: &Settings, host: &SettingsHost) {
-    rows.push(SettingRow::Block {
-        id: CustomRow::DeveloperOptions,
-        title: None,
-    });
+    rows.push(block(CustomRow::DeveloperOptions));
     rows.push(section("What happened", None));
     rows.push(custom(CustomRow::DeveloperTiles));
     if host.debuggable {
@@ -501,7 +718,7 @@ fn developer(rows: &mut Vec<SettingRow>, s: &Settings, host: &SettingsHost) {
 
     rows.push(section(
         "Refresh",
-        Some("Auto refresh and background sync are in Settings → Sync."),
+        Some("Keep pages up to date and Check for changes are in Settings → Notifications & updates."),
     ));
     rows.push(switch(
         item(
@@ -521,7 +738,7 @@ fn developer(rows: &mut Vec<SettingRow>, s: &Settings, host: &SettingsHost) {
             if s.background_sync {
                 "Once, in the background, as a scheduled run would"
             } else {
-                "Turn on background sync in Settings first"
+                "Turn on Check for changes in Settings first"
             },
         ),
         SettingAction::SyncNow,
@@ -567,7 +784,7 @@ fn developer(rows: &mut Vec<SettingRow>, s: &Settings, host: &SettingsHost) {
         .filter(|&&key| s.tunable(key) != key.spec().default)
         .count();
     rows.push(SettingRow::Section {
-        title: "Refresh times".into(),
+        title: Some("Refresh times".into()),
         footer: None,
         note: (changed > 0).then(|| format!("{changed} changed")),
     });
@@ -659,6 +876,7 @@ impl Settings {
     pub(super) fn switch_mut(&mut self, key: SwitchKey) -> &mut bool {
         match key {
             SwitchKey::AutoRefresh => &mut self.auto_refresh,
+            SwitchKey::SemesterPicker => &mut self.semester_picker,
             SwitchKey::CalculatedInsights => &mut self.calculated_insights,
             SwitchKey::ShowSkipAdvice => &mut self.show_skip_advice,
             SwitchKey::LiveUpdates => &mut self.live_updates,
@@ -667,7 +885,6 @@ impl Settings {
             SwitchKey::ShowBackgroundErrors => &mut self.show_background_errors,
             SwitchKey::VtopCompact => &mut self.vtop_compact,
             SwitchKey::VtopDesktop => &mut self.vtop_desktop,
-            SwitchKey::SemesterPicker => &mut self.semester_picker,
         }
     }
 }
@@ -684,17 +901,23 @@ fn item(tag: &str, icon: SettingIcon, label: &str, detail: &str) -> RowItem {
 
 fn section(title: &str, footer: Option<&str>) -> SettingRow {
     SettingRow::Section {
-        title: title.into(),
+        title: Some(title.into()),
         footer: footer.map(Into::into),
         note: None,
     }
 }
 
-fn block(id: CustomRow, title: &str) -> SettingRow {
-    SettingRow::Block {
-        id,
-        title: Some(title.into()),
+/// A group with no title.
+fn group() -> SettingRow {
+    SettingRow::Section {
+        title: None,
+        footer: None,
+        note: None,
     }
+}
+
+fn block(id: CustomRow) -> SettingRow {
+    SettingRow::Block { id }
 }
 
 fn custom(id: CustomRow) -> SettingRow {

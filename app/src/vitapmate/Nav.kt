@@ -3,6 +3,7 @@ package vitapmate
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.*
 import androidx.compose.runtime.snapshots.Snapshot
+import vitapmate.core.SettingsPage
 import vitapmate.core.defaultSettings
 import vitapmate.data.Settings
 
@@ -12,6 +13,11 @@ sealed interface Route {
 
     data class Screen(val id: String) : Route {
         override val key get() = id
+    }
+
+    /** One of Rust's settings pages, opened from a Settings hub row. */
+    data class Settings(val page: SettingsPage) : Route {
+        override val key get() = "settings.page:${page.name}"
     }
 
     data object Tabs : Route {
@@ -30,6 +36,8 @@ sealed interface Route {
     companion object {
         fun parse(key: String): Route = when {
             key == Tabs.key -> Tabs
+            key.startsWith("settings.page:") ->
+                SettingsPage.entries.firstOrNull { it.name == key.removePrefix("settings.page:") }?.let(::Settings) ?: Screen(key)
             key.startsWith("flow:") -> FlowLog(key.removePrefix("flow:"))
             key.startsWith("detail:") -> key.removePrefix("detail:").split("\u0000").let { Detail(it[0], it.getOrElse(1) { "" }, it.getOrElse(2) { "" }) }
             else -> Screen(key)
