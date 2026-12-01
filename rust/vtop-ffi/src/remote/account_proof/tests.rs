@@ -483,7 +483,8 @@ async fn a_background_proof_out_of_time_fails_and_keeps_nothing() {
         .await
         .unwrap_err();
     assert!(error.to_string().contains("took too long"), "{error}");
-    assert_eq!(network.opened.lock().unwrap().len(), 1);
+    // The socket waits for VTOP's session check, so the engine never holds an idle one.
+    assert_eq!(network.opened.lock().unwrap().len(), 0);
     assert_eq!(paths(&edge), ["auth:proveStart"]);
     assert!(core.device().refresh.is_none());
 }

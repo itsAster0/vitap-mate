@@ -249,7 +249,9 @@ impl Core {
         let device = self.registration().0;
 
         // VTOP's session is checked (signing in again when it expired, as before sending it)
-        // while the ticket comes and the socket opens: neither needs the session.
+        // while the ticket comes, which doesn't need it. The socket opens only after both: the
+        // engine waits for the prover a short while (its idle timeout), and a slow or failed
+        // check would leave it waiting on a socket that never sends, spending the ticket.
         let session = async {
             let at = Instant::now();
             #[expect(
@@ -267,7 +269,7 @@ impl Core {
                 .to_string();
             Ok::<_, CoreError>((regno, session_id))
         };
-        let socket = async {
+        let ticket = async {
             let at = Instant::now();
             let start = self
                 .signed_call(flow, Kind::Mutation, "auth:proveStart", &json!({}))
@@ -284,6 +286,21 @@ impl Core {
                 })
                 .ok_or_else(|| failed("the server sent no ticket"))?
                 .to_string();
+            Ok::<_, CoreError>(ticket)
+        };
+        let (session, ticket) = join(session, ticket).await;
+        // The ticket's error first: a refused ticket says more than a session that went with it.
+        let ticket = ticket?;
+        let (regno, session_id) = session?;
+        let binding = vtop_tlsn::content::binding(&ticket, &device);
+        let (host, roots) = self.proof_target()?;
+        let stmt = vtop_tlsn::content::Content { host, binding }
+            .statement()
+            .map_err(|error| failed(format!("{error:#}")))?;
+        let fill = vtop_tlsn::session::Fill {
+            values: [("JSESSIONID", session_id.as_str())].into(),
+        };
+        let shut = {
             let url = format!(
                 "{}/proof?ticket={ticket}",
                 self.forwarding_server()
@@ -309,21 +326,9 @@ impl Core {
                     return Err(refusal(&body));
                 }
             };
-            Ok((ticket, Shut(socket)))
+            Shut(socket)
         };
-        let (session, socket) = join(session, socket).await;
-        // The socket's error first: a refused ticket says more than a session that went with it.
-        let (ticket, shut) = socket?;
-        let (regno, session_id) = session?;
         let socket = shut.0.clone();
-        let binding = vtop_tlsn::content::binding(&ticket, &device);
-        let (host, roots) = self.proof_target()?;
-        let stmt = vtop_tlsn::content::Content { host, binding }
-            .statement()
-            .map_err(|error| failed(format!("{error:#}")))?;
-        let fill = vtop_tlsn::session::Fill {
-            values: [("JSESSIONID", session_id.as_str())].into(),
-        };
 
         // One reader for the socket, so no receive is ever dropped half-way: binary messages go
         // to the prover, the engine's text is the answer.
