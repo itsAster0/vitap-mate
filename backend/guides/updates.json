@@ -23,7 +23,11 @@
       "items": [
         "Calendar shows the academic calendar with holidays, exam days and changed working days.",
         "Outing applies for general and weekend outings, cancels them and opens the pass. A request shows as done only after VTOP confirms it.",
-        "Biometric shows when you went in and out on any day."
+        "Biometric shows when you went in and out on any day.",
+        {
+          "text": "Mess shows the day's breakfast, lunch, snacks and dinner from your hostel's menu. Share the menu file to the app from any app, check the preview and pick your mess. The app tells you when the month's menu ends.",
+          "since": 3002400
+        }
       ]
     },
     {
@@ -112,13 +116,50 @@
           "since": 3002100
         },
         {
-          "text": "Pages show verbatim VTOP data by default. Turn on Calculated insights in Settings → Insights (or during setup) for totals, GPAs, projections, cross-page views and calculators.",
+          "text": "Pages show verbatim VTOP data by default. Turn on Calculated insights in Settings → Numbers & insights (or during setup) for totals, GPAs, projections, cross-page views and calculators.",
           "since": 3002291
+        },
+        {
+          "text": "Exams, Marks, Grades and Calendar can show another semester: tap the semester under the title. The app's semester stays as it is.",
+          "since": 3002400
+        },
+        {
+          "text": "Settings has six pages: Account & semester, Notifications & updates, Appearance, Numbers & insights, Calendar & apps, and Mess & downloads.",
+          "since": 3002400
         }
       ]
     }
   ],
   "releases": [
+    {
+      "version": "3.2.4",
+      "code": 3002400,
+      "summary": "3.2.4 lets you add the mess menu from any app and shows the whole day, groups Settings into six pages, lets Exams, Marks, Grades and Calendar show another semester, and starts a new semester on its first class day.",
+      "sections": [
+        {
+          "title": "New",
+          "items": [
+            "Mess is in More: share the menu file to the app from any app, check the preview and pick your mess. The Mess tab shows the whole day, and a card tells you when the month's menu ends.",
+            "Exams, Marks, Grades and Calendar show another semester from the line under the title, without changing the app's semester. Turn it off in Settings → Account & semester."
+          ]
+        },
+        {
+          "title": "Improved",
+          "items": [
+            "Settings is grouped into six pages, and Check for changes keeps how often and what to tell you on one page.",
+            "The timetable's date pill follows your swipe between days."
+          ]
+        },
+        {
+          "title": "Fixed",
+          "items": [
+            "A new semester starts on its first class day: days before classes begin show no classes.",
+            "Exam times stay right on phones set to another time zone.",
+            "The outing list no longer shuffles when it opens."
+          ]
+        }
+      ]
+    },
     {
       "version": "3.2.3",
       "code": 3002300,
