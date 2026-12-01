@@ -49,6 +49,20 @@
         <action android:name="android.app.action.AUTOMATIC_ZEN_RULE" />
         <category android:name="android.intent.category.DEFAULT" />
       </intent-filter>
+      <!-- A mess menu shared from, or opened in, any app (MessImport.kt): spreadsheets, PDFs and photos.
+           One that isn't a menu is kept in Docs. -->
+      <intent-filter>
+        <action android:name="android.intent.action.SEND" />
+        <action android:name="android.intent.action.SEND_MULTIPLE" />
+        <action android:name="android.intent.action.VIEW" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <data android:mimeType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" />
+        <data android:mimeType="application/vnd.ms-excel.sheet.macroEnabled.12" />
+        <data android:mimeType="application/vnd.ms-excel" />
+        <data android:mimeType="application/vnd.oasis.opendocument.spreadsheet" />
+        <data android:mimeType="application/pdf" />
+        <data android:mimeType="image/*" />
+      </intent-filter>
     </activity>
     <!-- The launcher entries, one for each app icon; AppIcon.kt keeps exactly one enabled (yellow at first).
          Each carries the long-press shortcuts: Timetable, Attendance, Outing. -->

@@ -32,7 +32,6 @@ import kotlinx.coroutines.launch
 import vitapmate.core.Doc
 import vitapmate.core.DocKind
 import vitapmate.data.Docs
-import vitapmate.core.MessMenuException
 import vitapmate.observability.Log
 import vitapmate.observability.flow
 import vitapmate.ui.AppDialog
@@ -95,6 +94,9 @@ internal fun openWith(context: Context, doc: Doc) {
     }
 }
 
+/** Kinds a document can be shown as the mess menu from: read as a table, or shown as is. */
+private val MENU_KINDS = setOf(DocKind.SPREADSHEET, DocKind.PDF, DocKind.IMAGE)
+
 /** What a long press on a document offers, in a sheet; the dialogs it opens are drawn here too. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
@@ -112,7 +114,6 @@ internal fun DocActions(doc: Doc, scope: CoroutineScope, onDismiss: () -> Unit) 
                     Log.info(SRC, name, f, mapOf("kind" to doc.kind.name, "count" to "${Docs.docs.size}"))
                 }
             }.onFailure { e ->
-                if (e is MessMenuException.Format) return@onFailure showToast("Not a mess menu", "${e.reason} It stays a spreadsheet.")
                 Log.warn(SRC, "$name failed: ${e::class.simpleName}")
                 showToast("Something went wrong", "Please try again.")
             }
@@ -135,16 +136,12 @@ internal fun DocActions(doc: Doc, scope: CoroutineScope, onDismiss: () -> Unit) 
                         overflow = TextOverflow.Ellipsis,
                     )
                     Action(Lucide.PencilLine, "Rename", "docs.action.rename") { close { dialog = "rename" } }
-                    if (doc.kind == DocKind.SPREADSHEET) {
-                        Action(if (doc.asMessMenu) Lucide.Sheet else Lucide.Utensils, if (doc.asMessMenu) "Show as spreadsheet" else "Show as mess menu", "docs.action.menu") {
-                            close {
-                                onDismiss()
-                                act("menu") {
-                                    if (!doc.asMessMenu) loadMessMenu(doc)
-                                    Docs.setMessMenu(doc.id, !doc.asMessMenu)
-                                }
-                            }
-                        }
+                    if (doc.asMessMenu) {
+                        val label = if (doc.kind == DocKind.SPREADSHEET) "Show as spreadsheet" else "Stop showing as mess menu"
+                        Action(Lucide.Sheet, label, "docs.action.menu") { close { onDismiss(); act("menu") { Docs.setMessMenu(doc.id, false) } } }
+                    } else if (doc.kind in MENU_KINDS) {
+                        // Read and previewed first, as an import is.
+                        Action(Lucide.Utensils, "Show as mess menu", "docs.action.menu") { close { onDismiss(); MessImport.show(doc) } }
                     }
                     Action(Lucide.Share2, "Share", "docs.action.share") { close { onDismiss(); act("share") { share(context, doc) } } }
                     Action(Lucide.ExternalLink, "Open with…", "docs.action.open_with") { close { onDismiss(); act("open_with") { openWith(context, doc) } } }

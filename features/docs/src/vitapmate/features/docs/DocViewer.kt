@@ -71,9 +71,9 @@ internal fun DocContent(doc: Doc, embedded: Boolean, inTab: Boolean = false) {
         false -> return EmptyView(Lucide.FileX, "File missing")
         true -> Unit
     }
-    failed?.let { return EmptyView(Lucide.FileX, "Couldn't read this file", message = (it as? vitapmate.core.MessMenuException.Format)?.reason) }
+    failed?.let { return EmptyView(Lucide.FileX, "Couldn't read this file") }
     when {
-        doc.kind == DocKind.SPREADSHEET && doc.asMessMenu -> MessMenuView(doc, compact = embedded, onFailed = fail, inTab = inTab)
+        doc.kind == DocKind.SPREADSHEET && doc.asMessMenu -> ActiveMessMenu(compact = embedded, inTab = inTab)
         doc.kind == DocKind.PDF -> PdfView(doc, embedded, fail)
         doc.kind == DocKind.IMAGE -> ImageView(doc, embedded, fail)
         doc.kind == DocKind.SPREADSHEET -> SheetView(doc, embedded, fail)

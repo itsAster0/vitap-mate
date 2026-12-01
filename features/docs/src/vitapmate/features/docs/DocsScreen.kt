@@ -19,12 +19,12 @@ import com.composables.icons.lucide.FilePlus
 import com.composables.icons.lucide.Files
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Search
+import com.composables.icons.lucide.Utensils
 import kotlinx.coroutines.launch
 import vitapmate.core.Doc
 import vitapmate.core.DocKind
 import vitapmate.core.DocSort
 import vitapmate.data.Docs
-import vitapmate.core.MessMenuException
 import vitapmate.core.queryDocs
 import vitapmate.observability.Log
 import vitapmate.observability.StateRegistry
@@ -38,7 +38,7 @@ import vitapmate.ui.showToast
 import vitapmate.data.attempt
 
 /** What the picker offers: the kinds Docs can show (Flutter's `docExtensions`). */
-private val pickable = arrayOf(
+internal val pickable = arrayOf(
     "application/pdf", "image/*", "text/*", "application/json", "application/xml",
     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.ms-excel.sheet.macroEnabled.12",
     "application/vnd.ms-excel", "application/vnd.oasis.opendocument.spreadsheet",
@@ -57,7 +57,6 @@ internal fun DocsScreen() {
     val opener = LocalOpenDetail.current
     var query by rememberSaveable { mutableStateOf("") }
     var actions by remember { mutableStateOf<String?>(null) }
-    var asMenu by rememberSaveable { mutableStateOf(false) }
     var kind by rememberSaveable { mutableStateOf<DocKind?>(null) }
     // Ids picked by a long press; non-empty is selection mode.
     var selected by remember { mutableStateOf(emptySet<String>()) }
@@ -79,30 +78,21 @@ internal fun DocsScreen() {
     }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-        val menu = asMenu
         scope.launch {
             attempt {
                 flow("docs.import") { f ->
                     if (uri == null) return@flow Log.info(SRC, "import cancelled", f)
                     val doc = Docs.import(context, uri, f)
                     Log.info(SRC, "imported", f, mapOf("kind" to doc.kind.name, "bytes" to "${doc.size}", "count" to "${Docs.docs.size}"))
-                    if (menu) {
-                        if (doc.kind != DocKind.SPREADSHEET) return@flow showToast("Added as a document", "Only the .xlsx mess menu can be shown as a menu.")
-                        loadMessMenu(doc)
-                        Docs.setMessMenu(doc.id, true)
-                    }
                 }
             }.onFailure { e ->
-                if (e is MessMenuException.Format) return@onFailure showToast("Not a mess menu", "${e.reason} It stays a spreadsheet.")
                 Log.warn(SRC, "import failed: ${e::class.simpleName}")
                 showToast("Couldn't add that file", "Please try another file.")
             }
         }
     }
-    fun import(menu: Boolean) {
-        asMenu = menu
-        picker.launch(pickable)
-    }
+    var adding by remember { mutableStateOf(false) }
+    fun import() = picker.launch(pickable)
     fun open(doc: Doc) {
         scope.launch {
             flow("docs.open") { f -> Log.info(SRC, "open", f, mapOf("kind" to doc.kind.name, "menu" to "${doc.asMessMenu}")) }
@@ -119,12 +109,12 @@ internal fun DocsScreen() {
         return Box(Modifier.fillMaxSize().padding(LocalContentPadding.current), Alignment.Center) {
             EmptyView(Lucide.Files, "Your personal board", Modifier.testTag("docs.empty"), action = {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Button({ import(false) }, Modifier.testTag("docs.import")) {
+                    Button({ import() }, Modifier.testTag("docs.import")) {
                         Icon(Lucide.FilePlus, null, Modifier.size(16.dp))
                         Spacer(Modifier.width(Space.sm))
                         Text("Import a document")
                     }
-                    TextButton({ import(true) }, Modifier.testTag("docs.import_menu")) { Text("or add the mess menu (.xlsx)") }
+                    TextButton(MessImport::pick, Modifier.testTag("docs.import_menu")) { Text("or add your mess menu") }
                 }
             })
         }
@@ -169,10 +159,16 @@ internal fun DocsScreen() {
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                Button({ import(false) }, Modifier.testTag("docs.add")) {
-                    Icon(Lucide.FilePlus, null, Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Add")
+                Box {
+                    Button({ adding = true }, Modifier.testTag("docs.add")) {
+                        Icon(Lucide.FilePlus, null, Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Add")
+                    }
+                    DropdownMenu(adding, { adding = false }) {
+                        DropdownMenuItem({ Text("Import a document") }, { adding = false; import() }, Modifier.testTag("docs.add.file"), leadingIcon = { Icon(Lucide.File, null) })
+                        DropdownMenuItem({ Text("Add mess menu") }, { adding = false; MessImport.pick() }, Modifier.testTag("docs.add.menu"), leadingIcon = { Icon(Lucide.Utensils, null) })
+                    }
                 }
             }
         }

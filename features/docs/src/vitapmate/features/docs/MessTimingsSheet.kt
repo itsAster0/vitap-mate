@@ -3,11 +3,6 @@ package vitapmate.features.docs
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.ui.draw.clip
-import com.composables.icons.lucide.Coffee
-import com.composables.icons.lucide.Cookie
-import com.composables.icons.lucide.Lucide
-import com.composables.icons.lucide.Moon
-import com.composables.icons.lucide.Soup
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import kotlinx.coroutines.launch
@@ -57,14 +52,8 @@ fun MessTimingsSheet(onDismiss: () -> Unit) {
                             Modifier.fillMaxWidth().clip(ListItemDefaults.segmentedShapes(1, 3).shape).background(scheme.surfaceContainerHigh).padding(horizontal = Space.md, vertical = Space.sm + 2.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            val icon = when (meal) {
-                                Meal.BREAKFAST -> Lucide.Coffee
-                                Meal.LUNCH -> Lucide.Soup
-                                Meal.SNACKS -> Lucide.Cookie
-                                Meal.DINNER -> Lucide.Moon
-                            }
                             Box(Modifier.size(40.dp).background(scheme.secondaryContainer, CircleShape), Alignment.Center) {
-                                Icon(icon, null, Modifier.size(20.dp), tint = scheme.onSecondaryContainer)
+                                Icon(mealIcon(meal), null, Modifier.size(20.dp), tint = scheme.onSecondaryContainer)
                             }
                             Text(meal.label(), Modifier.weight(1f).padding(horizontal = Space.md), style = MaterialTheme.typography.bodyLarge)
                             Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {

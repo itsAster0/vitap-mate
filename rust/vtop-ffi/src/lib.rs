@@ -80,14 +80,16 @@ use vtop_core::types::{PersistedVtopSession, SemesterData};
 use vtop_core::{VtopClient, VtopError};
 
 pub use docs::{
-    Doc, DocKind, DocReconcile, DocSort, FolderFile, doc_kind_of, newest_mess_menu, query_docs,
+    Doc, DocKind, DocReconcile, DocSort, FolderFile, active_mess_menu, doc_kind_of, query_docs,
 };
 pub use events::{AppEvents, SecretBox, SecretError, UrlOpener};
 pub use gmail::{GmailAccount, GmailClient, GmailError, GmailOtp, gmail_parse_client};
 pub use mess_menu::{
-    Meal, MealWindow, MessDay, MessItem, MessMenu, MessMenuError, MessSheet, MessTable,
-    current_or_next_meal, decode_meal_windows, default_meal_windows, detect_mess_menu_month,
-    encode_meal_windows, mess_menu_year, parse_mess_menu, resolve_mess_item,
+    Meal, MealSample, MealWindow, MessDay, MessIssue, MessItem, MessKind, MessMenu, MessMenuError,
+    MessPhase, MessPreview, MessReplaces, MessSheet, MessSheetPreview, MessSource, MessTable,
+    MessToday, current_or_next_meal, decode_meal_windows, default_meal_windows,
+    detect_mess_menu_month, encode_meal_windows, mess_menu_year, parse_mess_menu,
+    resolve_mess_item,
 };
 pub use obs::log_event;
 pub use page_watch::{PageActivity, PageId, PageListener, PageStatus, PageWatch, page_id_name};

@@ -13,6 +13,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import vitapmate.core.AssistantAsk
 import vitapmate.data.AppCore
+import vitapmate.core.DocKind
 import vitapmate.data.Docs
 import vitapmate.data.Settings
 import vitapmate.data.messTables
@@ -153,7 +154,7 @@ abstract class AssistantFunctions : AppFunctionService() {
     suspend fun getMessMenu(daysFromToday: Int): String {
         if (daysFromToday !in 0..7) throw AppFunctionInvalidArgumentException("daysFromToday must be from 0 to 7")
         return read("mess") {
-            val doc = Docs.messMenu() ?: return@read null
+            val doc = Docs.messMenu()?.takeIf { it.kind == DocKind.SPREADSHEET } ?: return@read null
             AssistantAsk.MessMenu(messTables(doc), doc.name, daysFromToday)
         }
     }

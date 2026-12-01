@@ -16,20 +16,24 @@ import androidx.glance.layout.width
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
-import vitapmate.data.Docs
 import vitapmate.core.Meal
 import vitapmate.core.MealWindow
+import vitapmate.core.MessPhase
+import vitapmate.core.MessSource
+import vitapmate.core.MessToday
 import vitapmate.data.MessTimings
 import vitapmate.data.clockMs
-import vitapmate.data.readMessMenu
+import vitapmate.data.messToday
+import vitapmate.features.docs.messFeature
+import vitapmate.features.docs.monthName
 import vitapmate.observability.Log
 import vitapmate.ui.clock
 import vitapmate.ui.formatDay
 
 /**
- * Home-screen widget from the mess menu set in Docs (the newest spreadsheet shown as the menu, on
- * the sheet picked there) and Settings → Mess Timings: the meal on now or next, and at 2+ rows high
- * that day's meals (tomorrow's after dinner). Flow `widget.mess`; see [Widgets].
+ * Home-screen widget from the mess menu in use (on the mess picked) and the mess timings: the meal
+ * on now or next, and at 2+ rows high that day's meals (tomorrow's after dinner). Without a menu,
+ * or once its month is over, a line that opens the Mess screen. Flow `widget.mess`; see [Widgets].
  */
 object MessWidget : GlanceAppWidget() {
     /** One meal as drawn: its serving hours and what's on ("Idli, Sambar, Chutney"). */
@@ -54,19 +58,24 @@ object MessWidget : GlanceAppWidget() {
         provideContent { GlanceTheme { Widget(Result.success(Menu(lines, Meal.LUNCH, true, false)), h24 = false) } }
     }
 
-    /** Null without a menu; a failure when the menu has no entry for the day. */
+    /** Null without a menu; a failure (its message the line to show) when there is no day to draw. */
     private suspend fun load(context: Context): Result<Menu>? = Widgets.cached(context, "mess") { c, f ->
-        val doc = Docs.messMenu() ?: return@cached null
+        val set = messToday(c, f, clockMs()) as? MessToday.Set ?: return@cached null
+        val table = set.source as? MessSource.Table ?: return@cached Result.failure(IllegalStateException("Tap to see your mess menu"))
+        when (val phase = set.phase) {
+            is MessPhase.Ended -> return@cached Result.failure(IllegalStateException("${monthName(phase.menuMonth % 12 + 1)} menu missing · Tap to add"))
+            is MessPhase.NotStarted -> return@cached Result.failure(IllegalStateException("Mess menu starts on ${formatDay(phase.startsDay, "d MMMM")}"))
+            else -> Unit
+        }
         val at = c.now(f, clockMs())
         val now = at.meal
         val day = now.day
-        val menu = readMessMenu(doc, formatDay(day, "yyyy").toInt(), formatDay(day, "M").toInt())
-        val sheet = menu.sheets.firstOrNull { it.name == MessTimings.sheet } ?: menu.sheets.first()
-        val dom = formatDay(day, "d").toInt()
-        val inMenu = (menu.month == null || menu.month == formatDay(day, "M").toInt()) && sheet.hasDay(dom)
-        Log.info("widget", "mess", f, mapOf("sheets" to "${menu.sheets.size}", "in_menu" to "$inMenu", "meal" to "${now.meal}"))
-        if (!inMenu) return@cached Result.failure(NoSuchElementException(formatDay(day, "d MMMM")))
-        val lines = Meal.entries.map { m -> Line(m, now.windows[m.ordinal], sheet.itemsFor(dom, m).joinToString(", ") { it.name }) }
+        val menu = table.menu
+        val sheet = menu.sheets[table.sheet.toInt().coerceIn(0, menu.sheets.lastIndex)]
+        // Tomorrow's breakfast may fall in the next month, which this menu doesn't list.
+        val dom = formatDay(day, "d").toInt().takeIf { menu.month == null || menu.month == formatDay(day, "M").toInt() }
+        Log.info("widget", "mess", f, mapOf("sheets" to "${menu.sheets.size}", "in_month" to "${dom != null}", "meal" to "${now.meal}"))
+        val lines = Meal.entries.map { m -> Line(m, now.windows[m.ordinal], dom?.let { sheet.itemsFor(it, m) }.orEmpty().joinToString(", ") { it.name }) }
         Result.success(Menu(lines, now.meal, now.started, day != at.today))
     }
 
@@ -74,8 +83,8 @@ object MessWidget : GlanceAppWidget() {
     private fun Widget(result: Result<Menu>?, h24: Boolean) {
         val menu = result?.getOrNull()
         if (menu == null) {
-            val text = if (result == null) "Open Vitap Mate to set up the mess menu" else "No mess menu for ${result.exceptionOrNull()?.message}"
-            WidgetMessage("docs", R.drawable.widget_utensils, text)
+            val text = result?.exceptionOrNull()?.message ?: "Add your mess menu · Tap to add"
+            WidgetMessage(messFeature.id, R.drawable.widget_utensils, text)
             return
         }
         val next = menu.meals.first { it.meal == menu.next }
@@ -85,14 +94,14 @@ object MessWidget : GlanceAppWidget() {
         val items = next.items.ifEmpty { "Not on the menu" }
         if (!widgetTall()) {
             val (time, half) = clock(next.window.start, h24).split(" ").let { it[0] to it.getOrNull(1) }
-            WidgetShort("docs", "${next.meal.label()} · $label", items, { BadgeText(time, half) }) {
+            WidgetShort(messFeature.id, "${next.meal.label()} · $label", items, { BadgeText(time, half) }) {
                 Chips("", listOfNotNull(if (now) "ends ${clock(next.window.end, h24)}" else null), 11.5.sp)
             }
             return
         }
         val c = GlanceTheme.colors
         val whatsOn: @Composable () -> Unit = { Text(items, GlanceModifier.padding(top = 3.dp), TextStyle(c.onPrimary, 13.sp), maxLines = 2) }
-        WidgetTall("docs", label, range, next.meal.label(), whatsOn, if (menu.tomorrow) "Tomorrow" else "Today") {
+        WidgetTall(messFeature.id, label, range, next.meal.label(), whatsOn, if (menu.tomorrow) "Tomorrow" else "Today") {
             menu.meals.forEachIndexed { i, l ->
                 val cur = l.meal == menu.next
                 val past = !menu.tomorrow && l.meal.ordinal < menu.next.ordinal

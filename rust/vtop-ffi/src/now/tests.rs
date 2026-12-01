@@ -55,6 +55,7 @@ fn inputs() -> Inputs {
             class_mode: true,
             ..Settings::default()
         },
+        mess_menu: true,
     }
 }
 
@@ -108,6 +109,12 @@ fn an_exam_takes_over_from_an_hour_before_and_in_class_from_reporting() {
         now_of(at(D, 730), &inputs()).tab,
         NowTab::Meal { meal: Meal::Lunch }
     );
+    // Without a mess menu the tab stays the Mess screen, which asks for one.
+    let no_menu = Inputs {
+        mess_menu: false,
+        ..inputs()
+    };
+    assert_eq!(now_of(at(D, 730), &no_menu).tab, NowTab::Menu);
 }
 
 #[test]

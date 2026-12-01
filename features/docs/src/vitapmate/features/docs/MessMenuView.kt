@@ -28,9 +28,7 @@ import com.composables.icons.lucide.Soup
 import com.composables.icons.lucide.UtensilsCrossed
 import java.util.Calendar
 import java.util.TimeZone
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import vitapmate.core.Doc
+import androidx.compose.ui.graphics.vector.ImageVector
 import vitapmate.core.Meal
 import vitapmate.core.MealWindow
 import vitapmate.core.MessItem
@@ -38,12 +36,9 @@ import vitapmate.core.MessMenu
 import vitapmate.core.MessSheet
 import vitapmate.core.currentOrNextMeal
 import vitapmate.data.MessTimings
-import vitapmate.data.attempt
 import vitapmate.data.epochDayOf
 import vitapmate.data.minuteOf
-import vitapmate.data.readMessMenu
 import vitapmate.ui.AppTheme
-import vitapmate.ui.ConnectedChoice
 import vitapmate.ui.EmptyView
 import vitapmate.ui.PressScale
 import vitapmate.ui.ProgressBar
@@ -60,52 +55,42 @@ import vitapmate.ui.nums
 import vitapmate.ui.rememberNow
 import vitapmate.ui.Corners
 
-/** Reads [doc] as the mess menu; throws [vitapmate.core.MessMenuException.Format] when it isn't one. */
-internal suspend fun loadMessMenu(doc: Doc): MessMenu = withContext(Dispatchers.IO) {
-    val now = Calendar.getInstance()
-    readMessMenu(doc, now.get(Calendar.YEAR), now.get(Calendar.MONTH) + 1)
+/** A meal's icon, Breakfast to Dinner. */
+internal fun mealIcon(meal: Meal): ImageVector = when (meal) {
+    Meal.BREAKFAST -> Lucide.Coffee
+    Meal.LUNCH -> Lucide.Soup
+    Meal.SNACKS -> Lucide.Cookie
+    Meal.DINNER -> Lucide.Moon
 }
 
+/** "November" for 11. */
+fun monthName(month: Int): String = formatDay(epochDay(2000, month, 1), "MMMM")
+
 /**
- * A spreadsheet read as the monthly mess menu: opens on today, with the meal on now (or up next)
- * marked by Settings → Mess Timings. [compact] is that meal only (the "Continue viewing" card).
- * [inTab] is the app's Mess tab, under a bar that already shows the date: today is headed by where
- * the day's meals stand instead, and the meal-only view is the full card.
+ * [menu] on sheet [sheetIndex] as the monthly mess menu: opens on today with all its meals, the
+ * one on now (or up next) marked by the mess timings, past ones faded. [inTab] is the Mess
+ * screen and tab, under a bar that already shows the date: today is headed by where the day's
+ * meals stand. [header] goes first (the month's end).
  */
 @Composable
-internal fun MessMenuView(doc: Doc, compact: Boolean, onFailed: (Throwable) -> Unit, inTab: Boolean = false) {
-    val menu by produceState<MessMenu?>(null, doc.uri) { value = attempt { loadMessMenu(doc) }.onFailure(onFailed).getOrNull() }
-    val data = menu ?: return Loading()
-    // The Regular/Special choice, remembered across opens.
-    var sheetIndex by rememberSaveable { mutableIntStateOf(data.sheets.indexOfFirst { it.name == MessTimings.sheet }.coerceAtLeast(0)) }
+internal fun MessMenuView(menu: MessMenu, sheetIndex: Int, inTab: Boolean, header: @Composable () -> Unit = {}) {
     val now by rememberNow()
     val today = epochDayOf(now)
     val cal = remember(today) { calendarOf(today) }
-    val year = data.year ?: cal.get(Calendar.YEAR)
-    val month = data.month ?: (cal.get(Calendar.MONTH) + 1)
-    val sheet = data.sheets[sheetIndex.coerceIn(0, data.sheets.lastIndex)]
+    val year = menu.year ?: cal.get(Calendar.YEAR)
+    val month = menu.month ?: (cal.get(Calendar.MONTH) + 1)
+    val sheet = menu.sheets[sheetIndex.coerceIn(0, menu.sheets.lastIndex)]
     val windows = MessTimings.windows
     val minute = minuteOf(now)
-    if (compact) return UpNext(sheet, year, month, today, minute, windows, framed = inTab)
-
     val first = epochDay(year, month, 1)
     val last = epochDay(year, month + 1, 1) - 1
     var selected by rememberSaveable { mutableIntStateOf(if (today in first..last) today else first) }
     var showRules by rememberSaveable { mutableStateOf(false) }
+    var timings by remember { mutableStateOf(false) }
     LazyColumn(Modifier.testTag("docs.mess"), contentPadding = PaddingValues(Space.md, Space.sm, Space.md, 96.dp)) {
-        if (data.sheets.size > 1) item {
-            ConnectedChoice(
-                data.sheets.map { it.name },
-                sheet.name,
-                onSelect = { name ->
-                    sheetIndex = data.sheets.indexOfFirst { it.name == name }
-                    MessTimings.sheet = name
-                },
-                tag = "docs.mess.sheet",
-                key = { it.lowercase().replace(Regex("[^a-z0-9]+"), "-") },
-                label = { it },
-                modifier = Modifier.padding(bottom = Space.md),
-            )
+        item { header() }
+        if (menu.sheets.size > 1) item {
+            Text(sheet.name, Modifier.padding(start = 2.dp, bottom = Space.sm), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         item { WeekStrip(first, last, today, selected) { selected = it } }
         // The day's meals slide in from the side the day lies on, with a spring.
@@ -157,7 +142,7 @@ internal fun MessMenuView(doc: Doc, compact: Boolean, onFailed: (Throwable) -> U
                                 bottomEnd = if (meal.ordinal == Meal.entries.lastIndex) end else inner,
                                 bottomStart = if (meal.ordinal == Meal.entries.lastIndex) end else inner,
                             )
-                            MealCard(meal, sheet.itemsFor(dom, meal), windows[meal.ordinal], status, minute, Modifier.padding(bottom = 3.dp), shape = shape)
+                            MealCard(meal, sheet.itemsFor(dom, meal), windows[meal.ordinal], status, minute, Modifier.padding(bottom = 3.dp), shape = shape, onTimes = { timings = true })
                         }
                     }
                 }
@@ -189,29 +174,31 @@ internal fun MessMenuView(doc: Doc, compact: Boolean, onFailed: (Throwable) -> U
             }
         }
     }
+    if (timings) MessTimingsSheet { timings = false }
 }
 
-/** The meal on now or next (tomorrow's breakfast after dinner). */
+/** The meal on now or next (tomorrow's breakfast after dinner) on [sheet]: Docs' "Continue viewing" card. */
 @Composable
-private fun UpNext(sheet: MessSheet, year: Int, month: Int, today: Int, minute: Int, windows: List<MealWindow>, framed: Boolean) {
-    val meal = currentOrNextMeal(minute, windows) ?: Meal.BREAKFAST
-    val day = if (currentOrNextMeal(minute, windows) == null) today + 1 else today
+internal fun UpNext(menu: MessMenu, sheet: MessSheet) {
+    val now by rememberNow()
+    val today = epochDayOf(now)
+    val minute = minuteOf(now)
+    val windows = MessTimings.windows
+    val next = currentOrNextMeal(minute, windows)
+    val meal = next ?: Meal.BREAKFAST
+    val day = if (next == null) today + 1 else today
     val cal = calendarOf(day)
-    val inMenu = cal.get(Calendar.YEAR) == year && cal.get(Calendar.MONTH) + 1 == month && sheet.hasDay(cal.get(Calendar.DAY_OF_MONTH))
-    if (!inMenu) {
-        return Box(Modifier.fillMaxWidth().padding(Space.lg), Alignment.Center) {
-            Text("No menu for ${formatDay(day, "d MMMM")} in this file", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
+    // Whether the menu has ended is Rust's (MessPhase); a day outside its month lists nothing.
+    val inMonth = (menu.year ?: cal.get(Calendar.YEAR)) == cal.get(Calendar.YEAR) && (menu.month ?: (cal.get(Calendar.MONTH) + 1)) == cal.get(Calendar.MONTH) + 1
     val window = windows[meal.ordinal]
-    Column(Modifier.verticalScroll(rememberScrollState()).padding(Space.md).padding(bottom = if (framed) 96.dp else 0.dp)) {
+    Column(Modifier.verticalScroll(rememberScrollState()).padding(Space.md)) {
         MealCard(
             meal,
-            sheet.itemsFor(cal.get(Calendar.DAY_OF_MONTH), meal),
+            if (inMonth) sheet.itemsFor(cal.get(Calendar.DAY_OF_MONTH), meal) else emptyList(),
             window,
             if (day == today && minute >= window.start) MealStatus.Now else MealStatus.Next,
             minute,
-            framed = framed,
+            framed = false,
             whenLabel = "Tomorrow".takeIf { day != today },
             shape = MaterialTheme.shapes.extraLarge,
         )
@@ -286,6 +273,7 @@ private fun MealCard(
     framed: Boolean = true,
     whenLabel: String? = null,
     shape: Shape = MaterialTheme.shapes.small,
+    onTimes: (() -> Unit)? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
     val accent = AppTheme.tones.accentTone
@@ -299,12 +287,7 @@ private fun MealCard(
         Column {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (framed) {
-                    val icon = when (meal) {
-                        Meal.BREAKFAST -> Lucide.Coffee
-                        Meal.LUNCH -> Lucide.Soup
-                        Meal.SNACKS -> Lucide.Cookie
-                        Meal.DINNER -> Lucide.Moon
-                    }
+                    val icon = mealIcon(meal)
                     Box(Modifier.size(40.dp).background(if (hero) AppTheme.colors.card else scheme.surfaceContainerHigh, CircleShape), Alignment.Center) {
                         Icon(icon, null, Modifier.size(20.dp), tint = if (hero) accent.base else scheme.onSurfaceVariant)
                     }
@@ -318,6 +301,8 @@ private fun MealCard(
                     )
                     Text(
                         "${clock(window.start, h24)} – ${clock(window.end, h24)}",
+                        // The hours open the mess timings.
+                        if (onTimes == null) Modifier else Modifier.clip(Corners.chip).clickable(onClickLabel = "Mess timings", onClick = onTimes),
                         style = MaterialTheme.typography.labelMedium.nums(),
                         color = secondary,
                         maxLines = 1,
@@ -355,7 +340,7 @@ private fun MealCard(
 
 /** A dish as a chip; non-veg ones carry a small danger-tone dot. */
 @Composable
-private fun ItemPill(item: MessItem, onLive: Boolean) {
+internal fun ItemPill(item: MessItem, onLive: Boolean) {
     val scheme = MaterialTheme.colorScheme
     Row(
         Modifier.background(if (onLive) scheme.surfaceContainerLowest.copy(alpha = 0.7f) else scheme.surfaceContainerHigh, Corners.chip)
@@ -373,5 +358,5 @@ private fun ItemPill(item: MessItem, onLive: Boolean) {
 private fun calendarOf(day: Int): Calendar = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply { timeInMillis = day * 86_400_000L }
 
 /** The epoch day of [year]-[month]-[day]; month 13 is next January. */
-private fun epochDay(year: Int, month: Int, day: Int): Int =
+internal fun epochDay(year: Int, month: Int, day: Int): Int =
     (Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply { clear(); set(year, month - 1, day) }.timeInMillis / 86_400_000L).toInt()

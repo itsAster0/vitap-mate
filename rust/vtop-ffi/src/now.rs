@@ -113,7 +113,7 @@ pub struct MealNow {
 pub enum NowTab {
     /// From an hour before a paper today until 20 minutes into it (all day for one without a time).
     Exams,
-    /// From half an hour before a meal until it ends.
+    /// From half an hour before a meal until it ends, with a mess menu set.
     Meal {
         meal: Meal,
     },
@@ -171,10 +171,17 @@ impl Core {
     pub fn now_tab(&self, flow: String, at_ms: i64) -> NowTab {
         let (today, minute) = ist(at_ms);
         let groups = self
-            .cached_exams(flow, String::new())
+            .cached_exams(flow.clone(), String::new())
             .map(|e| e.groups)
             .unwrap_or_default();
-        tab_of(today, minute, &groups, &self.settings().mess_windows())
+        let menu = self.docs_active_mess_menu(flow).is_some();
+        tab_of(
+            today,
+            minute,
+            &groups,
+            &self.settings().mess_windows(),
+            menu,
+        )
     }
 
     /// What the phone calendar sync writes over `rows` at `at_ms`: the next two weeks of
@@ -276,6 +283,7 @@ impl Core {
             HashMap::new()
         };
         Inputs {
+            mess_menu: self.docs_active_mess_menu(flow.to_owned()).is_some(),
             days: self.scheduled_days(flow, ist(at_ms).0, AHEAD),
             exams: self
                 .cached_exams(flow.to_owned(), String::new())
@@ -293,6 +301,8 @@ pub(crate) struct Inputs {
     /// By `AttendanceCourse::key`; empty without calculated insights.
     pub(crate) attendance: HashMap<String, AttendanceCourse>,
     pub(crate) settings: Settings,
+    /// Whether a mess menu is set: without one the tab never names a meal.
+    pub(crate) mess_menu: bool,
 }
 
 pub(crate) fn now_of(at_ms: i64, inputs: &Inputs) -> Now {
@@ -419,7 +429,7 @@ pub(crate) fn now_of(at_ms: i64, inputs: &Inputs) -> Now {
         exam_now,
         papers_ahead,
         meal,
-        tab: tab_of(today, minute, groups, &windows),
+        tab: tab_of(today, minute, groups, &windows, inputs.mess_menu),
         quiet,
         wake_at_ms: wakes.into_iter().flatten().min().map(|m| at(today, m)),
     }
@@ -470,7 +480,13 @@ fn quiet(
     (current.map(|(.., name)| name.clone()), wake)
 }
 
-fn tab_of(today: i32, minute: i32, groups: &[ExamGroup], windows: &[MealWindow]) -> NowTab {
+fn tab_of(
+    today: i32,
+    minute: i32,
+    groups: &[ExamGroup],
+    windows: &[MealWindow],
+    menu: bool,
+) -> NowTab {
     let exam = groups
         .iter()
         .flat_map(|g| &g.papers)
@@ -481,6 +497,9 @@ fn tab_of(today: i32, minute: i32, groups: &[ExamGroup], windows: &[MealWindow])
         });
     if exam {
         return NowTab::Exams;
+    }
+    if !menu {
+        return NowTab::Menu;
     }
     Meal::ALL
         .into_iter()

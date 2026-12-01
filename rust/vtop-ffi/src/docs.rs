@@ -67,7 +67,7 @@ pub fn doc_kind_of(file_name: String) -> DocKind {
     kind_of(&file_name)
 }
 
-fn kind_of(file_name: &str) -> DocKind {
+pub(crate) fn kind_of(file_name: &str) -> DocKind {
     let Some((_, ext)) = file_name.rsplit_once('.') else {
         return DocKind::File;
     };
@@ -221,9 +221,10 @@ pub fn query_docs(docs: Vec<Doc>, sort: DocSort, query: String, kind: Option<Doc
     query_slice(&docs, sort, &query, kind)
 }
 
-/// The newest document marked as the mess menu (first max on ties, matching Kotlin `maxByOrNull`).
+/// The mess menu in use: the one document marked as the menu (the newest, for an index saved
+/// while several could be).
 #[uniffi::export]
-pub fn newest_mess_menu(docs: Vec<Doc>) -> Option<Doc> {
+pub fn active_mess_menu(docs: Vec<Doc>) -> Option<Doc> {
     newest_mess_menu_slice(&docs)
 }
 
@@ -300,6 +301,12 @@ impl State {
                     Ok(stored) => {
                         self.sort = DocSort::from_stored(&stored.sort);
                         self.docs = stored.docs.into_iter().map(Doc::from).collect();
+                        // Older versions let several be the menu; only the newest stays it.
+                        if let Some(keep) = newest_mess_menu_slice(&self.docs).map(|d| d.id) {
+                            for doc in &mut self.docs {
+                                doc.as_mess_menu = doc.id == keep;
+                            }
+                        }
                     }
                     Err(error) => warn!(file = INDEX_FILE, %error, "docs index unreadable"),
                 },
@@ -470,7 +477,7 @@ impl Core {
         .unwrap_or_default()
     }
 
-    /// Marks or unmarks `id` as the mess menu spreadsheet.
+    /// Marks `id` as the mess menu, the only one (the others stay plain files), or unmarks it.
     pub fn doc_set_mess_menu(&self, flow: String, id: String, on: bool) -> Vec<Doc> {
         traced_sync("doc_set_mess_menu", &flow, || {
             let mut state = self
@@ -479,8 +486,14 @@ impl Core {
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner);
             state.ensure_index(self);
-            if let Some(doc) = state.docs.iter_mut().find(|d| d.id == id) {
-                doc.as_mess_menu = on;
+            if state.docs.iter().any(|d| d.id == id) {
+                for doc in &mut state.docs {
+                    if doc.id == id {
+                        doc.as_mess_menu = on;
+                    } else if on {
+                        doc.as_mess_menu = false;
+                    }
+                }
                 state.save_index(self);
             }
             Ok(state.docs.clone())
@@ -545,9 +558,9 @@ impl Core {
         .flatten()
     }
 
-    /// The newest document in the index marked as the mess menu.
-    pub fn docs_newest_mess_menu(&self, flow: String) -> Option<Doc> {
-        traced_sync("docs_newest_mess_menu", &flow, || {
+    /// The mess menu in use ([`active_mess_menu`]).
+    pub fn docs_active_mess_menu(&self, flow: String) -> Option<Doc> {
+        traced_sync("docs_active_mess_menu", &flow, || {
             let mut state = self
                 .shared
                 .docs

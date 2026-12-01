@@ -183,8 +183,8 @@ fn the_mess_menu_is_the_newest_marked_one() {
     m2.as_mess_menu = true;
     menus.push(m1);
     menus.push(m2);
-    assert_eq!(newest_mess_menu(menus).map(|d| d.id), Some("m2".into()));
-    assert_eq!(newest_mess_menu(sample_docs()), None);
+    assert_eq!(active_mess_menu(menus).map(|d| d.id), Some("m2".into()));
+    assert_eq!(active_mess_menu(sample_docs()), None);
 }
 
 #[test]
@@ -219,7 +219,7 @@ fn existing_index_json_reads_unchanged() {
     assert_eq!(list[1].kind, DocKind::Pdf);
     assert_eq!(list[1].last_opened_at, Some(1_700_000_009_000));
     assert_eq!(
-        core.docs_newest_mess_menu("f".into()).map(|d| d.id),
+        core.docs_active_mess_menu("f".into()).map(|d| d.id),
         Some("doc-1".into())
     );
     assert_eq!(

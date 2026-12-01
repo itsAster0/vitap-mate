@@ -1294,9 +1294,9 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_vtop_ffi_checksum_func_calendar_diff(
     ): Int
-    external fun uniffi_vtop_ffi_checksum_func_doc_kind_of(
+    external fun uniffi_vtop_ffi_checksum_func_active_mess_menu(
     ): Int
-    external fun uniffi_vtop_ffi_checksum_func_newest_mess_menu(
+    external fun uniffi_vtop_ffi_checksum_func_doc_kind_of(
     ): Int
     external fun uniffi_vtop_ffi_checksum_func_query_docs(
     ): Int
@@ -1426,13 +1426,13 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_vtop_ffi_checksum_method_core_docs(
     ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_docs_active_mess_menu(
+    ): Int
     external fun uniffi_vtop_ffi_checksum_method_core_docs_download_finished(
     ): Int
     external fun uniffi_vtop_ffi_checksum_method_core_docs_download_started(
     ): Int
     external fun uniffi_vtop_ffi_checksum_method_core_docs_downloads_pending(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_docs_newest_mess_menu(
     ): Int
     external fun uniffi_vtop_ffi_checksum_method_core_docs_query(
     ): Int
@@ -1491,6 +1491,14 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_vtop_ffi_checksum_method_core_fetch_guide_image(
     ): Int
     external fun uniffi_vtop_ffi_checksum_method_core_fetch_updates_guide(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_mess_menu_use(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_mess_snooze(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_mess_today(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_preview_mess_menu(
     ): Int
     external fun uniffi_vtop_ffi_checksum_method_core_calendar_plan(
     ): Int
@@ -2038,13 +2046,13 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_vtop_ffi_fn_method_core_docs(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    external fun uniffi_vtop_ffi_fn_method_core_docs_active_mess_menu(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     external fun uniffi_vtop_ffi_fn_method_core_docs_download_finished(`ptr`: Long,`flow`: RustBuffer.ByValue,`id`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     external fun uniffi_vtop_ffi_fn_method_core_docs_download_started(`ptr`: Long,`flow`: RustBuffer.ByValue,`id`: Long,`source`: RustBuffer.ByValue,`name`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     external fun uniffi_vtop_ffi_fn_method_core_docs_downloads_pending(`ptr`: Long,`flow`: RustBuffer.ByValue,`legacy`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_vtop_ffi_fn_method_core_docs_newest_mess_menu(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_vtop_ffi_fn_method_core_docs_query(`ptr`: Long,`flow`: RustBuffer.ByValue,`sort`: RustBuffer.ByValue,`query`: RustBuffer.ByValue,`kind`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -2104,6 +2112,14 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_vtop_ffi_fn_method_core_fetch_updates_guide(`ptr`: Long,`flow`: RustBuffer.ByValue,`code`: Long,
     ): Long
+    external fun uniffi_vtop_ffi_fn_method_core_mess_menu_use(`ptr`: Long,`flow`: RustBuffer.ByValue,`docId`: RustBuffer.ByValue,`tables`: RustBuffer.ByValue,`sheet`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_vtop_ffi_fn_method_core_mess_snooze(`ptr`: Long,`flow`: RustBuffer.ByValue,`atMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_vtop_ffi_fn_method_core_mess_today(`ptr`: Long,`flow`: RustBuffer.ByValue,`atMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_vtop_ffi_fn_method_core_preview_mess_menu(`ptr`: Long,`flow`: RustBuffer.ByValue,`tables`: RustBuffer.ByValue,`fileName`: RustBuffer.ByValue,`nowMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     external fun uniffi_vtop_ffi_fn_method_core_calendar_plan(`ptr`: Long,`flow`: RustBuffer.ByValue,`atMs`: Long,`rows`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_vtop_ffi_fn_method_core_now(`ptr`: Long,`flow`: RustBuffer.ByValue,`atMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
@@ -2750,9 +2766,9 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_vtop_ffi_fn_func_calendar_diff(`rows`: RustBuffer.ByValue,`wanted`: RustBuffer.ByValue,`from`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_vtop_ffi_fn_func_doc_kind_of(`fileName`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_vtop_ffi_fn_func_active_mess_menu(`docs`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_vtop_ffi_fn_func_newest_mess_menu(`docs`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_vtop_ffi_fn_func_doc_kind_of(`fileName`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_vtop_ffi_fn_func_query_docs(`docs`: RustBuffer.ByValue,`sort`: RustBuffer.ByValue,`query`: RustBuffer.ByValue,`kind`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -2972,10 +2988,10 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_vtop_ffi_checksum_func_calendar_diff() and 0xFFFF) != 28017) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_func_doc_kind_of() and 0xFFFF) != 56014) {
+    if ((lib.uniffi_vtop_ffi_checksum_func_active_mess_menu() and 0xFFFF) != 3355) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_func_newest_mess_menu() and 0xFFFF) != 7973) {
+    if ((lib.uniffi_vtop_ffi_checksum_func_doc_kind_of() and 0xFFFF) != 56014) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_func_query_docs() and 0xFFFF) != 61906) {
@@ -3089,7 +3105,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_vtop_ffi_checksum_func_settings_pref_keys() and 0xFFFF) != 39120) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_func_sync_hour_choices() and 0xFFFF) != 5021) {
+    if ((lib.uniffi_vtop_ffi_checksum_func_sync_hour_choices() and 0xFFFF) != 48886) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_func_tunables() and 0xFFFF) != 9655) {
@@ -3164,10 +3180,13 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_vtop_ffi_checksum_method_core_doc_save_view() and 0xFFFF) != 38610) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_doc_set_mess_menu() and 0xFFFF) != 57136) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_doc_set_mess_menu() and 0xFFFF) != 41575) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_method_core_docs() and 0xFFFF) != 16499) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_docs_active_mess_menu() and 0xFFFF) != 31472) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_method_core_docs_download_finished() and 0xFFFF) != 25386) {
@@ -3177,9 +3196,6 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_method_core_docs_downloads_pending() and 0xFFFF) != 25941) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_docs_newest_mess_menu() and 0xFFFF) != 43592) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_method_core_docs_query() and 0xFFFF) != 2552) {
@@ -3267,6 +3283,18 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_updates_guide() and 0xFFFF) != 62851) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_mess_menu_use() and 0xFFFF) != 8480) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_mess_snooze() and 0xFFFF) != 38955) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_mess_today() and 0xFFFF) != 6445) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_preview_mess_menu() and 0xFFFF) != 48971) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_method_core_calendar_plan() and 0xFFFF) != 10913) {
@@ -3569,7 +3597,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_vtop_ffi_checksum_method_core_ask_regno_sharing() and 0xFFFF) != 26180) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_regno_sharing() and 0xFFFF) != 22665) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_regno_sharing() and 0xFFFF) != 5041) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_method_core_set_regno_sharing() and 0xFFFF) != 31212) {
@@ -6990,7 +7018,7 @@ public interface CoreInterface {
     fun `docSaveView`(`flow`: kotlin.String, `id`: kotlin.String, `page`: kotlin.Int, `zoom`: kotlin.Double): List<Doc>
     
     /**
-     * Marks or unmarks `id` as the mess menu spreadsheet.
+     * Marks `id` as the mess menu, the only one (the others stay plain files), or unmarks it.
      */
     fun `docSetMessMenu`(`flow`: kotlin.String, `id`: kotlin.String, `on`: kotlin.Boolean): List<Doc>
     
@@ -6998,6 +7026,11 @@ public interface CoreInterface {
      * Every document in the Docs index, in saved order.
      */
     fun `docs`(`flow`: kotlin.String): List<Doc>
+    
+    /**
+     * The mess menu in use ([`active_mess_menu`]).
+     */
+    fun `docsActiveMessMenu`(`flow`: kotlin.String): Doc?
     
     /**
      * Download `id` was saved or failed: it is not resumed again.
@@ -7015,11 +7048,6 @@ public interface CoreInterface {
      * id → `"<source>/<name>"`), taken in once.
      */
     fun `docsDownloadsPending`(`flow`: kotlin.String, `legacy`: Map<kotlin.String, kotlin.String>): List<PendingDownload>
-    
-    /**
-     * The newest document in the index marked as the mess menu.
-     */
-    fun `docsNewestMessMenu`(`flow`: kotlin.String): Doc?
     
     /**
      * Filters and sorts the Docs index.
@@ -7170,6 +7198,28 @@ public interface CoreInterface {
      * The server's `updates.json` for app version `code`.
      */
     suspend fun `fetchUpdatesGuide`(`flow`: kotlin.String, `code`: kotlin.Long): UpdatesGuide
+    
+    /**
+     * Makes document `doc_id` the mess menu, the only one, with its decoded `tables` (None for
+     * a PDF or photo) and the picked `sheet` (None keeps the saved choice).
+     */
+    fun `messMenuUse`(`flow`: kotlin.String, `docId`: kotlin.String, `tables`: List<MessTable>?, `sheet`: kotlin.String?): List<Doc>
+    
+    /**
+     * "Later" on the month's end, tapped at `at_ms`: hidden for the rest of that day.
+     */
+    fun `messSnooze`(`flow`: kotlin.String, `atMs`: kotlin.Long)
+    
+    /**
+     * The mess menu at `at_ms` (unix ms).
+     */
+    fun `messToday`(`flow`: kotlin.String, `atMs`: kotlin.Long): MessToday
+    
+    /**
+     * What file `file_name` would be as the mess menu at `now_ms`, from its decoded `tables`
+     * (None when it has no readable sheets). Nothing is saved.
+     */
+    fun `previewMessMenu`(`flow`: kotlin.String, `tables`: List<MessTable>?, `fileName`: kotlin.String, `nowMs`: kotlin.Long): MessPreview
     
     /**
      * What the phone calendar sync writes over `rows` at `at_ms`: the next two weeks of
@@ -7755,7 +7805,7 @@ public interface CoreInterface {
     suspend fun `askRegnoSharing`(`flow`: kotlin.String, `ask`: RegnoAsk): RegnoSharing
     
     /**
-     * The signed-in student's answer (Settings → Connections); Unasked signed out.
+     * The signed-in student's answer (Settings → Account & semester → Your account); Unasked signed out.
      */
     suspend fun `regnoSharing`(`flow`: kotlin.String): RegnoSharing
     
@@ -8613,7 +8663,7 @@ open class Core: Disposable, AutoCloseable, CoreInterface
 
     
     /**
-     * Marks or unmarks `id` as the mess menu spreadsheet.
+     * Marks `id` as the mess menu, the only one (the others stay plain files), or unmarks it.
      */override fun `docSetMessMenu`(`flow`: kotlin.String, `id`: kotlin.String, `on`: kotlin.Boolean): List<Doc> {
             return FfiConverterSequenceTypeDoc.lift(
     callWithHandle {
@@ -8638,6 +8688,23 @@ open class Core: Disposable, AutoCloseable, CoreInterface
     callWithHandle {
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_vtop_ffi_fn_method_core_docs(
+        it,
+        
+        FfiConverterString.lower(`flow`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The mess menu in use ([`active_mess_menu`]).
+     */override fun `docsActiveMessMenu`(`flow`: kotlin.String): Doc? {
+            return FfiConverterOptionalTypeDoc.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_docs_active_mess_menu(
         it,
         
         FfiConverterString.lower(`flow`),_status)
@@ -8697,23 +8764,6 @@ open class Core: Disposable, AutoCloseable, CoreInterface
         
         FfiConverterString.lower(`flow`),
         FfiConverterMapStringString.lower(`legacy`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * The newest document in the index marked as the mess menu.
-     */override fun `docsNewestMessMenu`(`flow`: kotlin.String): Doc? {
-            return FfiConverterOptionalTypeDoc.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_docs_newest_mess_menu(
-        it,
-        
-        FfiConverterString.lower(`flow`),_status)
 }
     }
     )
@@ -9299,6 +9349,83 @@ open class Core: Disposable, AutoCloseable, CoreInterface
         GuideException.ErrorHandler,
     )
     }
+
+    
+    /**
+     * Makes document `doc_id` the mess menu, the only one, with its decoded `tables` (None for
+     * a PDF or photo) and the picked `sheet` (None keeps the saved choice).
+     */override fun `messMenuUse`(`flow`: kotlin.String, `docId`: kotlin.String, `tables`: List<MessTable>?, `sheet`: kotlin.String?): List<Doc> {
+            return FfiConverterSequenceTypeDoc.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_mess_menu_use(
+        it,
+        
+        FfiConverterString.lower(`flow`),
+        FfiConverterString.lower(`docId`),
+        FfiConverterOptionalSequenceTypeMessTable.lower(`tables`),
+        FfiConverterOptionalString.lower(`sheet`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * "Later" on the month's end, tapped at `at_ms`: hidden for the rest of that day.
+     */override fun `messSnooze`(`flow`: kotlin.String, `atMs`: kotlin.Long)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_mess_snooze(
+        it,
+        
+        FfiConverterString.lower(`flow`),
+        FfiConverterLong.lower(`atMs`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * The mess menu at `at_ms` (unix ms).
+     */override fun `messToday`(`flow`: kotlin.String, `atMs`: kotlin.Long): MessToday {
+            return FfiConverterTypeMessToday.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_mess_today(
+        it,
+        
+        FfiConverterString.lower(`flow`),
+        FfiConverterLong.lower(`atMs`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * What file `file_name` would be as the mess menu at `now_ms`, from its decoded `tables`
+     * (None when it has no readable sheets). Nothing is saved.
+     */override fun `previewMessMenu`(`flow`: kotlin.String, `tables`: List<MessTable>?, `fileName`: kotlin.String, `nowMs`: kotlin.Long): MessPreview {
+            return FfiConverterTypeMessPreview.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_preview_mess_menu(
+        it,
+        
+        FfiConverterString.lower(`flow`),
+        FfiConverterOptionalSequenceTypeMessTable.lower(`tables`),
+        FfiConverterString.lower(`fileName`),
+        FfiConverterLong.lower(`nowMs`),_status)
+}
+    }
+    )
+    }
+    
 
     
     /**
@@ -11556,7 +11683,7 @@ open class Core: Disposable, AutoCloseable, CoreInterface
 
     
     /**
-     * The signed-in student's answer (Settings → Connections); Unasked signed out.
+     * The signed-in student's answer (Settings → Account & semester → Your account); Unasked signed out.
      */
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
     override suspend fun `regnoSharing`(`flow`: kotlin.String) : RegnoSharing {
@@ -26181,6 +26308,47 @@ public object FfiConverterTypeMealNow: FfiConverterRustBuffer<MealNow> {
 
 
 /**
+ * One meal's dishes on a sample day.
+ */
+data class MealSample (
+    val `meal`: Meal
+    , 
+    val `items`: List<MessItem>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeMealSample: FfiConverterRustBuffer<MealSample> {
+    override fun read(buf: ByteBuffer): MealSample {
+        return MealSample(
+            FfiConverterTypeMeal.read(buf),
+            FfiConverterSequenceTypeMessItem.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: MealSample) = (
+            FfiConverterTypeMeal.allocationSize(value.`meal`) +
+            FfiConverterSequenceTypeMessItem.allocationSize(value.`items`)
+    )
+
+    override fun write(value: MealSample, buf: ByteBuffer) {
+            FfiConverterTypeMeal.write(value.`meal`, buf)
+            FfiConverterSequenceTypeMessItem.write(value.`items`, buf)
+    }
+}
+
+
+
+/**
  * A meal's serving hours, minutes since midnight.
  */
 data class MealWindow (
@@ -26484,6 +26652,125 @@ public object FfiConverterTypeMessMenu: FfiConverterRustBuffer<MessMenu> {
 
 
 
+/**
+ * What an imported file would be as the mess menu. `sheets` is empty with a blocking issue.
+ */
+data class MessPreview (
+    /**
+     * 1–12, None when the menu names no month.
+     */
+    val `month`: kotlin.Int?
+    , 
+    val `year`: kotlin.Int
+    , 
+    /**
+     * Days of the month the longest sheet lists.
+     */
+    val `days`: kotlin.Int
+    , 
+    val `sheets`: List<MessSheetPreview>
+    , 
+    /**
+     * Index into `sheets`: the saved choice, else a close name, else the first.
+     */
+    val `suggested`: kotlin.UInt
+    , 
+    /**
+     * Whether the samples are today's.
+     */
+    val `sampleToday`: kotlin.Boolean
+    , 
+    val `replaces`: MessReplaces?
+    , 
+    val `issue`: MessIssue?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeMessPreview: FfiConverterRustBuffer<MessPreview> {
+    override fun read(buf: ByteBuffer): MessPreview {
+        return MessPreview(
+            FfiConverterOptionalInt.read(buf),
+            FfiConverterInt.read(buf),
+            FfiConverterInt.read(buf),
+            FfiConverterSequenceTypeMessSheetPreview.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterOptionalTypeMessReplaces.read(buf),
+            FfiConverterOptionalTypeMessIssue.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: MessPreview) = (
+            FfiConverterOptionalInt.allocationSize(value.`month`) +
+            FfiConverterInt.allocationSize(value.`year`) +
+            FfiConverterInt.allocationSize(value.`days`) +
+            FfiConverterSequenceTypeMessSheetPreview.allocationSize(value.`sheets`) +
+            FfiConverterUInt.allocationSize(value.`suggested`) +
+            FfiConverterBoolean.allocationSize(value.`sampleToday`) +
+            FfiConverterOptionalTypeMessReplaces.allocationSize(value.`replaces`) +
+            FfiConverterOptionalTypeMessIssue.allocationSize(value.`issue`)
+    )
+
+    override fun write(value: MessPreview, buf: ByteBuffer) {
+            FfiConverterOptionalInt.write(value.`month`, buf)
+            FfiConverterInt.write(value.`year`, buf)
+            FfiConverterInt.write(value.`days`, buf)
+            FfiConverterSequenceTypeMessSheetPreview.write(value.`sheets`, buf)
+            FfiConverterUInt.write(value.`suggested`, buf)
+            FfiConverterBoolean.write(value.`sampleToday`, buf)
+            FfiConverterOptionalTypeMessReplaces.write(value.`replaces`, buf)
+            FfiConverterOptionalTypeMessIssue.write(value.`issue`, buf)
+    }
+}
+
+
+
+/**
+ * The menu being replaced; `month` (1–12) is None for a PDF, photo or undated one.
+ */
+data class MessReplaces (
+    val `month`: kotlin.Int?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeMessReplaces: FfiConverterRustBuffer<MessReplaces> {
+    override fun read(buf: ByteBuffer): MessReplaces {
+        return MessReplaces(
+            FfiConverterOptionalInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: MessReplaces) = (
+            FfiConverterOptionalInt.allocationSize(value.`month`)
+    )
+
+    override fun write(value: MessReplaces, buf: ByteBuffer) {
+            FfiConverterOptionalInt.write(value.`month`, buf)
+    }
+}
+
+
+
 data class MessSheet (
     val `name`: kotlin.String
     , 
@@ -26562,6 +26849,71 @@ public object FfiConverterTypeMessSheet: FfiConverterRustBuffer<MessSheet> {
             FfiConverterOptionalInt.write(value.`month`, buf)
             FfiConverterSequenceTypeMessDay.write(value.`days`, buf)
             FfiConverterSequenceString.write(value.`instructions`, buf)
+    }
+}
+
+
+
+/**
+ * One sheet of a menu being imported.
+ */
+data class MessSheetPreview (
+    val `name`: kotlin.String
+    , 
+    val `kind`: MessKind
+    , 
+    /**
+     * Days of the month it lists.
+     */
+    val `days`: kotlin.Int
+    , 
+    /**
+     * Day of the month the sample is from: today's when listed, else its first.
+     */
+    val `sampleDay`: kotlin.Int
+    , 
+    /**
+     * Breakfast to Dinner on [`Self::sample_day`].
+     */
+    val `sample`: List<MealSample>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeMessSheetPreview: FfiConverterRustBuffer<MessSheetPreview> {
+    override fun read(buf: ByteBuffer): MessSheetPreview {
+        return MessSheetPreview(
+            FfiConverterString.read(buf),
+            FfiConverterTypeMessKind.read(buf),
+            FfiConverterInt.read(buf),
+            FfiConverterInt.read(buf),
+            FfiConverterSequenceTypeMealSample.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: MessSheetPreview) = (
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterTypeMessKind.allocationSize(value.`kind`) +
+            FfiConverterInt.allocationSize(value.`days`) +
+            FfiConverterInt.allocationSize(value.`sampleDay`) +
+            FfiConverterSequenceTypeMealSample.allocationSize(value.`sample`)
+    )
+
+    override fun write(value: MessSheetPreview, buf: ByteBuffer) {
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterTypeMessKind.write(value.`kind`, buf)
+            FfiConverterInt.write(value.`days`, buf)
+            FfiConverterInt.write(value.`sampleDay`, buf)
+            FfiConverterSequenceTypeMealSample.write(value.`sample`, buf)
     }
 }
 
@@ -29428,6 +29780,31 @@ data class SettingsHost (
     val `httpEngine`: kotlin.Boolean
     , 
     val `debuggable`: kotlin.Boolean
+    , 
+    /**
+     * OTP auto-fill is set up and working, so checks in the background can sign in.
+     */
+    val `otpReady`: kotlin.Boolean
+    , 
+    /**
+     * The OTP auto-fill row's warning, when it has one.
+     */
+    val `otpWarning`: kotlin.String?
+    , 
+    /**
+     * Android lets the app turn Do Not Disturb on.
+     */
+    val `dndAccess`: kotlin.Boolean
+    , 
+    /**
+     * Android shows the app's Live updates as such, not as plain notifications.
+     */
+    val `livePromoted`: kotlin.Boolean
+    , 
+    /**
+     * The semester pages show, short ("Fall 2026-27").
+     */
+    val `semester`: kotlin.String?
     
 ){
     
@@ -29451,6 +29828,11 @@ public object FfiConverterTypeSettingsHost: FfiConverterRustBuffer<SettingsHost>
             FfiConverterBoolean.read(buf),
             FfiConverterBoolean.read(buf),
             FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterOptionalString.read(buf),
         )
     }
 
@@ -29461,7 +29843,12 @@ public object FfiConverterTypeSettingsHost: FfiConverterRustBuffer<SettingsHost>
             FfiConverterBoolean.allocationSize(value.`classMode`) +
             FfiConverterBoolean.allocationSize(value.`assistant`) +
             FfiConverterBoolean.allocationSize(value.`httpEngine`) +
-            FfiConverterBoolean.allocationSize(value.`debuggable`)
+            FfiConverterBoolean.allocationSize(value.`debuggable`) +
+            FfiConverterBoolean.allocationSize(value.`otpReady`) +
+            FfiConverterOptionalString.allocationSize(value.`otpWarning`) +
+            FfiConverterBoolean.allocationSize(value.`dndAccess`) +
+            FfiConverterBoolean.allocationSize(value.`livePromoted`) +
+            FfiConverterOptionalString.allocationSize(value.`semester`)
     )
 
     override fun write(value: SettingsHost, buf: ByteBuffer) {
@@ -29472,6 +29859,11 @@ public object FfiConverterTypeSettingsHost: FfiConverterRustBuffer<SettingsHost>
             FfiConverterBoolean.write(value.`assistant`, buf)
             FfiConverterBoolean.write(value.`httpEngine`, buf)
             FfiConverterBoolean.write(value.`debuggable`, buf)
+            FfiConverterBoolean.write(value.`otpReady`, buf)
+            FfiConverterOptionalString.write(value.`otpWarning`, buf)
+            FfiConverterBoolean.write(value.`dndAccess`, buf)
+            FfiConverterBoolean.write(value.`livePromoted`, buf)
+            FfiConverterOptionalString.write(value.`semester`, buf)
     }
 }
 
@@ -29781,6 +30173,47 @@ public object FfiConverterTypeSyncEvent: FfiConverterRustBuffer<SyncEvent> {
             FfiConverterBoolean.write(value.`allDay`, buf)
             FfiConverterString.write(value.`location`, buf)
             FfiConverterString.write(value.`description`, buf)
+    }
+}
+
+
+
+/**
+ * One of "How often" checks for changes run.
+ */
+data class SyncHoursChoice (
+    val `hours`: kotlin.Int
+    , 
+    val `label`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSyncHoursChoice: FfiConverterRustBuffer<SyncHoursChoice> {
+    override fun read(buf: ByteBuffer): SyncHoursChoice {
+        return SyncHoursChoice(
+            FfiConverterInt.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: SyncHoursChoice) = (
+            FfiConverterInt.allocationSize(value.`hours`) +
+            FfiConverterString.allocationSize(value.`label`)
+    )
+
+    override fun write(value: SyncHoursChoice, buf: ByteBuffer) {
+            FfiConverterInt.write(value.`hours`, buf)
+            FfiConverterString.write(value.`label`, buf)
     }
 }
 
@@ -35695,6 +36128,9 @@ enum class CustomRow {
     
     SEMESTER,
     OTP_AUTOFILL,
+    /**
+     * "Check for changes": its card, how often and what it tells about.
+     */
     BACKGROUND_SYNC,
     CONNECTION,
     ATTENDANCE_GUIDE,
@@ -38051,6 +38487,160 @@ public object FfiConverterTypeMeal: FfiConverterRustBuffer<Meal> {
 
 
 
+/**
+ * Why a file can't be saved as a table menu, or (OldMonth) what to know before saving it.
+ */
+sealed class MessIssue {
+    
+    /**
+     * A spreadsheet with no menu in it.
+     */
+    object NotAMenu : MessIssue()
+    
+    
+    /**
+     * A file whose sheets can't be read (.xls, .ods, anything else).
+     */
+    object NotXlsx : MessIssue()
+    
+    
+    /**
+     * A PDF or photo: it can only be shown as is.
+     */
+    object Document : MessIssue()
+    
+    
+    /**
+     * The menu of a month already over (1–12).
+     */
+    data class OldMonth(
+        val `menuMonth`: kotlin.Int) : MessIssue()
+        
+    {
+        
+
+        companion object
+    }
+    
+
+    
+
+    
+    
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeMessIssue : FfiConverterRustBuffer<MessIssue>{
+    override fun read(buf: ByteBuffer): MessIssue {
+        return when(buf.getInt()) {
+            1 -> MessIssue.NotAMenu
+            2 -> MessIssue.NotXlsx
+            3 -> MessIssue.Document
+            4 -> MessIssue.OldMonth(
+                FfiConverterInt.read(buf),
+                )
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: MessIssue): ULong = when(value) {
+        is MessIssue.NotAMenu -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is MessIssue.NotXlsx -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is MessIssue.Document -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is MessIssue.OldMonth -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterInt.allocationSize(value.`menuMonth`)
+            )
+        }
+    }
+
+    override fun write(value: MessIssue, buf: ByteBuffer) {
+        when(value) {
+            is MessIssue.NotAMenu -> {
+                buf.putInt(1)
+                Unit
+            }
+            is MessIssue.NotXlsx -> {
+                buf.putInt(2)
+                Unit
+            }
+            is MessIssue.Document -> {
+                buf.putInt(3)
+                Unit
+            }
+            is MessIssue.OldMonth -> {
+                buf.putInt(4)
+                FfiConverterInt.write(value.`menuMonth`, buf)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+}
+
+
+
+
+
+/**
+ * What a sheet's name says it is, for its icon.
+ */
+
+enum class MessKind {
+    
+    REGULAR,
+    SPECIAL,
+    VEG;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeMessKind: FfiConverterRustBuffer<MessKind> {
+    override fun read(buf: ByteBuffer) = try {
+        MessKind.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: MessKind) = 4UL
+
+    override fun write(value: MessKind, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
 
 
 /**
@@ -38118,6 +38708,345 @@ public object FfiConverterTypeMessMenuError : FfiConverterRustBuffer<MessMenuExc
 
 
 /**
+ * Where the menu stands against today. Only a dated table menu leaves [`MessPhase::Ready`].
+ */
+sealed class MessPhase {
+    
+    object Ready : MessPhase()
+    
+    
+    /**
+     * The last listed day (days since 1970, India) is `days_left` days away, at most 3.
+     */
+    data class EndsSoon(
+        val `daysLeft`: kotlin.Int, 
+        val `lastDay`: kotlin.Int) : MessPhase()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * The menu's month (1–12) is over; `remind` is false the day "Later" was tapped.
+     */
+    data class Ended(
+        val `menuMonth`: kotlin.Int, 
+        val `remind`: kotlin.Boolean) : MessPhase()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * Its first listed day (days since 1970, India) is still ahead.
+     */
+    data class NotStarted(
+        val `startsDay`: kotlin.Int) : MessPhase()
+        
+    {
+        
+
+        companion object
+    }
+    
+
+    
+
+    
+    
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeMessPhase : FfiConverterRustBuffer<MessPhase>{
+    override fun read(buf: ByteBuffer): MessPhase {
+        return when(buf.getInt()) {
+            1 -> MessPhase.Ready
+            2 -> MessPhase.EndsSoon(
+                FfiConverterInt.read(buf),
+                FfiConverterInt.read(buf),
+                )
+            3 -> MessPhase.Ended(
+                FfiConverterInt.read(buf),
+                FfiConverterBoolean.read(buf),
+                )
+            4 -> MessPhase.NotStarted(
+                FfiConverterInt.read(buf),
+                )
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: MessPhase): ULong = when(value) {
+        is MessPhase.Ready -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is MessPhase.EndsSoon -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterInt.allocationSize(value.`daysLeft`)
+                + FfiConverterInt.allocationSize(value.`lastDay`)
+            )
+        }
+        is MessPhase.Ended -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterInt.allocationSize(value.`menuMonth`)
+                + FfiConverterBoolean.allocationSize(value.`remind`)
+            )
+        }
+        is MessPhase.NotStarted -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterInt.allocationSize(value.`startsDay`)
+            )
+        }
+    }
+
+    override fun write(value: MessPhase, buf: ByteBuffer) {
+        when(value) {
+            is MessPhase.Ready -> {
+                buf.putInt(1)
+                Unit
+            }
+            is MessPhase.EndsSoon -> {
+                buf.putInt(2)
+                FfiConverterInt.write(value.`daysLeft`, buf)
+                FfiConverterInt.write(value.`lastDay`, buf)
+                Unit
+            }
+            is MessPhase.Ended -> {
+                buf.putInt(3)
+                FfiConverterInt.write(value.`menuMonth`, buf)
+                FfiConverterBoolean.write(value.`remind`, buf)
+                Unit
+            }
+            is MessPhase.NotStarted -> {
+                buf.putInt(4)
+                FfiConverterInt.write(value.`startsDay`, buf)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+}
+
+
+
+
+
+/**
+ * Where the menu in use comes from.
+ */
+sealed class MessSource {
+    
+    /**
+     * A spreadsheet read as the menu, on the picked sheet (an index into `menu.sheets`).
+     */
+    data class Table(
+        val `menu`: vitapmate.core.MessMenu, 
+        val `sheet`: kotlin.UInt) : MessSource()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * A PDF or photo shown as is.
+     */
+    object Document : MessSource()
+    
+    
+
+    
+
+    
+    
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeMessSource : FfiConverterRustBuffer<MessSource>{
+    override fun read(buf: ByteBuffer): MessSource {
+        return when(buf.getInt()) {
+            1 -> MessSource.Table(
+                FfiConverterTypeMessMenu.read(buf),
+                FfiConverterUInt.read(buf),
+                )
+            2 -> MessSource.Document
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: MessSource): ULong = when(value) {
+        is MessSource.Table -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterTypeMessMenu.allocationSize(value.`menu`)
+                + FfiConverterUInt.allocationSize(value.`sheet`)
+            )
+        }
+        is MessSource.Document -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+    }
+
+    override fun write(value: MessSource, buf: ByteBuffer) {
+        when(value) {
+            is MessSource.Table -> {
+                buf.putInt(1)
+                FfiConverterTypeMessMenu.write(value.`menu`, buf)
+                FfiConverterUInt.write(value.`sheet`, buf)
+                Unit
+            }
+            is MessSource.Document -> {
+                buf.putInt(2)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+}
+
+
+
+
+
+/**
+ * The mess menu at a moment.
+ */
+sealed class MessToday {
+    
+    object NoMenu : MessToday()
+    
+    
+    /**
+     * A spreadsheet picked before its sheets were kept here: Kotlin reads it once and passes
+     * them to [`Core::mess_menu_use`].
+     */
+    data class Unread(
+        val `doc`: vitapmate.core.Doc) : MessToday()
+        
+    {
+        
+
+        companion object
+    }
+    
+    data class Set(
+        val `doc`: vitapmate.core.Doc, 
+        val `source`: vitapmate.core.MessSource, 
+        val `phase`: vitapmate.core.MessPhase) : MessToday()
+        
+    {
+        
+
+        companion object
+    }
+    
+
+    
+
+    
+    
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeMessToday : FfiConverterRustBuffer<MessToday>{
+    override fun read(buf: ByteBuffer): MessToday {
+        return when(buf.getInt()) {
+            1 -> MessToday.NoMenu
+            2 -> MessToday.Unread(
+                FfiConverterTypeDoc.read(buf),
+                )
+            3 -> MessToday.Set(
+                FfiConverterTypeDoc.read(buf),
+                FfiConverterTypeMessSource.read(buf),
+                FfiConverterTypeMessPhase.read(buf),
+                )
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: MessToday): ULong = when(value) {
+        is MessToday.NoMenu -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is MessToday.Unread -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterTypeDoc.allocationSize(value.`doc`)
+            )
+        }
+        is MessToday.Set -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterTypeDoc.allocationSize(value.`doc`)
+                + FfiConverterTypeMessSource.allocationSize(value.`source`)
+                + FfiConverterTypeMessPhase.allocationSize(value.`phase`)
+            )
+        }
+    }
+
+    override fun write(value: MessToday, buf: ByteBuffer) {
+        when(value) {
+            is MessToday.NoMenu -> {
+                buf.putInt(1)
+                Unit
+            }
+            is MessToday.Unread -> {
+                buf.putInt(2)
+                FfiConverterTypeDoc.write(value.`doc`, buf)
+                Unit
+            }
+            is MessToday.Set -> {
+                buf.putInt(3)
+                FfiConverterTypeDoc.write(value.`doc`, buf)
+                FfiConverterTypeMessSource.write(value.`source`, buf)
+                FfiConverterTypeMessPhase.write(value.`phase`, buf)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+}
+
+
+
+
+
+/**
  * What the Mess or exams tab shows.
  */
 sealed class NowTab {
@@ -38129,7 +39058,7 @@ sealed class NowTab {
     
     
     /**
-     * From half an hour before a meal until it ends.
+     * From half an hour before a meal until it ends, with a mess menu set.
      */
     data class Meal(
         val `meal`: vitapmate.core.Meal) : NowTab()
@@ -41629,6 +42558,7 @@ public object FfiConverterTypeSettingChange : FfiConverterRustBuffer<SettingChan
 enum class SettingIcon {
     
     BELL_RING,
+    CALENDAR_CHECK,
     CALENDAR_MINUS,
     CALENDAR_RANGE,
     CALENDAR_X,
@@ -41642,6 +42572,7 @@ enum class SettingIcon {
     HISTORY,
     KEY_SQUARE,
     BUG,
+    PALETTE,
     RADIO,
     REFRESH_CCW,
     REFRESH_CW,
@@ -41650,6 +42581,8 @@ enum class SettingIcon {
     SPARKLES,
     TRASH,
     UNPLUG,
+    UTENSILS,
+    WRENCH,
     ZAP;
 
     
@@ -41686,7 +42619,7 @@ sealed class SettingRow {
      * Starts a group: the rows after it, up to the next `Section` or `Block`, sit in it.
      */
     data class Section(
-        val `title`: kotlin.String, 
+        val `title`: kotlin.String?, 
         val `footer`: kotlin.String?, 
         /**
          * A short note at the title's end (a count).
@@ -41700,11 +42633,10 @@ sealed class SettingRow {
     }
     
     /**
-     * A whole group the platform draws; `title` names it for the page's jump chips.
+     * A whole group the platform draws.
      */
     data class Block(
-        val `id`: vitapmate.core.CustomRow, 
-        val `title`: kotlin.String?) : SettingRow()
+        val `id`: vitapmate.core.CustomRow) : SettingRow()
         
     {
         
@@ -41772,6 +42704,19 @@ sealed class SettingRow {
         companion object
     }
     
+    /**
+     * Opens settings page `page`, titled with the item's label; its detail sums the page up.
+     */
+    data class Page(
+        val `item`: vitapmate.core.RowItem, 
+        val `page`: vitapmate.core.SettingsPage) : SettingRow()
+        
+    {
+        
+
+        companion object
+    }
+    
     data class Action(
         val `item`: vitapmate.core.RowItem, 
         val `action`: vitapmate.core.SettingAction, 
@@ -41805,13 +42750,12 @@ public object FfiConverterTypeSettingRow : FfiConverterRustBuffer<SettingRow>{
     override fun read(buf: ByteBuffer): SettingRow {
         return when(buf.getInt()) {
             1 -> SettingRow.Section(
-                FfiConverterString.read(buf),
+                FfiConverterOptionalString.read(buf),
                 FfiConverterOptionalString.read(buf),
                 FfiConverterOptionalString.read(buf),
                 )
             2 -> SettingRow.Block(
                 FfiConverterTypeCustomRow.read(buf),
-                FfiConverterOptionalString.read(buf),
                 )
             3 -> SettingRow.Custom(
                 FfiConverterTypeCustomRow.read(buf),
@@ -41837,7 +42781,11 @@ public object FfiConverterTypeSettingRow : FfiConverterRustBuffer<SettingRow>{
                 FfiConverterTypeRowItem.read(buf),
                 FfiConverterString.read(buf),
                 )
-            7 -> SettingRow.Action(
+            7 -> SettingRow.Page(
+                FfiConverterTypeRowItem.read(buf),
+                FfiConverterTypeSettingsPage.read(buf),
+                )
+            8 -> SettingRow.Action(
                 FfiConverterTypeRowItem.read(buf),
                 FfiConverterTypeSettingAction.read(buf),
                 FfiConverterBoolean.read(buf),
@@ -41853,7 +42801,7 @@ public object FfiConverterTypeSettingRow : FfiConverterRustBuffer<SettingRow>{
             // Add the size for the Int that specifies the variant plus the size needed for all fields
             (
                 4UL
-                + FfiConverterString.allocationSize(value.`title`)
+                + FfiConverterOptionalString.allocationSize(value.`title`)
                 + FfiConverterOptionalString.allocationSize(value.`footer`)
                 + FfiConverterOptionalString.allocationSize(value.`note`)
             )
@@ -41863,7 +42811,6 @@ public object FfiConverterTypeSettingRow : FfiConverterRustBuffer<SettingRow>{
             (
                 4UL
                 + FfiConverterTypeCustomRow.allocationSize(value.`id`)
-                + FfiConverterOptionalString.allocationSize(value.`title`)
             )
         }
         is SettingRow.Custom -> {
@@ -41906,6 +42853,14 @@ public object FfiConverterTypeSettingRow : FfiConverterRustBuffer<SettingRow>{
                 + FfiConverterString.allocationSize(value.`to`)
             )
         }
+        is SettingRow.Page -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterTypeRowItem.allocationSize(value.`item`)
+                + FfiConverterTypeSettingsPage.allocationSize(value.`page`)
+            )
+        }
         is SettingRow.Action -> {
             // Add the size for the Int that specifies the variant plus the size needed for all fields
             (
@@ -41923,7 +42878,7 @@ public object FfiConverterTypeSettingRow : FfiConverterRustBuffer<SettingRow>{
         when(value) {
             is SettingRow.Section -> {
                 buf.putInt(1)
-                FfiConverterString.write(value.`title`, buf)
+                FfiConverterOptionalString.write(value.`title`, buf)
                 FfiConverterOptionalString.write(value.`footer`, buf)
                 FfiConverterOptionalString.write(value.`note`, buf)
                 Unit
@@ -41931,7 +42886,6 @@ public object FfiConverterTypeSettingRow : FfiConverterRustBuffer<SettingRow>{
             is SettingRow.Block -> {
                 buf.putInt(2)
                 FfiConverterTypeCustomRow.write(value.`id`, buf)
-                FfiConverterOptionalString.write(value.`title`, buf)
                 Unit
             }
             is SettingRow.Custom -> {
@@ -41966,8 +42920,14 @@ public object FfiConverterTypeSettingRow : FfiConverterRustBuffer<SettingRow>{
                 FfiConverterString.write(value.`to`, buf)
                 Unit
             }
-            is SettingRow.Action -> {
+            is SettingRow.Page -> {
                 buf.putInt(7)
+                FfiConverterTypeRowItem.write(value.`item`, buf)
+                FfiConverterTypeSettingsPage.write(value.`page`, buf)
+                Unit
+            }
+            is SettingRow.Action -> {
+                buf.putInt(8)
                 FfiConverterTypeRowItem.write(value.`item`, buf)
                 FfiConverterTypeSettingAction.write(value.`action`, buf)
                 FfiConverterBoolean.write(value.`enabled`, buf)
@@ -41989,11 +42949,20 @@ public object FfiConverterTypeSettingRow : FfiConverterRustBuffer<SettingRow>{
 
 enum class SettingsPage {
     
-    MAIN,
     /**
-     * The Insights group alone, as onboarding shows it (without the guide link).
+     * The hub: a row for each page below, with a summary of it.
+     */
+    MAIN,
+    ACCOUNT,
+    NOTIFICATIONS,
+    APPEARANCE,
+    /**
+     * Numbers & insights; onboarding shows it too (where its guide row draws nothing).
      */
     INSIGHTS,
+    CALENDAR_APPS,
+    MESS_DOWNLOADS,
+    ADVANCED,
     /**
      * The Live updates group alone, as onboarding shows it.
      */
@@ -42380,6 +43349,7 @@ public object FfiConverterTypeStepState: FfiConverterRustBuffer<StepState> {
 enum class SwitchKey {
     
     AUTO_REFRESH,
+    SEMESTER_PICKER,
     CALCULATED_INSIGHTS,
     SHOW_SKIP_ADVICE,
     LIVE_UPDATES,
@@ -42390,8 +43360,7 @@ enum class SwitchKey {
      * VTOP's web view toolbar, not a settings row.
      */
     VTOP_COMPACT,
-    VTOP_DESKTOP,
-    SEMESTER_PICKER;
+    VTOP_DESKTOP;
 
     
 
@@ -44806,6 +45775,38 @@ public object FfiConverterOptionalTypeMentor: FfiConverterRustBuffer<Mentor?> {
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypeMessReplaces: FfiConverterRustBuffer<MessReplaces?> {
+    override fun read(buf: ByteBuffer): MessReplaces? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeMessReplaces.read(buf)
+    }
+
+    override fun allocationSize(value: MessReplaces?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeMessReplaces.allocationSize(value)
+        }
+    }
+
+    override fun write(value: MessReplaces?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeMessReplaces.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalTypeOtpChallenge: FfiConverterRustBuffer<OtpChallenge?> {
     override fun read(buf: ByteBuffer): OtpChallenge? {
         if (buf.get().toInt() == 0) {
@@ -46534,6 +47535,38 @@ public object FfiConverterOptionalTypeMeal: FfiConverterRustBuffer<Meal?> {
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypeMessIssue: FfiConverterRustBuffer<MessIssue?> {
+    override fun read(buf: ByteBuffer): MessIssue? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeMessIssue.read(buf)
+    }
+
+    override fun allocationSize(value: MessIssue?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeMessIssue.allocationSize(value)
+        }
+    }
+
+    override fun write(value: MessIssue?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeMessIssue.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalTypeOtpSource: FfiConverterRustBuffer<OtpSource?> {
     override fun read(buf: ByteBuffer): OtpSource? {
         if (buf.get().toInt() == 0) {
@@ -46780,6 +47813,38 @@ public object FfiConverterOptionalSequenceTypeMealWindow: FfiConverterRustBuffer
         } else {
             buf.put(1)
             FfiConverterSequenceTypeMealWindow.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalSequenceTypeMessTable: FfiConverterRustBuffer<List<MessTable>?> {
+    override fun read(buf: ByteBuffer): List<MessTable>? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterSequenceTypeMessTable.read(buf)
+    }
+
+    override fun allocationSize(value: List<MessTable>?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterSequenceTypeMessTable.allocationSize(value)
+        }
+    }
+
+    override fun write(value: List<MessTable>?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterSequenceTypeMessTable.write(value, buf)
         }
     }
 }
@@ -48362,6 +49427,34 @@ public object FfiConverterSequenceTypeMaterial: FfiConverterRustBuffer<List<Mate
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeMealSample: FfiConverterRustBuffer<List<MealSample>> {
+    override fun read(buf: ByteBuffer): List<MealSample> {
+        val len = buf.getInt()
+        return List<MealSample>(len) {
+            FfiConverterTypeMealSample.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<MealSample>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeMealSample.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<MealSample>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeMealSample.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeMealWindow: FfiConverterRustBuffer<List<MealWindow>> {
     override fun read(buf: ByteBuffer): List<MealWindow> {
         val len = buf.getInt()
@@ -48492,6 +49585,34 @@ public object FfiConverterSequenceTypeMessSheet: FfiConverterRustBuffer<List<Mes
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeMessSheet.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeMessSheetPreview: FfiConverterRustBuffer<List<MessSheetPreview>> {
+    override fun read(buf: ByteBuffer): List<MessSheetPreview> {
+        val len = buf.getInt()
+        return List<MessSheetPreview>(len) {
+            FfiConverterTypeMessSheetPreview.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<MessSheetPreview>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeMessSheetPreview.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<MessSheetPreview>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeMessSheetPreview.write(it, buf)
         }
     }
 }
@@ -49192,6 +50313,34 @@ public object FfiConverterSequenceTypeSyncEvent: FfiConverterRustBuffer<List<Syn
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeSyncEvent.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeSyncHoursChoice: FfiConverterRustBuffer<List<SyncHoursChoice>> {
+    override fun read(buf: ByteBuffer): List<SyncHoursChoice> {
+        val len = buf.getInt()
+        return List<SyncHoursChoice>(len) {
+            FfiConverterTypeSyncHoursChoice.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<SyncHoursChoice>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeSyncHoursChoice.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<SyncHoursChoice>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeSyncHoursChoice.write(it, buf)
         }
     }
 }
@@ -50117,6 +51266,21 @@ public object FfiConverterMapStringTypePrefValue: FfiConverterRustBuffer<Map<kot
     
 
         /**
+         * The mess menu in use: the one document marked as the menu (the newest, for an index saved
+         * while several could be).
+         */ fun `activeMessMenu`(`docs`: List<Doc>): Doc? {
+            return FfiConverterOptionalTypeDoc.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_func_active_mess_menu(
+    
+        
+        FfiConverterSequenceTypeDoc.lower(`docs`),_status)
+}
+    )
+    }
+    
+
+        /**
          * Extension-based kind for `file_name` (case-insensitive).
          */ fun `docKindOf`(`fileName`: kotlin.String): DocKind {
             return FfiConverterTypeDocKind.lift(
@@ -50125,20 +51289,6 @@ public object FfiConverterMapStringTypePrefValue: FfiConverterRustBuffer<Map<kot
     
         
         FfiConverterString.lower(`fileName`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * The newest document marked as the mess menu (first max on ties, matching Kotlin `maxByOrNull`).
-         */ fun `newestMessMenu`(`docs`: List<Doc>): Doc? {
-            return FfiConverterOptionalTypeDoc.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_func_newest_mess_menu(
-    
-        
-        FfiConverterSequenceTypeDoc.lower(`docs`),_status)
 }
     )
     }
@@ -50711,9 +51861,9 @@ public object FfiConverterMapStringTypePrefValue: FfiConverterRustBuffer<Map<kot
     
 
         /**
-         * The background sync intervals on offer, in hours.
-         */ fun `syncHourChoices`(): List<kotlin.Int> {
-            return FfiConverterSequenceInt.lift(
+         * The background sync intervals on offer.
+         */ fun `syncHourChoices`(): List<SyncHoursChoice> {
+            return FfiConverterSequenceTypeSyncHoursChoice.lift(
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_vtop_ffi_fn_func_sync_hour_choices(
     

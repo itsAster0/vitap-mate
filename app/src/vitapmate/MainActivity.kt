@@ -3,6 +3,7 @@ package vitapmate
 import android.graphics.Color
 import android.os.Build
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -12,6 +13,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.*
 import androidx.compose.ui.unit.Density
+import androidx.core.content.IntentCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.withStarted
 import kotlinx.coroutines.launch
@@ -20,6 +22,9 @@ import vitapmate.data.AppCore
 import vitapmate.data.AppScope
 import vitapmate.data.Foreground
 import vitapmate.data.Settings
+import vitapmate.features.docs.MessImportHost
+import vitapmate.features.docs.MessImport
+import vitapmate.features.docs.messFeature
 import vitapmate.core.ThemeMode
 import vitapmate.ui.Palette
 import vitapmate.ui.AppTheme
@@ -37,6 +42,8 @@ class MainActivity : ComponentActivity() {
         AccountTeardown.follow(applicationContext)
         super.onCreate(savedInstanceState)
         opened(intent)
+        // Once: a recreated activity gets the same intent again.
+        if (savedInstanceState == null) received(intent)
         // Keeps the background job in step with the settings (an update can drop it).
         BackgroundSync.apply(applicationContext)
         if (savedInstanceState == null) {
@@ -80,6 +87,7 @@ class MainActivity : ComponentActivity() {
                 val density = if (Settings.displaySize == 0) own else Density(fitted * Settings.displaySize / 100f, own.fontScale)
                 CompositionLocalProvider(LocalOpenRequest provides openRequest, LocalDensity provides density) {
                     App()
+                    MessImportHost { openRequest.screen = messFeature.id }
                     CookieConsentDialog()
                     RegnoSheet()
                     HandoverSheet()
@@ -91,6 +99,20 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         opened(intent)
+        received(intent)
+    }
+
+    /** A file shared with (or opened in) the app: read as a mess menu, else kept in Docs. With several, the first. */
+    private fun received(intent: Intent?) {
+        val uri = when (intent?.action) {
+            Intent.ACTION_VIEW -> intent.data
+            Intent.ACTION_SEND -> IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
+            Intent.ACTION_SEND_MULTIPLE -> IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)?.firstOrNull()
+            else -> null
+        } ?: return
+        // Only another app's content URI: a file:// path could point into the app's own files.
+        if (uri.scheme != "content") return
+        MessImport.shared(uri)
     }
 
     /** A change notification ([OPEN_INBOX]) or a launcher shortcut (a feature id) was tapped: the shell opens it. */

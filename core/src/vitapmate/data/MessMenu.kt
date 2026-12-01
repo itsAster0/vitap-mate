@@ -2,13 +2,15 @@ package vitapmate.data
 
 import android.content.Context
 import androidx.core.content.edit
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import vitapmate.core.Core
 import vitapmate.core.Doc
 import vitapmate.core.MealWindow
-import vitapmate.core.MessMenu
 import vitapmate.core.MessTable
+import vitapmate.core.MessToday
 import vitapmate.core.SettingChange
 import vitapmate.core.decodeMealWindows
-import vitapmate.core.readMessMenu
 
 // Spreadsheet zip/XML decoding stays in Kotlin (`Spreadsheet.kt`); parsing, dates, dishes and
 // meal windows are Rust's (`rust/vtop-ffi/src/mess_menu.rs`).
@@ -16,8 +18,20 @@ import vitapmate.core.readMessMenu
 /** [doc]'s sheets, decoded for Rust (name and rows of cell text, in workbook order). Disk: off the main thread. */
 fun messTables(doc: Doc): List<MessTable> = Docs.withFile(doc, ::readSpreadsheet).map { (name, rows) -> MessTable(name, rows) }
 
-/** [doc] read as the mess menu, its year the one nearest to [nowYear]/[nowMonth]; throws `MessMenuException.Format` when it isn't one. */
-fun readMessMenu(doc: Doc, nowYear: Int, nowMonth: Int): MessMenu = readMessMenu(messTables(doc), doc.name, nowYear, nowMonth)
+/** [file]'s sheets for Rust; null when it has none to read (not an .xlsx: .xls, .ods, a PDF). Disk: off the main thread. */
+fun messTables(file: java.io.File): List<MessTable>? = attempt { readSpreadsheet(file) }.getOrNull()?.map { (name, rows) -> MessTable(name, rows) }
+
+/**
+ * Rust's mess menu at [atMs]. A spreadsheet picked before Rust kept its sheets is read here once
+ * (or stops being the menu when it no longer reads).
+ */
+suspend fun messToday(core: Core, flow: String, atMs: Long): MessToday {
+    val today = core.messToday(flow, atMs)
+    if (today !is MessToday.Unread) return today
+    val tables = withContext(Dispatchers.IO) { attempt { messTables(today.doc) }.getOrNull() }
+    if (tables == null) Docs.setMessMenu(today.doc.id, false) else Docs.useAsMessMenu(today.doc.id, tables, null)
+    return withContext(Dispatchers.IO) { core.messToday(flow, atMs) }
+}
 
 /** Settings → Mess Timings and the menu's picked sheet, kept in Rust's settings; Compose state through [Settings]. */
 object MessTimings {
@@ -26,7 +40,7 @@ object MessTimings {
         get() = Settings.current.messWindows()
         set(value) = Settings.set(SettingChange.MessTimings(value))
 
-    /** The sheet picked in Docs ("Special"); null for the first. */
+    /** The mess picked ("Special"); null for the first sheet. */
     var sheet: String?
         get() = Settings.current.messSheet
         set(value) = Settings.set(SettingChange.MessSheet(value))

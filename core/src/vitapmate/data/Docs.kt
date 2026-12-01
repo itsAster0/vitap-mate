@@ -31,7 +31,8 @@ import vitapmate.core.DocSort
 import vitapmate.core.FileLink
 import vitapmate.core.FolderFile
 import vitapmate.core.docKindOf
-import vitapmate.core.newestMessMenu
+import vitapmate.core.MessTable
+import vitapmate.core.activeMessMenu
 import vitapmate.observability.Log
 import vitapmate.observability.flow
 
@@ -71,8 +72,8 @@ object Docs {
         return docs
     }
 
-    /** The newest document read as the mess menu, once the index has been read. */
-    suspend fun messMenu(): Doc? = newestMessMenu(loaded())
+    /** The mess menu in use, once the index has been read. */
+    suspend fun messMenu(): Doc? = activeMessMenu(loaded())
 
     /** A sort picked but not yet written; it wins over the index's when picked before that is read. */
     private val pickedSort = AtomicReference<DocSort?>(null)
@@ -198,6 +199,26 @@ object Docs {
         return save(display, resolver.getType(uri), bytes, "import", null, flow)
     }
 
+    /** A picked or shared file copied to the cache, not in Docs yet: its name (with an extension) and type. */
+    class Staged(val name: String, val mime: String?, val file: File)
+
+    /** Copies [uri] (picked or shared) to the cache, to read before anything is saved; the caller deletes [Staged.file]. */
+    suspend fun stage(context: Context, uri: Uri): Staged = withContext(Dispatchers.IO) {
+        val resolver = context.contentResolver
+        val display = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+            ?: uri.lastPathSegment ?: "Document"
+        val mime = resolver.getType(uri)
+        val name = fileNameOf(display, mime)
+        val file = File(File(context.cacheDir, "docs").apply { mkdirs() }, "${System.nanoTime()}-$name")
+        try {
+            (resolver.openInputStream(uri) ?: error("can't read the file")).use { input -> file.outputStream().use(input::copyTo) }
+        } catch (e: Throwable) {
+            file.delete()
+            throw e
+        }
+        Staged(name, mime, file)
+    }
+
     /**
      * The document [id] from Docs when [reuse] and its file is still there (second: true), else
      * [fetch]ed by Rust to a temporary file and saved as [id] named [name], replacing any old copy
@@ -316,6 +337,10 @@ object Docs {
     suspend fun rename(id: String, name: String) = mutate("docs.rename") { core, f -> core.docRename(f, id, name) }
 
     suspend fun setMessMenu(id: String, on: Boolean) = mutate("docs.mess_menu") { core, f -> core.docSetMessMenu(f, id, on) }
+
+    /** Makes [id] the mess menu, the only one, with its [tables] (null for a PDF or photo) and the picked [sheet] (null keeps the saved one). */
+    suspend fun useAsMessMenu(id: String, tables: List<MessTable>?, sheet: String?) =
+        mutate("docs.mess_menu") { core, f -> core.messMenuUse(f, id, tables, sheet) }
 
     suspend fun opened(id: String) = mutate("docs.opened") { core, f -> core.docOpened(f, id, System.currentTimeMillis()) }
 

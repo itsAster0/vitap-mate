@@ -15,8 +15,8 @@ import vitapmate.ui.Feature
 
 /**
  * One tab, as Rust's `now_tab` picks it: Exams around a paper of today's (in the saved schedule),
- * meal or not; else at meal times that meal only, named for it; else the whole mess menu. Its
- * label and icon follow. [refresh] asks again (the shell calls it on start, each time the app
+ * meal or not; else the mess menu, all of the day's meals, named at meal times for the one on
+ * (with a menu set). Its label and icon follow. [refresh] asks again (the shell calls it on start, each time the app
  * comes back and each minute while shown).
  */
 object MessOrExams {
@@ -27,8 +27,8 @@ object MessOrExams {
     val feature: Feature
         get() = when (val t = tab) {
             NowTab.Exams -> Feature(ID, examsFeature.label, examsFeature.icon, examsFeature.actions) { examsFeature.content() }
-            is NowTab.Meal -> Feature(ID, t.meal.label(), Lucide.Utensils) { MessMenu(mealOnly = true) }
-            NowTab.Menu -> Feature(ID, messFeature.label, messFeature.icon) { MessMenu() }
+            is NowTab.Meal -> Feature(ID, t.meal.label(), Lucide.Utensils, messFeature.actions) { MessMenu() }
+            NowTab.Menu -> Feature(ID, messFeature.label, messFeature.icon, messFeature.actions) { MessMenu() }
         }
 
     suspend fun refresh() {
