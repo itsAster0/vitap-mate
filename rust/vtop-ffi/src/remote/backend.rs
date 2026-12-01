@@ -13,6 +13,7 @@
 
 mod auth;
 pub(crate) mod identity;
+pub(crate) use auth::Jwt;
 mod live;
 mod rpc;
 

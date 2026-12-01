@@ -16,6 +16,7 @@ fn input<'a>(refresh: Option<&'a Refresh>, allow_proof: bool, now_ms: i64) -> St
         server: SERVER,
         regno: Some(REGNO),
         refresh,
+        saved_jwt: None,
         allow_proof,
         now_ms,
     }
@@ -31,7 +32,7 @@ fn ready_jwt_is_reused_until_renew_ahead_then_cleared_before_refresh() {
         REGNO,
         "jwt-1".into(),
         1_000_000,
-        "vrt_2".into(),
+        Some("vrt_2".into()),
     );
     assert_eq!(
         stamp,
@@ -53,9 +54,66 @@ fn ready_jwt_is_reused_until_renew_ahead_then_cleared_before_refresh() {
     assert!(matches!(step, Step::FetchToken(Grant::Refresh(r)) if r.token == "vrt_1"));
     assert_eq!(
         effects,
-        vec![Effect::SetSocketAuth(None), Effect::ResetUdpJwt]
+        vec![
+            Effect::SetSocketAuth(None),
+            Effect::ResetUdpJwt,
+            Effect::SaveJwt(None)
+        ]
     );
     assert_eq!(machine.socket_jwt(), None);
+}
+
+#[test]
+fn a_saved_jwt_is_taken_up_after_a_restart_only_while_fresh_and_for_its_student() {
+    fn with<'a>(
+        saved: &'a Jwt,
+        refresh: &'a Refresh,
+        regno: &'a str,
+        now_ms: i64,
+    ) -> StepInput<'a> {
+        StepInput {
+            server: SERVER,
+            regno: Some(regno),
+            refresh: Some(refresh),
+            saved_jwt: Some(saved),
+            allow_proof: false,
+            now_ms,
+        }
+    }
+    let saved = Jwt {
+        server: SERVER.into(),
+        regno: REGNO.into(),
+        token: "jwt-saved".into(),
+        expires_at_ms: 1_000_000,
+    };
+    let refresh = kept("");
+    let mut machine = AuthMachine::new();
+    let (step, effects) = machine.next_step(&with(&saved, &refresh, REGNO, 900_000));
+    assert!(matches!(step, Step::Ready(_)));
+    assert!(effects.contains(&Effect::SetSocketAuth(Some("jwt-saved".into()))));
+    assert_eq!(machine.socket_jwt().as_deref(), Some("jwt-saved"));
+
+    // Too close to its end, or another student's: renewed instead.
+    for (regno, now_ms) in [(REGNO, 1_000_000 - RENEW_AHEAD_MS), ("22BCE0002", 0)] {
+        let mut machine = AuthMachine::new();
+        let (step, _) = machine.next_step(&with(&saved, &refresh, regno, now_ms));
+        assert!(!matches!(step, Step::Ready(_)));
+        assert_eq!(machine.socket_jwt(), None);
+    }
+}
+
+#[test]
+fn a_renewal_without_a_refresh_token_saves_its_jwt_and_still_marks_the_student() {
+    let mut machine = AuthMachine::new();
+    let (_, effects) =
+        machine.on_issued(GrantKind::Refresh, SERVER, REGNO, "jwt-2".into(), 5, None);
+    assert!(effects.contains(&Effect::SaveRefresh(Some(kept("")))));
+    assert!(effects.contains(&Effect::SaveJwt(Some(Jwt {
+        server: SERVER.into(),
+        regno: REGNO.into(),
+        token: "jwt-2".into(),
+        expires_at_ms: 5,
+    }))));
 }
 
 #[test]
@@ -70,6 +128,7 @@ fn trailing_slash_in_server_url_still_matches_refresh_token() {
         server: SERVER,
         regno: Some(REGNO),
         refresh: Some(&refresh),
+        saved_jwt: None,
         allow_proof: true,
         now_ms: 0,
     };
@@ -86,7 +145,7 @@ fn stale_device_removed_never_wipes_a_newer_generation() {
         REGNO,
         "jwt-old".into(),
         1_000_000,
-        "vrt_old".into(),
+        Some("vrt_old".into()),
     );
     // A new proof replaces the identity, bumping generation.
     let (new_stamp, _) = machine.on_issued(
@@ -95,7 +154,7 @@ fn stale_device_removed_never_wipes_a_newer_generation() {
         REGNO,
         "jwt-new".into(),
         2_000_000,
-        "vrt_new".into(),
+        Some("vrt_new".into()),
     );
     assert!(new_stamp.generation > old_stamp.generation);
 
@@ -112,7 +171,7 @@ fn stale_device_removed_never_wipes_a_newer_generation() {
         REGNO,
         "jwt-new-2".into(),
         3_000_000,
-        "vrt_new_2".into(),
+        Some("vrt_new_2".into()),
     );
     assert_eq!(refreshed.generation, new_stamp.generation);
     let (applied, effects) = machine.on_device_removed(new_stamp.generation);
@@ -131,7 +190,7 @@ fn stale_jwt_rejected_does_not_invalidate_a_newer_jwt() {
         REGNO,
         "jwt-1".into(),
         1_000_000,
-        "vrt_1".into(),
+        Some("vrt_1".into()),
     );
     let (second, _) = machine.on_issued(
         GrantKind::Refresh,
@@ -139,7 +198,7 @@ fn stale_jwt_rejected_does_not_invalidate_a_newer_jwt() {
         REGNO,
         "jwt-2".into(),
         2_000_000,
-        "vrt_2".into(),
+        Some("vrt_2".into()),
     );
     let (changed, effects) = machine.on_jwt_rejected(Some(first.jwt_epoch));
     assert!(!changed);
@@ -150,7 +209,11 @@ fn stale_jwt_rejected_does_not_invalidate_a_newer_jwt() {
     assert!(changed);
     assert_eq!(
         effects,
-        vec![Effect::SetSocketAuth(None), Effect::ResetUdpJwt]
+        vec![
+            Effect::SetSocketAuth(None),
+            Effect::ResetUdpJwt,
+            Effect::SaveJwt(None)
+        ]
     );
     assert_eq!(machine.socket_jwt(), None);
 }
@@ -200,6 +263,7 @@ fn unasked_call_without_grant_is_blocked_with_consent_denied() {
         server: SERVER,
         regno: None,
         refresh: None,
+        saved_jwt: None,
         allow_proof: true,
         now_ms: 0,
     });
@@ -271,7 +335,7 @@ fn a_proved_ticket_is_traded_in_again_until_the_server_says_no() {
         REGNO,
         "jwt".into(),
         0,
-        "vrt_1".into(),
+        Some("vrt_1".into()),
     );
     machine.on_forget("explicit");
     assert_eq!(ticket(&mut machine, 1), None);
@@ -315,7 +379,7 @@ fn device_removed_on_refresh_is_reported_only_for_generations_before_it() {
         REGNO,
         "jwt-new".into(),
         1_000_000,
-        "vrt_new".into(),
+        Some("vrt_new".into()),
     );
     assert_eq!(machine.removed_since(before), None);
 }

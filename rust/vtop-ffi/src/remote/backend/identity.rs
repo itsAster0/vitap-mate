@@ -23,7 +23,10 @@ const PROOF_BUDGET: Duration = Duration::from_secs(150);
 /// switch to another student kept one.
 pub(crate) const KEPT_SIGN_OUT: &str = "server_last_student.json";
 
-/// The refresh token `auth:token` handed this install. No `Debug`: it holds the token.
+/// The student this install holds a server identity for, and the refresh token `auth:token`
+/// handed it (empty since `renew`, which needs none). No `Debug`: it holds the token.
+// shortcut: `token` is kept only so files from older apps still parse; drop it with the server's
+// refresh tokens, 30 days after the release that renews with the signature.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Refresh {
     pub(crate) server: String,
@@ -36,7 +39,8 @@ pub(crate) struct Refresh {
 struct Issued {
     jwt: String,
     jwt_expires_at: i64,
-    refresh_token: String,
+    #[serde(default)]
+    refresh_token: Option<String>,
     regno: String,
 }
 
@@ -107,6 +111,7 @@ impl Core {
                 }
                 Effect::ResetUdpJwt => crate::remote::udp::forget_jwt_sent(&self.shared),
                 Effect::SaveRefresh(refresh) => self.keep_refresh(refresh),
+                Effect::SaveJwt(jwt) => self.keep_jwt(jwt),
                 Effect::KeepSignOut(kept) => self.write(KEPT_SIGN_OUT, &kept),
                 Effect::ForgetForwarding => self.forget_any_forwarding(),
             }
@@ -206,13 +211,14 @@ impl Core {
         // Refresh refused, then a proof and its ticket.
         for _ in 0..3 {
             let now_ms = self.server_now_ms();
-            let refresh = self.device().refresh;
+            let device = self.device();
             let (step, effects) = {
                 let mut state = self.shared.backend_state();
                 state.auth.next_step(&StepInput {
                     server: &server,
                     regno: regno.as_deref(),
-                    refresh: refresh.as_ref(),
+                    refresh: device.refresh.as_ref(),
+                    saved_jwt: device.jwt.as_ref(),
                     allow_proof: prove.is_some(),
                     now_ms,
                 })
@@ -250,7 +256,8 @@ impl Core {
             let source = grant.kind();
             let payload = match grant {
                 Grant::Demo => json!({ "demo": true, "device": self.device_info() }),
-                Grant::Refresh(refresh) => json!({ "refreshToken": refresh.token }),
+                // The signature names the install; the regno makes sure it is still this student's.
+                Grant::Refresh(refresh) => json!({ "renew": true, "regno": refresh.regno }),
                 Grant::Proof => {
                     let (Some(budget), Some(regno)) = (prove, regno.as_deref()) else {
                         return Err(CoreError::ConsentDenied);
@@ -406,7 +413,7 @@ impl Core {
             regno: last.regno.to_ascii_uppercase(),
             offline,
         };
-        let body = json!({ "refreshToken": last.token });
+        let body = json!({ "renew": true, "regno": last.regno });
         let issued = match self
             .signed_call(flow, Kind::Action, "auth:token", &body)
             .await
@@ -422,21 +429,6 @@ impl Core {
                 return kept(matches!(error, EdgeError::Offline));
             }
         };
-        // Persist the rotated refresh token before calling `auth:signOut`, so an offline failure
-        // retries with the newest token instead of reusing the replaced one.
-        if let Some(rotated) = issued.get("refreshToken").and_then(Value::as_str) {
-            self.write(
-                KEPT_SIGN_OUT,
-                &KeptSignOut {
-                    refresh: Refresh {
-                        server: last.server.clone(),
-                        token: rotated.to_owned(),
-                        regno: last.regno.clone(),
-                    },
-                    everywhere,
-                },
-            );
-        }
         let (Some(jwt), Ok(backend)) = (issued.get("jwt").and_then(Value::as_str), self.backend())
         else {
             return kept(false);

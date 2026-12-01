@@ -8,7 +8,11 @@ import { toBase64Url } from "./base64";
 import { env } from "./util";
 
 export const AUDIENCE = "vmate";
-export const ACCESS_TTL_SECS = 24 * 3600;
+/** A phone's JWT. Long, as every call checks the phone is still linked: removing it ends access
+ * at once, and a renewal is one signed call. */
+export const ACCESS_TTL_SECS = 7 * 24 * 3600;
+/** An access key's JWT (the extension's). */
+export const KEY_TTL_SECS = 24 * 3600;
 
 const utf8 = new TextEncoder();
 const part = (value: object) => toBase64Url(utf8.encode(JSON.stringify(value)));
@@ -18,14 +22,15 @@ export type AccessClaims = { sub: string; regno: string; acct: string; demo?: tr
  * `regno` or `acct`, so nothing that wants a phone can take it. */
 export type KeyClaims = { sub: string; kind: "key" };
 
-/** A compact JWT for `claims`, valid for 24 hours from `nowSecs`. */
+/** A compact JWT for `claims` from `nowSecs`: [`ACCESS_TTL_SECS`] for a phone, [`KEY_TTL_SECS`]
+ * for an access key. */
 export async function signAccessJwt(claims: AccessClaims | KeyClaims, nowSecs: number): Promise<{ jwt: string; expiresAt: number }> {
   const raw = process.env.JWT_PRIVATE_JWK;
   if (!raw) throw new Error("JWT_PRIVATE_JWK is not configured");
   const jwk = JSON.parse(raw) as JsonWebKey & { kid?: string };
   const { kid, ...keyData } = jwk;
   const key = await crypto.subtle.importKey("jwk", keyData, { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
-  const exp = nowSecs + ACCESS_TTL_SECS;
+  const exp = nowSecs + ("kind" in claims ? KEY_TTL_SECS : ACCESS_TTL_SECS);
   const header = part({ alg: "ES256", typ: "JWT", ...(kid ? { kid } : {}) });
   const payload = part({ iss: env("PUBLIC_URL"), aud: AUDIENCE, iat: nowSecs, exp, ...claims });
   // Web Crypto's ECDSA signature is the raw r‖s that JWS wants.

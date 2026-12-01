@@ -216,13 +216,17 @@ fn answer(edge: &mut Edge, path: &str, body: &Value) -> Result<Value, CallError>
             } else {
                 "22BCE0001"
             };
-            Ok(json!({
+            let mut issued = json!({
                 "jwt": format!("jwt-{}", edge.issued),
                 "jwtExpiresAt": (now() + 900) * 1000,
-                "refreshToken": format!("vrt_{}", edge.issued),
                 "regno": regno,
                 "account": "acct1",
-            }))
+            });
+            // A renewal starts no chain, so it hands out no refresh token.
+            if body["renew"] != json!(true) {
+                issued["refreshToken"] = json!(format!("vrt_{}", edge.issued));
+            }
+            Ok(issued)
         }
         "mail:register" => {
             let address = format!("otp+{ID}@vmate.aster0.dev");

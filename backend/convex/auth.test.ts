@@ -91,7 +91,7 @@ describe("tokens", () => {
     const tokens = await prove(t, p, "22bce0001");
     expect(tokens.regno).toBe(REGNO);
     expect(tokens.jwt.split(".")).toHaveLength(3);
-    expect(tokens.jwtExpiresAt).toBe((T0 + 24 * 3600) * 1000);
+    expect(tokens.jwtExpiresAt).toBe((T0 + 7 * 24 * 3600) * 1000);
     expect(tokens.refreshToken).toMatch(/^vrt_[A-Za-z0-9_-]{43}$/);
     const payload = JSON.parse(atob(tokens.jwt.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))) as Record<string, unknown>;
     expect(payload).toMatchObject({ sub: p.deviceId, regno: REGNO, acct: tokens.account, aud: "vmate", iss: "https://vmate.test" });
@@ -120,6 +120,26 @@ describe("tokens", () => {
     expect((await t.action(api.auth.token, await p.signed("auth:token", { refreshToken: again.refreshToken }))).regno).toBe(REGNO);
     advance(PROVED_TTL_SECS);
     expect(await codeOf(t.action(api.auth.token, await p.signed("auth:token", { ticket, device: p.device })))).toBe("challenge_invalid");
+  });
+
+  it("renews a linked phone's JWT with its signature alone, for its own student only", async () => {
+    const t = await setup();
+    const p = await phone(1);
+    const tokens = await prove(t, p, "22bce0001");
+    advance(60);
+    const renewed = await t.action(api.auth.token, await p.signed("auth:token", { renew: true, regno: "22bce0001" }));
+    expect(renewed).toMatchObject({ regno: REGNO, account: tokens.account });
+    expect(renewed.refreshToken).toBeUndefined();
+    expect(renewed.jwtExpiresAt).toBe((T0 + 60 + 7 * 24 * 3600) * 1000);
+    // No regno: whoever the phone is linked to.
+    expect((await t.action(api.auth.token, await p.signed("auth:token", { renew: true }))).regno).toBe(REGNO);
+    // Another student's, or an install never linked: nothing.
+    expect(await codeOf(t.action(api.auth.token, await p.signed("auth:token", { renew: true, regno: "22bce0002" })))).toBe("device_removed");
+    expect(await codeOf(t.action(api.auth.token, await (await phone(2)).signed("auth:token", { renew: true })))).toBe("device_removed");
+    expect(await codeOf(t.action(api.auth.token, await p.signed("auth:token", { renew: "yes" })))).toBe("bad_request");
+    // Signed out: proving again is the only way back.
+    await tokens.as.mutation(api.auth.signOut, { flow: "f" });
+    expect(await codeOf(t.action(api.auth.token, await p.signed("auth:token", { renew: true })))).toBe("device_removed");
   });
 
   it("asks for exactly one grant and a good device", async () => {
@@ -270,6 +290,7 @@ describe("tokens", () => {
     await ta.as.mutation(api.account.removeDevice, { flow: "f", id: other.id });
     expect(await codeOf(tb.as.query(api.account.view, {}))).toBe("device_removed");
     expect(await codeOf(t.action(api.auth.token, await b.signed("auth:token", { refreshToken: tb.refreshToken })))).toBe("refresh_invalid");
+    expect(await codeOf(t.action(api.auth.token, await b.signed("auth:token", { renew: true })))).toBe("device_removed");
   });
 
   it("a deleted install can't refresh", async () => {
@@ -279,6 +300,7 @@ describe("tokens", () => {
     await tokens.as.mutation(api.devices.remove, { flow: "f" });
     expect(await codeOf(tokens.as.query(api.devices.info, {}))).toBe("device_removed");
     expect(await codeOf(t.action(api.auth.token, await p.signed("auth:token", { refreshToken: tokens.refreshToken })))).toBe("refresh_invalid");
+    expect(await codeOf(t.action(api.auth.token, await p.signed("auth:token", { renew: true })))).toBe("device_removed");
   });
 
   it("the demo gets DEMO2026, reads, and changes nothing", async () => {

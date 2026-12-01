@@ -9,6 +9,7 @@
 //!   rejected JWT (`unauthenticated` / `AuthError`) carries the `jwt_epoch` it ran under; stale
 //!   ones are ignored so concurrent callers don't double-refresh.
 
+use serde::{Deserialize, Serialize};
 use tracing::info;
 
 use super::identity::{KeptSignOut, RENEW_AHEAD_MS, Refresh};
@@ -28,7 +29,9 @@ pub(crate) struct Stamp {
     pub(crate) jwt_epoch: u64,
 }
 
-/// The live JWT currently set on the server socket. No `Debug`: it holds the token.
+/// The live JWT currently set on the server socket, and as kept in `device.json`. No `Debug`: it
+/// holds the token.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Jwt {
     pub(crate) server: String,
     pub(crate) regno: String,
@@ -105,6 +108,8 @@ pub(crate) enum Effect {
     ResetUdpJwt,
     /// Save or clear the refresh token in `device.json`.
     SaveRefresh(Option<Refresh>),
+    /// Save or clear the JWT in `device.json`.
+    SaveJwt(Option<Jwt>),
     /// Keep a refresh token aside to sign out with later (`server_last_student.json`).
     KeepSignOut(KeptSignOut),
     /// Remove `forwarding.json` because the server removed this install.
@@ -119,6 +124,8 @@ impl std::fmt::Debug for Effect {
             Self::ResetUdpJwt => formatter.write_str("ResetUdpJwt"),
             Self::SaveRefresh(Some(_)) => formatter.write_str("SaveRefresh(Some(<redacted>))"),
             Self::SaveRefresh(None) => formatter.write_str("SaveRefresh(None)"),
+            Self::SaveJwt(Some(_)) => formatter.write_str("SaveJwt(Some(<redacted>))"),
+            Self::SaveJwt(None) => formatter.write_str("SaveJwt(None)"),
             Self::KeepSignOut(_) => formatter.write_str("KeepSignOut(<redacted>)"),
             Self::ForgetForwarding => formatter.write_str("ForgetForwarding"),
         }
@@ -130,6 +137,8 @@ pub(crate) struct StepInput<'a> {
     pub(crate) server: &'a str,
     pub(crate) regno: Option<&'a str>,
     pub(crate) refresh: Option<&'a Refresh>,
+    /// The JWT kept in `device.json`, taken up again after a restart while it is fresh.
+    pub(crate) saved_jwt: Option<&'a Jwt>,
     pub(crate) allow_proof: bool,
     pub(crate) now_ms: i64,
 }
@@ -294,6 +303,27 @@ impl AuthMachine {
             };
             let new_generation = !server_matches || !regno_matches;
             self.drop_jwt("next_step", reason, new_generation, &mut effects);
+        } else if let Some(saved) = input.saved_jwt.filter(|saved| {
+            saved.server == server
+                && input
+                    .regno
+                    .is_some_and(|r| r.eq_ignore_ascii_case(&saved.regno))
+                && saved.expires_at_ms - RENEW_AHEAD_MS > input.now_ms
+        }) {
+            // A restart: the JWT from before still holds, so no `auth:token` call.
+            self.jwt_epoch += 1;
+            self.phase = Phase::Ready(saved.clone());
+            info!(
+                from = "unauthenticated",
+                to = self.phase.name(),
+                event = "restored",
+                gen = self.generation,
+                jwt_epoch = self.jwt_epoch,
+                "auth transition"
+            );
+            effects.push(Effect::SetSocketAuth(Some(saved.token.clone())));
+            effects.push(Effect::ResetUdpJwt);
+            return (Step::Ready(self.stamp()), effects);
         }
 
         let demo = input
@@ -342,7 +372,8 @@ impl AuthMachine {
         });
     }
 
-    /// Records a newly issued JWT + rotated refresh token from `auth:token`.
+    /// Records a newly issued JWT from `auth:token`, and the refresh token when it sent one (a
+    /// renewal sends none).
     pub(crate) fn on_issued(
         &mut self,
         source: GrantKind,
@@ -350,7 +381,7 @@ impl AuthMachine {
         regno: &str,
         token: String,
         expires_at_ms: i64,
-        refresh_token: String,
+        refresh_token: Option<String>,
     ) -> (Stamp, Vec<Effect>) {
         let from = self.phase.name();
         let server = normalize_server(server);
@@ -361,12 +392,13 @@ impl AuthMachine {
         self.proved = None;
         self.removed = None;
         self.jwt_epoch += 1;
-        self.phase = Phase::Ready(Jwt {
+        let jwt = Jwt {
             server: server.clone(),
             regno: regno.clone(),
             token: token.clone(),
             expires_at_ms,
-        });
+        };
+        self.phase = Phase::Ready(jwt.clone());
         let stamp = self.stamp();
         info!(
             from,
@@ -378,11 +410,14 @@ impl AuthMachine {
             "auth transition"
         );
         let effects = vec![
+            // The refresh token is no longer sent (`renew` is), but its record still says which
+            // student this install holds an identity for.
             Effect::SaveRefresh(Some(Refresh {
                 server,
-                token: refresh_token,
+                token: refresh_token.unwrap_or_default(),
                 regno,
             })),
+            Effect::SaveJwt(Some(jwt)),
             Effect::SetSocketAuth(Some(token)),
             Effect::ResetUdpJwt,
         ];
@@ -536,6 +571,7 @@ impl AuthMachine {
         );
         effects.push(Effect::SetSocketAuth(None));
         effects.push(Effect::ResetUdpJwt);
+        effects.push(Effect::SaveJwt(None));
     }
 
     fn clear_identity(
@@ -563,6 +599,7 @@ impl AuthMachine {
         effects.push(Effect::ResetUdpJwt);
         effects.push(Effect::SetSocketAuth(None));
         effects.push(Effect::SaveRefresh(None));
+        effects.push(Effect::SaveJwt(None));
         if forget_forwarding {
             effects.push(Effect::ForgetForwarding);
         }

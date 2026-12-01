@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 use tracing::info;
 use vtop_shared::{device_sig, mail_seal};
 
+use crate::remote::backend::Jwt;
 use crate::remote::backend::Kind;
 use crate::remote::backend::identity::Refresh;
 use crate::remote::server_code::ServerCode;
@@ -25,6 +26,9 @@ pub(crate) struct Device {
     pub(crate) seal_key: String,
     #[serde(default)]
     pub(crate) refresh: Option<Refresh>,
+    /// The last JWT `auth:token` gave, so a restart goes with it instead of asking again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) jwt: Option<Jwt>,
     #[serde(default)]
     push_token: Option<String>,
     /// Seconds to add to this phone's clock, learnt from a `stale_time` answer.
@@ -91,6 +95,7 @@ impl Core {
             seal_secret,
             seal_key,
             refresh: None,
+            jwt: None,
             push_token: None,
             clock_offset: 0,
         };
@@ -112,6 +117,10 @@ impl Core {
             *kept = self.read::<Device>(FILE);
         }
         kept
+    }
+
+    pub(crate) fn keep_jwt(&self, jwt: Option<Jwt>) {
+        self.update_device(|d| d.jwt = jwt);
     }
 
     fn update_device(&self, change: impl FnOnce(&mut Device)) {

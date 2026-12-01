@@ -39,7 +39,7 @@ async fn view(core: &Core, flow: &str, ask: bool) -> Result<Result<Value, EdgeEr
 }
 
 #[tokio::test]
-async fn a_kept_refresh_token_gets_a_jwt_once_and_is_replaced() {
+async fn a_kept_identity_renews_its_jwt_once_with_the_signature() {
     let (core, edge, server) = setup("refresh").await;
     keep_token(&core, &server);
     can(&edge, "account:view", 200, json!({ "thisPhone": true }));
@@ -47,7 +47,10 @@ async fn a_kept_refresh_token_gets_a_jwt_once_and_is_replaced() {
     view(&core, "f1", false).await.unwrap().unwrap();
     view(&core, "f2", false).await.unwrap().unwrap();
     assert_eq!(paths(&edge), ["auth:token", "account:view", "account:view"]);
-    assert_eq!(body(&edge, 0), json!({ "refreshToken": REFRESH }));
+    assert_eq!(
+        body(&edge, 0),
+        json!({ "renew": true, "regno": "22BCE0001" })
+    );
     let edge = edge.lock().unwrap();
     assert!(
         edge.requests.iter().all(|r| r.signed),
@@ -64,7 +67,7 @@ async fn a_kept_refresh_token_gets_a_jwt_once_and_is_replaced() {
     let kept = core.device().refresh.unwrap();
     assert_eq!(
         (kept.token.as_str(), kept.regno.as_str()),
-        ("vrt_1", "22BCE0001")
+        ("", "22BCE0001")
     );
 }
 
@@ -148,7 +151,10 @@ async fn a_refused_jwt_is_renewed_once() {
         paths(&edge),
         ["auth:token", "account:view", "auth:token", "account:view"]
     );
-    assert_eq!(body(&edge, 2), json!({ "refreshToken": "vrt_1" }));
+    assert_eq!(
+        body(&edge, 2),
+        json!({ "renew": true, "regno": "22BCE0001" })
+    );
 }
 
 #[tokio::test]
@@ -350,7 +356,10 @@ async fn a_switch_signs_out_of_the_last_students_account() {
     can(&edge, "auth:signOut", 200, json!(null));
     core.send_kept_sign_out("f").await;
     assert_eq!(paths(&edge), ["auth:token", "auth:signOut"]);
-    assert_eq!(body(&edge, 0), json!({ "refreshToken": REFRESH }));
+    assert_eq!(
+        body(&edge, 0),
+        json!({ "renew": true, "regno": "22BCE0001" })
+    );
     // Done once: nothing kept, and the socket goes without their JWT.
     assert!(core.read::<KeptSignOut>(KEPT_SIGN_OUT).is_none());
     assert!(edge.lock().unwrap().auth.is_none());
@@ -359,7 +368,7 @@ async fn a_switch_signs_out_of_the_last_students_account() {
 }
 
 #[tokio::test]
-async fn an_expired_jwt_is_renewed_with_the_refresh_token_never_proved() {
+async fn an_expired_jwt_is_renewed_with_the_signature_never_proved() {
     let (core, edge, server) = setup("expired").await;
     keep_token(&core, &server);
     // The first JWT has run out by the next call (as one does minutes later).
@@ -379,8 +388,11 @@ async fn an_expired_jwt_is_renewed_with_the_refresh_token_never_proved() {
         paths(&edge),
         ["auth:token", "account:view", "auth:token", "account:view"]
     );
-    assert_eq!(body(&edge, 2), json!({ "refreshToken": "vrt_next" }));
-    assert_eq!(core.device().refresh.unwrap().token, "vrt_1");
+    assert_eq!(
+        body(&edge, 2),
+        json!({ "renew": true, "regno": "22BCE0001" })
+    );
+    assert_eq!(core.device().refresh.unwrap().token, "");
 }
 
 #[tokio::test]
@@ -402,7 +414,7 @@ async fn a_refresh_failing_for_another_reason_keeps_the_token_and_never_proves()
 }
 
 #[tokio::test]
-async fn send_kept_sign_out_persists_rotated_token_and_restores_current_jwt() {
+async fn send_kept_sign_out_renews_for_the_last_student_and_restores_current_jwt() {
     let (core, edge, server) = setup("signout-restore").await;
     // Current student holds a live JWT on the socket.
     keep_token(&core, &server);
@@ -422,10 +434,13 @@ async fn send_kept_sign_out_persists_rotated_token_and_restores_current_jwt() {
     );
     can(&edge, "auth:signOut", 503, json!({ "code": "unavailable" }));
     core.send_kept_sign_out("f-so1").await;
-    // The rotated refresh token from auth:token was saved back to KEPT_SIGN_OUT, and the current
+    // Renewed for the last student, not the current one; kept for the next try, and the current
     // student's JWT is still on the socket.
-    let kept_last = core.read::<KeptSignOut>(KEPT_SIGN_OUT).unwrap();
-    assert_eq!(kept_last.refresh.token, "vrt_2");
+    assert_eq!(
+        body(&edge, 2),
+        json!({ "renew": true, "regno": "22BCE9999" })
+    );
+    assert!(core.read::<KeptSignOut>(KEPT_SIGN_OUT).is_some());
     assert_eq!(edge.lock().unwrap().auth, current_jwt);
 
     can(&edge, "auth:signOut", 200, json!(null));
@@ -448,7 +463,7 @@ async fn stale_device_removed_does_not_wipe_a_newer_identity() {
         "22BCE0001",
         "jwt-fresh".into(),
         (crate::test_edge::now() + 900) * 1000,
-        "vrt_fresh".into(),
+        Some("vrt_fresh".into()),
     );
     core.run_effects(effects);
     assert!(new_stamp.generation > old_gen);

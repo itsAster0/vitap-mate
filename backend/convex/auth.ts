@@ -10,7 +10,8 @@
 //    one again deletes its whole chain (`refresh_reused`), as only a leak
 //    makes that happen. A token is also only good from the install it was
 //    issued to, signed by its key. A proved ticket trades in again until it
-//    expires, so a lost answer costs no new proof.
+//    expires, so a lost answer costs no new proof. `renew` needs no token at all: the signature
+//    names the install, and its row says which account it is linked to.
 // 3. `auth:signOut` deletes the install's refresh tokens, or every phone's.
 
 import { v } from "convex/values";
@@ -146,17 +147,26 @@ async function upsertDevice(ctx: MutationCtx, deviceId: string, signKey: string,
 type Grant =
   | { kind: "ticket"; ticket: string; device: DeviceFields }
   | { kind: "refresh"; hash: string }
+  | { kind: "renew"; regno: string | null }
   | { kind: "demo"; device: DeviceFields };
 
 type Asked =
   | { kind: "refresh"; token: string }
+  | { kind: "renew"; regno: string | null }
   | { kind: "ticket"; ticket: string; device: DeviceFields }
   | { kind: "demo"; device: DeviceFields };
 
-/** What a token request asks for: exactly one of the three. */
+/** What a token request asks for: exactly one of the four. */
 function grantOf(body: Record<string, unknown>): Asked {
-  const kinds = [body.ticket !== undefined, body.refreshToken !== undefined, body.demo !== undefined];
-  if (kinds.filter(Boolean).length !== 1) badRequest("Send exactly one of ticket, refreshToken or demo.");
+  const kinds = [body.ticket !== undefined, body.refreshToken !== undefined, body.demo !== undefined, body.renew !== undefined];
+  if (kinds.filter(Boolean).length !== 1) badRequest("Send exactly one of ticket, refreshToken, demo or renew.");
+  if (body.renew !== undefined) {
+    if (body.renew !== true) badRequest("renew must be true.");
+    if (body.regno === undefined) return { kind: "renew", regno: null };
+    const regno = str(body.regno);
+    if (!regno) return badRequest("regno must be a string.");
+    return { kind: "renew", regno: accountId(regno) };
+  }
   if (body.refreshToken !== undefined) {
     const token = str(body.refreshToken) ?? "";
     if (!token.startsWith(REFRESH_PREFIX)) fail("refresh_invalid", "Unknown or revoked refresh token; prove the account again.");
@@ -171,7 +181,7 @@ function grantOf(body: Record<string, unknown>): Asked {
 /** `auth:token`: an action, as only actions can sign the ES256 JWT. */
 export const token = action({
   args: signedArgs,
-  handler: async (ctx, args: SignedArgs): Promise<{ jwt: string; jwtExpiresAt: number; refreshToken: string; regno: string; account: string }> => {
+  handler: async (ctx, args: SignedArgs): Promise<{ jwt: string; jwtExpiresAt: number; refreshToken?: string; regno: string; account: string }> => {
     const at = now();
     const call = await verifySigned("auth:token", args, at);
     const asked = grantOf(call.body);
@@ -196,7 +206,9 @@ export const token = action({
       at,
     );
     log({ flow: args.flow, regno: granted.regno }, `auth: issued tokens (${grant.kind})`);
-    return { jwt, jwtExpiresAt: expiresAt, refreshToken, regno: granted.regno, account: granted.account };
+    // A renewal starts no chain, so it hands out no refresh token.
+    const refresh = grant.kind === "renew" ? {} : { refreshToken };
+    return { jwt, jwtExpiresAt: expiresAt, ...refresh, regno: granted.regno, account: granted.account };
   },
 });
 
@@ -244,6 +256,7 @@ const deviceFieldsValidator = v.object({
 const grantValidator = v.union(
   v.object({ kind: v.literal("ticket"), ticket: v.string(), device: deviceFieldsValidator }),
   v.object({ kind: v.literal("refresh"), hash: v.string() }),
+  v.object({ kind: v.literal("renew"), regno: v.union(v.string(), v.null()) }),
   v.object({ kind: v.literal("demo"), device: deviceFieldsValidator }),
 );
 
@@ -251,6 +264,7 @@ const grantValidator = v.union(
 const TOKEN_LIMITS = {
   demo: { name: "tokenDemoDevice", message: "Too many demo token requests; try again later." },
   refresh: { name: "tokenRefresh", message: "Too many refresh requests; try again later." },
+  renew: { name: "tokenRefresh", message: "Too many refresh requests; try again later." },
   ticket: { name: "tokenTicket", message: "Too many token requests; try again later." },
 } as const;
 
@@ -278,6 +292,19 @@ export const grant = internalMutation({
     };
 
     switch (grant.kind) {
+      case "renew": {
+        // A linked phone only: the demo always asks with `demo`, and an unlinked install (signed
+        // out, removed, or its leaked refresh token revoked) must prove again. With `regno`, a
+        // phone that has since moved to another student gets nothing for the last one.
+        const device = await deviceRow(ctx, deviceId);
+        const account = device?.accountId === undefined ? null : await ctx.db.get(device.accountId);
+        if (!device || !account || (grant.regno !== null && account.regno !== grant.regno)) return { refused: "device_removed" };
+        await linkPhone(ctx, account, device);
+        return { regno: account.regno, account: account._id, demo: false };
+      }
+      // shortcut: refresh tokens stay for apps from before `renew`; remove them (this case, the
+      // refreshTokens table, chains and REFRESH_PREFIX) 30 days after that release, once old
+      // installs have updated.
       case "refresh": {
         const invalid = () => ({ refused: "refresh_invalid" as const });
         const row = await ctx.db

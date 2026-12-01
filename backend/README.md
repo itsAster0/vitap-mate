@@ -10,7 +10,7 @@ migration design is `docs/plans/2026-11-23-backend-v3.md`.
 convex/schema.ts        every table; regno only on accounts, the rest link by accountId
 convex/auth.config.ts   customJwt provider (PUBLIC_URL + JWT_PUBLIC_JWK)
 convex/convex.config.ts Convex app config (@convex-dev/rate-limiter)
-convex/auth.ts          TLSNotary tickets (taken and judged by vtop-verifier over /internal/proof-*), auth:token (24 h JWT + non-expiring rotating refresh chain), signOut
+convex/auth.ts          TLSNotary tickets (taken and judged by vtop-verifier over /internal/proof-*), auth:token (7-day JWT, renewed with the device signature; the rotating refresh chain stays for older apps), signOut
 convex/account.ts       account:view, account:signIns and the account's settings (cacheSession off by default), phones, sign-ins, delete
 convex/app.ts           app:status, app:sessionClear, app:login and app:loginResult (live)
 convex/logins.ts        server sign-ins as scheduled engine steps: the OTP mail resumes them

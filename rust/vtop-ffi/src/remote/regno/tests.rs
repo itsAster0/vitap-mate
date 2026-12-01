@@ -370,7 +370,10 @@ async fn stopping_signs_out_of_the_server_and_drops_the_server_route() {
     assert_eq!(core.route_status("r".into()).chosen, Route::Direct);
     // This install's refresh chain is revoked on the server; the address stays, to rejoin.
     assert_eq!(paths(&edge), ["auth:token", "auth:signOut"]);
-    assert_eq!(body(&edge, 0), json!({ "refreshToken": REFRESH }));
+    assert_eq!(
+        body(&edge, 0),
+        json!({ "renew": true, "regno": "22BCE0001" })
+    );
     assert_eq!(body(&edge, 1), json!({ "everywhere": false }));
     assert!(!core.at(KEPT_SIGN_OUT).exists());
     assert_eq!(forwarding_joined(&core), Some(false));
@@ -405,7 +408,10 @@ async fn stopping_offline_signs_out_at_the_next_connection() {
     can(&edge, "auth:signOut", Value::Null);
     core.leave_old_forwarding("open".into()).await.unwrap();
     assert_eq!(paths(&edge), ["auth:token", "auth:signOut"]);
-    assert_eq!(body(&edge, 0), json!({ "refreshToken": REFRESH }));
+    assert_eq!(
+        body(&edge, 0),
+        json!({ "renew": true, "regno": "22BCE0001" })
+    );
     assert!(!core.at(KEPT_SIGN_OUT).exists());
 }
 
