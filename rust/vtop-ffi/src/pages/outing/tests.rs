@@ -75,31 +75,43 @@ fn when(lines: &[OutingWhen]) -> Vec<(Option<&str>, &str)> {
 fn general_requests_are_dated_labelled_and_sorted() {
     // Friday 6 Nov 2026, 10:00 in India.
     let now = (day("2026-11-06"), 600);
-    let outing = GeneralOuting::new(
-        general_data(vec![
-            general_record(
-                ("2026-10-17", "11:30 AM"),
-                ("2026-10-21", "08:00 PM"),
-                "Leave Request Accepted",
-                "L2",
-                "",
-            ),
-            general_record(
-                ("2026-11-07", "09:00 AM"),
-                ("2026-11-07", "06:00 PM"),
-                "Waiting for Mentor's Approval",
-                "",
-                "L1",
-            ),
-            general_record(
-                ("2026-11-09", "09:00 AM"),
-                ("2026-11-09", ""),
-                "Rejected by warden",
-                "",
-                "",
-            ),
-        ]),
-        now,
+    let records = vec![
+        general_record(
+            ("2026-10-17", "11:30 AM"),
+            ("2026-10-21", "08:00 PM"),
+            "Leave Request Accepted",
+            "L2",
+            "",
+        ),
+        general_record(
+            ("2026-11-07", "09:00 AM"),
+            ("2026-11-07", "06:00 PM"),
+            "Waiting for Mentor's Approval",
+            "",
+            "L1",
+        ),
+        general_record(
+            ("2026-11-09", "09:00 AM"),
+            ("2026-11-09", ""),
+            "Rejected by warden",
+            "",
+            "",
+        ),
+    ];
+    let outing = GeneralOuting::new(general_data(records.clone()), now);
+    // A request keeps its key whatever order VTOP lists the rows in; a repeat is told apart.
+    let keys = |o: &GeneralOuting| o.requests.iter().map(|r| r.key.clone()).collect::<Vec<_>>();
+    let reversed = records.iter().rev().cloned().collect();
+    assert_eq!(
+        keys(&outing),
+        keys(&GeneralOuting::new(general_data(reversed), now))
+    );
+    let mut twice = records.clone();
+    twice.push(records[0].clone());
+    let twice = keys(&GeneralOuting::new(general_data(twice), now));
+    assert_eq!(
+        twice.iter().collect::<std::collections::HashSet<_>>().len(),
+        4
     );
     assert!(outing.open);
     assert_eq!(outing.hostel.as_deref(), Some("MH-2 · Room 911"));
@@ -160,7 +172,6 @@ fn general_requests_are_dated_labelled_and_sorted() {
 fn trips_under_way_and_odd_dates() {
     let now = (day("2026-11-06"), 600);
     let (_, out) = general_request(
-        0,
         &general_record(
             ("2026-11-05", "09:00 AM"),
             ("2026-11-08", ""),
@@ -172,7 +183,6 @@ fn trips_under_way_and_odd_dates() {
     );
     assert_eq!(out.highlight.as_deref(), Some("OUT NOW"));
     let (at, odd) = general_request(
-        1,
         &general_record(("soon", "x"), ("later", ""), "Something", "", ""),
         now,
     );

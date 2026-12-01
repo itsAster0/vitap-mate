@@ -1,6 +1,7 @@
 //! The screen's records from VTOP's outing pages: each request dated, labelled and sorted,
 //! the rules panel's facts, and the counts the log carries.
 
+use std::collections::HashMap;
 use tracing::info;
 use vtop_core::outing;
 use vtop_core::types::{
@@ -97,10 +98,10 @@ impl GeneralOuting {
         let mut requests: Vec<(i64, OutingRequest)> = data
             .records
             .iter()
-            .enumerate()
-            .map(|(i, record)| general_request(i, record, now))
+            .map(|record| general_request(record, now))
             .collect();
         requests.sort_by_key(|(at, _)| std::cmp::Reverse(*at));
+        unique_keys(&mut requests);
         Self {
             updated_at: data.update_time as i64,
             open: data.student.is_some(),
@@ -126,10 +127,10 @@ impl WeekendOuting {
         let mut requests: Vec<(i64, OutingRequest)> = data
             .records
             .iter()
-            .enumerate()
-            .map(|(i, record)| weekend_request(i, record, now))
+            .map(|record| weekend_request(record, now))
             .collect();
         requests.sort_by_key(|(at, _)| std::cmp::Reverse(*at));
+        unique_keys(&mut requests);
         let days = outing::weekend_days(&rules.weekdays, i64::from(today));
         Self {
             updated_at: data.update_time as i64,
@@ -197,6 +198,26 @@ fn hostel(student: &OutingStudent) -> String {
     )
 }
 
+/// A request's key from what it asks for, never its row: VTOP may list the rows in another
+/// order on the next fetch, and a key that moved to another request swapped cards on screen.
+/// The status stays out, so a request keeps its key once approved.
+fn content_key(kind: &str, parts: &[&str]) -> String {
+    let parts: Vec<&str> = parts.iter().map(|part| part.trim()).collect();
+    format!("{kind}.{}", parts.join("|"))
+}
+
+/// Tells repeats of one request apart (`.2`, `.3`, ...), so keys stay unique in the list.
+fn unique_keys(requests: &mut [(i64, OutingRequest)]) {
+    let mut seen: HashMap<String, u32> = HashMap::new();
+    for (_, request) in requests {
+        let count = seen.entry(request.key.clone()).or_default();
+        *count += 1;
+        if *count > 1 {
+            request.key = format!("{}.{count}", request.key);
+        }
+    }
+}
+
 fn non_empty(raw: &str) -> Option<String> {
     let raw = raw.trim();
     (!raw.is_empty()).then(|| raw.to_string())
@@ -205,7 +226,6 @@ fn non_empty(raw: &str) -> Option<String> {
 /// The request and its start (minutes since 1970 in India; 0 when undated)
 /// to sort by.
 pub(super) fn general_request(
-    index: usize,
     record: &GeneralOutingRecord,
     now: (i32, i32),
 ) -> (i64, OutingRequest) {
@@ -290,7 +310,17 @@ pub(super) fn general_request(
         _ => None,
     };
     let request = OutingRequest {
-        key: format!("general.{index}.{}", record.serial.trim()),
+        key: content_key(
+            "general",
+            &[
+                &record.from_date,
+                &record.from_time,
+                &record.to_date,
+                &record.to_time,
+                &record.place,
+                &record.purpose,
+            ],
+        ),
         kind: OutingKind::General,
         place: record.place.trim().to_string(),
         purpose: record.purpose.trim().to_string(),
@@ -305,11 +335,7 @@ pub(super) fn general_request(
     (start.unwrap_or(0), request)
 }
 
-fn weekend_request(
-    index: usize,
-    record: &WeekendOutingRecord,
-    now: (i32, i32),
-) -> (i64, OutingRequest) {
+fn weekend_request(record: &WeekendOutingRecord, now: (i32, i32)) -> (i64, OutingRequest) {
     let day = records::epoch_day(&record.date);
     let standing = standing(&record.status);
     let date = day.map_or_else(|| record.date.trim().to_string(), |d| short_date(d, now.0));
@@ -321,7 +347,15 @@ fn weekend_request(
         _ => None,
     };
     let request = OutingRequest {
-        key: format!("weekend.{index}.{}", record.serial.trim()),
+        key: content_key(
+            "weekend",
+            &[
+                &record.date,
+                &record.time_slot,
+                &record.place,
+                &record.purpose,
+            ],
+        ),
         kind: OutingKind::Weekend,
         place: record.place.trim().to_string(),
         purpose: record.purpose.trim().to_string(),
