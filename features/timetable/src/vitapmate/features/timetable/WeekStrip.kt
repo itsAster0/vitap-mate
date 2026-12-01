@@ -22,24 +22,28 @@ import vitapmate.ui.formatDay
 import vitapmate.ui.nums
 
 /**
- * The week as a day selector: weekday over its date, the selected day on one primary pill that
- * stretches to the next pick (its leading edge on a stiff spring, the trailing one softer, like the
- * nav bar's scrub) and catches up, today ringed, a dot per class (up to five) and an amber dot on
+ * The week as a day selector: weekday over its date, one primary pill that rides the days pager's
+ * live [position] (in day slots, 0 = Monday) as it is swiped or animated, stretching as it goes (its
+ * leading edge on a stiff spring, the trailing one softer, like the nav bar's scrub), today ringed, a dot per class (up to five) and an amber dot on
  * [examDays]. Class-free days recede unless selected or today. Days are ISO weekdays (1 = Monday).
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun WeekStrip(dates: List<Int>, today: Int, selectedDay: Int, onSelect: (Int) -> Unit, classCounts: List<Int>, examDays: Set<Int>, modifier: Modifier = Modifier) {
+fun WeekStrip(dates: List<Int>, today: Int, selectedDay: Int, position: () -> Float, onSelect: (Int) -> Unit, classCounts: List<Int>, examDays: Set<Int>, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
     val haptics = rememberHaptics()
     val effects = MaterialTheme.motionScheme.fastEffectsSpec<Color>()
     // The pill's edges in day slots (0 = Monday's left edge).
-    val left = remember { Animatable(selectedDay - 1f) }
-    val right = remember { Animatable(selectedDay.toFloat()) }
-    LaunchedEffect(selectedDay) {
-        val forward = selectedDay - 1f > left.value
-        launch { left.animateTo(selectedDay - 1f, if (forward) PillTrail else PillLead) }
-        launch { right.animateTo(selectedDay.toFloat(), if (forward) PillLead else PillTrail) }
+    val at by rememberUpdatedState(position)
+    val left = remember { Animatable(at()) }
+    val right = remember { Animatable(at() + 1f) }
+    // Every frame of a swipe retargets the springs, so the pill follows the finger, not the settle.
+    LaunchedEffect(Unit) {
+        snapshotFlow { at() }.collect { p ->
+            val forward = p > left.value
+            launch { left.animateTo(p, if (forward) PillTrail else PillLead) }
+            launch { right.animateTo(p + 1f, if (forward) PillLead else PillTrail) }
+        }
     }
     val pill = scheme.primary
     Row(

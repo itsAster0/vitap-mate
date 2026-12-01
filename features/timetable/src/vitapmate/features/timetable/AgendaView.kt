@@ -92,6 +92,7 @@ fun AgendaView(
                 dates = shownWeek.map { it.day },
                 today = if (today - shownWeek.first().day in 0..6) isoWeekday(today) else 0,
                 selectedDay = selectedDay,
+                position = { pager.currentPage + pager.currentPageOffsetFraction },
                 onSelect = { onSelect(w, it, "tap") },
                 classCounts = shownWeek.map { meeting(it).size },
                 examDays = shownWeek.mapIndexedNotNull { i, d -> if (d.papers.isNotEmpty()) i + 1 else null }.toSet(),
