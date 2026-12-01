@@ -481,14 +481,5 @@ impl Core {
     }
 }
 
-#[cfg(not(feature = "tlsn"))]
-impl Core {
-    async fn prove_account(&self, _: &str, _: Duration) -> Result<String, CoreError> {
-        Err(CoreError::Other {
-            reason: "This build cannot prove who you are to the server.".into(),
-        })
-    }
-}
-
 #[cfg(test)]
 mod tests;

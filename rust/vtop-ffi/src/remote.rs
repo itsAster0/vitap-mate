@@ -2,7 +2,6 @@
 //! sent to it, the routes to VTOP (Server, UDP), cookie consent, the account proof, Connected
 //! apps and their session requests, mail forwarding and the Server page.
 
-#[cfg(feature = "tlsn")]
 pub(crate) mod account_proof;
 pub(crate) mod backend;
 pub(crate) mod consent;

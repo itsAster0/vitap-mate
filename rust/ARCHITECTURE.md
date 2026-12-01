@@ -239,7 +239,6 @@ feature screen → rememberPage (core) → Core (UniFFI, JNA) → vtop-core → 
   bytes each way), and "server identity" has `auth:token`'s `token_ms`.
   The crypto crates (tlsn, mpz, aes, sha2, blake3, the curves) build at
   opt-level 3 in the release profile; the rest of the .so stays at "z".
-  vtop-ffi builds it behind the `tlsn` feature (on by default).
 
 The edge also serves `POST /v1/app/status` (signed by the phone, with the
 registration number, no VTOP cookies): the sealed session's and password's ages,
