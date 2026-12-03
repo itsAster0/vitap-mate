@@ -377,6 +377,10 @@ fn gateway_answers_parse_once_into_errors() {
         page_answer("marks", &answer(401, br#"{"code":"session_expired"}"#)),
         Err(UdpFetchError::SessionExpired)
     );
+    assert_eq!(
+        page_answer("marks", &answer(401, br#"{"code":"invalid_credentials"}"#)),
+        Err(UdpFetchError::SessionExpired)
+    );
     let gone = page_answer("marks", &answer(404, b"<html>"));
     assert_eq!(
         gone,

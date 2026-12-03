@@ -35,7 +35,8 @@ const TIMEOUT: Duration = Duration::from_secs(30);
 /// Why a UDP fetch gave no page, read once from the gateway's answer.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum UdpFetchError {
-    /// The link worked; VTOP's session ran out and the gateway couldn't renew it.
+    /// The link worked; VTOP's session ran out and the gateway couldn't renew it (or VTOP
+    /// rejected the server's saved password when it tried).
     SessionExpired,
     /// The gateway (or the engine behind it) answered `status` with `code`
     /// ([`ServerCode::ServerError`] when the body had none or wasn't JSON).
@@ -206,7 +207,13 @@ fn page_answer(name: &str, answer: &WirePageResponse) -> Result<Value, UdpFetchE
             .and_then(|body| body.get("code")?.as_str())
             .map_or(ServerCode::ServerError, ServerCode::parse);
         return Err(match code {
-            ServerCode::SessionExpired => UdpFetchError::SessionExpired,
+            // `invalid_credentials`: VTOP rejected the password the server keeps when the
+            // gateway signed in again (the server drops it and pushes `credentials_rejected`).
+            // The link worked; the phone signs in as for an expired session, with its own
+            // password, which may be newer.
+            ServerCode::SessionExpired | ServerCode::InvalidCredentials => {
+                UdpFetchError::SessionExpired
+            }
             code => UdpFetchError::Gateway { status, code },
         });
     }

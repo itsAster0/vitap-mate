@@ -62,7 +62,9 @@ class PushService : FirebaseMessagingService() {
         val data = message.data
         val kind = data["kind"] ?: "-"
         if (kind == "credentials_rejected") {
-            AppScope.launch { flow("push.credentials_rejected") { f -> Push.rejected(applicationContext, f) } }
+            // FCM keeps the process for this call only, and Push.rejected waits for the core.
+            AppCore.start(applicationContext)
+            runBlocking { flow("push.credentials_rejected") { f -> Push.rejected(applicationContext, f) } }
             return
         }
         if (kind != "vtop_cookie_request") {
