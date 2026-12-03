@@ -1,0 +1,16 @@
+allow-print-in-tests = true
+allow-dbg-in-tests = true
+
+disallowed-types = [
+    { path = "std::time::SystemTime", reason = "vmate-domain is pure: pass timestamps in from Clock" },
+    { path = "std::time::Instant", reason = "vmate-domain is pure: pass monotonic ms in from Clock" },
+    { path = "std::fs::File", reason = "vmate-domain has no filesystem I/O" },
+    { path = "std::net::TcpStream", reason = "vmate-domain has no network I/O" },
+    { path = "std::net::UdpSocket", reason = "vmate-domain has no network I/O" },
+]
+
+disallowed-methods = [
+    { path = "std::fs::read", reason = "vmate-domain has no filesystem I/O" },
+    { path = "std::fs::read_to_string", reason = "vmate-domain has no filesystem I/O" },
+    { path = "std::fs::write", reason = "vmate-domain has no filesystem I/O" },
+]

@@ -1,0 +1,21 @@
+[package]
+name = "vmate-domain"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+description = "Pure vitap-mate app domain logic, state machines, view models and calculators (zero I/O, zero async)"
+
+[features]
+default = []
+# Enabled only by vmate-ffi so pure domain tests compile with zero UniFFI overhead.
+uniffi = ["dep:uniffi"]
+
+[dependencies]
+vtop-proto = { path = "../vtop-proto" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+uniffi = { version = "0.32.2", default-features = false, optional = true }
+
+[lints]
+workspace = true

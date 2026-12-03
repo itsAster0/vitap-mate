@@ -6,6 +6,7 @@ mod base_client;
 mod client;
 mod socket;
 pub(crate) mod value;
+pub(crate) mod wire;
 
 #[cfg(test)]
 mod tests;

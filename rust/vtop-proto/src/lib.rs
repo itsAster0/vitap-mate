@@ -34,6 +34,9 @@ pub mod types;
 
 pub use error::{VtopError, VtopResult};
 
+/// Intermediate CA VTOP sometimes fails to send in its chain.
+pub const VITAP_INTERMEDIATE_CA_PEM: &str = include_str!("../assets/sectigo_dv_r36.pem");
+
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Seconds since the unix epoch; 1 if the clock is before it.

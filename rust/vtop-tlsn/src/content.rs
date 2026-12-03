@@ -25,8 +25,8 @@ pub const VTOP_HOST: &str = "vtop.vitap.ac.in";
 pub const CONTENT_PATH: &str = "/vtop/content";
 /// Tomcat's session id: 32 hex digits.
 pub const SESSION_LEN: usize = 32;
-/// The intermediate VTOP sometimes leaves out of its chain (vtop-core's copy).
-pub const SECTIGO_DV_R36: &str = include_str!("../../vtop-core/assets/sectigo_dv_r36.pem");
+/// The intermediate VTOP sometimes leaves out of its chain.
+pub const SECTIGO_DV_R36: &str = vtop_proto::VITAP_INTERMEDIATE_CA_PEM;
 /// `/vtop/content` from its first byte to the `authorizedIDX` value, from a real page: static
 /// markup only, no holes.
 const CONTENT_TEMPLATE: &str = include_str!("../assets/content.tmpl");

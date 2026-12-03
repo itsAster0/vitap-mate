@@ -329,3 +329,5 @@ fn decode<T: DeserializeOwned>(file: &str, bytes: &[u8]) -> Option<T> {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod upgrade_tests;

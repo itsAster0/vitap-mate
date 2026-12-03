@@ -18,7 +18,7 @@ use crate::config::VtopConfig;
 use crate::error::{VtopError, VtopResult};
 
 /// Intermediate CA VTOP sometimes fails to send in its chain.
-pub const VITAP_INTERMEDIATE_CA_PEM: &str = include_str!("../../assets/sectigo_dv_r36.pem");
+pub use vtop_proto::VITAP_INTERMEDIATE_CA_PEM;
 
 /// Headers every VTOP request carries, names in lower case. Desktop
 /// Firefox on Linux, so VTOP serves the layout the parser expects; bump

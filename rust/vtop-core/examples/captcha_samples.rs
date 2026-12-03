@@ -19,7 +19,7 @@ use base64::{Engine as _, engine::general_purpose::STANDARD};
 use vtop_core::parser::page;
 
 const BASE: &str = "https://vtop.vitap.ac.in";
-const CA_PEM: &str = include_str!("../assets/sectigo_dv_r36.pem");
+const CA_PEM: &str = vtop_core::client::VITAP_INTERMEDIATE_CA_PEM;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
