@@ -5,6 +5,8 @@ import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -87,6 +89,8 @@ internal fun MessMenuView(menu: MessMenu, sheetIndex: Int, inTab: Boolean, heade
     var selected by rememberSaveable { mutableIntStateOf(if (today in first..last) today else first) }
     var showRules by rememberSaveable { mutableStateOf(false) }
     var timings by remember { mutableStateOf(false) }
+    // Scroll to the meal on now (or next) once per open, not on every tick or day switch.
+    var focused by rememberSaveable { mutableStateOf(false) }
     LazyColumn(Modifier.testTag("docs.mess"), contentPadding = PaddingValues(Space.md, Space.sm, Space.md, 96.dp)) {
         item { header() }
         if (menu.sheets.size > 1) item {
@@ -142,7 +146,9 @@ internal fun MessMenuView(menu: MessMenu, sheetIndex: Int, inTab: Boolean, heade
                                 bottomEnd = if (meal.ordinal == Meal.entries.lastIndex) end else inner,
                                 bottomStart = if (meal.ordinal == Meal.entries.lastIndex) end else inner,
                             )
-                            MealCard(meal, sheet.itemsFor(dom, meal), windows[meal.ordinal], status, minute, Modifier.padding(bottom = 3.dp), shape = shape, onTimes = { timings = true })
+                            val bring = remember { BringIntoViewRequester() }
+                            if (!focused && meal == focusMeal) LaunchedEffect(Unit) { bring.bringIntoView(); focused = true }
+                            MealCard(meal, sheet.itemsFor(dom, meal), windows[meal.ordinal], status, minute, Modifier.padding(bottom = 3.dp).bringIntoViewRequester(bring), shape = shape, onTimes = { timings = true })
                         }
                     }
                 }
