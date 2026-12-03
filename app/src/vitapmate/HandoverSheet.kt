@@ -9,7 +9,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.*
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import com.composables.icons.lucide.Bot
 import com.composables.icons.lucide.Check
@@ -25,6 +24,7 @@ import vitapmate.data.HandoverConsent
 import vitapmate.data.HandoverConsent.Sheet
 import vitapmate.data.byAiApp
 import vitapmate.data.who
+import vitapmate.ui.nums
 import vitapmate.ui.AppTheme
 import vitapmate.ui.rememberHaptics
 import vitapmate.ui.rememberNow
@@ -173,7 +173,7 @@ private fun DetailRow(icon: ImageVector, label: String, value: String, tag: Stri
             Text(label, style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant)
             Text(
                 value,
-                style = MaterialTheme.typography.titleMedium.let { if (mono) it.copy(fontFamily = FontFamily.Monospace) else it },
+                style = MaterialTheme.typography.titleMedium.let { if (mono) it.nums() else it },
                 color = scheme.onSurface,
             )
             note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant) }

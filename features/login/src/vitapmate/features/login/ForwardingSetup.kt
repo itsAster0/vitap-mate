@@ -34,6 +34,7 @@ import vitapmate.core.Forwarding
 import vitapmate.core.ForwardingHint
 import vitapmate.core.GmailConfirmation
 import vitapmate.core.SetupStep
+import vitapmate.ui.nums
 import vitapmate.ui.AppTheme
 import vitapmate.ui.Button
 import vitapmate.ui.ButtonVariant
@@ -236,7 +237,7 @@ private fun AddressCard(address: String, label: String, on: Boolean) {
             Text(
                 address,
                 Modifier.weight(1f).testTag("forwarding.address"),
-                style = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold),
+                style = MaterialTheme.typography.bodyLarge.nums().copy(fontWeight = FontWeight.SemiBold),
                 color = scheme.onSurface,
             )
             IconButton({ copy(context, "Forwarding address", address) }, Modifier.testTag("forwarding.copy")) { Icon(Lucide.Copy, "Copy the address", tint = accent.onSubtle) }
@@ -324,7 +325,7 @@ private fun Confirmation(confirm: GmailConfirmation, collegeMail: String?, canIg
         Callout(if (confirm.from == ConfirmFrom.COLLEGE_INBOX) Lucide.GraduationCap else Lucide.MailCheck, tone, said) {
             if (code != null && (link == null || showCode)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(code, Modifier.weight(1f).testTag("forwarding.confirm_code"), style = MaterialTheme.typography.titleLarge.copy(fontFamily = FontFamily.Monospace))
+                    Text(code, Modifier.weight(1f).testTag("forwarding.confirm_code"), style = MaterialTheme.typography.titleLarge.nums())
                     IconButton({ copy(context, "Gmail confirmation code", code) }) { Icon(Lucide.Copy, "Copy the code") }
                 }
             }

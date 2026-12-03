@@ -7,22 +7,23 @@ import androidx.compose.ui.text.font.*
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.unit.*
 import design.generated.resources.Res
-import design.generated.resources.inter
+import design.generated.resources.google_sans_flex
 import kotlin.math.exp
 import org.jetbrains.compose.resources.Font
 
-/** Inter (variable, Latin subset with opsz pinned at 14), one face per weight. */
+/** Google Sans Flex (variable, Latin subset with opsz 14, wdth 100 and ROND 0 pinned), one face per weight. */
 @Composable
-fun rememberInter(): FontFamily {
+fun rememberFont(): FontFamily {
     val fonts = (100..900 step 100).map {
-        Font(Res.font.inter, FontWeight(it), variationSettings = FontVariation.Settings(FontVariation.weight(it)))
+        Font(Res.font.google_sans_flex, FontWeight(it), variationSettings = FontVariation.Settings(FontVariation.weight(it)))
     }
     return remember(fonts) { FontFamily(fonts) }
 }
 
 /**
- * Inter at [size] sp with Inter's "dynamic metrics" tracking, so headings sit tight and captions
- * keep a little air; [height] is a multiple of the size, centred.
+ * The app font at [size] sp with Inter's "dynamic metrics" tracking, so headings sit tight and
+ * captions keep a little air; [height] is a multiple of the size, centred.
+ * shortcut: the tracking curve is Inter's, not retuned for Google Sans Flex; retune if small labels look cramped.
  */
 private fun tracked(size: Float, height: Float, family: FontFamily, weight: FontWeight? = null): TextStyle {
     val em = -0.0223f + 0.185f * exp(-0.1745f * size)
@@ -37,7 +38,7 @@ private fun tracked(size: Float, height: Float, family: FontFamily, weight: Font
 }
 
 /**
- * The M3 type scale in Inter at the Flutter app's sizes (forui touch: xs 14, sm 16, md 18, lg 20,
+ * The M3 type scale in the app font at the Flutter app's sizes (forui touch: xs 14, sm 16, md 18, lg 20,
  * xl 22, xl2 30, xl3 36) with M3-like line heights; emphasized styles one or two weights up.
  */
 internal fun appTypography(f: FontFamily): Typography {

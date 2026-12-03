@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.*
 import com.composables.icons.lucide.Lock
 import com.composables.icons.lucide.Lucide
 import kotlinx.coroutines.launch
+import vitapmate.ui.nums
 import vitapmate.ui.rememberHaptics
 import kotlin.math.roundToInt
 import vitapmate.core.WrappedReport
@@ -304,7 +305,7 @@ private fun receiptName(name: String, lab: Boolean) = name.trim().uppercase().le
 private fun Receipt(r: WrappedReport, c: SlideContext) {
     val paper = MaterialTheme.colorScheme.inverseSurface
     val ink = MaterialTheme.colorScheme.inverseOnSurface
-    val mono = type(11f, 500, -0.02f, 1.5f).copy(fontFamily = FontFamily.Monospace, color = ink)
+    val mono = type(11f, 500, -0.02f, 1.5f).nums().copy(color = ink)
     val bold = mono.copy(fontWeight = FontWeight.Bold)
     @Composable
     fun Line(a: String, b: String) {

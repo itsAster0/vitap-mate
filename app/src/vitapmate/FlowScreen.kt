@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.*
 import androidx.compose.ui.text.font.*
+import vitapmate.ui.nums
 import vitapmate.ui.StatTile
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -87,7 +88,7 @@ private fun LineRow(line: LogLine, modifier: Modifier) {
         route -> scheme.primary
         else -> scheme.outlineVariant
     }
-    val mono = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace, fontSize = 12.sp, lineHeight = 16.sp)
+    val mono = MaterialTheme.typography.bodySmall.nums().copy(fontSize = 12.sp, lineHeight = 16.sp)
     val small = mono.copy(fontSize = 10.5.sp, lineHeight = 14.sp)
     Row(
         modifier.padding(horizontal = 16.dp, vertical = 2.dp).fillMaxWidth().height(IntrinsicSize.Min).clip(Corners.tight)

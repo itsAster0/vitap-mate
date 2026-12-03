@@ -206,7 +206,7 @@ internal fun inks(ink: Ink?): Inks {
     return Inks(t.subtle, t.base, t.onSubtle, s.surface, lerp(t.subtle, t.base, 0.55f), s.surface.copy(alpha = 0.6f))
 }
 
-// Type: Inter, emphasized, tight like the mockups.
+// Type: the app font, emphasized, tight like the mockups.
 
 @Composable
 @ReadOnlyComposable

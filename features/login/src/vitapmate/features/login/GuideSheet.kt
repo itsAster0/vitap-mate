@@ -28,6 +28,7 @@ import com.composables.icons.lucide.MailCheck
 import com.composables.icons.lucide.RefreshCw
 import com.composables.icons.lucide.TriangleAlert
 import com.composables.icons.lucide.X
+import vitapmate.ui.nums
 import vitapmate.ui.AppTheme
 import vitapmate.ui.Button
 import vitapmate.ui.ButtonVariant
@@ -131,7 +132,7 @@ private fun CopyChip(label: String, value: String, copyTag: String? = null) {
         Text(
             value,
             Modifier.weight(1f),
-            style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold),
+            style = MaterialTheme.typography.bodyMedium.nums().copy(fontWeight = FontWeight.SemiBold),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )

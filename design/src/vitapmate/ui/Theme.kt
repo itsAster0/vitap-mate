@@ -130,7 +130,7 @@ object AppTheme {
 }
 
 /**
- * Material 3 Expressive with Inter and [palette]'s colours; null [palette] takes the wallpaper's
+ * Material 3 Expressive with Google Sans Flex and [palette]'s colours; null [palette] takes the wallpaper's
  * (Android 12+, else the default palette). Status tones lean toward the accent. [pureBlack]
  * makes dark surfaces black (OLED).
  */
@@ -145,9 +145,9 @@ fun AppTheme(dark: Boolean = isSystemInDarkTheme(), palette: Palette? = Palette.
         else dynamicDarkColorScheme(context).let { if (pureBlack) it.copy(background = Color.Black, surface = Color.Black, surfaceContainerLowest = Color.Black) else it }
         else -> remember(dark, chosen, pureBlack) { appColorScheme(dark, chosen, pureBlack) }
     }
-    val inter = rememberInter()
-    val type = remember(inter) { AppType(inter) }
-    val typography = remember(inter) { appTypography(inter) }
+    val font = rememberFont()
+    val type = remember(font) { AppType(font) }
+    val typography = remember(font) { appTypography(font) }
     val snackbar = remember { SnackbarHostState() }
     MaterialExpressiveTheme(scheme, AppMotionScheme, AppShapes, typography) {
         CompositionLocalProvider(

@@ -14,7 +14,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.focus.*
 import androidx.compose.ui.platform.*
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.*
 import com.composables.icons.lucide.Copy
 import com.composables.icons.lucide.History
@@ -35,6 +34,7 @@ import vitapmate.core.pairCode
 import vitapmate.data.rememberLive
 import vitapmate.features.login.ago
 import vitapmate.observability.Log
+import vitapmate.ui.nums
 import vitapmate.ui.AppDialog
 import vitapmate.ui.AppTheme
 import vitapmate.ui.Button
@@ -179,7 +179,7 @@ internal fun PairSheet(onDone: () -> Unit, onDismiss: () -> Unit) {
             vitapmate.ui.rememberSyncedTextFieldState(text) { text = it },
             Modifier.fillMaxWidth().focusRequester(typing).testTag("connected_apps.code"),
             enabled = !busy,
-            textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace, letterSpacing = 0.12.em),
+            textStyle = MaterialTheme.typography.bodyLarge.nums().copy(letterSpacing = 0.12.em),
             label = { Text("Or type the code") },
             placeholder = { Text("XXXXX-XXXXX") },
             isError = text.isNotBlank() && code == null && text.filter { it.isLetterOrDigit() }.length >= 10,
@@ -262,7 +262,7 @@ private fun Copyable(label: String, value: String, tag: String, onCopy: () -> Un
     Column(Modifier.fillMaxWidth().background(scheme.surfaceContainerHighest, MaterialTheme.shapes.large).padding(start = Space.lg, top = Space.md, bottom = Space.md, end = Space.xs)) {
         Text(label, style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant)
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(value, Modifier.weight(1f).testTag(tag), style = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace))
+            Text(value, Modifier.weight(1f).testTag(tag), style = MaterialTheme.typography.bodyLarge.nums())
             IconButton(onCopy, Modifier.testTag("$tag.copy")) { Icon(Lucide.Copy, "Copy $label") }
         }
     }

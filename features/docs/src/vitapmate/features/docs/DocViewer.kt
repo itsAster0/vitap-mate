@@ -124,7 +124,7 @@ private fun TextView(doc: Doc, embedded: Boolean, onFailed: (Throwable) -> Unit)
             LazyColumn(Modifier.fillMaxSize().padding(horizontal = Space.sm).background(AppTheme.colors.card, MaterialTheme.shapes.medium).padding(Space.md)) {
                 if (lines.isEmpty()) item { Text("No matches found.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 items(lines) { line ->
-                    Text(marked(line, needle, highlight), fontFamily = FontFamily.Monospace, fontSize = 13.sp, lineHeight = 19.sp)
+                    Text(marked(line, needle, highlight), fontSize = 13.sp, lineHeight = 19.sp)
                 }
             }
         }

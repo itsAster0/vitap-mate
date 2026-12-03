@@ -9,7 +9,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.*
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.Ban
 import com.composables.icons.lucide.CalendarClock
@@ -20,6 +19,7 @@ import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.RefreshCw
 import com.composables.icons.lucide.Repeat
 import com.composables.icons.lucide.TriangleAlert
+import vitapmate.ui.nums
 import vitapmate.ui.AppTheme
 import vitapmate.ui.LocalContentPadding
 import vitapmate.ui.SectionCard
@@ -168,7 +168,7 @@ private fun Explained(n: Int, title: String, body: String, math: String? = null,
                 Text(
                     it,
                     Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.shapes.medium).padding(horizontal = Space.md, vertical = Space.sm),
-                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                    style = MaterialTheme.typography.bodySmall.nums(),
                 )
             }
             visual?.invoke()
