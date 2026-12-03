@@ -14,7 +14,6 @@ use tracing::{info, warn};
 use crate::{ACCOUNT, Account, Core, Slot, demo, traced_sync};
 
 /// [`PasswordCipher::seal`]'s answer.
-#[derive(uniffi::Enum)]
 pub enum Sealing {
     Sealed {
         sealed: String,
@@ -24,7 +23,6 @@ pub enum Sealing {
 }
 
 /// [`PasswordCipher::open`]'s answer.
-#[derive(uniffi::Enum)]
 pub enum Opening {
     Opened {
         plain: String,
@@ -36,9 +34,7 @@ pub enum Opening {
     Unavailable,
 }
 
-/// Seals the saved VTOP password at rest; Kotlin implements it with an AES-GCM key in the
-/// Android Keystore. Called off the main thread; neither call may throw.
-#[uniffi::export(with_foreign)]
+/// Seals the saved VTOP password at rest (bridged from [`crate::SecretPort`]).
 pub trait PasswordCipher: Send + Sync {
     /// `plain` sealed as opaque text.
     fn seal(&self, plain: String) -> Sealing;

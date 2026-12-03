@@ -8,7 +8,6 @@ use std::sync::Arc;
 /// The client never calls these while holding its lock, but implementations should still not
 /// call the listener synchronously from inside `open`, `send` or `disconnect`: deliver its calls
 /// from the socket's own thread (as `SocketConvexNetwork` does).
-#[uniffi::export(with_foreign)]
 pub trait ConvexNetwork: Send + Sync {
     /// Starts connecting to `url` and returns at once. Must not call `listener` before
     /// returning.

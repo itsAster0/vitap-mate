@@ -13,8 +13,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use tracing::info;
 use vtop_core::session::{CookieStore, ResettableJar};
 
-/// The app's cookie store (`CookieManager`). Called off the main thread.
-#[uniffi::export(with_foreign)]
+/// Internal cookie-store adapter (bridged from [`crate::CookiePort`]). Called off the main thread.
 pub trait SharedCookies: Send + Sync {
     /// The `Cookie` header for `url`; None without cookies.
     fn cookie(&self, url: String) -> Option<String>;

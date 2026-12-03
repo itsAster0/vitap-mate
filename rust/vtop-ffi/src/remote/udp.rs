@@ -87,13 +87,26 @@ pub struct Datagram {
     pub data: Vec<u8>,
 }
 
-/// The app's UDP: sockets on the network it uses, and DNS on that network.
-#[uniffi::export(with_foreign)]
+/// Internal UDP adapter (bridged from [`crate::NetPort`]).
 #[async_trait::async_trait]
 pub trait UdpNetwork: Send + Sync {
     /// A new socket on any local port (quick: binding sends nothing).
+    #[cfg_attr(
+        not(feature = "udp"),
+        expect(
+            dead_code,
+            reason = "only called by Vm1UdpRoute when feature \"udp\" is on"
+        )
+    )]
     fn open(&self) -> Result<Arc<dyn UdpSocket>, TransportError>;
     /// `host`'s addresses (IPv4 first); empty when the lookup fails or takes over `timeout_ms`.
+    #[cfg_attr(
+        not(feature = "udp"),
+        expect(
+            dead_code,
+            reason = "only called by Vm1UdpRoute when feature \"udp\" is on"
+        )
+    )]
     async fn resolve(&self, host: String, timeout_ms: u32) -> Result<Vec<String>, TransportError>;
 }
 

@@ -36,6 +36,7 @@ mod docs;
 mod events;
 mod gmail;
 mod guides;
+mod host;
 mod inspector;
 mod mess_menu;
 mod nav_tabs;
@@ -84,6 +85,9 @@ pub use docs::{
 };
 pub use events::{AppEvents, SecretBox, SecretError, UrlOpener};
 pub use gmail::{GmailAccount, GmailClient, GmailError, GmailOtp, gmail_parse_client};
+pub use host::{
+    CookiePort, FlowCtx, Host, NetPort, PlatformCleanup, SecretOpen, SecretPort, SystemPort,
+};
 pub use mess_menu::{
     Meal, MealSample, MealWindow, MessDay, MessIssue, MessItem, MessKind, MessMenu, MessMenuError,
     MessPhase, MessPreview, MessReplaces, MessSheet, MessSheetPreview, MessSource, MessTable,
@@ -527,28 +531,14 @@ enum Signed {
     },
 }
 
-/// What the app hands [`Core::new`]: its HTTP stack, cookie store, sockets, consent prompt,
+/// What the app hands [`Core::new`]: its 4 platform I/O ports ([`Host`]), OTP prompt,
 /// Developer config and this phone's name. One record, so the app can't leave a piece out.
 #[derive(uniffi::Record)]
 pub struct Platform {
-    /// Carries VTOP's (and the Proxy route's) hops.
-    pub http: Arc<dyn transport::HttpTransport>,
-    /// Android's `CookieManager`, shared with the web view.
-    pub cookies: Arc<dyn SharedCookies>,
-    /// The UDP route's sockets.
-    pub udp: Arc<dyn remote::udp::UdpNetwork>,
-    /// The server's WebSocket.
-    pub convex: Arc<dyn convex::ConvexNetwork>,
-    /// Account proofs' WebSockets.
-    pub proof: Arc<dyn remote::account_proof::ProofNetwork>,
-    /// Seals the saved password (the Android Keystore).
-    pub cipher: Arc<dyn PasswordCipher>,
+    /// Network, cookies, secrets, and OS integration ports.
+    pub host: Host,
     /// Shows the OTP prompt ([`otp`]).
     pub otp: Arc<dyn otp::OtpListener>,
-    /// Seals small secret files (the Android Keystore).
-    pub secrets: Arc<dyn SecretBox>,
-    /// Opens the browser.
-    pub urls: Arc<dyn UrlOpener>,
     pub dev: dev::DevConfig,
     /// The name the server shows for this phone ("OnePlus CPH2573").
     pub device_label: String,
@@ -588,6 +578,11 @@ struct Shared {
     otp: Arc<otp::Board>,
     secrets: Option<Arc<dyn SecretBox>>,
     urls: Option<Arc<dyn UrlOpener>>,
+    #[expect(
+        dead_code,
+        reason = "stored for Phase 4 connectivity and platform cleanup hooks"
+    )]
+    system: Option<Arc<dyn SystemPort>>,
     /// Gmail BYOK account cache and operation serializer (`gmail.rs`).
     gmail: Mutex<gmail::State>,
     gmail_lock: futures::lock::Mutex<()>,
@@ -630,8 +625,8 @@ type TestPages = Arc<
         + Sync,
 >;
 
-impl From<Platform> for Shared {
-    fn from(platform: Platform) -> Self {
+impl Shared {
+    fn from_platform(platform: Platform, data_dir: PathBuf) -> Self {
         let dev = &platform.dev;
         info!(
             session_reuse_minutes = dev.session_reuse_minutes,
@@ -640,17 +635,26 @@ impl From<Platform> for Shared {
             clock_shift_min = dev.clock_shift_min,
             "platform: foreign"
         );
+        let Host {
+            net,
+            cookies,
+            secrets,
+            system,
+        } = platform.host;
         let shared = Self {
             dev: Some(platform.dev),
-            http: Some(Arc::new(transport::Foreign(platform.http))),
-            cookies: store::cookies::Shared::new(platform.cookies),
-            udp: Some(platform.udp),
-            convex: Some(platform.convex),
-            proof: Some(platform.proof),
+            http: Some(Arc::new(transport::Foreign(host::http_transport(
+                net.clone(),
+            )))),
+            cookies: store::cookies::Shared::new(host::shared_cookies(cookies)),
+            udp: Some(host::udp_network(net.clone())),
+            convex: Some(host::convex_network(net.clone())),
+            proof: Some(host::proof_network(net, system.clone())),
             label: Some(platform.device_label.trim().chars().take(64).collect()),
-            cipher: Some(platform.cipher),
-            secrets: Some(platform.secrets),
-            urls: Some(platform.urls),
+            cipher: Some(host::password_cipher(secrets.clone())),
+            secrets: Some(host::secret_box(secrets, data_dir)),
+            urls: Some(host::url_opener(system.clone())),
+            system: Some(system),
             ..Self::default()
         };
         shared.otp.set_listener(platform.otp);
@@ -688,7 +692,8 @@ impl Core {
         cache_dir: String,
         platform: Platform,
     ) -> Result<Arc<Self>, CoreError> {
-        Self::open(flow, data_dir, cache_dir, platform.into())
+        let shared = Shared::from_platform(platform, PathBuf::from(&data_dir));
+        Self::open(flow, data_dir, cache_dir, shared)
     }
 
     /// The cached semester list with the selected one, if a list was fetched.

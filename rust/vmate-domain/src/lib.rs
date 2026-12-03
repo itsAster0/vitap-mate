@@ -15,6 +15,7 @@
 #[cfg(feature = "uniffi")]
 uniffi::setup_scaffolding!();
 
+pub mod contract;
 pub mod foundations;
 pub mod pages;
 pub mod policy;

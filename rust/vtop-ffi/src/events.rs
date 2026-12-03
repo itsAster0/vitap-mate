@@ -67,16 +67,14 @@ impl From<uniffi::UnexpectedUniFFICallbackError> for SecretError {
     }
 }
 
-/// Small secret files sealed by the platform (the Android Keystore's AES-GCM), one per `name`.
-#[uniffi::export(with_foreign)]
+/// Small secret files sealed by the platform (bridged from [`crate::SecretPort`]), one per `name`.
 pub trait SecretBox: Send + Sync {
     fn seal(&self, name: String, bytes: Vec<u8>) -> Result<(), SecretError>;
     /// None when there is none, or it no longer opens (the key went with a restore).
     fn open(&self, name: String) -> Result<Option<Vec<u8>>, SecretError>;
 }
 
-/// Opens `url` in the browser (Gmail's sign-in page).
-#[uniffi::export(with_foreign)]
+/// Opens `url` in the browser (bridged from [`crate::SystemPort`]).
 pub trait UrlOpener: Send + Sync {
     fn open(&self, url: String);
 }

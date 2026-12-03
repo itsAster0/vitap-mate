@@ -73,7 +73,7 @@ internal interface SocketEvents {
 /**
  * A small RFC 6455 client over a plain [Socket] (wss: TLS with SNI and the platform's hostname
  * check; ws only to hosts the network security config lets in clear), for the server's Convex
- * socket ([SocketConvexNetwork]) and the account proof's ([SocketProofNetwork]). One coroutine on
+ * socket and the account proof's (`AndroidNetPort`). One coroutine on
  * [scope] connects and then reads; another writes the queued frames in order. So [send] and
  * [disconnect] never block or call [events], and [events] hears [SocketEvents.opened] once the
  * upgrade is accepted, each message, and exactly one [SocketEvents.closed]: "closed <code>" after

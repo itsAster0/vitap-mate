@@ -53,8 +53,7 @@ pub enum ProofOpened {
     },
 }
 
-/// Kotlin: WebSockets to the server for account proofs, on the app's network.
-#[uniffi::export(with_foreign)]
+/// Internal network adapter for account proofs (bridged from [`crate::Host`]).
 #[async_trait::async_trait]
 pub trait ProofNetwork: Send + Sync {
     /// Opens a WebSocket to `url` (`wss://…`) with `headers` as they are. Never logs `url` (it
@@ -69,6 +68,13 @@ pub trait ProofNetwork: Send + Sync {
 
     /// The phone's trusted CA certificates (DER), which the OS keeps current: the proof checks
     /// VTOP's certificate against them, so the app ships no root list of its own.
+    #[cfg_attr(
+        not(feature = "proof"),
+        expect(
+            dead_code,
+            reason = "only called by TlsnProver when feature \"proof\" is on"
+        )
+    )]
     fn trust_roots(&self) -> Vec<Vec<u8>>;
 }
 

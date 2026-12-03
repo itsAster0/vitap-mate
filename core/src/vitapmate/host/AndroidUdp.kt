@@ -1,11 +1,11 @@
-package vitapmate.data
+package vitapmate.host
 
 import android.content.Context
 import android.net.ConnectivityManager
 import java.net.DatagramPacket
 import java.net.DatagramSocket
-import java.net.InetAddress
 import java.net.Inet4Address
+import java.net.InetAddress
 import java.net.SocketTimeoutException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -15,24 +15,25 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import vitapmate.core.Datagram
 import vitapmate.core.TransportException
-import vitapmate.core.UdpNetwork
 import vitapmate.core.UdpSocket
 
 /**
- * The UDP route's sockets (Rust's vtop-wire client runs on them): [java.net.DatagramSocket]s and
- * DNS on the network the phone uses at the time, blocking calls on [Dispatchers.IO].
+ * UDP sockets and DNS on the active Android network, backing [AndroidNetPort] (Rust's vtop-wire
+ * client runs on them; blocking calls run on [Dispatchers.IO]).
  */
-class VtopUdp(context: Context) : UdpNetwork {
+class AndroidUdp(context: Context) {
     private val connectivity = context.getSystemService(ConnectivityManager::class.java)
     private val lookups = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    override fun open(): UdpSocket {
+    fun open(): UdpSocket = try {
         val socket = DatagramSocket()
         runCatching { connectivity?.activeNetwork?.bindSocket(socket) }
-        return Socket(socket)
+        Socket(socket)
+    } catch (e: Exception) {
+        FailedSocket(e::class.simpleName ?: "Exception")
     }
 
-    override suspend fun resolve(host: String, timeoutMs: UInt): List<String> {
+    suspend fun resolve(host: String, timeoutMs: UInt): List<String> {
         val network = connectivity?.activeNetwork
         // DNS can't be interrupted: give up on it without waiting.
         val lookup = lookups.async { runCatching { network?.getAllByName(host) ?: InetAddress.getAllByName(host) }.getOrNull() }
@@ -63,6 +64,17 @@ class VtopUdp(context: Context) : UdpNetwork {
         }
 
         override fun shutdown() = socket.close()
+    }
+
+    /** Returned if [DatagramSocket] fails to bind so [open] never throws across FFI. */
+    private class FailedSocket(private val reason: String) : UdpSocket {
+        override suspend fun send(ip: String, port: UShort, data: ByteArray) =
+            throw TransportException.Other("udp open: $reason")
+
+        override suspend fun receive(timeoutMs: UInt): Datagram? =
+            throw TransportException.Other("udp open: $reason")
+
+        override fun shutdown() = Unit
     }
 }
 

@@ -32,6 +32,7 @@ import vitapmate.core.Header
 import vitapmate.core.ProofFrame
 import vitapmate.core.ProofOpened
 import vitapmate.core.NoHandle
+import vitapmate.host.AndroidNetPort
 
 class WebSocketTest {
     private val mask = byteArrayOf(0x37, 0xfa.toByte(), 0x21, 0x3d)
@@ -120,8 +121,8 @@ class WebSocketTest {
     private fun next(): String = events.poll(5, TimeUnit.SECONDS) ?: error("no event")
 
     private fun open(cleartext: Boolean = true): ConvexSocket =
-        SocketConvexNetwork(scope, SSLSocketFactory.getDefault() as SSLSocketFactory) { cleartext }
-            .open("ws://127.0.0.1:${server.localPort}/api/sync", listener)
+        AndroidNetPort(scope, SSLSocketFactory.getDefault() as SSLSocketFactory) { cleartext }
+            .wsOpen("ws://127.0.0.1:${server.localPort}/api/sync", listener)
 
     /** Takes the client's upgrade and answers it with [answer] (by default, the right 101). */
     private fun handshake(answer: (key: String) -> String = { "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept(it)}\r\n\r\n" }): List<String> {
@@ -215,8 +216,8 @@ class WebSocketTest {
     }
 
     private fun proof(timeoutMs: UInt = 5_000u) = scope.async {
-        SocketProofNetwork(scope, SSLSocketFactory.getDefault() as SSLSocketFactory) { true }
-            .open("ws://127.0.0.1:${server.localPort}/proof?ticket=t", listOf(Header("X-Test", "1")), timeoutMs)
+        AndroidNetPort(scope, SSLSocketFactory.getDefault() as SSLSocketFactory) { true }
+            .proofWsOpen("ws://127.0.0.1:${server.localPort}/proof?ticket=t", listOf(Header("X-Test", "1")), timeoutMs)
     }
 
     @Test

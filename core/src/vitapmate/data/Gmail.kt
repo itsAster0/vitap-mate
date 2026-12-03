@@ -84,7 +84,7 @@ object Gmail {
         app = context.applicationContext
     }
 
-    /** Reads the saved account from Rust (`SecretBox`). */
+    /** Reads the saved account from Rust (`SecretPort`). */
     internal fun load(core: Core, flow: String) {
         account = core.gmailAccount(flow)?.let(::Account)
     }
@@ -93,7 +93,7 @@ object Gmail {
     fun parseClient(bytes: ByteArray): Client = mapErrors { Client(gmailParseClient(bytes)) }
 
     /**
-     * Signs in with [client] in the browser (Rust opens the URL through `UrlOpener` and runs the
+     * Signs in with [client] in the browser (Rust opens the URL through `SystemPort` and runs the
      * loopback listener + PKCE exchange), wrapped in [SignInService].
      */
     suspend fun connect(client: Client, regno: String, flow: String): Account = withContext(Dispatchers.IO) {

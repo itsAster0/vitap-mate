@@ -38,6 +38,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         // Settings first: the core reads the developer settings when it starts.
         Settings.load(applicationContext)
+        AppCore.onRescheduleBackgroundSync = { BackgroundSync.apply(applicationContext) }
         AppCore.start(applicationContext)
         // Another student can only sign in from the app's screens: followed from here on.
         AccountTeardown.follow(applicationContext)

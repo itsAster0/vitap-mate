@@ -1,22 +1,25 @@
-package vitapmate.data
+package vitapmate.host
 
+import android.content.Context
+import android.net.ConnectivityManager
+import android.util.Base64
 import java.io.File
 import java.io.IOException
 import java.io.InterruptedIOException
+import java.net.HttpURLConnection
 import java.net.InetSocketAddress
 import java.net.NoRouteToHostException
 import java.net.Proxy
 import java.net.SocketException
+import java.net.URL
 import java.net.UnknownHostException
 import java.security.KeyStore
 import java.security.cert.CertificateFactory
+import javax.net.ssl.HttpsURLConnection
 import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLException
 import javax.net.ssl.TrustManagerFactory
 import javax.net.ssl.X509TrustManager
-import java.net.HttpURLConnection
-import java.net.URL
-import javax.net.ssl.HttpsURLConnection
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.Dispatchers
@@ -26,21 +29,47 @@ import kotlinx.coroutines.withTimeoutOrNull
 import vitapmate.core.Header
 import vitapmate.core.HttpRequest
 import vitapmate.core.HttpResponse
-import vitapmate.core.HttpTransport
 import vitapmate.core.TransportException
 import vitapmate.core.vtopIntermediateCa
+import vitapmate.observability.Log
+
+/** Single-hop HTTP stack used behind [AndroidNetPort]. */
+internal interface HttpClient {
+    suspend fun send(request: HttpRequest): HttpResponse
+}
 
 /**
- * VTOP's HTTP hops over the platform's [HttpURLConnection], for Rust (`Platform.http`). Rust
- * adds and stores the cookies (in [VtopCookies]), follows redirects and decides retries, so this
- * client has no cookie jar and follows nothing; a body is streamed with a fixed length, so the
- * platform never sends it twice. A download's body goes straight to the file Rust names
- * (`downloadTo`), never whole into memory or across to Rust. TLS trusts the system CAs plus the
- * intermediate VTOP leaves out of its chain; with Developer → Inspect Traffic on, also
- * [inspectProxy] and [inspectCas] (read once, as Rust's). Logs nothing: Rust logs each request
- * without secrets.
+ * [AndroidHttp] configured for [context]; when [inspectTraffic] is on (Developer → Inspect
+ * Traffic), routes through the system Wi-Fi proxy and trusts user-installed CAs.
  */
-class VtopHttp(private val inspectProxy: String?, private val inspectCas: List<String>) : HttpTransport {
+internal fun androidHttpFor(context: Context, inspectTraffic: Boolean): AndroidHttp {
+    if (!inspectTraffic) return AndroidHttp(null, emptyList())
+    val proxy = context.getSystemService(ConnectivityManager::class.java)?.defaultProxy
+        ?.takeIf { !it.host.isNullOrEmpty() }?.let { "${it.host}:${it.port}" }
+    val cas = runCatching {
+        val store = KeyStore.getInstance("AndroidCAStore").apply { load(null) }
+        store.aliases().toList().filter { it.startsWith("user:") }.mapNotNull { alias ->
+            store.getCertificate(alias)?.encoded?.let {
+                "-----BEGIN CERTIFICATE-----\n" + Base64.encodeToString(it, Base64.DEFAULT) + "-----END CERTIFICATE-----\n"
+            }
+        }
+    }.getOrElse { e ->
+        Log.warn("core", "user CAs not read: ${e::class.simpleName}")
+        emptyList()
+    }
+    Log.warn("core", "traffic inspection on", fields = mapOf("proxy" to (proxy ?: "none"), "cas" to "${cas.size}"))
+    return AndroidHttp(proxy, cas)
+}
+
+/**
+ * Single-hop HTTP over Android's [HttpURLConnection], backing [AndroidNetPort]. Rust adds and
+ * stores cookies (via `CookiePort`), follows redirects, and decides retries, so this client has
+ * no cookie jar and follows nothing; request bodies stream with fixed length so the platform
+ * never resends them. Downloads stream directly to `downloadTo`, never whole in memory or across
+ * FFI. TLS trusts system CAs plus VTOP's missing intermediate; with Developer → Inspect Traffic
+ * on, also [inspectProxy] and [inspectCas]. Logs nothing: Rust logs each request without secrets.
+ */
+class AndroidHttp(private val inspectProxy: String?, private val inspectCas: List<String>) : HttpClient {
     private val tls by lazy {
         // VTOP drops a connection idle for 60 s; the platform's pool keeps them 5 min by default.
         System.setProperty("http.keepAliveDuration", "50000")
@@ -109,10 +138,9 @@ class VtopHttp(private val inspectProxy: String?, private val inspectCas: List<S
 
     private companion object {
         /**
-         * As reqwest's `is_timeout` / `is_connect`; the platform's messages carry no URL query. A
-         * SocketException (a pooled connection the phone dropped while the app was in the
-         * background: "connection abort", "reset") is a connect failure, so Rust retries it once
-         * unless the request is sent at most once.
+         * Mirrors reqwest's `is_timeout` / `is_connect`; the platform's messages carry no URL query.
+         * A SocketException (a pooled connection dropped while backgrounded: "connection abort",
+         * "reset") is a connect failure so Rust retries it once unless the request is non-idempotent.
          */
         fun failure(e: IOException): TransportException {
             val reason = "${e::class.java.simpleName}: ${e.message}"

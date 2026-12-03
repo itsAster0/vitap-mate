@@ -1,4 +1,4 @@
-package vitapmate.data
+package vitapmate.host
 
 import android.content.Context
 import android.net.http.HttpEngine
@@ -24,21 +24,20 @@ import kotlinx.coroutines.withTimeoutOrNull
 import vitapmate.core.Header
 import vitapmate.core.HttpRequest
 import vitapmate.core.HttpResponse
-import vitapmate.core.HttpTransport
 import vitapmate.core.TransportException
 import vitapmate.observability.Log
 
 /**
- * [VtopHttp]'s job on Android 14+'s [HttpEngine] (the platform's Cronet: HTTP/3 where the
+ * [AndroidHttp]'s job on Android 14+'s [HttpEngine] (the platform's Cronet: HTTP/3 where the
  * server offers it, else HTTP/2 or 1.1), behind Developer → HttpEngine. Same contract: one hop,
  * a 3xx comes back as it is (the request is cancelled at the redirect, so its body is dropped),
  * no cookies of its own, no cache, a download goes straight to its file. TLS is the platform's,
  * so VTOP's missing intermediate comes from `res/xml/network_security_config.xml`; no proxy or
- * user CAs, so Inspect Traffic keeps [VtopHttp]. No connect timeout (HttpEngine has none to set):
- * the whole-hop timeout covers it. Logs each host's protocol once.
+ * user CAs, so Inspect Traffic keeps [AndroidHttp]. No connect timeout (HttpEngine has none to
+ * set): the whole-hop timeout covers it. Logs each host's protocol once.
  */
 @RequiresApi(34)
-class VtopHttpEngine(context: Context) : HttpTransport {
+class AndroidHttpEngine(context: Context) : HttpClient {
     private val engine by lazy {
         HttpEngine.Builder(context)
             .setEnableQuic(true)
@@ -104,7 +103,7 @@ class VtopHttpEngine(context: Context) : HttpTransport {
             if (protocols.put(host, info.negotiatedProtocol) != info.negotiatedProtocol) {
                 Log.info("http", "engine protocol", fields = mapOf("host" to host, "protocol" to info.negotiatedProtocol))
             }
-            // As VtopHttp: the body is already decoded, so its encoding and length go.
+            // As AndroidHttp: the body is already decoded, so its encoding and length go.
             val decoded = whole && info.headers.asList.any { it.key.equals("content-encoding", true) }
             val headers = info.headers.asList
                 .filterNot { decoded && (it.key.equals("content-encoding", true) || it.key.equals("content-length", true)) }
@@ -195,7 +194,7 @@ class VtopHttpEngine(context: Context) : HttpTransport {
 
     private companion object {
         /**
-         * As [VtopHttp]'s: timeouts, then no connection (Rust retries those once), then the rest.
+         * As [AndroidHttp]'s: timeouts, then no connection (Rust retries those once), then the rest.
          * A TLS failure (net::ERR_CERT_*) comes as ERROR_OTHER, so it is not retried.
          */
         fun failure(e: HttpException): TransportException {
