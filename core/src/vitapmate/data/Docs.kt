@@ -17,6 +17,7 @@ import java.io.File
 import java.io.InputStream
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -49,7 +50,9 @@ object Docs {
     private val state = mutableStateOf<List<Doc>>(emptyList())
     private val sortState = mutableStateOf(DocSort.RECENTLY_OPENED)
     private val lock = Mutex()
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(
+        SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, e -> Log.warn("docs", "uncaught: ${e::class.simpleName}", fields = mapOf("error" to e.toString().take(200))) },
+    )
     private val ready = CompletableDeferred<Unit>()
     private val readState = mutableStateOf(false)
     private var dir: File? = null
@@ -196,7 +199,7 @@ object Docs {
             resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
         } ?: "Document"
         val bytes = withContext(Dispatchers.IO) { (resolver.openInputStream(uri) ?: error("can't read the file")).use { it.readBytes() } }
-        return save(display, resolver.getType(uri), bytes, "import", null, flow)
+        return save(display, withContext(Dispatchers.IO) { resolver.getType(uri) }, bytes, "import", null, flow)
     }
 
     /** A picked or shared file copied to the cache, not in Docs yet: its name (with an extension) and type. */
@@ -264,7 +267,7 @@ object Docs {
             // Progress only: the finished file moves on, so a "completed" tap would find nothing.
             request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE)
         }
-        val downloadId = manager.enqueue(request)
+        val downloadId = withContext(Dispatchers.IO) { manager.enqueue(request) }
         Log.info("docs", "download queued", flow, mapOf("source" to source, "direct" to "$direct"))
         return scope.async {
             val done = finished(context, manager, downloadId)
@@ -342,9 +345,14 @@ object Docs {
     suspend fun useAsMessMenu(id: String, tables: List<MessTable>?, sheet: String?) =
         mutate("docs.mess_menu") { core, f -> core.messMenuUse(f, id, tables, sheet) }
 
-    suspend fun opened(id: String) = mutate("docs.opened") { core, f -> core.docOpened(f, id, System.currentTimeMillis()) }
+    // Bookkeeping only: a failure is logged, never shown or thrown into the screen.
+    suspend fun opened(id: String) {
+        attempt { mutate("docs.opened") { core, f -> core.docOpened(f, id, System.currentTimeMillis()) } }.onFailure { Log.warn("docs", "opened not saved: ${it::class.simpleName}") }
+    }
 
-    suspend fun saveView(id: String, page: Int, zoom: Float) = mutate("docs.view") { core, f -> core.docSaveView(f, id, page, zoom.toDouble()) }
+    suspend fun saveView(id: String, page: Int, zoom: Float) {
+        attempt { mutate("docs.view") { core, f -> core.docSaveView(f, id, page, zoom.toDouble()) } }.onFailure { Log.warn("docs", "view not saved: ${it::class.simpleName}") }
+    }
 
     /** Removes [id]'s file from the download folder first, then drops [id] from Rust's index. */
     suspend fun remove(id: String) {
@@ -437,6 +445,10 @@ object Docs {
      * lists SAF entries and lets Rust reconcile removed, renamed and newly added files.
      */
     suspend fun refresh() {
+        attempt { reconcile() }.onFailure { Log.warn("docs", "refresh failed: ${it::class.simpleName}") }
+    }
+
+    private suspend fun reconcile() {
         ready.await()
         val files = withContext(Dispatchers.IO) { Downloads.list() } ?: return
         lock.withLock {

@@ -192,7 +192,7 @@ private suspend fun loadExtra(flow: String, tt: Timetable, today: Int, insights:
         TimetableDay(d, tt.slots.filter { it.day + 1 == isoWeekday(d) }.map { DayClass(it, ClassDay.HELD, false, null) }, null, null, true, false, emptyList(), 0, null)
     }
     if (!insights) return Extra(bareDays(), emptyList())
-    val core = AppCore.await()
+    val core = orNull { AppCore.await() } ?: return Extra(bareDays(), emptyList())
     val days = attempt {
         core.timetableDays(flow, from, WINDOW).takeIf { it.size >= 14 } ?: error("only some days")
     }.getOrElse { e ->

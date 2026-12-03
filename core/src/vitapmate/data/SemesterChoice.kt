@@ -43,12 +43,12 @@ object SemesterChoice {
 
     /** The cached list and pick (a page fetch caches the list too), without the network. */
     suspend fun readCache(flow: String) {
-        withContext(Dispatchers.IO) { AppCore.await().semesterReadCache(flow) }
+        offMain("ui.semesters", "read cache", flow) { AppCore.await().semesterReadCache(flow) }
     }
 
     /** Fetches the list from VTOP; a failure is kept in [state], never thrown. */
     suspend fun refresh(trigger: String) = flow("semesters.refresh") { f ->
-        withContext(Dispatchers.IO) { AppCore.await().semesterRefresh(f, trigger) }
+        offMain("ui.semesters", "refresh", f) { AppCore.await().semesterRefresh(f, trigger) }
     }
 
     /** Shows [id]'s pages from now on; outlives the picker (the sheet closes on tap). */

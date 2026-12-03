@@ -38,7 +38,10 @@ fun PdfMenu(feature: String, open: Boolean, onDismiss: () -> Unit, build: suspen
                 }
                 if (file == null) return@flow showToast("Nothing to export yet", "Try again once the page has loaded.")
                 Log.info("ui.$feature", "pdf", f, mapOf("how" to if (print) "print" else "share", "bytes" to "${file.length()}"))
-                if (print) PdfExport.print(context, file) else PdfExport.share(context, file)
+                attempt { if (print) PdfExport.print(context, file) else PdfExport.share(context, file) }.onFailure {
+                    Log.warn("ui.$feature", "pdf ${if (print) "print" else "share"} failed: ${it::class.simpleName}", f)
+                    showToast("Couldn't open that", "Please try again.")
+                }
             }
         }
     }

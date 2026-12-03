@@ -1,5 +1,8 @@
 package vitapmate.ui
 
+import kotlinx.coroutines.launch
+import vitapmate.data.AppScope
+import vitapmate.data.offMain
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -40,7 +43,7 @@ object AvatarPhoto {
 
     /** Back to the initial: forgets the photo and deletes the file. */
     fun remove() {
-        Settings.avatarPath?.let { File(it).delete() }
+        Settings.avatarPath?.let { AppScope.launch { offMain("ui", "avatar delete") { File(it).delete() } } }
         Settings.avatarPath = null
     }
 
@@ -56,7 +59,7 @@ object AvatarPhoto {
             file.outputStream().use { scaled.compress(format, 90, it) }
             file.path
         }
-        Settings.avatarPath?.takeIf { it != path }?.let { File(it).delete() }
+        Settings.avatarPath?.takeIf { it != path }?.let { offMain("ui", "avatar delete") { File(it).delete() } }
         Settings.avatarPath = path
     }
 }

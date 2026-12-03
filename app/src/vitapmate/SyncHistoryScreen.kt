@@ -1,5 +1,6 @@
 package vitapmate
 
+import vitapmate.data.orNull
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -34,7 +35,7 @@ fun SyncHistoryScreen() {
     val context = LocalContext.current
     val all = rememberAllRuns(older = true)
     val runs = remember(all) { all?.filter { it.title == BACKGROUND_SYNC } }
-    val next by produceState<Long?>(null, Settings.backgroundSync, Settings.syncHours) { value = BackgroundSync.nextRunAt(context) }
+    val next by produceState<Long?>(null, Settings.backgroundSync, Settings.syncHours) { value = orNull { BackgroundSync.nextRunAt(context) } }
     val last = runs?.firstOrNull { !it.running }
     val card = AppTheme.colors.card
     val h24 = is24Hour()

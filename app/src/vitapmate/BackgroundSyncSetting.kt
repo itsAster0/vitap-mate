@@ -1,5 +1,6 @@
 package vitapmate
 
+import vitapmate.data.offMain
 import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -61,8 +62,8 @@ fun BackgroundSyncSetting(details: @Composable ColumnScope.(on: Boolean) -> Unit
     }
     val set = { value: Boolean ->
         Settings.backgroundSync = value
-        if (value) scope.launch { coreFlow("sync.health") { c, f -> c.setSyncHealth(f, SyncHealth.Active(0u)) } }
-        BackgroundSync.apply(context)
+        if (value) scope.launch { offMain("ui.settings", "sync health") { coreFlow("sync.health") { c, f -> c.setSyncHealth(f, SyncHealth.Active(0u)) } } }
+        scope.launch { offMain("ui.settings", "background sync schedule") { BackgroundSync.apply(context) } }
         if (value && Build.VERSION.SDK_INT >= 33) ask.launch(Manifest.permission.POST_NOTIFICATIONS)
         scope.logAction("settings.background_sync", "ui.settings", "background sync ${if (value) "on" else "off"}", mapOf("hours" to "${Settings.syncHours}"))
     }
@@ -115,7 +116,7 @@ fun SyncOptions() {
                     { h ->
                         if (!on) return@ConnectedChoice
                         Settings.syncHours = h
-                        BackgroundSync.apply(context)
+                        scope.launch { offMain("ui.settings", "background sync schedule") { BackgroundSync.apply(context) } }
                         scope.logAction("settings.sync_hours", "ui.settings", "sync every $h h", mapOf("hours" to "$h"))
                     },
                     tag = "settings.sync_hours",

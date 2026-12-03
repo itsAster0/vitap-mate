@@ -4,6 +4,7 @@ import android.content.Context
 import android.webkit.CookieManager
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.Dispatchers
+import vitapmate.data.offMain
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -83,7 +84,7 @@ object AccountTeardown {
                 forgetStudent(app, f)
             }
             // Rust cleared VTOP's cookies; the web view may hold others from this session.
-            attempt { CookieManager.getInstance().removeAllCookies(null) }
+            offMain("ui.settings", "web view cookies") { CookieManager.getInstance().removeAllCookies(null) }
         }
     }
 

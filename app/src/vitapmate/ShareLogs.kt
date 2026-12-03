@@ -1,5 +1,6 @@
 package vitapmate
 
+import vitapmate.ui.startSafely
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
@@ -16,7 +17,10 @@ suspend fun shareLogs(context: Context) {
         Log.error("ui.inspector", "export failed: $it")
         return
     }
-    val uri = FileProvider.getUriForFile(context, "${context.packageName}.logs", file)
+    val uri = attempt { FileProvider.getUriForFile(context, "${context.packageName}.logs", file) }.getOrElse {
+        Log.error("ui.inspector", "share failed: $it")
+        return
+    }
     val send = Intent(Intent.ACTION_SEND)
         .setType("text/plain")
         .putExtra(Intent.EXTRA_STREAM, uri)
@@ -24,5 +28,5 @@ suspend fun shareLogs(context: Context) {
         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     // The clip carries the read grant to the share sheet too, so it can preview the file.
     send.clipData = ClipData.newRawUri(file.name, uri)
-    context.startActivity(Intent.createChooser(send, "Share logs"))
+    context.startSafely(Intent.createChooser(send, "Share logs"), "ui.inspector")
 }

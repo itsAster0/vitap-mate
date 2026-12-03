@@ -1,5 +1,6 @@
 package vitapmate
 
+import vitapmate.ui.showToast
 import android.app.Activity
 import android.app.KeyguardManager
 import android.content.Context
@@ -33,7 +34,7 @@ fun rememberDeviceAuth(): DeviceAuth {
         pending = null
     }
     return remember(context, confirmScreen) {
-        DeviceAuth { title, onPassed ->
+        DeviceAuth { title, onPassed -> runCatching {
             val keyguard = context.getSystemService(KeyguardManager::class.java)
             when {
                 keyguard?.isDeviceSecure != true -> onPassed()
@@ -49,7 +50,11 @@ fun rememberDeviceAuth(): DeviceAuth {
                     }
                 }
             }
-        }
+        }.onFailure {
+            // Some phones' biometric or lock screens throw; asking again is the student's choice.
+            Log.warn("ui.device_auth", "prompt failed: ${it::class.simpleName}", fields = mapOf("error" to it.message.orEmpty().take(200)))
+            showToast("Couldn't check it's you", "Please try again.")
+        } }
     }
 }
 

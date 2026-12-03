@@ -12,6 +12,7 @@ import kotlinx.coroutines.withContext
 import vitapmate.core.ClassUp
 import vitapmate.data.AppCore
 import vitapmate.data.AppScope
+import vitapmate.data.offMain
 import vitapmate.data.Settings
 import vitapmate.data.attempt
 import vitapmate.data.clockMs
@@ -39,7 +40,7 @@ class ClassTile : TileService() {
                     val on = !Settings.classMode
                     Settings.classMode = on
                     Log.info("classmode", "tile", f, mapOf("on" to "$on"))
-                    if (on && !ClassMode.granted(app)) allow() else ClassMode.refresh(app, "classmode.tile")
+                    if (on && !withContext(Dispatchers.IO) { ClassMode.granted(app) }) allow() else ClassMode.refresh(app, "classmode.tile")
                 }
                 val next = attempt { withContext(Dispatchers.IO) { next(f) } }
                     .onFailure { Log.warn("classmode", "tile: timetable unavailable: ${it::class.simpleName}", f) }.getOrNull()
@@ -51,7 +52,7 @@ class ClassTile : TileService() {
                     else -> Tile.STATE_INACTIVE
                 }
                 if (Build.VERSION.SDK_INT >= 29) tile.subtitle = next ?: "No more classes today"
-                tile.updateTile()
+                offMain("classmode", "tile") { tile.updateTile() }
             }
         }
     }
@@ -70,7 +71,9 @@ class ClassTile : TileService() {
     /** Android's Do Not Disturb access, with the shade collapsed. */
     private fun allow() {
         val intent = Intent(android.provider.Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        if (Build.VERSION.SDK_INT >= 34) startActivityAndCollapse(PendingIntent.getActivity(this, 0, intent, PendingIntent.FLAG_IMMUTABLE))
-        else @Suppress("DEPRECATION") startActivityAndCollapse(intent)
+        runCatching {
+            if (Build.VERSION.SDK_INT >= 34) startActivityAndCollapse(PendingIntent.getActivity(this, 0, intent, PendingIntent.FLAG_IMMUTABLE))
+            else @Suppress("DEPRECATION") startActivityAndCollapse(intent)
+        }.onFailure { Log.warn("classmode", "tile: open failed: ${it::class.simpleName}") }
     }
 }

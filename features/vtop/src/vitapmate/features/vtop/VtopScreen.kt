@@ -328,7 +328,7 @@ private const val LEGACY_RECENT = "settings_vtop_recent_pages"
 
 /** The signed-in student's recent VTOP pages (Rust's); the list older versions kept goes to Rust once. */
 private suspend fun recentPages(context: Context): List<VtopPage> {
-    val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+    val prefs = withContext(Dispatchers.IO) { context.getSharedPreferences("settings", Context.MODE_PRIVATE) }
     val legacy = prefs.getString(LEGACY_RECENT, null)
     val pages = coreFlow("vtop.recent") { c, f -> c.vtopRecent(f, legacy) }
     if (legacy != null) prefs.edit().remove(LEGACY_RECENT).apply()

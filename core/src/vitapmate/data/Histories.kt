@@ -20,8 +20,7 @@ object Histories {
      * arrived. With [semester], each course is tried at most once per 15 minutes in it.
      */
     suspend fun sync(src: String, semester: String? = null, due: (Core, String) -> List<String>): Int = flow("$src.histories") { id ->
-        val core = AppCore.await()
-        val got = withContext(Dispatchers.IO) { core.historiesRefresh(id, src, semester, due(core, id)) }
+        val got = offMain("ui.$src", "histories", id) { AppCore.await().let { core -> core.historiesRefresh(id, src, semester, due(core, id)) } } ?: return@flow 0
         withContext(Dispatchers.Main) { got.forEach { arrived[it] = (arrived[it] ?: 0) + 1 } }
         got.size
     }

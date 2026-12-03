@@ -1,7 +1,6 @@
 package vitapmate
 
-import android.content.ClipData
-import android.content.ClipboardManager
+import vitapmate.ui.copyText
 import android.content.Context
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -123,6 +122,5 @@ private fun copy(context: Context, flow: String, lines: List<LogLine>) {
     val text = lines.joinToString("\n") { l ->
         "${clock(l.t)} ${l.level.name} ${l.src} ${l.msg}" + if (l.fields.isEmpty()) "" else " " + l.fields.entries.joinToString(" ") { (k, v) -> "$k=$v" }
     }
-    context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("flow $flow", text))
-    showToast("Copied", "${lines.size} lines of flow $flow", tone = ToastTone.Success)
+    if (context.copyText("flow $flow", text)) showToast("Copied", "${lines.size} lines of flow $flow", tone = ToastTone.Success)
 }

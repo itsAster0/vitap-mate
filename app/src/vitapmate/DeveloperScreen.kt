@@ -1,7 +1,6 @@
 package vitapmate
 
-import android.content.ClipData
-import android.content.ClipboardManager
+import vitapmate.ui.copyText
 import android.content.Intent
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -21,6 +20,7 @@ import com.composables.icons.lucide.Smartphone
 import com.composables.icons.lucide.SquareActivity
 import com.composables.icons.lucide.Unplug
 import kotlinx.coroutines.Dispatchers
+import vitapmate.data.offMain
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import vitapmate.core.CacheScope
@@ -97,8 +97,7 @@ fun DeveloperScreen() {
                     json == null -> showToast("Didn't work", "See flow dev.copy_cookies in the Inspector.", tone = ToastTone.Error)
                     json.isEmpty() -> showToast("No saved cookies", "Refresh a page once and try again.")
                     else -> {
-                        context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("VTOP cookies", json))
-                        showToast("Copied", "Cookie-Editor JSON is on the clipboard.")
+                        if (context.copyText("VTOP cookies", json)) showToast("Copied", "Cookie-Editor JSON is on the clipboard.")
                     }
                 }
             }
@@ -106,7 +105,7 @@ fun DeveloperScreen() {
                 if (OtpPrompt.pending) OtpPrompt.cancel()
                 dev("dev.clear_session") { c, f -> c.devClearSession(f) }?.let {
                     // The web view's cookies are the same session's.
-                    runCatching { android.webkit.CookieManager.getInstance().removeAllCookies(null) }
+                    offMain("ui.dev", "web view cookies") { android.webkit.CookieManager.getInstance().removeAllCookies(null) }
                     showToast("Session cleared", "The next fetch signs in again.")
                 } ?: showToast("Didn't work", "See flow dev.clear_session in the Inspector.", tone = ToastTone.Error)
             }
@@ -114,8 +113,8 @@ fun DeveloperScreen() {
                 BackgroundSync.runNow(context)
                 showToast("Background sync started", "Go to the home screen; a notification shows if anything changed.")
             }
-            SettingAction.TEST_NOTIFICATION -> BackgroundSync.notifyTest(context)
-            SettingAction.PREVIEW_LIVE_UPDATES -> LiveUpdates.preview(context)
+            SettingAction.TEST_NOTIFICATION -> scope.launch { offMain("ui.dev", "test notification") { BackgroundSync.notifyTest(context) } }
+            SettingAction.PREVIEW_LIVE_UPDATES -> scope.launch { offMain("ui.dev", "live preview") { LiveUpdates.preview(context) } }
             SettingAction.PREVIEW_UPDATE -> previewUpdate = true
             SettingAction.RESET_TIMES -> {
                 tunables().forEach { Settings.set(SettingChange.Tunable(it.key, null)) }

@@ -34,7 +34,6 @@ import vitapmate.core.SwitchKey
 import vitapmate.core.settingsRows
 import vitapmate.data.AccountWatch
 import vitapmate.data.Downloads
-import vitapmate.data.Foreground
 import vitapmate.data.SemesterChoice
 import vitapmate.data.Settings
 import vitapmate.data.coreFlow
@@ -80,14 +79,15 @@ fun SettingsScreen() {
     LaunchedEffect(Unit) { MailForwarding.load("settings") }
     val context = LocalContext.current
     var otpSheet by rememberSaveable { mutableStateOf(false) }
+    val dndAccess by rememberOnResume(true) { ClassMode.granted(context) }
+    val promotable by rememberOnResume(true) { LiveUpdates.promotable(context) }
     // What already shows as a warning on a row, repeated at the top; each does what its row does.
     val needs = buildList {
         if (AccountWatch.rejected) add(Need("Your account", "VTOP rejected the saved password", "account") { nav.push(Route.Screen(ACCOUNT)) })
         syncPaused()?.let { add(Need("Check for changes", "Paused: $it", "sync") { nav.push(Route.Settings(SettingsPage.NOTIFICATIONS)) }) }
         if (!AccountWatch.demo) otpWarning()?.let { add(Need("OTP auto-fill", it, "otp") { otpSheet = true }) }
-        val resumes = Foreground.resumes
-        if (remember(resumes) { ClassMode.blocked(context) }) add(Need("Allow Do Not Disturb access", "Nothing is silenced until you allow vitapmate", "class_mode") { ClassMode.allow(context) })
-        if (remember(resumes) { liveUpdatesBlocked(context) }) add(Need("Allow Live updates", "Android shows them as plain notifications until you allow it", "live_updates") { allowLiveUpdates(context) })
+        if (ClassMode.supported() && Settings.classMode && !dndAccess) add(Need("Allow Do Not Disturb access", "Nothing is silenced until you allow vitapmate", "class_mode") { ClassMode.allow(context) })
+        if (LiveUpdates.supported() && Settings.liveUpdates && !promotable) add(Need("Allow Live updates", "Android shows them as plain notifications until you allow it", "live_updates") { allowLiveUpdates(context) })
     }
     val rows = rememberSettingsRows(SettingsPage.MAIN)
     val groups = remember(rows) { rows.groups() }
@@ -247,10 +247,8 @@ private fun SignOutButton() {
 @Composable
 fun rememberSettingsRows(page: SettingsPage): List<SettingRow> {
     val context = LocalContext.current
-    // Read again on return from a system setting.
-    val resumes = Foreground.resumes
-    val dndAccess = remember(resumes) { ClassMode.supported() && ClassMode.granted(context) }
-    val livePromoted = remember(resumes) { LiveUpdates.promotable(context) }
+    val dndAccess by rememberOnResume(true) { ClassMode.supported() && ClassMode.granted(context) }
+    val livePromoted by rememberOnResume(true) { LiveUpdates.promotable(context) }
     val semesters = SemesterChoice.semesters
     val host = SettingsHost(
         demo = AccountWatch.demo,

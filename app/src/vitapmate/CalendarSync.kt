@@ -1,5 +1,6 @@
 package vitapmate
 
+import vitapmate.ui.startSafely
 import android.Manifest
 import android.content.ContentProviderOperation
 import android.content.ContentResolver
@@ -32,6 +33,7 @@ import kotlinx.coroutines.withContext
 import vitapmate.core.CalendarRow
 import vitapmate.core.SyncEvent
 import vitapmate.data.AppCore
+import vitapmate.data.offMain
 import vitapmate.data.Foreground
 import vitapmate.data.Settings
 import vitapmate.data.attempt
@@ -67,7 +69,7 @@ object CalendarSync {
         if (!Settings.calendarSync) return
         val app = context.applicationContext
         flow(flowName, unattended) { f ->
-            withContext(Dispatchers.IO) {
+            offMain("calendar", "sync", f) {
                 lock.withLock {
                     if (!granted(app)) {
                         Settings.calendarSync = false
@@ -98,7 +100,7 @@ object CalendarSync {
     /** Deletes the app's calendar and its events (turning it off). */
     suspend fun remove(context: Context) = flow("calendar.remove") { f ->
         val app = context.applicationContext
-        withContext(Dispatchers.IO) {
+        offMain("calendar", "remove", f) {
             lock.withLock {
                 if (!granted(app)) return@withLock Log.warn("calendar", "no permission, calendar left", f)
                 val cr = app.contentResolver
@@ -149,7 +151,7 @@ object CalendarSync {
                 put(Calendars.VISIBLE, 1)
                 put(Calendars.SYNC_EVENTS, 1)
             },
-        )!!,
+        ) ?: error("calendar not created"),
     )
 
     /**
@@ -192,7 +194,7 @@ object CalendarSync {
                 "settings.calendar_sync.allow",
                 Lucide.ExternalLink,
                 "In Permissions, allow Calendar, then turn this on",
-                onClick = { context.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))) },
+                onClick = { context.startSafely(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)), "calendar") },
                 tone = AppTheme.tones.warning,
             )
         }

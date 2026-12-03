@@ -1,5 +1,6 @@
 package vitapmate.features.login
 
+import vitapmate.data.orNull
 import androidx.compose.animation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -47,7 +48,7 @@ internal fun OtpSheet(
 ) {
     val scheme = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
-    LaunchedEffect(challenge) { challenge.countDown(core()) }
+    LaunchedEffect(challenge) { orNull { core() }?.let { challenge.countDown(it) } }
     val submit by rememberUpdatedState(onSubmit)
     LaunchedEffect(challenge, challenge.round) { challenge.autofill { if (challenge.canSubmit) submit() } }
     fun minimize(open: Boolean) {

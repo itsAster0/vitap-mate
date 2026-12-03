@@ -179,7 +179,8 @@ object Downloads {
     fun choose(tree: Uri?, onFailed: (Int) -> Unit = {}) {
         val context = app ?: return
         val old = folder
-        tree?.let { context.contentResolver.takePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
+        // The picker's grant lasts until the process ends; this keeps it across restarts.
+        tree?.let { scope.launch { offMain("downloads", "folder permission") { context.contentResolver.takePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) } } }
         val waiting = synchronized(this) {
             Settings.set(SettingChange.DownloadFolder(tree?.let { DownloadFolder.Chosen(it.toString()) } ?: DownloadFolder.Default))
             prompt.also { prompt = null }

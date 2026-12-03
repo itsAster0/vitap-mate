@@ -35,6 +35,7 @@ import androidx.graphics.shapes.Morph
 import androidx.graphics.shapes.toPath
 import vitapmate.ui.AppTheme
 import vitapmate.data.Settings
+import kotlinx.coroutines.launch
 import vitapmate.core.ThemeMode
 import vitapmate.observability.Log
 import vitapmate.ui.Palette
@@ -156,7 +157,9 @@ fun AppearanceGroup() {
         GroupSegment {
             Label("App icon", Lucide.Smile)
             val context = LocalContext.current
-            var icon by remember { mutableStateOf(AppIcon.current(context)) }
+            val scope = rememberCoroutineScope()
+            var icon by remember { mutableStateOf<AppIcon?>(null) }
+            LaunchedEffect(Unit) { icon = AppIcon.current(context) }
             Row(
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -164,8 +167,8 @@ fun AppearanceGroup() {
                 AppIcon.entries.forEach { i ->
                     Swatch(i.name, "settings.icon.${i.name.lowercase()}", i == icon, ring = RoundedCornerShape(21.dp), onClick = {
                         if (i != icon) {
-                            AppIcon.set(context, i)
                             icon = i
+                            scope.launch { AppIcon.set(context, i) }
                             haptics.tick()
                             Log.info("ui.settings", "icon ${i.name.lowercase()}")
                             showToast("App icon changed", "Your home screen may take a moment to show it.")

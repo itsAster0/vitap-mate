@@ -1,5 +1,6 @@
 package vitapmate.features.login
 
+import vitapmate.data.attempt
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -110,7 +111,7 @@ internal fun GmailContent() {
             "Disconnect",
             {
                 confirmOff = false
-                scope.launch { flow("gmail.disconnect") { Gmail.disconnect(it) } }
+                scope.launch { attempt { flow("gmail.disconnect") { Gmail.disconnect(it) } } }
             },
             icon = Lucide.Unplug,
             danger = true,
@@ -235,6 +236,12 @@ private fun Setup(connecting: Connecting) {
                 } catch (e: Gmail.GmailException) {
                     Log.info(SRC, "client refused: ${e.error.id}", id)
                     connecting.problem = e.message
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // A picked file the provider won't open (OEM file managers, cloud drives).
+                    Log.warn(SRC, "client file unreadable: ${e::class.simpleName}", id)
+                    connecting.problem = "Couldn't read that file."
                 }
             }
         }

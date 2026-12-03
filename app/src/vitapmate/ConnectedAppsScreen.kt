@@ -1,8 +1,7 @@
 package vitapmate
 
+import vitapmate.ui.copyText
 import android.Manifest
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -269,6 +268,5 @@ internal val appsCall = ServerCalls("connected_apps", "Connected apps")
 
 
 internal fun copy(context: Context, label: String, text: String) {
-    context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(label, text))
-    showToast("Copied", label)
+    if (context.copyText(label, text)) showToast("Copied", label)
 }

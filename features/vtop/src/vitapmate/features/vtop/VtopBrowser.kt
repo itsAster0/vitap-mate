@@ -27,8 +27,13 @@ import android.webkit.WebViewClient
 import androidx.compose.runtime.*
 import kotlin.math.abs
 import org.json.JSONArray
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import vitapmate.core.WebSession
+import vitapmate.data.AppScope
 import vitapmate.data.Docs
+import vitapmate.data.attempt
 import vitapmate.observability.Log
 import vitapmate.ui.ToastTone
 import vitapmate.ui.showToast
@@ -344,11 +349,14 @@ internal class VtopBrowser(
 
     private fun download(context: Context, url: String, userAgent: String?, disposition: String?, mime: String?) {
         val name = URLUtil.guessFileName(url, disposition, mime)
-        runCatching {
+        // The web view only on its own thread; DownloadManager's insert off it.
+        val referer = view?.url.orEmpty()
+        val outing = listOfNotNull(page?.url, url, view?.url).any { it.lowercase().let { u -> "studentweekendouting" in u || "studentgeneralouting" in u } }
+        AppScope.launch { attempt { withContext(Dispatchers.IO) {
             val request = DownloadManager.Request(Uri.parse(url))
                 .addRequestHeader("Cookie", CookieManager.getInstance().getCookie(url).orEmpty())
                 .addRequestHeader("User-Agent", userAgent.orEmpty())
-                .addRequestHeader("Referer", view?.url.orEmpty())
+                .addRequestHeader("Referer", referer)
                 .setMimeType(mime)
                 .setTitle(name)
                 // Progress only: the finished file moves on, so a "completed" tap would find nothing.
@@ -357,9 +365,8 @@ internal class VtopBrowser(
                 .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE)
             val id = context.getSystemService(DownloadManager::class.java).enqueue(request)
             // Into Docs and the download folder; outing pages' files as "outing" (the Flutter app's `_isOutingDownload`).
-            val outing = listOfNotNull(page?.url, url, view?.url).any { it.lowercase().let { u -> "studentweekendouting" in u || "studentgeneralouting" in u } }
             Docs.watchDownload(context, id, name, if (outing) "outing" else "vtop")
-        }.fold(
+        } }.fold(
             {
                 Log.info(SRC, "download started", flow, mapOf("path" to pathOf(url), "mime" to mime.orEmpty()))
                 showToast("Downloading", "$name is saving to your download folder.")
@@ -368,7 +375,7 @@ internal class VtopBrowser(
                 Log.warn(SRC, "download failed: ${e::class.simpleName}", flow, mapOf("path" to pathOf(url)))
                 showToast("Download failed", "Please try the download again.", tone = ToastTone.Error)
             },
-        )
+        ) }
     }
 
     /** flutter_inappwebview's `callHandler` from the scripts ([VtopScripts.BRIDGE]), on the bridge thread. */

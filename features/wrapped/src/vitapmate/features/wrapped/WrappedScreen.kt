@@ -1,5 +1,6 @@
 package vitapmate.features.wrapped
 
+import vitapmate.data.attempt
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -120,7 +121,7 @@ internal fun WrappedScreen() {
                 false
             }
             if (reread()) {
-                problem = fetchMissing(f, semester)
+                problem = attempt { fetchMissing(f, semester) }.getOrElse { problemOf(it, f) }
                 reread()
                 Log.info("ui.wrapped", "open", f, mapOf("report" to "${loaded?.report != null}", "missing_days" to "${loaded?.missing?.size}", "problem" to "${problem?.kind}"))
             }

@@ -45,6 +45,7 @@ import vitapmate.core.Core
 import vitapmate.data.AppCore
 import vitapmate.data.Settings
 import vitapmate.data.attempt
+import vitapmate.data.offMain
 import vitapmate.data.coreFlow
 import vitapmate.observability.Log
 
@@ -77,7 +78,12 @@ object Widgets {
 
     /** Redraws the placed widgets; on Android 15+ also publishes the pickers' previews (home and lock screen), once per install. */
     suspend fun refresh(context: Context) {
-        receivers.forEach { it.first.updateAll(context) }
+        offMain("widget", "refresh") { draw(context) }
+    }
+
+    private suspend fun draw(context: Context) {
+        // One broken widget leaves the others drawn.
+        receivers.forEach { offMain("widget", "update ${it.first::class.simpleName}") { it.first.updateAll(context) } }
         val prefs = context.getSharedPreferences("widget", Context.MODE_PRIVATE)
         if (Build.VERSION.SDK_INT < 35 || prefs.getBoolean(PREVIEW_SET, false)) return
         val manager = GlanceAppWidgetManager(context)

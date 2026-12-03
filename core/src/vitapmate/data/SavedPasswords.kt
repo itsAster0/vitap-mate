@@ -1,5 +1,6 @@
 package vitapmate.data
 
+import kotlinx.coroutines.CancellationException
 import android.content.Context
 import androidx.credentials.CreatePasswordRequest
 import androidx.credentials.CredentialManager
@@ -43,6 +44,12 @@ object SavedPasswords {
                 ?.let { it.id to it.password }
         } catch (e: GetCredentialException) {
             Log.info("password", "none picked", f, mapOf("error" to "${e::class.simpleName}"))
+            null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Some password managers (Samsung Pass) throw outside the Credential Manager's own errors.
+            Log.warn("password", "picker failed: ${e::class.simpleName}", f)
             null
         }
     }

@@ -1,7 +1,6 @@
 package vitapmate.features.login
 
-import android.content.ClipData
-import android.content.ClipboardManager
+import vitapmate.ui.copyText
 import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -497,8 +496,7 @@ internal fun Step(
 }
 
 internal fun copy(context: Context, label: String, text: String) {
-    context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(label, text))
-    MailForwarding.note("Copied", label)
+    if (context.copyText(label, text)) MailForwarding.note("Copied", label)
 }
 
 /** "just now", "5 min ago", "3 h ago", "2 d ago" for unix seconds [at]. */

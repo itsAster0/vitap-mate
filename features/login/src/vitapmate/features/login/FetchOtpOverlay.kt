@@ -1,5 +1,6 @@
 package vitapmate.features.login
 
+import vitapmate.data.orNull
 import vitapmate.ui.rememberHaptics
 import androidx.compose.runtime.*
 import kotlin.coroutines.cancellation.CancellationException
@@ -46,7 +47,7 @@ fun FetchOtpOverlay() {
                 }
             }
         },
-        onResend = { scope.launch { challenge.resend(AppCore.await()) } },
+        onResend = { scope.launch { orNull { AppCore.await() }?.let { challenge.resend(it) } } },
         onCancel = {
             OtpPrompt.cancel()
             scope.logAction("fetch_otp.cancel_otp", "ui.otp", "otp cancelled")

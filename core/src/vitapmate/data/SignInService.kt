@@ -11,6 +11,7 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import vitapmate.observability.Log
 
 /**
  * Keeps the app running while the student signs in to Google in the browser, so Android doesn't
@@ -25,6 +26,18 @@ class SignInService : Service() {
     override fun onBind(intent: Intent?) = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // Android must hear startForeground within seconds of the start, so this stays on the main thread; a refusal (Android 12+) just ends it.
+        runCatching { foreground() }.onFailure {
+            Log.warn("gmail", "sign-in service not started: ${it::class.simpleName}", fields = mapOf("error" to it.message.orEmpty().take(200)))
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        handler.removeCallbacks(end)
+        handler.postDelayed(end, LIMIT_MS)
+        return START_NOT_STICKY
+    }
+
+    private fun foreground() {
         val manager = getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(NotificationChannel(CHANNEL, "Sign-in", NotificationManager.IMPORTANCE_LOW))
         val icon = resources.getIdentifier("ic_notification", "drawable", packageName).takeIf { it != 0 } ?: applicationInfo.icon
@@ -43,9 +56,6 @@ class SignInService : Service() {
         } else {
             startForeground(ID, notification)
         }
-        handler.removeCallbacks(end)
-        handler.postDelayed(end, LIMIT_MS)
-        return START_NOT_STICKY
     }
 
     /** Android 14+ ends a short service after about 3 minutes; stop before it counts as an ANR. */
@@ -67,7 +77,7 @@ class SignInService : Service() {
         }
 
         fun stop(context: Context) {
-            context.stopService(Intent(context, SignInService::class.java))
+            runCatching { context.stopService(Intent(context, SignInService::class.java)) }
         }
     }
 }

@@ -1,5 +1,6 @@
 package vitapmate.features.login
 
+import vitapmate.data.attempt
 import android.os.Handler
 import android.os.Looper
 import androidx.compose.runtime.*
@@ -78,7 +79,8 @@ class OtpChallenge(vtopMessage: String, issuedAt: Long, val prefix: String, priv
 
     /** The countdown, on Rust's runtime; run it in a `LaunchedEffect(challenge)`, which stops it. */
     suspend fun countDown(core: Core) {
-        entry.start(core, "$prefix.resend_otp")
+        // The countdown is a nicety: without it the code can still be typed.
+        if (attempt { entry.start(core, "$prefix.resend_otp") }.onFailure { Log.warn("ui.otp", "countdown not started: ${it::class.simpleName}") }.isFailure) return
         try {
             awaitCancellation()
         } finally {
@@ -111,7 +113,7 @@ class OtpChallenge(vtopMessage: String, issuedAt: Long, val prefix: String, priv
     }
 
     suspend fun resend(core: Core) {
-        if (flow("$prefix.resend_otp") { id -> entry.resend(core, id) }) code = ""
+        if (attempt { flow("$prefix.resend_otp") { id -> entry.resend(core, id) } }.getOrDefault(false)) code = ""
     }
 
     /**

@@ -1,5 +1,6 @@
 package vitapmate
 
+import vitapmate.ui.startSafely
 import android.app.AutomaticZenRule
 import android.app.NotificationManager
 import android.content.ComponentName
@@ -17,6 +18,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import vitapmate.data.AppCore
+import vitapmate.data.offMain
 import vitapmate.data.Foreground
 import vitapmate.data.Settings
 import vitapmate.data.attempt
@@ -42,11 +44,8 @@ object ClassMode {
     /** Whether the student gave the app Do Not Disturb access. */
     fun granted(context: Context): Boolean = context.getSystemService(NotificationManager::class.java).isNotificationPolicyAccessGranted
 
-    /** On, but without Do Not Disturb access (the "Allow Do Not Disturb access" row). */
-    fun blocked(context: Context): Boolean = supported() && Settings.classMode && !granted(context)
-
     /** Opens Android's Do Not Disturb access setting. */
-    fun allow(context: Context) = context.startActivity(Intent(android.provider.Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
+    fun allow(context: Context) { context.startSafely(Intent(android.provider.Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS), "classmode") }
 
     /** Brings the rule and the shared alarm in step with the setting and Rust's `now`. */
     suspend fun refresh(context: Context, flowName: String) {
@@ -54,24 +53,29 @@ object ClassMode {
         flow(flowName) { f ->
             val app = context.applicationContext
             Settings.load(app)
-            val manager = app.getSystemService(NotificationManager::class.java)
+            val on = Settings.classMode
             val at = clockMs()
-            val now = attempt { withContext(Dispatchers.IO) { AppCore.await().now(f, at) } }
-                .onFailure { Log.warn("classmode", "timetable unavailable: ${it::class.simpleName}", f) }.getOrNull()
-            now?.let { LiveUpdates.alarm(app, it, at) }
-            if (!granted(app)) return@flow
-            val id = manager.automaticZenRules.entries.firstOrNull { it.value.conditionId == CONDITION }?.key
-            if (!Settings.classMode) {
-                if (id != null) manager.removeAutomaticZenRule(id)
-                return@flow
-            }
+            val now = offMain("classmode", "timetable", f) { AppCore.await().now(f, at) }
+            now?.let { offMain("classmode", "alarm", f) { LiveUpdates.alarm(app, it, at) } }
             val quiet = now?.quiet
-            // A rule made before Android 15's typed rules is updated once, in place.
-            val rule = id?.also { if (Build.VERSION.SDK_INT >= 35 && manager.getAutomaticZenRule(it).type != AutomaticZenRule.TYPE_SCHEDULE_TIME) manager.updateAutomaticZenRule(it, inClass(app)) }
-                ?: manager.addAutomaticZenRule(inClass(app))
-            manager.setAutomaticZenRuleState(rule, Condition(CONDITION, quiet ?: "No class now", if (quiet != null) Condition.STATE_TRUE else Condition.STATE_FALSE))
-            Log.info("classmode", "rule", f, mapOf("on" to "${quiet != null}"))
+            offMain("classmode", "rule", f) {
+                if (!granted(app)) return@offMain
+                apply(app.getSystemService(NotificationManager::class.java), app, on, quiet)
+                Log.info("classmode", "rule", f, mapOf("on" to "${on && quiet != null}"))
+            }
         }
+    }
+
+    private fun apply(manager: NotificationManager, app: Context, on: Boolean, quiet: String?) {
+        val id = manager.automaticZenRules.entries.firstOrNull { it.value.conditionId == CONDITION }?.key
+        if (!on) {
+            if (id != null) manager.removeAutomaticZenRule(id)
+            return
+        }
+        // A rule made before Android 15's typed rules is updated once, in place.
+        val rule = id?.also { if (Build.VERSION.SDK_INT >= 35 && manager.getAutomaticZenRule(it)?.type != AutomaticZenRule.TYPE_SCHEDULE_TIME) manager.updateAutomaticZenRule(it, inClass(app)) }
+            ?: manager.addAutomaticZenRule(inClass(app))
+        manager.setAutomaticZenRuleState(rule, Condition(CONDITION, quiet ?: "No class now", if (quiet != null) Condition.STATE_TRUE else Condition.STATE_FALSE))
     }
 
     /** The "In class" rule: on Android 15+ a time-schedule mode with its icon and what turns it on. */
@@ -99,7 +103,7 @@ fun ClassModeSetting() {
     val scope = rememberCoroutineScope()
     val haptics = rememberHaptics()
     // Read again on return from the system setting, and the rule with it.
-    val granted = remember(Foreground.resumes) { ClassMode.granted(context) }
+    val granted by rememberOnResume(true) { ClassMode.granted(context) }
     LaunchedEffect(Foreground.resumes) { ClassMode.refresh(context, "classmode.settings") }
     val allow = { ClassMode.allow(context) }
     val set = { on: Boolean ->

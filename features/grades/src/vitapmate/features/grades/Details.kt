@@ -1,5 +1,6 @@
 package vitapmate.features.grades
 
+import vitapmate.data.orNull
 import androidx.compose.runtime.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -28,7 +29,7 @@ internal class Details {
         val key = "$semester/$courseId"
         if (key in loading || loaded[key]?.placeholder == false) return
         flow("grades.details") { id ->
-            val saved = loaded[key] ?: withContext(Dispatchers.IO) { AppCore.await().cachedGradeDetails(id, semester, courseId) }
+            val saved = loaded[key] ?: orNull { withContext(Dispatchers.IO) { AppCore.await().cachedGradeDetails(id, semester, courseId) } }
             if (saved != null) loaded[key] = saved
             Log.info("ui.grades", "details open", id, mapOf("course" to courseId, "saved" to "${saved != null}", "placeholder" to "${saved?.placeholder}"))
             if (saved == null || saved.placeholder) fetch(id, semester, courseId, "open")

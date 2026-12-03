@@ -1,5 +1,7 @@
 package vitapmate.features.docs
 
+import vitapmate.data.AppScope
+import vitapmate.data.offMain
 import android.content.ActivityNotFoundException
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -116,7 +118,7 @@ private fun MessImportSheet(file: MessFile, scope: CoroutineScope, onShared: () 
     // Set once a save or keep takes the staged file over (it deletes it when done).
     var handedOver by remember { mutableStateOf(false) }
     val shared = file is MessFile.Picked && file.shared
-    DisposableEffect(Unit) { onDispose { if (!handedOver) read?.staged?.file?.delete() } }
+    DisposableEffect(Unit) { onDispose { if (!handedOver) read?.staged?.file?.let { AppScope.launch { offMain("docs", "staged delete") { it.delete() } } } } }
 
     /** Saves the file into Docs (a picked one) and, with [asMenu], makes it the menu with [tables] and [sheet]. */
     fun finish(asMenu: Boolean, tables: List<MessTable>?, sheet: String?) {

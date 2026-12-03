@@ -7,6 +7,7 @@ import android.content.ContextWrapper
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.compose.ui.graphics.Color
+import vitapmate.data.offMain
 
 /**
  * The launcher icons (Settings → Appearance → App icon): the mascot on a flat colour. Each is an
@@ -25,27 +26,29 @@ enum class AppIcon(val background: Color, val lightHead: Boolean, private val sp
     private fun component(context: Context) = ComponentName(context, "vitapmate.Icon$name")
 
     companion object {
-        /** The enabled icon (the manifest enables [Yellow]). */
-        fun current(context: Context): AppIcon = entries.firstOrNull {
-            context.packageManager.getComponentEnabledSetting(it.component(context)) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+        /** The enabled icon (the manifest enables [Yellow]), off the main thread; [Yellow] when Android won't say. */
+        suspend fun current(context: Context): AppIcon = offMain("ui.settings", "icon read") {
+            entries.firstOrNull { context.packageManager.getComponentEnabledSetting(it.component(context)) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED }
         } ?: Yellow
 
         /** Enables [icon]'s launcher entry and disables the others, without closing the app. */
-        fun set(context: Context, icon: AppIcon) {
-            // The new one first, so the app always has a launcher entry.
-            (listOf(icon) + (entries - icon)).forEach {
-                val state = if (it == icon) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED
-                context.packageManager.setComponentEnabledSetting(it.component(context), state, PackageManager.DONT_KILL_APP)
-            }
-            generateSequence(context) { (it as? ContextWrapper)?.baseContext }.filterIsInstance<Activity>().firstOrNull()?.let(::syncSplash)
+        suspend fun set(context: Context, icon: AppIcon) {
+            offMain("ui.settings", "icon set") {
+                // The new one first, so the app always has a launcher entry.
+                (listOf(icon) + (entries - icon)).forEach {
+                    val state = if (it == icon) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+                    context.packageManager.setComponentEnabledSetting(it.component(context), state, PackageManager.DONT_KILL_APP)
+                }
+            } ?: return
+            generateSequence(context) { (it as? ContextWrapper)?.baseContext }.filterIsInstance<Activity>().firstOrNull()?.let { syncSplash(it, icon) }
         }
 
         /**
-         * Puts the enabled icon's colour behind the splash mascot from the next start on (Android
-         * keeps it). API 33+; older phones keep the yellow.
+         * Puts [icon]'s colour behind the splash mascot from the next start on (Android keeps it).
+         * API 33+; older phones keep the yellow.
          */
-        fun syncSplash(activity: Activity) {
-            if (Build.VERSION.SDK_INT >= 33) activity.splashScreen.setSplashScreenTheme(current(activity).splash)
+        fun syncSplash(activity: Activity, icon: AppIcon) {
+            if (Build.VERSION.SDK_INT >= 33) runCatching { activity.splashScreen.setSplashScreenTheme(icon.splash) }
         }
     }
 }

@@ -1,5 +1,6 @@
 package vitapmate
 
+import vitapmate.data.offMain
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
@@ -60,8 +61,8 @@ object PlayUpdate {
     fun check(activity: Activity) {
         if (checked) return
         checked = true
-        val manager = AppUpdateManagerFactory.create(activity.applicationContext).also { manager = it }
         AppScope.launch {
+            val manager = offMain("app", "update manager") { AppUpdateManagerFactory.create(activity.applicationContext) }?.also { manager = it } ?: return@launch
             flow("app.update_check") { f ->
                 val info = fresh(manager, f)
                 val available = info?.updateAvailability() == UpdateAvailability.UPDATE_AVAILABLE

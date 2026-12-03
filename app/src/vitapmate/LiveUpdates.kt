@@ -30,6 +30,7 @@ import vitapmate.core.OutingStanding
 import vitapmate.core.OutingUpdate
 import vitapmate.core.ScheduledPaper
 import vitapmate.data.AppCore
+import vitapmate.data.offMain
 import vitapmate.data.AppScope
 import vitapmate.data.Settings
 import vitapmate.data.attempt
@@ -63,38 +64,38 @@ object LiveUpdates {
         context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
     /** Brings the class update and its alarm in step with the setting and Rust's `now`. */
-    suspend fun refresh(context: Context, flowName: String) = flow(flowName) { f ->
+    suspend fun refresh(context: Context, flowName: String) = flow(flowName) { f -> offMain("live", "class", f) {
         val app = context.applicationContext
         val manager = app.getSystemService(NotificationManager::class.java)
         if (!allowed(app)) {
             if (supported()) manager.activeNotifications.forEach { if (it.notification.channelId == CHANNEL) manager.cancel(it.id) }
-            return@flow
+            return@offMain
         }
         channel(manager)
         val at = clockMs()
-        val now = cached(f, "now") { c -> c.now(f, at) } ?: return@flow
+        val now = cached(f, "now") { c -> c.now(f, at) } ?: return@offMain
         val exam = now.examNow
         val live = now.liveClass
         if (exam != null) postExam(app, manager, exam, at) else manager.cancel(EXAM_ID)
         if (exam == null && live != null) post(app, manager, live, at) else manager.cancel(CLASS_ID)
         alarm(app, now, at)
         Log.info("live", "class", f, mapOf("showing" to if (exam != null) "exam" else live?.let { if (it.onNow) "now" else "next" } ?: "none"))
-    }
+    } }
 
     /** Shows or takes down outing requests as Rust compares them with the last look. */
-    suspend fun outings(context: Context, flowName: String) = flow(flowName) { f ->
+    suspend fun outings(context: Context, flowName: String) = flow(flowName) { f -> offMain("live", "outings", f) {
         val app = context.applicationContext
-        if (!allowed(app)) return@flow
+        if (!allowed(app)) return@offMain
         // Older versions kept the last look here; Rust starts afresh.
         app.deleteSharedPreferences("live")
-        val updates = cached(f, "outings") { c -> c.outingUpdates(f) } ?: return@flow
+        val updates = cached(f, "outings") { c -> c.outingUpdates(f) } ?: return@offMain
         val manager = app.getSystemService(NotificationManager::class.java)
         channel(manager)
         for (u in updates) when (u) {
             is OutingUpdate.Show -> postOuting(app, manager, u.key, u.request)
             is OutingUpdate.Hide -> manager.cancel(outingId(u.key))
         }
-    }
+    } }
 
     /** [read] on the cache, off the main thread; null (logged) when it fails. */
     private suspend fun <T> cached(f: String, what: String, read: (Core) -> T): T? =

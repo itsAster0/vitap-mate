@@ -30,6 +30,7 @@ import vitapmate.core.KeyKind
 import vitapmate.data.HandoverConsent
 import vitapmate.core.LiveTopic
 import vitapmate.data.AppCore
+import vitapmate.data.offMain
 import vitapmate.data.orNull
 import vitapmate.data.AppScope
 import vitapmate.data.Foreground
@@ -103,8 +104,8 @@ object Push {
         flow("push.session_request") { f ->
             val effects = attempt { withContext(Dispatchers.IO) { AppCore.await().handover(f, event) } }.getOrDefault(emptyList())
             for (effect in effects) when (effect) {
-                is HandoverEffect.Notify -> asked(app, effect.requestId, effect.notificationId, effect.expiresAt, effect.timeoutMs, effect.asker)
-                is HandoverEffect.Cancel -> NotificationManagerCompat.from(app).cancel(effect.notificationId)
+                is HandoverEffect.Notify -> offMain("push", "notify", f) { asked(app, effect.requestId, effect.notificationId, effect.expiresAt, effect.timeoutMs, effect.asker) }
+                is HandoverEffect.Cancel -> offMain("push", "cancel", f) { NotificationManagerCompat.from(app).cancel(effect.notificationId) }
                 is HandoverEffect.Answer -> AppScope.launch { answer(effect.requestId, effect.attempt) }
             }
         }
@@ -174,7 +175,10 @@ object Push {
         // Kept with the account by Rust, so Settings still flags it after a restart.
         orNull { withContext(Dispatchers.IO) { AppCore.await().passwordRejectedOnServer(flow) } }
         Log.info("push", "credentials rejected", flow, mapOf("notified" to "${canNotify(context)}"))
-        if (!canNotify(context)) return
+        if (canNotify(context)) offMain("push", "rejected notification", flow) { notifyRejected(context) }
+    }
+
+    private fun notifyRejected(context: Context) {
         context.getSystemService(NotificationManager::class.java)
             .createNotificationChannel(NotificationChannel(REJECTED, "Account", NotificationManager.IMPORTANCE_DEFAULT).apply { description = "When VTOP rejects your saved password" })
         val open = PendingIntent.getActivity(
@@ -210,7 +214,7 @@ object Push {
                 if (requestId !in approved) return@collect
                 val who = approved[requestId]?.keyLabel ?: "A connected app"
                 if (status !is HandoverStatus.Fetching) approved.remove(requestId)
-                sending(app, requestId, who, status)
+                offMain("push", "sending notification") { sending(app, requestId, who, status) }
             }
         }
     }

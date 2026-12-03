@@ -1,5 +1,6 @@
 package vitapmate.features.docs
 
+import vitapmate.ui.startSafely
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.Context
@@ -72,7 +73,7 @@ internal fun shareAll(context: Context, docs: List<Doc>) {
         .putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     send.clipData = ClipData.newRawUri(docs.first().name, uris.first()).apply { uris.drop(1).forEach { addItem(ClipData.Item(it)) } }
-    context.startActivity(Intent.createChooser(send, "${docs.size} documents"))
+    context.startSafely(Intent.createChooser(send, "${docs.size} documents"), SRC)
 }
 
 /** Shares [doc] through the share sheet. */
@@ -81,7 +82,7 @@ internal fun share(context: Context, doc: Doc) {
     val send = Intent(Intent.ACTION_SEND).setType(mimeOf(doc)).putExtra(Intent.EXTRA_STREAM, uri).putExtra(Intent.EXTRA_SUBJECT, doc.name)
         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     send.clipData = ClipData.newRawUri(doc.name, uri)
-    context.startActivity(Intent.createChooser(send, doc.name))
+    context.startSafely(Intent.createChooser(send, doc.name), SRC)
 }
 
 /** Opens [doc] in another app; a toast when none can. */

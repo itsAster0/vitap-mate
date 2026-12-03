@@ -129,11 +129,10 @@ object AppCore {
      */
     fun proveInBackground() {
         val context = app ?: return
-        val network = proofConnectivity(context)
         AppScope.launch {
             attempt {
                 flow("account.prove_background") { f ->
-                    withContext(Dispatchers.IO) { await().proveInBackground(f, network) }
+                    withContext(Dispatchers.IO) { await().proveInBackground(f, proofConnectivity(context)) }
                 }
             }.onFailure { Log.info("account", "background proof not done: ${it::class.simpleName}") }
         }

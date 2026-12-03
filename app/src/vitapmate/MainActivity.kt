@@ -20,6 +20,7 @@ import kotlinx.coroutines.launch
 import vitapmate.core.HandoverEvent
 import vitapmate.data.AppCore
 import vitapmate.data.AppScope
+import vitapmate.data.offMain
 import vitapmate.data.Foreground
 import vitapmate.data.Settings
 import vitapmate.features.docs.MessImportHost
@@ -45,7 +46,7 @@ class MainActivity : ComponentActivity() {
         // Once: a recreated activity gets the same intent again.
         if (savedInstanceState == null) received(intent)
         // Keeps the background job in step with the settings (an update can drop it).
-        BackgroundSync.apply(applicationContext)
+        AppScope.launch { offMain("app", "background sync schedule") { BackgroundSync.apply(applicationContext) } }
         if (savedInstanceState == null) {
             BackgroundSync.registerDebugTrigger(applicationContext)
             Push.start()
@@ -55,7 +56,7 @@ class MainActivity : ComponentActivity() {
         // The splash leaves as soon as the first frame is drawn (nothing holds it): a quick fade
         // with the icon growing a little, even mid-animation.
         // An icon picked before the splash followed it.
-        if (savedInstanceState == null) AppIcon.syncSplash(this)
+        if (savedInstanceState == null) AppScope.launch { AppIcon.syncSplash(this@MainActivity, AppIcon.current(this@MainActivity)) }
         if (Build.VERSION.SDK_INT >= 31) {
             splashScreen.setOnExitAnimationListener { view ->
                 view.iconView?.animate()?.scaleX(1.15f)?.scaleY(1.15f)?.setDuration(180)?.start()

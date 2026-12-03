@@ -1,5 +1,7 @@
 package vitapmate
 
+import vitapmate.data.offMain
+import vitapmate.data.attempt
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -105,12 +107,12 @@ fun InboxScreen() {
     var fresh by remember { mutableStateOf(emptySet<String>()) }
     LaunchedEffect(Unit) {
         flow("inbox.open") { id ->
-            withContext(Dispatchers.IO) {
+            val (unseen, all) = offMain("ui.inbox", "open", id) {
                 val core = AppCore.await()
-                fresh = core.unseenChangeIds(id).toSet()
-                changes = core.changes(id)
-                core.markChangesSeen(id)
-            }
+                (core.unseenChangeIds(id).toSet() to core.changes(id)).also { core.markChangesSeen(id) }
+            } ?: (emptySet<String>() to emptyList())
+            fresh = unseen
+            changes = all
             Log.info("ui.inbox", "open", id, mapOf("changes" to "${changes?.size}", "new" to "${fresh.size}"))
         }
     }
@@ -118,8 +120,7 @@ fun InboxScreen() {
         if (!changes.isNullOrEmpty()) {
             TextButton({
                 scope.launch {
-                    coreFlow("inbox.clear", Core::clearChanges)
-                    changes = emptyList()
+                    if (attempt { coreFlow("inbox.clear", Core::clearChanges) }.isSuccess) changes = emptyList()
                 }
             }, Modifier.testTag("inbox.clear")) { Text("Clear") }
         }

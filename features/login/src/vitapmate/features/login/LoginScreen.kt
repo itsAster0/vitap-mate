@@ -1,5 +1,6 @@
 package vitapmate.features.login
 
+import vitapmate.data.orNull
 import vitapmate.ui.rememberHaptics
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.*
@@ -311,7 +312,7 @@ fun LoginScreen(core: suspend () -> Core = { AppCore.await() }, onSignedIn: () -
                     )
                 }
             },
-            onResend = { scope.launch { challenge.resend(core()) } },
+            onResend = { scope.launch { orNull { core() }?.let { challenge.resend(it) } } },
             onCancel = {
                 phase = LoginPhase.Form
                 AppScope.launch {

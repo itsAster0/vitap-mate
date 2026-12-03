@@ -1,5 +1,6 @@
 package vitapmate.features.wrapped
 
+import vitapmate.data.attempt
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
@@ -62,7 +63,8 @@ internal fun CaptureBox(capture: Capture) {
     }
     LaunchedEffect(capture) {
         recorded.await()
-        capture.image.complete(layer.toImageBitmap())
+        // A failed capture reaches the share's toast instead of crashing.
+        attempt { layer.toImageBitmap() }.onSuccess { capture.image.complete(it) }.onFailure { capture.image.completeExceptionally(it) }
     }
 }
 

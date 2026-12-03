@@ -82,7 +82,8 @@ static EDGES: Mutex<Vec<(String, Arc<Mutex<Edge>>)>> = Mutex::new(Vec::new());
 /// The fake backend of `server`, if [`serve`] made it.
 pub(crate) fn backend_for(server: &str) -> Option<Arc<dyn Backend>> {
     let edges = EDGES.lock().unwrap();
-    let edge = edges.iter().find(|(url, _)| url == server)?.1.clone();
+    // The newest: a finished test's port can be handed to a later test's `serve`.
+    let edge = edges.iter().rfind(|(url, _)| url == server)?.1.clone();
     Some(Arc::new(Fake(edge)))
 }
 

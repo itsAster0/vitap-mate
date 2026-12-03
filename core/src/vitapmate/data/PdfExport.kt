@@ -1,5 +1,8 @@
 package vitapmate.data
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
@@ -95,15 +98,19 @@ object PdfExport {
 
     /** [file] in Android's print dialog; [context] is the activity. */
     fun print(context: Context, file: File) {
-        context.getSystemService(PrintManager::class.java).print(
+        context.getSystemService(PrintManager::class.java)?.print(
             file.nameWithoutExtension,
             object : PrintDocumentAdapter() {
                 override fun onLayout(old: PrintAttributes?, new: PrintAttributes, signal: CancellationSignal?, callback: LayoutResultCallback, extras: Bundle?) =
                     callback.onLayoutFinished(PrintDocumentInfo.Builder(file.name).setContentType(PrintDocumentInfo.CONTENT_TYPE_DOCUMENT).build(), old != new)
 
+                // Android calls this on the main thread; the copy runs off it, and a failure reports back instead of crashing.
                 override fun onWrite(pages: Array<PageRange>, destination: ParcelFileDescriptor, signal: CancellationSignal?, callback: WriteResultCallback) {
-                    FileOutputStream(destination.fileDescriptor).use { out -> file.inputStream().use { it.copyTo(out) } }
-                    callback.onWriteFinished(arrayOf(PageRange.ALL_PAGES))
+                    AppScope.launch {
+                        attempt { withContext(Dispatchers.IO) { FileOutputStream(destination.fileDescriptor).use { out -> file.inputStream().use { it.copyTo(out) } } } }
+                            .onSuccess { callback.onWriteFinished(arrayOf(PageRange.ALL_PAGES)) }
+                            .onFailure { callback.onWriteFailed(it.message) }
+                    }
                 }
             },
             null,

@@ -1,5 +1,6 @@
 package vitapmate
 
+import vitapmate.data.offMain
 import vitapmate.data.AccountWatch
 import vitapmate.data.Settings
 import vitapmate.observability.Log
@@ -175,13 +176,13 @@ fun TrailingValue(text: String) = Text(text, style = MaterialTheme.typography.bo
 @Composable
 fun rememberAppVersion(): String? {
     val context = LocalContext.current
-    return remember {
-        runCatching {
+    return produceState<String?>(null) {
+        value = offMain("ui", "app version") {
             val info = context.packageManager.getPackageInfo(context.packageName, 0)
             val code = if (android.os.Build.VERSION.SDK_INT >= 28) info.longVersionCode else @Suppress("DEPRECATION") info.versionCode.toLong()
             info.versionName?.takeIf { it != "unspecified" }?.let { "$it ($code)" }
-        }.getOrNull()
-    }
+        }
+    }.value
 }
 
 /**

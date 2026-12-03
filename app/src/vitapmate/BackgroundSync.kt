@@ -23,6 +23,7 @@ import androidx.work.WorkerParameters
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.Dispatchers
+import vitapmate.data.offMain
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -187,7 +188,7 @@ class SeenReceiver : android.content.BroadcastReceiver() {
                 Settings.load(app)
                 AppCore.start(app)
                 flow("notify.seen") { f -> withContext(Dispatchers.IO) { AppCore.await().markChangesSeen(f) } }
-                ChangeKind.entries.forEach { NotificationManagerCompat.from(app).cancel(it.ordinal + 100) }
+                offMain("notify", "cancel") { ChangeKind.entries.forEach { NotificationManagerCompat.from(app).cancel(it.ordinal + 100) } }
             } finally {
                 pending.finish()
             }

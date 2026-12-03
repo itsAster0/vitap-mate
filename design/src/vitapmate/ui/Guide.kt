@@ -29,8 +29,12 @@ fun <T> rememberGuide(key: Any, cached: (Core) -> T?, fetch: suspend (Core, Stri
     LaunchedEffect(key, round) {
         problem = null
         flow("guide.open") { f ->
-            val core = AppCore.await()
-            withContext(Dispatchers.IO) { cached(core) }?.let { value = it }
+            val core = orNull { AppCore.await() }
+            if (core == null) {
+                problem = Problem(ProblemKind.OFFLINE, "Not loaded", "Couldn't load this page. Check your connection and try again.", f, retryable = true)
+                return@flow
+            }
+            orNull { withContext(Dispatchers.IO) { cached(core) } }?.let { value = it }
             attempt { withContext(Dispatchers.IO) { fetch(core, f) } }
                 .onSuccess { value = it }
                 .onFailure { e ->
@@ -49,8 +53,8 @@ fun rememberGuideImage(path: String): ImageBitmap? {
     var image by remember(path) { mutableStateOf<ImageBitmap?>(null) }
     LaunchedEffect(path) {
         fun decode(file: String) = BitmapFactory.decodeFile(file)?.asImageBitmap()
-        val core = AppCore.await()
-        image = withContext(Dispatchers.IO) { core.cachedGuideImage(path)?.let(::decode) }
+        val core = orNull { AppCore.await() } ?: return@LaunchedEffect
+        image = orNull { withContext(Dispatchers.IO) { core.cachedGuideImage(path)?.let(::decode) } }
         flow("guide.image") { f ->
             orNull { withContext(Dispatchers.IO) { decode(core.fetchGuideImage(f, path)) } }?.let { image = it }
         }
