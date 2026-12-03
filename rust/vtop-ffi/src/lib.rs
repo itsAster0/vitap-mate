@@ -25,6 +25,7 @@
 #[macro_use]
 mod macros;
 
+mod android_log;
 mod app_files;
 mod assistant;
 mod calendar_diff;

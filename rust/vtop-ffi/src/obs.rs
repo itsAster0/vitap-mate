@@ -1,15 +1,18 @@
-//! The app's one log pipeline, for Rust and Kotlin alike: JSON lines in
-//! `<dir>/logs/app.jsonl` (the app passes its cache folder) (fields `t l src msg flow regno`, plus span
-//! fields and `ms` on span close; rolled to `.1` past [`MAX_BYTES`]), logcat
-//! (tag `vitapmate`) and ATrace sections for Perfetto on Android.
-//! vtop-core's `log` records are bridged in. Lines before [`obs_init`] reach
-//! logcat only.
+//! The app's one OS-neutral log pipeline, for Rust and host shells alike: JSON lines in
+//! `<dir>/logs/app.jsonl` (the app passes its cache folder; fields `t l src msg flow regno`, plus
+//! span fields and `ms` on span close; rolled to `.1` past [`MAX_BYTES`]), forwarded to the
+//! platform [`LogSink`] (logcat and Perfetto ATrace on Android via [`crate::android_log`], no-op
+//! on host). `vtop-core`'s `log` records are bridged in. Lines before [`obs_init`] reach the
+//! platform sink only.
 
 use std::collections::HashMap;
+use std::collections::hash_map::RandomState;
 use std::fs::{self, File, OpenOptions};
+use std::hash::BuildHasher;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, MutexGuard, Once, PoisonError};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, Once, OnceLock, PoisonError};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use serde_json::{Map, Value};
@@ -21,8 +24,19 @@ use tracing_subscriber::layer::{Context, Layer, SubscriberExt};
 use tracing_subscriber::registry::LookupSpan;
 use tracing_subscriber::util::SubscriberInitExt;
 
+use crate::inspector::{LogLevel, LogView};
+
 const MAX_BYTES: u64 = 1024 * 1024;
 const LOG_FILE: &str = "app.jsonl";
+const STATE_DUMP_FLOW_LIMIT: usize = 20;
+const STATE_DUMP_LOG_WINDOW: usize = 2000;
+
+/// Platform-specific log and span-trace output (Android logcat + ATrace, or no-op on host).
+pub(crate) trait LogSink: Send + Sync {
+    fn log(&self, level: &str, line: &str);
+    fn trace_begin(&self, name: &str);
+    fn trace_end(&self);
+}
 
 fn logs_dir(cache_dir: &Path) -> PathBuf {
     cache_dir.join("logs")
@@ -49,6 +63,81 @@ pub(crate) fn drop_rolled_log(cache_dir: &Path) {
     }
 }
 
+/// Mints an 8-character lowercase hex flow ID matching Kotlin's `Flow.kt` format.
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "wired into FlowCtx and Core verbs in Phase 4")
+)]
+pub(crate) fn mint_flow_id(name: &str) -> String {
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    let seq = NEXT.fetch_add(1, Ordering::Relaxed);
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |since| since.as_nanos() as u64);
+    let hash = RandomState::new().hash_one((name, seq, nanos));
+    let id = ((hash ^ (hash >> 32)) as u32) ^ (seq as u32);
+    format!("{id:08x}")
+}
+
+/// Inputs for [`build_state_dump`], matching `StateDump.kt`'s JSON layout.
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "wired into Query::StateDump in Phase 4")
+)]
+pub(crate) struct StateDumpInput<'a> {
+    pub(crate) now_ms: i64,
+    pub(crate) cache_dir: &'a Path,
+    pub(crate) route: Option<Value>,
+    pub(crate) settings: Value,
+    pub(crate) activity: Value,
+    pub(crate) pages: Map<String, Value>,
+    pub(crate) reported: Map<String, Value>,
+}
+
+/// Builds the pretty-printed JSON agent state dump (`files/state.json`), combining the supplied
+/// app snapshots with the 20 most recent flows from `<cache_dir>/logs/app.jsonl`.
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "wired into Query::StateDump in Phase 4")
+)]
+pub(crate) fn build_state_dump(input: StateDumpInput<'_>) -> String {
+    let view = LogView::open(input.cache_dir, STATE_DUMP_LOG_WINDOW);
+    // The return only says whether lines changed; we read every loaded flow either way.
+    view.poll();
+    let flows: Vec<Value> = view
+        .flows(LogLevel::Trace, String::new())
+        .into_iter()
+        .take(STATE_DUMP_FLOW_LIMIT)
+        .map(|flow| {
+            let mut obj = Map::new();
+            obj.insert("id".into(), flow.id.into());
+            obj.insert("name".into(), flow.name.into());
+            obj.insert("startT".into(), flow.start_t.into());
+            obj.insert("ms".into(), flow.ms.map_or(Value::Null, Value::from));
+            obj.insert(
+                "outcome".into(),
+                flow.outcome.unwrap_or_else(|| "running".to_owned()).into(),
+            );
+            obj.insert("lines".into(), flow.lines.into());
+            obj.insert(
+                "lastWarning".into(),
+                flow.last_warning.map_or(Value::Null, Value::from),
+            );
+            Value::Object(obj)
+        })
+        .collect();
+
+    let mut root = Map::new();
+    root.insert("t".into(), input.now_ms.into());
+    root.insert("route".into(), input.route.unwrap_or(Value::Null));
+    root.insert("settings".into(), input.settings);
+    root.insert("activity".into(), input.activity);
+    root.insert("pages".into(), Value::Object(input.pages));
+    root.insert("reported".into(), Value::Object(input.reported));
+    root.insert("flows".into(), Value::Array(flows));
+    serde_json::to_string_pretty(&Value::Object(root)).unwrap_or_else(|_| "{}".to_owned())
+}
+
 struct LogFile {
     path: PathBuf,
     file: File,
@@ -56,17 +145,22 @@ struct LogFile {
 
 static LOG: Mutex<Option<LogFile>> = Mutex::new(None);
 static REGNO: Mutex<Option<String>> = Mutex::new(None);
+static SINK: OnceLock<Arc<dyn LogSink>> = OnceLock::new();
+
+fn platform_sink() -> Arc<dyn LogSink> {
+    SINK.get_or_init(crate::android_log::platform_sink).clone()
+}
 
 fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     // A poisoned lock only means another write panicked; keep logging.
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// Starts the pipeline, writing to `data_dir/logs/app.jsonl` (the app
-/// passes its cache folder). Safe to call
-/// more than once.
+/// Starts the pipeline, writing to `data_dir/logs/app.jsonl` (the app passes its cache folder).
+/// Safe to call more than once.
 #[uniffi::export]
 pub fn obs_init(data_dir: String) {
+    let sink = platform_sink();
     static SUBSCRIBER: Once = Once::new();
     SUBSCRIBER.call_once(|| {
         #[expect(
@@ -75,7 +169,7 @@ pub fn obs_init(data_dir: String) {
         )]
         let _ = tracing_subscriber::registry()
             .with(tracing_subscriber::filter::LevelFilter::INFO)
-            .with(Pipeline)
+            .with(Pipeline::new(sink.clone()))
             .try_init();
         // The release build unwinds, so UniFFI hands Kotlin an exception for the one call;
         // this keeps the message and file:line in app.jsonl.
@@ -90,11 +184,11 @@ pub fn obs_init(data_dir: String) {
         .and_then(|()| OpenOptions::new().create(true).append(true).open(&path));
     match opened {
         Ok(file) => *log = Some(LogFile { path, file }),
-        Err(error) => logcat("error", &format!("obs log file not opened: {error}")),
+        Err(error) => sink.log("error", &format!("obs log file not opened: {error}")),
     }
 }
 
-/// Writes one line from Kotlin into the same file and logcat, in order.
+/// Writes one line from Kotlin into the same file and platform sink, in order.
 #[uniffi::export]
 pub fn log_event(
     level: String,
@@ -103,7 +197,13 @@ pub fn log_event(
     msg: String,
     fields: HashMap<String, String>,
 ) {
-    emit(&level, &src, &msg, kotlin_fields(flow, fields));
+    emit(
+        platform_sink().as_ref(),
+        &level,
+        &src,
+        &msg,
+        kotlin_fields(flow, fields),
+    );
 }
 
 /// A Kotlin line's fields: all text, so redacted by name as `tracing`'s text fields are.
@@ -123,12 +223,17 @@ fn kotlin_fields(flow: Option<String>, fields: HashMap<String, String>) -> Map<S
     extra
 }
 
-/// The signed-in student's registration number, for every line.
+/// The signed-in student's registration number, used as fallback when no span records `regno`.
 pub(crate) fn set_regno(regno: Option<String>) {
     *locked(&REGNO) = regno;
 }
 
-fn emit(level: &str, src: &str, msg: &str, fields: Map<String, Value>) {
+fn format_line(
+    level: &str,
+    src: &str,
+    msg: &str,
+    fields: Map<String, Value>,
+) -> (String, Map<String, Value>) {
     let millis = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |since| since.as_millis() as u64);
@@ -137,15 +242,24 @@ fn emit(level: &str, src: &str, msg: &str, fields: Map<String, Value>) {
     line.insert("l".into(), level.into());
     line.insert("src".into(), src.into());
     line.insert("msg".into(), msg.into());
-    if let Some(regno) = locked(&REGNO).clone() {
+    // Per-instance `regno` carried via span/event fields takes precedence over global `REGNO`.
+    if !fields.contains_key("regno")
+        && let Some(regno) = locked(&REGNO).clone()
+    {
         line.insert("regno".into(), regno.into());
     }
     let text: String = fields
         .iter()
         .map(|(key, value)| format!(" {key}={}", plain(value)))
         .collect();
-    logcat(level, &format!("{src} {msg}{text}"));
+    let sink_text = format!("{src} {msg}{text}");
     line.extend(fields);
+    (sink_text, line)
+}
+
+fn emit(sink: &dyn LogSink, level: &str, src: &str, msg: &str, fields: Map<String, Value>) {
+    let (sink_text, line) = format_line(level, src, msg, fields);
+    sink.log(level, &sink_text);
     let mut log = locked(&LOG);
     let Some(log) = log.as_mut() else { return };
     // Logging never breaks the app: a full disk only loses lines.
@@ -249,8 +363,16 @@ fn level_name(level: &Level) -> String {
     level.as_str().to_lowercase()
 }
 
-/// Builds every line from `tracing` events and span closes.
-struct Pipeline;
+/// Builds every line from `tracing` events and span closes and forwards to a [`LogSink`].
+struct Pipeline {
+    sink: Arc<dyn LogSink>,
+}
+
+impl Pipeline {
+    fn new(sink: Arc<dyn LogSink>) -> Self {
+        Self { sink }
+    }
+}
 
 impl<S: Subscriber + for<'a> LookupSpan<'a>> Layer<S> for Pipeline {
     fn on_new_span(&self, attrs: &Attributes<'_>, id: &Id, ctx: Context<'_, S>) {
@@ -298,7 +420,13 @@ impl<S: Subscriber + for<'a> LookupSpan<'a>> Layer<S> for Pipeline {
             _ => meta.target().to_string(),
         };
         line.extend(fields);
-        emit(&level_name(meta.level()), &src, &msg, line);
+        emit(
+            self.sink.as_ref(),
+            &level_name(meta.level()),
+            &src,
+            &msg,
+            line,
+        );
     }
 
     fn on_close(&self, id: Id, ctx: Context<'_, S>) {
@@ -310,63 +438,49 @@ impl<S: Subscriber + for<'a> LookupSpan<'a>> Layer<S> for Pipeline {
         else {
             return;
         };
+        if !fields.contains_key("regno")
+            && let Some(regno) = span
+                .parent()
+                .into_iter()
+                .flat_map(|parent| parent.scope())
+                .find_map(|ancestor| {
+                    ancestor
+                        .extensions()
+                        .get::<SpanData>()
+                        .and_then(|data| data.fields.get("regno").cloned())
+                })
+        {
+            fields.insert("regno".into(), regno);
+        }
         let src = fields
             .remove("src")
             .as_ref()
             .map_or_else(|| span.name().to_string(), plain);
         let failed = fields.get("outcome").is_some_and(|outcome| outcome != "ok");
         fields.insert("ms".into(), (started.elapsed().as_millis() as u64).into());
-        emit(if failed { "warn" } else { "info" }, &src, "done", fields);
+        emit(
+            self.sink.as_ref(),
+            if failed { "warn" } else { "info" },
+            &src,
+            "done",
+            fields,
+        );
     }
 
-    #[cfg(target_os = "android")]
     fn on_enter(&self, id: &Id, ctx: Context<'_, S>) {
         let Some(span) = ctx.span(id) else { return };
         let name = span
             .extensions()
             .get::<SpanData>()
-            .and_then(|data| data.fields.get("src").map(plain));
-        let name = std::ffi::CString::new(name.unwrap_or_else(|| span.name().to_string()))
-            .unwrap_or_default();
-        // SAFETY: `name` is a valid C string that outlives the call.
-        unsafe { android::ATrace_beginSection(name.as_ptr()) };
+            .and_then(|data| data.fields.get("src").map(plain))
+            .unwrap_or_else(|| span.name().to_string());
+        self.sink.trace_begin(&name);
     }
 
-    #[cfg(target_os = "android")]
     fn on_exit(&self, _id: &Id, _ctx: Context<'_, S>) {
-        // SAFETY: closes the section `on_enter` opened on this thread.
-        unsafe { android::ATrace_endSection() };
+        self.sink.trace_end();
     }
 }
-
-#[cfg(target_os = "android")]
-mod android {
-    use std::ffi::c_char;
-
-    #[link(name = "android")]
-    unsafe extern "C" {
-        pub fn ATrace_beginSection(name: *const c_char);
-        pub fn ATrace_endSection();
-    }
-}
-
-#[cfg(target_os = "android")]
-fn logcat(level: &str, text: &str) {
-    use android_log_sys::{__android_log_write, LogPriority};
-    let priority = match level {
-        "trace" => LogPriority::VERBOSE,
-        "debug" => LogPriority::DEBUG,
-        "warn" => LogPriority::WARN,
-        "error" => LogPriority::ERROR,
-        _ => LogPriority::INFO,
-    };
-    let text = std::ffi::CString::new(text.replace('\0', " ")).unwrap_or_default();
-    // SAFETY: both pointers are valid C strings for the call.
-    unsafe { __android_log_write(priority as _, c"vitapmate".as_ptr(), text.as_ptr()) };
-}
-
-#[cfg(not(target_os = "android"))]
-fn logcat(_level: &str, _text: &str) {}
 
 #[cfg(test)]
 mod tests;

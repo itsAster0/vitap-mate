@@ -1,22 +1,26 @@
 //! The app's executor: work that outlives the call that started it (the fetch queue's runs, the
 //! sweep, sync, consent timeouts) runs here, on smol, never on the futures Kotlin polls.
 //!
-//! One process-wide [`smol::Executor`] on two `vtop-rt` threads. A [`smol::Task`] cancels when
-//! dropped, so dropping a handle is how work stops; `.detach()` lets it run on. Time goes through
-//! [`Clock`], so tests drive it by hand ([`ManualClock`]).
+//! Each [`Runtime`] owns its own [`smol::Executor`] and worker threads (`vtop-rt-*`) and shuts
+//! them down cleanly on [`Drop`], so multiple instances (including parallel tests) never share
+//! executor state or interfere. A [`smol::Task`] cancels when dropped, so dropping a handle is how
+//! work stops; `.detach()` lets it run on. Time goes through [`Clock`], so tests drive it by hand
+//! ([`ManualClock`]).
 
 use std::cell::RefCell;
 use std::future::{Future, poll_fn};
 use std::pin::Pin;
-use std::sync::{Arc, Once};
-use std::thread::LocalKey;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::thread::{JoinHandle, LocalKey};
 use std::time::{Duration, SystemTime};
 
 use tracing::{Instrument, info_span, warn};
 
-static EXECUTOR: smol::Executor<'static> = smol::Executor::new();
-static THREADS: Once = Once::new();
+#[cfg(not(test))]
 const THREAD_COUNT: usize = 2;
+#[cfg(test)]
+const THREAD_COUNT: usize = 1;
 
 /// Runs `work` with `value` in `slot` around each poll (tokio's `task_local` without tokio),
 /// whichever thread polls it; what `work` leaves there carries to its next poll.
@@ -75,8 +79,14 @@ impl Clock for SystemClock {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct TimedOut;
 
+/// Instance-owned async runtime: its own `smol::Executor`, [`Clock`], shutdown signal and worker
+/// threads joined on [`Drop`].
 pub(crate) struct Runtime {
+    executor: Arc<smol::Executor<'static>>,
     clock: Arc<dyn Clock>,
+    shutdown: Arc<AtomicBool>,
+    shutdown_tx: Option<smol::channel::Sender<()>>,
+    workers: Vec<JoinHandle<()>>,
 }
 
 impl Default for Runtime {
@@ -86,42 +96,114 @@ impl Default for Runtime {
 }
 
 impl Runtime {
-    /// Starts the executor's threads the first time.
+    /// Starts an isolated executor with its own worker pool (2 threads in production, 1 in tests).
     pub(crate) fn new(clock: Arc<dyn Clock>) -> Self {
-        THREADS.call_once(|| {
-            for _ in 0..THREAD_COUNT {
-                let started = std::thread::Builder::new()
-                    .name("vtop-rt".into())
-                    .spawn(|| smol::block_on(EXECUTOR.run(smol::future::pending::<()>())));
-                if let Err(error) = started {
-                    warn!(%error, "runtime thread not started");
-                }
+        Self::with_threads(clock, THREAD_COUNT)
+    }
+
+    fn with_threads(clock: Arc<dyn Clock>, threads: usize) -> Self {
+        let executor = Arc::new(smol::Executor::new());
+        let shutdown = Arc::new(AtomicBool::new(false));
+        let (shutdown_tx, shutdown_rx) = smol::channel::bounded::<()>(1);
+        let mut workers = Vec::with_capacity(threads);
+
+        for index in 0..threads {
+            let exec = executor.clone();
+            let stop = shutdown.clone();
+            let rx = shutdown_rx.clone();
+            let started = std::thread::Builder::new()
+                .name(format!("vtop-rt-{index}"))
+                .spawn(move || {
+                    smol::block_on(exec.run(async move {
+                        if stop.load(Ordering::Acquire) {
+                            return;
+                        }
+                        #[expect(
+                            clippy::let_underscore_must_use,
+                            reason = "channel closure is the shutdown wake signal"
+                        )]
+                        let _ = rx.recv().await;
+                    }));
+                });
+            match started {
+                Ok(handle) => workers.push(handle),
+                Err(error) => warn!(%error, worker = index, "runtime thread not started"),
             }
-        });
-        Self { clock }
+        }
+
+        Self {
+            executor,
+            clock,
+            shutdown,
+            shutdown_tx: Some(shutdown_tx),
+            workers,
+        }
     }
 
     pub(crate) fn clock(&self) -> &Arc<dyn Clock> {
         &self.clock
     }
 
-    /// Runs `fut` on the executor in flow `flow`. Dropping the task cancels it at its next await;
-    /// `.detach()` it to let it outlive the caller.
+    /// Current wall time in Unix milliseconds from this runtime's clock.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "used by Phase 4 callers and tests")
+    )]
+    pub(crate) fn now_ms(&self) -> i64 {
+        self.clock.now_ms()
+    }
+
+    /// Sleeps for `ms` milliseconds on this runtime's clock.
+    pub(crate) fn sleep(&self, ms: u64) -> Pin<Box<dyn Future<Output = ()> + Send>> {
+        self.clock.sleep(ms)
+    }
+
+    /// Runs `fut` on this instance's executor in flow `flow`. Dropping the task cancels it at its
+    /// next await; `.detach()` it to let it outlive the caller.
     pub(crate) fn spawn<T: Send + 'static>(
         &self,
         flow: &str,
         fut: impl Future<Output = T> + Send + 'static,
     ) -> smol::Task<T> {
-        EXECUTOR.spawn(fut.instrument(info_span!("task", flow)))
+        self.executor
+            .spawn(fut.instrument(info_span!("task", flow)))
+    }
+
+    /// Runs blocking work off the executor's worker threads.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "used by Phase 4 callers and tests")
+    )]
+    pub(crate) fn unblock<T: Send + 'static>(
+        &self,
+        work: impl FnOnce() -> T + Send + 'static,
+    ) -> impl Future<Output = T> + Send + 'static {
+        smol::unblock(work)
     }
 
     /// `fut`'s output, or [`TimedOut`] once `ms` pass on the clock first.
     pub(crate) async fn timeout<F: Future>(&self, ms: u64, fut: F) -> Result<F::Output, TimedOut> {
         smol::future::or(async { Ok(fut.await) }, async {
-            self.clock.sleep(ms).await;
+            self.sleep(ms).await;
             Err(TimedOut)
         })
         .await
+    }
+}
+
+impl Drop for Runtime {
+    fn drop(&mut self) {
+        self.shutdown.store(true, Ordering::Release);
+        if let Some(tx) = self.shutdown_tx.take() {
+            tx.close();
+        }
+        let current = std::thread::current().id();
+        for handle in self.workers.drain(..) {
+            // Avoid self-join if the last Arc<Runtime> drops inside one of its own worker threads.
+            if handle.thread().id() != current && handle.join().is_err() {
+                warn!("runtime worker thread panicked");
+            }
+        }
     }
 }
 

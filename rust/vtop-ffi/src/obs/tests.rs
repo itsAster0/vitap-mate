@@ -1,4 +1,7 @@
+use std::collections::HashSet;
 use std::sync::Arc;
+
+use serde_json::json;
 
 use super::*;
 
@@ -101,4 +104,154 @@ fn kotlin_secret_fields_are_redacted() {
     assert_eq!(seen["flow"], "f-1");
     assert_eq!(seen["code"], "mailbox_not_found");
     assert_eq!(seen["status"], "403");
+}
+
+#[derive(Default)]
+struct MockSink {
+    logs: Mutex<Vec<(String, String)>>,
+    traces: Mutex<Vec<String>>,
+}
+
+impl LogSink for MockSink {
+    fn log(&self, level: &str, line: &str) {
+        locked(&self.logs).push((level.to_owned(), line.to_owned()));
+    }
+
+    fn trace_begin(&self, name: &str) {
+        locked(&self.traces).push(format!("begin:{name}"));
+    }
+
+    fn trace_end(&self) {
+        locked(&self.traces).push("end".to_owned());
+    }
+}
+
+#[test]
+fn pipeline_uses_log_sink_and_per_instance_span_regno() {
+    let sink = Arc::new(MockSink::default());
+    let subscriber = tracing_subscriber::registry().with(Pipeline::new(sink.clone()));
+    tracing::subscriber::with_default(subscriber, || {
+        let outer = tracing::info_span!("core", src = "core.fetch", regno = "22BCE9999");
+        let _outer_guard = outer.enter();
+        let inner = tracing::info_span!("page", src = "page.attendance", outcome = "ok");
+        let _inner_guard = inner.enter();
+        tracing::info!(flow = "ab12cd34", "loaded");
+    });
+
+    let traces = locked(&sink.traces).clone();
+    assert_eq!(
+        traces,
+        vec!["begin:core.fetch", "begin:page.attendance", "end", "end",]
+    );
+
+    let logs = locked(&sink.logs).clone();
+    assert!(
+        logs.iter().any(|(level, line)| {
+            level == "info"
+                && line.contains("page.attendance loaded")
+                && line.contains("regno=22BCE9999")
+                && line.contains("flow=ab12cd34")
+        }),
+        "event line missing per-instance regno: {logs:?}"
+    );
+    assert!(
+        logs.iter().any(|(level, line)| {
+            level == "info"
+                && line.contains("page.attendance done")
+                && line.contains("regno=22BCE9999")
+        }),
+        "closed child span did not inherit regno: {logs:?}"
+    );
+}
+
+#[test]
+fn span_regno_overrides_global_regno_in_json_line() {
+    let mut fields = Map::new();
+    fields.insert("regno".into(), "22BCE7777".into());
+    fields.insert("flow".into(), "f-1".into());
+    let (_, line) = format_line("info", "core", "hi", fields);
+    assert_eq!(line["regno"], "22BCE7777");
+}
+
+#[test]
+fn mint_flow_id_matches_eight_lowercase_hex_chars_and_varies() {
+    let mut seen = HashSet::new();
+    for _ in 0..64 {
+        let id = mint_flow_id("page.refresh");
+        assert_eq!(id.len(), 8, "unexpected length for {id}");
+        assert!(
+            id.bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)),
+            "not lowercase hex: {id}"
+        );
+        seen.insert(id);
+    }
+    assert_eq!(seen.len(), 64);
+}
+
+#[test]
+fn build_state_dump_matches_state_dump_schema() {
+    let dir = std::env::temp_dir().join(format!(
+        "vmate-obs-dump-{}-{}",
+        std::process::id(),
+        mint_flow_id("dump")
+    ));
+    let log_dir = dir.join("logs");
+    fs::create_dir_all(&log_dir).unwrap();
+    let log_path = log_dir.join(LOG_FILE);
+
+    let mut lines = String::new();
+    for i in 0..25 {
+        let flow_id = format!("{i:08x}");
+        lines.push_str(&format!(
+            "{{\"t\":{},\"l\":\"info\",\"src\":\"flow\",\"msg\":\"step{i} start\",\"flow\":\"{flow_id}\",\"step\":\"step{i}\",\"ev\":\"start\"}}\n",
+            1_000 + i * 10
+        ));
+        if i == 24 {
+            lines.push_str(&format!(
+                "{{\"t\":{},\"l\":\"warn\",\"src\":\"route\",\"msg\":\"proxy failed\",\"flow\":\"{flow_id}\"}}\n",
+                1_000 + i * 10 + 2
+            ));
+        }
+        lines.push_str(&format!(
+            "{{\"t\":{},\"l\":\"info\",\"src\":\"flow\",\"msg\":\"step{i} done\",\"flow\":\"{flow_id}\",\"step\":\"step{i}\",\"ev\":\"done\",\"ms\":\"42\",\"outcome\":\"ok\"}}\n",
+            1_000 + i * 10 + 5
+        ));
+    }
+    fs::write(&log_path, lines).unwrap();
+
+    let mut pages = Map::new();
+    pages.insert("attendance".into(), json!({"status": "ready"}));
+    let mut reported = Map::new();
+    reported.insert("sheet".into(), json!({"open": false}));
+
+    let dump = build_state_dump(StateDumpInput {
+        now_ms: 1_700_000_000_000,
+        cache_dir: &dir,
+        route: Some(json!({"tab": "timetable"})),
+        settings: json!({"theme_mode": "System"}),
+        activity: json!({"running": 0}),
+        pages,
+        reported,
+    });
+    let parsed: Value = serde_json::from_str(&dump).unwrap();
+
+    assert_eq!(parsed["t"], 1_700_000_000_000i64);
+    assert_eq!(parsed["route"]["tab"], "timetable");
+    assert_eq!(parsed["settings"]["theme_mode"], "System");
+    assert_eq!(parsed["activity"]["running"], 0);
+    assert_eq!(parsed["pages"]["attendance"]["status"], "ready");
+    assert_eq!(parsed["reported"]["sheet"]["open"], false);
+
+    let flows = parsed["flows"].as_array().unwrap();
+    assert_eq!(flows.len(), STATE_DUMP_FLOW_LIMIT);
+    // Newest first (flow 24).
+    assert_eq!(flows[0]["id"], format!("{:08x}", 24));
+    assert_eq!(flows[0]["name"], "step24");
+    assert_eq!(flows[0]["ms"], 42);
+    assert_eq!(flows[0]["outcome"], "ok");
+    assert_eq!(flows[0]["lines"], 3);
+    assert_eq!(flows[0]["lastWarning"], "route: proxy failed");
+
+    fs::remove_dir_all(&dir).unwrap();
 }
