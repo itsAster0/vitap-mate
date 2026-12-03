@@ -385,10 +385,18 @@ impl SemesterCalendar {
         spans
     }
 
-    /// The day's mark and title, for the agenda.
+    /// The day's mark and title, for the agenda. The day header beside
+    /// "Today" is narrow, so a long title VTOP uses gets a short name there;
+    /// the calendar screen keeps VTOP's.
     pub(crate) fn mark_on(&self, day: i32) -> Option<(CalendarMark, String)> {
-        self.entry_on(day)
-            .map(|entry| (entry.mark, entry.title.clone()))
+        self.entry_on(day).map(|entry| {
+            let title = if entry.title.eq_ignore_ascii_case("First Instructional Day") {
+                "First day".to_string()
+            } else {
+                entry.title.clone()
+            };
+            (entry.mark, title)
+        })
     }
 
     /// Whether the calendar decides `day`: every day up to the last listed

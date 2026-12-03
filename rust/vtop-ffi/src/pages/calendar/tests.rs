@@ -172,6 +172,11 @@ fn no_classes_before_the_first_listed_day() {
         assert_eq!(state(date), want, "{date}");
     }
     assert_eq!(calendar.first_class_day(), Some(day("2026-12-02")));
+    // The agenda's header has room only for a short name.
+    assert_eq!(
+        calendar.mark_on(day("2026-12-02")),
+        Some((CalendarMark::Special, "First day".into()))
+    );
 }
 
 #[test]

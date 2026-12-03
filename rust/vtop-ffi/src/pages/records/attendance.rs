@@ -350,6 +350,14 @@ pub(crate) fn attendance_plans(
         let weekday = calendar.weekday_of(day);
         mine.iter().filter(|slot| slot.day == weekday).collect()
     };
+    // With none counted, an empty history has no last day: VTOP counts
+    // nothing before the first class day, so every class since is unposted.
+    let counted_through = counted_through.or_else(|| {
+        (course.total == 0)
+            .then(|| calendar.first_class_day())
+            .flatten()
+            .map(|day| day - 1)
+    });
     // Held since the summary's last day, not on VTOP yet.
     let unposted = unposted
         + counted_through

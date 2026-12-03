@@ -360,6 +360,13 @@ fn classes_held_after_the_summary_count_as_not_posted() {
     // After 10:00 today's class is held too.
     let plan = &attendance_plans(theory, &slots, &calendar, 20_762, 660, Some(20_760))[0];
     assert_eq!((plan.unposted, plan.upcoming), (2, 2));
+    // None on VTOP yet: every class since the first class day is not posted.
+    let fresh = &courses(vec![record("ETH", "0", "0", "0%")])[0];
+    let first = calendar.first_class_day().unwrap();
+    let plan = &attendance_plans(fresh, &slots, &calendar, 20_762, 660, None)[0];
+    let expected = &attendance_plans(fresh, &slots, &calendar, 20_762, 660, Some(first - 1))[0];
+    assert!(plan.unposted > 0);
+    assert_eq!(plan.unposted, expected.unposted);
 }
 
 #[test]

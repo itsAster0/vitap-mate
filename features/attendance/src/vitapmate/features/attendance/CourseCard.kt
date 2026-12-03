@@ -84,7 +84,7 @@ internal fun CourseCard(
             .semantics {
                 contentDescription = listOfNotNull(
                     name,
-                    if (course.total == 0) "no classes yet" else "$percentLabel, $attended of $held attended",
+                    if (course.total == 0) "no classes yet".takeIf { unposted == 0 } else "$percentLabel, $attended of $held attended",
                     "$unposted not posted".takeIf { unposted > 0 },
                     debarLine,
                     advice,
@@ -108,7 +108,7 @@ internal fun CourseCard(
         Row(verticalAlignment = Alignment.CenterVertically) {
             val countStyle = MaterialTheme.typography.bodyMedium.nums()
             if (course.total == 0) {
-                Text("No classes yet", Modifier.weight(1f), style = countStyle, color = scheme.onSurfaceVariant)
+                Text(if (unposted > 0) "$unposted not posted" else "No classes yet", Modifier.weight(1f), style = countStyle, color = scheme.onSurfaceVariant)
             } else {
                 Row(Modifier.weight(1f)) {
                     RollingText("$attended", style = countStyle.copy(fontWeight = FontWeight.Bold), color = scheme.onSurface)
@@ -119,7 +119,8 @@ internal fun CourseCard(
                 }
             }
             if (danger && (insights || !debarLine.equals("Debarred", ignoreCase = true))) AdvicePill("Debarred", tone, solid = true)
-            else advice?.let { AdvicePill(it, tone) }
+            // "Don't skip" on a safe course is a nudge, not an alarm: only the chip goes neutral.
+            else advice?.let { AdvicePill(it, if (standing == Standing.Edge) Standing.NoClasses.tone() else tone) }
         }
         debarLine?.let {
             Row(
