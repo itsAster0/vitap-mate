@@ -367,6 +367,12 @@ fn classes_held_after_the_summary_count_as_not_posted() {
     let expected = &attendance_plans(fresh, &slots, &calendar, 20_762, 660, Some(first - 1))[0];
     assert!(plan.unposted > 0);
     assert_eq!(plan.unposted, expected.unposted);
+    // Before the first class nothing is held; after the last the semester is over.
+    let first = &attendance_plans(fresh, &slots, &calendar, first - 1, 0, None)[0];
+    assert_eq!(first.unposted, 0);
+    let over = &attendance_plans(fresh, &slots, &calendar, 20_773, 0, None)[0];
+    assert_eq!(over.unposted, 0);
+    assert!(over.semester_over);
 }
 
 #[test]

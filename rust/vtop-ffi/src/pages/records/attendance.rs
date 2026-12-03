@@ -352,8 +352,12 @@ pub(crate) fn attendance_plans(
     };
     // With none counted, an empty history has no last day: VTOP counts
     // nothing before the first class day, so every class since is unposted.
+    // Once its kind's classes are over a course VTOP never counted is not
+    // tracked there, so nothing is left to post.
+    // shortcut: a course added in Add/Drop counts the days before it joined,
+    // until VTOP posts its first class; upgrade if VTOP gives a join date.
     let counted_through = counted_through.or_else(|| {
-        (course.total == 0)
+        (course.total == 0 && (today..=last).any(|day| calendar.holds_classes(day, lab)))
             .then(|| calendar.first_class_day())
             .flatten()
             .map(|day| day - 1)
