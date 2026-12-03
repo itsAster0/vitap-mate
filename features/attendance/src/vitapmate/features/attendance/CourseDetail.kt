@@ -129,6 +129,7 @@ internal fun CourseDetail(key: String, title: String? = null) {
                         }
                     },
                     tag = "attendance.detail.tab",
+                    position = { pager.currentPage + pager.currentPageOffsetFraction },
                     key = { it.name.lowercase() },
                     label = { it.label },
                     icon = { if (it == DetailTab.Overview) Lucide.List else Lucide.Calculator },

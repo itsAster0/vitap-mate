@@ -13,7 +13,7 @@ internal enum class Kind { All, Theory, Lab }
 
 /** All / Theory / Lab with their counts, as connected toggle buttons. */
 @Composable
-internal fun KindFilter(selected: Kind, counts: Map<Kind, Int>, onSelect: (Kind) -> Unit, modifier: Modifier = Modifier) = ConnectedChoice(
+internal fun KindFilter(selected: Kind, counts: Map<Kind, Int>, onSelect: (Kind) -> Unit, position: () -> Float, modifier: Modifier = Modifier) = ConnectedChoice(
     Kind.entries,
     selected,
     onSelect,
@@ -22,5 +22,6 @@ internal fun KindFilter(selected: Kind, counts: Map<Kind, Int>, onSelect: (Kind)
     label = { "${it.name} ${counts[it] ?: 0}" },
     icon = { when (it) { Kind.All -> Lucide.LayoutGrid; Kind.Theory -> Lucide.BookOpen; Kind.Lab -> Lucide.FlaskConical } },
     labelOnSelected = true,
+    position = position,
     modifier = modifier,
 )

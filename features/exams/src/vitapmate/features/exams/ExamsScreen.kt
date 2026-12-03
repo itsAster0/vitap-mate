@@ -102,6 +102,7 @@ fun ExamsScreen() {
                             scope.logAction("exams.filter", "ui.exams", "exam $name", mapOf("exam" to name, "by" to "tap"))
                         },
                         tag = "exams.filter",
+                        position = { pager.currentPage + pager.currentPageOffsetFraction },
                         key = { it.tagKey() },
                         label = { it },
                         modifier = Modifier.padding(start = Space.sm, top = Space.xs, end = Space.sm, bottom = Space.sm),

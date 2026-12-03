@@ -103,6 +103,7 @@ fun MarksScreen() {
                             }
                         },
                         tag = "marks.filter",
+                        position = { pager.currentPage + pager.currentPageOffsetFraction },
                         key = { it.name.lowercase() },
                         label = { "${it.name} ${counts[it] ?: 0}" },
                         icon = { when (it) { Kind.All -> Lucide.LayoutGrid; Kind.Theory -> Lucide.BookOpen; Kind.Lab -> Lucide.FlaskConical } },

@@ -68,6 +68,7 @@ fun ProfileScreen() {
                     scope.logAction("profile.tab", "ui.profile", "tab ${t.name.lowercase()}", mapOf("tab" to t.name.lowercase(), "by" to "tap"))
                 },
                 tag = "profile.tab",
+                position = { pager.currentPage + pager.currentPageOffsetFraction },
                 key = { it.name.lowercase() },
                 label = { it.name },
                 icon = { if (it == Tab.Profile) Lucide.CircleUser else Lucide.Users },

@@ -92,6 +92,7 @@ fun GradesScreen() {
                 scope.logAction("grades.view", "ui.grades", "view ${to.name.lowercase()}", mapOf("view" to to.name.lowercase(), "by" to "tap"))
             },
             tag = "grades.view",
+            position = { pager.currentPage + pager.currentPageOffsetFraction },
             key = { it.name.lowercase() },
             label = { it.name },
             icon = {

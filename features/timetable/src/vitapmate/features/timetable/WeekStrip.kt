@@ -6,7 +6,6 @@ import androidx.compose.animation.core.*
 import androidx.compose.ui.draw.*
 import androidx.compose.ui.geometry.*
 import androidx.compose.runtime.*
-import kotlinx.coroutines.launch
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
@@ -20,11 +19,11 @@ import androidx.compose.ui.unit.dp
 import vitapmate.ui.AppTheme
 import vitapmate.ui.formatDay
 import vitapmate.ui.nums
+import vitapmate.ui.rememberPillEdges
 
 /**
  * The week as a day selector: weekday over its date, one primary pill that rides the days pager's
- * live [position] (in day slots, 0 = Monday) as it is swiped or animated, stretching as it goes (its
- * leading edge on a stiff spring, the trailing one softer, like the nav bar's scrub), today ringed, a dot per class (up to five) and an amber dot on
+ * live [position] (in day slots, 0 = Monday) as it is swiped or animated ([rememberPillEdges]), today ringed, a dot per class (up to five) and an amber dot on
  * [examDays]. Class-free days recede unless selected or today. Days are ISO weekdays (1 = Monday).
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -34,17 +33,9 @@ fun WeekStrip(dates: List<Int>, today: Int, selectedDay: Int, position: () -> Fl
     val haptics = rememberHaptics()
     val effects = MaterialTheme.motionScheme.fastEffectsSpec<Color>()
     // The pill's edges in day slots (0 = Monday's left edge).
-    val at by rememberUpdatedState(position)
-    val left = remember { Animatable(at()) }
-    val right = remember { Animatable(at() + 1f) }
-    // Every frame of a swipe retargets the springs, so the pill follows the finger, not the settle.
-    LaunchedEffect(Unit) {
-        snapshotFlow { at() }.collect { p ->
-            val forward = p > left.value
-            launch { left.animateTo(p, if (forward) PillTrail else PillLead) }
-            launch { right.animateTo(p + 1f, if (forward) PillLead else PillTrail) }
-        }
-    }
+    val pillEdges = rememberPillEdges(position)
+    val left = pillEdges.left
+    val right = pillEdges.right
     val pill = scheme.primary
     Row(
         modifier.fillMaxWidth().testTag("timetable.week").drawBehind {
@@ -65,7 +56,7 @@ fun WeekStrip(dates: List<Int>, today: Int, selectedDay: Int, position: () -> Fl
             // Class-free days recede to the muted role unless selected or today.
             val free = count == 0 && !exam && !selected && !isToday
             // How much of this day the pill covers right now: its ink inverts as the pill passes.
-            val covered = (minOf(right.value, day.toFloat()) - maxOf(left.value, index.toFloat())).coerceIn(0f, 1f)
+            val covered = pillEdges.covered(index)
             // The selected day is one pill behind weekday, date and dots; today is ringed.
             val corner by animateDpAsState(if (selected || isToday) 22.dp else 12.dp, MaterialTheme.motionScheme.fastSpatialSpec())
             val baseNumber by animateColorAsState(
@@ -107,12 +98,6 @@ fun WeekStrip(dates: List<Int>, today: Int, selectedDay: Int, position: () -> Fl
         }
     }
 }
-
-/** The pill's leading edge: quick to the new day. */
-private val PillLead = spring<Float>(dampingRatio = 0.8f, stiffness = 900f)
-
-/** The trailing edge: softer, so the pill stretches and then catches up. */
-private val PillTrail = spring<Float>(dampingRatio = 0.9f, stiffness = 380f)
 
 /** Day of the month of an epoch day. */
 fun dayOfMonth(day: Int): Int = formatDay(day, "d").toInt()

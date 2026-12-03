@@ -100,6 +100,7 @@ fun AttendanceScreen() {
                             }
                         }
                     },
+                    { pager.currentPage + pager.currentPageOffsetFraction },
                     Modifier.weight(1f),
                 ) else Spacer(Modifier.weight(1f))
                 if (canSkipDay) {
