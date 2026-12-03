@@ -15,15 +15,15 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use futures::future::{Either, join, join3, select};
-use futures::{SinkExt, StreamExt, channel::mpsc};
+use futures::{StreamExt, channel::mpsc};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tracing::{info, warn};
 use vtop_core::VtopError;
-use vtop_tlsn::session::{MAX_MESSAGE, Phase};
 
 use crate::device::EdgeError;
 use crate::remote::backend::Kind;
+use crate::remote::plugins::{self, ProofPhase};
 use crate::remote::server_code::ServerCode;
 use crate::transport::{Header, TransportError};
 use crate::{Core, CoreError};
@@ -94,7 +94,7 @@ struct Proved {
     registration_number: String,
 }
 
-fn failed(reason: impl Into<String>) -> CoreError {
+pub(crate) fn failed(reason: impl Into<String>) -> CoreError {
     CoreError::Other {
         reason: format!(
             "Could not prove who you are to the server: {}",
@@ -181,17 +181,18 @@ impl Stats {
     }
 }
 
-/// Joins what the prover has queued meanwhile onto `message`, up to [`MAX_MESSAGE`] (tlsn writes
+/// Joins what the prover has queued meanwhile onto `message`, up to `max_message` (tlsn writes
 /// many small pieces at once; each would be its own FFI call and frame). A piece that would go
 /// over waits in `held` for the next message.
 fn join_ready(
     from: &mut mpsc::UnboundedReceiver<Vec<u8>>,
     message: &mut Vec<u8>,
     held: &mut Option<Vec<u8>>,
+    max_message: usize,
 ) {
     while held.is_none() {
         match from.try_recv() {
-            Ok(more) if message.len() + more.len() <= MAX_MESSAGE => {
+            Ok(more) if message.len() + more.len() <= max_message => {
                 message.extend_from_slice(&more);
             }
             Ok(more) => *held = Some(more),
@@ -229,6 +230,8 @@ impl Core {
     }
 
     async fn prove_with(&self, flow: &str, stats: &Stats) -> Result<String, CoreError> {
+        let prover = plugins::identity_prover();
+        prover.check_available()?;
         let network = (self.shared.proof.clone())
             .ok_or_else(|| failed("this app cannot open the proof's connection"))?;
         {
@@ -239,8 +242,7 @@ impl Core {
                 reason = "read here only to check its shape; it never leaves the phone"
             )]
             let cookies = slot.read().await.client.cookie_header().unwrap_or_default();
-            if cookies.contains("JSESSIONID=") && vtop_tlsn::content::session_id(&cookies).is_err()
-            {
+            if cookies.contains("JSESSIONID=") && prover.session_id(&cookies).is_none() {
                 return Err(failed(
                     "VTOP's session cookie is not one the proof can carry",
                 ));
@@ -264,8 +266,9 @@ impl Core {
             });
             Stats::set(&stats.verify_ms, since(at));
             let (regno, cookies) = checked?;
-            let session_id = vtop_tlsn::content::session_id(&cookies)
-                .map_err(|_| failed("VTOP's session cookie is not one the proof can carry"))?
+            let session_id = prover
+                .session_id(&cookies)
+                .ok_or_else(|| failed("VTOP's session cookie is not one the proof can carry"))?
                 .to_string();
             Ok::<_, CoreError>((regno, session_id))
         };
@@ -292,14 +295,7 @@ impl Core {
         // The ticket's error first: a refused ticket says more than a session that went with it.
         let ticket = ticket?;
         let (regno, session_id) = session?;
-        let binding = vtop_tlsn::content::binding(&ticket, &device);
-        let (host, roots) = self.proof_target()?;
-        let stmt = vtop_tlsn::content::Content { host, binding }
-            .statement()
-            .map_err(|error| failed(format!("{error:#}")))?;
-        let fill = vtop_tlsn::session::Fill {
-            values: [("JSESSIONID", session_id.as_str())].into(),
-        };
+        let prepared = prover.prepare(self, &ticket, &device, session_id)?;
         let shut = {
             let url = format!(
                 "{}/proof?ticket={ticket}",
@@ -352,6 +348,7 @@ impl Core {
         };
         // And one writer: tlsn may not flush, so the pipe's sink is a channel that never waits.
         let (to_socket, mut from_prover) = mpsc::unbounded::<Vec<u8>>();
+        let max_message = prover.max_message();
         let writer = async {
             let mut held = None;
             loop {
@@ -360,64 +357,50 @@ impl Core {
                     None => from_prover.next().await,
                 };
                 let Some(mut message) = next else { break };
-                join_ready(&mut from_prover, &mut message, &mut held);
+                join_ready(&mut from_prover, &mut message, &mut held, max_message);
                 Stats::count(&stats.up_msgs, &stats.up_bytes, message.len());
                 if socket.send(message).await.is_err() {
                     break;
                 }
             }
         };
-        let sink = to_socket.sink_map_err(std::io::Error::other);
-        let pipe = vtop_tlsn::session::Pipe::new(from_socket.map(Ok), sink);
         let started = Instant::now();
-        let prover = async {
+        let prover_task = async {
             let mut last = Instant::now();
-            let done = |phase| {
+            let done = Box::new(move |phase| {
                 let field = match phase {
-                    Phase::Setup => &stats.setup_ms,
-                    Phase::Tls => &stats.tls_ms,
-                    Phase::Prove => &stats.zk_ms,
-                    Phase::Close => &stats.close_ms,
+                    ProofPhase::Setup => &stats.setup_ms,
+                    ProofPhase::Tls => &stats.tls_ms,
+                    ProofPhase::Prove => &stats.zk_ms,
+                    ProofPhase::Close => &stats.close_ms,
                 };
                 Stats::set(field, since(last));
                 last = Instant::now();
-            };
-            // On the heap: tlsn's futures are large, and Kotlin's threads' stacks small.
-            let proved = Box::pin(vtop_tlsn::session::prove_phased(
-                pipe,
-                &stmt,
-                &fill,
-                roots,
-                vtop_core::sync::sleep,
-                done,
-            ));
-            let proved = proved.await;
+            });
+            let proved = prepared.prove(from_socket, to_socket, done).await;
             if proved.is_err() {
                 // Nothing more will come that the engine could answer.
                 socket.shutdown();
             }
             proved
         };
-        let (proved, last, ()) = join3(prover, reader, writer).await;
+        let (proved, last, ()) = join3(prover_task, reader, writer).await;
         drop(shut);
         let ms = since(started);
         if let Err(error) = proved {
             warn!(
                 ms,
                 route = "proof",
-                error = format!("{error:#}"),
+                error = error.message.as_str(),
                 "proof failed"
             );
             // The prover's own refusal is the cause; otherwise the engine's answer, when it sent
             // one, says why better than tlsn's broken link.
-            let refused = error
-                .downcast_ref::<vtop_tlsn::session::Refused>()
-                .is_some();
             return Err(match last {
-                Some(text) if !refused && serde_json::from_str::<Proved>(&text).is_err() => {
+                Some(text) if !error.refused && serde_json::from_str::<Proved>(&text).is_err() => {
                     refusal(text.as_bytes())
                 }
-                _ => failed(format!("{error:#}")),
+                _ => failed(error.message),
             });
         }
         // The prover finished, so the engine has the proof; its answer was lost on the way (a
@@ -438,24 +421,6 @@ impl Core {
             return Err(failed("VTOP's session is another student's"));
         }
         Ok(ticket)
-    }
-
-    /// The server proofs are held to and its roots: VTOP's, or a test's fake one.
-    fn proof_target(&self) -> Result<(String, vtop_tlsn::RootCertStore), CoreError> {
-        #[cfg(test)]
-        if let Some(target) = self
-            .shared
-            .proof_target
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .clone()
-        {
-            return Ok(target);
-        }
-        let phone = (self.shared.proof.as_ref()).map_or_default(|network| network.trust_roots());
-        let roots =
-            vtop_tlsn::session::vtop_roots(phone).map_err(|error| failed(format!("{error:#}")))?;
-        Ok((vtop_tlsn::content::VTOP_HOST.into(), roots))
     }
 }
 

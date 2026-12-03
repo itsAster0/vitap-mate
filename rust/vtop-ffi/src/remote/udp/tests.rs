@@ -1,18 +1,24 @@
+#[cfg(feature = "udp")]
 use std::net::UdpSocket as StdSocket;
 use std::sync::Mutex;
 
 use serde_json::json;
+#[cfg(feature = "udp")]
 use vtop_shared::engine::BatchPage;
+#[cfg(feature = "udp")]
 use vtop_shared::wire_page::{BATCH, batch_args, batch_pages};
+#[cfg(feature = "udp")]
 use vtop_wire::gateway::Gateway as WireGateway;
 
 use super::*;
 use crate::test_edge::{Edge, serve};
 
 /// Kotlin's part, on blocking std sockets.
+#[cfg(feature = "udp")]
 struct StdNetwork;
 
 /// A core on `dir` whose UDP goes through [`StdNetwork`].
+#[cfg(feature = "udp")]
 fn with_network(dir: &std::path::Path) -> Core {
     let udp = Some(Arc::new(StdNetwork) as Arc<dyn UdpNetwork>);
     Core::for_test_on(
@@ -24,6 +30,7 @@ fn with_network(dir: &std::path::Path) -> Core {
     )
 }
 
+#[cfg(feature = "udp")]
 #[async_trait::async_trait]
 impl UdpNetwork for StdNetwork {
     fn open(&self) -> Result<Arc<dyn UdpSocket>, TransportError> {
@@ -37,8 +44,10 @@ impl UdpNetwork for StdNetwork {
     }
 }
 
+#[cfg(feature = "udp")]
 struct Socket(StdSocket);
 
+#[cfg(feature = "udp")]
 #[async_trait::async_trait]
 impl UdpSocket for Socket {
     async fn send(&self, ip: String, port: u16, data: Vec<u8>) -> Result<(), TransportError> {
@@ -62,6 +71,7 @@ impl UdpSocket for Socket {
 
 /// A gateway on its own thread that asks for the session once, then answers each page
 /// with its name; its port and public key (base64url).
+#[cfg(feature = "udp")]
 fn spawn_gateway() -> (u16, String) {
     // Noise's keys are plain X25519 keys.
     let (private, public) = mail_seal::generate_keypair();
@@ -114,6 +124,7 @@ fn spawn_gateway() -> (u16, String) {
     (port, public)
 }
 
+#[cfg(feature = "udp")]
 #[tokio::test]
 async fn fetches_a_page_over_udp() {
     let dir = std::env::temp_dir().join(format!("vtop-ffi-udp-{}", std::process::id()));
@@ -168,6 +179,7 @@ async fn fetches_a_page_over_udp() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+#[cfg(feature = "udp")]
 #[tokio::test]
 async fn gateway_key_uses_server_adjusted_time_when_clock_is_skewed() {
     let dir = std::env::temp_dir().join(format!("vtop-ffi-udp-skew-{}", std::process::id()));
@@ -242,6 +254,7 @@ async fn gateway_key_uses_server_adjusted_time_when_clock_is_skewed() {
 
 /// The fake server's `udp:keys`: the gateway at `udp_port` with `public`, current at
 /// `server_time`.
+#[cfg(feature = "udp")]
 fn can_keys(edge: &Arc<Mutex<Edge>>, server_time: i64, udp_port: u16, public: &str) {
     let keys = json!({
         "host": "127.0.0.1",
@@ -260,6 +273,7 @@ fn can_keys(edge: &Arc<Mutex<Edge>>, server_time: i64, udp_port: u16, public: &s
         .push_back((200, keys));
 }
 
+#[cfg(feature = "udp")]
 #[tokio::test]
 async fn udp_keys_come_from_the_server_and_go_by_its_clock() {
     let dir = std::env::temp_dir().join(format!("vtop-ffi-udp-keys-{}", std::process::id()));
@@ -327,6 +341,7 @@ async fn udp_keys_the_server_refuses_are_a_clear_error() {
 /// Against the deployed edge and gateway: `cargo test -p vtop-ffi live_udp -- --ignored`.
 /// Registers a throwaway install; the made-up session makes the engine refuse the page, which
 /// still crosses the whole route (edge keys, handshake, gateway, engine).
+#[cfg(feature = "udp")]
 #[tokio::test]
 #[ignore = "needs the network, the live edge and the gateway"]
 async fn live_udp() {

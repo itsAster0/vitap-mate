@@ -5,7 +5,6 @@
 //! `udp:keys`, kept in [`GATEWAY`]; vtop-wire keeps its sessions in [`WIRE_DIR`].
 
 use std::hash::{DefaultHasher, Hash, Hasher};
-use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
@@ -16,10 +15,10 @@ use tracing::{info, warn};
 use vtop_shared::engine::PageFetch;
 use vtop_shared::mail_seal;
 use vtop_shared::wire_page::{NEED_SESSION, WirePageRequest, WirePageResponse, session_hash};
-use vtop_wire::client::{self as wire, ClientConfig, WireError};
 
 use crate::Core;
 use crate::remote::backend::Kind;
+use crate::remote::plugins::{self, UdpRequest, UdpRouteError};
 use crate::remote::route::unpacked;
 use crate::remote::server_code::ServerCode;
 use crate::transport::TransportError;
@@ -106,56 +105,6 @@ pub trait UdpSocket: Send + Sync {
     async fn receive(&self, timeout_ms: u32) -> Result<Option<Datagram>, TransportError>;
     /// Closes the socket (not `close`: UniFFI objects already have one).
     fn shutdown(&self);
-}
-
-struct Foreign(Arc<dyn UdpNetwork>);
-
-/// Closed when the fetch drops it.
-struct Opened(Arc<dyn UdpSocket>);
-
-impl Drop for Opened {
-    fn drop(&mut self) {
-        self.0.shutdown();
-    }
-}
-
-fn millis_until(until: Instant) -> u32 {
-    let left = until.saturating_duration_since(Instant::now()).as_millis();
-    u32::try_from(left).unwrap_or(u32::MAX).max(1)
-}
-
-impl wire::Net for Foreign {
-    type Socket = Opened;
-
-    async fn bind(&self, _ipv6: bool) -> std::io::Result<Opened> {
-        self.0.open().map(Opened).map_err(std::io::Error::other)
-    }
-
-    async fn sleep(&self, duration: Duration) {
-        vtop_core::sync::sleep(duration).await;
-    }
-
-    async fn resolve(&self, host: &str, _port: u16, until: Instant) -> Vec<IpAddr> {
-        let found = self.0.resolve(host.into(), millis_until(until)).await;
-        let found = found.unwrap_or_default();
-        found.iter().filter_map(|ip| ip.parse().ok()).collect()
-    }
-}
-
-impl wire::Socket for Opened {
-    async fn send_to(&self, packet: &[u8], to: SocketAddr) -> std::io::Result<()> {
-        let sent = self.0.send(to.ip().to_string(), to.port(), packet.to_vec());
-        sent.await.map_err(std::io::Error::other)
-    }
-
-    async fn recv_from(&self, buf: &mut [u8], until: Instant) -> Option<(usize, SocketAddr)> {
-        let datagram = self.0.receive(millis_until(until)).await.ok()??;
-        let n = datagram.data.len().min(buf.len());
-        if let (Some(to), Some(from)) = (buf.get_mut(..n), datagram.data.get(..n)) {
-            to.copy_from_slice(from);
-        }
-        Some((n, SocketAddr::new(datagram.ip.parse().ok()?, datagram.port)))
-    }
 }
 
 /// The server's `udp:keys` answer.
@@ -254,11 +203,13 @@ impl Core {
         mut page: WirePageRequest,
         session: String,
     ) -> Result<Value, UdpFetchError> {
+        let route = plugins::udp_route();
+        route.check_available()?;
         let deadline = Instant::now() + TIMEOUT;
         // A renewed session belongs to the student signed in now, not to whoever is by the time
         // the answer comes.
         let started = self.current().ok();
-        let net = Foreign(self.shared.udp.clone().ok_or("no UDP network set")?);
+        let network = self.shared.udp.clone().ok_or("no UDP network set")?;
         let server = self.forwarding_server();
         let now = self.shared.unix_now();
         let server_now = now.saturating_add(self.device().clock_offset);
@@ -280,24 +231,33 @@ impl Core {
             let key = gateway
                 .key(self.server_now())
                 .ok_or("the UDP gateway has no current key")?;
-            let config = ClientConfig {
+            let body = page.encode().ok_or("the request is too large for UDP")?;
+            let left = deadline.saturating_duration_since(Instant::now());
+            let request = UdpRequest {
                 host: gateway.host.clone(),
                 ports: gateway.ports.clone(),
                 server_key: key,
                 state_dir: self.at(WIRE_DIR),
                 // Cookies and the JWT are secret: not in message 1, which is not forward-secret.
                 request_in_handshake: page.session.is_none() && page.account.is_none(),
+                body,
+                timeout: left,
             };
-            let body = page.encode().ok_or("the request is too large for UDP")?;
-            let left = deadline.saturating_duration_since(Instant::now());
-            let fetched = match wire::fetch_over(&net, &config, &body, left).await {
+            let fetched = match route.exchange(network.clone(), request).await {
                 Ok(fetched) => fetched,
-                Err(WireError::WrongKey) if !asked => {
+                Err(UdpRouteError::WrongKey) if !asked => {
                     asked = true;
                     gateway = self.udp_gateway(&server, flow).await?;
                     continue;
                 }
-                Err(error) => return Err(UdpFetchError::Transport(error.to_string())),
+                Err(UdpRouteError::WrongKey) => {
+                    return Err(UdpFetchError::Transport(
+                        "the UDP gateway has another key".into(),
+                    ));
+                }
+                Err(UdpRouteError::Transport(reason)) => {
+                    return Err(UdpFetchError::Transport(reason));
+                }
             };
             info!(
                 page = page.name.as_str(),

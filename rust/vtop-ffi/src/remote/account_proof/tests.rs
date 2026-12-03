@@ -2,23 +2,36 @@
 //! [`ProofNetwork`] that plays the engine's `/proof` (it checks the ticket, verifies against
 //! vtop-tlsn's fake VTOP and answers as the engine does), then trade the ticket for a JWT.
 
+#[cfg(feature = "proof")]
 use std::net::SocketAddr;
+#[cfg(feature = "proof")]
 use std::sync::{Arc, Mutex};
 
+#[cfg(feature = "proof")]
 use serde_json::{Value, json};
+#[cfg(feature = "proof")]
 use tokio::io::{AsyncReadExt, AsyncWriteExt, DuplexStream, ReadHalf, WriteHalf};
+#[cfg(feature = "proof")]
 use tokio_util::compat::TokioAsyncReadCompatExt;
+#[cfg(feature = "proof")]
 use vtop_tlsn::content::binding;
+#[cfg(feature = "proof")]
 use vtop_tlsn::fake::{self, Page};
-use vtop_tlsn::session;
+#[cfg(feature = "proof")]
+use vtop_tlsn::session::{self, MAX_MESSAGE};
 
 use super::*;
+#[cfg(feature = "proof")]
 use crate::remote::backend::Kind;
+#[cfg(feature = "proof")]
 use crate::remote::consent;
+#[cfg(feature = "proof")]
 use crate::test_edge::{CHALLENGE, Edge, paths, serve, signed_in};
+#[cfg(feature = "proof")]
 use crate::transport::Header;
 
 /// The engine's part, for one proof per open.
+#[cfg(feature = "proof")]
 struct FakeNetwork {
     vtop: SocketAddr,
     /// The proving install's id, as the server hands it to the engine with the ticket.
@@ -33,12 +46,14 @@ struct FakeNetwork {
     gate: Mutex<Option<(smol::channel::Sender<()>, smol::channel::Receiver<()>)>>,
 }
 
+#[cfg(feature = "proof")]
 struct FakeSocket {
     rx: tokio::sync::Mutex<ReadHalf<DuplexStream>>,
     tx: tokio::sync::Mutex<WriteHalf<DuplexStream>>,
     last: tokio::sync::Mutex<Option<tokio::sync::oneshot::Receiver<String>>>,
 }
 
+#[cfg(feature = "proof")]
 #[async_trait::async_trait]
 impl ProofSocket for FakeSocket {
     async fn send(&self, data: Vec<u8>) -> Result<(), TransportError> {
@@ -68,6 +83,7 @@ impl ProofSocket for FakeSocket {
     fn shutdown(&self) {}
 }
 
+#[cfg(feature = "proof")]
 #[async_trait::async_trait]
 impl ProofNetwork for FakeNetwork {
     fn trust_roots(&self) -> Vec<Vec<u8>> {
@@ -136,6 +152,7 @@ impl ProofNetwork for FakeNetwork {
 
 /// A core signed in as [`ME`] with the fake VTOP's session, its server the mock one, and
 /// account proofs going to the fake VTOP through a [`FakeNetwork`].
+#[cfg(feature = "proof")]
 async fn setup(name: &str, page: Page) -> (Core, Arc<Mutex<Edge>>, String, Arc<FakeNetwork>) {
     let dir = std::env::temp_dir().join(format!("vtop-ffi-proof-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
@@ -158,6 +175,7 @@ async fn setup(name: &str, page: Page) -> (Core, Arc<Mutex<Edge>>, String, Arc<F
 
 /// `core` with its proofs going through `network` to the fake VTOP (the server state starts
 /// over: the session and the files stay).
+#[cfg(feature = "proof")]
 fn on_network(core: Core, network: Option<Arc<FakeNetwork>>) -> Core {
     let shared = crate::Shared {
         proof: network.map(|n| n as Arc<dyn ProofNetwork>),
@@ -173,6 +191,7 @@ fn on_network(core: Core, network: Option<Arc<FakeNetwork>>) -> Core {
     }
 }
 
+#[cfg(feature = "proof")]
 fn can(edge: &Arc<Mutex<Edge>>, path: &str, status: u16, body: Value) {
     let mut edge = edge.lock().unwrap();
     edge.canned
@@ -181,8 +200,10 @@ fn can(edge: &Arc<Mutex<Edge>>, path: &str, status: u16, body: Value) {
         .push_back((status, body));
 }
 
+#[cfg(feature = "proof")]
 const VIEW: &str = r#"{ "thisPhone": true, "keys": [] }"#;
 
+#[cfg(feature = "proof")]
 fn view(edge: &Arc<Mutex<Edge>>) {
     can(
         edge,
@@ -192,6 +213,7 @@ fn view(edge: &Arc<Mutex<Edge>>) {
     );
 }
 
+#[cfg(feature = "proof")]
 #[tokio::test(flavor = "multi_thread")]
 async fn no_identity_proves_and_trades_the_ticket_for_a_jwt() {
     let (core, edge, server, network) = setup("proves", Page::Honest).await;
@@ -236,6 +258,7 @@ async fn no_identity_proves_and_trades_the_ticket_for_a_jwt() {
     assert_eq!(paths(&edge).len(), 6);
 }
 
+#[cfg(feature = "proof")]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_refused_refresh_token_is_dropped_and_proved_again_once() {
     let (core, edge, server, network) = setup("refused", Page::Honest).await;
@@ -262,6 +285,7 @@ async fn a_refused_refresh_token_is_dropped_and_proved_again_once() {
     assert_eq!(core.device().refresh.unwrap().token, "vrt_1");
 }
 
+#[cfg(feature = "proof")]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_lost_token_answer_trades_the_ticket_in_again_without_a_second_proof() {
     let (core, edge, _server, network) = setup("lost", Page::Honest).await;
@@ -289,6 +313,7 @@ async fn a_lost_token_answer_trades_the_ticket_in_again_without_a_second_proof()
     assert_eq!(core.device().refresh.unwrap().token, "vrt_1");
 }
 
+#[cfg(feature = "proof")]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_failed_proof_fails_the_call_cleanly() {
     // The fake VTOP signs the session in, but sets a cookie: the prover refuses to prove it.
@@ -306,6 +331,7 @@ async fn a_failed_proof_fails_the_call_cleanly() {
     assert!(core.device().refresh.is_none());
 }
 
+#[cfg(feature = "proof")]
 #[tokio::test(flavor = "multi_thread")]
 async fn the_engines_refusal_and_a_missing_network_are_clear_errors() {
     let (core, edge, _server, _) = setup("refusal", Page::Honest).await;
@@ -321,6 +347,7 @@ async fn the_engines_refusal_and_a_missing_network_are_clear_errors() {
     assert!(!paths(&edge).contains(&"auth:token".to_string()));
 }
 
+#[cfg(feature = "proof")]
 #[tokio::test(flavor = "multi_thread")]
 async fn an_unasked_call_never_proves() {
     let (core, edge, _server, network) = setup("unasked", Page::Honest).await;
@@ -332,6 +359,7 @@ async fn an_unasked_call_never_proves() {
     assert!(edge.lock().unwrap().requests.is_empty());
 }
 
+#[cfg(feature = "proof")]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_session_id_the_proof_cannot_carry_fails_before_the_server() {
     let (core, edge, _server, network) = setup("bad-cookie", Page::Honest).await;
@@ -350,6 +378,7 @@ async fn a_session_id_the_proof_cannot_carry_fails_before_the_server() {
     assert!(paths(&edge).is_empty());
 }
 
+#[cfg(feature = "proof")]
 fn wifi() -> crate::remote::backend::ProofConnectivity {
     crate::remote::backend::ProofConnectivity {
         unmetered: true,
@@ -398,6 +427,7 @@ fn proof_network_policy_respects_unmetered_validated_and_cellular() {
     );
 }
 
+#[cfg(feature = "proof")]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_background_proof_gets_the_refresh_token_once() {
     let (core, edge, _server, network) = setup("background", Page::Honest).await;
@@ -424,6 +454,7 @@ async fn a_background_proof_gets_the_refresh_token_once() {
     assert_eq!(paths(&edge).len(), 2);
 }
 
+#[cfg(feature = "proof")]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_second_background_proof_joins_the_running_one() {
     let (core, edge, _server, network) = setup("background-join", Page::Honest).await;
@@ -458,6 +489,7 @@ async fn a_second_background_proof_joins_the_running_one() {
     assert_eq!(paths(&edge), ["auth:proveStart", "auth:token"]);
 }
 
+#[cfg(feature = "proof")]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_background_proof_with_a_token_kept_does_nothing() {
     let (core, edge, server, network) = setup("background-kept", Page::Honest).await;
@@ -473,6 +505,7 @@ async fn a_background_proof_with_a_token_kept_does_nothing() {
     assert!(paths(&edge).is_empty());
 }
 
+#[cfg(feature = "proof")]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_background_proof_out_of_time_fails_and_keeps_nothing() {
     let (core, edge, _server, network) = setup("hang-background", Page::Honest).await;
@@ -489,6 +522,7 @@ async fn a_background_proof_out_of_time_fails_and_keeps_nothing() {
     assert!(core.device().refresh.is_none());
 }
 
+#[cfg(feature = "proof")]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_call_started_during_a_background_proof_waits_for_its_jwt() {
     let (core, edge, _server, network) = setup("background-wait", Page::Honest).await;
@@ -521,11 +555,12 @@ fn queued_pieces_join_into_messages_of_at_most_the_cap() {
         tx.unbounded_send(vec![1; 30 << 10]).unwrap();
     }
     tx.unbounded_send(vec![2; 10]).unwrap();
+    let cap = plugins::identity_prover().max_message();
     let (mut message, mut held) = (rx.try_recv().unwrap(), None);
-    join_ready(&mut rx, &mut message, &mut held);
+    join_ready(&mut rx, &mut message, &mut held, cap);
     assert_eq!(message.len(), 60 << 10);
     let mut message = held.take().unwrap();
-    join_ready(&mut rx, &mut message, &mut held);
+    join_ready(&mut rx, &mut message, &mut held, cap);
     assert_eq!(message.len(), (30 << 10) + 10);
     assert!(held.is_none());
     drop(tx);

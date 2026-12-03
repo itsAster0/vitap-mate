@@ -1,14 +1,10 @@
 //! The client against a fake WebSocket and a fake clock: the test plays the server, with frames
-//! built and read through convex_sync_types' JSON conversions.
+//! built and read through the local wire codec's JSON conversions.
 
 use std::fmt::Write as _;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
-use convex_sync_types::{
-    AuthenticationToken, ClientMessage, LogLinesMessage, QueryId, QuerySetModification,
-    ServerMessage, StateModification, StateVersion, Timestamp,
-};
 use futures::FutureExt;
 use serde_json::{Value, json};
 use tracing::field::{Field, Visit};
@@ -18,6 +14,10 @@ use tracing_subscriber::layer::{Context, Layer, SubscriberExt};
 
 use super::client::{CallError, Clock, ConvexClient, Served};
 use super::value::{self, ConvexValue};
+use super::wire::{
+    AuthenticationToken, ClientMessage, ErrorPayload, LogLinesMessage, QueryId,
+    QuerySetModification, ServerMessage, StateModification, StateVersion, Timestamp, WireError,
+};
 use super::{ConvexNetwork, ConvexSocket, ConvexSocketListener};
 
 const SILENCE: u64 = 30_000;
@@ -164,7 +164,7 @@ impl Harness {
         let sent = socket.sent.lock().unwrap();
         sent.iter()
             .map(|text| ClientMessage::try_from(serde_json::from_str::<Value>(text).unwrap()))
-            .collect::<anyhow::Result<_>>()
+            .collect::<Result<_, WireError>>()
             .unwrap()
     }
 
@@ -517,7 +517,7 @@ fn server_error_code_reaches_the_caller() {
     assert!(sending.as_mut().now_or_never().is_none());
     harness.push(ServerMessage::MutationResponse {
         request_id: 0,
-        result: Err(convex_sync_types::ErrorPayload::ErrorData {
+        result: Err(ErrorPayload::ErrorData {
             message: "Uncaught ConvexError".into(),
             data: ConvexValue(json!({ "code": "nickname_taken" })),
         }),

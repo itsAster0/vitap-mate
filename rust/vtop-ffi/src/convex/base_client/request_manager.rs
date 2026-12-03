@@ -12,10 +12,10 @@
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-use convex_sync_types::{ClientMessage, Timestamp};
 use futures::channel::oneshot;
 
 use super::{FunctionResult, ReconnectProtocolReason};
+use crate::convex::wire::{ClientMessage, Timestamp};
 
 #[derive(Copy, Clone, PartialOrd, Ord, PartialEq, Eq, Debug)]
 pub struct RequestId(u32);

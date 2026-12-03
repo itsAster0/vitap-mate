@@ -24,20 +24,20 @@ use std::{
     collections::{BTreeMap, BTreeSet, VecDeque},
 };
 
-use convex_sync_types::{
-    AuthenticationToken, CanonicalizedUdfPath, ClientMessage, IdentityVersion, QueryId,
-    QuerySetModification, QuerySetVersion, SessionRequestSeqNumber, StateModification,
-    StateVersion, Timestamp, UdfPath, types::SerializedArgs,
-};
 use futures::channel::oneshot;
 use serde_json::json;
 
 use super::value::{ConvexError, ConvexValue as Value};
+use super::wire::{
+    self, AuthenticationToken, CanonicalizedUdfPath, ClientMessage, IdentityVersion, QueryId,
+    QuerySetModification, QuerySetVersion, SerializedArgs, SessionRequestSeqNumber,
+    StateModification, StateVersion, Timestamp, UdfPath,
+};
 
 /// Why the protocol must restart (convex's `sync::ReconnectProtocolReason`).
 pub type ReconnectProtocolReason = String;
 /// A server message carrying JSON values (convex's `sync::ServerMessage`).
-pub type ServerMessage = convex_sync_types::ServerMessage<Value>;
+pub type ServerMessage = wire::ServerMessage<Value>;
 
 /// Pipes UDF logs to their own target, at debug (below the app's log level).
 macro_rules! convex_logs {
@@ -127,7 +127,7 @@ impl LocalSyncState {
         self.query_set_version += 1;
         let new_version = self.query_set_version;
 
-        let add = QuerySetModification::Add(convex_sync_types::Query {
+        let add = QuerySetModification::Add(wire::Query {
             query_id,
             udf_path,
             args: SerializedArgs::from_args(vec![Value::object(args.clone()).into()])
@@ -227,7 +227,7 @@ impl LocalSyncState {
     fn restart(&mut self) -> Vec<ClientMessage> {
         let mut modifications = Vec::new();
         for local_query in self.query_set.values() {
-            let add = QuerySetModification::Add(convex_sync_types::Query {
+            let add = QuerySetModification::Add(wire::Query {
                 query_id: local_query.id,
                 udf_path: local_query.canonicalized_udf_path.clone().into(),
                 args: SerializedArgs::from_args(vec![
@@ -407,7 +407,7 @@ impl OptimisticQueryResults {
 /// ```ignore
 /// use convex::base_client::BaseConvexClient;
 /// use convex::Value;
-/// use convex_sync_types::ServerMessage;
+/// use crate::convex::wire::ServerMessage;
 ///
 /// fn on_receive_server_message(mut base_client: BaseConvexClient, msg: ServerMessage<Value>) {
 ///     let res = base_client.receive_message(msg).expect("Base client error");

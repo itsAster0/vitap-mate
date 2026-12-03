@@ -4,11 +4,11 @@
 // Modified for vitapmate: `ConvexValue` (JSON) instead of `convex::Value`, std's maps instead
 // of imbl's.
 
-use convex_sync_types::{QueryId, types::ErrorPayload};
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::SubscriberId;
 use crate::convex::value::{ConvexError, ConvexValue as Value};
+use crate::convex::wire::{ErrorPayload, QueryId};
 
 /// Result of a Convex function (query/mutation/action).
 ///

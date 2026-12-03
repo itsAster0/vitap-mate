@@ -1,13 +1,8 @@
-//! Local Convex WebSocket JSON wire codec, with zero `convex_sync_types` and zero `anyhow`.
+//! Local Convex WebSocket JSON wire codec.
 //!
-//! Drop-in equivalents for the sync protocol types and JSON frame conversions used by
-//! `base_client` and `client.rs`: LE u64 base64 [`Timestamp`]s, validated [`UdfPath`]s,
-//! [`SessionId`]s, [`ClientMessage`]s, and [`ServerMessage`]s.
-
-#![allow(
-    dead_code,
-    reason = "local Convex wire codec staged ahead of Phase 2 switchover from convex_sync_types"
-)]
+//! Sync protocol types and JSON frame conversions used by `base_client` and `client.rs`:
+//! LE u64 base64 [`Timestamp`]s, validated [`UdfPath`]s, [`SessionId`]s,
+//! [`ClientMessage`]s, and [`ServerMessage`]s.
 
 use std::fmt;
 use std::ops::Deref;
@@ -1326,7 +1321,6 @@ where
 
 #[cfg(test)]
 mod tests {
-    use convex_sync_types as upstream;
     use serde_json::{Value as JsonValue, json};
 
     use super::*;
@@ -1338,31 +1332,39 @@ mod tests {
         Timestamp::try_from(v).unwrap()
     }
 
-    fn up_ts(v: u64) -> upstream::Timestamp {
-        upstream::Timestamp::try_from(v).unwrap()
-    }
-
     #[test]
-    fn timestamp_le_base64_and_bounds_match_upstream() {
-        for raw in [0u64, 1, 255, 1_700_000_000_000_000_000, i64::MAX as u64] {
+    fn timestamp_le_base64_and_bounds_match_golden_wire() {
+        let cases = [
+            (0u64, "AAAAAAAAAAA="),
+            (1, "AQAAAAAAAAA="),
+            (42, "KgAAAAAAAAA="),
+            (255, "/wAAAAAAAAA="),
+            (1_700_000_000_000_000_000, "AAAqNv6clxc="),
+            (i64::MAX as u64, "/////////38="),
+        ];
+        for (raw, expected_b64) in cases {
             let local = ts(raw);
             let encoded = local.encode_wire();
+            assert_eq!(encoded, expected_b64, "raw={raw}");
             let decoded = Timestamp::decode_wire(&encoded).unwrap();
             assert_eq!(decoded, local);
 
-            // Cross-check exact wire string against upstream StateVersion JSON.
+            let golden_sv = format!(r#"{{"identity":2,"querySet":1,"ts":"{expected_b64}"}}"#);
+            let golden_val: JsonValue = serde_json::from_str(&golden_sv).unwrap();
             let local_sv = JsonValue::from(StateVersion {
                 query_set: 1,
                 identity: 2,
                 ts: local,
             });
-            let up_sv = JsonValue::from(upstream::StateVersion {
-                query_set: 1,
-                identity: 2,
-                ts: up_ts(raw),
-            });
-            assert_eq!(local_sv, up_sv, "raw={raw}");
-            assert_eq!(local_sv["ts"], encoded);
+            assert_eq!(local_sv, golden_val, "raw={raw}");
+            assert_eq!(
+                StateVersion::try_from(golden_val).unwrap(),
+                StateVersion {
+                    query_set: 1,
+                    identity: 2,
+                    ts: local,
+                }
+            );
         }
         assert!(Timestamp::try_from((i64::MAX as u64) + 1).is_err());
         assert!(Timestamp::try_from(-1i64).is_err());
@@ -1371,12 +1373,18 @@ mod tests {
     }
 
     #[test]
-    fn session_id_roundtrips_and_matches_upstream_uuid() {
+    fn session_id_roundtrips_and_validates_uuid() {
         let local: SessionId = UUID_STR.parse().unwrap();
-        let up: upstream::SessionId = UUID_STR.parse().unwrap();
-        assert_eq!(local.as_hyphenated(), format!("{}", up.as_hyphenated()));
+        assert_eq!(local.as_hyphenated(), UUID_STR);
         assert_eq!(local.to_string(), UUID_STR);
-        assert_eq!(*local, *up.as_bytes());
+        assert_eq!(
+            *local,
+            [
+                0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0x4d, 0xef, 0x81, 0x23, 0x45, 0x67, 0x89, 0xab,
+                0xcd, 0xef,
+            ]
+        );
+        assert_eq!(SessionId::from_bytes(*local), local);
 
         // Simple 32-char hex UUID also parses.
         let compact: SessionId = "0123456789ab4def8123456789abcdef".parse().unwrap();
@@ -1393,30 +1401,32 @@ mod tests {
     }
 
     #[test]
-    fn udf_path_parsing_and_canonicalization_match_upstream() {
+    fn udf_path_parsing_and_canonicalization() {
         let valid = [
-            "messages:list",
-            "messages.js:list",
-            "foo/bar/baz:get_one",
-            "test",
-            "test.js",
-            "_system/frontend/list:default",
-            "account:view",
-            "vtop:fetch",
+            ("messages:list", "messages.js:list", "messages:list"),
+            ("messages.js:list", "messages.js:list", "messages:list"),
+            (
+                "foo/bar/baz:get_one",
+                "foo/bar/baz.js:get_one",
+                "foo/bar/baz:get_one",
+            ),
+            ("test", "test.js:default", "test"),
+            ("test.js", "test.js:default", "test"),
+            (
+                "_system/frontend/list:default",
+                "_system/frontend/list.js:default",
+                "_system/frontend/list",
+            ),
+            ("account:view", "account.js:view", "account:view"),
+            ("vtop:fetch", "vtop.js:fetch", "vtop:fetch"),
         ];
-        for raw in valid {
+        for (raw, canonical, stripped) in valid {
             let local: UdfPath = raw.parse().unwrap();
-            let up: upstream::UdfPath = raw.parse().unwrap();
-            assert_eq!(String::from(local.clone()), String::from(up.clone()));
-            assert_eq!(local.to_string(), up.to_string());
+            assert_eq!(String::from(local.clone()), raw);
+            assert_eq!(local.to_string(), raw);
             let local_c = local.canonicalize();
-            let up_c = up.canonicalize();
-            assert_eq!(String::from(local_c.clone()), String::from(up_c.clone()));
-            assert_eq!(
-                String::from(local_c.strip()),
-                String::from(up_c.strip()),
-                "strip {raw}"
-            );
+            assert_eq!(String::from(local_c.clone()), canonical);
+            assert_eq!(String::from(local_c.strip()), stripped, "strip {raw}");
         }
 
         let invalid = [
@@ -1432,18 +1442,15 @@ mod tests {
         ];
         for raw in invalid {
             assert!(raw.parse::<UdfPath>().is_err(), "local accepted {raw}");
-            assert!(
-                raw.parse::<upstream::UdfPath>().is_err(),
-                "upstream accepted {raw}"
-            );
         }
     }
 
     #[test]
-    fn client_messages_have_exact_json_parity_with_upstream_and_golden_fixtures() {
-        let local_cases: Vec<(&str, ClientMessage, upstream::ClientMessage, JsonValue)> = vec![
+    fn client_messages_match_golden_json_fixtures() {
+        let cases: Vec<(&str, &str, ClientMessage, &str)> = vec![
             (
                 "Connect full",
+                "Connect",
                 ClientMessage::Connect {
                     session_id: UUID_STR.parse().unwrap(),
                     connection_count: 3,
@@ -1451,24 +1458,11 @@ mod tests {
                     max_observed_timestamp: Some(ts(42)),
                     client_ts: Some(1_700_000_000_123),
                 },
-                upstream::ClientMessage::Connect {
-                    session_id: UUID_STR.parse().unwrap(),
-                    connection_count: 3,
-                    last_close_reason: "InitialConnect".into(),
-                    max_observed_timestamp: Some(up_ts(42)),
-                    client_ts: Some(1_700_000_000_123),
-                },
-                json!({
-                    "type": "Connect",
-                    "sessionId": UUID_STR,
-                    "connectionCount": 3,
-                    "lastCloseReason": "InitialConnect",
-                    "maxObservedTimestamp": "KgAAAAAAAAA=",
-                    "clientTs": 1_700_000_000_123i64,
-                }),
+                r#"{"type":"Connect","sessionId":"01234567-89ab-4def-8123-456789abcdef","connectionCount":3,"lastCloseReason":"InitialConnect","maxObservedTimestamp":"KgAAAAAAAAA=","clientTs":1700000000123}"#,
             ),
             (
                 "Connect minimal",
+                "Connect",
                 ClientMessage::Connect {
                     session_id: UUID_STR.parse().unwrap(),
                     connection_count: 0,
@@ -1476,22 +1470,11 @@ mod tests {
                     max_observed_timestamp: None,
                     client_ts: None,
                 },
-                upstream::ClientMessage::Connect {
-                    session_id: UUID_STR.parse().unwrap(),
-                    connection_count: 0,
-                    last_close_reason: "InitialConnect".into(),
-                    max_observed_timestamp: None,
-                    client_ts: None,
-                },
-                json!({
-                    "type": "Connect",
-                    "sessionId": UUID_STR,
-                    "connectionCount": 0,
-                    "lastCloseReason": "InitialConnect",
-                }),
+                r#"{"type":"Connect","sessionId":"01234567-89ab-4def-8123-456789abcdef","connectionCount":0,"lastCloseReason":"InitialConnect"}"#,
             ),
             (
                 "ModifyQuerySet Add + Remove",
+                "ModifyQuerySet",
                 ClientMessage::ModifyQuerySet {
                     base_version: 0,
                     new_version: 1,
@@ -1510,65 +1493,22 @@ mod tests {
                             journal: Some(Some("j1".into())),
                             component_path: Some("comp".into()),
                         }),
+                        QuerySetModification::Add(Query {
+                            query_id: QueryId::new(9),
+                            udf_path: "messages:recent".parse().unwrap(),
+                            args: SerializedArgs::from_args(vec![json!({})]).unwrap(),
+                            journal: Some(None),
+                            component_path: None,
+                        }),
                         QuerySetModification::Remove {
                             query_id: QueryId::new(2),
                         },
                     ],
                 },
-                upstream::ClientMessage::ModifyQuerySet {
-                    base_version: 0,
-                    new_version: 1,
-                    modifications: vec![
-                        upstream::QuerySetModification::Add(upstream::Query {
-                            query_id: upstream::QueryId::new(7),
-                            udf_path: "mail:inbox".parse().unwrap(),
-                            args: upstream::types::SerializedArgs::from_args(vec![
-                                json!({"id": "abc"}),
-                            ])
-                            .unwrap(),
-                            journal: None,
-                            component_path: None,
-                        }),
-                        upstream::QuerySetModification::Add(upstream::Query {
-                            query_id: upstream::QueryId::new(8),
-                            udf_path: "messages:list".parse().unwrap(),
-                            args: upstream::types::SerializedArgs::from_args(vec![json!({})])
-                                .unwrap(),
-                            journal: Some(Some("j1".into())),
-                            component_path: Some("comp".into()),
-                        }),
-                        upstream::QuerySetModification::Remove {
-                            query_id: upstream::QueryId::new(2),
-                        },
-                    ],
-                },
-                json!({
-                    "type": "ModifyQuerySet",
-                    "baseVersion": 0,
-                    "newVersion": 1,
-                    "modifications": [
-                        {
-                            "type": "Add",
-                            "queryId": 7,
-                            "udfPath": "mail:inbox",
-                            "args": [{"id": "abc"}],
-                        },
-                        {
-                            "type": "Add",
-                            "queryId": 8,
-                            "udfPath": "messages:list",
-                            "args": [{}],
-                            "journal": "j1",
-                            "componentPath": "comp",
-                        },
-                        {
-                            "type": "Remove",
-                            "queryId": 2,
-                        },
-                    ],
-                }),
+                r#"{"type":"ModifyQuerySet","baseVersion":0,"newVersion":1,"modifications":[{"type":"Add","queryId":7,"udfPath":"mail:inbox","args":[{"id":"abc"}]},{"type":"Add","queryId":8,"udfPath":"messages:list","args":[{}],"journal":"j1","componentPath":"comp"},{"type":"Add","queryId":9,"udfPath":"messages:recent","args":[{}],"journal":null},{"type":"Remove","queryId":2}]}"#,
             ),
             (
+                "Mutation",
                 "Mutation",
                 ClientMessage::Mutation {
                     request_id: 5,
@@ -1576,23 +1516,10 @@ mod tests {
                     args: SerializedArgs::from_args(vec![json!({"deviceId": "d1"})]).unwrap(),
                     component_path: None,
                 },
-                upstream::ClientMessage::Mutation {
-                    request_id: 5,
-                    udf_path: "auth:token".parse().unwrap(),
-                    args: upstream::types::SerializedArgs::from_args(vec![
-                        json!({"deviceId": "d1"}),
-                    ])
-                    .unwrap(),
-                    component_path: None,
-                },
-                json!({
-                    "type": "Mutation",
-                    "requestId": 5,
-                    "udfPath": "auth:token",
-                    "args": [{"deviceId": "d1"}],
-                }),
+                r#"{"type":"Mutation","requestId":5,"udfPath":"auth:token","args":[{"deviceId":"d1"}]}"#,
             ),
             (
+                "Action",
                 "Action",
                 ClientMessage::Action {
                     request_id: 9,
@@ -1600,80 +1527,41 @@ mod tests {
                     args: SerializedArgs::from_args(vec![json!({"spec": "marks"})]).unwrap(),
                     component_path: Some("c1".into()),
                 },
-                upstream::ClientMessage::Action {
-                    request_id: 9,
-                    udf_path: "vtop:fetch".parse().unwrap(),
-                    args: upstream::types::SerializedArgs::from_args(vec![
-                        json!({"spec": "marks"}),
-                    ])
-                    .unwrap(),
-                    component_path: Some("c1".into()),
-                },
-                json!({
-                    "type": "Action",
-                    "requestId": 9,
-                    "udfPath": "vtop:fetch",
-                    "args": [{"spec": "marks"}],
-                    "componentPath": "c1",
-                }),
+                r#"{"type":"Action","requestId":9,"udfPath":"vtop:fetch","args":[{"spec":"marks"}],"componentPath":"c1"}"#,
             ),
             (
                 "Authenticate User",
+                "Authenticate",
                 ClientMessage::Authenticate {
                     base_version: 1,
                     token: AuthenticationToken::User("jwt-abc".into()),
                 },
-                upstream::ClientMessage::Authenticate {
-                    base_version: 1,
-                    token: upstream::AuthenticationToken::User("jwt-abc".into()),
-                },
-                json!({
-                    "type": "Authenticate",
-                    "baseVersion": 1,
-                    "tokenType": "User",
-                    "value": "jwt-abc",
-                }),
+                r#"{"type":"Authenticate","baseVersion":1,"tokenType":"User","value":"jwt-abc"}"#,
             ),
             (
                 "Authenticate None",
+                "Authenticate",
                 ClientMessage::Authenticate {
                     base_version: 2,
                     token: AuthenticationToken::None,
                 },
-                upstream::ClientMessage::Authenticate {
-                    base_version: 2,
-                    token: upstream::AuthenticationToken::None,
-                },
-                json!({
-                    "type": "Authenticate",
-                    "baseVersion": 2,
-                    "tokenType": "None",
-                }),
+                r#"{"type":"Authenticate","baseVersion":2,"tokenType":"None"}"#,
             ),
         ];
 
-        for (label, local, up, golden) in local_cases {
-            assert_eq!(local.as_ref(), up.as_ref(), "AsRef<str> for {label}");
+        for (label, expected_kind, local, golden_str) in cases {
+            assert_eq!(local.as_ref(), expected_kind, "AsRef<str> for {label}");
+            let golden: JsonValue = serde_json::from_str(golden_str).unwrap();
             let local_json = JsonValue::try_from(local.clone()).unwrap();
-            let up_json = JsonValue::try_from(up.clone()).unwrap();
-            assert_eq!(local_json, up_json, "JSON parity for {label}");
             assert_eq!(local_json, golden, "golden JSON for {label}");
-            // Roundtrip both our JSON and upstream's JSON back into local & upstream.
-            let back_local = ClientMessage::try_from(up_json.clone()).unwrap();
+            let back_local = ClientMessage::try_from(golden).unwrap();
             assert_eq!(back_local, local, "roundtrip local for {label}");
-            let back_up = upstream::ClientMessage::try_from(local_json).unwrap();
-            assert_eq!(back_up, up, "roundtrip upstream for {label}");
         }
     }
 
     #[test]
-    fn server_messages_have_exact_json_parity_with_upstream_and_golden_fixtures() {
-        let cases: Vec<(
-            &str,
-            ServerMessage<ConvexValue>,
-            upstream::ServerMessage<ConvexValue>,
-            JsonValue,
-        )> = vec![
+    fn server_messages_match_golden_json_fixtures() {
+        let cases: Vec<(&str, ServerMessage<ConvexValue>, &str)> = vec![
             (
                 "Transition all modifications",
                 ServerMessage::Transition {
@@ -1718,91 +1606,7 @@ mod tests {
                     client_clock_skew: Some(-12),
                     server_ts: Some(ts(999)),
                 },
-                upstream::ServerMessage::Transition {
-                    start_version: upstream::StateVersion::initial(),
-                    end_version: upstream::StateVersion {
-                        query_set: 2,
-                        identity: 1,
-                        ts: up_ts(10),
-                    },
-                    modifications: vec![
-                        upstream::StateModification::QueryUpdated {
-                            query_id: upstream::QueryId::new(0),
-                            value: ConvexValue(json!({"ok": true, "n": 4})),
-                            log_lines: upstream::LogLinesMessage(vec!["line1".into()]),
-                            journal: Some("j".into()),
-                        },
-                        upstream::StateModification::QueryFailed {
-                            query_id: upstream::QueryId::new(1),
-                            error_message: "boom".into(),
-                            log_lines: upstream::LogLinesMessage(vec![]),
-                            journal: None,
-                            error_data: None,
-                        },
-                        upstream::StateModification::QueryFailed {
-                            query_id: upstream::QueryId::new(2),
-                            error_message: "Uncaught ConvexError".into(),
-                            log_lines: upstream::LogLinesMessage(vec![]),
-                            journal: None,
-                            error_data: Some(ConvexValue(json!({"code": "unauthenticated"}))),
-                        },
-                        upstream::StateModification::QueryFailed {
-                            query_id: upstream::QueryId::new(3),
-                            error_message: "null data".into(),
-                            log_lines: upstream::LogLinesMessage(vec![]),
-                            journal: None,
-                            error_data: Some(ConvexValue(JsonValue::Null)),
-                        },
-                        upstream::StateModification::QueryRemoved {
-                            query_id: upstream::QueryId::new(4),
-                        },
-                    ],
-                    client_clock_skew: Some(-12),
-                    server_ts: Some(up_ts(999)),
-                },
-                json!({
-                    "type": "Transition",
-                    "startVersion": { "querySet": 0, "identity": 0, "ts": "AAAAAAAAAAA=" },
-                    "endVersion": { "querySet": 2, "identity": 1, "ts": "CgAAAAAAAAA=" },
-                    "modifications": [
-                        {
-                            "type": "QueryUpdated",
-                            "queryId": 0,
-                            "value": {"ok": true, "n": 4},
-                            "logLines": ["line1"],
-                            "journal": "j",
-                        },
-                        {
-                            "type": "QueryFailed",
-                            "queryId": 1,
-                            "errorMessage": "boom",
-                            "logLines": [],
-                            "journal": null,
-                        },
-                        {
-                            "type": "QueryFailed",
-                            "queryId": 2,
-                            "errorMessage": "Uncaught ConvexError",
-                            "logLines": [],
-                            "journal": null,
-                            "errorData": {"code": "unauthenticated"},
-                        },
-                        {
-                            "type": "QueryFailed",
-                            "queryId": 3,
-                            "errorMessage": "null data",
-                            "logLines": [],
-                            "journal": null,
-                            "errorData": null,
-                        },
-                        {
-                            "type": "QueryRemoved",
-                            "queryId": 4,
-                        },
-                    ],
-                    "clientClockSkew": -12,
-                    "serverTs": 999,
-                }),
+                r#"{"type":"Transition","startVersion":{"querySet":0,"identity":0,"ts":"AAAAAAAAAAA="},"endVersion":{"querySet":2,"identity":1,"ts":"CgAAAAAAAAA="},"modifications":[{"type":"QueryUpdated","queryId":0,"value":{"ok":true,"n":4},"logLines":["line1"],"journal":"j"},{"type":"QueryFailed","queryId":1,"errorMessage":"boom","logLines":[],"journal":null},{"type":"QueryFailed","queryId":2,"errorMessage":"Uncaught ConvexError","logLines":[],"journal":null,"errorData":{"code":"unauthenticated"}},{"type":"QueryFailed","queryId":3,"errorMessage":"null data","logLines":[],"journal":null,"errorData":null},{"type":"QueryRemoved","queryId":4}],"clientClockSkew":-12,"serverTs":999}"#,
             ),
             (
                 "MutationResponse Ok",
@@ -1812,20 +1616,7 @@ mod tests {
                     ts: Some(ts(20)),
                     log_lines: LogLinesMessage(vec![]),
                 },
-                upstream::ServerMessage::MutationResponse {
-                    request_id: 1,
-                    result: Ok(ConvexValue(json!("id1"))),
-                    ts: Some(up_ts(20)),
-                    log_lines: upstream::LogLinesMessage(vec![]),
-                },
-                json!({
-                    "type": "MutationResponse",
-                    "requestId": 1,
-                    "success": true,
-                    "result": "id1",
-                    "ts": "FAAAAAAAAAA=",
-                    "logLines": [],
-                }),
+                r#"{"type":"MutationResponse","requestId":1,"success":true,"result":"id1","ts":"FAAAAAAAAAA=","logLines":[]}"#,
             ),
             (
                 "MutationResponse Message error",
@@ -1835,20 +1626,7 @@ mod tests {
                     ts: None,
                     log_lines: LogLinesMessage(vec!["warn".into()]),
                 },
-                upstream::ServerMessage::MutationResponse {
-                    request_id: 2,
-                    result: Err(upstream::ErrorPayload::Message("bad args".into())),
-                    ts: None,
-                    log_lines: upstream::LogLinesMessage(vec!["warn".into()]),
-                },
-                json!({
-                    "type": "MutationResponse",
-                    "requestId": 2,
-                    "success": false,
-                    "result": "bad args",
-                    "ts": null,
-                    "logLines": ["warn"],
-                }),
+                r#"{"type":"MutationResponse","requestId":2,"success":false,"result":"bad args","ts":null,"logLines":["warn"]}"#,
             ),
             (
                 "MutationResponse ErrorData with null",
@@ -1861,24 +1639,7 @@ mod tests {
                     ts: None,
                     log_lines: LogLinesMessage(vec![]),
                 },
-                upstream::ServerMessage::MutationResponse {
-                    request_id: 3,
-                    result: Err(upstream::ErrorPayload::ErrorData {
-                        message: "Uncaught ConvexError".into(),
-                        data: ConvexValue(JsonValue::Null),
-                    }),
-                    ts: None,
-                    log_lines: upstream::LogLinesMessage(vec![]),
-                },
-                json!({
-                    "type": "MutationResponse",
-                    "requestId": 3,
-                    "success": false,
-                    "result": "Uncaught ConvexError",
-                    "ts": null,
-                    "logLines": [],
-                    "errorData": null,
-                }),
+                r#"{"type":"MutationResponse","requestId":3,"success":false,"result":"Uncaught ConvexError","ts":null,"logLines":[],"errorData":null}"#,
             ),
             (
                 "ActionResponse Ok",
@@ -1887,18 +1648,7 @@ mod tests {
                     result: Ok(ConvexValue(json!({"$bytes": "AQID"}))),
                     log_lines: LogLinesMessage(vec![]),
                 },
-                upstream::ServerMessage::ActionResponse {
-                    request_id: 4,
-                    result: Ok(ConvexValue(json!({"$bytes": "AQID"}))),
-                    log_lines: upstream::LogLinesMessage(vec![]),
-                },
-                json!({
-                    "type": "ActionResponse",
-                    "requestId": 4,
-                    "success": true,
-                    "result": {"$bytes": "AQID"},
-                    "logLines": [],
-                }),
+                r#"{"type":"ActionResponse","requestId":4,"success":true,"result":{"$bytes":"AQID"},"logLines":[]}"#,
             ),
             (
                 "ActionResponse ErrorData",
@@ -1910,22 +1660,7 @@ mod tests {
                     }),
                     log_lines: LogLinesMessage(vec![]),
                 },
-                upstream::ServerMessage::ActionResponse {
-                    request_id: 5,
-                    result: Err(upstream::ErrorPayload::ErrorData {
-                        message: "Uncaught ConvexError".into(),
-                        data: ConvexValue(json!({"code": "session_expired"})),
-                    }),
-                    log_lines: upstream::LogLinesMessage(vec![]),
-                },
-                json!({
-                    "type": "ActionResponse",
-                    "requestId": 5,
-                    "success": false,
-                    "result": "Uncaught ConvexError",
-                    "logLines": [],
-                    "errorData": {"code": "session_expired"},
-                }),
+                r#"{"type":"ActionResponse","requestId":5,"success":false,"result":"Uncaught ConvexError","logLines":[],"errorData":{"code":"session_expired"}}"#,
             ),
             (
                 "ActionResponse Message error",
@@ -1934,18 +1669,7 @@ mod tests {
                     result: Err(ErrorPayload::Message("timeout".into())),
                     log_lines: LogLinesMessage(vec![]),
                 },
-                upstream::ServerMessage::ActionResponse {
-                    request_id: 6,
-                    result: Err(upstream::ErrorPayload::Message("timeout".into())),
-                    log_lines: upstream::LogLinesMessage(vec![]),
-                },
-                json!({
-                    "type": "ActionResponse",
-                    "requestId": 6,
-                    "success": false,
-                    "result": "timeout",
-                    "logLines": [],
-                }),
+                r#"{"type":"ActionResponse","requestId":6,"success":false,"result":"timeout","logLines":[]}"#,
             ),
             (
                 "AuthError with authUpdateAttempted",
@@ -1954,17 +1678,7 @@ mod tests {
                     base_version: Some(0),
                     auth_update_attempted: Some(false),
                 },
-                upstream::ServerMessage::AuthError {
-                    error_message: "token rejected".into(),
-                    base_version: Some(0),
-                    auth_update_attempted: Some(false),
-                },
-                json!({
-                    "type": "AuthError",
-                    "error": "token rejected",
-                    "baseVersion": 0,
-                    "authUpdateAttempted": false,
-                }),
+                r#"{"type":"AuthError","error":"token rejected","baseVersion":0,"authUpdateAttempted":false}"#,
             ),
             (
                 "AuthError without authUpdateAttempted",
@@ -1973,16 +1687,7 @@ mod tests {
                     base_version: None,
                     auth_update_attempted: None,
                 },
-                upstream::ServerMessage::AuthError {
-                    error_message: "expired".into(),
-                    base_version: None,
-                    auth_update_attempted: None,
-                },
-                json!({
-                    "type": "AuthError",
-                    "error": "expired",
-                    "baseVersion": null,
-                }),
+                r#"{"type":"AuthError","error":"expired","baseVersion":null}"#,
             ),
             (
                 "TransitionChunk",
@@ -1992,63 +1697,35 @@ mod tests {
                     total_parts: 3,
                     transition_id: "tx-1".into(),
                 },
-                upstream::ServerMessage::TransitionChunk {
-                    chunk: "abc".into(),
-                    part_number: 1,
-                    total_parts: 3,
-                    transition_id: "tx-1".into(),
-                },
-                json!({
-                    "type": "TransitionChunk",
-                    "chunk": "abc",
-                    "partNumber": 1,
-                    "totalParts": 3,
-                    "transitionId": "tx-1",
-                }),
+                r#"{"type":"TransitionChunk","chunk":"abc","partNumber":1,"totalParts":3,"transitionId":"tx-1"}"#,
             ),
             (
                 "FatalError",
                 ServerMessage::FatalError {
                     error_message: "deployment paused".into(),
                 },
-                upstream::ServerMessage::FatalError {
-                    error_message: "deployment paused".into(),
-                },
-                json!({
-                    "type": "FatalError",
-                    "error": "deployment paused",
-                }),
+                r#"{"type":"FatalError","error":"deployment paused"}"#,
             ),
-            (
-                "Ping",
-                ServerMessage::Ping,
-                upstream::ServerMessage::Ping,
-                json!({ "type": "Ping" }),
-            ),
+            ("Ping", ServerMessage::Ping, r#"{"type":"Ping"}"#),
         ];
 
-        for (label, local, up, golden) in cases {
+        for (label, local, golden_str) in cases {
+            let golden: JsonValue = serde_json::from_str(golden_str).unwrap();
             let local_json = JsonValue::from(local.clone());
-            let up_json = JsonValue::from(up.clone());
-            assert_eq!(local_json, up_json, "JSON parity for {label}");
             assert_eq!(local_json, golden, "golden JSON for {label}");
-            // Deserialize upstream's JSON with local, and local's JSON with upstream.
-            let back_local = ServerMessage::<ConvexValue>::try_from(up_json).unwrap();
+            let back_local = ServerMessage::<ConvexValue>::try_from(golden).unwrap();
             assert_eq!(back_local, local, "roundtrip local for {label}");
-            let back_up = upstream::ServerMessage::<ConvexValue>::try_from(local_json).unwrap();
-            assert_eq!(back_up, up, "roundtrip upstream for {label}");
         }
     }
 
     #[test]
     fn wire_deserializes_omitted_optional_fields_like_convex_server() {
         // Connect without optional fields defaults lastCloseReason to "unknown".
-        let connect = ClientMessage::try_from(json!({
-            "type": "Connect",
-            "sessionId": UUID_STR,
-            "connectionCount": 0,
-        }))
+        let connect_json: JsonValue = serde_json::from_str(
+            r#"{"type":"Connect","sessionId":"01234567-89ab-4def-8123-456789abcdef","connectionCount":0}"#,
+        )
         .unwrap();
+        let connect = ClientMessage::try_from(connect_json).unwrap();
         assert_eq!(
             connect,
             ClientMessage::Connect {
@@ -2061,13 +1738,11 @@ mod tests {
         );
 
         // Transition without optional clientClockSkew / serverTs.
-        let transition = ServerMessage::<ConvexValue>::try_from(json!({
-            "type": "Transition",
-            "startVersion": { "querySet": 0, "identity": 0, "ts": "AAAAAAAAAAA=" },
-            "endVersion": { "querySet": 1, "identity": 0, "ts": "AQAAAAAAAAA=" },
-            "modifications": [],
-        }))
+        let transition_json: JsonValue = serde_json::from_str(
+            r#"{"type":"Transition","startVersion":{"querySet":0,"identity":0,"ts":"AAAAAAAAAAA="},"endVersion":{"querySet":1,"identity":0,"ts":"AQAAAAAAAAA="},"modifications":[]}"#,
+        )
         .unwrap();
+        let transition = ServerMessage::<ConvexValue>::try_from(transition_json).unwrap();
         assert_eq!(
             transition,
             ServerMessage::Transition {

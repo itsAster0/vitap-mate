@@ -9,6 +9,7 @@ pub(crate) mod edge;
 pub(crate) mod forwarding;
 pub(crate) mod handover;
 pub(crate) mod keys;
+pub(crate) mod plugins;
 pub(crate) mod regno;
 pub(crate) mod route;
 pub(crate) mod server;

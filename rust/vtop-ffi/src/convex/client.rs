@@ -20,13 +20,13 @@ use std::panic::{self, AssertUnwindSafe};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use convex_sync_types::{AuthenticationToken, ClientMessage, SessionId, UdfPath};
 use futures::channel::oneshot;
 use serde_json::Value;
 use tracing::{Span, info, info_span, warn};
 
 use super::base_client::{BaseConvexClient, FunctionResult, ServerMessage, SubscriberId};
 use super::value::ConvexValue;
+use super::wire::{AuthenticationToken, ClientMessage, SessionId, UdfPath, WireError};
 use super::{ConvexNetwork, ConvexSocket, ConvexSocketListener};
 
 const INITIAL_BACKOFF_MS: u64 = 500;
@@ -580,7 +580,7 @@ impl ConvexClient {
         let now = self.clock.now_ms();
         state.last_server_ms = now;
         let message = serde_json::from_str::<Value>(&text)
-            .map_err(anyhow::Error::from)
+            .map_err(WireError::from)
             .and_then(ServerMessage::try_from);
         match message {
             // The error can quote the frame: only that it failed is logged.
@@ -958,21 +958,7 @@ fn random_session_id() -> SessionId {
     bytes[8..].copy_from_slice(&random_u64().to_le_bytes());
     bytes[6] = (bytes[6] & 0x0f) | 0x40;
     bytes[8] = (bytes[8] & 0x3f) | 0x80;
-    let hex: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
-    #[expect(clippy::string_slice, reason = "ASCII hex of a fixed length")]
-    let uuid = format!(
-        "{}-{}-{}-{}-{}",
-        &hex[..8],
-        &hex[8..12],
-        &hex[12..16],
-        &hex[16..20],
-        &hex[20..]
-    );
-    #[expect(
-        clippy::expect_used,
-        reason = "the UUID is well-formed by construction"
-    )]
-    uuid.parse().expect("a well-formed UUID")
+    SessionId::from_bytes(bytes)
 }
 
 #[cfg(test)]

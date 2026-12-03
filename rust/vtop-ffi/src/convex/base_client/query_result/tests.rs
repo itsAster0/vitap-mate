@@ -1,4 +1,3 @@
-use convex_sync_types::QueryId;
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::json;
@@ -6,6 +5,7 @@ use serde_json::json;
 use crate::convex::{
     base_client::{FunctionResult, QueryResults, SubscriberId},
     value::ConvexValue as Value,
+    wire::QueryId,
 };
 
 #[test]

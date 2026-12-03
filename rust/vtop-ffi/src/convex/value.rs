@@ -5,9 +5,10 @@
 
 use std::collections::BTreeMap;
 
-use anyhow::bail;
 use serde_json::Value;
 use vtop_shared::base64::{Engine as _, engine::general_purpose::STANDARD};
+
+use super::wire::WireError;
 
 /// A Convex value in Convex's JSON format.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -29,9 +30,9 @@ impl ConvexValue {
 }
 
 impl TryFrom<Value> for ConvexValue {
-    type Error = anyhow::Error;
+    type Error = WireError;
 
-    fn try_from(mut value: Value) -> anyhow::Result<Self> {
+    fn try_from(mut value: Value) -> Result<Self, WireError> {
         check(&value)?;
         whole_numbers(&mut value);
         Ok(Self(value))
@@ -65,7 +66,7 @@ impl From<ConvexValue> for Value {
     }
 }
 
-fn check(value: &Value) -> anyhow::Result<()> {
+fn check(value: &Value) -> Result<(), WireError> {
     match value {
         Value::Array(items) => items.iter().try_for_each(check),
         Value::Object(fields) => {
@@ -74,7 +75,7 @@ fn check(value: &Value) -> anyhow::Result<()> {
                 && key.starts_with('$')
                 && key != "$bytes"
             {
-                bail!("unsupported Convex value {key}");
+                return Err(WireError::from(format!("unsupported Convex value {key}")));
             }
             fields.values().try_for_each(check)
         }
