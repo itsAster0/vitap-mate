@@ -189,6 +189,7 @@ fun NavBar(
                             }
                         }
 
+                        var finished = false
                         try {
                             while (true) {
                                 val event = awaitPointerEvent(PointerEventPass.Main)
@@ -234,18 +235,22 @@ fun NavBar(
                                     change.consume()
                                 }
                             }
+                            finished = true
                         } finally {
                             longPressJob.cancel()
                             dragging = false
                             dragVelocity = 0f
+                            // Ends the scrub even when the bar leaves mid-drag (a screen pushed, the tabs
+                            // edited), else the shell keeps scrubbing; then it glides back to the open tab.
+                            if (isDragging) {
+                                val vxSlots = tracker.calculateVelocity().x / slotWidth
+                                val projected = (currentDragPos + vxSlots * 0.14f).roundToInt().coerceIn(0, last)
+                                if (finished && projected != lastTickIndex) haptics.tick()
+                                latestScrubEnd(if (finished) projected else latestSelected)
+                            }
                         }
 
-                        if (isDragging) {
-                            val vxSlots = tracker.calculateVelocity().x / slotWidth
-                            val projected = (currentDragPos + vxSlots * 0.14f).roundToInt().coerceIn(0, last)
-                            if (projected != lastTickIndex) haptics.tick()
-                            latestScrubEnd(projected)
-                        } else if (!longPressed && !cancelled) {
+                        if (!isDragging && !longPressed && !cancelled) {
                             haptics.tick()
                             if (downIndex in latestTabs.indices) latestSelect(downIndex)
                         }

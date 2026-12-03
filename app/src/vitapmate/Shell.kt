@@ -9,14 +9,17 @@ import androidx.compose.foundation.pager.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.*
 import androidx.compose.ui.*
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.*
 import androidx.compose.ui.platform.*
 import androidx.compose.ui.unit.*
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.ui.NavDisplay
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -44,6 +47,13 @@ private sealed interface DisplayEntry {
         override val key get() = route.key
     }
 }
+
+/**
+ * The tab pager moves only by the nav bar. The default connection lets a tab's own horizontal
+ * pager (Timetable days, Attendance kinds) drag it while it is between tabs, mid-glide or
+ * mid-scrub, and nothing settles it afterwards, leaving it halfway between two tabs.
+ */
+private val NoTabNestedScroll = object : NestedScrollConnection {}
 
 /** Snappy, fluid spring for gliding between tabs and settling after a nav-bar scrub. */
 private val TabSlideSpec = spring<Float>(dampingRatio = 0.88f, stiffness = 950f)
@@ -119,12 +129,25 @@ fun Shell(nav: Nav) {
         lastTabs = tabs
         if (tabsChanged) {
             lastSyncedTab = activeTabIndex
+            glideJob?.cancel()
+            scrubJob?.cancelAndJoin()
             tabPager.scrollToPage(activeTabIndex)
         } else if (!scrubbing && activeTabIndex != lastSyncedTab) {
             lastSyncedTab = activeTabIndex
             glideJob?.cancel()
             glideJob = scope.launch { tabPager.animateScrollToPage(activeTabIndex, animationSpec = TabSlideSpec) }
         }
+    }
+
+    // Safety net: whatever stops the pager between tabs (an interrupted glide, the tabs leaving
+    // mid-glide, a tab's bringIntoView), it glides on to the tab it belongs on once it is at rest.
+    LaunchedEffect(tabPager) {
+        snapshotFlow { !scrubbing && !tabPager.isScrollInProgress && abs(tabPager.currentPageOffsetFraction) > 1e-3f }
+            .collect { offPage ->
+                if (!offPage) return@collect
+                glideJob?.cancel()
+                glideJob = scope.launch { tabPager.animateScrollToPage(lastSyncedTab, animationSpec = TabSlideSpec) }
+            }
     }
 
     val displayStack: List<DisplayEntry> = nav.stack.mapIndexed { i, r ->
@@ -172,6 +195,7 @@ fun Shell(nav: Nav) {
                             state = tabPager,
                             modifier = Modifier.fillMaxSize(),
                             userScrollEnabled = false,
+                            pageNestedScrollConnection = NoTabNestedScroll,
                             beyondViewportPageCount = 0,
                             key = { idx -> tabs[idx] },
                         ) { idx ->
@@ -238,13 +262,18 @@ fun Shell(nav: Nav) {
                 onScrub = { pos -> scrubTarget.value = pos },
                 onScrubEnd = { target ->
                     scrubbing = false
-                    scrubJob?.cancel()
+                    val scrub = scrubJob
                     scrubJob = null
                     scrubTarget.value = null
                     lastSyncedTab = target
                     tabs.getOrNull(target)?.let { id -> if (id != nav.tab) nav.goTab(id) }
                     glideJob?.cancel()
-                    glideJob = scope.launch { tabPager.animateScrollToPage(target, animationSpec = TabSlideSpec) }
+                    // The scrub holds the pager at UserInput priority until it unwinds; a glide started
+                    // before that is refused and the pager stays where the finger left it.
+                    glideJob = scope.launch {
+                        scrub?.cancelAndJoin()
+                        tabPager.animateScrollToPage(target, animationSpec = TabSlideSpec)
+                    }
                 },
                 onEdit = { nav.push(Route.Tabs) },
                 modifier = Modifier

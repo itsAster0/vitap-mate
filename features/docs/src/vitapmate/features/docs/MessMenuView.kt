@@ -4,9 +4,9 @@ import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -14,6 +14,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.*
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -30,6 +32,8 @@ import com.composables.icons.lucide.Soup
 import com.composables.icons.lucide.UtensilsCrossed
 import java.util.Calendar
 import java.util.TimeZone
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import androidx.compose.ui.graphics.vector.ImageVector
 import vitapmate.core.Meal
 import vitapmate.core.MealWindow
@@ -91,7 +95,21 @@ internal fun MessMenuView(menu: MessMenu, sheetIndex: Int, inTab: Boolean, heade
     var timings by remember { mutableStateOf(false) }
     // Scroll to the meal on now (or next) once per open, not on every tick or day switch.
     var focused by rememberSaveable { mutableStateOf(false) }
-    LazyColumn(Modifier.testTag("docs.mess"), contentPadding = PaddingValues(Space.md, Space.sm, Space.md, 96.dp)) {
+    val list = rememberLazyListState()
+    var listAt by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var focusAt by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    // Centres the meal in the list's visible part (the end of the list stops it short), its top kept in
+    // view when it is taller. Scrolls only this list: bringIntoView also moved the tab pager mid-glide.
+    LaunchedEffect(Unit) {
+        if (focused) return@LaunchedEffect
+        val card = snapshotFlow { focusAt?.takeIf { it.isAttached } }.filterNotNull().first()
+        val box = listAt?.takeIf { it.isAttached } ?: return@LaunchedEffect
+        val bounds = box.localBoundingBoxOf(card, clipBounds = false)
+        val visibleCentre = (box.size.height - list.layoutInfo.afterContentPadding) / 2f
+        list.animateScrollBy((bounds.center.y - visibleCentre).coerceAtMost(bounds.top))
+        focused = true
+    }
+    LazyColumn(Modifier.testTag("docs.mess").onPlaced { listAt = it }, state = list, contentPadding = PaddingValues(Space.md, Space.sm, Space.md, 96.dp)) {
         item { header() }
         if (menu.sheets.size > 1) item {
             Text(sheet.name, Modifier.padding(start = 2.dp, bottom = Space.sm), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -146,9 +164,8 @@ internal fun MessMenuView(menu: MessMenu, sheetIndex: Int, inTab: Boolean, heade
                                 bottomEnd = if (meal.ordinal == Meal.entries.lastIndex) end else inner,
                                 bottomStart = if (meal.ordinal == Meal.entries.lastIndex) end else inner,
                             )
-                            val bring = remember { BringIntoViewRequester() }
-                            if (!focused && meal == focusMeal) LaunchedEffect(Unit) { bring.bringIntoView(); focused = true }
-                            MealCard(meal, sheet.itemsFor(dom, meal), windows[meal.ordinal], status, minute, Modifier.padding(bottom = 3.dp).bringIntoViewRequester(bring), shape = shape, onTimes = { timings = true })
+                            val at = if (meal == focusMeal) Modifier.onPlaced { focusAt = it } else Modifier
+                            MealCard(meal, sheet.itemsFor(dom, meal), windows[meal.ordinal], status, minute, Modifier.padding(bottom = 3.dp).then(at), shape = shape, onTimes = { timings = true })
                         }
                     }
                 }
