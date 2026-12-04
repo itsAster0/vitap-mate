@@ -47,13 +47,7 @@ impl Core {
     pub(crate) fn autofill_state(&self, flow: &str) -> AutofillState {
         let uses = self.forwarding_status(flow.into()).uses();
         let gmail = self.gmail_account(flow.into());
-        AutofillState {
-            picked: self.settings().otp_source,
-            forwarding_usable: uses.usable_for_autofill,
-            forwarding_ready_for_sync: uses.ready_for_sync,
-            gmail_connected: gmail.is_some(),
-            gmail_needs_reconnect: gmail.is_some_and(|account| account.needs_reconnect),
-        }
+        AutofillState::from_parts(self.settings().otp_source, uses, gmail.as_ref())
     }
 
     /// One look in `source` for VTOP's code mailed since `since` (unix seconds), skipping the

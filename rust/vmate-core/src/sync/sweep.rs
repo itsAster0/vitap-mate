@@ -30,16 +30,16 @@ pub(crate) const QUIET_MS: u64 = 2_000;
 
 /// One page eligible for the sweep, in fetch order: a page, or the semester list
 /// (None, [`RunKey::Semesters`]).
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 struct SweepCandidate(Option<PageId>);
 
 impl SweepCandidate {
-    fn id(self) -> &'static str {
-        self.0.map_or("semesters", PageId::name)
+    fn id(&self) -> &'static str {
+        self.0.as_ref().map_or("semesters", PageId::name)
     }
 
-    fn label(self) -> &'static str {
-        match self.0 {
+    fn label(&self) -> &'static str {
+        match &self.0 {
             Some(PageId::Attendance) => "Refreshing attendance",
             Some(PageId::Timetable) => "Refreshing timetable",
             Some(PageId::Marks) => "Refreshing marks",
@@ -48,10 +48,10 @@ impl SweepCandidate {
         }
     }
 
-    fn run_key(self, semester: Option<String>) -> RunKey {
-        match self.0 {
+    fn run_key(&self, semester: Option<String>) -> RunKey {
+        match &self.0 {
             Some(page) => RunKey::Page {
-                page,
+                page: page.clone(),
                 item: String::new(),
                 semester,
             },
@@ -302,17 +302,17 @@ async fn run_step(
 async fn sweep_pages(fetcher: &Arc<dyn PageFetcher>, flow: &str, fetched: &mut usize) -> Step {
     let semester = fetcher.selected_semester();
     for candidate in SWEEP_CANDIDATES {
-        let cached_at = match candidate.0 {
+        let cached_at = match &candidate.0 {
             Some(page) => fetcher.cached_at(page, "", flow),
             None => fetcher.cached_semesters_at(flow),
         };
         let Some(at) = due(fetcher.as_ref(), candidate.id(), cached_at) else {
             continue;
         };
-        let fetch = match candidate.0 {
+        let fetch = match &candidate.0 {
             Some(page) => fetcher
                 .clone()
-                .fetch_page(page, "", flow.to_owned())
+                .fetch_page(page.clone(), "", flow.to_owned())
                 .map(|res| res.map(drop))
                 .boxed(),
             None => fetcher.clone().fetch_semesters(flow.to_owned()),

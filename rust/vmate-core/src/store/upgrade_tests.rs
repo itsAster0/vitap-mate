@@ -28,12 +28,14 @@ use vmate_domain::forwarding::Forwarding;
 use vmate_domain::forwarding::ForwardingReadiness;
 use vmate_domain::forwarding::SetupStep;
 use vmate_domain::foundations::docs::{DocKind, DocSort};
+use vmate_domain::foundations::session_phase::Setup;
 use vmate_domain::policy::consent::CookieKind;
 use vmate_domain::policy::consent::RegnoSharing;
 use vmate_domain::policy::settings_rows::MealWindow;
 use vmate_domain::policy::settings_rows::{
     DownloadFolder, OtpSource, ThemeMode, TimetableViewMode, TunableKey,
 };
+use vmate_domain::policy::sync_health::{PauseReason, SyncHealth};
 use vtop_analytics::changes_diff::ChangeKind;
 
 static SEQ: AtomicU64 = AtomicU64::new(0);
@@ -346,17 +348,20 @@ fn settings_json_v324_deserializes_with_all_fields_intact() {
     assert!(s.class_mode);
     assert!(s.assistant);
     assert!(s.calendar_sync);
-    assert!(s.onboarded);
-    assert!(!s.onboarding_pending);
+    assert_eq!(s.setup, Setup::Done);
     assert_eq!(s.student.as_deref(), Some("22BCE0001"));
     assert_eq!(s.wrapped_seen, vec!["AP2024251"]);
     assert_eq!(s.wrapped_hide_grades, vec!["AP2024251"]);
     assert!(s.wrapped_hide_name);
     assert!(s.wrapped_hide_hostel);
     assert_eq!(s.sync_hours, 6);
-    assert_eq!(s.sync_paused.as_deref(), Some("not_set_up"));
-    // Paused normalizes otp_misses back to 0.
-    assert_eq!(s.sync_otp_misses, 0);
+    // Paused normalizes otp_misses back to 0 (represented by SyncHealth::Paused).
+    assert_eq!(
+        s.sync_health,
+        SyncHealth::Paused {
+            reason: PauseReason::NotSetUp
+        }
+    );
     assert_eq!(s.sync_course.as_deref(), Some("CSE2001"));
     assert_eq!(s.notify_off, vec![ChangeKind::Files, ChangeKind::Calendar]);
     assert_eq!(s.tunable(TunableKey::PageMaxAge), 12);
@@ -412,16 +417,16 @@ fn device_json_v324_preserves_keys_tokens_and_clock_offset() {
 
     let core = dir.open(Shared::default());
     let device = core.device();
-    assert_eq!(device.seed, seed);
-    assert_eq!(device.seal_secret, seal_secret);
+    assert_eq!(device.seed.expose(), seed);
+    assert_eq!(device.seal_secret.expose(), seal_secret);
     assert_eq!(device.seal_key, seal_key);
     assert_eq!(device.clock_offset, -42);
     let refresh = device.refresh.unwrap();
     assert_eq!(refresh.server, "https://vmate.aster0.dev");
-    assert_eq!(refresh.token, "rt-v324");
+    assert_eq!(refresh.token.expose(), "rt-v324");
     assert_eq!(refresh.regno, "22BCE0001");
     let jwt = device.jwt.unwrap();
-    assert_eq!(jwt.token, "jwt.body.sig");
+    assert_eq!(jwt.token.expose(), "jwt.body.sig");
     assert_eq!(jwt.expires_at_ms, 1_900_000_000_000);
 
     let (id, has_push) = core.registration();

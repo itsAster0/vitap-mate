@@ -484,6 +484,17 @@ async fn never_logs_token_or_code() {
     http.push_json(200, json!({}));
     http.push_json(200, json!({}));
 
+    assert_eq!(
+        core.pause_sync_if_blocked("f-block".into()),
+        Some(vmate_domain::policy::sync_health::PauseReason::NotSetUp)
+    );
+    core.set_sync_health(
+        "f-pause".into(),
+        vmate_domain::policy::sync_health::SyncHealth::Paused {
+            reason: vmate_domain::policy::sync_health::PauseReason::GmailReconnect,
+        },
+    );
+
     let client = GmailClient {
         id: "1234567890-abcd.apps.googleusercontent.com".into(),
         secret: Some(secret_client.into()),
@@ -494,6 +505,12 @@ async fn never_logs_token_or_code() {
         .await
         .unwrap();
     assert_eq!(connected.email, secret_email);
+    assert_eq!(core.settings().otp_source, Some(OtpSource::Gmail));
+    assert_eq!(
+        core.sync_health(),
+        vmate_domain::policy::sync_health::SyncHealth::OK
+    );
+    assert_eq!(core.pause_sync_if_blocked("f-ready".into()), None);
     let otp = core
         .gmail_find_otp("f-otp".into(), clock.now_ms(), vec![])
         .await
@@ -503,6 +520,7 @@ async fn never_logs_token_or_code() {
     core.gmail_tidy_up("f-tidy".into(), otp).await;
     core.gmail_disconnect("f-disc".into()).await;
     assert!(core.gmail_account("f-check".into()).is_none());
+    assert_eq!(core.settings().otp_source, None);
     assert!(
         secrets
             .open(SECRET_NAME.into())

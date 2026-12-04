@@ -11,13 +11,10 @@ import vitapmate.core.CoreError
 import vitapmate.core.Forwarding
 import vitapmate.core.ForwardingAction
 import vitapmate.core.ForwardingOp
-import vitapmate.core.OtpSource
 import vitapmate.core.ServerAction
-import vitapmate.core.SettingChange
 import vitapmate.data.AppCore
 import vitapmate.data.AppScope
 import vitapmate.data.AppStore
-import vitapmate.data.Settings
 import vitapmate.data.askedOtp
 import vitapmate.observability.Log
 import vitapmate.observability.StateRegistry
@@ -71,7 +68,6 @@ object MailForwarding {
     fun setUp() {
         AppScope.launch {
             run(ForwardingOp.SETUP) { id -> AppCore.await().forwardingAction(id, ForwardingAction.SET_UP) }
-                ?.let { Settings.set(SettingChange.OtpSource(OtpSource.FORWARDING)) }
         }
     }
 

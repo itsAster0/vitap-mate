@@ -12,6 +12,7 @@ use super::auth::{self, Blocked, Effect, Grant, Stamp, Step, StepInput};
 use super::rpc::edge_error;
 use crate::Core;
 use crate::device::EdgeError;
+use vmate_domain::foundations::secret::SecretString;
 use vmate_domain::policy::problem::CoreError;
 
 /// A JWT this close to its end is renewed first.
@@ -25,14 +26,42 @@ const PROOF_BUDGET: Duration = Duration::from_secs(150);
 pub(crate) const KEPT_SIGN_OUT: &str = "server_last_student.json";
 
 /// The student this install holds a server identity for, and the refresh token `auth:token`
-/// handed it (empty since `renew`, which needs none). No `Debug`: it holds the token.
+/// handed it (empty since `renew`, which needs none).
 // shortcut: `token` is kept only so files from older apps still parse; drop it with the server's
 // refresh tokens, 30 days after the release that renews with the signature.
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq)]
 pub(crate) struct Refresh {
+    pub(crate) server: String,
+    pub(crate) token: SecretString,
+    pub(crate) regno: String,
+}
+
+/// On-disk JSON shape of [`Refresh`] inside `device.json` and `server_last_student.json`.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct StoredRefresh {
     pub(crate) server: String,
     pub(crate) token: String,
     pub(crate) regno: String,
+}
+
+impl From<StoredRefresh> for Refresh {
+    fn from(stored: StoredRefresh) -> Self {
+        Self {
+            server: stored.server,
+            token: SecretString::from(stored.token),
+            regno: stored.regno,
+        }
+    }
+}
+
+impl From<&Refresh> for StoredRefresh {
+    fn from(refresh: &Refresh) -> Self {
+        Self {
+            server: refresh.server.clone(),
+            token: refresh.token.expose().to_owned(),
+            regno: refresh.regno.clone(),
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -45,18 +74,42 @@ struct Issued {
     regno: String,
 }
 
-/// [`KEPT_SIGN_OUT`] on disk: a refresh token set aside at a switch to another student, a server
+/// [`KEPT_SIGN_OUT`] in memory: a refresh token set aside at a switch to another student, a server
 /// sign-out sent offline or the registration number no longer shared, kept until the server
-/// signed this install out with it ([`Core::send_kept_sign_out`]). Older versions wrote the
-/// [`Refresh`] alone, which reads as `everywhere: false`; `kept_sign_out_format_roundtrips` pins
-/// it. No `Debug`: it holds the token.
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// signed this install out with it ([`Core::send_kept_sign_out`]).
+#[derive(Clone, PartialEq, Eq)]
 pub(crate) struct KeptSignOut {
-    #[serde(flatten)]
     pub(crate) refresh: Refresh,
     /// The other phones on the account come off it too (Server's "Sign out everywhere").
+    pub(crate) everywhere: bool,
+}
+
+/// On-disk JSON shape of [`KEPT_SIGN_OUT`]. Older versions wrote the [`StoredRefresh`] alone,
+/// which reads as `everywhere: false`; `kept_sign_out_format_roundtrips` pins it.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct StoredKeptSignOut {
+    #[serde(flatten)]
+    pub(crate) refresh: StoredRefresh,
     #[serde(default)]
     pub(crate) everywhere: bool,
+}
+
+impl From<StoredKeptSignOut> for KeptSignOut {
+    fn from(stored: StoredKeptSignOut) -> Self {
+        Self {
+            refresh: Refresh::from(stored.refresh),
+            everywhere: stored.everywhere,
+        }
+    }
+}
+
+impl From<&KeptSignOut> for StoredKeptSignOut {
+    fn from(kept: &KeptSignOut) -> Self {
+        Self {
+            refresh: StoredRefresh::from(&kept.refresh),
+            everywhere: kept.everywhere,
+        }
+    }
 }
 
 /// What [`Core::send_kept_sign_out`] left behind.
@@ -128,10 +181,12 @@ impl Core {
                                 self.shared.backend_state().backend.clone()
                             };
                             if let Some(backend) = backend {
-                                backend.set_auth(jwt);
+                                backend.set_auth(jwt.map(|t| t.expose().to_owned()));
                             }
                         }
-                        Effect::KeepSignOut(kept) => self.write(KEPT_SIGN_OUT, &kept),
+                        Effect::KeepSignOut(kept) => {
+                            self.write(KEPT_SIGN_OUT, &StoredKeptSignOut::from(&kept));
+                        }
                         Effect::ForgetForwarding => self.forget_any_forwarding(),
                         Effect::SaveRefresh(_) | Effect::SaveJwt(_) => {}
                     }
@@ -292,7 +347,7 @@ impl Core {
                     continue;
                 }
                 Grant::Ticket(ticket) => {
-                    json!({ "ticket": ticket, "device": self.device_info() })
+                    json!({ "ticket": ticket.expose(), "device": self.device_info() })
                 }
             };
             let asked = Instant::now();
@@ -420,7 +475,10 @@ impl Core {
     /// token's JWT for this one call: no other identity can be taken meanwhile, and the current
     /// student's JWT (if any) is restored afterwards.
     async fn send_kept_sign_out_in_turn(&self, flow: &str) -> KeptAfter {
-        let Some(kept) = self.read::<KeptSignOut>(KEPT_SIGN_OUT) else {
+        let Some(kept) = self
+            .read::<StoredKeptSignOut>(KEPT_SIGN_OUT)
+            .map(KeptSignOut::from)
+        else {
             return KeptAfter::Nothing;
         };
         let KeptSignOut {
@@ -465,7 +523,12 @@ impl Core {
                 json!({ "everywhere": everywhere }),
             )
             .await;
-        let restore = self.shared.backend_state().auth.socket_jwt();
+        let restore = self
+            .shared
+            .backend_state()
+            .auth
+            .socket_jwt()
+            .map(|t| t.expose().to_owned());
         backend.set_auth(restore);
         match signed_out {
             Ok(_) => {

@@ -7,7 +7,7 @@
 mod tests;
 
 use super::{DownloadFolder, Settings, ThemeMode, TunableKey};
-use crate::policy::sync_health::PauseReason;
+use crate::policy::sync_health::SyncHealth;
 
 /// A page (or part of one) described here.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -380,11 +380,12 @@ fn warning(row: &SettingRow, s: &Settings, host: &SettingsHost) -> Option<String
         }
         SettingRow::Custom { id } | SettingRow::Block { id } => match id {
             CustomRow::OtpAutofill => host.otp_warning.clone(),
-            CustomRow::BackgroundSync => s
-                .sync_paused
-                .as_deref()
-                .filter(|_| s.background_sync && host.otp_ready)
-                .map(|saved| format!("Paused: {}", PauseReason::parse(saved).text())),
+            CustomRow::BackgroundSync => match &s.sync_health {
+                SyncHealth::Paused { reason } if s.background_sync && host.otp_ready => {
+                    Some(format!("Paused: {}", reason.text()))
+                }
+                _ => None,
+            },
             CustomRow::ClassMode => (host.class_mode && s.class_mode && !host.dnd_access)
                 .then(|| "Allow Do Not Disturb access".into()),
             CustomRow::AllowLiveUpdates => {

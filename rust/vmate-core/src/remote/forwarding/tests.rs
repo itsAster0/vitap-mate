@@ -292,7 +292,7 @@ async fn signed_calls_are_this_installs() {
         .unwrap();
     assert!(edge.lock().unwrap().requests[0].signed);
     // Another seed's signature over the same call does not verify against this install's key.
-    let key = device_sig::public_key(&core.device().seed).unwrap();
+    let key = device_sig::public_key(core.device().seed.expose()).unwrap();
     let other = device_sig::generate_seed();
     let sig = device_sig::sign(&other, "CALL", "/auth:proveStart", now(), b"{}").unwrap();
     assert!(!device_sig::verify(

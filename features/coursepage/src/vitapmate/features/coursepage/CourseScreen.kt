@@ -62,8 +62,7 @@ internal fun CourseScreen(courseId: String) {
     var picked by rememberSaveable(courseId) { mutableStateOf<String?>(null) }
     val insights = Settings.current.calculatedInsights
     val page = rememberPage<CourseView>(
-        PageId.COURSE_PAGE_COURSE,
-        item = "$courseId/${picked.orEmpty()}/${if (insights) 1 else 0}",
+        PageId.CoursePageCourse(courseId = courseId, classId = picked, insights = insights),
     )
     var sheet by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()

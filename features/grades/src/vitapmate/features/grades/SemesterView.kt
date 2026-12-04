@@ -43,7 +43,7 @@ internal fun SemesterView(
     shown: (Grades?) -> Unit,
 ) {
     val semester = viewed
-    val page = rememberPage<Grades>(PageId.GRADES, item = semester)
+    val page = rememberPage<Grades>(PageId.Grades, item = semester)
     val scope = rememberCoroutineScope()
     val data = (page.state as? PageState.Ready)?.data
     LaunchedEffect(data) { shown(data) }

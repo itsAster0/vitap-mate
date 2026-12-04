@@ -64,8 +64,9 @@ impl Core {
         if matches!(now, AppPhase::Onboarding { .. })
             && !matches!(before, AppPhase::Onboarding { .. })
         {
-            self.settings
-                .set(SettingChange::OnboardingPending { value: true });
+            self.settings.set(SettingChange::Setup {
+                value: Setup::Pending,
+            });
         }
         now
     }
@@ -82,14 +83,7 @@ impl Core {
 
     /// How far this install got with the setup page.
     fn setup(&self) -> Setup {
-        let settings = self.settings();
-        if settings.onboarded {
-            Setup::Done
-        } else if settings.onboarding_pending {
-            Setup::Pending
-        } else {
-            Setup::NotYet
-        }
+        self.settings().setup
     }
 
     /// Hands `status` to the task following the account, once the app follows it
@@ -269,10 +263,8 @@ impl Core {
     pub fn onboarding_done(&self, flow: String) {
         span("onboarding_done", &flow).in_scope(|| {
             info!("onboarding done");
-            self.settings.set_many([
-                SettingChange::Onboarded { value: true },
-                SettingChange::OnboardingPending { value: false },
-            ]);
+            self.settings
+                .set(SettingChange::Setup { value: Setup::Done });
             self.step_phase(SessionEvent::OnboardingDone);
         });
     }

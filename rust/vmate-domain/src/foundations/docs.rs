@@ -396,9 +396,9 @@ pub fn normalize_mess_menus(docs: &mut [Doc]) {
 /// Pure in-memory Docs index state (sort order, documents, monotonic reconcile counter).
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct DocIndex {
-    pub sort: DocSort,
-    pub docs: Vec<Doc>,
-    pub reconcile_counter: u64,
+    sort: DocSort,
+    docs: Vec<Doc>,
+    reconcile_counter: u64,
 }
 
 impl DocIndex {
@@ -413,12 +413,32 @@ impl DocIndex {
         }
     }
 
+    /// Replaces sort order and documents from `stored` while keeping the reconcile counter.
+    pub fn load_stored(&mut self, stored: StoredDocIndex) {
+        let mut docs: Vec<Doc> = stored.docs.into_iter().map(Doc::from).collect();
+        normalize_mess_menus(&mut docs);
+        self.sort = DocSort::from_stored(&stored.sort);
+        self.docs = docs;
+    }
+
     /// Serializes this index into its on-disk [`StoredDocIndex`] shape.
     pub fn to_stored(&self) -> StoredDocIndex {
         StoredDocIndex {
             sort: self.sort.as_stored().to_owned(),
             docs: self.docs.iter().map(StoredDoc::from).collect(),
         }
+    }
+
+    pub fn sort(&self) -> DocSort {
+        self.sort
+    }
+
+    pub fn docs(&self) -> &[Doc] {
+        &self.docs
+    }
+
+    pub fn replace_all(&mut self, docs: Vec<Doc>) {
+        self.docs = docs;
     }
 
     pub fn set_sort(&mut self, sort: DocSort) {

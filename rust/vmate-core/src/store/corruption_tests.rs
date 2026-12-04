@@ -14,7 +14,7 @@ use vmate_domain::policy::route_plan::Route;
 use vmate_domain::policy::settings_rows::{SettingChange, Settings, ThemeMode};
 use vtop_client::types::PersistedVtopSession;
 
-use crate::device::Device;
+use crate::device::StoredDevice;
 use crate::remote::{consent, forwarding, route};
 use crate::runtime::{ManualClock, Runtime};
 use crate::settings::SettingsStore;
@@ -303,11 +303,11 @@ const MATRIX: &[PersistedFileCase] = &[
             assert_eq!(device.clock_offset, 0, "{ctx}");
         },
         assert_subsequent_write: |core, harness, ctx| {
-            let valid: Device = serde_json::from_str(VALID_DEVICE).unwrap();
+            let valid: StoredDevice = serde_json::from_str(VALID_DEVICE).unwrap();
             core.try_write_plain("device.json", &valid).expect(ctx);
             let reopened = harness.boot();
             let persisted = reopened.device();
-            assert_eq!(persisted.seed, valid.seed, "{ctx}");
+            assert_eq!(persisted.seed.expose(), valid.seed, "{ctx}");
             assert_eq!(persisted.seal_key, valid.seal_key, "{ctx}");
         },
     },

@@ -11,7 +11,7 @@
 //! Every call carries the flow id (`flow`). Arguments, answers, tokens and JWTs are never
 //! logged.
 
-mod auth;
+pub(crate) mod auth;
 pub(crate) mod identity;
 pub(crate) use auth::Jwt;
 mod live;

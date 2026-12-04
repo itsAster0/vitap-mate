@@ -28,16 +28,14 @@ fn defaults_match_kotlin() {
     assert!(!s.class_mode);
     assert!(!s.assistant);
     assert!(!s.calendar_sync);
-    assert!(!s.onboarded);
-    assert!(!s.onboarding_pending);
+    assert_eq!(s.setup, Setup::NotYet);
     assert_eq!(s.student, None);
     assert!(s.wrapped_seen.is_empty());
     assert!(s.wrapped_hide_grades.is_empty());
     assert!(!s.wrapped_hide_name);
     assert!(!s.wrapped_hide_hostel);
     assert_eq!(s.sync_hours, 3);
-    assert_eq!(s.sync_paused, None);
-    assert_eq!(s.sync_otp_misses, 0);
+    assert_eq!(s.sync_health, SyncHealth::OK);
     assert_eq!(s.sync_course, None);
     assert!(s.notify_off.is_empty());
     assert!(s.tuned.is_empty());

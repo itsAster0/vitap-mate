@@ -559,7 +559,7 @@ fn histories_respect_tries_window_and_forget_on_sign_out() {
         }
         fn mark_unattended(&self, _flow: &str, _on: bool) {}
         fn report_background_problem(&self, _problem: Problem) {}
-        fn cached_page(&self, _page: PageId, _item: &str, _flow: &str) -> Option<PageData> {
+        fn cached_page(&self, _page: &PageId, _item: &str, _flow: &str) -> Option<PageData> {
             None
         }
         fn fetch_page(

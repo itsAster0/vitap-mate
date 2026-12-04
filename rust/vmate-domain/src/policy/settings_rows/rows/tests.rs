@@ -130,7 +130,9 @@ fn every_option_is_on_one_hub_page() {
 fn hub_rows_sum_up_their_page_and_show_its_warning() {
     let paused = Settings {
         background_sync: true,
-        sync_paused: Some("no_code".into()),
+        sync_health: SyncHealth::Paused {
+            reason: crate::policy::sync_health::PauseReason::NoCode,
+        },
         ..Settings::default()
     };
     let dark = Settings {

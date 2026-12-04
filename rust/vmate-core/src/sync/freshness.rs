@@ -179,7 +179,7 @@ impl Freshness {
         let settings = fetcher.settings();
         let max_age_s = i64::from(settings.tunable(TunableKey::CalendarMaxAge)) * 3600;
         let age = fetcher
-            .cached_at(PageId::Calendar, "", "")
+            .cached_at(&PageId::Calendar, "", "")
             .map(|updated_at| now_ms / 1000 - updated_at);
         if !schedule.flight.is_running(&key) {
             if let Some(age) = age
@@ -217,7 +217,7 @@ impl Freshness {
             let schedule = fetcher_run.schedule();
             let now_ms = schedule.runtime.clock().now_ms();
             let age = fetcher_run
-                .cached_at(PageId::Calendar, "", &id)
+                .cached_at(&PageId::Calendar, "", &id)
                 .map(|updated_at| now_ms / 1000 - updated_at);
             let settings = fetcher_run.settings();
             let max_age_s = i64::from(settings.tunable(TunableKey::CalendarMaxAge)) * 3600;

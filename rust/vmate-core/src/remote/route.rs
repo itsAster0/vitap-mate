@@ -95,7 +95,8 @@ pub(crate) fn load(core: &Core) {
         .read::<ProxyUrl>(PROXY_FILE)
         .filter(|proxy| proxy.server == server);
     let mut state = core.shared.routes();
-    (state.plan.chosen, state.proxy) = (chosen, proxy);
+    state.plan.choose(chosen);
+    state.proxy = proxy;
 }
 
 /// Back to Direct with nothing skipped (signed out: the next student picks their own).
@@ -110,7 +111,7 @@ impl Core {
         let now = self.shared.unix_now();
         {
             let state = self.shared.routes();
-            if state.plan.chosen != Route::Proxy
+            if state.plan.chosen() != Route::Proxy
                 || state
                     .proxy
                     .as_ref()

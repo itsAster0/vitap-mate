@@ -7,6 +7,7 @@ use crate::foundations::docs::Doc;
 use crate::foundations::session_phase::AppPhase;
 use crate::gmail::GmailAccount;
 use crate::policy::consent::ConsentAsk;
+use crate::policy::otp_autofill::AutofillState;
 use crate::policy::settings_rows::Settings;
 use crate::policy::sync_health::SyncHealth;
 
@@ -94,6 +95,8 @@ pub struct ShellView {
     pub gmail: Option<GmailAccount>,
     /// This phone's mail-forwarding address and setup state.
     pub forwarding: Forwarding,
+    /// Computed OTP auto-fill state (derived from `settings`, `forwarding` and `gmail`).
+    pub autofill: AutofillState,
 }
 
 /// The shell before the core started: `settings` (read from disk), and nothing else yet.
@@ -115,20 +118,39 @@ pub fn shell_boot(settings: Settings) -> ShellView {
         docs: Vec::new(),
         gmail: None,
         forwarding: Forwarding::default(),
+        autofill: AutofillState::default(),
     };
     view.set_settings(settings);
     view
 }
 
 impl ShellView {
-    /// `settings`, and the sync health they hold.
+    /// `settings`, and the sync health + auto-fill state they hold.
     pub fn set_settings(&mut self, settings: Settings) {
-        self.sync_health =
-            SyncHealth::parse(settings.sync_paused.as_deref(), settings.sync_otp_misses);
+        self.sync_health = settings.sync_health.clone();
         self.sync_paused = match &self.sync_health {
             SyncHealth::Paused { reason } => Some(reason.text()),
             SyncHealth::Active { .. } => None,
         };
         self.settings = settings;
+        self.refresh_autofill();
+    }
+
+    pub fn set_gmail(&mut self, gmail: Option<GmailAccount>) {
+        self.gmail = gmail;
+        self.refresh_autofill();
+    }
+
+    pub fn set_forwarding(&mut self, forwarding: Forwarding) {
+        self.forwarding = forwarding;
+        self.refresh_autofill();
+    }
+
+    fn refresh_autofill(&mut self) {
+        self.autofill = AutofillState::from_parts(
+            self.settings.otp_source,
+            self.forwarding.uses(),
+            self.gmail.as_ref(),
+        );
     }
 }

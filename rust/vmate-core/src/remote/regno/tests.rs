@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 
 use super::*;
 use crate::remote::backend::Kind;
-use crate::remote::backend::identity::{KEPT_SIGN_OUT, KeptSignOut};
+use crate::remote::backend::identity::{KEPT_SIGN_OUT, StoredKeptSignOut};
 use crate::remote::consent::tests::{TestGate, install};
 use crate::test_edge::{Edge, REFRESH, keep_token, paths, serve, signed_in};
 
@@ -398,7 +398,7 @@ async fn stopping_offline_signs_out_at_the_next_connection() {
     assert_eq!(to, Ok(RegnoSharing::Declined));
     // Dropped here at once; the revoke waits with the refresh token.
     assert!(core.device().refresh.is_none());
-    let kept = core.read::<KeptSignOut>(KEPT_SIGN_OUT).unwrap();
+    let kept = core.read::<StoredKeptSignOut>(KEPT_SIGN_OUT).unwrap();
     assert_eq!(kept.refresh.token, REFRESH);
     assert!(!kept.everywhere);
     assert!(paths(&edge).is_empty());

@@ -9,7 +9,7 @@ use vmate_domain::forwarding::{
 };
 use vmate_domain::policy::consent::{
     ConsentAnswer, ConsentAsk, ConsentDecision, ConsentMachine, CookieAnswer, CookieGateCheck,
-    CookieKind, CookiePayload, HandoverSheetPhase,
+    CookieKind, CookiePayload, HandoverAnswer, HandoverSheetPhase, RegnoAnswer,
 };
 use vmate_domain::policy::handover_board::{
     Board, HandoverAsk, HandoverEvent, HandoverStatus, Request, Start,
@@ -19,7 +19,7 @@ use vmate_domain::policy::page_state::{
 };
 use vmate_domain::policy::problem::{Problem, ProblemKind};
 use vmate_domain::policy::queue::{
-    FetchQueue, QueueConfig, QueueEvent, RunKey, RunSource, Slot, Ticket,
+    FetchQueue, Outcome as QueueOutcome, QueueConfig, QueueEvent, RunKey, RunSource, Slot, Ticket,
 };
 use vmate_domain::policy::route_plan::{Outcome, Route, RoutePlan, SKIP_S};
 use vmate_domain::policy::tries::TriesState;
@@ -88,8 +88,7 @@ enum QueueOp {
     },
     Finished {
         key: RunKey,
-        succeeded: bool,
-        offline: bool,
+        outcome: QueueOutcome,
     },
     CancelAll,
     ClockJump {
@@ -120,13 +119,15 @@ fn queue_op_strategy() -> impl Strategy<Value = QueueOp> {
         )
             .prop_map(|(page, on)| QueueOp::Shown { page, on }),
         (0i64..20_000).prop_map(|ms| QueueOp::Fetched { ms }),
-        (run_key_strategy(), any::<bool>(), any::<bool>()).prop_map(|(key, succeeded, offline)| {
-            QueueOp::Finished {
-                key,
-                succeeded,
-                offline,
-            }
-        }),
+        (
+            run_key_strategy(),
+            prop_oneof![
+                Just(QueueOutcome::Succeeded),
+                Just(QueueOutcome::Offline),
+                Just(QueueOutcome::Failed),
+            ],
+        )
+            .prop_map(|(key, outcome)| QueueOp::Finished { key, outcome }),
         Just(QueueOp::CancelAll),
         (-120_000i64..120_000).prop_map(|delta_ms| QueueOp::ClockJump { delta_ms }),
     ]
@@ -184,13 +185,33 @@ fn consent_op_strategy() -> impl Strategy<Value = ConsentOp> {
         Just(CookieAnswer::Allow { remember: true }),
     ];
     let answer = prop_oneof![
-        Just(ConsentAnswer::Send),
-        Just(ConsentAnswer::Cancel),
-        Just(ConsentAnswer::DontAskAgain),
-        Just(ConsentAnswer::Share),
-        Just(ConsentAnswer::NotNow),
-        Just(ConsentAnswer::Approve),
-        Just(ConsentAnswer::Deny),
+        Just(ConsentAnswer::Cookie {
+            answer: CookieAnswer::Allow { remember: false },
+        }),
+        Just(ConsentAnswer::Cookie {
+            answer: CookieAnswer::Allow { remember: true },
+        }),
+        Just(ConsentAnswer::Cookie {
+            answer: CookieAnswer::Deny,
+        }),
+        Just(ConsentAnswer::Regno {
+            answer: RegnoAnswer::Share,
+        }),
+        Just(ConsentAnswer::Regno {
+            answer: RegnoAnswer::NotNow,
+        }),
+        Just(ConsentAnswer::Regno {
+            answer: RegnoAnswer::Dismissed,
+        }),
+        Just(ConsentAnswer::Handover {
+            answer: HandoverAnswer::Approve,
+        }),
+        Just(ConsentAnswer::Handover {
+            answer: HandoverAnswer::Deny,
+        }),
+        Just(ConsentAnswer::Handover {
+            answer: HandoverAnswer::Dismiss,
+        }),
     ];
     prop_oneof![
         (flow.clone(), kind.clone(), any::<bool>(), any::<bool>()).prop_map(
@@ -412,7 +433,7 @@ proptest! {
                 QueueOp::Start { key, source, user, has_cache } => {
                     if queue.active(&key).is_none() {
                         let ticket = Ticket {
-                            id: queue.next_id,
+                            id: queue.next_id(),
                             key,
                             flow: "f".into(),
                             source,
@@ -468,15 +489,14 @@ proptest! {
                     );
                     queue = step.queue;
                 }
-                QueueOp::Finished { key, succeeded, offline } => {
+                QueueOp::Finished { key, outcome } => {
                     if let Some(id) = queue.active(&key).map(|t| t.id) {
                         let step = queue.next(
                             QueueEvent::Finished {
                                 ticket_id: id,
                                 key,
                                 flow: "f".into(),
-                                succeeded,
-                                offline,
+                                outcome,
                             },
                             now,
                             config,
@@ -494,22 +514,22 @@ proptest! {
             }
 
             // Invariants after every step.
-            prop_assert!(queue.took.len() <= 3);
-            if queue.lanes > 0 {
-                prop_assert!((config.lanes_min..=config.lanes_max).contains(&queue.lanes));
+            prop_assert!(queue.recent_fetches().len() <= 3);
+            if queue.lanes() > 0 {
+                prop_assert!((config.lanes_min..=config.lanes_max).contains(&queue.lanes()));
             }
-            for &count in queue.on_screen.values() {
+            for &count in queue.on_screen().values() {
                 prop_assert!(count > 0);
             }
             let running_laned = queue
-                .slots
+                .slots()
                 .values()
                 .filter(|slot| matches!(slot, Slot::Running { ticket, .. } if ticket.key.uses_lane()))
                 .count() as i32;
             prop_assert!(running_laned <= config.lanes_max);
 
             // Backwards clock jump must never keep `succeeded_within` true.
-            for (key, slot) in &queue.slots {
+            for (key, slot) in queue.slots() {
                 if let Slot::Cooldown { succeeded_at } = slot {
                     prop_assert!(!queue.succeeded_within(key, 60_000, succeeded_at.saturating_sub(1)));
                 }
@@ -725,7 +745,7 @@ proptest! {
                 }
                 RouteOp::Used(route) => {
                     plan.on_result(route, Outcome::Used, now);
-                    if plan.chosen == route {
+                    if plan.chosen() == route {
                         prop_assert!(plan.active(route, now));
                     }
                 }
@@ -733,7 +753,7 @@ proptest! {
                     plan.on_result(route, Outcome::Failed("502".into()), now);
                     prop_assert!(!plan.active(route, now));
                     // Backwards jump does not permanently lock out the route.
-                    if plan.chosen == route {
+                    if plan.chosen() == route {
                         prop_assert!(plan.active(route, now.saturating_sub(1)));
                         prop_assert!(plan.active(route, now.saturating_add(SKIP_S)));
                     }
@@ -747,14 +767,14 @@ proptest! {
                 }
             }
 
-            let other = match plan.chosen {
+            let other = match plan.chosen() {
                 Route::Direct => Route::Proxy,
                 Route::Proxy => Route::Direct,
             };
             prop_assert!(!plan.active(other, now));
 
             let status = plan.status(now);
-            prop_assert_eq!(status.chosen, plan.chosen);
+            prop_assert_eq!(status.chosen, plan.chosen());
             if status.skipped.is_empty() {
                 prop_assert_eq!(status.retry_in_secs, None);
             } else {

@@ -79,6 +79,21 @@ impl Clock for SystemClock {
     }
 }
 
+/// Bridges [`Clock`] to [`vtop_client::VtopClock`] so `VtopClient` and `GmailClient`
+/// run on [`Runtime`]'s clock (including [`ManualClock`] in simulated tests).
+pub(crate) struct CoreVtopClock(pub(crate) Arc<dyn Clock>);
+
+impl vtop_client::VtopClock for CoreVtopClock {
+    fn now_unix(&self) -> u64 {
+        u64::try_from(self.0.now_ms().div_euclid(1000)).unwrap_or(0)
+    }
+
+    fn sleep(&self, dur: Duration) -> Pin<Box<dyn Future<Output = ()> + Send>> {
+        let ms = u64::try_from(dur.as_millis()).unwrap_or(u64::MAX);
+        self.0.sleep(ms)
+    }
+}
+
 /// [`Runtime::timeout`] ran out first.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct TimedOut;
@@ -202,6 +217,11 @@ impl Runtime {
 
     pub(crate) fn clock(&self) -> &Arc<dyn Clock> {
         &self.clock
+    }
+
+    /// This runtime's clock adapted to [`vtop_client::VtopClock`].
+    pub(crate) fn vtop_clock(&self) -> Arc<dyn vtop_client::VtopClock> {
+        Arc::new(CoreVtopClock(self.clock.clone()))
     }
 
     /// Current wall time in Unix milliseconds from this runtime's clock.

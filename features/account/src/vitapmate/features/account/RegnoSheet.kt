@@ -43,14 +43,14 @@ fun RegnoSheet() {
     val scope = rememberCoroutineScope()
     val haptics = rememberHaptics()
     // The sheet slides away first, then Rust hears the answer.
-    val answer = { given: ConsentAnswer ->
-        if (given == ConsentAnswer.SHARE) haptics.confirm()
-        scope.launch { sheet.hide() }.invokeOnCompletion { Consent.answer(request.flow, request.id, given) }
+    val answer = { given: RegnoAnswer ->
+        if (given == RegnoAnswer.SHARE) haptics.confirm()
+        scope.launch { sheet.hide() }.invokeOnCompletion { Consent.answer(request.flow, request.id, ConsentAnswer.Regno(given)) }
         Unit
     }
     val scheme = MaterialTheme.colorScheme
     val tones = AppTheme.tones
-    AppSheet({ Consent.answer(request.flow, request.id, ConsentAnswer.CANCEL) }, "regno.sheet", sheet, haptic = false) {
+    AppSheet({ Consent.answer(request.flow, request.id, ConsentAnswer.Regno(RegnoAnswer.DISMISSED)) }, "regno.sheet", sheet, haptic = false) {
         // No taps through an overlay another app draws over the sheet (tapjacking).
         val view = LocalView.current
         DisposableEffect(view) { view.filterTouchesWhenObscured = true; onDispose {} }
@@ -79,13 +79,13 @@ fun RegnoSheet() {
             Row(Modifier.padding(top = 24.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 val side = Modifier.weight(1f).heightIn(min = 48.dp)
                 FilledTonalButton(
-                    onClick = { answer(ConsentAnswer.NOT_NOW) },
+                    onClick = { answer(RegnoAnswer.NOT_NOW) },
                     modifier = side.testTag("regno.not_now"),
                     shapes = ButtonDefaults.shapes(RoundedCornerShape(24.dp, 10.dp, 10.dp, 24.dp)),
                     colors = ButtonDefaults.filledTonalButtonColors(scheme.surfaceContainerHighest, scheme.onSurface),
                 ) { Text("Not now", maxLines = 1) }
                 Button(
-                    onClick = { answer(ConsentAnswer.SHARE) },
+                    onClick = { answer(RegnoAnswer.SHARE) },
                     modifier = side.testTag("regno.share"),
                     shapes = ButtonDefaults.shapes(RoundedCornerShape(10.dp, 24.dp, 24.dp, 10.dp)),
                 ) { Text("Share", maxLines = 1) }

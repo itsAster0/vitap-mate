@@ -8,7 +8,7 @@ use vtop_client::types::{AcademicCalendarData, BiometricData, CalendarEntry};
 use super::*;
 use crate::host::NetPort;
 use crate::remote::account_proof::{ProofFrame, ProofOpened};
-use crate::runtime::ManualClock;
+use crate::runtime::{Clock, ManualClock};
 use crate::transport::{Header, HttpRequest, HttpResponse, NetTransport, TransportError};
 use crate::{Account, Session, Shared};
 use vmate_domain::policy::problem::ProblemKind;
@@ -182,10 +182,23 @@ async fn skips_complete_days() {
     assert_eq!(http.calls.lock().unwrap().len(), 1);
 }
 
+/// Polls `future` to completion, advancing `clock` by 500 ms whenever it suspends on a
+/// `ManualClock` timer (such as `VtopClient`'s connect-retry backoff).
+async fn drive<F: Future>(clock: &ManualClock, future: F) -> F::Output {
+    let mut future = std::pin::pin!(future);
+    loop {
+        if let Some(output) = futures_lite::future::poll_once(&mut future).await {
+            return output;
+        }
+        clock.advance(500);
+        tokio::task::yield_now().await;
+    }
+}
+
 #[tokio::test]
 async fn more_after_partial_drop() {
     // July 10 succeeds, July 11 drops with Connect error -> More { fetched: 1 }.
-    let (core, _clock, _http) = setup(
+    let (core, clock, _http) = setup(
         "partial-drop",
         &[10, 11],
         vec![
@@ -195,21 +208,26 @@ async fn more_after_partial_drop() {
             }),
         ],
     );
-    let step = core.biometric_step("f".into(), SEM.into(), 60_000).await;
+    let before_ms = clock.now_ms();
+    let step = drive(&clock, core.biometric_step("f".into(), SEM.into(), 60_000)).await;
     assert_eq!(step, BiometricStep::More { fetched: 1 });
+    assert!(
+        clock.now_ms() > before_ms,
+        "VtopClient connect retry should sleep on ManualClock"
+    );
 }
 
 #[tokio::test]
 async fn failed_only_when_nothing_fetched() {
     // July 10 drops immediately -> Failed { fetched: 0, kind: Offline }.
-    let (core, _clock, _http) = setup(
+    let (core, clock, _http) = setup(
         "nothing-fetched",
         &[10, 11],
         vec![Err(TransportError::Connect {
             reason: "offline".into(),
         })],
     );
-    let step = core.biometric_step("f".into(), SEM.into(), 60_000).await;
+    let step = drive(&clock, core.biometric_step("f".into(), SEM.into(), 60_000)).await;
     match step {
         BiometricStep::Failed { problem, fetched } => {
             assert_eq!(fetched, 0);
@@ -232,18 +250,24 @@ async fn a_run_hands_over_after_a_drop_and_retries_when_nothing_came() {
     let drop = Err(TransportError::Connect {
         reason: "reset".into(),
     });
-    let (core, _clock, _http) = setup("run-drop", &[10, 11], vec![Ok(bio_html()), drop]);
+    let (core, clock, _http) = setup("run-drop", &[10, 11], vec![Ok(bio_html()), drop]);
     let seen = Arc::new(Seen(Mutex::new(Vec::new())));
-    let end = core
-        .biometric_run("f".into(), SEM.into(), 0, 0, seen.clone())
-        .await;
+    let end = drive(
+        &clock,
+        core.biometric_run("f".into(), SEM.into(), 0, 0, seen.clone()),
+    )
+    .await;
     let rerun = BiometricRun::Rerun {
         delay_secs: BACKOFF_SECS,
     };
     assert_eq!((end.outcome, end.done, end.total), (rerun, 1, 2));
     assert_eq!(seen.0.lock().unwrap().last(), Some(&(1, 2)));
 
-    let (core, _clock, _http) = setup("run-stall", &[10, 11], Vec::new());
-    let end = core.biometric_run("f".into(), SEM.into(), 2, 0, seen).await;
+    let (core, clock, _http) = setup("run-stall", &[10, 11], Vec::new());
+    let end = drive(
+        &clock,
+        core.biometric_run("f".into(), SEM.into(), 2, 0, seen),
+    )
+    .await;
     assert_eq!(end.outcome, BiometricRun::Retry);
 }

@@ -111,8 +111,11 @@ fn finished(id: u64, key: RunKey, succeeded: bool) -> QueueEvent {
         ticket_id: id,
         key,
         flow: "f".into(),
-        succeeded,
-        offline: false,
+        outcome: if succeeded {
+            Outcome::Succeeded
+        } else {
+            Outcome::Failed
+        },
     }
 }
 
@@ -455,8 +458,11 @@ fn ended(q: &mut Q, key: RunKey, offline: bool, config: QueueConfig) -> i32 {
         ticket_id: id,
         key,
         flow: "f".into(),
-        succeeded: !offline,
-        offline,
+        outcome: if offline {
+            Outcome::Offline
+        } else {
+            Outcome::Succeeded
+        },
     };
     q.on_with(event, 0, config);
     q.0.lanes

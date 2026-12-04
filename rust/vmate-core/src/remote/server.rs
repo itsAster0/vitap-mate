@@ -770,8 +770,11 @@ impl Core {
         } else {
             "forwarding"
         };
-        let mut credentials =
-            json!({ "username": account.username, "password": account.password, "otp": otp });
+        let mut credentials = json!({
+            "username": account.username,
+            "password": account.password.expose(),
+            "otp": otp,
+        });
         if let Some(grant) = gmail {
             crate::json_set(
                 &mut credentials,

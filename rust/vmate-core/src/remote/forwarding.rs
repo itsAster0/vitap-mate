@@ -18,8 +18,10 @@ use vmate_domain::forwarding::{
     decide_queued_leave, leave_error_action, otp_window, pull_error_action, resolve_mail_regno,
     view, view_enriched,
 };
+use vmate_domain::foundations::secret::SecretString;
 use vmate_domain::policy::problem::{CoreError, ForwardingOffKind};
 use vmate_domain::policy::server_code::ServerCode;
+use vmate_domain::policy::settings_rows::{OtpSource, SettingChange};
 use vmate_shared::mail_seal;
 use vtop_client::spec;
 use vtop_client::types::StudentProfile;
@@ -37,14 +39,17 @@ pub(crate) const LEAVE_FILE: &str = "forwarding_leave.json";
 pub(crate) const PROGRESS_FILE: &str = "forwarding_progress.json";
 
 /// Opens a box sealed to this install's seal key for mailbox `id`; the reason it couldn't is
-/// logged, never the content.
-fn open_box(seal_secret: &str, id: &str, sealed: &str) -> Option<MailPayload> {
-    let plaintext = mail_seal::open(seal_secret, id, sealed)
+/// logged, never the content. Zeroizes the plaintext buffer after parsing.
+fn open_box(seal_secret: &SecretString, id: &str, sealed: &str) -> Option<MailPayload> {
+    let mut plaintext = mail_seal::open(seal_secret.expose(), id, sealed)
         .inspect_err(|error| warn!(?error, "forwarded box not opened"))
         .ok()?;
-    serde_json::from_slice(&plaintext)
+    let parsed = serde_json::from_slice(&plaintext)
         .inspect_err(|_| warn!("forwarded box holds an unknown payload"))
-        .ok()
+        .ok();
+    plaintext.fill(0);
+    std::hint::black_box(&plaintext);
+    parsed
 }
 
 fn string_field(body: &Value, key: &str) -> Result<String, CoreError> {
@@ -95,6 +100,9 @@ impl Core {
                 address: string_field(&body, "address")?,
             };
             self.save_new_mailbox(&slot, mailbox)?;
+            self.settings.set(SettingChange::OtpSource {
+                value: Some(OtpSource::Forwarding),
+            });
             Ok(self.forwarding_view())
         })
         .await

@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 use serde_json::{Value, json};
 
 use super::auth::GrantKind;
-use super::identity::{KEPT_SIGN_OUT, KeptAfter, KeptSignOut, Refresh};
+use super::identity::{KEPT_SIGN_OUT, KeptAfter, Refresh, StoredKeptSignOut, StoredRefresh};
 use super::live::LiveListener;
 use super::*;
 use crate::Core;
@@ -70,7 +70,7 @@ async fn a_kept_identity_renews_its_jwt_once_with_the_signature() {
     assert_eq!(edge.auth.as_deref(), Some("jwt-1"));
     let kept = core.device().refresh.unwrap();
     assert_eq!(
-        (kept.token.as_str(), kept.regno.as_str()),
+        (kept.token.expose(), kept.regno.as_str()),
         ("", "22BCE0001")
     );
 }
@@ -305,10 +305,10 @@ async fn a_sign_out_the_server_missed_is_sent_later() {
     core.sign_out_of_server("f".into(), false).await.unwrap();
     // Not signed out on the server: the token waits, not lost.
     assert!(core.device().refresh.is_none());
-    assert!(core.read::<KeptSignOut>(KEPT_SIGN_OUT).is_some());
+    assert!(core.read::<StoredKeptSignOut>(KEPT_SIGN_OUT).is_some());
     can(&edge, "auth:signOut", 200, json!(null));
     core.send_kept_sign_out("f").await;
-    assert!(core.read::<KeptSignOut>(KEPT_SIGN_OUT).is_none());
+    assert!(core.read::<StoredKeptSignOut>(KEPT_SIGN_OUT).is_none());
     assert_eq!(
         paths(&edge).last().map(String::as_str),
         Some("auth:signOut")
@@ -322,7 +322,11 @@ async fn sign_out_everywhere_sent_offline_stays_everywhere() {
     edge.lock().unwrap().offline = true;
     core.sign_out_of_server("f".into(), true).await.unwrap();
     assert!(core.device().refresh.is_none());
-    assert!(core.read::<KeptSignOut>(KEPT_SIGN_OUT).unwrap().everywhere);
+    assert!(
+        core.read::<StoredKeptSignOut>(KEPT_SIGN_OUT)
+            .unwrap()
+            .everywhere
+    );
     edge.lock().unwrap().offline = false;
     can(&edge, "auth:signOut", 200, json!(null));
     assert_eq!(core.send_kept_sign_out("f").await, KeptAfter::Nothing);
@@ -365,7 +369,7 @@ async fn a_switch_signs_out_of_the_last_students_account() {
         json!({ "renew": true, "regno": "22BCE0001" })
     );
     // Done once: nothing kept, and the socket goes without their JWT.
-    assert!(core.read::<KeptSignOut>(KEPT_SIGN_OUT).is_none());
+    assert!(core.read::<StoredKeptSignOut>(KEPT_SIGN_OUT).is_none());
     assert!(edge.lock().unwrap().auth.is_none());
     core.send_kept_sign_out("f").await;
     assert_eq!(paths(&edge).len(), 2);
@@ -396,7 +400,7 @@ async fn an_expired_jwt_is_renewed_with_the_signature_never_proved() {
         body(&edge, 2),
         json!({ "renew": true, "regno": "22BCE0001" })
     );
-    assert_eq!(core.device().refresh.unwrap().token, "");
+    assert_eq!(core.device().refresh.unwrap().token.expose(), "");
 }
 
 #[tokio::test]
@@ -414,7 +418,7 @@ async fn a_refresh_failing_for_another_reason_keeps_the_token_and_never_proves()
     assert!(view(&core, "f1", true).await.is_err());
     assert!(view(&core, "f2", true).await.is_err());
     assert_eq!(paths(&edge), ["auth:token", "auth:token"]);
-    assert_eq!(core.device().refresh.unwrap().token, REFRESH);
+    assert_eq!(core.device().refresh.unwrap().token.expose(), REFRESH);
 }
 
 #[tokio::test]
@@ -430,7 +434,7 @@ async fn send_kept_sign_out_renews_for_the_last_student_and_restores_current_jwt
     // Last student's refresh token is waiting to sign out; auth:signOut fails once, then succeeds.
     core.write(
         KEPT_SIGN_OUT,
-        &Refresh {
+        &StoredRefresh {
             server: server.clone(),
             token: "vrt_last_old".into(),
             regno: "22BCE9999".into(),
@@ -444,12 +448,12 @@ async fn send_kept_sign_out_renews_for_the_last_student_and_restores_current_jwt
         body(&edge, 2),
         json!({ "renew": true, "regno": "22BCE9999" })
     );
-    assert!(core.read::<KeptSignOut>(KEPT_SIGN_OUT).is_some());
+    assert!(core.read::<StoredKeptSignOut>(KEPT_SIGN_OUT).is_some());
     assert_eq!(edge.lock().unwrap().auth, current_jwt);
 
     can(&edge, "auth:signOut", 200, json!(null));
     core.send_kept_sign_out("f-so2").await;
-    assert!(core.read::<KeptSignOut>(KEPT_SIGN_OUT).is_none());
+    assert!(core.read::<StoredKeptSignOut>(KEPT_SIGN_OUT).is_none());
     assert_eq!(edge.lock().unwrap().auth, current_jwt);
 }
 
@@ -474,7 +478,7 @@ async fn stale_device_removed_does_not_wipe_a_newer_identity() {
 
     // Late device_removed from the old generation is ignored.
     assert!(!core.on_device_removed(old_gen));
-    assert_eq!(core.device().refresh.unwrap().token, "vrt_fresh");
+    assert_eq!(core.device().refresh.unwrap().token.expose(), "vrt_fresh");
     assert_eq!(edge.lock().unwrap().auth.as_deref(), Some("jwt-fresh"));
 }
 

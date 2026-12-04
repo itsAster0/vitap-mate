@@ -86,13 +86,27 @@ impl fmt::Display for RunKey {
                 page,
                 item,
                 semester,
-            } => write!(
-                f,
-                "{}/{}/{}",
-                page.name(),
-                item,
-                semester.as_deref().unwrap_or("null")
-            ),
+            } => {
+                let item_display = match page {
+                    PageId::CoursePageCourse {
+                        course_id,
+                        class_id,
+                        insights,
+                    } => {
+                        let picked = class_id.as_deref().unwrap_or("");
+                        let flag = u8::from(*insights);
+                        format!("{course_id}/{picked}/{flag}")
+                    }
+                    _ => item.clone(),
+                };
+                write!(
+                    f,
+                    "{}/{}/{}",
+                    page.name(),
+                    item_display,
+                    semester.as_deref().unwrap_or("null")
+                )
+            }
             Self::Semesters { semester } => {
                 write!(f, "semesters//{}", semester.as_deref().unwrap_or("null"))
             }
@@ -260,6 +274,17 @@ impl Slot {
     }
 }
 
+/// How a finished run ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Outcome {
+    /// The run succeeded.
+    Succeeded,
+    /// The run failed because the network or VTOP was unreachable (halves lane limit for laned runs).
+    Offline,
+    /// The run failed for another reason, was dropped, or was cancelled.
+    Failed,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum QueueEvent {
     /// A new run; its key has none queued or running.
@@ -277,14 +302,12 @@ pub enum QueueEvent {
     Shown { page: String, on: bool },
     /// A page fetch in `flow` succeeded in `ms`.
     Fetched { flow: String, ms: i64 },
-    /// Run `ticket_id` of `key` ended: it `succeeded`, or failed (`offline`: for want of the
-    /// network or VTOP), was dropped or cancelled.
+    /// Run `ticket_id` of `key` ended with [`Outcome`].
     Finished {
         ticket_id: u64,
         key: RunKey,
         flow: String,
-        succeeded: bool,
-        offline: bool,
+        outcome: Outcome,
     },
     /// Sign-out: every run goes, and which succeeded is forgotten.
     CancelAll,
@@ -318,16 +341,46 @@ pub struct QueueStep {
 /// and starts the highest-priority waiting run while a lane is free.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct FetchQueue {
-    pub slots: BTreeMap<RunKey, Slot>,
-    pub on_screen: BTreeMap<String, i32>,
-    pub took: Vec<i64>,
-    pub lanes: i32,
-    pub limit: i32,
-    pub start: i32,
-    pub next_id: u64,
+    slots: BTreeMap<RunKey, Slot>,
+    on_screen: BTreeMap<String, i32>,
+    took: Vec<i64>,
+    lanes: i32,
+    limit: i32,
+    start: i32,
+    next_id: u64,
 }
 
 impl FetchQueue {
+    /// Next monotonic ticket id to assign to a newly started run.
+    pub const fn next_id(&self) -> u64 {
+        self.next_id
+    }
+
+    /// Current active lane limit (0 before the first event).
+    pub const fn lanes(&self) -> i32 {
+        self.lanes
+    }
+
+    /// Current slot state for `key`, if any.
+    pub fn slot(&self, key: &RunKey) -> Option<&Slot> {
+        self.slots.get(key)
+    }
+
+    /// All tracked key slots (read-only).
+    pub fn slots(&self) -> &BTreeMap<RunKey, Slot> {
+        &self.slots
+    }
+
+    /// Currently visible pages with positive screen counts (read-only).
+    pub fn on_screen(&self) -> &BTreeMap<String, i32> {
+        &self.on_screen
+    }
+
+    /// Recent fetch durations in milliseconds (read-only).
+    pub fn recent_fetches(&self) -> &[i64] {
+        &self.took
+    }
+
     /// `key`'s run queued or running, if one is.
     pub fn active(&self, key: &RunKey) -> Option<&Ticket> {
         match self.slots.get(key)? {
@@ -521,17 +574,16 @@ impl FetchQueue {
                 ticket_id,
                 key,
                 flow,
-                succeeded,
-                offline,
+                outcome,
             } => {
                 let mine = self.active(&key).is_some_and(|t| t.id == ticket_id);
                 let mut q = self;
-                if mine && offline && key.uses_lane() {
+                if mine && outcome == Outcome::Offline && key.uses_lane() {
                     q.adapt(config, false);
                 }
                 if mine {
                     let before = q.slots.get(&key).and_then(Slot::succeeded_at);
-                    if succeeded {
+                    if outcome == Outcome::Succeeded {
                         q.slots.insert(key, Slot::Cooldown { succeeded_at: now });
                     } else if let Some(succeeded_at) = before {
                         q.slots.insert(key, Slot::Cooldown { succeeded_at });

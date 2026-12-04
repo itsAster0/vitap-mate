@@ -32,7 +32,7 @@ private enum class Tab { Profile, Mentor }
  */
 @Composable
 fun ProfileScreen() {
-    val page = rememberPage<Profile>(PageId.PROFILE)
+    val page = rememberPage<Profile>(PageId.Profile)
     val scope = rememberCoroutineScope()
     var tab by rememberSaveable { mutableStateOf(Tab.Profile) }
     PageScaffold(

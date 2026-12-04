@@ -521,6 +521,7 @@ impl Core {
             if let Ok(mut direct_client) = VtopClient::builder()
                 .config(crate::dev::vtop_config(&self.shared))
                 .transport(direct_transport)
+                .clock(self.shared.runtime.vtop_clock())
                 .with_session(&snapshot)
             {
                 match direct_client.logout_session(proven_session_id).await {

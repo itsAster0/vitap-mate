@@ -51,7 +51,7 @@ private fun List<MarksCourse>.of(kind: Kind) = when (kind) {
 fun MarksScreen() {
     // A semester shown on this visit only (empty: the app's pick, also after a pick elsewhere).
     var viewed by remember(SemesterChoice.selected) { mutableStateOf("") }
-    val page = rememberPage<Marks>(PageId.MARKS, item = viewed)
+    val page = rememberPage<Marks>(PageId.Marks, item = viewed)
     val scope = rememberCoroutineScope()
     var filter by rememberSaveable { mutableStateOf(Kind.All) }
     // Open cards by key; several may be open, kept across filters, refreshes and process death.

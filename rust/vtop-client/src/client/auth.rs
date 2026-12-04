@@ -104,7 +104,8 @@ impl VtopClient {
             "login.attempt",
             format!(
                 "{} login attempt(s), {} prelogin reload(s) in the last",
-                machine.attempts, machine.reloads
+                machine.attempts(),
+                machine.reloads()
             ),
         );
         match result? {

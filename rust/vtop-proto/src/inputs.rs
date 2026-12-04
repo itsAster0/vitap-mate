@@ -189,8 +189,8 @@ impl OutingDate {
 /// minute fields.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct OutingTime {
-    pub hour: u8,
-    pub minute: u8,
+    hour: u8,
+    minute: u8,
 }
 
 impl OutingTime {
@@ -201,6 +201,14 @@ impl OutingTime {
             ));
         }
         Ok(Self { hour, minute })
+    }
+
+    pub const fn hour(&self) -> u8 {
+        self.hour
+    }
+
+    pub const fn minute(&self) -> u8 {
+        self.minute
     }
 
     pub fn hour_field(&self) -> String {

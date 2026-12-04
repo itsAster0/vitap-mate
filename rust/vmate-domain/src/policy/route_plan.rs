@@ -88,7 +88,7 @@ pub enum Outcome {
 /// The chosen route and the ones skipped after they failed.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct RoutePlan {
-    pub chosen: Route,
+    chosen: Route,
     /// `(failed_at, reason)` in unix seconds.
     skipped: BTreeMap<Route, (i64, String)>,
     last: Option<(Route, i64)>,
@@ -105,6 +105,11 @@ impl RoutePlan {
             skipped: BTreeMap::new(),
             last: None,
         }
+    }
+
+    /// The student's chosen route.
+    pub const fn chosen(&self) -> Route {
+        self.chosen
     }
 
     /// Whether `route` should be tried now: it is the chosen route and isn't skipped.

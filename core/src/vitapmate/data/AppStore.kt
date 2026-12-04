@@ -11,13 +11,17 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import vitapmate.core.AccountStatus
 import vitapmate.core.AppPhase
+import vitapmate.core.AutofillState
 import vitapmate.core.ConsentAsk
 import vitapmate.core.Core
 import vitapmate.core.DownloadFolder
 import vitapmate.core.Forwarding
+import vitapmate.core.ForwardingAutofill
 import vitapmate.core.ForwardingReadiness
 import vitapmate.core.ForwardingUses
+import vitapmate.core.GmailAutofill
 import vitapmate.core.SemesterState
+import vitapmate.core.Setup
 import vitapmate.core.ShellListener
 import vitapmate.core.ShellView
 import vitapmate.core.ShellWatch
@@ -132,16 +136,14 @@ private fun initialBootView(): ShellView = ShellView(
         classMode = false,
         assistant = false,
         calendarSync = false,
-        onboarded = false,
-        onboardingPending = false,
+        setup = Setup.NOT_YET,
         student = null,
         wrappedSeen = emptyList(),
         wrappedHideGrades = emptyList(),
         wrappedHideName = false,
         wrappedHideHostel = false,
         syncHours = 3,
-        syncPaused = null,
-        syncOtpMisses = 0,
+        syncHealth = SyncHealth.Active(0u),
         syncCourse = null,
         notifyOff = emptyList(),
         tuned = emptyMap(),
@@ -164,6 +166,7 @@ private fun initialBootView(): ShellView = ShellView(
     docs = emptyList(),
     gmail = null,
     forwarding = Forwarding.Off("", ForwardingReadiness.OFF, ForwardingUses(usableForAutofill = false, readyForSync = false)),
+    autofill = AutofillState(null, ForwardingAutofill.OFF, GmailAutofill.DISCONNECTED),
 )
 
 /** The signed-in student's username; null signed out. */

@@ -166,7 +166,7 @@ impl PageFetcher for FakeFetcher {
         self.problems.lock().unwrap().push(problem);
     }
 
-    fn cached_page(&self, page: PageId, _item: &str, _flow: &str) -> Option<PageData> {
+    fn cached_page(&self, page: &PageId, _item: &str, _flow: &str) -> Option<PageData> {
         self.cached.lock().unwrap().get(page.name()).copied()
     }
 
@@ -208,7 +208,12 @@ impl PageFetcher for FakeFetcher {
         item: &str,
         _flow: String,
     ) -> BoxFuture<'static, Result<PageData, CoreError>> {
-        *self.page_fetches.lock().unwrap().entry(page).or_default() += 1;
+        *self
+            .page_fetches
+            .lock()
+            .unwrap()
+            .entry(page.clone())
+            .or_default() += 1;
         let item = item.to_owned();
         async move {
             match page {

@@ -13,7 +13,7 @@ use vmate_domain::guides::{GuideError, GuidePage, UpdatesGuide};
 use vmate_domain::now::{AssistantAsk, Now, NowTab, OutingUpdate};
 use vmate_domain::pages::mess_menu::{MessPreview, MessTable, MessToday};
 use vmate_domain::policy::problem::CoreError;
-use vmate_domain::policy::sync_health::{SyncHealth, SyncResume};
+use vmate_domain::policy::sync_health::{PauseReason, SyncHealth};
 
 use crate::{
     Core, android_log, catch_async_default, catch_async_or, catch_async_result,
@@ -175,8 +175,8 @@ impl Core {
         self.0.set_sync_health(flow, health)
     }
 
-    pub fn sync_health_resume_if(&self, flow: String, cleared: SyncResume) -> SyncHealth {
-        self.0.sync_health_resume_if(flow, cleared)
+    pub fn pause_sync_if_blocked(&self, flow: String) -> Option<PauseReason> {
+        self.0.pause_sync_if_blocked(flow)
     }
 
     pub fn enforce_store_cap(&self, flow: String) {

@@ -135,7 +135,7 @@ fn date_label(day: i32) -> String {
 fn moment(date: &OutingDate, time: OutingTime) -> OutingMoment {
     OutingMoment {
         day: date.day_number() as i32,
-        minute: i32::from(time.hour) * 60 + i32::from(time.minute),
+        minute: i32::from(time.hour()) * 60 + i32::from(time.minute()),
     }
 }
 
@@ -255,7 +255,7 @@ fn closed(notice: &str) -> String {
 }
 
 fn hhmm(time: OutingTime) -> String {
-    format!("{:02}:{:02}", time.hour, time.minute)
+    format!("{:02}:{:02}", time.hour(), time.minute())
 }
 
 /// What an agent is told when the key may not act on outings.

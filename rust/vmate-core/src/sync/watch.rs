@@ -77,7 +77,7 @@ macro_rules! row {
 
 /// The page watch, sync and sweep read and fetch each page through here.
 #[rustfmt::skip]
-const ROWS: [PageRow; 14] = [
+const ROWS: [PageRow; 13] = [
     row!(Some((spec::ATTENDANCE.name, "")), Attendance, |c, f, _i|
         c.cached_attendance(f), c.fetch_attendance(f), |v| data(v.updated_at, v.courses.len())),
     row!(None, AttendanceDetail, |c, f, i|
@@ -111,12 +111,23 @@ const ROWS: [PageRow; 14] = [
         |v| data(v.updated_at, v.punches.len())),
     row!(Some((spec::COURSE_PAGE_COURSES.name, "")), CoursePage, |c, f, _i|
         c.cached_course_page(f), c.fetch_course_page(f), |v| data(v.updated_at, v.groups.len())),
-    row!(None, CourseView, |c, f, i|
-        { let (course, picked, insights) = course_view(&i);
-          c.cached_course_view(f, course, picked, insights) },
-        { let (course, picked, insights) = course_view(&i);
-          c.fetch_course_view(f, course, picked, insights) },
-        |v| data(v.updated_at, view_rows(&v))),
+];
+
+/// Every [`PageId`] without payload fields (for [`of_spec`] lookup).
+const STATIC_PAGES: [PageId; 13] = [
+    PageId::Attendance,
+    PageId::AttendanceDetail,
+    PageId::Timetable,
+    PageId::Calendar,
+    PageId::Marks,
+    PageId::Exams,
+    PageId::Grades,
+    PageId::GradeHistory,
+    PageId::Profile,
+    PageId::GeneralOuting,
+    PageId::WeekendOuting,
+    PageId::Biometric,
+    PageId::CoursePage,
 ];
 
 /// A biometric page's item: its day.
@@ -126,8 +137,8 @@ fn day(item: &str) -> Result<i32, CoreError> {
     })
 }
 
-fn row(page: PageId) -> &'static PageRow {
-    match page {
+fn row(page: &PageId) -> Option<&'static PageRow> {
+    Some(match page {
         PageId::Attendance => &ROWS[0],
         PageId::AttendanceDetail => &ROWS[1],
         PageId::Timetable => &ROWS[2],
@@ -141,14 +152,14 @@ fn row(page: PageId) -> &'static PageRow {
         PageId::WeekendOuting => &ROWS[10],
         PageId::Biometric => &ROWS[11],
         PageId::CoursePage => &ROWS[12],
-        PageId::CoursePageCourse => &ROWS[13],
-    }
+        PageId::CoursePageCourse { .. } => return None,
+    })
 }
 
 /// The page (and its item) that is one request of spec `name` with no arguments.
 pub(crate) fn of_spec(name: &str) -> Option<(PageId, &'static str)> {
-    PageId::ALL.into_iter().find_map(|page| {
-        row(page)
+    STATIC_PAGES.into_iter().find_map(|page| {
+        row(&page)?
             .spec
             .filter(|(spec, _)| *spec == name)
             .map(|(_, item)| (page, item))
@@ -157,22 +168,41 @@ pub(crate) fn of_spec(name: &str) -> Option<(PageId, &'static str)> {
 
 /// The saved copy and decoded payload of `page` with `item` in a single read + analytics pass.
 pub(crate) fn cached_with_content(
-    page: PageId,
+    page: &PageId,
     core: &Core,
     flow: &str,
     item: &str,
 ) -> Option<(PageData, PageContent)> {
-    (row(page).cached)(core, flow.to_owned(), item.to_owned())
+    if let PageId::CoursePageCourse {
+        course_id,
+        class_id,
+        insights,
+    } = page
+    {
+        return core
+            .cached_course_view(
+                flow.to_owned(),
+                course_id.clone(),
+                class_id.clone(),
+                *insights,
+            )
+            .map(|v| {
+                let summary = data(v.updated_at, view_rows(&v));
+                (summary, PageContent::CourseView { data: v })
+            });
+    }
+    let row = row(page)?;
+    (row.cached)(core, flow.to_owned(), item.to_owned())
 }
 
 /// The saved copy of `page` with `item`; None when there is none or it doesn't read.
-pub(crate) fn cached(page: PageId, core: &Core, flow: &str, item: &str) -> Option<PageData> {
+pub(crate) fn cached(page: &PageId, core: &Core, flow: &str, item: &str) -> Option<PageData> {
     cached_with_content(page, core, flow, item).map(|(data, _)| data)
 }
 
 /// The decoded saved payload of `page` with `item`; None when there is none or it doesn't read.
 pub(crate) fn cached_content(
-    page: PageId,
+    page: &PageId,
     core: &Core,
     flow: &str,
     item: &str,
@@ -187,7 +217,28 @@ pub(crate) fn fetch_with_content(
     flow: String,
     item: String,
 ) -> BoxFuture<'static, Result<(PageData, PageContent), CoreError>> {
-    (row(page).fetch)(core, flow, item)
+    if let PageId::CoursePageCourse {
+        course_id,
+        class_id,
+        insights,
+    } = page
+    {
+        return async move {
+            let v = core
+                .fetch_course_view(flow, course_id, class_id, insights)
+                .await?;
+            let summary = data(v.updated_at, view_rows(&v));
+            Ok((summary, PageContent::CourseView { data: v }))
+        }
+        .boxed();
+    }
+    let Some(row) = row(&page) else {
+        return futures::future::ready(Err(CoreError::Other {
+            reason: "unknown page".into(),
+        }))
+        .boxed();
+    };
+    (row.fetch)(core, flow, item)
 }
 
 /// `page` with `item` fetched and saved in `flow`.
@@ -217,18 +268,6 @@ fn data(updated_at: i64, count: usize) -> PageData {
         updated_at,
         count: rows(count),
     }
-}
-
-/// A course view's item: the course, the picked class and whether to match the timetable.
-fn course_view(item: &str) -> (String, Option<String>, bool) {
-    let mut parts = item.rsplitn(3, '/');
-    let insights = parts.next() == Some("1");
-    let picked = parts.next().filter(|id| !id.is_empty()).map(str::to_owned);
-    (
-        parts.next().unwrap_or_default().to_owned(),
-        picked,
-        insights,
-    )
 }
 
 fn view_rows(view: &vtop_analytics::course_page::CourseView) -> usize {
@@ -399,7 +438,7 @@ impl PageWatch {
         let semester = self.fetcher.selected_semester();
         let Some((data, content)) = self
             .fetcher
-            .cached_page_with_content(self.page, &self.item, &flow)
+            .cached_page_with_content(&self.page, &self.item, &flow)
         else {
             return;
         };
@@ -483,7 +522,7 @@ impl PageWatch {
         item: &str,
         listener: Arc<dyn PageListener>,
     ) -> Arc<Self> {
-        let key = fetcher.run_key(page, item);
+        let key = fetcher.run_key(page.clone(), item);
         let (done, opened) = oneshot::channel::<()>();
         let (close_tx, closed_rx) = async_channel::bounded(1);
         let (deliver_tx, deliver_rx) = async_channel::bounded(1);
@@ -591,7 +630,7 @@ impl PageWatch {
         let semester = self.fetcher.selected_semester();
         match self
             .fetcher
-            .cached_page_with_content(self.page, &self.item, flow)
+            .cached_page_with_content(&self.page, &self.item, flow)
         {
             Some((data, content)) => self.on_with_content(
                 PageEvent::CacheLoaded {
@@ -819,12 +858,12 @@ impl PageWatch {
                     .take()
                     .or_else(|| {
                         self.fetcher
-                            .cached_page_with_content(self.page, &self.item, &run.flow)
+                            .cached_page_with_content(&self.page, &self.item, &run.flow)
                     });
                 if let Some((data, content)) = fetched {
                     let content = content.or_else(|| {
                         self.fetcher
-                            .cached_content(self.page, &self.item, &run.flow)
+                            .cached_content(&self.page, &self.item, &run.flow)
                     });
                     let event = PageEvent::FetchSucceeded {
                         data,
@@ -890,7 +929,7 @@ impl PageWatch {
         got: FetchedSlot,
     ) -> impl Future<Output = Result<(), CoreError>> + Send + 'static {
         let fetcher = self.fetcher.clone();
-        let page = self.page;
+        let page = self.page.clone();
         let item = self.item.clone();
         let label = format!("Refreshing {}", self.page.name().replace('_', " "));
         async move {
@@ -905,7 +944,7 @@ impl PageWatch {
                     &flow,
                     fetcher
                         .clone()
-                        .fetch_page_with_content(page, &item, flow.clone()),
+                        .fetch_page_with_content(page.clone(), &item, flow.clone()),
                 )
                 .await?;
             let ms = clock.now_ms() - start;

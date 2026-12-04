@@ -4,7 +4,9 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use super::*;
+use vmate_domain::foundations::session_phase::Setup;
 use vmate_domain::policy::settings_rows::*;
+use vmate_domain::policy::sync_health::{PauseReason, SyncHealth};
 use vtop_analytics::changes_diff::ChangeKind;
 
 fn scratch(name: &str) -> PathBuf {
@@ -196,16 +198,19 @@ fn import_reads_flutter_keys() {
     assert!(s.class_mode);
     assert!(s.assistant);
     assert!(s.calendar_sync);
-    assert!(s.onboarded);
-    assert!(s.onboarding_pending);
+    assert_eq!(s.setup, Setup::Done);
     assert_eq!(s.student.as_deref(), Some("22BCE0001"));
     assert_eq!(s.wrapped_seen, vec!["AP1", "AP2"]);
     assert_eq!(s.wrapped_hide_grades, vec!["AP1"]);
     assert!(s.wrapped_hide_name);
     assert!(s.wrapped_hide_hostel);
     assert_eq!(s.sync_hours, 12);
-    assert_eq!(s.sync_paused.as_deref(), Some("no_code"));
-    assert_eq!(s.sync_otp_misses, 0);
+    assert_eq!(
+        s.sync_health,
+        SyncHealth::Paused {
+            reason: PauseReason::NoCode
+        }
+    );
     assert_eq!(s.sync_course.as_deref(), Some("CSE1001"));
     assert_eq!(
         s.notify_off,
@@ -226,8 +231,7 @@ fn import_reads_flutter_keys() {
     prefs.remove("settings_sync_paused");
     let s2 = store2.import(prefs).unwrap();
     assert_eq!(s2.color_choice.as_deref(), Some("wallpaper"));
-    assert_eq!(s2.sync_paused, None);
-    assert_eq!(s2.sync_otp_misses, 1);
+    assert_eq!(s2.sync_health, SyncHealth::Active { otp_misses: 1 });
 
     let _ = fs::remove_dir_all(&dir);
     let _ = fs::remove_dir_all(&dir2);
@@ -292,7 +296,7 @@ fn tunable_clamps_to_range() {
         value: Some(10),
     });
     assert_eq!(s.tunable(TunableKey::FetchLanes), 10);
-    assert!(!s.tuned.contains_key("dev_fetch_lanes"));
+    assert!(!s.tuned.contains_key(&TunableKey::FetchLanes));
     // Setting to None resets to default.
     store.set(SettingChange::Tunable {
         key: TunableKey::SlowPage,
@@ -379,8 +383,9 @@ fn forget_student_clears_student_fields_and_keeps_device_prefs() {
     });
     store.set(SettingChange::BackgroundSync { value: true });
     store.set(SettingChange::SyncHealth {
-        paused: Some("no_code".into()),
-        otp_misses: 0,
+        value: SyncHealth::Paused {
+            reason: PauseReason::NoCode,
+        },
     });
     store.set(SettingChange::SyncCourse {
         value: Some("CSE1001".into()),
@@ -402,8 +407,7 @@ fn forget_student_clears_student_fields_and_keeps_device_prefs() {
     assert_eq!(s.theme_mode, ThemeMode::Dark);
     assert_eq!(s.otp_source, None);
     assert!(!s.background_sync);
-    assert_eq!(s.sync_paused, None);
-    assert_eq!(s.sync_otp_misses, 0);
+    assert_eq!(s.sync_health, SyncHealth::Active { otp_misses: 0 });
     assert_eq!(s.sync_course, None);
     assert!(s.wrapped_seen.is_empty());
     assert!(s.wrapped_hide_grades.is_empty());
@@ -486,10 +490,12 @@ fn set_failure_leaves_in_memory_state_unchanged_and_set_many_coalesces() {
     let store2 = SettingsStore::open(dir2.to_string_lossy().into_owned());
     store2.watch(&shell);
     let s = store2.set_many([
-        SettingChange::Onboarded { value: true },
-        SettingChange::OnboardingPending { value: false },
+        SettingChange::Setup {
+            value: Setup::Pending,
+        },
+        SettingChange::Setup { value: Setup::Done },
     ]);
-    assert!(s.onboarded && !s.onboarding_pending);
+    assert_eq!(s.setup, Setup::Done);
     assert_eq!(shell.view().version, 1, "coalesced into one shell update");
     let _ = fs::remove_dir_all(&dir2);
 }

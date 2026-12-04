@@ -24,11 +24,13 @@ use vtop_client::client::Transport;
 use vtop_client::gmail::{self as gmail_api, GmailApiError};
 
 use crate::{Core, Shared, traced, traced_sync};
+use vmate_domain::foundations::secret::SecretString;
 use vmate_domain::gmail::GmailAccount;
 use vmate_domain::gmail::GmailClient;
 use vmate_domain::gmail::GmailError;
 use vmate_domain::gmail::GmailOtp;
 use vmate_domain::policy::settings_rows::{OtpSource, SettingChange};
+use vmate_domain::policy::sync_health::SyncResume;
 
 pub(crate) const SECRET_NAME: &str = "gmail";
 const SECRET_FILE: &str = "gmail.sealed";
@@ -73,14 +75,63 @@ fn default_true() -> bool {
     true
 }
 
-impl StoredGmailAccount {
-    fn normalized(mut self) -> Self {
-        if self.client_secret.as_deref() == Some("") {
-            self.client_secret = None;
-        }
-        self
-    }
+/// In-memory connected Gmail account holding zeroize-on-drop secrets.
+#[derive(Clone)]
+struct CachedGmailAccount {
+    email: String,
+    client_id: String,
+    client_secret: Option<SecretString>,
+    project: String,
+    refresh_token: SecretString,
+    access_token: SecretString,
+    expires_at_ms: i64,
+    delete_after_reading: bool,
+    grant_ends_at_ms: i64,
+    ended: bool,
+}
 
+impl From<StoredGmailAccount> for CachedGmailAccount {
+    fn from(stored: StoredGmailAccount) -> Self {
+        let client_secret = stored
+            .client_secret
+            .filter(|s| !s.is_empty())
+            .map(SecretString::from);
+        Self {
+            email: stored.email,
+            client_id: stored.client_id,
+            client_secret,
+            project: stored.project,
+            refresh_token: SecretString::from(stored.refresh_token),
+            access_token: SecretString::from(stored.access_token),
+            expires_at_ms: stored.expires_at_ms,
+            delete_after_reading: stored.delete_after_reading,
+            grant_ends_at_ms: stored.grant_ends_at_ms,
+            ended: stored.ended,
+        }
+    }
+}
+
+impl From<&CachedGmailAccount> for StoredGmailAccount {
+    fn from(account: &CachedGmailAccount) -> Self {
+        Self {
+            email: account.email.clone(),
+            client_id: account.client_id.clone(),
+            client_secret: account
+                .client_secret
+                .as_ref()
+                .map(|s| s.expose().to_owned()),
+            project: account.project.clone(),
+            refresh_token: account.refresh_token.expose().to_owned(),
+            access_token: account.access_token.expose().to_owned(),
+            expires_at_ms: account.expires_at_ms,
+            delete_after_reading: account.delete_after_reading,
+            grant_ends_at_ms: account.grant_ends_at_ms,
+            ended: account.ended,
+        }
+    }
+}
+
+impl CachedGmailAccount {
     fn needs_reconnect(&self, now_ms: i64) -> bool {
         self.ended || (self.grant_ends_at_ms > 0 && now_ms >= self.grant_ends_at_ms)
     }
@@ -94,10 +145,10 @@ impl StoredGmailAccount {
             email: self.email.clone(),
             client: GmailClient {
                 id: self.client_id.clone(),
-                secret: self.client_secret.clone(),
+                secret: self.client_secret.as_ref().map(|s| s.expose().to_owned()),
                 project: self.project.clone(),
             },
-            refresh_token: self.refresh_token.clone(),
+            refresh_token: self.refresh_token.expose().to_owned(),
             delete_after_reading: self.delete_after_reading,
             grant_ends_at_ms: self.grant_ends_at_ms,
             ended: self.ended,
@@ -111,7 +162,7 @@ impl StoredGmailAccount {
 #[derive(Default)]
 pub(crate) struct State {
     loaded: bool,
-    account: Option<StoredGmailAccount>,
+    account: Option<CachedGmailAccount>,
     #[cfg(test)]
     pub(crate) sign_in_ms_override: Option<u64>,
     #[cfg(test)]
@@ -205,7 +256,10 @@ impl Core {
         let span = crate::span("gmail_connect", &flow);
         let result = crate::transport::with_flow(
             flow.clone(),
-            tracing::Instrument::instrument(self.gmail_sign_in(client, &regno), span.clone()),
+            tracing::Instrument::instrument(
+                self.gmail_sign_in(&flow, client, &regno),
+                span.clone(),
+            ),
         )
         .await;
         match &result {
@@ -235,6 +289,9 @@ impl Core {
                     state.account = None;
                 }
                 self.events.shell.set_gmail(None);
+                if self.settings().otp_source == Some(OtpSource::Gmail) {
+                    self.settings.set(SettingChange::OtpSource { value: None });
+                }
                 if let Some(secrets) = &self.shared.secrets {
                     #[expect(
                         clippy::let_underscore_must_use,
@@ -332,7 +389,11 @@ impl Core {
                 }
             };
             if let Err(error) = client
-                .tidy_up(&token, &otp.message_id, account.delete_after_reading)
+                .tidy_up(
+                    token.expose(),
+                    &otp.message_id,
+                    account.delete_after_reading,
+                )
                 .await
                 .map_err(map_api_error)
             {
@@ -354,10 +415,12 @@ impl Core {
     fn gmail_client(&self) -> Result<gmail_api::GmailClient, GmailError> {
         let transport: Arc<dyn Transport> =
             self.shared.http.clone().ok_or_else(GmailError::offline)?;
-        Ok(gmail_api::GmailClient::new(transport).with_timeout(HTTP_TIMEOUT))
+        Ok(gmail_api::GmailClient::new(transport)
+            .with_timeout(HTTP_TIMEOUT)
+            .with_clock(self.shared.runtime.vtop_clock()))
     }
 
-    fn gmail_load(&self) -> Option<StoredGmailAccount> {
+    fn gmail_load(&self) -> Option<CachedGmailAccount> {
         {
             let state = self.shared.gmail();
             if state.loaded {
@@ -369,7 +432,7 @@ impl Core {
                 Ok(Some(bytes)) if !bytes.is_empty() => {
                     serde_json::from_slice::<StoredGmailAccount>(&bytes)
                         .ok()
-                        .map(StoredGmailAccount::normalized)
+                        .map(CachedGmailAccount::from)
                 }
                 Ok(_) => None,
                 Err(error) => {
@@ -386,7 +449,7 @@ impl Core {
         state.account.clone()
     }
 
-    fn gmail_save(&self, account: &StoredGmailAccount) {
+    fn gmail_save(&self, account: &CachedGmailAccount) {
         {
             let mut state = self.shared.gmail();
             state.loaded = true;
@@ -398,7 +461,8 @@ impl Core {
         let Some(secrets) = &self.shared.secrets else {
             return;
         };
-        match serde_json::to_vec(account) {
+        let stored = StoredGmailAccount::from(account);
+        match serde_json::to_vec(&stored) {
             Ok(bytes) => {
                 if let Err(error) = secrets.seal(SECRET_NAME.into(), bytes) {
                     warn!(%error, "gmail secret not saved");
@@ -410,11 +474,12 @@ impl Core {
 
     async fn gmail_sign_in(
         &self,
+        flow: &str,
         client: GmailClient,
         regno: &str,
     ) -> Result<GmailAccount, GmailError> {
-        let verifier = random_b64(32);
-        let challenge = pkce_s256(&verifier);
+        let verifier = SecretString::from(random_b64(32));
+        let challenge = pkce_s256(verifier.expose());
         let oauth_state = random_b64(16);
 
         let listener = TcpListener::bind("127.0.0.1:0").map_err(|_| GmailError::offline())?;
@@ -456,31 +521,39 @@ impl Core {
                 SIGN_IN_MS
             }
         };
-        let code = await_redirect(listener, port, oauth_state, sign_in_ms, &self.shared).await?;
+        let code = SecretString::from(
+            await_redirect(listener, port, oauth_state, sign_in_ms, &self.shared).await?,
+        );
+        let client_secret = client
+            .secret
+            .filter(|s| !s.is_empty())
+            .map(SecretString::from);
 
         let api = self.gmail_client()?;
         let tokens = self
             .gmail_until_reachable(|| async {
                 api.exchange_code(
-                    &code,
+                    code.expose(),
                     &client.id,
-                    client.secret.as_deref(),
+                    client_secret.as_ref().map(SecretString::expose),
                     &redirect,
-                    &verifier,
+                    verifier.expose(),
                 )
                 .await
                 .map_err(map_api_error)
             })
             .await?;
 
-        let revoke_token = if tokens.refresh_token.is_empty() {
-            tokens.access_token.clone()
+        let access_token = SecretString::from(tokens.access_token);
+        let refresh_token = SecretString::from(tokens.refresh_token);
+        let revoke_token = if refresh_token.is_empty() {
+            access_token.clone()
         } else {
-            tokens.refresh_token.clone()
+            refresh_token.clone()
         };
 
         let finish: Result<GmailAccount, GmailError> = async {
-            if tokens.access_token.is_empty() || tokens.refresh_token.is_empty() {
+            if access_token.is_empty() || refresh_token.is_empty() {
                 return Err(GmailError::NoTokens {
                     reason: "Google didn't send the tokens. Try again.".into(),
                 });
@@ -497,7 +570,7 @@ impl Core {
             if let Some(problem) = college_account_problem(&email, regno) {
                 return Err(GmailError::WrongAccount { reason: problem });
             }
-            match api.profile_email(&tokens.access_token).await {
+            match api.profile_email(access_token.expose()).await {
                 Ok(_) => {}
                 Err(GmailApiError::Forbidden { .. }) => {
                     return Err(GmailError::GmailOff {
@@ -516,24 +589,25 @@ impl Core {
                 let delete_after = self
                     .gmail_load()
                     .is_none_or(|prev| prev.delete_after_reading);
-                let stored = StoredGmailAccount {
+                let cached = CachedGmailAccount {
                     email,
                     client_id: client.id,
-                    client_secret: client.secret,
+                    client_secret,
                     project: client.project,
-                    refresh_token: tokens.refresh_token,
-                    access_token: tokens.access_token,
+                    refresh_token,
+                    access_token,
                     expires_at_ms: expires_ms,
                     delete_after_reading: delete_after,
                     grant_ends_at_ms: ends,
                     ended: false,
                 };
-                self.gmail_save(&stored);
-                stored
+                self.gmail_save(&cached);
+                cached
             };
             self.settings.set(SettingChange::OtpSource {
                 value: Some(OtpSource::Gmail),
             });
+            self.change_sync_health(flow, |health| health.resumed_if(SyncResume::Gmail));
             let grant_days = saved
                 .days_left(now_ms)
                 .map_or_else(|| "-".into(), |d| d.to_string());
@@ -565,13 +639,13 @@ impl Core {
         let api = self.gmail_client()?;
         let token = self.gmail_token(false).await?;
         let found = match api
-            .find_otp(&token, issued_at_secs, &tried_set)
+            .find_otp(token.expose(), issued_at_secs, &tried_set)
             .await
             .map_err(map_api_error)
         {
             Err(GmailError::Unauthorized { .. }) => {
                 let refreshed = self.gmail_token(true).await?;
-                api.find_otp(&refreshed, issued_at_secs, &tried_set)
+                api.find_otp(refreshed.expose(), issued_at_secs, &tried_set)
                     .await
                     .map_err(map_api_error)?
             }
@@ -583,7 +657,7 @@ impl Core {
         }))
     }
 
-    async fn gmail_token(&self, force: bool) -> Result<String, GmailError> {
+    async fn gmail_token(&self, force: bool) -> Result<SecretString, GmailError> {
         let _op = self.shared.gmail_lock.lock().await;
         let account = self.gmail_load().ok_or_else(|| GmailError::NotConnected {
             reason: "Gmail isn't connected.".into(),
@@ -595,9 +669,9 @@ impl Core {
         let api = self.gmail_client()?;
         let refreshed = match api
             .refresh_token(
-                &account.refresh_token,
+                account.refresh_token.expose(),
                 &account.client_id,
-                account.client_secret.as_deref(),
+                account.client_secret.as_ref().map(SecretString::expose),
             )
             .await
         {
@@ -612,7 +686,7 @@ impl Core {
             Err(error) => return Err(map_api_error(error)),
         };
         let mut fresh = account;
-        fresh.access_token = refreshed.access_token;
+        fresh.access_token = SecretString::from(refreshed.access_token);
         fresh.expires_at_ms = expires_at_ms(
             self.shared.runtime.clock().now_ms(),
             refreshed.expires_in_secs,
@@ -666,13 +740,13 @@ impl Core {
         }
     }
 
-    async fn gmail_revoke(&self, token: &str) {
+    async fn gmail_revoke(&self, token: &SecretString) {
         if let Ok(api) = self.gmail_client() {
             #[expect(
                 clippy::let_underscore_must_use,
                 reason = "revoking a Gmail token on error or disconnect is best effort"
             )]
-            let _ = api.revoke_token(token).await;
+            let _ = api.revoke_token(token.expose()).await;
         }
     }
 }

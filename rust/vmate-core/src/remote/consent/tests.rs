@@ -14,7 +14,7 @@ use crate::events::AppEvents;
 use crate::runtime::ManualClock;
 use crate::shell::{ShellListener, ShellView};
 use crate::{ACCOUNT, Account, Session};
-use vmate_domain::policy::consent::HandoverSheetPhase;
+use vmate_domain::policy::consent::{HandoverAnswer, HandoverSheetPhase};
 use vmate_domain::policy::problem::Problem;
 
 /// Runs `future` on this thread.
@@ -83,12 +83,7 @@ impl TestGate {
                 } else {
                     CookieAnswer::Allow { remember: false }
                 });
-                let mapped = match answer {
-                    CookieAnswer::Deny => ConsentAnswer::Cancel,
-                    CookieAnswer::Allow { remember: false } => ConsentAnswer::Send,
-                    CookieAnswer::Allow { remember: true } => ConsentAnswer::DontAskAgain,
-                };
-                answer_shared(&shared, id, mapped);
+                answer_shared(&shared, id, ConsentAnswer::Cookie { answer });
             }
             ConsentAsk::Regno { id, .. } => {
                 self.regno_asks.fetch_add(1, Ordering::SeqCst);
@@ -98,12 +93,7 @@ impl TestGate {
                     .unwrap()
                     .pop_front()
                     .unwrap_or(RegnoAnswer::Dismissed);
-                let mapped = match next {
-                    RegnoAnswer::Share => ConsentAnswer::Share,
-                    RegnoAnswer::NotNow => ConsentAnswer::NotNow,
-                    RegnoAnswer::Dismissed => ConsentAnswer::Cancel,
-                };
-                answer_shared(&shared, id, mapped);
+                answer_shared(&shared, id, ConsentAnswer::Regno { answer: next });
             }
             ConsentAsk::Handover {
                 id,
@@ -120,10 +110,12 @@ impl TestGate {
                 answer_shared(
                     &shared,
                     id,
-                    if approve {
-                        ConsentAnswer::Approve
-                    } else {
-                        ConsentAnswer::Deny
+                    ConsentAnswer::Handover {
+                        answer: if approve {
+                            HandoverAnswer::Approve
+                        } else {
+                            HandoverAnswer::Deny
+                        },
                     },
                 );
             }
@@ -481,7 +473,13 @@ async fn concurrent_asks_for_same_flow_and_kind_coalesce_into_one_prompt() {
     let ConsentAsk::Cookie { id, .. } = events.current() else {
         panic!("expected cookie prompt");
     };
-    core.consent_answer("f-same".into(), id, ConsentAnswer::Send);
+    core.consent_answer(
+        "f-same".into(),
+        id,
+        ConsentAnswer::Cookie {
+            answer: CookieAnswer::Allow { remember: false },
+        },
+    );
     assert!(first.await.unwrap());
     assert!(second.await.unwrap());
     assert_eq!(events.current(), ConsentAsk::None);
@@ -558,7 +556,13 @@ fn asks_of_one_action_share_one_dialog() {
     let ConsentAsk::Cookie { id, .. } = events.current() else {
         panic!("expected cookie prompt");
     };
-    core.consent_answer("f1".into(), id, ConsentAnswer::Send);
+    core.consent_answer(
+        "f1".into(),
+        id,
+        ConsentAnswer::Cookie {
+            answer: CookieAnswer::Allow { remember: false },
+        },
+    );
     assert_eq!(
         futures_lite::future::block_on(first),
         CookieAnswer::Allow { remember: false }
@@ -659,7 +663,13 @@ fn cancelled_ask_keeps_a_dialog_others_wait_on() {
     let ConsentAsk::Cookie { id, .. } = events.current() else {
         panic!("dialog should remain for second waiter");
     };
-    core.consent_answer("f2".into(), id, ConsentAnswer::Send);
+    core.consent_answer(
+        "f2".into(),
+        id,
+        ConsentAnswer::Cookie {
+            answer: CookieAnswer::Allow { remember: false },
+        },
+    );
     assert_eq!(
         futures_lite::future::block_on(second),
         CookieAnswer::Allow { remember: false }
@@ -746,7 +756,13 @@ fn handover_expired_shows_expired() {
     assert_eq!(phase, HandoverSheetPhase::Expired);
     assert_eq!(shown_ask, ask);
     // Closing the expired sheet clears it.
-    core.consent_answer("f".into(), id, ConsentAnswer::Cancel);
+    core.consent_answer(
+        "f".into(),
+        id,
+        ConsentAnswer::Handover {
+            answer: HandoverAnswer::Dismiss,
+        },
+    );
     assert_eq!(events.current(), ConsentAsk::None);
 }
 
@@ -760,7 +776,13 @@ fn regno_answer_goes_back_and_sheet_goes() {
         panic!("expected regno prompt");
     };
     assert_eq!(flow, "f");
-    core.consent_answer("f".into(), id, ConsentAnswer::Share);
+    core.consent_answer(
+        "f".into(),
+        id,
+        ConsentAnswer::Regno {
+            answer: RegnoAnswer::Share,
+        },
+    );
     assert_eq!(futures_lite::future::block_on(asked), RegnoAnswer::Share);
     assert_eq!(events.current(), ConsentAsk::None);
 }
@@ -834,7 +856,13 @@ fn newer_regno_ask_closes_older() {
         panic!("expected second regno prompt");
     };
     assert_eq!(flow, "f2");
-    core.consent_answer("f2".into(), id, ConsentAnswer::NotNow);
+    core.consent_answer(
+        "f2".into(),
+        id,
+        ConsentAnswer::Regno {
+            answer: RegnoAnswer::NotNow,
+        },
+    );
     assert_eq!(futures_lite::future::block_on(second), RegnoAnswer::NotNow);
     assert_eq!(events.current(), ConsentAsk::None);
 }

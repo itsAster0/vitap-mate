@@ -39,7 +39,7 @@ private enum class View { Semester, History, Planner }
  */
 @Composable
 fun GradesScreen() {
-    val history = rememberPage<GradeHistory>(PageId.GRADE_HISTORY)
+    val history = rememberPage<GradeHistory>(PageId.GradeHistory)
     val scope = rememberCoroutineScope()
     var view by rememberSaveable { mutableStateOf(View.Semester) }
     // The semester shown on this visit; empty: the picked one (or the one before while it has no grades).

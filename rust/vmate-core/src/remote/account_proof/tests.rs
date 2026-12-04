@@ -318,7 +318,7 @@ async fn no_identity_proves_burns_session_lazily_and_trades_ticket_for_jwt() {
     }
     let kept = core.device().refresh.unwrap();
     assert_eq!(
-        (kept.token.as_str(), kept.regno.as_str()),
+        (kept.token.expose(), kept.regno.as_str()),
         ("vrt_1", "22BCE0001")
     );
     // The next call goes with the JWT: no second proof.
@@ -400,7 +400,7 @@ async fn a_refused_refresh_token_is_dropped_and_proved_again_once() {
             "devices:info"
         ]
     );
-    assert_eq!(core.device().refresh.unwrap().token, "vrt_1");
+    assert_eq!(core.device().refresh.unwrap().token.expose(), "vrt_1");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -427,7 +427,7 @@ async fn a_lost_token_answer_trades_the_ticket_in_again_without_a_second_proof()
         ]
     );
     assert_eq!(edge.lock().unwrap().requests[2].body["ticket"], CHALLENGE);
-    assert_eq!(core.device().refresh.unwrap().token, "vrt_1");
+    assert_eq!(core.device().refresh.unwrap().token.expose(), "vrt_1");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -515,7 +515,7 @@ async fn a_background_proof_gets_the_refresh_token_once() {
     );
     assert_eq!(gate.asks(), 0, "no session leaves the phone");
     assert_eq!(paths(&edge), ["auth:proveStart", "auth:token"]);
-    assert_eq!(core.device().refresh.unwrap().token, "vrt_1");
+    assert_eq!(core.device().refresh.unwrap().token.expose(), "vrt_1");
 
     // With the refresh token kept, the next open proves nothing and asks the server nothing.
     assert!(

@@ -13,7 +13,9 @@ use crate::{
 };
 use vmate_domain::account::SavedAccount;
 use vmate_domain::account::SignIn;
+use vmate_domain::foundations::secret::SecretString;
 use vmate_domain::policy::problem::{CoreError, OtpRejection};
+use vmate_domain::policy::sync_health::SyncResume;
 
 impl Core {
     /// The saved account's username; None without a saved password (one restored from
@@ -63,11 +65,11 @@ impl Core {
     ) -> Result<SignIn, CoreError> {
         let account = Account {
             username: username.trim().to_uppercase(),
-            password,
+            password: SecretString::from(password),
             registration_number: None,
         };
         traced("sign_in", &flow, async {
-            if demo::is(&account) && account.password == demo::PASSWORD {
+            if demo::is(&account) && account.password.expose() == demo::PASSWORD {
                 return self.sign_in_demo(&flow, account).await;
             }
             let mut session = Session::new(account, &self.shared)?;
@@ -100,6 +102,9 @@ impl Core {
                 let session = slot.read().await;
                 obs::set_regno(session.client.registration_number().ok());
                 self.save(&slot, &session);
+                self.change_sync_health(&flow, |health| {
+                    health.resumed_if(SyncResume::PasswordRejected)
+                });
             }
             Ok(outcome)
         })
@@ -141,6 +146,9 @@ impl Core {
             session.mark_signed_in();
             obs::set_regno(session.client.registration_number().ok());
             self.save(&slot, &session);
+            self.change_sync_health(&flow, |health| {
+                health.resumed_if(SyncResume::PasswordRejected)
+            });
             Ok(())
         })
         .await
@@ -480,7 +488,7 @@ impl Core {
                 return;
             };
             if saved.username != account.username
-                || (saved.password() == Some(account.password.as_str()) && !saved.rejected)
+                || (saved.password() == Some(account.password.expose()) && !saved.rejected)
             {
                 return;
             }

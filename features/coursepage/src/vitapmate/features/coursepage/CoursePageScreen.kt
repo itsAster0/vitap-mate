@@ -30,7 +30,7 @@ import vitapmate.ui.UpdatedFooter
  */
 @Composable
 fun CoursePageScreen() {
-    val page = rememberPage<CoursePage>(PageId.COURSE_PAGE)
+    val page = rememberPage<CoursePage>(PageId.CoursePage)
     val opener = LocalOpenDetail.current
     val scope = rememberCoroutineScope()
     val list = rememberLazyListState()

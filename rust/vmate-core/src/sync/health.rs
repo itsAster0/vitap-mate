@@ -8,7 +8,7 @@ use tracing::info;
 
 use crate::{Core, span};
 use vmate_domain::policy::settings_rows::SettingChange;
-use vmate_domain::policy::sync_health::{PauseReason, SyncHealth, SyncResume};
+use vmate_domain::policy::sync_health::{PauseReason, SyncHealth};
 
 impl Core {
     /// Changes the health with `next` and saves it when it changed; the new one.
@@ -26,9 +26,8 @@ impl Core {
         let was = self.sync_health();
         let now = next(was.clone());
         if now != was {
-            let (paused, otp_misses) = now.stored();
             self.settings
-                .set(SettingChange::SyncHealth { paused, otp_misses });
+                .set(SettingChange::SyncHealth { value: now.clone() });
             span("sync_health", flow).in_scope(|| info!(health = ?now, "sync health"));
         }
         now
@@ -56,8 +55,7 @@ impl Core {
 impl Core {
     /// How background sync stands now.
     pub fn sync_health(&self) -> SyncHealth {
-        let settings = self.settings();
-        SyncHealth::parse(settings.sync_paused.as_deref(), settings.sync_otp_misses)
+        self.settings().sync_health
     }
 
     /// Sets it (sync turned on, or auto-fill not set up).
@@ -65,8 +63,13 @@ impl Core {
         self.change_sync_health(&flow, |_| health)
     }
 
-    /// Active again when paused for what the student just fixed.
-    pub fn sync_health_resume_if(&self, flow: String, cleared: SyncResume) -> SyncHealth {
-        self.change_sync_health(&flow, |health| health.resumed_if(cleared))
+    /// Checks whether background sync is blocked by OTP auto-fill readiness; if so, pauses sync
+    /// health with that reason and returns it.
+    pub fn pause_sync_if_blocked(&self, flow: String) -> Option<PauseReason> {
+        let reason = self.autofill_state(&flow).sync_blocked()?;
+        self.change_sync_health(&flow, |_| SyncHealth::Paused {
+            reason: reason.clone(),
+        });
+        Some(reason)
     }
 }

@@ -15,6 +15,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import vitapmate.core.Core
 import vitapmate.core.OtpChallenge
+import vitapmate.core.PageActivity
 import vitapmate.core.PageContent
 import vitapmate.core.PageId
 import vitapmate.core.PageListener
@@ -25,7 +26,6 @@ import vitapmate.core.pageIdName
 import vitapmate.observability.Log
 import vitapmate.observability.StateRegistry
 import vitapmate.observability.flow
-import vitapmate.core.PageActivity as WatchActivity
 
 /**
  * A VTOP page on a screen ([rememberPage]). Rust's watch decides when to fetch and pushes delta
@@ -132,7 +132,7 @@ class PageHandle<T> internal constructor(
         is PageStatus.Ready -> {
             val shown = data
             val at = dataAt
-            if (shown != null && at != null) PageState.Ready(shown, at, activityOf(status.activity)) else state
+            if (shown != null && at != null) PageState.Ready(shown, at, status.activity) else state
         }
     }
 
@@ -174,15 +174,9 @@ internal fun PageContent.payload(): Any = when (this) {
     is PageContent.CourseView -> data
 }
 
-private fun activityOf(activity: WatchActivity): PageActivity = when (activity) {
-    is WatchActivity.Idle -> PageActivity.Idle
-    is WatchActivity.Refreshing -> PageActivity.Refreshing(activity.waiting)
-    is WatchActivity.Stale -> PageActivity.Stale(activity.problem)
-}
-
 private fun problemIn(status: PageStatus): Problem? = when (status) {
     is PageStatus.Failed -> status.problem
-    is PageStatus.Ready -> (status.activity as? WatchActivity.Stale)?.problem
+    is PageStatus.Ready -> (status.activity as? PageActivity.Stale)?.problem
     is PageStatus.Loading -> null
 }
 

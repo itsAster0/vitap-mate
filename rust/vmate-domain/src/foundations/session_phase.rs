@@ -30,10 +30,11 @@ pub enum AppPhase {
 }
 
 /// How far this install got with the setup page after the first semester pick.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 #[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum Setup {
     /// No semester was picked here yet: the setup page follows the first pick.
+    #[default]
     NotYet,
     /// Picked, and the setup page is not done (the app closed on it): it opens again.
     Pending,

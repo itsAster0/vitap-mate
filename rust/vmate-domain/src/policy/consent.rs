@@ -122,18 +122,24 @@ pub enum ConsentAsk {
     },
 }
 
-/// The student's answer to a [`ConsentAsk`], sent to `Core::consent_answer`.
-/// Only the variants fitting the prompt's kind are accepted; any other is logged and treated as deny.
+/// The student's answer to a connected-app handover sheet.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "ffi", boltffi::data)]
+pub enum HandoverAnswer {
+    Approve,
+    Deny,
+    /// Closed a finished/expired sheet (or dismissed while asking, treated as deny).
+    Dismiss,
+}
+
+/// The student's typed answer to a [`ConsentAsk`], sent to `Core::consent_answer`.
+/// Each variant carries only the answers valid for its prompt kind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum ConsentAnswer {
-    Send,
-    Cancel,
-    DontAskAgain,
-    Share,
-    NotNow,
-    Approve,
-    Deny,
+    Cookie { answer: CookieAnswer },
+    Regno { answer: RegnoAnswer },
+    Handover { answer: HandoverAnswer },
 }
 
 /// Whether this install may share the signed-in student's registration number with our server.
@@ -261,31 +267,31 @@ pub fn handover_timeout_ms(wait_ms: u64, expires_at: Option<i64>, now_ms: i64) -
     })
 }
 
-/// Maps a shell [`ConsentAnswer`] to a [`CookieAnswer`]; flags unexpected answer variants.
+/// Extracts a [`CookieAnswer`] from a shell [`ConsentAnswer`]; flags mismatched prompt kinds.
 pub fn map_cookie_answer(answer: ConsentAnswer) -> (CookieAnswer, bool) {
     match answer {
-        ConsentAnswer::Send => (CookieAnswer::Allow { remember: false }, false),
-        ConsentAnswer::DontAskAgain => (CookieAnswer::Allow { remember: true }, false),
-        ConsentAnswer::Cancel => (CookieAnswer::Deny, false),
+        ConsentAnswer::Cookie { answer } => (answer, false),
         _ => (CookieAnswer::Deny, true),
     }
 }
 
-/// Maps a shell [`ConsentAnswer`] to a [`RegnoAnswer`]; flags unexpected answer variants.
+/// Extracts a [`RegnoAnswer`] from a shell [`ConsentAnswer`]; flags mismatched prompt kinds.
 pub fn map_regno_answer(answer: ConsentAnswer) -> (RegnoAnswer, bool) {
     match answer {
-        ConsentAnswer::Share => (RegnoAnswer::Share, false),
-        ConsentAnswer::NotNow => (RegnoAnswer::NotNow, false),
-        ConsentAnswer::Cancel => (RegnoAnswer::Dismissed, false),
+        ConsentAnswer::Regno { answer } => (answer, false),
         _ => (RegnoAnswer::Dismissed, true),
     }
 }
 
-/// Maps a shell [`ConsentAnswer`] to a handover approval boolean; flags unexpected variants.
+/// Extracts a handover approval boolean from a shell [`ConsentAnswer`]; flags mismatched kinds.
 pub fn map_handover_answer(answer: ConsentAnswer) -> (bool, bool) {
     match answer {
-        ConsentAnswer::Approve => (true, false),
-        ConsentAnswer::Deny | ConsentAnswer::Cancel => (false, false),
+        ConsentAnswer::Handover {
+            answer: HandoverAnswer::Approve,
+        } => (true, false),
+        ConsentAnswer::Handover {
+            answer: HandoverAnswer::Deny | HandoverAnswer::Dismiss,
+        } => (false, false),
         _ => (false, true),
     }
 }
@@ -952,7 +958,12 @@ impl ConsentMachine {
                         });
                     }
                 }
-            } else if matches!(answer, ConsentAnswer::Cancel | ConsentAnswer::Deny) {
+            } else if matches!(
+                answer,
+                ConsentAnswer::Handover {
+                    answer: HandoverAnswer::Dismiss | HandoverAnswer::Deny
+                }
+            ) {
                 self.handover_prompt = None;
             }
         }

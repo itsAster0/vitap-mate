@@ -5,6 +5,7 @@ import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import vitapmate.core.CoreError
+import vitapmate.core.PageActivity
 import vitapmate.core.problemToasts
 import vitapmate.core.problemOf as rustProblemOf
 
@@ -21,17 +22,6 @@ sealed interface PageState<out T> {
 
     /** Nothing cached and the fetch failed. */
     data class Failed(val problem: Problem) : PageState<Nothing>
-}
-
-/** What a [PageState.Ready] page's refresh is doing. (Not `Activity`: that is the run tracker.) */
-sealed interface PageActivity {
-    data object Idle : PageActivity
-
-    /** A fetch runs; [waiting] as in [PageState.Loading] while it is queued. */
-    data class Refreshing(val waiting: String? = null) : PageActivity
-
-    /** The last refresh failed with [problem]; the data was kept. */
-    data class Stale(val problem: Problem) : PageActivity
 }
 
 /**

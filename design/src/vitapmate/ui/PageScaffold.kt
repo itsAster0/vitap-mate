@@ -14,7 +14,7 @@ import androidx.compose.material3.pulltorefresh.*
 import androidx.compose.ui.*
 import androidx.compose.ui.platform.testTag
 import kotlinx.coroutines.launch
-import vitapmate.data.PageActivity
+import vitapmate.core.PageActivity
 import vitapmate.data.PageState
 import vitapmate.data.ProblemKind
 

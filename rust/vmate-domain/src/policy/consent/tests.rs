@@ -287,7 +287,12 @@ fn cookie_prompts_coalesce_by_payload_and_action_and_drop_waiters_cleanly() {
     assert_eq!(m.cookie_prompt_count(), 3);
 
     // Answering the first resolves only the remaining waiter and advances to the second prompt.
-    let answered = m.answer(first.prompt_id, ConsentAnswer::Send);
+    let answered = m.answer(
+        first.prompt_id,
+        ConsentAnswer::Cookie {
+            answer: CookieAnswer::Allow { remember: false },
+        },
+    );
     assert!(answered.contains(&ConsentEffect::ResolveCookie {
         waiter_ids: vec![second.waiter_id],
         answer: CookieAnswer::Allow { remember: false },
@@ -309,13 +314,16 @@ fn cookie_prompts_coalesce_by_payload_and_action_and_drop_waiters_cleanly() {
             if *id == delete.prompt_id && action == "Delete account"
     ));
 
-    // Wrong answer variant is treated as Deny and emits UnexpectedAnswer.
-    let wrong = m.answer(delete.prompt_id, ConsentAnswer::Approve);
+    // Wrong answer kind is treated as Deny and emits UnexpectedAnswer.
+    let wrong_answer = ConsentAnswer::Handover {
+        answer: HandoverAnswer::Approve,
+    };
+    let wrong = m.answer(delete.prompt_id, wrong_answer);
     assert!(
         wrong.contains(&ConsentEffect::Log(ConsentUiLog::UnexpectedAnswer {
             id: delete.prompt_id,
             prompt: "cookie",
-            answer: ConsentAnswer::Approve,
+            answer: wrong_answer,
         }))
     );
     assert!(wrong.contains(&ConsentEffect::ResolveCookie {
@@ -357,7 +365,12 @@ fn prompt_priority_handover_lifecycle_and_app_left_rules() {
     ));
 
     // Approving moves handover to Sending (lower priority than cookie) and resolves waiter.
-    let approved = m.answer(handover.prompt_id, ConsentAnswer::Approve);
+    let approved = m.answer(
+        handover.prompt_id,
+        ConsentAnswer::Handover {
+            answer: HandoverAnswer::Approve,
+        },
+    );
     assert!(approved.contains(&ConsentEffect::ResolveHandover {
         prompt_id: handover.prompt_id,
         approved: true,
@@ -390,7 +403,12 @@ fn prompt_priority_handover_lifecycle_and_app_left_rules() {
     ));
 
     // Closing the finished handover sheet clears it.
-    let closed = m.answer(handover.prompt_id, ConsentAnswer::Cancel);
+    let closed = m.answer(
+        handover.prompt_id,
+        ConsentAnswer::Handover {
+            answer: HandoverAnswer::Dismiss,
+        },
+    );
     assert_eq!(pushed_ask(&closed), Some(&ConsentAsk::None));
 
     // Asking handover expires on timeout and cancels on app left before expiry.
@@ -427,12 +445,15 @@ fn newer_regno_replaces_older_and_wrong_regno_answer_dismisses() {
         prompt_id: first.prompt_id,
         answer: RegnoAnswer::Dismissed,
     }));
-    let wrong = m.answer(second.prompt_id, ConsentAnswer::Send);
+    let wrong_answer = ConsentAnswer::Cookie {
+        answer: CookieAnswer::Allow { remember: false },
+    };
+    let wrong = m.answer(second.prompt_id, wrong_answer);
     assert!(
         wrong.contains(&ConsentEffect::Log(ConsentUiLog::UnexpectedAnswer {
             id: second.prompt_id,
             prompt: "regno",
-            answer: ConsentAnswer::Send,
+            answer: wrong_answer,
         }))
     );
     assert!(wrong.contains(&ConsentEffect::ResolveRegno {

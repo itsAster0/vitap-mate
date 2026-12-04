@@ -21,6 +21,7 @@ import com.composables.icons.lucide.TriangleAlert
 import kotlinx.coroutines.delay
 import vitapmate.core.ConsentAnswer
 import vitapmate.core.ConsentAsk
+import vitapmate.core.HandoverAnswer
 import vitapmate.core.HandoverAsk
 import vitapmate.core.HandoverSheetPhase
 import vitapmate.data.AppStore
@@ -52,7 +53,9 @@ fun HandoverSheet() {
     val haptics = rememberHaptics()
     val scheme = MaterialTheme.colorScheme
     fun close() {
-        val mapped = if (shown.phase is HandoverSheetPhase.Asking) ConsentAnswer.DENY else ConsentAnswer.CANCEL
+        val mapped = ConsentAnswer.Handover(
+            if (shown.phase is HandoverSheetPhase.Asking) HandoverAnswer.DENY else HandoverAnswer.DISMISS,
+        )
         Consent.answer(shown.flow, shown.id, mapped)
     }
     if (shown.phase is HandoverSheetPhase.Sent) LaunchedEffect(shown) {
@@ -92,7 +95,11 @@ fun HandoverSheet() {
                 onAnswer = { approve ->
                     if (shown.phase !is HandoverSheetPhase.Asking) return@Actions
                     if (approve) haptics.confirm()
-                    Consent.answer(shown.flow, shown.id, if (approve) ConsentAnswer.APPROVE else ConsentAnswer.DENY)
+                    Consent.answer(
+                        shown.flow,
+                        shown.id,
+                        ConsentAnswer.Handover(if (approve) HandoverAnswer.APPROVE else HandoverAnswer.DENY),
+                    )
                 },
                 onClose = ::close,
             )

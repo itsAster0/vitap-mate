@@ -307,7 +307,13 @@ async fn ask_cookie(
         Ok(Ok(answer)) => answer,
         Ok(Err(_)) => CookieAnswer::Deny,
         Err(_) => {
-            answer_shared(shared, prompt_id, ConsentAnswer::Cancel);
+            answer_shared(
+                shared,
+                prompt_id,
+                ConsentAnswer::Cookie {
+                    answer: CookieAnswer::Deny,
+                },
+            );
             CookieAnswer::Deny
         }
     }
@@ -339,7 +345,13 @@ pub(crate) async fn ask_regno(shared: &Shared, flow: &str) -> RegnoAnswer {
         Ok(Ok(answer)) => answer,
         Ok(Err(_)) => RegnoAnswer::Dismissed,
         Err(_) => {
-            answer_shared(shared, prompt_id, ConsentAnswer::Cancel);
+            answer_shared(
+                shared,
+                prompt_id,
+                ConsentAnswer::Regno {
+                    answer: RegnoAnswer::Dismissed,
+                },
+            );
             RegnoAnswer::Dismissed
         }
     }

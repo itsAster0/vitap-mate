@@ -45,7 +45,7 @@ import vitapmate.ui.SemesterPicker
 fun ExamsScreen() {
     // A semester shown on this visit only (empty: the app's pick, also after a pick elsewhere).
     var viewed by remember(SemesterChoice.selected) { mutableStateOf("") }
-    val page = rememberPage<Exams>(PageId.EXAMS, item = viewed)
+    val page = rememberPage<Exams>(PageId.Exams, item = viewed)
     val scope = rememberCoroutineScope()
     // The exam picked by name, so a refresh that adds one keeps the pick; null = Rust's `opens`.
     var picked by rememberSaveable { mutableStateOf<String?>(null) }

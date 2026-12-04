@@ -26,6 +26,7 @@ use crate::{
     TIMETABLE, traced, traced_sync,
 };
 use vmate_domain::dev::CacheScope;
+use vmate_domain::foundations::secret::SecretString;
 use vmate_domain::policy::problem::CoreError;
 use vtop_analytics::records;
 
@@ -94,7 +95,7 @@ impl Core {
         traced("dev_set_account", &flow, async {
             let mut account = Account {
                 username: username.trim().to_uppercase(),
-                password,
+                password: SecretString::from(password),
                 registration_number: None,
             };
             // Keep the known registration number when updating credentials for the same student,

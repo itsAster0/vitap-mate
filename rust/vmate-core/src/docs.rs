@@ -43,10 +43,7 @@ impl State {
                 Ok(bytes) => match serde_json::from_slice::<StoredDocIndex>(&bytes) {
                     // Older versions let several be the menu; only the newest stays it.
                     Ok(stored) => {
-                        self.index = DocIndex {
-                            reconcile_counter: self.index.reconcile_counter,
-                            ..DocIndex::from_stored(stored)
-                        }
+                        self.index.load_stored(stored);
                     }
                     Err(error) => warn!(file = INDEX_FILE, %error, "docs index unreadable"),
                 },
@@ -77,7 +74,7 @@ impl State {
 
     fn save_and_push_index(&self, core: &Core) {
         self.save_index(core);
-        core.events.shell.set_docs(self.index.docs.clone());
+        core.events.shell.set_docs(self.index.docs().to_vec());
     }
 
     fn ensure_downloads(&mut self, core: &Core) {
@@ -119,7 +116,7 @@ impl Core {
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
         state.ensure_index(self);
-        self.events.shell.set_docs(state.index.docs.clone());
+        self.events.shell.set_docs(state.index.docs().to_vec());
     }
 
     /// Every document in the Docs index, in saved order.
@@ -131,7 +128,7 @@ impl Core {
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner);
             state.ensure_index(self);
-            Ok(state.index.docs.clone())
+            Ok(state.index.docs().to_vec())
         })
         .unwrap_or_default()
     }
@@ -145,7 +142,7 @@ impl Core {
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner);
             state.ensure_index(self);
-            Ok(state.index.sort)
+            Ok(state.index.sort())
         })
         .unwrap_or_default()
     }
@@ -200,7 +197,7 @@ impl Core {
             state.ensure_index(self);
             state.index.add(doc);
             state.save_and_push_index(self);
-            Ok(state.index.docs.clone())
+            Ok(state.index.docs().to_vec())
         })
         .unwrap_or_default()
     }
@@ -217,7 +214,7 @@ impl Core {
             if state.index.rename(&id, &name) {
                 state.save_and_push_index(self);
             }
-            Ok(state.index.docs.clone())
+            Ok(state.index.docs().to_vec())
         })
         .unwrap_or_default()
     }
@@ -234,7 +231,7 @@ impl Core {
             if state.index.set_mess_menu(&id, on) {
                 state.save_and_push_index(self);
             }
-            Ok(state.index.docs.clone())
+            Ok(state.index.docs().to_vec())
         })
         .unwrap_or_default()
     }
@@ -251,7 +248,7 @@ impl Core {
             if state.index.mark_opened(&id, now_ms) {
                 state.save_and_push_index(self);
             }
-            Ok(state.index.docs.clone())
+            Ok(state.index.docs().to_vec())
         })
         .unwrap_or_default()
     }
@@ -268,7 +265,7 @@ impl Core {
             if state.index.save_view(&id, page, zoom) {
                 state.save_and_push_index(self);
             }
-            Ok(state.index.docs.clone())
+            Ok(state.index.docs().to_vec())
         })
         .unwrap_or_default()
     }
@@ -319,7 +316,7 @@ impl Core {
             // Saved whether or not a URI moved, as before.
             state.index.remap(&moves);
             state.save_and_push_index(self);
-            Ok(state.index.docs.clone())
+            Ok(state.index.docs().to_vec())
         })
         .unwrap_or_default()
     }
@@ -333,9 +330,9 @@ impl Core {
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner);
             state.ensure_index(self);
-            state.index.docs = docs;
+            state.index.replace_all(docs);
             state.save_and_push_index(self);
-            Ok(state.index.docs.clone())
+            Ok(state.index.docs().to_vec())
         })
         .unwrap_or_default()
     }

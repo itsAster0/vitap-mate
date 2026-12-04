@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 use crate::host::{PlatformCleanup, SystemPort};
 use crate::{Core, Shared};
 use vmate_domain::account::SemesterState;
-use vmate_domain::foundations::session_phase::AppPhase;
+use vmate_domain::foundations::session_phase::{AppPhase, Setup};
 use vmate_domain::policy::page_state::PageActivity;
 use vmate_domain::policy::settings_rows::SettingChange;
 use vmate_domain::server::ProofConnectivity;
@@ -77,7 +77,7 @@ fn a_first_sign_in_picks_onboards_and_signing_out_ends_it() {
         activity: PageActivity::Idle,
     };
     core.pick_changed(&ready(Some("s1")));
-    assert!(core.settings().onboarding_pending);
+    assert_eq!(core.settings().setup, Setup::Pending);
     assert_eq!(
         phase(),
         AppPhase::Onboarding {
@@ -85,8 +85,7 @@ fn a_first_sign_in_picks_onboards_and_signing_out_ends_it() {
         }
     );
     core.onboarding_done("f".into());
-    let s = core.settings();
-    assert_eq!((s.onboarded, s.onboarding_pending), (true, false));
+    assert_eq!(core.settings().setup, Setup::Done);
     assert_eq!(
         phase(),
         AppPhase::Ready {

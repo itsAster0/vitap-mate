@@ -15,6 +15,7 @@ use crate::{ACCOUNT, Account, Core, Slot, demo, traced_sync};
 use vmate_domain::account::AccountStatus;
 use vmate_domain::account::RejectedBy;
 use vmate_domain::account::Standing;
+use vmate_domain::foundations::secret::SecretString;
 
 /// [`PasswordCipher::seal`]'s answer.
 pub enum Sealing {
@@ -73,17 +74,17 @@ pub(crate) struct Watch {
     pub(crate) heard: Option<AccountStatus>,
 }
 
-/// The saved password as read back. No `Debug`: it holds the password.
+/// The saved password as read back. `SecretString` redacts `Debug` and zeroizes on drop.
 #[derive(Clone)]
 pub(crate) enum SavedPassword {
-    Open(String),
+    Open(SecretString),
     /// None saved, or sealed under a key this phone doesn't have: the student types it again.
     Gone,
     /// Sealed, but the Keystore failed to open it just now: still saved, opened on a later try.
     Locked,
 }
 
-/// The saved account as read back. No `Debug`: it holds the password.
+/// The saved account as read back.
 #[derive(Clone)]
 pub(crate) struct Saved {
     pub(crate) username: String,
@@ -108,7 +109,7 @@ impl Saved {
     /// The password, when it opened.
     pub(crate) fn password(&self) -> Option<&str> {
         match &self.password {
-            SavedPassword::Open(password) => Some(password),
+            SavedPassword::Open(password) => Some(password.expose()),
             SavedPassword::Gone | SavedPassword::Locked => None,
         }
     }
@@ -123,26 +124,26 @@ pub(crate) struct AccountFile<'a> {
 /// The last password sealed or opened and its sealed text, so writing the same password again
 /// needs no Keystore (and can't lose it when the Keystore fails), and reads open it once.
 #[derive(Default)]
-pub(crate) struct Sealed(Mutex<Option<(String, String)>>);
+pub(crate) struct Sealed(Mutex<Option<(SecretString, String)>>);
 
 impl Sealed {
-    fn plain_for(&self, sealed: &str) -> Option<String> {
+    fn plain_for(&self, sealed: &str) -> Option<SecretString> {
         let last = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         last.as_ref()
             .filter(|(_, text)| text == sealed)
             .map(|(plain, _)| plain.clone())
     }
 
-    fn sealed_for(&self, plain: &str) -> Option<String> {
+    fn sealed_for(&self, plain: &SecretString) -> Option<String> {
         let last = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         last.as_ref()
             .filter(|(password, _)| password == plain)
             .map(|(_, text)| text.clone())
     }
 
-    fn keep(&self, plain: &str, sealed: &str) {
+    fn keep(&self, plain: &SecretString, sealed: &str) {
         *self.0.lock().unwrap_or_else(PoisonError::into_inner) =
-            Some((plain.to_owned(), sealed.to_owned()));
+            Some((plain.clone(), sealed.to_owned()));
     }
 }
 
@@ -156,7 +157,10 @@ impl Core {
     /// [`Core::upgrade_account`].
     pub(crate) fn read_account(&self) -> Option<Saved> {
         let stored = self.read::<Stored>(ACCOUNT)?;
-        let plain = stored.password.filter(|password| !password.is_empty());
+        let plain = stored
+            .password
+            .filter(|password| !password.is_empty())
+            .map(SecretString::from);
         let password = match (stored.sealed, &self.shared.cipher) {
             (Some(sealed), Some(cipher)) => self.open_sealed(cipher.as_ref(), sealed),
             (Some(_), None) => SavedPassword::Gone,
@@ -176,6 +180,7 @@ impl Core {
         }
         match cipher.open(sealed.clone()) {
             Opening::Opened { plain } if !plain.is_empty() => {
+                let plain = SecretString::from(plain);
                 self.shared.sealed.keep(&plain, &sealed);
                 SavedPassword::Open(plain)
             }
@@ -206,13 +211,14 @@ impl Core {
             .password
             .take()
             .filter(|password| !password.is_empty())
+            .map(SecretString::from)
         else {
             return;
         };
         if stored.sealed.is_some() {
             return;
         }
-        match cipher.seal(plain.clone()) {
+        match cipher.seal(plain.expose().to_owned()) {
             Sealing::Sealed { sealed } => {
                 self.shared.sealed.keep(&plain, &sealed);
                 stored.sealed = Some(sealed);
@@ -280,7 +286,8 @@ impl Core {
         // Keystore can't seal it now either.
         let plain = same
             .and_then(|saved| saved.password)
-            .filter(|plain| *plain == account.password);
+            .filter(|plain| plain == account.password.expose())
+            .map(SecretString::from);
         self.write_stored(&account, rejected, server_rejected, plain);
     }
 
@@ -308,21 +315,21 @@ impl Core {
         account: &Account,
         rejected: bool,
         server_rejected: bool,
-        plain: Option<String>,
+        plain: Option<SecretString>,
     ) {
         let (password, sealed) = match &self.shared.cipher {
             Some(cipher) => {
                 let sealed = self.shared.sealed.sealed_for(&account.password);
                 match sealed {
                     Some(sealed) => (None, Some(sealed)),
-                    None => match cipher.seal(account.password.clone()) {
+                    None => match cipher.seal(account.password.expose().to_owned()) {
                         Sealing::Sealed { sealed } => {
                             self.shared.sealed.keep(&account.password, &sealed);
                             (None, Some(sealed))
                         }
                         Sealing::Unavailable if plain.is_some() => {
                             warn!("password not sealed yet: the keystore failed, kept as it was");
-                            (plain, None)
+                            (plain.map(|p| p.expose().to_owned()), None)
                         }
                         Sealing::Unavailable => {
                             // A new password the Keystore can't take: the old sealed one is
@@ -333,7 +340,7 @@ impl Core {
                     },
                 }
             }
-            None => (Some(account.password.clone()), None),
+            None => (Some(account.password.expose().to_owned()), None),
         };
         let stored = Stored {
             username: account.username.clone(),

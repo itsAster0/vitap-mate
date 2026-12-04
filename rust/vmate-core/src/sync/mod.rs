@@ -173,17 +173,17 @@ pub(crate) trait PageFetcher: Send + Sync {
     }
 
     /// Cached summary (`updated_at` and item count) of `page` with `item`.
-    fn cached_page(&self, page: PageId, item: &str, flow: &str) -> Option<PageData>;
+    fn cached_page(&self, page: &PageId, item: &str, flow: &str) -> Option<PageData>;
 
     /// Decoded cached payload of `page` with `item` for delta [`watch`] snapshots.
-    fn cached_content(&self, _page: PageId, _item: &str, _flow: &str) -> Option<PageContent> {
+    fn cached_content(&self, _page: &PageId, _item: &str, _flow: &str) -> Option<PageContent> {
         None
     }
 
     /// Reads both the cached summary and decoded payload in a single pass.
     fn cached_page_with_content(
         &self,
-        page: PageId,
+        page: &PageId,
         item: &str,
         flow: &str,
     ) -> Option<(PageData, Option<PageContent>)> {
@@ -237,7 +237,7 @@ pub(crate) trait PageFetcher: Send + Sync {
     }
 
     /// Cached `updated_at` (unix seconds) of `page` with `item`.
-    fn cached_at(&self, page: PageId, item: &str, flow: &str) -> Option<i64> {
+    fn cached_at(&self, page: &PageId, item: &str, flow: &str) -> Option<i64> {
         self.cached_page(page, item, flow)
             .map(|data| data.updated_at)
     }
@@ -296,17 +296,17 @@ impl PageFetcher for Core {
         self.shared.otp.opened_since(mark)
     }
 
-    fn cached_page(&self, page: PageId, item: &str, flow: &str) -> Option<PageData> {
+    fn cached_page(&self, page: &PageId, item: &str, flow: &str) -> Option<PageData> {
         watch::cached(page, self, flow, item)
     }
 
-    fn cached_content(&self, page: PageId, item: &str, flow: &str) -> Option<PageContent> {
+    fn cached_content(&self, page: &PageId, item: &str, flow: &str) -> Option<PageContent> {
         watch::cached_content(page, self, flow, item)
     }
 
     fn cached_page_with_content(
         &self,
-        page: PageId,
+        page: &PageId,
         item: &str,
         flow: &str,
     ) -> Option<(PageData, Option<PageContent>)> {
@@ -372,8 +372,14 @@ impl SyncPage {
 
     /// One course's sections and lecture plan, matched to the timetable as Settings say.
     fn course_files(core: &Core, id: &str) -> Self {
-        let insights = u8::from(core.settings().calculated_insights);
-        Self::Page(PageId::CoursePageCourse, format!("{id}//{insights}"))
+        Self::Page(
+            PageId::CoursePageCourse {
+                course_id: id.to_owned(),
+                class_id: None,
+                insights: core.settings().calculated_insights,
+            },
+            String::new(),
+        )
     }
 
     /// The name in labels and logs (`biometric`).
@@ -400,7 +406,7 @@ impl SyncPage {
             Self::Semesters => RunKey::Semesters {
                 semester: core.selected_semester(),
             },
-            Self::Page(page, item) => core.run_key(*page, item.clone()),
+            Self::Page(page, item) => core.run_key(page.clone(), item.clone()),
         }
     }
 }

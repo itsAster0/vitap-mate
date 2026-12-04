@@ -53,13 +53,13 @@ internal fun OutingList(kind: OutingKind) {
     var applying by rememberSaveable(kind) { mutableStateOf(false) }
     when (kind) {
         OutingKind.GENERAL -> {
-            val page = rememberPage<GeneralOuting>(PageId.GENERAL_OUTING, item = kind.key)
+            val page = rememberPage<GeneralOuting>(PageId.GeneralOuting, item = kind.key)
             Requests(kind, page, { Summary(it.open, it.notice, it.facts, it.requests) }) { applying = true }
             val form = (page.state as? PageState.Ready)?.data
             if (applying && form != null) GeneralSheet(form, onDismiss = { applying = false }, onMaybeSent = { AppScope.launch { refreshAfterWrite(page, "apply") } }) { result -> sent(page, result); applying = false }
         }
         OutingKind.WEEKEND -> {
-            val page = rememberPage<WeekendOuting>(PageId.WEEKEND_OUTING, item = kind.key)
+            val page = rememberPage<WeekendOuting>(PageId.WeekendOuting, item = kind.key)
             Requests(kind, page, { Summary(it.open, it.notice, it.facts, it.requests) }) { applying = true }
             val form = (page.state as? PageState.Ready)?.data
             if (applying && form != null) WeekendSheet(form, onDismiss = { applying = false }, onMaybeSent = { AppScope.launch { refreshAfterWrite(page, "apply") } }) { result -> sent(page, result); applying = false }

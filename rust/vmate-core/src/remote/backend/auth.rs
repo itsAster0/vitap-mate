@@ -14,6 +14,7 @@ use tracing::info;
 
 use super::identity::{KeptSignOut, RENEW_AHEAD_MS, Refresh};
 use crate::device::EdgeError;
+use vmate_domain::foundations::secret::SecretString;
 use vmate_domain::policy::server_code::ServerCode;
 
 /// Normalises a server URL so a trailing `/` never hides a kept refresh token.
@@ -29,15 +30,45 @@ pub(crate) struct Stamp {
     pub(crate) jwt_epoch: u64,
 }
 
-/// The live JWT currently set on the server socket, and as kept in `device.json`. No `Debug`: it
-/// holds the token.
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// The live JWT currently set on the server socket, and as kept in `device.json`.
+#[derive(Clone, PartialEq, Eq)]
 pub(crate) struct Jwt {
     pub(crate) server: String,
     pub(crate) regno: String,
-    pub(crate) token: String,
+    pub(crate) token: SecretString,
     /// Unix ms.
     pub(crate) expires_at_ms: i64,
+}
+
+/// On-disk JSON shape of [`Jwt`] inside `device.json`.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct StoredJwt {
+    pub(crate) server: String,
+    pub(crate) regno: String,
+    pub(crate) token: String,
+    pub(crate) expires_at_ms: i64,
+}
+
+impl From<StoredJwt> for Jwt {
+    fn from(stored: StoredJwt) -> Self {
+        Self {
+            server: stored.server,
+            regno: stored.regno,
+            token: SecretString::from(stored.token),
+            expires_at_ms: stored.expires_at_ms,
+        }
+    }
+}
+
+impl From<&Jwt> for StoredJwt {
+    fn from(jwt: &Jwt) -> Self {
+        Self {
+            server: jwt.server.clone(),
+            regno: jwt.regno.clone(),
+            token: jwt.token.expose().to_owned(),
+            expires_at_ms: jwt.expires_at_ms,
+        }
+    }
 }
 
 /// Which grant `auth:token` is called with.
@@ -67,7 +98,7 @@ pub(crate) enum Grant {
     Refresh(Refresh),
     /// Prove who the student is; the driver hands the ticket back with [`AuthMachine::on_proved`].
     Proof,
-    Ticket(String),
+    Ticket(SecretString),
 }
 
 impl Grant {
@@ -103,7 +134,7 @@ pub(crate) enum Step {
 #[derive(Clone, PartialEq, Eq)]
 pub(crate) enum Effect {
     /// Set or clear the JWT on the Convex WebSocket (the only path that changes socket auth).
-    SetSocketAuth(Option<String>),
+    SetSocketAuth(Option<SecretString>),
     /// Save or clear the refresh token in `device.json`.
     SaveRefresh(Option<Refresh>),
     /// Save or clear the JWT in `device.json`.
@@ -165,7 +196,7 @@ pub(crate) const PROVED_TICKET_MS: i64 = 25 * 60_000;
 /// may be lost, and trading the ticket in again costs no new proof. In memory only. No `Debug`:
 /// it holds the ticket.
 struct ProvedTicket {
-    ticket: String,
+    ticket: SecretString,
     server: String,
     regno: String,
     until_ms: i64,
@@ -250,7 +281,7 @@ impl AuthMachine {
 
     /// The JWT currently set on the socket, if any (for restoring socket auth after a
     /// temporary switch such as `send_kept_sign_out`).
-    pub(crate) fn socket_jwt(&self) -> Option<String> {
+    pub(crate) fn socket_jwt(&self) -> Option<SecretString> {
         match &self.phase {
             Phase::Ready(jwt) => Some(jwt.token.clone()),
             Phase::Unauthenticated => None,
@@ -381,7 +412,7 @@ impl AuthMachine {
     /// The engine proved `ticket` for `regno`: it is traded in next, and again after a lost answer.
     pub(crate) fn on_proved(&mut self, server: &str, regno: &str, ticket: String, now_ms: i64) {
         self.proved = Some(ProvedTicket {
-            ticket,
+            ticket: SecretString::from(ticket),
             server: normalize_server(server),
             regno: regno.to_ascii_uppercase(),
             until_ms: now_ms + PROVED_TICKET_MS,
@@ -409,6 +440,7 @@ impl AuthMachine {
         self.proved = None;
         self.removed = None;
         self.jwt_epoch = self.jwt_epoch.saturating_add(1);
+        let token = SecretString::from(token);
         let jwt = Jwt {
             server: server.clone(),
             regno: regno.clone(),
@@ -432,7 +464,7 @@ impl AuthMachine {
             // student this install holds an identity for.
             Effect::SaveRefresh(Some(Refresh {
                 server,
-                token: refresh_token.unwrap_or_default(),
+                token: SecretString::from(refresh_token.unwrap_or_default()),
                 regno,
             })),
             Effect::SaveJwt(Some(jwt)),

@@ -518,7 +518,7 @@ async fn watch(entry: Weak<OtpEntry>, core: Arc<Core>, src: String) {
     let flow = flow_id();
     let state = core.autofill_state(&flow);
     let in_use = state.in_use();
-    let gmail_reconnect = state.selected() == OtpSource::Gmail && state.gmail_needs_reconnect;
+    let gmail_reconnect = state.selected() == OtpSource::Gmail && state.gmail_needs_reconnect();
     let Some(this) = entry.upgrade() else { return };
     this.apply(Event::Autofill {
         source: in_use,

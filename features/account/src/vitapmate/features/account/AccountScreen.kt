@@ -36,7 +36,6 @@ import vitapmate.core.CoreError
 import vitapmate.core.SignIn
 import vitapmate.data.AppCore
 import vitapmate.data.OtpPrompt
-import vitapmate.core.SyncResume
 import vitapmate.data.SavedPasswords
 import vitapmate.data.accountVersion
 import vitapmate.data.coreFlow
@@ -115,8 +114,6 @@ fun AccountScreen() {
                 }
                 Log.info("ui.account", "save result", flowId, mapOf("done" to "$done"))
                 if (done) {
-                    // Paused over the old password: the next run can try again.
-                    withContext(Dispatchers.IO) { AppCore.await().syncHealthResumeIf(flowId, SyncResume.PASSWORD_REJECTED) }
                     savedPassword = password
                     // Another student: Rust lets go of the last one's things as it hears the
                     // switch (`Core.followAccount`), wherever this page is by then.

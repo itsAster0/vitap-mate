@@ -50,7 +50,7 @@ fun BiometricScreen() {
     val now by rememberNow()
     val today = istDay(now)
     var day by rememberSaveable { mutableIntStateOf(today) }
-    val page = rememberPage<BiometricDay>(PageId.BIOMETRIC, item = "$day")
+    val page = rememberPage<BiometricDay>(PageId.Biometric, item = "$day")
     val scope = rememberCoroutineScope()
     var picking by remember { mutableStateOf(false) }
     // The first day shown follows rememberPage's open rules; later picks refresh here.

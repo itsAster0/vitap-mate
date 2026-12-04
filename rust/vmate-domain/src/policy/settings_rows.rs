@@ -7,7 +7,9 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use serde::{Deserialize, Serialize};
 use vtop_analytics::changes_diff::ChangeKind;
 
+use crate::foundations::session_phase::Setup;
 use crate::pages::mess_menu::default_meal_windows;
+use crate::policy::sync_health::SyncHealth;
 
 pub mod rows;
 use rows::SwitchKey;
@@ -670,19 +672,17 @@ pub struct Settings {
     pub class_mode: bool,
     pub assistant: bool,
     pub calendar_sync: bool,
-    pub onboarded: bool,
-    pub onboarding_pending: bool,
+    pub setup: Setup,
     pub student: Option<String>,
     pub wrapped_seen: Vec<String>,
     pub wrapped_hide_grades: Vec<String>,
     pub wrapped_hide_name: bool,
     pub wrapped_hide_hostel: bool,
     pub sync_hours: i32,
-    pub sync_paused: Option<String>,
-    pub sync_otp_misses: i32,
+    pub sync_health: SyncHealth,
     pub sync_course: Option<String>,
     pub notify_off: Vec<ChangeKind>,
-    pub tuned: HashMap<String, i32>,
+    pub tuned: BTreeMap<TunableKey, i32>,
     /// VTOP's web view: compact layout, and the desktop site.
     pub vtop_compact: bool,
     pub vtop_desktop: bool,
@@ -723,19 +723,17 @@ impl Default for Settings {
             class_mode: false,
             assistant: false,
             calendar_sync: false,
-            onboarded: false,
-            onboarding_pending: false,
+            setup: Setup::NotYet,
             student: None,
             wrapped_seen: Vec::new(),
             wrapped_hide_grades: Vec::new(),
             wrapped_hide_name: false,
             wrapped_hide_hostel: false,
             sync_hours: SYNC_HOURS_DEFAULT,
-            sync_paused: None,
-            sync_otp_misses: 0,
+            sync_health: SyncHealth::OK,
             sync_course: None,
             notify_off: Vec::new(),
-            tuned: HashMap::new(),
+            tuned: BTreeMap::new(),
             vtop_compact: true,
             vtop_desktop: false,
             semester_picker: true,
@@ -753,7 +751,7 @@ impl Settings {
     pub fn tunable(&self, key: TunableKey) -> i32 {
         let spec = key.spec();
         self.tuned
-            .get(spec.pref_key)
+            .get(&key)
             .copied()
             .unwrap_or(spec.default)
             .clamp(spec.min, spec.max)
@@ -799,8 +797,7 @@ impl Settings {
             SettingChange::ClassMode { value } => self.class_mode = value,
             SettingChange::Assistant { value } => self.assistant = value,
             SettingChange::CalendarSync { value } => self.calendar_sync = value,
-            SettingChange::Onboarded { value } => self.onboarded = value,
-            SettingChange::OnboardingPending { value } => self.onboarding_pending = value,
+            SettingChange::Setup { value } => self.setup = value,
             SettingChange::Student { value } => self.student = value,
             SettingChange::WrappedSeen { ids } => self.wrapped_seen = dedup_sorted(ids),
             SettingChange::WrappedHideGrades { ids } => {
@@ -809,15 +806,7 @@ impl Settings {
             SettingChange::WrappedHideName { value } => self.wrapped_hide_name = value,
             SettingChange::WrappedHideHostel { value } => self.wrapped_hide_hostel = value,
             SettingChange::SyncHours { value } => self.sync_hours = valid_sync_hours(value),
-            SettingChange::SyncHealth { paused, otp_misses } => {
-                let paused = paused.filter(|s| !s.is_empty());
-                self.sync_otp_misses = if paused.is_some() {
-                    0
-                } else {
-                    otp_misses.max(0)
-                };
-                self.sync_paused = paused;
-            }
+            SettingChange::SyncHealth { value } => self.sync_health = value,
             SettingChange::SyncCourse { value } => self.sync_course = value,
             SettingChange::OutingContact { value } => {
                 self.outing_contact = value.filter(|v| !v.is_empty());
@@ -838,18 +827,17 @@ impl Settings {
                 let spec = key.spec();
                 match value.map(|v| v.clamp(spec.min, spec.max)) {
                     Some(v) if v != spec.default => {
-                        self.tuned.insert(spec.pref_key.to_owned(), v);
+                        self.tuned.insert(key, v);
                     }
                     _ => {
-                        self.tuned.remove(spec.pref_key);
+                        self.tuned.remove(&key);
                     }
                 }
             }
             SettingChange::ForgetStudent => {
                 self.otp_source = None;
                 self.background_sync = false;
-                self.sync_paused = None;
-                self.sync_otp_misses = 0;
+                self.sync_health = SyncHealth::OK;
                 self.sync_course = None;
                 self.wrapped_seen.clear();
                 self.wrapped_hide_grades.clear();
@@ -934,11 +922,8 @@ pub enum SettingChange {
     CalendarSync {
         value: bool,
     },
-    Onboarded {
-        value: bool,
-    },
-    OnboardingPending {
-        value: bool,
+    Setup {
+        value: Setup,
     },
     Student {
         value: Option<String>,
@@ -959,8 +944,7 @@ pub enum SettingChange {
         value: i32,
     },
     SyncHealth {
-        paused: Option<String>,
-        otp_misses: i32,
+        value: SyncHealth,
     },
     SyncCourse {
         value: Option<String>,
@@ -1056,13 +1040,18 @@ impl From<&Settings> for StoredSettings {
         let tuned = s
             .tuned
             .iter()
-            .filter_map(|(k, &v)| {
-                let key = TunableKey::from_pref_key(k)?;
+            .filter_map(|(&key, &v)| {
                 let spec = key.spec();
                 let clamped = v.clamp(spec.min, spec.max);
                 (clamped != spec.default).then(|| (spec.pref_key.to_owned(), clamped))
             })
             .collect();
+        let (onboarded, onboarding_pending) = match s.setup {
+            Setup::NotYet => (false, false),
+            Setup::Pending => (false, true),
+            Setup::Done => (true, false),
+        };
+        let (sync_paused, sync_otp_misses) = s.sync_health.stored();
         Self {
             show_skip_advice: s.show_skip_advice,
             calculated_insights: s.calculated_insights,
@@ -1086,20 +1075,16 @@ impl From<&Settings> for StoredSettings {
             class_mode: s.class_mode,
             assistant: s.assistant,
             calendar_sync: s.calendar_sync,
-            onboarded: s.onboarded,
-            onboarding_pending: s.onboarding_pending,
+            onboarded,
+            onboarding_pending,
             student: s.student.clone(),
             wrapped_seen: dedup_sorted(s.wrapped_seen.clone()),
             wrapped_hide_grades: dedup_sorted(s.wrapped_hide_grades.clone()),
             wrapped_hide_name: s.wrapped_hide_name,
             wrapped_hide_hostel: s.wrapped_hide_hostel,
             sync_hours: valid_sync_hours(s.sync_hours),
-            sync_paused: s.sync_paused.clone().filter(|p| !p.is_empty()),
-            sync_otp_misses: if s.sync_paused.as_deref().is_some_and(|p| !p.is_empty()) {
-                0
-            } else {
-                s.sync_otp_misses.max(0)
-            },
+            sync_paused,
+            sync_otp_misses,
             sync_course: s.sync_course.clone(),
             vtop_compact: s.vtop_compact,
             vtop_desktop: s.vtop_desktop,
@@ -1116,12 +1101,14 @@ impl From<&Settings> for StoredSettings {
 
 impl From<StoredSettings> for Settings {
     fn from(stored: StoredSettings) -> Self {
-        let sync_paused = stored.sync_paused.filter(|p| !p.is_empty());
-        let sync_otp_misses = if sync_paused.is_some() {
-            0
+        let setup = if stored.onboarded {
+            Setup::Done
+        } else if stored.onboarding_pending {
+            Setup::Pending
         } else {
-            stored.sync_otp_misses.max(0)
+            Setup::NotYet
         };
+        let sync_health = SyncHealth::parse(stored.sync_paused.as_deref(), stored.sync_otp_misses);
         let mut notify_off = stored.notify_off;
         notify_off.sort();
         notify_off.dedup();
@@ -1132,7 +1119,7 @@ impl From<StoredSettings> for Settings {
                 let key = TunableKey::from_pref_key(&k)?;
                 let spec = key.spec();
                 let clamped = v.clamp(spec.min, spec.max);
-                (clamped != spec.default).then(|| (spec.pref_key.to_owned(), clamped))
+                (clamped != spec.default).then_some((key, clamped))
             })
             .collect();
         Self {
@@ -1158,16 +1145,14 @@ impl From<StoredSettings> for Settings {
             class_mode: stored.class_mode,
             assistant: stored.assistant,
             calendar_sync: stored.calendar_sync,
-            onboarded: stored.onboarded,
-            onboarding_pending: stored.onboarding_pending,
+            setup,
             student: stored.student,
             wrapped_seen: dedup_sorted(stored.wrapped_seen),
             wrapped_hide_grades: dedup_sorted(stored.wrapped_hide_grades),
             wrapped_hide_name: stored.wrapped_hide_name,
             wrapped_hide_hostel: stored.wrapped_hide_hostel,
             sync_hours: valid_sync_hours(stored.sync_hours),
-            sync_paused,
-            sync_otp_misses,
+            sync_health,
             sync_course: stored.sync_course,
             vtop_compact: stored.vtop_compact,
             vtop_desktop: stored.vtop_desktop,
@@ -1282,12 +1267,15 @@ pub fn from_prefs(prefs: &HashMap<String, PrefValue>) -> Settings {
     if let Some(v) = bool_of("settings_calendar_sync") {
         s.calendar_sync = v;
     }
-    if let Some(v) = bool_of("settings_onboarded") {
-        s.onboarded = v;
-    }
-    if let Some(v) = bool_of("settings_onboarding_pending") {
-        s.onboarding_pending = v;
-    }
+    let onboarded = bool_of("settings_onboarded").unwrap_or(false);
+    let onboarding_pending = bool_of("settings_onboarding_pending").unwrap_or(false);
+    s.setup = if onboarded {
+        Setup::Done
+    } else if onboarding_pending {
+        Setup::Pending
+    } else {
+        Setup::NotYet
+    };
     s.student = str_of("settings_student").map(str::to_owned);
     if let Some(v) = str_set_of("settings_wrapped_seen") {
         s.wrapped_seen = v;
@@ -1304,12 +1292,9 @@ pub fn from_prefs(prefs: &HashMap<String, PrefValue>) -> Settings {
     if let Some(v) = int_of("settings_sync_hours") {
         s.sync_hours = valid_sync_hours(v);
     }
-    let paused = str_of("settings_sync_paused")
-        .filter(|p| !p.is_empty())
-        .map(str::to_owned);
-    let misses = int_of("settings_sync_otp_misses").unwrap_or(0).max(0);
-    s.sync_otp_misses = if paused.is_some() { 0 } else { misses };
-    s.sync_paused = paused;
+    let paused = str_of("settings_sync_paused");
+    let misses = int_of("settings_sync_otp_misses").unwrap_or(0);
+    s.sync_health = SyncHealth::parse(paused, misses);
     s.sync_course = str_of("settings_sync_course").map(str::to_owned);
 
     for kind in ALL_CHANGE_KINDS {
@@ -1323,7 +1308,7 @@ pub fn from_prefs(prefs: &HashMap<String, PrefValue>) -> Settings {
         if let Some(v) = int_of(spec.pref_key) {
             let clamped = v.clamp(spec.min, spec.max);
             if clamped != spec.default {
-                s.tuned.insert(spec.pref_key.to_owned(), clamped);
+                s.tuned.insert(spec.key, clamped);
             }
         }
     }

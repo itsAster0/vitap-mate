@@ -32,7 +32,7 @@ use crate::runtime::Runtime;
 use vmate_domain::policy::problem::CoreError;
 use vmate_domain::policy::queue::RunKey;
 use vmate_domain::policy::queue::{
-    FetchQueue, QueueConfig, QueueEffect, QueueEvent, RunSource, Ticket,
+    FetchQueue, Outcome as QueueOutcome, QueueConfig, QueueEffect, QueueEvent, RunSource, Ticket,
 };
 
 /// Why a run gave no value. `Dropped` and `Cancelled` are the queue's, not VTOP's.
@@ -355,7 +355,7 @@ impl Flight {
         Vec<Act>,
     ) {
         let ticket = Ticket {
-            id: state.queue.next_id,
+            id: state.queue.next_id(),
             key,
             flow: flow.into(),
             source: opts.source,
@@ -406,14 +406,15 @@ impl Flight {
                     Some(false) => Err(FlightError::Dropped),
                     None => Err(FlightError::Cancelled),
                 };
-                let offline = matches!(
-                    outcome,
+                let queue_outcome = match &outcome {
+                    Ok(_) => QueueOutcome::Succeeded,
                     Err(FlightError::Failed(
-                        CoreError::Offline | CoreError::VtopUnavailable { .. }
-                    ))
-                );
+                        CoreError::Offline | CoreError::VtopUnavailable { .. },
+                    )) => QueueOutcome::Offline,
+                    Err(_) => QueueOutcome::Failed,
+                };
                 // The queue first, so a caller that has the outcome sees the key settled.
-                inner.finished(id, key, flow, outcome.is_ok(), offline);
+                inner.finished(id, key, flow, queue_outcome);
                 #[expect(
                     clippy::let_underscore_must_use,
                     reason = "every caller may have gone; the run still counts"
@@ -527,7 +528,7 @@ impl Inner {
     }
 
     /// Run `id` ended by itself: its handle goes (the task, already ending, is let go).
-    fn finished(&self, id: u64, key: RunKey, flow: String, succeeded: bool, offline: bool) {
+    fn finished(&self, id: u64, key: RunKey, flow: String, outcome: QueueOutcome) {
         let acts = {
             let mut state = self.lock();
             if let Some(task) = state
@@ -543,8 +544,7 @@ impl Inner {
                     ticket_id: id,
                     key,
                     flow,
-                    succeeded,
-                    offline,
+                    outcome,
                 },
             )
         };

@@ -88,11 +88,11 @@ impl ShellHub {
     }
 
     pub(crate) fn set_gmail(&self, gmail: Option<GmailAccount>) {
-        self.update(|view| view.gmail = gmail);
+        self.update(|view| view.set_gmail(gmail));
     }
 
     pub(crate) fn set_forwarding(&self, forwarding: Forwarding) {
-        self.update(|view| view.forwarding = forwarding);
+        self.update(|view| view.set_forwarding(forwarding));
     }
 
     /// Puts the OTP prompt in the view.

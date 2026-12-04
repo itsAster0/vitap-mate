@@ -12,29 +12,71 @@ use vmate_shared::{device_sig, mail_seal};
 
 use crate::remote::backend::Jwt;
 use crate::remote::backend::Kind;
-use crate::remote::backend::identity::Refresh;
+use crate::remote::backend::auth::StoredJwt;
+use crate::remote::backend::identity::{Refresh, StoredRefresh};
 use crate::{Core, traced};
+use vmate_domain::foundations::secret::SecretString;
 use vmate_domain::policy::problem::CoreError;
 use vmate_domain::policy::server_code::ServerCode;
 
 const FILE: &str = "device.json";
 
-/// No `Debug`: it holds the private keys.
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// In-memory device keys and tokens; secrets zeroize on drop and redact in `Debug`.
+#[derive(Clone, PartialEq, Eq)]
 pub(crate) struct Device {
+    pub(crate) seed: SecretString,
+    pub(crate) seal_secret: SecretString,
+    pub(crate) seal_key: String,
+    pub(crate) refresh: Option<Refresh>,
+    /// The last JWT `auth:token` gave, so a restart goes with it instead of asking again.
+    pub(crate) jwt: Option<Jwt>,
+    push_token: Option<SecretString>,
+    /// Seconds to add to this phone's clock, learnt from a `stale_time` answer.
+    pub(crate) clock_offset: i64,
+}
+
+/// On-disk JSON shape of `device.json`, kept backward-compatible with older installs.
+#[derive(Serialize, Deserialize)]
+pub(crate) struct StoredDevice {
     pub(crate) seed: String,
     pub(crate) seal_secret: String,
     pub(crate) seal_key: String,
     #[serde(default)]
-    pub(crate) refresh: Option<Refresh>,
-    /// The last JWT `auth:token` gave, so a restart goes with it instead of asking again.
+    pub(crate) refresh: Option<StoredRefresh>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) jwt: Option<Jwt>,
+    pub(crate) jwt: Option<StoredJwt>,
     #[serde(default)]
-    push_token: Option<String>,
-    /// Seconds to add to this phone's clock, learnt from a `stale_time` answer.
+    pub(crate) push_token: Option<String>,
     #[serde(default)]
     pub(crate) clock_offset: i64,
+}
+
+impl From<StoredDevice> for Device {
+    fn from(stored: StoredDevice) -> Self {
+        Self {
+            seed: SecretString::from(stored.seed),
+            seal_secret: SecretString::from(stored.seal_secret),
+            seal_key: stored.seal_key,
+            refresh: stored.refresh.map(Refresh::from),
+            jwt: stored.jwt.map(Jwt::from),
+            push_token: stored.push_token.map(SecretString::from),
+            clock_offset: stored.clock_offset,
+        }
+    }
+}
+
+impl From<&Device> for StoredDevice {
+    fn from(device: &Device) -> Self {
+        Self {
+            seed: device.seed.expose().to_owned(),
+            seal_secret: device.seal_secret.expose().to_owned(),
+            seal_key: device.seal_key.clone(),
+            refresh: device.refresh.as_ref().map(StoredRefresh::from),
+            jwt: device.jwt.as_ref().map(StoredJwt::from),
+            push_token: device.push_token.as_ref().map(|t| t.expose().to_owned()),
+            clock_offset: device.clock_offset,
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -92,15 +134,15 @@ impl Core {
         }
         let (seal_secret, seal_key) = mail_seal::generate_keypair();
         let device = Device {
-            seed: device_sig::generate_seed(),
-            seal_secret,
+            seed: SecretString::from(device_sig::generate_seed()),
+            seal_secret: SecretString::from(seal_secret),
             seal_key,
             refresh: None,
             jwt: None,
             push_token: None,
             clock_offset: 0,
         };
-        self.write_plain(FILE, &device);
+        self.write_plain(FILE, &StoredDevice::from(&device));
         info!("device keys made");
         *kept = Some(device.clone());
         device
@@ -115,7 +157,7 @@ impl Core {
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
         if kept.is_none() {
-            *kept = self.read::<Device>(FILE);
+            *kept = self.read::<StoredDevice>(FILE).map(Device::from);
         }
         kept
     }
@@ -145,8 +187,8 @@ impl Core {
                 let (seal_secret, seal_key) = mail_seal::generate_keypair();
                 (
                     Device {
-                        seed: device_sig::generate_seed(),
-                        seal_secret,
+                        seed: SecretString::from(device_sig::generate_seed()),
+                        seal_secret: SecretString::from(seal_secret),
                         seal_key,
                         refresh: None,
                         jwt: None,
@@ -162,7 +204,7 @@ impl Core {
         if !created && kept.as_ref() == Some(&next) {
             return;
         }
-        if let Err(error) = self.try_write_plain(FILE, &next) {
+        if let Err(error) = self.try_write_plain(FILE, &StoredDevice::from(&next)) {
             warn!(file = FILE, %error, "not saved");
             return;
         }
@@ -175,7 +217,7 @@ impl Core {
     /// This install's id on the server (derived from its key) and whether it has an FCM token.
     pub(crate) fn registration(&self) -> (String, bool) {
         let device = self.device();
-        let key = device_sig::public_key(&device.seed).unwrap_or_default();
+        let key = device_sig::public_key(device.seed.expose()).unwrap_or_default();
         let id = device_sig::device_id(&key).unwrap_or_default();
         (id, device.push_token.is_some())
     }
@@ -207,7 +249,7 @@ impl Core {
             "label": crate::remote::server::label(&self.shared),
         });
         if let Some(token) = &device.push_token {
-            crate::json_set(&mut info, "fcmToken", json!(token));
+            crate::json_set(&mut info, "fcmToken", json!(token.expose()));
         }
         info
     }
@@ -218,7 +260,7 @@ impl Core {
     pub async fn set_push_token(&self, flow: String, token: String) -> Result<(), CoreError> {
         traced("set_push_token", &flow, async {
             self.device();
-            self.update_device(|d| d.push_token = Some(token.clone()));
+            self.update_device(|d| d.push_token = Some(SecretString::from(token.clone())));
             let body = json!({ "fcmToken": token });
             match self
                 .device_call(&flow, Kind::Mutation, "devices:update", body)

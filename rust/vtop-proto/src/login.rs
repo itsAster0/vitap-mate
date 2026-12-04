@@ -61,9 +61,9 @@ pub struct Login {
     now_unix: u64,
     issued_at: u64,
     /// Login attempts sent (each with a fresh CAPTCHA).
-    pub attempts: usize,
+    attempts: usize,
     /// Prelogin reloads in this attempt.
-    pub reloads: usize,
+    reloads: usize,
 }
 
 impl Login {
@@ -86,6 +86,16 @@ impl Login {
             attempts: 0,
             reloads: 0,
         }
+    }
+
+    /// Login attempts sent (each with a fresh CAPTCHA).
+    pub const fn attempts(&self) -> usize {
+        self.attempts
+    }
+
+    /// Prelogin reloads in this attempt.
+    pub const fn reloads(&self) -> usize {
+        self.reloads
     }
 
     fn url(&self, path: &str) -> String {

@@ -7,10 +7,10 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import vitapmate.core.AutofillState
 import vitapmate.core.GmailGrant
-import vitapmate.data.AppCore
-import vitapmate.data.Gmail
 import vitapmate.core.OtpSource
-import vitapmate.data.Settings
+import vitapmate.data.AppCore
+import vitapmate.data.AppStore
+import vitapmate.data.Gmail
 import vitapmate.observability.Log
 import vitapmate.observability.flow
 
@@ -22,8 +22,7 @@ import vitapmate.observability.flow
  */
 object OtpAutofill {
     /** Rust's rules over the pushed shell state: the pick, whether it's set up, background sync. */
-    val state: AutofillState
-        get() = AutofillState(Settings.current.otpSource, MailForwarding.usableForAutofill, MailForwarding.readyForSync, Gmail.account != null, Gmail.account?.needsReconnect == true)
+    val state: AutofillState get() = AppStore.view.autofill
 
     /** Gmail access for the server's saved password while Gmail is in use; null means forwarding. */
     fun serverGrant(): GmailGrant? = Gmail.account?.takeIf { state.inUse() == OtpSource.GMAIL }

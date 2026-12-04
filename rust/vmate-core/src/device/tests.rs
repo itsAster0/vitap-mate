@@ -13,13 +13,18 @@ fn dir(name: &str) -> std::path::PathBuf {
 #[test]
 fn device_json_keeps_its_format() {
     let file = r#"{"seed":"c2VlZA","seal_secret":"c2Vj","seal_key":"a2V5","refresh":{"server":"https://vmate.aster0.dev","token":"tok","regno":"22BCE0001"},"push_token":"fcm","clock_offset":-3}"#;
-    let device: Device = serde_json::from_str(file).unwrap();
-    assert_eq!(serde_json::to_string(&device).unwrap(), file);
-    // From before the refresh token, the FCM token and the clock offset.
-    let old: Device =
-        serde_json::from_str(r#"{"seed":"s","seal_secret":"x","seal_key":"k"}"#).unwrap();
+    let stored: StoredDevice = serde_json::from_str(file).unwrap();
+    let device = Device::from(stored);
     assert_eq!(
-        serde_json::to_string(&old).unwrap(),
+        serde_json::to_string(&StoredDevice::from(&device)).unwrap(),
+        file
+    );
+    // From before the refresh token, the FCM token and the clock offset.
+    let old: StoredDevice =
+        serde_json::from_str(r#"{"seed":"s","seal_secret":"x","seal_key":"k"}"#).unwrap();
+    let old = Device::from(old);
+    assert_eq!(
+        serde_json::to_string(&StoredDevice::from(&old)).unwrap(),
         r#"{"seed":"s","seal_secret":"x","seal_key":"k","refresh":null,"push_token":null,"clock_offset":0}"#
     );
 }

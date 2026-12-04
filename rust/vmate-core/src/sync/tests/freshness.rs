@@ -117,7 +117,7 @@ impl PageFetcher for FakeFetcher {
         self.problems.lock().unwrap().push(problem);
     }
 
-    fn cached_page(&self, page: PageId, _item: &str, _flow: &str) -> Option<PageData> {
+    fn cached_page(&self, page: &PageId, _item: &str, _flow: &str) -> Option<PageData> {
         match page {
             PageId::Calendar => (*self.calendar_at.lock().unwrap()).map(|updated_at| PageData {
                 updated_at,

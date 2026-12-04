@@ -14,6 +14,7 @@ import com.composables.icons.lucide.Lucide
 import kotlinx.coroutines.launch
 import vitapmate.core.ConsentAnswer
 import vitapmate.core.ConsentAsk
+import vitapmate.core.CookieAnswer
 import vitapmate.core.CookieKind
 import vitapmate.core.CookiePayload
 import vitapmate.data.AppStore
@@ -36,11 +37,7 @@ fun CookieConsentDialog() {
     val request = AppStore.view.consent as? ConsentAsk.Cookie ?: return
     var remember by remember(request) { mutableStateOf(true) }
     val answer = { send: Boolean ->
-        val mapped = when {
-            !send -> ConsentAnswer.CANCEL
-            remember -> ConsentAnswer.DONT_ASK_AGAIN
-            else -> ConsentAnswer.SEND
-        }
+        val mapped = ConsentAnswer.Cookie(if (send) CookieAnswer.Allow(remember) else CookieAnswer.Deny)
         Consent.answer(request.flow, request.id, mapped)
     }
     val password = when (request.payload) {

@@ -13,7 +13,7 @@ use vtop_analytics::profile::Profile;
 use vtop_analytics::records::{Attendance, AttendanceDetail, Timetable};
 
 /// Every page a screen watches. [`PageId::name`] gives its id in logs, flows and queue keys.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum PageId {
     Attendance,
@@ -33,30 +33,18 @@ pub enum PageId {
     /// `item`: the day (IST epoch day).
     Biometric,
     CoursePage,
-    /// `item`: `<course id>/<class id or empty>/<1 to match the timetable, else 0>`.
-    CoursePageCourse,
+    /// One course part's sections and lecture plan (`class_id`: picked section, `insights`: match
+    /// the student's timetable when `true`).
+    CoursePageCourse {
+        course_id: String,
+        class_id: Option<String>,
+        insights: bool,
+    },
 }
 
 impl PageId {
-    pub const ALL: [Self; 14] = [
-        Self::Attendance,
-        Self::AttendanceDetail,
-        Self::Timetable,
-        Self::Calendar,
-        Self::Marks,
-        Self::Exams,
-        Self::Grades,
-        Self::GradeHistory,
-        Self::Profile,
-        Self::GeneralOuting,
-        Self::WeekendOuting,
-        Self::Biometric,
-        Self::CoursePage,
-        Self::CoursePageCourse,
-    ];
-
     /// Name used in logs, flows and queue keys (`attendance_detail`).
-    pub const fn name(self) -> &'static str {
+    pub const fn name(&self) -> &'static str {
         match self {
             Self::Attendance => "attendance",
             Self::AttendanceDetail => "attendance_detail",
@@ -70,12 +58,12 @@ impl PageId {
             Self::GeneralOuting | Self::WeekendOuting => "outing",
             Self::Biometric => "biometric",
             Self::CoursePage => "coursepage",
-            Self::CoursePageCourse => "coursepage_course",
+            Self::CoursePageCourse { .. } => "coursepage_course",
         }
     }
 
     /// Name used in sync labels and `page` log fields (`history`).
-    pub const fn sync_name(self) -> &'static str {
+    pub const fn sync_name(&self) -> &'static str {
         match self {
             Self::Attendance => "attendance",
             Self::AttendanceDetail => "history",
@@ -90,7 +78,7 @@ impl PageId {
             Self::WeekendOuting => "weekend_outing",
             Self::Biometric => "biometric",
             Self::CoursePage => "course_page",
-            Self::CoursePageCourse => "course_files",
+            Self::CoursePageCourse { .. } => "course_files",
         }
     }
 }

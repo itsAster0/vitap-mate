@@ -27,12 +27,10 @@ import vitapmate.data.offMain
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
-import vitapmate.core.AutofillState
 import vitapmate.core.Change
 import vitapmate.core.ChangeKind
 import vitapmate.core.ChangesAction
 import vitapmate.core.DevAction
-import vitapmate.core.SyncHealth
 import vitapmate.core.SyncKind
 import vitapmate.data.AppCore
 import vitapmate.data.AppScope
@@ -201,16 +199,12 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             return Result.success()
         }
         flow("sync.background", unattended = true) { f ->
-            AppCore.await()
+            val core = AppCore.await()
             AppStore.awaitSync()
-            val v = AppStore.flow.value
-            val uses = v.forwarding.uses()
-            AutofillState(v.settings.otpSource, uses.usableForAutofill, uses.readyForSync, v.gmail != null, v.gmail?.needsReconnect == true)
-                .syncBlocked()?.let { reason ->
-                    withContext(Dispatchers.IO) { AppCore.await().setSyncHealth(f, SyncHealth.Paused(reason)) }
-                    Log.info("sync", "skipped: ${reason::class.simpleName}", f)
-                    return@flow
-                }
+            withContext(Dispatchers.IO) { core.pauseSyncIfBlocked(f) }?.let { reason ->
+                Log.info("sync", "skipped: ${reason::class.simpleName}", f)
+                return@flow
+            }
             // Rust fills in the OTP and keeps the health: a code that won't come or a rejected
             // password pauses it, a run that fetched something clears it.
             val result = flow("sync.background.pages", unattended = true) { p ->

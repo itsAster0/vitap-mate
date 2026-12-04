@@ -10,6 +10,8 @@ use std::collections::HashSet;
 use super::problem::ForwardingOffKind;
 use super::settings_rows::OtpSource;
 use super::sync_health::PauseReason;
+use crate::forwarding::ForwardingUses;
+use crate::gmail::GmailAccount;
 
 /// How long a code stays good, in seconds. Assumed: VTOP's mail and pages don't say.
 pub const OTP_LIFETIME_S: u64 = 180;
@@ -18,34 +20,91 @@ const SINCE_SLACK_S: u64 = 30;
 /// Between two pulls in the background.
 const PULL_EVERY_MS: u64 = 3_000;
 
+/// Mail forwarding's readiness for OTP auto-fill and background sync.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "ffi", boltffi::data)]
+pub enum ForwardingAutofill {
+    #[default]
+    Off,
+    /// Usable for interactive OTP auto-fill; waiting on confirmation/first OTP for background sync.
+    AutofillOnly,
+    /// Confirmed or received an OTP: usable for both interactive auto-fill and background sync.
+    ReadyForSync,
+}
+
+/// Gmail BYOK's readiness for OTP auto-fill and background sync.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "ffi", boltffi::data)]
+pub enum GmailAutofill {
+    #[default]
+    Disconnected,
+    /// Connected, but its OAuth grant ended and needs reconnecting.
+    NeedsReconnect,
+    /// Connected and ready to read OTP codes.
+    Ready,
+}
+
 /// Snapshot of the student's auto-fill pick and both sources' current readiness.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 #[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct AutofillState {
     pub picked: Option<OtpSource>,
-    pub forwarding_usable: bool,
-    pub forwarding_ready_for_sync: bool,
-    pub gmail_connected: bool,
-    pub gmail_needs_reconnect: bool,
+    pub forwarding: ForwardingAutofill,
+    pub gmail: GmailAutofill,
+}
+
+impl AutofillState {
+    /// Builds an [`AutofillState`] from the student's pick, forwarding uses and Gmail account.
+    pub fn from_parts(
+        picked: Option<OtpSource>,
+        forwarding_uses: ForwardingUses,
+        gmail: Option<&GmailAccount>,
+    ) -> Self {
+        let forwarding = if forwarding_uses.ready_for_sync {
+            ForwardingAutofill::ReadyForSync
+        } else if forwarding_uses.usable_for_autofill {
+            ForwardingAutofill::AutofillOnly
+        } else {
+            ForwardingAutofill::Off
+        };
+        let gmail = match gmail {
+            None => GmailAutofill::Disconnected,
+            Some(account) if account.needs_reconnect => GmailAutofill::NeedsReconnect,
+            Some(_) => GmailAutofill::Ready,
+        };
+        Self {
+            picked,
+            forwarding,
+            gmail,
+        }
+    }
+
+    /// Whether Gmail is connected but needs reconnecting.
+    pub const fn gmail_needs_reconnect(&self) -> bool {
+        matches!(self.gmail, GmailAutofill::NeedsReconnect)
+    }
 }
 
 #[cfg_attr(feature = "ffi", boltffi::data(impl))]
 impl AutofillState {
     /// The active pick; before the student picks one, whichever is set up (forwarding first).
     pub fn selected(&self) -> OtpSource {
-        self.picked
-            .unwrap_or(if !self.forwarding_usable && self.gmail_connected {
+        self.picked.unwrap_or(
+            if self.forwarding == ForwardingAutofill::Off
+                && self.gmail != GmailAutofill::Disconnected
+            {
                 OtpSource::Gmail
             } else {
                 OtpSource::Forwarding
-            })
+            },
+        )
     }
 
     /// Whether `source` can currently supply OTP codes.
     pub fn ready(&self, source: OtpSource) -> bool {
         match source {
-            OtpSource::Forwarding => self.forwarding_usable,
-            OtpSource::Gmail => self.gmail_connected && !self.gmail_needs_reconnect,
+            OtpSource::Forwarding => self.forwarding != ForwardingAutofill::Off,
+            OtpSource::Gmail => self.gmail == GmailAutofill::Ready,
         }
     }
 
@@ -61,7 +120,7 @@ impl AutofillState {
     pub fn background_sync_available(&self) -> bool {
         match self.in_use() {
             None => false,
-            Some(OtpSource::Forwarding) => self.forwarding_ready_for_sync,
+            Some(OtpSource::Forwarding) => self.forwarding == ForwardingAutofill::ReadyForSync,
             Some(OtpSource::Gmail) => true,
         }
     }
@@ -230,7 +289,7 @@ mod tests {
 
         // Gmail connected while forwarding is off -> selects Gmail.
         let gmail_only = AutofillState {
-            gmail_connected: true,
+            gmail: GmailAutofill::Ready,
             ..AutofillState::default()
         };
         assert_eq!(gmail_only.selected(), OtpSource::Gmail);
@@ -240,9 +299,8 @@ mod tests {
 
         // Both set up without an explicit pick -> forwarding wins.
         let both = AutofillState {
-            forwarding_usable: true,
-            forwarding_ready_for_sync: true,
-            gmail_connected: true,
+            forwarding: ForwardingAutofill::ReadyForSync,
+            gmail: GmailAutofill::Ready,
             ..AutofillState::default()
         };
         assert_eq!(both.selected(), OtpSource::Forwarding);
@@ -254,10 +312,8 @@ mod tests {
     fn explicit_pick_is_respected_and_does_not_fall_back_to_other_source() {
         let picked_gmail_unready = AutofillState {
             picked: Some(OtpSource::Gmail),
-            forwarding_usable: true,
-            forwarding_ready_for_sync: true,
-            gmail_connected: false,
-            gmail_needs_reconnect: false,
+            forwarding: ForwardingAutofill::ReadyForSync,
+            gmail: GmailAutofill::Disconnected,
         };
         assert_eq!(picked_gmail_unready.selected(), OtpSource::Gmail);
         assert!(picked_gmail_unready.ready(OtpSource::Forwarding));
@@ -267,10 +323,8 @@ mod tests {
 
         let picked_forwarding_off = AutofillState {
             picked: Some(OtpSource::Forwarding),
-            forwarding_usable: false,
-            forwarding_ready_for_sync: false,
-            gmail_connected: true,
-            gmail_needs_reconnect: false,
+            forwarding: ForwardingAutofill::Off,
+            gmail: GmailAutofill::Ready,
         };
         assert_eq!(picked_forwarding_off.selected(), OtpSource::Forwarding);
         assert!(!picked_forwarding_off.ready(OtpSource::Forwarding));
@@ -280,10 +334,8 @@ mod tests {
 
         let picked_gmail_ready = AutofillState {
             picked: Some(OtpSource::Gmail),
-            forwarding_usable: true,
-            forwarding_ready_for_sync: false,
-            gmail_connected: true,
-            gmail_needs_reconnect: false,
+            forwarding: ForwardingAutofill::AutofillOnly,
+            gmail: GmailAutofill::Ready,
         };
         assert_eq!(picked_gmail_ready.selected(), OtpSource::Gmail);
         assert_eq!(picked_gmail_ready.in_use(), Some(OtpSource::Gmail));
@@ -294,41 +346,28 @@ mod tests {
     fn gmail_needs_reconnect_stays_selected_but_is_not_ready_or_in_use() {
         let stale_gmail = AutofillState {
             picked: None,
-            forwarding_usable: false,
-            forwarding_ready_for_sync: false,
-            gmail_connected: true,
-            gmail_needs_reconnect: true,
+            forwarding: ForwardingAutofill::Off,
+            gmail: GmailAutofill::NeedsReconnect,
         };
         assert_eq!(stale_gmail.selected(), OtpSource::Gmail);
         assert!(!stale_gmail.ready(OtpSource::Gmail));
         assert_eq!(stale_gmail.in_use(), None);
         assert!(!stale_gmail.background_sync_available());
-
-        // Reconnect flag alone when disconnected is also never ready.
-        let disconnected_reconnect = AutofillState {
-            picked: Some(OtpSource::Gmail),
-            gmail_connected: false,
-            gmail_needs_reconnect: true,
-            ..AutofillState::default()
-        };
-        assert!(!disconnected_reconnect.ready(OtpSource::Gmail));
-        assert_eq!(disconnected_reconnect.in_use(), None);
+        assert!(stale_gmail.gmail_needs_reconnect());
     }
 
     #[test]
     fn forwarding_needs_ready_for_sync_to_allow_background_sync() {
         let waiting_confirmation = AutofillState {
             picked: Some(OtpSource::Forwarding),
-            forwarding_usable: true,
-            forwarding_ready_for_sync: false,
-            gmail_connected: true,
-            gmail_needs_reconnect: false,
+            forwarding: ForwardingAutofill::AutofillOnly,
+            gmail: GmailAutofill::Ready,
         };
         assert_eq!(waiting_confirmation.in_use(), Some(OtpSource::Forwarding));
         assert!(!waiting_confirmation.background_sync_available());
 
         let confirmed = AutofillState {
-            forwarding_ready_for_sync: true,
+            forwarding: ForwardingAutofill::ReadyForSync,
             ..waiting_confirmation
         };
         assert_eq!(confirmed.in_use(), Some(OtpSource::Forwarding));
@@ -337,8 +376,7 @@ mod tests {
 
     fn forwarding() -> AutofillState {
         AutofillState {
-            forwarding_usable: true,
-            forwarding_ready_for_sync: true,
+            forwarding: ForwardingAutofill::ReadyForSync,
             ..AutofillState::default()
         }
     }

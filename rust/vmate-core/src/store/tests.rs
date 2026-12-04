@@ -1,6 +1,6 @@
 use std::fs;
 
-use crate::remote::backend::identity::{KEPT_SIGN_OUT, Refresh};
+use crate::remote::backend::identity::{KEPT_SIGN_OUT, StoredRefresh};
 use crate::{Core, PAGES};
 
 #[tokio::test]
@@ -15,7 +15,7 @@ async fn dropping_the_last_students_token_keeps_the_pages() {
     // Set aside on another server: dropped without a call.
     core.write_plain(
         KEPT_SIGN_OUT,
-        &Refresh {
+        &StoredRefresh {
             server: "https://elsewhere.invalid".into(),
             token: "t".into(),
             regno: "22BCE0002".into(),

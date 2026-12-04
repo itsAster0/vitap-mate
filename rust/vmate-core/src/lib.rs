@@ -101,6 +101,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use tracing::field::Empty;
 use tracing::{Instrument, Span, info, info_span, warn};
+use vmate_domain::foundations::secret::SecretString;
 use vmate_domain::policy::page_state::PageId;
 use vmate_domain::policy::problem::CoreError;
 use vmate_domain::policy::queue::RunKey;
@@ -168,7 +169,7 @@ struct Account {
     username: String,
     /// Always there: a saved account without one (another phone's) is a
     /// [`store::account::Saved`], never an `Account`.
-    password: String,
+    password: SecretString,
     /// VTOP's registration number, saved at the first sign-in (the college email ends with it).
     registration_number: Option<String>,
 }
@@ -211,13 +212,14 @@ impl Session {
     fn new(account: Account, shared: &Arc<Shared>) -> Result<Self, CoreError> {
         let username =
             Username::parse(&account.username).map_err(|_| CoreError::InvalidCredentials)?;
-        let password =
-            Password::parse(&account.password).map_err(|_| CoreError::InvalidCredentials)?;
+        let password = Password::parse(account.password.expose())
+            .map_err(|_| CoreError::InvalidCredentials)?;
         let cookies = store::cookies::SessionCookies::new();
         let client = VtopClient::builder()
             .config(dev::vtop_config(shared))
             .transport(transport::current(shared)?)
-            .cookie_store(cookies.clone());
+            .cookie_store(cookies.clone())
+            .clock(shared.runtime.vtop_clock());
         Ok(Self {
             client: client.with_credentials(username, password)?,
             cookies,

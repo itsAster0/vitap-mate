@@ -15,9 +15,9 @@ import kotlinx.coroutines.launch
 import vitapmate.core.Attendance
 import vitapmate.core.AttendanceCourse
 import vitapmate.core.AttendancePlan
+import vitapmate.core.PageActivity
 import vitapmate.core.PageId
 import vitapmate.data.Histories
-import vitapmate.data.PageActivity
 import vitapmate.data.PageState
 import vitapmate.data.Settings
 import vitapmate.data.rememberPage
@@ -42,7 +42,7 @@ import vitapmate.ui.rememberSyncedPager
  */
 @Composable
 fun AttendanceScreen() {
-    val page = rememberPage<Attendance>(PageId.ATTENDANCE)
+    val page = rememberPage<Attendance>(PageId.Attendance)
     val scope = rememberCoroutineScope()
     var filter by rememberSaveable { mutableStateOf(Kind.All) }
     var open by rememberSaveable { mutableStateOf<String?>(null) }

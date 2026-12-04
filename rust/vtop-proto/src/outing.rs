@@ -593,7 +593,10 @@ fn limited_text(value: &str, label: &str, max_length: u32) -> VtopResult<String>
 }
 
 fn offered_time(time: OutingTime, hours: &[u8], label: &str) -> VtopResult<()> {
-    if !offered(hours, i32::from(time.hour) * 60 + i32::from(time.minute)) {
+    if !offered(
+        hours,
+        i32::from(time.hour()) * 60 + i32::from(time.minute()),
+    ) {
         return Err(invalid(&format!(
             "{label} time is outside the allowed hours"
         )));

@@ -51,7 +51,7 @@ fn ready_jwt_is_reused_until_renew_ahead_then_cleared_before_refresh() {
     // Within RENEW_AHEAD_MS: clears expired socket auth before fetching a new token via refresh.
     let (step, effects) =
         machine.next_step(&input(Some(&refresh), true, 1_000_000 - RENEW_AHEAD_MS));
-    assert!(matches!(step, Step::FetchToken(Grant::Refresh(r)) if r.token == "vrt_1"));
+    assert!(matches!(step, Step::FetchToken(Grant::Refresh(r)) if r.token.expose() == "vrt_1"));
     assert_eq!(
         effects,
         vec![Effect::SetSocketAuth(None), Effect::SaveJwt(None)]
@@ -87,7 +87,10 @@ fn a_saved_jwt_is_taken_up_after_a_restart_only_while_fresh_and_for_its_student(
     let (step, effects) = machine.next_step(&with(&saved, &refresh, REGNO, 900_000));
     assert!(matches!(step, Step::Ready(_)));
     assert!(effects.contains(&Effect::SetSocketAuth(Some("jwt-saved".into()))));
-    assert_eq!(machine.socket_jwt().as_deref(), Some("jwt-saved"));
+    assert_eq!(
+        machine.socket_jwt().as_ref().map(|t| t.expose()),
+        Some("jwt-saved")
+    );
 
     // Too close to its end, or another student's: renewed instead.
     for (regno, now_ms) in [(REGNO, 1_000_000 - RENEW_AHEAD_MS), ("22BCE0002", 0)] {
@@ -129,7 +132,7 @@ fn trailing_slash_in_server_url_still_matches_refresh_token() {
         now_ms: 0,
     };
     let (step, _) = machine.next_step(&step_in);
-    assert!(matches!(step, Step::FetchToken(Grant::Refresh(r)) if r.token == "vrt_1"));
+    assert!(matches!(step, Step::FetchToken(Grant::Refresh(r)) if r.token.expose() == "vrt_1"));
 }
 
 #[test]
@@ -158,7 +161,10 @@ fn stale_device_removed_never_wipes_a_newer_generation() {
     let (applied, effects) = machine.on_device_removed(old_stamp.generation);
     assert!(!applied);
     assert!(effects.is_empty());
-    assert_eq!(machine.socket_jwt().as_deref(), Some("jwt-new"));
+    assert_eq!(
+        machine.socket_jwt().as_ref().map(|t| t.expose()),
+        Some("jwt-new")
+    );
 
     // Routine refresh keeps the same generation, so a real device_removed still applies.
     let (refreshed, _) = machine.on_issued(
@@ -199,7 +205,10 @@ fn stale_jwt_rejected_does_not_invalidate_a_newer_jwt() {
     let (changed, effects) = machine.on_jwt_rejected(Some(first.jwt_epoch));
     assert!(!changed);
     assert!(effects.is_empty());
-    assert_eq!(machine.socket_jwt().as_deref(), Some("jwt-2"));
+    assert_eq!(
+        machine.socket_jwt().as_ref().map(|t| t.expose()),
+        Some("jwt-2")
+    );
 
     let (changed, effects) = machine.on_jwt_rejected(Some(second.jwt_epoch));
     assert!(changed);
@@ -287,7 +296,10 @@ fn a_proved_ticket_is_traded_in_again_until_the_server_says_no() {
             message: String::new(),
         },
     ] {
-        assert_eq!(ticket(&mut machine, 1).as_deref(), Some("t1"));
+        assert_eq!(
+            ticket(&mut machine, 1).as_ref().map(|t| t.expose()),
+            Some("t1")
+        );
         assert_eq!(
             machine.on_token_refused(GrantKind::Ticket, &error),
             (false, Vec::new())
@@ -309,7 +321,10 @@ fn a_proved_ticket_is_traded_in_again_until_the_server_says_no() {
         code: ServerCode::Unknown("challenge_invalid".into()),
         message: String::new(),
     };
-    assert_eq!(ticket(&mut machine, 1).as_deref(), Some("t1"));
+    assert_eq!(
+        ticket(&mut machine, 1).as_ref().map(|t| t.expose()),
+        Some("t1")
+    );
     assert_eq!(
         machine.on_token_refused(GrantKind::Ticket, &unknown),
         (false, Vec::new())

@@ -174,11 +174,11 @@ impl PageFetcher for FakeFetcher {
 
     fn report_background_problem(&self, _problem: Problem) {}
 
-    fn cached_page(&self, _page: PageId, _item: &str, _flow: &str) -> Option<PageData> {
+    fn cached_page(&self, _page: &PageId, _item: &str, _flow: &str) -> Option<PageData> {
         *self.saved.lock().unwrap()
     }
 
-    fn cached_content(&self, _page: PageId, _item: &str, _flow: &str) -> Option<PageContent> {
+    fn cached_content(&self, _page: &PageId, _item: &str, _flow: &str) -> Option<PageContent> {
         self.saved.lock().unwrap().map(|data| PageContent::Marks {
             data: vtop_analytics::marks::Marks {
                 semester_id: String::new(),

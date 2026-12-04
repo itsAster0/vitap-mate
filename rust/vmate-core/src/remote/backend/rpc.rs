@@ -226,10 +226,16 @@ impl Core {
             let device = self.device();
             let time = self.shared.unix_now().saturating_add(device.clock_offset);
             let signed = json!({
-                "key": device_sig::public_key(&device.seed).unwrap_or_default(),
+                "key": device_sig::public_key(device.seed.expose()).unwrap_or_default(),
                 "time": time,
-                "sig": device_sig::sign(&device.seed, "CALL", &format!("/{path}"), time, text.as_bytes())
-                    .unwrap_or_default(),
+                "sig": device_sig::sign(
+                    device.seed.expose(),
+                    "CALL",
+                    &format!("/{path}"),
+                    time,
+                    text.as_bytes()
+                )
+                .unwrap_or_default(),
             });
             let args = json!({ "signed": signed, "payload": text });
             match self.run(flow, kind, path, args).await {
