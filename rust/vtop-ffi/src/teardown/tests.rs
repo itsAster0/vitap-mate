@@ -1,7 +1,7 @@
 use std::fs;
 
 use crate::Core;
-use crate::settings::SettingChange;
+use vmate_domain::policy::settings_rows::SettingChange;
 
 #[test]
 fn another_student_loses_the_last_ones_photo_and_setup() {

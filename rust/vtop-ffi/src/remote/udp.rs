@@ -20,8 +20,8 @@ use crate::Core;
 use crate::remote::backend::Kind;
 use crate::remote::plugins::{self, UdpRequest, UdpRouteError};
 use crate::remote::route::unpacked;
-use crate::remote::server_code::ServerCode;
 use crate::transport::TransportError;
+use vmate_domain::policy::server_code::ServerCode;
 
 const GATEWAY: &str = "udp-gateway.json";
 pub(crate) const WIRE_DIR: &str = "udp";

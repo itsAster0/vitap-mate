@@ -8,7 +8,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import vitapmate.core.ConsentAnswer
 import vitapmate.core.ConsentAsk
-import vitapmate.core.RegnoAnswer
+import vitapmate.domain.RegnoAnswer
 
 /**
  * UI mirror for Rust's "Share your registration number?" sheet (`regno.rs` / `consent.rs`):

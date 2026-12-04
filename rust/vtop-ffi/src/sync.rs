@@ -13,13 +13,15 @@ use std::sync::{Arc, Mutex, PoisonError};
 use futures::FutureExt;
 use futures::future::BoxFuture;
 
-use crate::page_watch::PageId;
+use crate::Core;
 use crate::runtime::TimedOut;
-use crate::schedule::{FlightError, RunKey, RunOpts, RunSource};
-use crate::settings::SettingChange;
-use crate::sync_health::{PauseReason, SyncHealth};
-use crate::{Core, CoreError};
+use crate::schedule::{FlightError, RunOpts};
 use vmate_domain::pages::outing::OutingStanding;
+use vmate_domain::policy::page_state::PageId;
+use vmate_domain::policy::problem::CoreError;
+use vmate_domain::policy::queue::{RunKey, RunSource};
+use vmate_domain::policy::settings_rows::SettingChange;
+use vmate_domain::policy::sync_health::{PauseReason, SyncHealth};
 
 /// Which run: background sync leaves out the profile, the course page and (unless a trip is
 /// pending) outings, and checks one course's files a run instead.
@@ -78,7 +80,7 @@ impl SyncPage {
     fn name(&self) -> &'static str {
         match self {
             Self::Semesters => "semesters",
-            Self::Page(page, _) => page.row().sync,
+            Self::Page(page, _) => page.sync_name(),
         }
     }
 
@@ -129,8 +131,7 @@ impl SyncSource for CoreSource {
             SyncPage::Semesters => {
                 async move { core.fetch_semesters(flow).await.map(drop) }.boxed()
             }
-            SyncPage::Page(page, item) => page
-                .fetch(core, flow, item)
+            SyncPage::Page(page, item) => crate::page_watch::fetch(page, core, flow, item)
                 .map(|got| got.map(drop))
                 .boxed(),
         }
@@ -429,7 +430,7 @@ impl Run {
             .core
             .settings
             .get()
-            .tunable(crate::settings::TunableKey::SyncBiometricDays);
+            .tunable(vmate_domain::policy::settings_rows::TunableKey::SyncBiometricDays);
         let days = biometric_days(today, &complete, usize::try_from(days).unwrap_or(0));
         pages.extend(
             days.into_iter()
@@ -453,7 +454,7 @@ impl Run {
         Ok(())
     }
 
-    /// The course part after the one checked last ([`crate::Settings::sync_course`]).
+    /// The course part after the one checked last ([`vmate_domain::policy::settings_rows::Settings::sync_course`]).
     fn next_course(&self) -> Option<String> {
         let ids = self.source.course_ids(&self.flow);
         let last = self.core.settings().sync_course;

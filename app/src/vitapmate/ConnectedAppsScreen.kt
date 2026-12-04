@@ -33,7 +33,7 @@ import kotlinx.coroutines.launch
 import vitapmate.core.AccessKey
 import vitapmate.core.ConnectedApps
 import vitapmate.core.Core
-import vitapmate.core.KeyKind
+import vitapmate.domain.KeyKind
 import vitapmate.core.LiveTopic
 import vitapmate.core.ServerPush
 import vitapmate.core.defaultServer

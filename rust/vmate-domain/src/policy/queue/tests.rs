@@ -1,12 +1,18 @@
 //! The fetch queue's decisions, event by event, and how a [`RunKey`] prints.
 
-use super::{ap1, page_key};
-use crate::page_watch::PageId;
-use crate::schedule::RunKey;
-use crate::schedule::queue::{
-    FetchQueue, MAX_AGE_BONUS, QueueConfig, QueueEffect, QueueEvent, RunSource, Slot, Ticket,
-    priority,
-};
+use super::*;
+
+fn page_key(page: PageId, semester: Option<&str>) -> RunKey {
+    RunKey::Page {
+        page,
+        item: String::new(),
+        semester: semester.map(str::to_owned),
+    }
+}
+
+fn ap1(page: PageId) -> RunKey {
+    page_key(page, Some("AP1"))
+}
 
 #[test]
 fn run_key_display_matches_old_strings() {

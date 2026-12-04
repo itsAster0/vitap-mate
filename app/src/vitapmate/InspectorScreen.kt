@@ -26,8 +26,8 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import vitapmate.observability.Inspector
-import vitapmate.core.FlowSummary
-import vitapmate.core.LogLevel
+import vitapmate.domain.FlowSummary
+import vitapmate.domain.LogLevel
 import vitapmate.ui.EmptyView
 
 fun clock(t: Long): String = SimpleDateFormat("HH:mm:ss", Locale.ROOT).format(Date(t))

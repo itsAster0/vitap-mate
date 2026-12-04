@@ -1,6 +1,6 @@
 package vitapmate.features.grades
 
-import vitapmate.core.PageId
+import vitapmate.domain.PageId
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.material3.*

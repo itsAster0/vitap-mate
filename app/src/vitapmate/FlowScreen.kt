@@ -22,9 +22,9 @@ import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Share2
 import kotlinx.coroutines.launch
 import vitapmate.observability.Inspector
-import vitapmate.core.FlowDetail
-import vitapmate.core.LogLevel
-import vitapmate.core.LogLine
+import vitapmate.domain.FlowDetail
+import vitapmate.domain.LogLevel
+import vitapmate.domain.LogLine
 import vitapmate.observability.Log
 import vitapmate.ui.AppTheme
 import vitapmate.ui.ToastTone

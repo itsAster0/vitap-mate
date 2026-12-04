@@ -15,7 +15,7 @@ import com.composables.icons.lucide.Lock
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Zap
 import vitapmate.core.ConnectedApps
-import vitapmate.core.CookieKind
+import vitapmate.domain.CookieKind
 import vitapmate.core.ServerSession
 import vitapmate.core.ServerStorage
 import vitapmate.core.SessionSource

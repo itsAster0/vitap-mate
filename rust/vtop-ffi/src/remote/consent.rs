@@ -20,71 +20,22 @@ use std::path::PathBuf;
 use std::sync::{MutexGuard, PoisonError};
 
 use futures::channel::oneshot;
-use serde::{Deserialize, Serialize};
 use tracing::{info, warn};
 
-use crate::remote::handover::{HandoverAsk, HandoverStatus};
-use crate::remote::regno::RegnoAnswer;
-use crate::settings::TunableKey;
-use crate::{Core, CoreError, Shared, store, traced_sync};
+use crate::{Core, Shared, store, traced_sync};
+use vmate_domain::policy::handover_board::{HandoverAsk, HandoverStatus};
+use vmate_domain::policy::problem::CoreError;
+use vmate_domain::policy::prompt_board::RegnoAnswer;
+use vmate_domain::policy::prompt_board::{
+    ConsentDecision, CookieAnswer, CookieKind, CookiePayload, DeniedWhy, HandoverSheetPhase,
+    SentWhy, StoredConsent,
+};
+use vmate_domain::policy::settings_rows::TunableKey;
 
 pub(crate) const FILE: &str = "consent.json";
 /// How long an answer covers the rest of its flow (one screen's pages, `sync.all`).
 const FLOW_GRANT_S: i64 = 120;
 const DEFAULT_WAIT_SECS: i32 = 60;
-
-/// Why the session would leave the phone; each is remembered on its own.
-#[derive(
-    Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, uniffi::Enum,
-)]
-#[serde(rename_all = "snake_case")]
-pub enum CookieKind {
-    /// The Server or UDP route fetching VTOP.
-    Route,
-    /// The server checking who the student is (Server page, Connected apps, forwarding).
-    Account,
-    /// A connected app asking for a live session.
-    Handover,
-}
-
-impl CookieKind {
-    fn as_str(self) -> &'static str {
-        match self {
-            Self::Route => "route",
-            Self::Account => "account",
-            Self::Handover => "handover",
-        }
-    }
-}
-
-/// What leaves the phone when cookie consent is granted.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, uniffi::Enum)]
-pub enum CookiePayload {
-    /// Only the VTOP session cookie.
-    Cookie,
-    /// The VTOP session cookie and the saved password.
-    CookieAndPassword,
-}
-
-/// The student's answer to the cookie dialog. A no is never remembered, so it carries no tick.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum CookieAnswer {
-    Deny,
-    Allow {
-        /// Don't ask again for this kind.
-        remember: bool,
-    },
-}
-
-/// The phase of a connected app's approve sheet.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
-pub enum HandoverSheetPhase {
-    Asking,
-    Sending,
-    Sent,
-    Failed { reason: String },
-    Expired,
-}
 
 /// The consent prompt to show now, pushed through [`crate::AppEvents::on_consent`].
 #[derive(Debug, Default, Clone, PartialEq, Eq, uniffi::Enum)]
@@ -122,75 +73,6 @@ pub enum ConsentAnswer {
     NotNow,
     Approve,
     Deny,
-}
-
-/// Why [`allowed`] said yes or no; logged as `decision`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum ConsentDecision {
-    Sent(SentWhy),
-    Denied(DeniedWhy),
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum SentWhy {
-    /// A background run on the route the student ticked "don't ask again" for.
-    RememberedUnattended,
-    Remembered,
-    /// A yes earlier in the same flow.
-    Flow,
-    Asked,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum DeniedWhy {
-    NoGate,
-    Unattended,
-    /// A no earlier in the same flow.
-    Flow,
-    /// A call the student didn't start, with nothing remembered.
-    Quiet,
-    Asked,
-    /// The dialog failed.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "kept for stable decision log names")
-    )]
-    Error,
-}
-
-impl ConsentDecision {
-    pub(crate) fn is_sent(self) -> bool {
-        matches!(self, Self::Sent(_))
-    }
-
-    /// The log's spelling, kept stable for anyone reading old logs.
-    pub(crate) fn as_str(self) -> &'static str {
-        match self {
-            Self::Sent(SentWhy::RememberedUnattended) => "sent_remembered_unattended",
-            Self::Sent(SentWhy::Remembered) => "sent_remembered",
-            Self::Sent(SentWhy::Flow) => "sent_flow",
-            Self::Sent(SentWhy::Asked) => "sent_asked",
-            Self::Denied(DeniedWhy::NoGate) => "denied_no_gate",
-            Self::Denied(DeniedWhy::Unattended) => "denied_unattended",
-            Self::Denied(DeniedWhy::Flow) => "denied_flow",
-            Self::Denied(DeniedWhy::Quiet) => "denied_quiet",
-            Self::Denied(DeniedWhy::Asked) => "denied_asked",
-            Self::Denied(DeniedWhy::Error) => "denied_error",
-        }
-    }
-}
-
-impl std::fmt::Display for ConsentDecision {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(self.as_str())
-    }
-}
-
-/// [`FILE`] on disk: `{"remembered":["route","account","handover"]}`. The kinds' names are
-/// [`CookieKind`]'s serde names; `stored_format_roundtrips` pins them.
-#[derive(Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-struct Stored {
-    remembered: BTreeSet<CookieKind>,
 }
 
 struct CookiePrompt {
@@ -350,7 +232,10 @@ fn log_ui(src: &str, message: &str, flow: &str, fields: &[(&str, String)]) {
 
 /// Loads the remembered kinds; called when the core opens.
 pub(crate) fn load(core: &Core) {
-    let remembered = core.read::<Stored>(FILE).unwrap_or_default().remembered;
+    let remembered = core
+        .read::<StoredConsent>(FILE)
+        .unwrap_or_default()
+        .remembered;
     let mut state = core.shared.consent();
     (state.path, state.remembered) = (Some(core.at(FILE)), remembered);
 }
@@ -368,7 +253,7 @@ fn save(state: &State) {
     let Some(path) = &state.path else {
         return;
     };
-    let stored = Stored {
+    let stored = StoredConsent {
         remembered: state.remembered.clone(),
     };
     let result = serde_json::to_vec(&stored)
@@ -758,8 +643,8 @@ async fn ask_handover(shared: &Shared, flow: &str, ask: HandoverAsk) -> bool {
         let id = state.alloc_id();
         let (tx, rx) = oneshot::channel();
         let via = ask.asker.as_ref().map_or("-", |a| match a.via {
-            crate::remote::keys::KeyKind::Browser => "browser",
-            crate::remote::keys::KeyKind::Mcp => "mcp",
+            vmate_domain::policy::handover_board::KeyKind::Browser => "browser",
+            vmate_domain::policy::handover_board::KeyKind::Mcp => "mcp",
         });
         let ip_seen = ask
             .asker

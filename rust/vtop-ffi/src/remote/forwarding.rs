@@ -24,8 +24,9 @@ use vtop_core::spec;
 use vtop_core::types::StudentProfile;
 
 use crate::remote::backend::Kind;
-use crate::remote::server_code::ServerCode;
-use crate::{Core, CoreError, ForwardingOffKind, PAGES, Slot, traced, traced_sync};
+use crate::{Core, PAGES, Slot, traced, traced_sync};
+use vmate_domain::policy::problem::{CoreError, ForwardingOffKind};
+use vmate_domain::policy::server_code::ServerCode;
 
 pub(crate) const FILE: &str = "forwarding.json";
 /// Addresses this phone still has to leave on the edge, kept past sign-out (not a student

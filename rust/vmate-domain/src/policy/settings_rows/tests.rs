@@ -1,0 +1,438 @@
+use std::collections::BTreeMap;
+
+use super::*;
+
+#[test]
+fn defaults_match_kotlin() {
+    let s = Settings::default();
+    assert!(!s.show_skip_advice);
+    assert!(!s.calculated_insights);
+    assert!(!s.storage_note_seen);
+    assert_eq!(s.otp_source, None);
+    assert!(s.haptics);
+    assert!(s.auto_refresh);
+    assert!(!s.show_background_errors);
+    assert!(s.semester_picker);
+    assert_eq!(s.timetable_view, TimetableViewMode::Agenda);
+    assert_eq!(s.theme_mode, ThemeMode::System);
+    assert_eq!(s.color_choice, None);
+    assert!(!s.pure_black);
+    assert_eq!(s.display_size, 100);
+    assert_eq!(s.avatar_path, None);
+    assert_eq!(s.nav_tabs, vec!["timetable", "attendance", "more"]);
+    assert!(!s.developer_enabled);
+    assert!(!s.inspect_traffic);
+    assert!(s.http_engine);
+    assert!(!s.background_sync);
+    assert!(!s.live_updates);
+    assert!(!s.class_mode);
+    assert!(!s.assistant);
+    assert!(!s.calendar_sync);
+    assert!(!s.onboarded);
+    assert!(!s.onboarding_pending);
+    assert_eq!(s.student, None);
+    assert!(s.wrapped_seen.is_empty());
+    assert!(s.wrapped_hide_grades.is_empty());
+    assert!(!s.wrapped_hide_name);
+    assert!(!s.wrapped_hide_hostel);
+    assert_eq!(s.sync_hours, 3);
+    assert_eq!(s.sync_paused, None);
+    assert_eq!(s.sync_otp_misses, 0);
+    assert_eq!(s.sync_course, None);
+    assert!(s.notify_off.is_empty());
+    assert!(s.tuned.is_empty());
+
+    type ExpectedTunable = (
+        TunableKey,
+        &'static str,
+        &'static str,
+        &'static str,
+        i32,
+        i32,
+        i32,
+        &'static str,
+    );
+    let expected_tunables: &[ExpectedTunable] = &[
+        (
+            TunableKey::PageMaxAge,
+            "dev_page_max_age_h",
+            "Page max age",
+            "h",
+            6,
+            1,
+            168,
+            "Older pages fetch again on open and on return",
+        ),
+        (
+            TunableKey::JustFetched,
+            "dev_just_fetched_min",
+            "Just fetched",
+            "min",
+            10,
+            0,
+            120,
+            "A page that finished this recently while away isn't fetched again",
+        ),
+        (
+            TunableKey::CalendarMaxAge,
+            "dev_calendar_max_age_h",
+            "Calendar max age",
+            "h",
+            24,
+            1,
+            720,
+            "The academic calendar fetches again when this old",
+        ),
+        (
+            TunableKey::SweepMaxAge,
+            "dev_sweep_max_age_h",
+            "Background refresh age",
+            "h",
+            12,
+            1,
+            168,
+            "Pages not on screen this old refresh in the open-app sweep",
+        ),
+        (
+            TunableKey::SweepCooldown,
+            "dev_sweep_cooldown_min",
+            "Background refresh gap",
+            "min",
+            15,
+            0,
+            1440,
+            "At most one sweep in this long",
+        ),
+        (
+            TunableKey::SweepQuick,
+            "dev_sweep_quick_s",
+            "Quick fetch",
+            "s",
+            2,
+            1,
+            60,
+            "A sweep starts only after a page fetch this fast",
+        ),
+        (
+            TunableKey::SlowPage,
+            "dev_slow_page_s",
+            "Background page timeout",
+            "s",
+            5,
+            1,
+            120,
+            "A slower page stops the sweep",
+        ),
+        (
+            TunableKey::FetchLanes,
+            "dev_fetch_lanes",
+            "Pages at once",
+            "pages",
+            10,
+            2,
+            40,
+            "Page fetches that run at the same time at first; quick fetches add one, a failed or slow one halves it",
+        ),
+        (
+            TunableKey::SlowFetch,
+            "dev_slow_fetch_s",
+            "Slow link",
+            "s",
+            4,
+            1,
+            60,
+            "A page fetch this slow halves the pages at once; when recent ones are, the sweep waits",
+        ),
+        (
+            TunableKey::QueueDrop,
+            "dev_queue_drop_s",
+            "Waiting fetch limit",
+            "s",
+            60,
+            5,
+            600,
+            "An automatic fetch for a page left behind is dropped after waiting this long",
+        ),
+        (
+            TunableKey::VtopTimeout,
+            "dev_vtop_timeout_s",
+            "VTOP request timeout",
+            "s",
+            30,
+            5,
+            180,
+            "One VTOP request, from the next launch",
+        ),
+        (
+            TunableKey::SessionReuse,
+            "dev_session_reuse_min",
+            "VTOP session reuse",
+            "min",
+            0,
+            0,
+            10_080,
+            "A saved session older than this signs in again at launch; 0: any age",
+        ),
+        (
+            TunableKey::OtpPoll,
+            "dev_otp_poll_s",
+            "OTP check without the live socket",
+            "s",
+            2,
+            1,
+            30,
+            "How often the OTP prompt checks Gmail, or forwarded mail when the server can't push it",
+        ),
+        (
+            TunableKey::SessionAnswer,
+            "dev_session_answer_s",
+            "Session request timeout",
+            "s",
+            15,
+            3,
+            60,
+            "How long the phone tries to answer a browser's or AI app's session request",
+        ),
+        (
+            TunableKey::CookieAsk,
+            "dev_cookie_ask_s",
+            "Cookie consent wait",
+            "s",
+            60,
+            10,
+            300,
+            "How long the 'send your VTOP cookie?' dialog waits before it counts as Cancel",
+        ),
+        (
+            TunableKey::SyncBiometricDays,
+            "dev_sync_bio_days",
+            "Biometric days per sync",
+            "days",
+            3,
+            0,
+            7,
+            "Recent days not final in the cache, newest first; 0 turns it off",
+        ),
+        (
+            TunableKey::CampusFetchGap,
+            "dev_campus_gap_s",
+            "Campus fetch gap",
+            "s",
+            3,
+            0,
+            30,
+            "Pause between biometric days in the Wrapped fetch",
+        ),
+        (
+            TunableKey::CampusFetchAtOnce,
+            "dev_campus_at_once",
+            "Campus fetch at once",
+            "days",
+            2,
+            1,
+            3,
+            "Biometric days the Wrapped fetch asks VTOP for at the same time",
+        ),
+        (
+            TunableKey::WrappedRefetch,
+            "dev_wrapped_refetch_h",
+            "Wrapped refetch age",
+            "h",
+            12,
+            1,
+            168,
+            "Pages with nothing posted yet fetch again for Wrapped when this old",
+        ),
+        (
+            TunableKey::ProofTimeout,
+            "dev_proof_bg_timeout_s",
+            "Background proof timeout",
+            "s",
+            90,
+            20,
+            300,
+            "The account proof after sign-in gives up after this long and tries again at the next open",
+        ),
+        (
+            TunableKey::ProofOnCellular,
+            "dev_proof_cellular",
+            "Background proof on mobile data",
+            "on",
+            0,
+            0,
+            1,
+            "1: the account proof after sign-in (about 1.5 MB) may run on mobile data too",
+        ),
+        (
+            TunableKey::QueueUserWeight,
+            "dev_queue_user_pts",
+            "User fetch bonus",
+            "pts",
+            2000,
+            0,
+            10_000,
+            "Priority bonus for runs the student asked for",
+        ),
+        (
+            TunableKey::QueueShownWeight,
+            "dev_queue_shown_pts",
+            "On-screen bonus",
+            "pts",
+            300,
+            0,
+            2000,
+            "Priority bonus while the page is on screen",
+        ),
+        (
+            TunableKey::QueueScreenWeight,
+            "dev_queue_screen_pts",
+            "Screen fetch priority",
+            "pts",
+            100,
+            0,
+            1000,
+            "Base priority for fetches started by a screen",
+        ),
+        (
+            TunableKey::QueueSyncWeight,
+            "dev_queue_sync_pts",
+            "Sync priority",
+            "pts",
+            60,
+            0,
+            1000,
+            "Base priority for Fetch all and background sync",
+        ),
+        (
+            TunableKey::QueueSweepWeight,
+            "dev_queue_sweep_pts",
+            "Sweep priority",
+            "pts",
+            40,
+            0,
+            1000,
+            "Base priority for the open-app stale-page sweep",
+        ),
+        (
+            TunableKey::QueueHistoryWeight,
+            "dev_queue_history_pts",
+            "History sync priority",
+            "pts",
+            20,
+            0,
+            1000,
+            "Base priority for background class-history refreshes",
+        ),
+        (
+            TunableKey::QueueWaiterWeight,
+            "dev_queue_waiter_pts",
+            "Waiter bonus",
+            "pts",
+            20,
+            0,
+            500,
+            "Priority bonus per caller currently waiting on a fetch",
+        ),
+        (
+            TunableKey::QueueAgeWeight,
+            "dev_queue_age_pts",
+            "Queue age bonus",
+            "pts/s",
+            1,
+            0,
+            100,
+            "Priority gained per second waited so background runs don't starve",
+        ),
+        (
+            TunableKey::FetchLanesMin,
+            "dev_fetch_lanes_min",
+            "Fewest pages at once",
+            "pages",
+            2,
+            1,
+            40,
+            "Failed or slow fetches never halve the pages at once below this",
+        ),
+        (
+            TunableKey::FetchLanesMax,
+            "dev_fetch_lanes_max",
+            "Most pages at once",
+            "pages",
+            40,
+            1,
+            40,
+            "Quick fetches never raise the pages at once above this",
+        ),
+    ];
+
+    let all = tunables();
+    assert_eq!(all.len(), expected_tunables.len());
+    for (info, &(key, pref_key, title, unit, default, min, max, note)) in
+        all.iter().zip(expected_tunables)
+    {
+        assert_eq!(info.key, key);
+        assert_eq!(info.pref_key, pref_key);
+        assert_eq!(info.title, title);
+        assert_eq!(info.unit, unit);
+        assert_eq!(info.default, default);
+        assert_eq!(info.min, min);
+        assert_eq!(info.max, max);
+        assert_eq!(info.note, note);
+        assert_eq!(s.tunable(key), default);
+    }
+}
+#[test]
+fn stored_roundtrip() {
+    let stored = StoredSettings {
+        show_skip_advice: true,
+        calculated_insights: true,
+        storage_note_seen: true,
+        otp_source: Some(OtpSource::Forwarding),
+        haptics: false,
+        auto_refresh: false,
+        show_background_errors: true,
+        timetable_view: TimetableViewMode::Weekly,
+        theme_mode: ThemeMode::Light,
+        color_choice: Some("wallpaper".into()),
+        pure_black: true,
+        display_size: 110,
+        avatar_path: Some("/a/b.jpg".into()),
+        nav_tabs: vec!["attendance".into(), "more".into()],
+        developer_enabled: true,
+        inspect_traffic: true,
+        http_engine: false,
+        background_sync: true,
+        live_updates: true,
+        class_mode: true,
+        assistant: true,
+        calendar_sync: true,
+        onboarded: true,
+        onboarding_pending: false,
+        student: Some("22BCE1234".into()),
+        wrapped_seen: vec!["AP1".into()],
+        wrapped_hide_grades: vec!["AP2".into()],
+        wrapped_hide_name: true,
+        wrapped_hide_hostel: true,
+        sync_hours: 24,
+        sync_paused: Some("gmail_reconnect".into()),
+        sync_otp_misses: 0,
+        sync_course: Some("MAT1001".into()),
+        notify_off: vec![ChangeKind::Calendar],
+        tuned: BTreeMap::from([("dev_fetch_lanes".into(), 3)]),
+        vtop_compact: false,
+        vtop_desktop: true,
+        semester_picker: false,
+        outing_contact: Some("9876543210".into()),
+        download_folder: DownloadFolder::Chosen {
+            uri: "content://tree/1".into(),
+        },
+        ..StoredSettings::default()
+    };
+    let json = serde_json::to_string(&stored).unwrap();
+    let parsed: StoredSettings = serde_json::from_str(&json).unwrap();
+    assert_eq!(parsed, stored);
+
+    // An empty JSON object reads back as defaults (forward/backward compatibility).
+    let empty: StoredSettings = serde_json::from_str("{}").unwrap();
+    assert_eq!(Settings::from(empty), Settings::default());
+}

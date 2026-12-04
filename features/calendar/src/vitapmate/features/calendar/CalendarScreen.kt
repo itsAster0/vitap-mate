@@ -1,6 +1,6 @@
 package vitapmate.features.calendar
 
-import vitapmate.core.PageId
+import vitapmate.domain.PageId
 import vitapmate.ui.UpdatedFooter
 import androidx.compose.animation.*
 import androidx.compose.foundation.layout.*

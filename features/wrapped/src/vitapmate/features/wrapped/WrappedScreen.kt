@@ -45,7 +45,7 @@ import vitapmate.data.Problem
 import vitapmate.data.ProblemKind
 import vitapmate.data.SemesterChoice
 import vitapmate.data.Settings
-import vitapmate.core.TunableKey
+import vitapmate.domain.TunableKey
 import vitapmate.data.askedOtp
 import vitapmate.data.problemOf
 import vitapmate.observability.Log

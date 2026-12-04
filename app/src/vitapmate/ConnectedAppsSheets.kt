@@ -24,7 +24,7 @@ import com.composables.icons.lucide.Trash2
 import com.composables.icons.lucide.TriangleAlert
 import kotlinx.coroutines.launch
 import vitapmate.core.AccessKey
-import vitapmate.core.KeyKind
+import vitapmate.domain.KeyKind
 import vitapmate.core.LiveTopic
 import vitapmate.core.NewKey
 import vitapmate.core.PairApp

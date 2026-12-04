@@ -3,7 +3,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::*;
-use crate::{CoreError, Shared};
+use crate::Shared;
+use vmate_domain::policy::problem::CoreError;
 
 /// Reverses the text behind a tag; `open` fails for another phone's tag, and both fail
 /// while the Keystore is `down`.

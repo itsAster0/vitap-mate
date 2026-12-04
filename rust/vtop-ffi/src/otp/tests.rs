@@ -2,7 +2,8 @@ use std::sync::{Arc, Mutex};
 
 use super::{OtpChallenge, OtpListener};
 use crate::remote::consent;
-use crate::{Account, Core, CoreError, OtpVia, Session, Slot};
+use crate::{Account, Core, OtpVia, Session, Slot};
+use vmate_domain::policy::problem::CoreError;
 
 /// Every prompt the app was told, in order.
 #[derive(Default)]

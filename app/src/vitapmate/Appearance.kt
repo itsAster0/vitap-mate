@@ -19,7 +19,7 @@ import androidx.compose.ui.unit.*
 import com.composables.icons.lucide.Check
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.ZoomIn
-import vitapmate.core.displaySizes
+import vitapmate.domain.displaySizes
 import vitapmate.ui.ConnectedChoice
 import com.composables.icons.lucide.Moon
 import com.composables.icons.lucide.Smile
@@ -36,7 +36,7 @@ import androidx.graphics.shapes.toPath
 import vitapmate.ui.AppTheme
 import vitapmate.data.Settings
 import kotlinx.coroutines.launch
-import vitapmate.core.ThemeMode
+import vitapmate.domain.ThemeMode
 import vitapmate.observability.Log
 import vitapmate.ui.Palette
 import vitapmate.ui.appColorScheme

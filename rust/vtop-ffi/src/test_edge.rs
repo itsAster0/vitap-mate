@@ -17,7 +17,7 @@ use crate::Core;
 use crate::convex::{CallError, Served};
 use crate::remote::backend::identity::Refresh;
 use crate::remote::backend::{Backend, Kind};
-use crate::remote::server_code::ServerCode;
+use vmate_domain::policy::server_code::ServerCode;
 
 /// One call the fake server got.
 pub(crate) struct Request {

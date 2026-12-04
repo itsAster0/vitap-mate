@@ -117,6 +117,28 @@ pub enum RegnoAsk {
     ForFeature,
 }
 
+/// The log's spelling.
+impl RegnoSharing {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Unasked => "unasked",
+            Self::Shared => "shared",
+            Self::Declined => "declined",
+        }
+    }
+}
+
+/// The log's spelling.
+impl RegnoAnswer {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Share => "share",
+            Self::NotNow => "not_now",
+            Self::Dismissed => "dismissed",
+        }
+    }
+}
+
 /// Pure decision classification for cookie consent checks; matches stable log strings.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ConsentDecision {
@@ -2106,5 +2128,44 @@ mod tests {
             serde_json::from_str::<StoredConsent>(&reencoded).unwrap(),
             parsed
         );
+    }
+
+    #[test]
+    fn stored_format_roundtrips() {
+        let json = r#"{"remembered":["route","account","handover"]}"#;
+        let stored: StoredConsent = serde_json::from_str(json).unwrap();
+        assert_eq!(
+            stored.remembered,
+            BTreeSet::from([CookieKind::Route, CookieKind::Account, CookieKind::Handover])
+        );
+        assert_eq!(serde_json::to_string(&stored).unwrap(), json);
+        assert_eq!(
+            serde_json::from_str::<StoredConsent>(r#"{"remembered":[]}"#).unwrap(),
+            StoredConsent::default()
+        );
+    }
+
+    #[test]
+    fn decisions_log_their_old_names_and_only_sent_sends() {
+        use ConsentDecision::{Denied, Sent};
+        let all = [
+            (
+                Sent(SentWhy::RememberedUnattended),
+                "sent_remembered_unattended",
+            ),
+            (Sent(SentWhy::Remembered), "sent_remembered"),
+            (Sent(SentWhy::Flow), "sent_flow"),
+            (Sent(SentWhy::Asked), "sent_asked"),
+            (Denied(DeniedWhy::NoGate), "denied_no_gate"),
+            (Denied(DeniedWhy::Unattended), "denied_unattended"),
+            (Denied(DeniedWhy::Flow), "denied_flow"),
+            (Denied(DeniedWhy::Quiet), "denied_quiet"),
+            (Denied(DeniedWhy::Asked), "denied_asked"),
+            (Denied(DeniedWhy::Error), "denied_error"),
+        ];
+        for (decision, name) in all {
+            assert_eq!(decision.to_string(), name);
+            assert_eq!(decision.is_sent(), name.starts_with("sent"));
+        }
     }
 }

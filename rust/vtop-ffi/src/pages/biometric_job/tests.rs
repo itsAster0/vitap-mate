@@ -6,11 +6,11 @@ use vtop_core::SessionState;
 use vtop_core::types::{AcademicCalendarData, BiometricData, CalendarEntry};
 
 use super::*;
-use crate::problem::ProblemKind;
 use crate::runtime::ManualClock;
-use crate::settings::SettingChange;
 use crate::transport::{Foreign, HttpRequest, HttpResponse, HttpTransport, TransportError};
 use crate::{Account, Session, Shared};
+use vmate_domain::policy::problem::ProblemKind;
+use vmate_domain::policy::settings_rows::SettingChange;
 
 const SEM: &str = "AP2024253";
 /// 2026-07-10.

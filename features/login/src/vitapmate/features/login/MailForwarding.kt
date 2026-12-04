@@ -7,13 +7,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import vitapmate.core.CoreException
+import vitapmate.domain.CoreException
 import vitapmate.core.Forwarding
 import vitapmate.core.ForwardingOp
 import vitapmate.core.ForwardingPhase
 import vitapmate.data.AppCore
 import vitapmate.data.AppScope
-import vitapmate.core.OtpSource
+import vitapmate.domain.OtpSource
 import vitapmate.data.Settings
 import vitapmate.data.askedOtp
 import vitapmate.observability.Log

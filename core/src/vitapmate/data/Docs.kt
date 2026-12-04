@@ -27,13 +27,13 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import vitapmate.core.Doc
-import vitapmate.core.DocSort
+import vitapmate.domain.Doc
+import vitapmate.domain.DocSort
 import vitapmate.domain.FileLink
-import vitapmate.core.FolderFile
-import vitapmate.core.docKindOf
+import vitapmate.domain.FolderFile
+import vitapmate.domain.docKindOf
 import vitapmate.domain.MessTable
-import vitapmate.core.activeMessMenu
+import vitapmate.domain.activeMessMenu
 import vitapmate.observability.Log
 import vitapmate.observability.flow
 

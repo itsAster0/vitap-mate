@@ -25,12 +25,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import vitapmate.core.CacheScope
 import vitapmate.core.Core
-import vitapmate.core.CustomRow
+import vitapmate.domain.CustomRow
 import vitapmate.core.ServerDevice
-import vitapmate.core.SettingAction
-import vitapmate.core.SettingChange
-import vitapmate.core.SettingsPage
-import vitapmate.core.tunables
+import vitapmate.domain.SettingAction
+import vitapmate.domain.SettingChange
+import vitapmate.domain.SettingsPage
+import vitapmate.domain.tunables
 import vitapmate.data.AppCore
 import vitapmate.data.AppScope
 import vitapmate.data.OtpPrompt

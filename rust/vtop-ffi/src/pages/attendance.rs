@@ -5,7 +5,6 @@ use tracing::info;
 use vtop_core::spec;
 use vtop_core::types::{AcademicCalendarData, AttendanceData, FullAttendanceData, TimetableData};
 
-use crate::page_watch::PageId;
 use vmate_domain::pages::calendar::SemesterCalendar;
 use vmate_domain::pages::records;
 use vmate_domain::pages::records::{
@@ -13,9 +12,9 @@ use vmate_domain::pages::records::{
     ClassKind, ClassSlot, CourseOutlook, Timetable,
 };
 
-use crate::{
-    ATTENDANCE, ATTENDANCE_DETAIL, CALENDAR, Core, CoreError, TIMETABLE, traced, traced_sync,
-};
+use crate::{ATTENDANCE, ATTENDANCE_DETAIL, CALENDAR, Core, TIMETABLE, traced, traced_sync};
+use vmate_domain::policy::page_state::PageId;
+use vmate_domain::policy::problem::CoreError;
 
 #[uniffi::export]
 impl Core {

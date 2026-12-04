@@ -9,11 +9,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import vitapmate.core.Core
 import vitapmate.core.GmailAccount
-import vitapmate.core.OtpSource
+import vitapmate.domain.OtpSource
 import vitapmate.core.GmailClient
 import vitapmate.core.GmailException as CoreGmailException
 import vitapmate.core.GmailOtp
-import vitapmate.core.SyncResume
+import vitapmate.domain.SyncResume
 import vitapmate.core.gmailParseClient
 import vitapmate.observability.Log
 import vitapmate.observability.flow

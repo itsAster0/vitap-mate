@@ -9,26 +9,28 @@ use std::sync::{Arc, Mutex};
 use vtop_core::types::PersistedVtopSession;
 use vtop_shared::{device_sig, mail_seal};
 
-use crate::docs::{DocKind, DocSort};
 use crate::inspector::LogView;
-use vmate_domain::pages::changes_diff::ChangeKind;
-use vmate_domain::pages::mess_menu::MealWindow;
-
 use crate::pages::changes::FILE as CHANGES_FILE;
-use crate::remote::consent::{CookieKind, FILE as CONSENT_FILE};
+use crate::remote::consent::FILE as CONSENT_FILE;
 use crate::remote::forwarding::{
     ConfirmBy, FILE as FORWARDING_FILE, Forwarding, ForwardingReadiness, SetupStep,
 };
-use crate::remote::regno::{FILE as REGNO_FILE, RegnoSharing};
+use crate::remote::regno::FILE as REGNO_FILE;
 use crate::semester_choice::SemesterState;
-use crate::settings::{
-    DownloadFolder, OtpSource, SettingsStore, ThemeMode, TimetableViewMode, TunableKey,
-};
+use crate::settings::SettingsStore;
 use crate::store::account::{
     AccountStatus, Opening, PasswordCipher, RejectedBy, Sealing, Standing,
 };
 use crate::store::cookies::{Shared as SharedCookieSlot, SharedCookies};
 use crate::{ACCOUNT, Core, SELECTED, SEMESTERS, SESSION, Shared};
+use vmate_domain::foundations::docs::{DocKind, DocSort};
+use vmate_domain::policy::prompt_board::CookieKind;
+use vmate_domain::policy::prompt_board::RegnoSharing;
+use vmate_domain::policy::settings_rows::ChangeKind;
+use vmate_domain::policy::settings_rows::MealWindow;
+use vmate_domain::policy::settings_rows::{
+    DownloadFolder, OtpSource, ThemeMode, TimetableViewMode, TunableKey,
+};
 
 static SEQ: AtomicU64 = AtomicU64::new(0);
 

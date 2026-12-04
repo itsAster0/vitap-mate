@@ -3,35 +3,17 @@
 //! Inspector.
 
 use std::sync::{Arc, Mutex, PoisonError};
+use vmate_domain::contract::{ActivityEntry, ActivityRun, TrackEnd};
 
 use futures::channel::oneshot;
 
-use crate::problem::{Problem, ProblemKind};
+use crate::Core;
 use crate::runtime::Clock;
-use crate::{Core, CoreError};
+use vmate_domain::policy::problem::CoreError;
+use vmate_domain::policy::problem::{Problem, ProblemKind};
 
 /// Finished runs kept, newest first.
 pub(crate) const KEEP: usize = 30;
-
-/// How a run is going or how it ended; times in ms.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
-pub enum ActivityRun {
-    Running,
-    Done { ms: i64 },
-    Failed { ms: i64, problem: Problem },
-    Cancelled { ms: i64 },
-}
-
-/// One tracked run: `label` ("Refreshing attendance") in `flow`, started at `started_at`
-/// (unix ms). `id` tells two runs of one flow apart.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct ActivityEntry {
-    pub id: u64,
-    pub flow: String,
-    pub label: String,
-    pub started_at: i64,
-    pub run: ActivityRun,
-}
 
 /// What runs now, oldest first, and what finished, newest first (at most [`KEEP`]).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -92,14 +74,6 @@ pub(crate) struct Activity {
     state: Mutex<Tracker>,
     clock: Arc<dyn Clock>,
     push: ActivityPush,
-}
-
-/// How a run Kotlin tracks ended ([`Core::track_end`]).
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
-pub enum TrackEnd {
-    Done,
-    Failed { problem: Problem },
-    Cancelled,
 }
 
 impl Activity {

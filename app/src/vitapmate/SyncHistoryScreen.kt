@@ -12,7 +12,7 @@ import androidx.compose.ui.unit.dp
 import vitapmate.data.Settings
 import vitapmate.data.epochDayOf
 import vitapmate.data.minuteOf
-import vitapmate.core.StepState
+import vitapmate.domain.StepState
 import vitapmate.ui.AppTheme
 import vitapmate.ui.clock
 import vitapmate.ui.formatDay

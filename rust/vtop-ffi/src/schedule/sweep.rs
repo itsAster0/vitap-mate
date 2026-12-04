@@ -18,14 +18,15 @@ use futures::FutureExt;
 use futures::channel::oneshot;
 use futures::future::{BoxFuture, Shared};
 
-use super::RunKey;
 use super::flight::{FlightError, RunOpts};
 use super::freshness::{FlowRun, flow_id, log, report_background_problem};
-use super::queue::RunSource;
-use crate::page_watch::PageId;
+use crate::Core;
 use crate::remote::route::batch::PageFetched;
-use crate::settings::TunableKey;
-use crate::{Core, CoreError};
+use vmate_domain::policy::page_state::PageId;
+use vmate_domain::policy::problem::CoreError;
+use vmate_domain::policy::queue::RunKey;
+use vmate_domain::policy::queue::RunSource;
+use vmate_domain::policy::settings_rows::TunableKey;
 
 /// After the student's requests finish, wait this long in case more follow.
 pub(crate) const QUIET_MS: u64 = 2_000;
@@ -43,7 +44,7 @@ impl BatchCandidate {
     /// Its name in [`Core::fetch_pages`].
     fn engine_name(self) -> &'static str {
         self.0
-            .and_then(PageId::spec_name)
+            .and_then(crate::page_watch::spec_name)
             .unwrap_or(vtop_core::spec::SEMESTERS.name)
     }
 
@@ -110,7 +111,7 @@ impl SweepSource for CoreSweep {
 
     fn cached_at(&self, flow: &str, id: &str) -> Option<i64> {
         match BATCH_CANDIDATES.into_iter().find(|c| c.id() == id)?.0 {
-            Some(page) => page.cached(&self.0, flow, "").map(|v| v.updated_at),
+            Some(page) => crate::page_watch::cached(page, &self.0, flow, "").map(|v| v.updated_at),
             None => self.0.cached_semesters(flow.into()).map(|v| v.updated_at),
         }
     }

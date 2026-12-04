@@ -5,11 +5,11 @@ import androidx.core.content.edit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import vitapmate.core.Core
-import vitapmate.core.Doc
+import vitapmate.domain.Doc
 import vitapmate.domain.MealWindow
 import vitapmate.domain.MessTable
 import vitapmate.core.MessToday
-import vitapmate.core.SettingChange
+import vitapmate.domain.SettingChange
 import vitapmate.domain.decodeMealWindows
 
 // Spreadsheet zip/XML decoding stays in Kotlin (`Spreadsheet.kt`); parsing, dates, dishes and

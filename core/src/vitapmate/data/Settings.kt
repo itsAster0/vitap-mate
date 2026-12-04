@@ -6,21 +6,21 @@ import android.os.Looper
 import androidx.compose.runtime.mutableStateOf
 import androidx.core.content.edit
 import vitapmate.domain.ChangeKind
-import vitapmate.core.OtpSource
-import vitapmate.core.PrefValue
-import vitapmate.core.SettingChange
+import vitapmate.domain.OtpSource
+import vitapmate.domain.PrefValue
+import vitapmate.domain.SettingChange
 import vitapmate.core.SettingsListener
 import vitapmate.core.SettingsStore
-import vitapmate.core.ThemeMode
-import vitapmate.core.TimetableViewMode
-import vitapmate.core.TunableKey
-import vitapmate.core.defaultSettings
-import vitapmate.core.legacyPrefKeys
+import vitapmate.domain.ThemeMode
+import vitapmate.domain.TimetableViewMode
+import vitapmate.domain.TunableKey
+import vitapmate.domain.defaultSettings
+import vitapmate.domain.legacyPrefKeys
 import vitapmate.domain.navTabsNormalize
-import vitapmate.core.settingsPrefKeys
-import vitapmate.core.tunables
+import vitapmate.domain.settingsPrefKeys
+import vitapmate.domain.tunables
 import vitapmate.observability.Log
-import vitapmate.core.Settings as RustSettings
+import vitapmate.domain.Settings as RustSettings
 
 /**
  * App settings as Compose-observable state, mirroring Rust's [SettingsStore] (`files/settings.json`).

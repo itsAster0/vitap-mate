@@ -13,7 +13,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import vitapmate.core.AssistantAsk
 import vitapmate.data.AppCore
-import vitapmate.core.DocKind
+import vitapmate.domain.DocKind
 import vitapmate.data.Docs
 import vitapmate.data.Settings
 import vitapmate.data.messTables

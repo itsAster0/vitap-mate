@@ -11,10 +11,10 @@ use std::collections::{BTreeMap, HashMap};
 use serde::{Deserialize, Serialize};
 use tracing::info;
 
-use crate::{Core, Settings, traced_sync};
+use crate::{Core, traced_sync};
 use vmate_domain::pages::calendar_diff::{CalendarDiff, CalendarRow, SyncEvent, calendar_diff};
 use vmate_domain::pages::exams::{ExamGroup, ScheduledPaper};
-use vmate_domain::pages::mess_menu::{Meal, MealWindow, current_or_next_meal, window_at as window};
+use vmate_domain::pages::mess_menu::{Meal, current_or_next_meal, window_at as window};
 use vmate_domain::pages::outing::{OutingRequest, OutingStanding};
 use vmate_domain::pages::records::{
     AttendanceCourse, CalendarMark, ClassDay, ClassKind, ClassSlot,
@@ -26,6 +26,8 @@ impl Core {
         vmate_domain::pages::records::ist_at(self.shared.runtime.clock().now_ms())
     }
 }
+use vmate_domain::policy::settings_rows::MealWindow;
+use vmate_domain::policy::settings_rows::Settings;
 
 const DAY: i32 = 1440;
 const DAY_MS: i64 = 86_400_000;

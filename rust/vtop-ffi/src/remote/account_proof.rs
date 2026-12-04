@@ -21,12 +21,13 @@ use serde_json::{Value, json};
 use tracing::{info, warn};
 use vtop_core::VtopError;
 
+use crate::Core;
 use crate::device::EdgeError;
 use crate::remote::backend::Kind;
 use crate::remote::plugins::{self, ProofPhase};
-use crate::remote::server_code::ServerCode;
 use crate::transport::{Header, TransportError};
-use crate::{Core, CoreError};
+use vmate_domain::policy::problem::CoreError;
+use vmate_domain::policy::server_code::ServerCode;
 
 /// How long opening the socket may take.
 const OPEN_TIMEOUT: Duration = Duration::from_secs(10);

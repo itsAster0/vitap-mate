@@ -11,10 +11,11 @@ use tracing::{info, warn};
 use vtop_shared::device_sig;
 
 use super::{Backend, Kind};
+use crate::Core;
 use crate::convex::{CallError, ConvexClient, Served};
 use crate::device::EdgeError;
-use crate::remote::server_code::ServerCode;
-use crate::{Core, CoreError};
+use vmate_domain::policy::problem::CoreError;
+use vmate_domain::policy::server_code::ServerCode;
 
 /// How long a call may take; engine calls (`vtop:*`) get [`ENGINE_TIMEOUT`].
 const TIMEOUT: Duration = Duration::from_secs(15);

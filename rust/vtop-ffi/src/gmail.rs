@@ -23,8 +23,8 @@ use vtop_core::gmail as proto_gmail;
 use vtop_shared::base64::Engine as _;
 use vtop_shared::base64::engine::general_purpose::URL_SAFE_NO_PAD;
 
-use crate::settings::{OtpSource, SettingChange};
 use crate::{Core, Shared, traced, traced_sync};
+use vmate_domain::policy::settings_rows::{OtpSource, SettingChange};
 
 const SENDER: &str = "noreply.sdc@vitap.ac.in";
 pub(crate) const SECRET_NAME: &str = "gmail";

@@ -13,13 +13,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import vitapmate.core.Core
-import vitapmate.core.CoreException
+import vitapmate.domain.CoreException
 import vitapmate.core.LiveTopic
 import vitapmate.core.OtpEntry
 import vitapmate.core.OtpEntryListener
 import vitapmate.core.OtpEntryView
-import vitapmate.core.OtpSource
-import vitapmate.core.TunableKey
+import vitapmate.domain.OtpSource
+import vitapmate.domain.TunableKey
 import vitapmate.data.AppCore
 import vitapmate.data.AppScope
 import vitapmate.data.Gmail

@@ -21,11 +21,11 @@ import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Search
 import com.composables.icons.lucide.Utensils
 import kotlinx.coroutines.launch
-import vitapmate.core.Doc
-import vitapmate.core.DocKind
-import vitapmate.core.DocSort
+import vitapmate.domain.Doc
+import vitapmate.domain.DocKind
+import vitapmate.domain.DocSort
 import vitapmate.data.Docs
-import vitapmate.core.queryDocs
+import vitapmate.domain.queryDocs
 import vitapmate.observability.Log
 import vitapmate.observability.StateRegistry
 import vitapmate.observability.flow

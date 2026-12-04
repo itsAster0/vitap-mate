@@ -1,2 +1,3 @@
 # Generated UniFFI bindings: collapsed in diffs, left out of language stats.
 core/src/vitapmate/core/vtop_ffi.kt linguist-generated=true
+core/src/vitapmate/domain/vmate_domain.kt linguist-generated=true

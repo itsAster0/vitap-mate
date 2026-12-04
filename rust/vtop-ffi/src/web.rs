@@ -7,7 +7,8 @@ use tracing::info;
 use vtop_core::VtopError;
 use vtop_core::config::DEFAULT_BASE_URL;
 
-use crate::{Core, CoreError, traced};
+use crate::{Core, traced};
+use vmate_domain::policy::problem::CoreError;
 
 /// The page the Flutter app opens first: VTOP's signed-in dashboard.
 const START_PATH: &str = "/vtop/content?";

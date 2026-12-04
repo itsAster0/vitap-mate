@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use super::*;
 use crate::Core;
-use vmate_domain::pages::app_files::{StoredSavedFile, decode_doc_index};
+use vmate_domain::foundations::docs::decode_doc_index;
 
 fn scratch(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("vtop-ffi-docs-{name}-{}", std::process::id()));
@@ -30,171 +30,8 @@ fn doc(id: &str, name: &str, added: i64, opened: Option<i64>, kind: DocKind, siz
     }
 }
 
-fn sample_docs() -> Vec<Doc> {
-    vec![
-        doc("a", "Mess menu", 3, Some(10), DocKind::Pdf, 1),
-        doc("b", "outing pass", 1, None, DocKind::Pdf, 1),
-        doc("c", "Fee receipt", 2, Some(20), DocKind::Pdf, 1),
-        doc("d", "Calendar", 4, None, DocKind::Pdf, 1),
-    ]
-}
-
 fn ids(docs: Vec<Doc>) -> Vec<String> {
     docs.into_iter().map(|d| d.id).collect()
-}
-
-#[test]
-fn recently_opened_puts_never_opened_last_by_name() {
-    assert_eq!(
-        ids(query_docs(
-            sample_docs(),
-            DocSort::RecentlyOpened,
-            String::new(),
-            None
-        )),
-        vec!["c", "a", "d", "b"]
-    );
-}
-
-#[test]
-fn other_sorts() {
-    assert_eq!(
-        ids(query_docs(
-            sample_docs(),
-            DocSort::RecentlyAdded,
-            String::new(),
-            None
-        )),
-        vec!["d", "a", "c", "b"]
-    );
-    assert_eq!(
-        ids(query_docs(
-            sample_docs(),
-            DocSort::NameAscending,
-            String::new(),
-            None
-        )),
-        vec!["d", "c", "a", "b"]
-    );
-    assert_eq!(
-        ids(query_docs(
-            sample_docs(),
-            DocSort::NameDescending,
-            String::new(),
-            None
-        )),
-        vec!["b", "a", "c", "d"]
-    );
-}
-
-#[test]
-fn largest_and_type_sorts() {
-    let mixed = vec![
-        doc("p", "b pass", 1, None, DocKind::Pdf, 50),
-        doc("i", "photo", 1, None, DocKind::Image, 900),
-        doc("s", "menu", 1, None, DocKind::Spreadsheet, 50),
-        doc("q", "a notes", 1, None, DocKind::Pdf, 10),
-    ];
-    assert_eq!(
-        ids(query_docs(
-            mixed.clone(),
-            DocSort::Largest,
-            String::new(),
-            None
-        )),
-        vec!["i", "p", "s", "q"]
-    );
-    assert_eq!(
-        ids(query_docs(
-            mixed.clone(),
-            DocSort::Type,
-            String::new(),
-            None
-        )),
-        vec!["q", "p", "i", "s"]
-    );
-    assert_eq!(
-        ids(query_docs(
-            mixed,
-            DocSort::NameAscending,
-            String::new(),
-            Some(DocKind::Pdf)
-        )),
-        vec!["q", "p"]
-    );
-}
-
-#[test]
-fn search_ignores_case_and_spaces() {
-    assert_eq!(
-        ids(query_docs(
-            sample_docs(),
-            DocSort::NameDescending,
-            "  MENU ".into(),
-            None
-        )),
-        vec!["a"]
-    );
-    assert_eq!(
-        ids(query_docs(
-            sample_docs(),
-            DocSort::RecentlyOpened,
-            "e".into(),
-            None
-        )),
-        vec!["c", "a", "d"]
-    );
-    assert_eq!(
-        ids(query_docs(
-            sample_docs(),
-            DocSort::NameAscending,
-            "PASS".into(),
-            None
-        )),
-        vec!["b"]
-    );
-    assert!(query_docs(sample_docs(), DocSort::NameAscending, "zzz".into(), None).is_empty());
-}
-
-#[test]
-fn ties_fall_back_to_name_then_id() {
-    let same = vec![
-        doc("2", "x", 1, None, DocKind::Pdf, 1),
-        doc("1", "x", 1, None, DocKind::Pdf, 1),
-        doc("3", "a", 1, None, DocKind::Pdf, 1),
-    ];
-    assert_eq!(
-        ids(query_docs(
-            same,
-            DocSort::RecentlyAdded,
-            String::new(),
-            None
-        )),
-        vec!["3", "1", "2"]
-    );
-}
-
-#[test]
-fn the_mess_menu_is_the_newest_marked_one() {
-    let mut menus = sample_docs();
-    let mut m1 = doc("m1", "Menu Oct", 5, None, DocKind::Spreadsheet, 1);
-    m1.as_mess_menu = true;
-    let mut m2 = doc("m2", "Menu Nov", 9, None, DocKind::Spreadsheet, 1);
-    m2.as_mess_menu = true;
-    menus.push(m1);
-    menus.push(m2);
-    assert_eq!(active_mess_menu(menus).map(|d| d.id), Some("m2".into()));
-    assert_eq!(active_mess_menu(sample_docs()), None);
-}
-
-#[test]
-fn kind_from_extension() {
-    assert_eq!(doc_kind_of("a.PDF".into()), DocKind::Pdf);
-    assert_eq!(doc_kind_of("x.jpeg".into()), DocKind::Image);
-    assert_eq!(doc_kind_of("menu.xlsx".into()), DocKind::Spreadsheet);
-    assert_eq!(doc_kind_of("notes.md".into()), DocKind::Text);
-    assert_eq!(doc_kind_of("archive.zip".into()), DocKind::File);
-    assert_eq!(doc_kind_of("noext".into()), DocKind::File);
 }
 
 #[test]
@@ -230,7 +67,7 @@ fn existing_index_json_reads_unchanged() {
     // Writing back keeps the exact StoredDocIndex format.
     core.docs_sort_set("f".into(), DocSort::NameAscending);
     let raw = fs::read_to_string(docs_dir.join("index.json")).unwrap();
-    let stored = decode_doc_index(raw).unwrap();
+    let stored = decode_doc_index(&raw).unwrap();
     assert_eq!(stored.sort, "NameAscending");
     assert_eq!(stored.docs.len(), 2);
     assert_eq!(stored.docs[0].id, "doc-1");

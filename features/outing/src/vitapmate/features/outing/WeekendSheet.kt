@@ -11,7 +11,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.*
 import androidx.compose.ui.unit.dp
 import vitapmate.domain.OutingResult
-import vitapmate.core.SettingChange
+import vitapmate.domain.SettingChange
 import vitapmate.domain.WeekendOuting
 import vitapmate.domain.WeekendOutingForm
 import vitapmate.domain.checkWeekendOuting

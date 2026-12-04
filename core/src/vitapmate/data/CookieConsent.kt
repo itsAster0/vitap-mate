@@ -8,9 +8,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import vitapmate.core.ConsentAnswer
 import vitapmate.core.ConsentAsk
-import vitapmate.core.CookieAnswer
-import vitapmate.core.CookieKind
-import vitapmate.core.CookiePayload
+import vitapmate.domain.CookieAnswer
+import vitapmate.domain.CookieKind
+import vitapmate.domain.CookiePayload
 
 /**
  * UI mirror for Rust's cookie consent dialog (`consent.rs`): Rust owns pending prompts, coalescing,

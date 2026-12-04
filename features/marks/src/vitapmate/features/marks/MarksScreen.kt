@@ -14,7 +14,7 @@ import com.composables.icons.lucide.ClipboardList
 import com.composables.icons.lucide.Lucide
 import kotlinx.coroutines.launch
 import vitapmate.domain.MarksCourse
-import vitapmate.core.PageId
+import vitapmate.domain.PageId
 import vitapmate.data.Settings
 import vitapmate.data.rememberPage
 import vitapmate.observability.Log

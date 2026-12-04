@@ -18,7 +18,8 @@ use tracing::{info, warn};
 
 use crate::device::EdgeError;
 use crate::remote::backend::Kind;
-use crate::{Account, Core, CoreError, SignIn, Slot, dev, obs};
+use crate::{Account, Core, SignIn, Slot, dev, obs};
+use vmate_domain::policy::problem::CoreError;
 
 /// Not a VTOP registration number, so no student lands here by mistake.
 pub(crate) const USERNAME: &str = "DEMO2026";

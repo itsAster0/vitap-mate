@@ -7,10 +7,11 @@
 mod tests;
 
 use super::{DownloadFolder, Settings, ThemeMode, TunableKey};
-use crate::sync_health::PauseReason;
+use crate::policy::sync_health::PauseReason;
 
 /// A page (or part of one) described here.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 pub enum SettingsPage {
     /// The hub: a row for each page below, with a summary of it.
     Main,
@@ -28,7 +29,8 @@ pub enum SettingsPage {
 }
 
 /// What only the platform knows: the phone's features and the build, and the account's standing.
-#[derive(Debug, Clone, PartialEq, Eq, Default, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct SettingsHost {
     pub demo: bool,
     /// VTOP rejected the saved password.
@@ -50,7 +52,8 @@ pub struct SettingsHost {
     pub semester: Option<String>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 pub enum SettingIcon {
     BellRing,
     CalendarCheck,
@@ -81,14 +84,16 @@ pub enum SettingIcon {
     Zap,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 pub enum RowTone {
     Warning,
     Danger,
 }
 
 /// A setting that is one switch.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 pub enum SwitchKey {
     AutoRefresh,
     SemesterPicker,
@@ -104,7 +109,8 @@ pub enum SwitchKey {
 }
 
 /// Something a row does on the phone when tapped (after its confirmation, if it has one).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 pub enum SettingAction {
     StateDump,
     SetAccount,
@@ -124,7 +130,8 @@ pub enum SettingAction {
 }
 
 /// A row or group the platform draws itself.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 pub enum CustomRow {
     Semester,
     OtpAutofill,
@@ -147,7 +154,8 @@ pub enum CustomRow {
 }
 
 /// A dialog that has to be accepted first; `wait_s` seconds pass before it can be.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct SettingConfirm {
     pub title: String,
     pub body: String,
@@ -158,7 +166,8 @@ pub struct SettingConfirm {
 }
 
 /// What every tappable row shows.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct RowItem {
     pub tag: String,
     pub icon: Option<SettingIcon>,
@@ -167,7 +176,8 @@ pub struct RowItem {
     pub tone: Option<RowTone>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 pub enum SettingRow {
     /// Starts a group: the rows after it, up to the next `Section` or `Block`, sit in it.
     Section {
@@ -304,7 +314,7 @@ const GROUPS: [(SettingsPage, &str, SettingIcon, &str); 7] = [
 ];
 
 /// `page`'s rows for `settings` on a phone like `host`.
-#[uniffi::export]
+#[cfg_attr(feature = "uniffi", uniffi::export)]
 pub fn settings_rows(
     page: SettingsPage,
     settings: Settings,
@@ -873,7 +883,7 @@ fn developer(rows: &mut Vec<SettingRow>, s: &Settings, host: &SettingsHost) {
 }
 
 impl Settings {
-    pub(super) fn switch_mut(&mut self, key: SwitchKey) -> &mut bool {
+    pub fn switch_mut(&mut self, key: SwitchKey) -> &mut bool {
         match key {
             SwitchKey::AutoRefresh => &mut self.auto_refresh,
             SwitchKey::SemesterPicker => &mut self.semester_picker,

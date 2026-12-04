@@ -1,5 +1,5 @@
 use super::*;
-use crate::problem::ProblemKind;
+use vmate_domain::policy::problem::ProblemKind;
 
 fn after(steps: &[bool]) -> Shown {
     steps.iter().fold(Shown::default(), |s, &on| s.next(on))

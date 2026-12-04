@@ -1,238 +1,23 @@
 //! The app's own log read back for the Inspector, Activity and the state dump: the lines of
 //! `<cache>/logs/app.jsonl` and its roll-over `.1` (written by [`crate::obs`]), grouped into
-//! flows, filtered, and turned into the student's runs ([`runs`]); finished runs outlive the
+//! flows, filtered, and turned into the student's runs (`vmate_domain::policy::inspector_runs`); finished runs outlive the
 //! logs in `<cache>/activity.jsonl` ([`history`]).
 
 pub(crate) mod history;
-mod runs;
 #[cfg(test)]
 mod tests;
 
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{HashSet, VecDeque};
 use std::fs::{self, File};
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::SystemTime;
 
-use serde_json::{Map, Value};
-
-use runs::Run;
-
-/// A line's level, lowest first.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, uniffi::Enum)]
-pub enum LogLevel {
-    Trace,
-    Debug,
-    Info,
-    Warn,
-    Error,
-}
-
-impl LogLevel {
-    /// An unknown level reads as info.
-    fn parse(text: &str) -> Self {
-        match text.to_ascii_lowercase().as_str() {
-            "trace" => Self::Trace,
-            "debug" => Self::Debug,
-            "warn" => Self::Warn,
-            "error" => Self::Error,
-            _ => Self::Info,
-        }
-    }
-}
-
-/// One line: `t` epoch ms, `src`, `msg`, the optional `flow`, `regno`, `ms` (a span's close or
-/// a flow's end) and `outcome` (`ok` or an error kind); every other field, as text, in `fields`.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct LogLine {
-    pub t: i64,
-    pub level: LogLevel,
-    pub src: String,
-    pub msg: String,
-    pub flow: Option<String>,
-    pub regno: Option<String>,
-    pub ms: Option<i64>,
-    pub outcome: Option<String>,
-    pub fields: HashMap<String, String>,
-}
-
-impl LogLine {
-    /// One JSON line; None when it is not a JSON object (a torn or corrupt line).
-    fn parse(text: &str) -> Option<Self> {
-        let mut obj: Map<String, Value> = serde_json::from_str(text).ok()?;
-        let mut text_of = |key: &str| obj.remove(key).and_then(|value| as_text(&value));
-        let t = text_of("t").and_then(|t| t.parse().ok()).unwrap_or(0);
-        let level = LogLevel::parse(&text_of("l").unwrap_or_default());
-        let src = text_of("src").unwrap_or_default();
-        let msg = text_of("msg").unwrap_or_default();
-        let flow = text_of("flow");
-        let regno = text_of("regno");
-        // Rust writes ms as a number, Kotlin's flow() as a string.
-        let ms = text_of("ms").and_then(|ms| ms.parse().ok());
-        let outcome = text_of("outcome");
-        let fields = obj
-            .iter()
-            .filter_map(|(key, value)| Some((key.clone(), as_text(value)?)))
-            .collect();
-        Some(Self {
-            t,
-            level,
-            src,
-            msg,
-            flow,
-            regno,
-            ms,
-            outcome,
-            fields,
-        })
-    }
-
-    fn field(&self, key: &str) -> Option<&str> {
-        self.fields.get(key).map(String::as_str)
-    }
-
-    /// At `min` or above and holding `text` (lowercase) in its message, src, flow or a field.
-    fn matches(&self, min: LogLevel, text: &str) -> bool {
-        let has = |value: &str| value.to_lowercase().contains(text);
-        self.level >= min
-            && (text.is_empty()
-                || has(&self.msg)
-                || has(&self.src)
-                || self.flow.as_deref().is_some_and(has)
-                || self.fields.values().any(|value| has(value)))
-    }
-
-    /// Kotlin's `flow()` start or end line.
-    fn flow_event(&self) -> Option<&str> {
-        (self.src == "flow").then(|| self.field("ev")).flatten()
-    }
-}
-
-/// A value as text; null is none, nested objects and arrays stay JSON.
-fn as_text(value: &Value) -> Option<String> {
-    match value {
-        Value::Null => None,
-        Value::String(text) => Some(text.clone()),
-        other => Some(other.to_string()),
-    }
-}
-
-const ENDS: [&str; 3] = ["done", "failed", "cancelled"];
-
-/// One flow: its lines in order, and what its first and end lines say.
-#[derive(Debug, Clone)]
-pub(crate) struct Flow {
-    pub(crate) id: String,
-    pub(crate) name: String,
-    pub(crate) start_t: i64,
-    /// None while it runs, or when the end line is missing.
-    pub(crate) ms: Option<i64>,
-    pub(crate) outcome: Option<String>,
-    pub(crate) lines: Vec<LogLine>,
-}
-
-impl Flow {
-    fn summary(&self) -> FlowSummary {
-        let warning = self
-            .lines
-            .iter()
-            .rev()
-            .find(|line| line.level >= LogLevel::Warn);
-        FlowSummary {
-            id: self.id.clone(),
-            name: self.name.clone(),
-            start_t: self.start_t,
-            ms: self.ms,
-            outcome: self.outcome.clone(),
-            lines: self.lines.len() as u32,
-            last_warning: warning.map(|line| format!("{}: {}", line.src, line.msg)),
-        }
-    }
-}
-
-/// A flow as the Inspector lists it.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct FlowSummary {
-    pub id: String,
-    pub name: String,
-    pub start_t: i64,
-    /// None while it runs, or when its end line is missing.
-    pub ms: Option<i64>,
-    pub outcome: Option<String>,
-    /// How many lines it logged.
-    pub lines: u32,
-    /// "src: msg" of its last warning or error.
-    pub last_warning: Option<String>,
-}
-
-/// One flow's lines at the asked level, and how VTOP's answers came.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct FlowDetail {
-    pub summary: FlowSummary,
-    pub lines: Vec<LogLine>,
-    /// "Direct", "Proxy", "Server" or "UDP": the flow's last route used.
-    pub route: Option<String>,
-    /// "Proxy failed → Direct" after a fallback.
-    pub fallback: Option<String>,
-}
-
-/// Lines grouped by flow, newest first (by where each starts in the log, not its clock time,
-/// which jumps when the phone's clock is changed). A flow's name comes from Kotlin's `flow()`
-/// start line (`step`), else its first line's src; its ms and outcome from the end line.
-pub(crate) fn group_flows<'a>(lines: impl IntoIterator<Item = &'a LogLine>) -> Vec<Flow> {
-    let mut order: Vec<&str> = Vec::new();
-    let mut by_flow: HashMap<&str, Vec<LogLine>> = HashMap::new();
-    for line in lines {
-        let Some(id) = line.flow.as_deref() else {
-            continue;
-        };
-        by_flow
-            .entry(id)
-            .or_insert_with(|| {
-                order.push(id);
-                Vec::new()
-            })
-            .push(line.clone());
-    }
-    order
-        .into_iter()
-        .rev()
-        .filter_map(|id| {
-            let lines = by_flow.remove(id)?;
-            let first = lines.first()?;
-            let start = lines.iter().find(|line| line.flow_event() == Some("start"));
-            let end = lines
-                .iter()
-                .rev()
-                .find(|line| line.flow_event().is_some_and(|ev| ENDS.contains(&ev)));
-            let step = |line: &LogLine| line.field("step").map(str::to_string);
-            let name = start
-                .and_then(step)
-                .or_else(|| end.and_then(step))
-                .unwrap_or_else(|| first.src.clone());
-            let start_t = first.t;
-            let ms = end.and_then(|end| {
-                end.ms
-                    .or_else(|| lines.iter().rev().find_map(|line| line.ms))
-            });
-            let outcome = end.and_then(|end| {
-                end.outcome.clone().or_else(|| {
-                    end.flow_event()
-                        .map(|ev| if ev == "done" { "ok" } else { ev }.to_string())
-                })
-            });
-            Some(Flow {
-                id: id.to_string(),
-                name,
-                start_t,
-                ms,
-                outcome,
-                lines,
-            })
-        })
-        .collect()
-}
+use vmate_domain::policy::inspector_runs::{
+    Flow, FlowDetail, FlowSummary, LogLevel, LogLine, Run, fallback_of, group_flows, route_of,
+    runs_of, settle_otp,
+};
 
 fn locked<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
@@ -278,7 +63,7 @@ impl LogView {
 
     /// Runs in the lines, newest first ([`runs::runs_of`]).
     pub(crate) fn finished_runs(&self, since: i64) -> Vec<Run> {
-        runs::runs_of(&group_flows(&self.lines()), since)
+        runs_of(&group_flows(&self.lines()), since)
     }
 
     /// The lines from `offset` to the last whole line; moves `offset` past them.
@@ -391,8 +176,8 @@ impl LogView {
         let flow = group_flows(&lines).pop()?;
         Some(FlowDetail {
             summary: flow.summary(),
-            route: runs::route_of(&flow.lines),
-            fallback: runs::fallback_of(&flow.lines),
+            route: route_of(&flow.lines),
+            fallback: fallback_of(&flow.lines),
             lines: flow
                 .lines
                 .into_iter()
@@ -409,7 +194,7 @@ impl LogView {
         if !older {
             runs.retain(|run| run.start_t >= since);
         }
-        runs::settle_otp(&mut runs, otp_pending, since);
+        settle_otp(&mut runs, otp_pending, since);
         if older {
             let mut tail = locked(&self.tail);
             let saved = tail

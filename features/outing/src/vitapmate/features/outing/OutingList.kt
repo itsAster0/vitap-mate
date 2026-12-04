@@ -13,13 +13,13 @@ import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import vitapmate.core.CoreException
+import vitapmate.domain.CoreException
 import vitapmate.domain.OutingFact
 import vitapmate.domain.OutingKind
 import vitapmate.domain.OutingRequest
 import vitapmate.domain.OutingResult
 import vitapmate.domain.OutingStanding
-import vitapmate.core.PageId
+import vitapmate.domain.PageId
 import vitapmate.data.AppCore
 import vitapmate.data.AppScope
 import vitapmate.data.PageHandle

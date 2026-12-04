@@ -4,10 +4,9 @@
 
 mod activity;
 mod flight;
-mod queue;
 
-use super::RunKey;
-use crate::page_watch::PageId;
+use vmate_domain::policy::page_state::PageId;
+use vmate_domain::policy::queue::RunKey;
 
 fn page_key(page: PageId, semester: Option<&str>) -> RunKey {
     RunKey::Page {

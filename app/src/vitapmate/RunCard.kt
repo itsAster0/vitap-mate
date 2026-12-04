@@ -27,10 +27,10 @@ import com.composables.icons.lucide.Mail
 import com.composables.icons.lucide.SquareActivity
 import com.composables.icons.lucide.X
 import vitapmate.data.LocalInspector
-import vitapmate.core.Run
-import vitapmate.core.RunStep
-import vitapmate.core.RunTrigger
-import vitapmate.core.StepState
+import vitapmate.domain.Run
+import vitapmate.domain.RunStep
+import vitapmate.domain.RunTrigger
+import vitapmate.domain.StepState
 import vitapmate.ui.AppTheme
 import vitapmate.ui.Tone
 import vitapmate.ui.clock

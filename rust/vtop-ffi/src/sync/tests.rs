@@ -12,16 +12,18 @@ use super::{
     HISTORY_RETRY_MS, SyncKind, SyncOtp, SyncOutcome, SyncPage, SyncResult, SyncSource,
     biometric_days, next_after,
 };
+use crate::Core;
 use crate::events::{AppEvents, Events};
-use crate::page_watch::PageId;
-use crate::problem::Problem;
 use crate::remote::consent::ConsentAsk;
-use crate::remote::handover::HandoverStatus;
 use crate::runtime::{ManualClock, Runtime};
-use crate::schedule::{ActivityEntry, RunKey};
-use crate::settings::{SettingChange, TunableKey};
-use crate::sync_health::{PauseReason, SyncHealth};
-use crate::{Core, CoreError};
+use vmate_domain::contract::ActivityEntry;
+use vmate_domain::policy::handover_board::HandoverStatus;
+use vmate_domain::policy::page_state::PageId;
+use vmate_domain::policy::problem::CoreError;
+use vmate_domain::policy::problem::Problem;
+use vmate_domain::policy::queue::RunKey;
+use vmate_domain::policy::settings_rows::{SettingChange, TunableKey};
+use vmate_domain::policy::sync_health::{PauseReason, SyncHealth};
 
 #[test]
 fn biometric_days_picks_the_newest_incomplete_days_with_today() {

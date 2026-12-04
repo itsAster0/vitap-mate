@@ -1,5 +1,5 @@
 use super::*;
-use crate::settings::SettingChange;
+use crate::policy::settings_rows::SettingChange;
 
 fn switch_of(rows: &[SettingRow], want: SwitchKey) -> (bool, bool) {
     rows.iter()

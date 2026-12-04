@@ -3,8 +3,8 @@ package vitapmate
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.*
 import androidx.compose.runtime.snapshots.Snapshot
-import vitapmate.core.SettingsPage
-import vitapmate.core.defaultSettings
+import vitapmate.domain.SettingsPage
+import vitapmate.domain.defaultSettings
 import vitapmate.data.Settings
 
 /** A place in the app: a feature or built-in screen by id, the tab editor, or one flow's log lines. */

@@ -7,9 +7,10 @@ use super::auth::GrantKind;
 use super::identity::{KEPT_SIGN_OUT, KeptAfter, KeptSignOut, Refresh};
 use super::live::{LiveError, LiveListener, LiveTopic};
 use super::*;
+use crate::Core;
 use crate::device::EdgeError;
 use crate::test_edge::{Edge, REFRESH, keep_token, paths, serve, signed_in};
-use crate::{Core, CoreError};
+use vmate_domain::policy::problem::CoreError;
 
 async fn setup(name: &str) -> (Core, Arc<Mutex<Edge>>, String) {
     let dir = std::env::temp_dir().join(format!("vtop-ffi-backend-{name}-{}", std::process::id()));
@@ -248,7 +249,7 @@ async fn live_watches_follow_as_the_student() {
     assert!(matches!(
         inbox,
         Err(CoreError::ForwardingOff {
-            kind: crate::ForwardingOffKind::NotSetUp,
+            kind: vmate_domain::policy::problem::ForwardingOffKind::NotSetUp,
             ..
         })
     ));

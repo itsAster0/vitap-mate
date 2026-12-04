@@ -1,4 +1,5 @@
-//! A watched page's identity and status state machine, with no I/O.
+//! A watched page's identity and status, with no I/O: ports of Kotlin's `PageEvent.next`,
+//! `PageActivity` and `refreshTrigger`.
 
 use super::problem::Problem;
 
@@ -83,6 +84,12 @@ impl PageId {
             Self::CoursePageCourse => "course_files",
         }
     }
+}
+
+/// `page`'s id: `attendance`, `attendance_detail`, ...
+#[cfg_attr(feature = "uniffi", uniffi::export)]
+pub fn page_id_name(page: PageId) -> String {
+    page.name().into()
 }
 
 /// What a screen shows of a page (the data itself is read by the screen when `updated_at`

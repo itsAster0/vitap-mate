@@ -121,7 +121,7 @@ jobs:
       - name: Check Kotlin bindings are committed
         run: |
           git diff --exit-code -- core/src/vitapmate/core/vtop_ffi.kt core/src/vitapmate/domain/vmate_domain.kt || {
-            echo "::error file=core/src/vitapmate/core/vtop_ffi.kt::The Kotlin bindings are out of date. Run \`mise run rust-android\` and commit core/src/vitapmate/core/vtop_ffi.kt."
+            echo "::error file=core/src/vitapmate/core/vtop_ffi.kt::The Kotlin bindings are out of date. Run \`mise run rust-android\` and commit core/src/vitapmate/core/vtop_ffi.kt and core/src/vitapmate/domain/vmate_domain.kt."
             exit 1
           }
       # Firebase values (push), as in the release; skipped where ENV_JSON isn't set (forks).

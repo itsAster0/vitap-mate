@@ -13,7 +13,7 @@ import androidx.compose.ui.unit.*
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.SquareActivity
 import vitapmate.observability.Inspector
-import vitapmate.core.Run
+import vitapmate.domain.Run
 import vitapmate.ui.AppTheme
 import vitapmate.ui.EmptyState
 import vitapmate.ui.clock

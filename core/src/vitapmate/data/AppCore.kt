@@ -16,7 +16,7 @@ import vitapmate.core.Core
 import vitapmate.core.DevConfig
 import vitapmate.core.Host
 import vitapmate.core.Platform
-import vitapmate.core.TunableKey
+import vitapmate.domain.TunableKey
 import vitapmate.core.activitySave
 import vitapmate.core.obsInit
 import vitapmate.host.AndroidNetPort

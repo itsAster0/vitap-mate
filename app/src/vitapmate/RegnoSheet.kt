@@ -10,8 +10,8 @@ import androidx.compose.ui.text.style.TextAlign
 import com.composables.icons.lucide.Contact
 import com.composables.icons.lucide.Lucide
 import kotlinx.coroutines.launch
-import vitapmate.core.RegnoAnswer
-import vitapmate.core.RegnoSharing
+import vitapmate.domain.RegnoAnswer
+import vitapmate.domain.RegnoSharing
 import vitapmate.data.AppCore
 import vitapmate.data.AppScope
 import vitapmate.data.RegnoConsent

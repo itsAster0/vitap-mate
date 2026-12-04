@@ -7,12 +7,12 @@ use smol::future::block_on;
 
 use super::*;
 use crate::events::AppEvents;
-use crate::problem::Problem;
 use crate::remote::consent::ConsentAsk;
-use crate::remote::handover::HandoverStatus;
 use crate::runtime::{Clock, ManualClock, Runtime};
-use crate::schedule::ActivityEntry;
-use crate::settings::SettingChange;
+use vmate_domain::contract::ActivityEntry;
+use vmate_domain::policy::handover_board::HandoverStatus;
+use vmate_domain::policy::problem::Problem;
+use vmate_domain::policy::settings_rows::SettingChange;
 
 #[derive(Default)]
 struct FakeState {
@@ -106,7 +106,12 @@ impl AppEvents for HeardProblems {
     }
     fn on_activity(&self, _entries: Vec<ActivityEntry>) {}
     fn on_semesters(&self, _state: crate::SemesterState) {}
-    fn on_sync_health(&self, _health: crate::SyncHealth, _paused: Option<String>) {}
+    fn on_sync_health(
+        &self,
+        _health: vmate_domain::policy::sync_health::SyncHealth,
+        _paused: Option<String>,
+    ) {
+    }
     fn on_fetch_all(&self, _running: bool) {}
     fn on_unseen_changes(&self, _count: u32) {}
     fn on_consent(&self, _ask: ConsentAsk) {}

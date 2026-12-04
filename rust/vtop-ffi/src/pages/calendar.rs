@@ -5,8 +5,9 @@ use vmate_domain::pages::calendar::{AcademicCalendar, SemesterCalendar};
 use vtop_core::spec;
 use vtop_core::types::AcademicCalendarData;
 
-use crate::page_watch::PageId;
-use crate::{CALENDAR, Core, CoreError, traced, traced_sync};
+use crate::{CALENDAR, Core, traced, traced_sync};
+use vmate_domain::policy::page_state::PageId;
+use vmate_domain::policy::problem::CoreError;
 
 #[uniffi::export]
 impl Core {

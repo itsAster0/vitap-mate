@@ -465,7 +465,7 @@ async fn a_second_background_proof_joins_the_running_one() {
     let joined = core
         .schedule
         .flight
-        .watch_joined(&crate::schedule::RunKey::Proof);
+        .watch_joined(&vmate_domain::policy::queue::RunKey::Proof);
     let first = tokio::spawn({
         let core = core.clone();
         async move {

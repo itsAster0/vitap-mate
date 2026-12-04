@@ -16,7 +16,7 @@ import com.composables.icons.lucide.ArrowUp
 import com.composables.icons.lucide.CircleMinus
 import com.composables.icons.lucide.Lock
 import com.composables.icons.lucide.Lucide
-import vitapmate.core.defaultSettings
+import vitapmate.domain.defaultSettings
 import vitapmate.domain.navTabsAdd
 import vitapmate.domain.navTabsMax
 import vitapmate.data.Settings

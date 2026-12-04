@@ -14,15 +14,15 @@ import kotlinx.coroutines.withContext
 import vitapmate.core.Core
 import vitapmate.core.OtpChallenge
 import vitapmate.core.OtpListener
-import vitapmate.core.PageId
+import vitapmate.domain.PageId
 import vitapmate.core.PageListener
-import vitapmate.core.PageStatus
+import vitapmate.domain.PageStatus
 import vitapmate.core.PageWatch
-import vitapmate.core.pageIdName
+import vitapmate.domain.pageIdName
 import vitapmate.observability.Log
 import vitapmate.observability.StateRegistry
 import vitapmate.observability.flow
-import vitapmate.core.PageActivity as WatchActivity
+import vitapmate.domain.PageActivity as WatchActivity
 
 /**
  * A VTOP page on a screen ([rememberPage]). Rust's watch decides when to fetch and tells each

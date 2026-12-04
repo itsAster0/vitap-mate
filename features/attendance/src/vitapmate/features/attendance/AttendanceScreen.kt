@@ -14,7 +14,7 @@ import com.composables.icons.lucide.Lucide
 import kotlinx.coroutines.launch
 import vitapmate.domain.AttendanceCourse
 import vitapmate.domain.AttendancePlan
-import vitapmate.core.PageId
+import vitapmate.domain.PageId
 import vitapmate.data.Histories
 import vitapmate.data.PageActivity
 import vitapmate.data.PageState

@@ -8,13 +8,18 @@ use futures::FutureExt;
 use futures::future::BoxFuture;
 use smol::future::block_on;
 
-use super::state::{PageData, PageEvent, Seen, Wake, next, refresh_trigger, waiting_for};
-use super::{PageActivity, PageId, PageListener, PageSource, PageStatus, PageWatch, line_fields};
-use crate::problem::{Problem, ProblemKind};
+use super::{PageListener, PageSource, PageWatch, line_fields};
+use crate::Core;
 use crate::runtime::{ManualClock, Runtime};
-use crate::schedule::{RunKey, RunOpts};
-use crate::settings::{SettingChange, TunableKey};
-use crate::{Core, CoreError};
+use crate::schedule::RunOpts;
+use vmate_domain::policy::page_state::{PageActivity, PageId, PageStatus};
+use vmate_domain::policy::page_state::{
+    PageData, PageEvent, Seen, Wake, next, refresh_trigger, waiting_for,
+};
+use vmate_domain::policy::problem::CoreError;
+use vmate_domain::policy::problem::{Problem, ProblemKind};
+use vmate_domain::policy::queue::RunKey;
+use vmate_domain::policy::settings_rows::{SettingChange, TunableKey};
 
 // The status machine.
 
@@ -793,8 +798,9 @@ fn page_watch_and_history_sync_share_one_in_flight_request_and_refetch_after() {
 
 // Every VTOP request goes through the queue (`Core::page`), whoever asks.
 
-use crate::schedule::{RunSource, asking};
+use crate::schedule::asking;
 use crate::test_vtop::{SEMESTER, Vtop, signed_in};
+use vmate_domain::policy::queue::RunSource;
 
 fn watch(core: &Arc<Core>, page: PageId) -> (Arc<PageWatch>, smol::channel::Receiver<PageStatus>) {
     watch_item(core, page, "")
@@ -1055,7 +1061,7 @@ fn every_spec_has_a_page_row_or_a_reason() {
     ];
     for name in vtop_core::spec::names() {
         assert_ne!(
-            PageId::of_spec(name).is_some(),
+            super::of_spec(name).is_some(),
             without_row.contains(&name),
             "{name}: give it a PageId row, or list it here with why not"
         );

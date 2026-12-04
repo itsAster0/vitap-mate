@@ -24,7 +24,8 @@ use tracing_subscriber::layer::{Context, Layer, SubscriberExt};
 use tracing_subscriber::registry::LookupSpan;
 use tracing_subscriber::util::SubscriberInitExt;
 
-use crate::inspector::{LogLevel, LogView};
+use crate::inspector::LogView;
+use vmate_domain::policy::inspector_runs::LogLevel;
 
 const MAX_BYTES: u64 = 1024 * 1024;
 const LOG_FILE: &str = "app.jsonl";

@@ -9,9 +9,10 @@ use vtop_core::types::PersistedVtopSession;
 use crate::remote::route;
 use crate::store::account::{AccountFile, SavedPassword};
 use crate::{
-    ACCOUNT, Account, Core, CoreError, OtpRejection, OtpVia, SESSION, STUDENT_FILES, SavedAccount,
-    Session, SignIn, Slot, demo, obs, traced, traced_sync,
+    ACCOUNT, Account, Core, OtpVia, SESSION, STUDENT_FILES, SavedAccount, Session, SignIn, Slot,
+    demo, obs, traced, traced_sync,
 };
+use vmate_domain::policy::problem::{CoreError, OtpRejection};
 
 #[uniffi::export]
 impl Core {

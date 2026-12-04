@@ -10,9 +10,10 @@ use std::time::Duration;
 use futures::channel::mpsc;
 use futures::future::BoxFuture;
 
+use crate::Core;
 use crate::remote::account_proof::failed;
 use crate::remote::udp::{UdpFetchError, UdpNetwork};
-use crate::{Core, CoreError};
+use vmate_domain::policy::problem::CoreError;
 
 /// One phase of an account proof, for timing logs.
 #[cfg_attr(

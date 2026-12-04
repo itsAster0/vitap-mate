@@ -7,14 +7,16 @@
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tracing::info;
+use vmate_domain::policy::handover_board::KeyKind;
 
 use crate::device::EdgeError;
 use crate::remote::backend::Kind;
 use crate::remote::consent;
-use crate::remote::handover::{AskerIp, HandoverAsk, HandoverAsker, HandoverStatus};
 use crate::remote::server::{PhoneWire, ServerStorage, unexpected};
-use crate::remote::server_code::ServerCode;
-use crate::{Core, CoreError, dev, traced};
+use crate::{Core, dev, traced};
+use vmate_domain::policy::handover_board::{AskerIp, HandoverAsk, HandoverAsker, HandoverStatus};
+use vmate_domain::policy::problem::CoreError;
+use vmate_domain::policy::server_code::ServerCode;
 
 /// The label of a key made by pairing the browser extension; [`KeyKind`] is read from it.
 pub const BROWSER_LABEL: &str = "Browser";
@@ -23,12 +25,6 @@ const MCP_LABEL: &str = "MCP";
 /// Crockford base32, the alphabet the extension draws pairing codes from (`backend/convex/lib/pairing.ts`).
 const PAIR_ALPHABET: &str = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 const PAIR_LENGTH: usize = 10;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum KeyKind {
-    Mcp,
-    Browser,
-}
 
 /// A connected app's request for this phone's VTOP session, waiting for an answer.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]

@@ -17,7 +17,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import vitapmate.core.LiveTopic
 import vitapmate.core.LinkedPhone
-import vitapmate.core.RegnoSharing
+import vitapmate.domain.RegnoSharing
 import vitapmate.core.ServerAccount
 import vitapmate.core.ServerLink
 import vitapmate.data.AccountWatch

@@ -14,7 +14,7 @@ use tracing::info;
 
 use super::identity::{KeptSignOut, RENEW_AHEAD_MS, Refresh};
 use crate::device::EdgeError;
-use crate::remote::server_code::ServerCode;
+use vmate_domain::policy::server_code::ServerCode;
 
 /// Normalises a server URL so a trailing `/` never hides a kept refresh token.
 pub(crate) fn normalize_server(url: &str) -> String {

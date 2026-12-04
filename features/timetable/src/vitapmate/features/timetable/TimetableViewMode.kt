@@ -16,7 +16,7 @@ import com.composables.icons.lucide.ListTodo
 import com.composables.icons.lucide.Lucide
 import kotlinx.coroutines.launch
 import vitapmate.data.Settings
-import vitapmate.core.TimetableViewMode
+import vitapmate.domain.TimetableViewMode
 import vitapmate.observability.Log
 import vitapmate.observability.flow
 

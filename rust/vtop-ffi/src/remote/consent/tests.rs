@@ -11,10 +11,10 @@ use tracing_subscriber::layer::{Context, Layer, SubscriberExt};
 
 use super::*;
 use crate::events::AppEvents;
-use crate::problem::Problem;
 use crate::runtime::ManualClock;
-use crate::schedule::ActivityEntry;
 use crate::{ACCOUNT, Account, Session};
+use vmate_domain::contract::ActivityEntry;
+use vmate_domain::policy::problem::Problem;
 
 /// Runs `future` on this thread.
 fn block_on<F: Future>(future: F) -> F::Output {
@@ -141,7 +141,12 @@ impl AppEvents for TestGate {
         !self.attended.load(Ordering::SeqCst)
     }
     fn on_semesters(&self, _state: crate::SemesterState) {}
-    fn on_sync_health(&self, _health: crate::SyncHealth, _paused: Option<String>) {}
+    fn on_sync_health(
+        &self,
+        _health: vmate_domain::policy::sync_health::SyncHealth,
+        _paused: Option<String>,
+    ) {
+    }
     fn on_fetch_all(&self, _running: bool) {}
     fn on_unseen_changes(&self, _count: u32) {}
 }
@@ -486,7 +491,12 @@ impl AppEvents for ManualEvents {
         self.unattended.lock().unwrap().contains(&flow)
     }
     fn on_semesters(&self, _state: crate::SemesterState) {}
-    fn on_sync_health(&self, _health: crate::SyncHealth, _paused: Option<String>) {}
+    fn on_sync_health(
+        &self,
+        _health: vmate_domain::policy::sync_health::SyncHealth,
+        _paused: Option<String>,
+    ) {
+    }
     fn on_fetch_all(&self, _running: bool) {}
     fn on_unseen_changes(&self, _count: u32) {}
 }
@@ -553,45 +563,6 @@ async fn concurrent_asks_for_same_flow_and_kind_coalesce_into_one_prompt() {
         .filter(|a| matches!(a, ConsentAsk::Cookie { .. }))
         .count();
     assert_eq!(cookie_pushes, 1);
-}
-
-#[test]
-fn stored_format_roundtrips() {
-    let json = r#"{"remembered":["route","account","handover"]}"#;
-    let stored: Stored = serde_json::from_str(json).unwrap();
-    assert_eq!(
-        stored.remembered,
-        BTreeSet::from([CookieKind::Route, CookieKind::Account, CookieKind::Handover])
-    );
-    assert_eq!(serde_json::to_string(&stored).unwrap(), json);
-    assert_eq!(
-        serde_json::from_str::<Stored>(r#"{"remembered":[]}"#).unwrap(),
-        Stored::default()
-    );
-}
-
-#[test]
-fn decisions_log_their_old_names_and_only_sent_sends() {
-    use ConsentDecision::{Denied, Sent};
-    let all = [
-        (
-            Sent(SentWhy::RememberedUnattended),
-            "sent_remembered_unattended",
-        ),
-        (Sent(SentWhy::Remembered), "sent_remembered"),
-        (Sent(SentWhy::Flow), "sent_flow"),
-        (Sent(SentWhy::Asked), "sent_asked"),
-        (Denied(DeniedWhy::NoGate), "denied_no_gate"),
-        (Denied(DeniedWhy::Unattended), "denied_unattended"),
-        (Denied(DeniedWhy::Flow), "denied_flow"),
-        (Denied(DeniedWhy::Quiet), "denied_quiet"),
-        (Denied(DeniedWhy::Asked), "denied_asked"),
-        (Denied(DeniedWhy::Error), "denied_error"),
-    ];
-    for (decision, name) in all {
-        assert_eq!(decision.to_string(), name);
-        assert_eq!(decision.is_sent(), name.starts_with("sent"));
-    }
 }
 
 #[test]

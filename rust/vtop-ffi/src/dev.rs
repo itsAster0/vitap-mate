@@ -22,10 +22,11 @@ use vtop_core::types::{
 use crate::remote::edge;
 use crate::store;
 use crate::{
-    ATTENDANCE, ATTENDANCE_DETAIL, Account, Core, CoreError, PAGES, SELECTED, SESSION, Session,
-    Shared, TIMETABLE, traced, traced_sync,
+    ATTENDANCE, ATTENDANCE_DETAIL, Account, Core, PAGES, SELECTED, SESSION, Session, Shared,
+    TIMETABLE, traced, traced_sync,
 };
 use vmate_domain::pages::records;
+use vmate_domain::policy::problem::CoreError;
 
 /// The Flutter app's Cookie-Editor domain.
 pub(crate) const COOKIE_DOMAIN: &str = "vtop.vitap.ac.in";

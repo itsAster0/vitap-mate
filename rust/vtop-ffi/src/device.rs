@@ -13,8 +13,9 @@ use vtop_shared::{device_sig, mail_seal};
 use crate::remote::backend::Jwt;
 use crate::remote::backend::Kind;
 use crate::remote::backend::identity::Refresh;
-use crate::remote::server_code::ServerCode;
-use crate::{Core, CoreError, traced};
+use crate::{Core, traced};
+use vmate_domain::policy::problem::CoreError;
+use vmate_domain::policy::server_code::ServerCode;
 
 const FILE: &str = "device.json";
 

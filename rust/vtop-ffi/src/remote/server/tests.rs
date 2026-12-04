@@ -366,8 +366,8 @@ async fn forwarding_phones_read_and_a_deleted_address_is_forgotten() {
 
 #[tokio::test]
 async fn deleting_the_account_stops_sharing_and_server_routes() {
-    use crate::remote::regno::RegnoSharing;
-    use crate::remote::route::Route;
+    use vmate_domain::policy::prompt_board::RegnoSharing;
+    use vmate_domain::policy::route_plan::Route;
     let (core, edge, server) = linked("delete-account").await;
     mailbox(&core, &server);
     core.set_route("r".into(), Route::Udp).unwrap();

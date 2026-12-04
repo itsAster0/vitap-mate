@@ -3,12 +3,12 @@ package vitapmate.data
 import android.os.Handler
 import android.os.Looper
 import androidx.compose.runtime.*
-import vitapmate.core.ActivityEntry
+import vitapmate.domain.ActivityEntry
 import vitapmate.core.AppEvents
 import vitapmate.core.ConsentAsk
-import vitapmate.core.HandoverStatus
+import vitapmate.domain.HandoverStatus
 import vitapmate.core.SemesterState
-import vitapmate.core.SyncHealth
+import vitapmate.domain.SyncHealth
 import vitapmate.observability.Unattended
 
 /** Rust's app-wide pushes. They arrive on Rust's threads, so each hops to the main thread first. */

@@ -7,7 +7,7 @@ import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Calculator
 import com.composables.icons.lucide.List
 import com.composables.icons.lucide.RefreshCw
-import vitapmate.core.PageId
+import vitapmate.domain.PageId
 import vitapmate.data.Histories
 import vitapmate.data.PageActivity
 import vitapmate.data.PageState

@@ -7,8 +7,9 @@ use tracing::info;
 use vmate_domain::pages::biometric::{BiometricDay, is_complete, validate_range, vtop_date};
 use vtop_core::types::BiometricData;
 
-use crate::page_watch::PageId;
-use crate::{Core, CoreError, PAGES, traced, traced_sync};
+use crate::{Core, PAGES, traced, traced_sync};
+use vmate_domain::policy::page_state::PageId;
+use vmate_domain::policy::problem::CoreError;
 
 const DIR: &str = vtop_core::spec::BIOMETRIC.file;
 

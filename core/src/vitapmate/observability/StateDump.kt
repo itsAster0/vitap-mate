@@ -10,7 +10,7 @@ import java.io.File
 import kotlin.concurrent.thread
 import org.json.JSONArray
 import org.json.JSONObject
-import vitapmate.core.LogLevel
+import vitapmate.domain.LogLevel
 import vitapmate.core.LogView
 
 /**

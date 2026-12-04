@@ -1,13 +1,10 @@
 //! A connected app's request for this phone's VTOP session (`vtop_cookie_request`), from FCM,
 //! `sessions:pending` or its notification's tap. Rust keeps each request's lifecycle
-//! ([`board`]) and answers it once, within a deadline; Android only does what
+//! (`vmate_domain::policy::handover_board`) and answers it once, within a deadline; Android only does what
 //! [`HandoverEffect`]s say: post or cancel the notification and start the answer. The answer
 //! asks the student through `consent::allowed` ([`Core::session_cookies`]). No request ids,
 //! cookies or notification contents are logged.
 
-mod board;
-
-use std::collections::HashMap;
 use std::sync::{MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -16,103 +13,14 @@ use tracing::info;
 use vtop_core::sync::sleep;
 
 use crate::remote::consent;
-use crate::remote::keys::KeyKind;
-use crate::{Core, CoreError, Shared, traced, traced_sync};
-pub(crate) use board::Board;
-use board::{Start, Wake};
+use crate::{Core, Shared, traced, traced_sync};
+use vmate_domain::policy::handover_board::{
+    Board, HandoverEffect, HandoverEvent, HandoverStatus, Start,
+};
+use vmate_domain::policy::problem::CoreError;
 
 /// Sent in place of the session when the answer took too long.
 const TIMEOUT: &str = "The phone took too long to sign in to VTOP.";
-/// Below this an FCM time is in seconds, not ms.
-const SECONDS_BELOW: i64 = 10_000_000_000;
-
-/// The key that asked for a session, and from where: the approve sheet and the notification
-/// show it. The server's `asker` (`sessions:pending`) or the push's `keyLabel`, `keyVia`, `ip`
-/// and `ipSeen`.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct HandoverAsker {
-    /// The key's name ("Chrome on MacBook", "Claude").
-    pub key_label: String,
-    pub via: KeyKind,
-    /// The address it asked from (an AI app's as our engine saw it on `/mcp`); None when the
-    /// server didn't see one.
-    pub ip: Option<AskerIp>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct AskerIp {
-    pub address: String,
-    /// The key used this address before (one of its last two).
-    pub seen: bool,
-}
-
-/// What the approve sheet asks about: a connected app's request for this phone's session.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct HandoverAsk {
-    pub request_id: String,
-    /// None when the server no longer lists the request or didn't say.
-    pub asker: Option<HandoverAsker>,
-    /// Unix ms; None when the server didn't say.
-    pub asked_at: Option<i64>,
-    /// Unix ms; None when the server no longer lists the request.
-    pub expires_at: Option<i64>,
-    /// The host the session goes through ("vmate.aster0.dev").
-    pub server: String,
-}
-
-/// How an approved answer is going, for its notification and the sheet.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
-pub enum HandoverStatus {
-    /// The student said yes (or ticked "don't ask again" in Connected apps): checking the VTOP
-    /// session, signing in again if it expired, and sending it.
-    Fetching { asker: Option<HandoverAsker> },
-    /// The server took the session.
-    Sent,
-    /// It couldn't be sent; `reason` is for the student.
-    Failed { reason: String },
-}
-
-/// What reached the phone about connected apps' session requests.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
-pub enum HandoverEvent {
-    /// FCM's `vtop_cookie_request`, its `data` as sent; `foreground` while the app is on screen.
-    Pushed {
-        data: HashMap<String, String>,
-        foreground: bool,
-    },
-    /// A request `sessions:pending` lists (unix ms).
-    Listed {
-        request_id: String,
-        expires_at: i64,
-        foreground: bool,
-        asker: Option<HandoverAsker>,
-    },
-    /// Its notification was tapped; the expiry the notification kept, if any (unix ms).
-    Tapped {
-        request_id: String,
-        expires_at: Option<i64>,
-    },
-    /// The app came on screen.
-    Shown,
-}
-
-/// What Android does next, in order.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
-pub enum HandoverEffect {
-    /// Post the request's notification (its tap brings [`HandoverEvent::Tapped`]); it times out
-    /// after `timeout_ms` (by `expires_at`, unix ms, within a minute) and names `asker` when known.
-    Notify {
-        request_id: String,
-        notification_id: i32,
-        expires_at: i64,
-        timeout_ms: i64,
-        asker: Option<HandoverAsker>,
-    },
-    /// Take a notification down.
-    Cancel { notification_id: i32 },
-    /// Answer with [`Core::answer_handover`], off the main thread.
-    Answer { request_id: String, attempt: u64 },
-}
 
 #[uniffi::export]
 impl Core {
@@ -121,55 +29,7 @@ impl Core {
     pub fn handover(&self, flow: String, event: HandoverEvent) -> Vec<HandoverEffect> {
         traced_sync("handover", &flow, || {
             let now = self.shared.runtime.clock().now_ms();
-            let mut board = self.shared.handover();
-            let (kind, asker, effects) = match event {
-                HandoverEvent::Pushed { data, foreground } => (
-                    "pushed",
-                    push_asker(&data),
-                    match data.get("requestId").filter(|id| !id.trim().is_empty()) {
-                        Some(id) => board.arrived(id, push_expiry(&data), wake(foreground), now),
-                        None => Vec::new(),
-                    },
-                ),
-                HandoverEvent::Listed {
-                    request_id,
-                    expires_at,
-                    foreground,
-                    asker,
-                } => (
-                    "listed",
-                    asker,
-                    board.arrived(&request_id, Some(expires_at), wake(foreground), now),
-                ),
-                HandoverEvent::Tapped {
-                    request_id,
-                    expires_at,
-                } => (
-                    "tapped",
-                    None,
-                    board.arrived(&request_id, expires_at, Wake::Tapped, now),
-                ),
-                HandoverEvent::Shown => ("shown", None, board.shown(now)),
-            };
-            // One event is about one request, so its asker names the one notification it posts.
-            let effects: Vec<HandoverEffect> = (effects.into_iter())
-                .map(|effect| match effect {
-                    HandoverEffect::Notify {
-                        request_id,
-                        notification_id,
-                        expires_at,
-                        timeout_ms,
-                        asker: None,
-                    } => HandoverEffect::Notify {
-                        request_id,
-                        notification_id,
-                        expires_at,
-                        timeout_ms,
-                        asker: asker.clone(),
-                    },
-                    effect => effect,
-                })
-                .collect();
+            let (kind, effects) = self.shared.handover().handle_event(event, now);
             let count =
                 |want: fn(&HandoverEffect) -> bool| effects.iter().filter(|e| want(e)).count();
             info!(
@@ -272,44 +132,6 @@ impl Drop for Held<'_> {
             (self.shared.handover()).abandon(self.request_id, self.attempt, now);
         }
     }
-}
-
-fn wake(foreground: bool) -> Wake {
-    if foreground { Wake::Shown } else { Wake::Away }
-}
-
-/// The request's expiry (unix ms) from FCM's `data`: `expiresAt`, else `at` plus the server's
-/// lifetime for a request; either in seconds or ms. None without either.
-fn push_expiry(data: &HashMap<String, String>) -> Option<i64> {
-    let time = |key: &str| {
-        let raw = data.get(key)?.parse::<i64>().ok().filter(|raw| *raw > 0)?;
-        Some(if raw < SECONDS_BELOW { raw * 1000 } else { raw })
-    };
-    time("expiresAt").or_else(|| Some(time("at")? + board::TTL_MS))
-}
-
-/// Who asked, from FCM's `data` (strings only): `keyLabel` and `keyVia`, then `ip` and `ipSeen`.
-/// None without a label.
-fn push_asker(data: &HashMap<String, String>) -> Option<HandoverAsker> {
-    let key_label = data
-        .get("keyLabel")
-        .map(|label| label.trim())
-        .filter(|label| !label.is_empty())?;
-    let via = match data.get("keyVia").map(String::as_str) {
-        Some("mcp") => KeyKind::Mcp,
-        _ => KeyKind::Browser,
-    };
-    let ip = (data.get("ip").map(|ip| ip.trim()))
-        .filter(|ip| !ip.is_empty())
-        .map(|address| AskerIp {
-            address: address.into(),
-            seen: data.get("ipSeen").is_some_and(|seen| seen == "1"),
-        });
-    Some(HandoverAsker {
-        key_label: key_label.into(),
-        via,
-        ip,
-    })
 }
 
 #[cfg(test)]

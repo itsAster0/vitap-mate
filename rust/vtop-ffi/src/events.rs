@@ -7,13 +7,15 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use tracing::{info, warn};
 
-use crate::problem::Problem;
 use crate::remote::consent::ConsentAsk;
-use crate::remote::handover::HandoverStatus;
-use crate::schedule::{ActivityEntry, RunKey, Schedule};
+use crate::schedule::Schedule;
 use crate::semester_choice::SemesterState;
-use crate::sync_health::SyncHealth;
 use crate::{Core, span};
+use vmate_domain::contract::ActivityEntry;
+use vmate_domain::policy::handover_board::HandoverStatus;
+use vmate_domain::policy::problem::Problem;
+use vmate_domain::policy::queue::RunKey;
+use vmate_domain::policy::sync_health::SyncHealth;
 
 /// App-wide pushes; Kotlin implements it. Called on the core's threads, never the main one: the
 /// app hops to its main thread before touching UI state. A call that panics or throws is logged

@@ -13,7 +13,7 @@ import com.composables.icons.lucide.History
 import com.composables.icons.lucide.Lucide
 import kotlinx.coroutines.launch
 import vitapmate.domain.Grades
-import vitapmate.core.PageId
+import vitapmate.domain.PageId
 import vitapmate.data.PageState
 import vitapmate.data.SemesterChoice
 import vitapmate.ui.SemesterPicker

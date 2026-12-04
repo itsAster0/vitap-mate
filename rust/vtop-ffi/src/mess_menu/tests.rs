@@ -104,7 +104,8 @@ fn saved_doc(id: &str, file: &str, kind: DocKind) -> Doc {
 
 #[test]
 fn one_menu_in_use_and_where_its_month_stands() {
-    use crate::{Core, DocKind};
+    use crate::Core;
+    use vmate_domain::foundations::docs::DocKind;
     let dir = std::env::temp_dir().join(format!("vtop-ffi-mess-today-{}", std::process::id()));
     // A leftover from an earlier run would hold its menu.
     let _ = fs::remove_dir_all(&dir);

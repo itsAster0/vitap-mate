@@ -8,7 +8,7 @@ import com.composables.icons.lucide.Mail
 import vitapmate.core.Forwarding
 import vitapmate.core.ForwardingHint
 import vitapmate.data.Gmail
-import vitapmate.core.OtpSource
+import vitapmate.domain.OtpSource
 import vitapmate.features.login.MailForwarding
 import vitapmate.features.login.OtpAutofill
 import vitapmate.features.login.OtpAutofillSheet

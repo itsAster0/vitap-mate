@@ -9,8 +9,8 @@ use std::{fs, io};
 
 use tracing::warn;
 
-use crate::settings::SettingChange;
 use crate::{Core, traced_sync};
+use vmate_domain::policy::settings_rows::SettingChange;
 
 #[uniffi::export]
 impl Core {

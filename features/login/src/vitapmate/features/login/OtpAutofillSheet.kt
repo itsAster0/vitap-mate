@@ -8,7 +8,7 @@ import androidx.compose.ui.*
 import com.composables.icons.lucide.Forward
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Mail
-import vitapmate.core.OtpSource
+import vitapmate.domain.OtpSource
 import vitapmate.data.Settings
 import vitapmate.observability.Log
 import vitapmate.ui.ConnectedChoice

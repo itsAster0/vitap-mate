@@ -11,7 +11,7 @@ import kotlinx.coroutines.withContext
 import vitapmate.core.Core
 import vitapmate.domain.FileLink
 import vitapmate.data.AppCore
-import vitapmate.core.DocKind
+import vitapmate.domain.DocKind
 import vitapmate.data.Docs
 import vitapmate.data.askedOtp
 import vitapmate.data.problemOf

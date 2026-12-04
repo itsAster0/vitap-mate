@@ -4,8 +4,9 @@ use tracing::info;
 use vmate_domain::pages::exams::Exams;
 use vtop_core::types::ExamScheduleData;
 
-use crate::page_watch::PageId;
-use crate::{Core, CoreError, traced, traced_sync};
+use crate::{Core, traced, traced_sync};
+use vmate_domain::policy::page_state::PageId;
+use vmate_domain::policy::problem::CoreError;
 
 pub(crate) const EXAMS: &str = vtop_core::spec::EXAM_SCHEDULE.file;
 

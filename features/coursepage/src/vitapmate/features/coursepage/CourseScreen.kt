@@ -27,7 +27,7 @@ import vitapmate.domain.CoursePlan
 import vitapmate.domain.CourseView
 import vitapmate.domain.Lecture
 import vitapmate.domain.FileLink
-import vitapmate.core.PageId
+import vitapmate.domain.PageId
 import vitapmate.data.Settings
 import vitapmate.data.epochDayOf
 import vitapmate.data.rememberPage

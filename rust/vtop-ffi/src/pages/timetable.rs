@@ -14,8 +14,9 @@ use crate::pages::exams::EXAMS;
 use vmate_domain::pages::records::{
     Attendance, AttendedClass, ClassKind, NextClass, Timetable, TimetableDay,
 };
+use vmate_domain::policy::problem::CoreError;
 
-use crate::{ATTENDANCE, CALENDAR, Core, CoreError, TIMETABLE, traced, traced_sync};
+use crate::{ATTENDANCE, CALENDAR, Core, TIMETABLE, traced, traced_sync};
 
 #[uniffi::export]
 impl Core {

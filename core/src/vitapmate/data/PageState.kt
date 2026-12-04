@@ -4,9 +4,9 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
-import vitapmate.core.CoreException
-import vitapmate.core.problemToasts
-import vitapmate.core.problemOf as rustProblemOf
+import vitapmate.domain.CoreException
+import vitapmate.domain.problemToasts
+import vitapmate.domain.problemOf as rustProblemOf
 
 /** Every screen's data (from [rememberPage]), as design's `PageScaffold` draws it. */
 sealed interface PageState<out T> {
@@ -43,13 +43,13 @@ sealed interface PageActivity {
  * a retry, a submit); false for automatic work (auto refresh, the sweep), which toasts only with
  * [Settings.showBackgroundErrors] ([toasts]).
  */
-typealias Problem = vitapmate.core.Problem
+typealias Problem = vitapmate.domain.Problem
 
 /**
  * SEMESTER_NEEDED: no semester picked yet; the app shows the picker instead of a toast.
  * CONSENT_DENIED: the student cancelled sending their VTOP cookie; no toast, only the problem view.
  */
-typealias ProblemKind = vitapmate.core.ProblemKind
+typealias ProblemKind = vitapmate.domain.ProblemKind
 
 /** Whether [this] shows as a toast: never for an OTP or semester prompt (they have their own UI). */
 val Problem.toasts: Boolean get() = problemToasts(this, Settings.showBackgroundErrors)

@@ -30,12 +30,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import vitapmate.core.Core
-import vitapmate.core.CoreException
+import vitapmate.domain.CoreException
 import vitapmate.core.SignIn
 import vitapmate.data.AccountWatch
 import vitapmate.data.AppCore
 import vitapmate.data.OtpPrompt
-import vitapmate.core.SyncResume
+import vitapmate.domain.SyncResume
 import vitapmate.data.SavedPasswords
 import vitapmate.data.Settings
 import vitapmate.data.coreFlow

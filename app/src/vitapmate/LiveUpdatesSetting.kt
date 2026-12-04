@@ -7,8 +7,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import com.composables.icons.lucide.ExternalLink
 import com.composables.icons.lucide.Lucide
-import vitapmate.core.CustomRow
-import vitapmate.core.SettingsPage
+import vitapmate.domain.CustomRow
+import vitapmate.domain.SettingsPage
 import vitapmate.ui.AppTheme
 
 /** Onboarding's Live updates group (Rust's rows; nothing before Android 16). */

@@ -6,12 +6,12 @@ use std::sync::{Arc, Mutex};
 use smol::future::block_on;
 
 use super::{ap1, ap2};
-use crate::CoreError;
-use crate::page_watch::PageId;
 use crate::runtime::{ManualClock, Runtime};
-use crate::schedule::RunKey;
 use crate::schedule::flight::{Flight, FlightError, Run, RunOpts};
-use crate::schedule::queue::{QueueConfig, RunSource};
+use vmate_domain::policy::page_state::PageId;
+use vmate_domain::policy::problem::CoreError;
+use vmate_domain::policy::queue::RunKey;
+use vmate_domain::policy::queue::{QueueConfig, RunSource};
 
 /// Kotlin's tunable defaults: 60 s queue drop, 4 s slow fetch; lanes set per test.
 struct Lab {

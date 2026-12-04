@@ -19,7 +19,7 @@ fn an_expired_otp_is_told_by_its_code() {
             _ => None,
         }
     };
-    use crate::OtpRejection::{Expired, Wrong};
+    use vmate_domain::policy::problem::OtpRejection::{Expired, Wrong};
     assert_eq!(refused("otp_expired", "Session timed out"), Some(Expired));
     assert_eq!(refused("authentication_failed", "Invalid OTP"), Some(Wrong));
     // An older engine's.
@@ -225,7 +225,7 @@ async fn server_otp_rejects_stale_challenge_and_udp_adopt_clears_otp() {
         matches!(
             sent,
             Err(CoreError::OtpRejected {
-                kind: crate::OtpRejection::SignInEnded,
+                kind: vmate_domain::policy::problem::OtpRejection::SignInEnded,
                 ..
             })
         ),

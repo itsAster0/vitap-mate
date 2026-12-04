@@ -61,7 +61,7 @@ fn notification_watermark_uses_24h_default_filters_kinds_and_advances_only_after
     use std::sync::Arc;
 
     use crate::runtime::{Clock, ManualClock};
-    use crate::settings::SettingChange;
+    use vmate_domain::policy::settings_rows::SettingChange;
 
     let dir = std::env::temp_dir().join(format!("vtop-ffi-notify-wm-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);

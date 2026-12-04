@@ -46,7 +46,8 @@ use crate::policy::prompt_board::{
     CookieKind, Prompt, PromptReply, RegnoAnswer, RegnoAsk, RegnoSharing,
 };
 use crate::policy::route_plan::{Route, RouteStatus};
-use crate::policy::settings_rows::{ChangeKind, MealWindow, PauseReason, SettingChange, Settings};
+use crate::policy::settings_rows::{ChangeKind, MealWindow, SettingChange, Settings};
+use crate::policy::sync_health::{SyncHealth, SyncResume};
 
 const REDACTED: &str = "[REDACTED]";
 
@@ -145,28 +146,6 @@ pub enum SemesterState {
         semesters: Semesters,
         activity: PageActivity,
     },
-}
-
-/// How background sync stands.
-#[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
-pub enum SyncHealth {
-    Active { otp_misses: u32 },
-    Paused { reason: PauseReason },
-}
-
-impl Default for SyncHealth {
-    fn default() -> Self {
-        Self::Active { otp_misses: 0 }
-    }
-}
-
-/// What the student fixed, for resuming paused sync health.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
-pub enum SyncResume {
-    Gmail,
-    PasswordRejected,
 }
 
 /// Atomic background-sync health view carried in [`ShellView`].
@@ -1902,9 +1881,16 @@ pub enum ChangesQuery {
 #[derive(Debug, Clone, PartialEq)]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 pub enum ChangesResult {
-    List { changes: Vec<Change> },
-    Batch { batch: NotificationBatch },
-    UnseenIds { ids: Vec<String> },
+    /// Named `Changes`, not `List`: the Kotlin variant would shadow `List`.
+    Changes {
+        changes: Vec<Change>,
+    },
+    Batch {
+        batch: NotificationBatch,
+    },
+    UnseenIds {
+        ids: Vec<String>,
+    },
 }
 
 /// Sub-queries for [`Query::CourseDetail`]: derived and cached detail views.

@@ -44,7 +44,6 @@ mod otp;
 mod otp_entry;
 mod page_watch;
 mod pages;
-mod problem;
 mod remote;
 mod runtime;
 mod schedule;
@@ -72,42 +71,35 @@ use serde::de::DeserializeOwned;
 use tracing::field::Empty;
 use tracing::{Instrument, Span, info, info_span, warn};
 use vmate_domain::pages::records::{Semester, Semesters};
+use vmate_domain::policy::page_state::PageId;
+use vmate_domain::policy::problem::CoreError;
+use vmate_domain::policy::queue::RunKey;
+use vmate_domain::policy::settings_rows::Settings;
 use vtop_core::inputs::{Password, Username};
 use vtop_core::spec::{self, PageSpec, Query};
 use vtop_core::sync::RwLock;
 use vtop_core::types::{PersistedVtopSession, SemesterData};
 use vtop_core::{VtopClient, VtopError};
 
-pub use docs::{
-    Doc, DocKind, DocReconcile, DocSort, FolderFile, active_mess_menu, doc_kind_of, query_docs,
-};
 pub use events::{AppEvents, SecretBox, SecretError, UrlOpener};
 pub use gmail::{GmailAccount, GmailClient, GmailError, GmailOtp, gmail_parse_client};
-pub use host::{
-    CookiePort, FlowCtx, Host, NetPort, PlatformCleanup, SecretOpen, SecretPort, SystemPort,
-};
+pub use host::{CookiePort, Host, NetPort, PlatformCleanup, SecretOpen, SecretPort, SystemPort};
 pub use mess_menu::{
     MealSample, MessIssue, MessKind, MessPhase, MessPreview, MessReplaces, MessSheetPreview,
     MessSource, MessToday,
 };
 pub use obs::log_event;
-pub use page_watch::{PageActivity, PageId, PageListener, PageStatus, PageWatch, page_id_name};
+pub use page_watch::{PageListener, PageWatch};
 pub use pages::biometric_job::{BiometricStallNext, BiometricStep, biometric_after_stall};
-pub use problem::{Problem, ProblemKind, problem_of, problem_toasts};
 pub use remote::backend::ProofConnectivity;
-pub use remote::consent::{ConsentAnswer, ConsentAsk, HandoverSheetPhase};
-pub use schedule::{ActivityEntry, ActivityRun, RunKey, TrackEnd};
+pub use remote::consent::{ConsentAnswer, ConsentAsk};
 pub use semester_choice::SemesterState;
-pub use settings::{
-    OtpSource, PrefValue, SettingChange, Settings, SettingsListener, SettingsStore, ThemeMode,
-    TimetableViewMode, TunableInfo, TunableKey, settings_pref_keys, tunables,
-};
+pub use settings::{SettingsListener, SettingsStore};
 pub use store::account::{
     AccountListener, AccountStatus, Opening, PasswordCipher, RejectedBy, Sealing, Standing,
 };
 pub use store::cookies::SharedCookies;
 pub use sync::{SyncKind, SyncOtp, SyncOutcome, SyncResult};
-pub use sync_health::{PauseReason, SyncHealth, SyncResume};
 
 uniffi::setup_scaffolding!();
 
@@ -145,154 +137,6 @@ pub enum SignIn {
         message: String,
         issued_at: u64,
     },
-}
-
-/// Why VTOP rejected an OTP submission.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum OtpRejection {
-    /// Wrong or unreadable code; the challenge stays open.
-    Wrong,
-    /// VTOP said this code has expired; ask for a new one.
-    Expired,
-    /// The sign-in ended; VTOP mailed a fresh code.
-    SignInEnded,
-}
-
-/// Why a forwarding call found mail forwarding off.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum ForwardingOffKind {
-    /// No forwarding address is saved on this phone.
-    NotSetUp,
-    /// Kept from v2 or missing an identity: reconnects once signed in.
-    NeedsSignIn,
-    /// The address was deleted on the server.
-    AddressDeleted,
-    /// This phone was removed from the account on the server.
-    DeviceRemoved,
-}
-
-/// Why a call failed. The text field is `reason`, not `message`: Kotlin
-/// exceptions already have a `message` and UniFFI would declare it twice.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Error)]
-pub enum CoreError {
-    Offline,
-    VtopUnavailable {
-        reason: String,
-    },
-    InvalidCredentials,
-    /// A re-login during a fetch wants the emailed OTP, mailed at `issued_at` (unix seconds;
-    /// None when unknown).
-    OtpRequired {
-        reason: String,
-        issued_at: Option<u64>,
-    },
-    /// `submit_otp` got a wrong or expired code, or the sign-in ended; VTOP's text.
-    OtpRejected {
-        kind: OtpRejection,
-        reason: String,
-    },
-    NotSignedIn,
-    /// Signed in, but the phone's Keystore didn't open the saved password just now; the next
-    /// call tries again.
-    PasswordLocked,
-    /// No semester picked yet (or VTOP no longer lists the pick): the
-    /// student picks one from [`Core::fetch_semesters`] first.
-    SemesterNeeded,
-    /// The student said no (or wasn't there to ask): the VTOP session stayed on the phone.
-    ConsentDenied,
-    /// The student hasn't let this install share their registration number with the server
-    /// (`remote/regno.rs`): no server identity is taken.
-    RegnoNotShared,
-    /// This phone has no forwarding address, or the server deleted it: an OTP wait on it ends.
-    ForwardingOff {
-        kind: ForwardingOffKind,
-        reason: String,
-    },
-    Other {
-        reason: String,
-    },
-}
-
-impl std::fmt::Display for CoreError {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::Offline => formatter.write_str("offline"),
-            Self::InvalidCredentials => formatter.write_str("invalid credentials"),
-            Self::NotSignedIn => formatter.write_str("not signed in"),
-            Self::PasswordLocked => formatter.write_str("the saved password didn't open"),
-            Self::SemesterNeeded => formatter.write_str("no semester picked"),
-            Self::ConsentDenied => {
-                formatter.write_str("Not sent: your VTOP cookie stays on the phone.")
-            }
-            Self::RegnoNotShared => {
-                formatter.write_str("Not shared: your registration number stays on the phone.")
-            }
-            Self::VtopUnavailable { reason }
-            | Self::OtpRequired { reason, .. }
-            | Self::OtpRejected { reason, .. }
-            | Self::ForwardingOff { reason, .. }
-            | Self::Other { reason } => formatter.write_str(reason),
-        }
-    }
-}
-
-impl std::error::Error for CoreError {}
-
-impl CoreError {
-    /// The variant's name, for logs.
-    fn kind(&self) -> &'static str {
-        match self {
-            Self::Offline => "Offline",
-            Self::VtopUnavailable { .. } => "VtopUnavailable",
-            Self::InvalidCredentials => "InvalidCredentials",
-            Self::OtpRequired { .. } => "OtpRequired",
-            Self::OtpRejected { .. } => "OtpRejected",
-            Self::NotSignedIn => "NotSignedIn",
-            Self::PasswordLocked => "PasswordLocked",
-            Self::SemesterNeeded => "SemesterNeeded",
-            Self::ConsentDenied => "ConsentDenied",
-            Self::RegnoNotShared => "RegnoNotShared",
-            Self::ForwardingOff { .. } => "ForwardingOff",
-            Self::Other { .. } => "Other",
-        }
-    }
-}
-
-impl From<VtopError> for CoreError {
-    fn from(error: VtopError) -> Self {
-        match error {
-            VtopError::NetworkError => Self::Offline,
-            VtopError::VtopUnavailable(reason) => Self::VtopUnavailable { reason },
-            VtopError::InvalidCredentials => Self::InvalidCredentials,
-            VtopError::OTPRequired(reason, issued_at) => Self::OtpRequired {
-                reason,
-                issued_at: Some(issued_at),
-            },
-            VtopError::OtpExpired(reason) => Self::OtpRejected {
-                kind: OtpRejection::Expired,
-                reason,
-            },
-            error => Self::Other {
-                reason: error.to_string(),
-            },
-        }
-    }
-}
-
-impl From<uniffi::UnexpectedUniFFICallbackError> for CoreError {
-    fn from(error: uniffi::UnexpectedUniFFICallbackError) -> Self {
-        Self::Other {
-            reason: error.reason,
-        }
-    }
-}
-
-impl From<std::io::Error> for CoreError {
-    fn from(error: std::io::Error) -> Self {
-        Self::Other {
-            reason: error.to_string(),
-        }
-    }
 }
 
 /// Saved sign-in; on disk its password is sealed and whether VTOP rejected it is kept beside it
@@ -544,7 +388,7 @@ struct Shared {
     identity_turn: futures::lock::Mutex<()>,
     consent: Mutex<remote::consent::State>,
     /// Connected apps' session requests and how far each got ([`remote::handover`]).
-    handover: Mutex<remote::handover::Board>,
+    handover: Mutex<vmate_domain::policy::handover_board::Board>,
     /// One registration-number sheet at a time, and the flow that last said "Not now"
     /// ([`remote::regno`]).
     regno_ask: futures::lock::Mutex<Option<String>>,
@@ -1116,7 +960,7 @@ impl Core {
         if name == spec::SEMESTERS.name {
             return RunKey::Semesters { semester };
         }
-        match PageId::of_spec(name) {
+        match page_watch::of_spec(name) {
             Some((page, item)) if args.is_empty() => RunKey::Page {
                 page,
                 item: item.to_owned(),

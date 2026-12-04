@@ -10,8 +10,9 @@ use tracing::{info, warn};
 use super::Kind;
 use super::auth::{self, Blocked, Effect, Grant, Stamp, Step, StepInput};
 use super::rpc::edge_error;
+use crate::Core;
 use crate::device::EdgeError;
-use crate::{Core, CoreError};
+use vmate_domain::policy::problem::CoreError;
 
 /// A JWT this close to its end is renewed first.
 pub(super) const RENEW_AHEAD_MS: i64 = 60_000;

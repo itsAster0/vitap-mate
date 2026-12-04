@@ -247,3 +247,18 @@ fn server_page_steps() {
         assert_eq!(steps(otp, yes, &answers), want, "{name}");
     }
 }
+
+#[test]
+fn stored_route_roundtrips_snake_case() {
+    for (route, wire) in [
+        (Route::Direct, "\"direct\""),
+        (Route::Proxy, "\"proxy\""),
+        (Route::Server, "\"server\""),
+        (Route::Udp, "\"udp\""),
+    ] {
+        let stored = StoredRoute::from(route);
+        assert_eq!(serde_json::to_string(&stored).unwrap(), wire);
+        let parsed: StoredRoute = serde_json::from_str(wire).unwrap();
+        assert_eq!(Route::from(parsed), route);
+    }
+}

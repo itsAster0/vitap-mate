@@ -20,38 +20,12 @@ use tracing::{info, warn};
 
 use crate::remote::consent;
 use crate::remote::forwarding;
-use crate::remote::route::Route;
-use crate::{Core, CoreError, traced};
+use crate::{Core, traced};
+use vmate_domain::policy::problem::CoreError;
+use vmate_domain::policy::prompt_board::{RegnoAnswer, RegnoAsk, RegnoSharing};
+use vmate_domain::policy::route_plan::Route;
 
 pub(crate) const FILE: &str = "regno_sharing.json";
-
-/// The student's answer for the signed-in account.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum RegnoSharing {
-    /// Never asked (a fresh sign-in): the first use asks.
-    Unasked,
-    Shared,
-    /// "Not now", or turned off in Settings: a feature that needs it asks again.
-    Declined,
-}
-
-/// What the sheet gave.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum RegnoAnswer {
-    Share,
-    NotNow,
-    /// Closed without an answer (timed out, swiped away, the app left): nothing changes.
-    Dismissed,
-}
-
-/// When [`Core::ask_regno_sharing`] shows the sheet.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum RegnoAsk {
-    /// After a sign-in or at an open: only while never asked.
-    FirstTime,
-    /// A feature that needs it (a server route picked): also after a "Not now".
-    ForFeature,
-}
 
 /// [`FILE`] on disk: `{"answers":{"22BCE0001":"shared"}}`, keyed by the registration number in
 /// upper case. Unasked is no entry, so it can't be written; `stored_format_roundtrips` pins the
@@ -156,26 +130,6 @@ pub(crate) fn forget(core: &Core) {
         .unwrap_or_else(PoisonError::into_inner);
     if core.at(FILE).exists() {
         core.write_plain(FILE, &Stored::default());
-    }
-}
-
-impl RegnoSharing {
-    fn as_str(self) -> &'static str {
-        match self {
-            Self::Unasked => "unasked",
-            Self::Shared => "shared",
-            Self::Declined => "declined",
-        }
-    }
-}
-
-impl RegnoAnswer {
-    fn as_str(self) -> &'static str {
-        match self {
-            Self::Share => "share",
-            Self::NotNow => "not_now",
-            Self::Dismissed => "dismissed",
-        }
     }
 }
 

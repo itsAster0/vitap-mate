@@ -16,11 +16,10 @@ use vtop_core::types::{
     WeekendOutingData,
 };
 
-use crate::TunableKey;
 use crate::pages::outing;
-use crate::{
-    ATTENDANCE, CALENDAR, Core, CoreError, PAGES, SEMESTERS, TIMETABLE, traced, traced_sync,
-};
+use crate::{ATTENDANCE, CALENDAR, Core, PAGES, SEMESTERS, TIMETABLE, traced, traced_sync};
+use vmate_domain::policy::problem::CoreError;
+use vmate_domain::policy::settings_rows::TunableKey;
 
 #[uniffi::export]
 impl Core {

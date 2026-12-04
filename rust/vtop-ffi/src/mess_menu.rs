@@ -1,6 +1,6 @@
 //! The mess menu in use and the preview an import shows before anything is saved.
 //!
-//! One document is the menu ([`crate::docs::active_mess_menu`]). A spreadsheet's sheets are kept
+//! One document is the menu ([`vmate_domain::foundations::docs::active_mess_menu`]). A spreadsheet's sheets are kept
 //! in [`FILE`] when it is picked, so the Mess screen, the tab, the widget and the month's end read
 //! them without the file; a PDF or photo is shown as is. Kotlin only decodes the file's zip.
 
@@ -18,9 +18,10 @@ use vmate_domain::pages::mess_menu::{
     parse_mess_menu,
 };
 
-use crate::docs::{Doc, DocKind, kind_of};
 use crate::now::ist;
-use crate::{Core, SettingChange, traced_sync};
+use crate::{Core, traced_sync};
+use vmate_domain::foundations::docs::{Doc, DocKind, kind_of};
+use vmate_domain::policy::settings_rows::SettingChange;
 
 const FILE: &str = "docs/mess.json";
 /// The month's end shows from this many days before the menu's last day.

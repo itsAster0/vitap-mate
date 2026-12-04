@@ -7,9 +7,9 @@ use std::sync::{Arc, Mutex};
 use vtop_shared::base64::{Engine as _, engine::general_purpose::STANDARD};
 
 use super::{
-    ACCOUNT_PASSWORD_ALIAS, CookiePort, FlowCtx, Host, NetPort, PlatformCleanup, SecretOpen,
-    SecretPort, SystemPort, convex_network, http_transport, password_cipher, proof_network,
-    secret_box, shared_cookies, udp_network, url_opener,
+    ACCOUNT_PASSWORD_ALIAS, CookiePort, Host, NetPort, PlatformCleanup, SecretOpen, SecretPort,
+    SystemPort, convex_network, http_transport, password_cipher, proof_network, secret_box,
+    shared_cookies, udp_network, url_opener,
 };
 use crate::convex::{ConvexSocket, ConvexSocketListener};
 use crate::dev::DevConfig;
@@ -21,6 +21,7 @@ use crate::remote::udp::{Datagram, UdpSocket};
 use crate::store::account::{Opening, Sealing};
 use crate::transport::{Header, HttpRequest, HttpResponse, TransportError};
 use crate::{Core, Platform};
+use vmate_domain::contract::FlowCtx;
 
 static SEQ: AtomicU64 = AtomicU64::new(0);
 

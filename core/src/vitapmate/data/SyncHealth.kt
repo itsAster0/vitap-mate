@@ -1,7 +1,7 @@
 package vitapmate.data
 
 import androidx.compose.runtime.*
-import vitapmate.core.SyncHealth
+import vitapmate.domain.SyncHealth
 
 /**
  * How background sync stands, as Rust last told it ([vitapmate.core.AppEvents.onSyncHealth]):

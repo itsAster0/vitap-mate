@@ -25,8 +25,8 @@ import com.composables.icons.lucide.Image
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Search
 import com.composables.icons.lucide.X
-import vitapmate.core.DocKind
-import vitapmate.core.DocSort
+import vitapmate.domain.DocKind
+import vitapmate.domain.DocSort
 import vitapmate.data.Docs
 import vitapmate.observability.logAction
 import vitapmate.ui.AppTheme

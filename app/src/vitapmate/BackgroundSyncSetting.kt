@@ -21,9 +21,9 @@ import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.RefreshCw
 import kotlinx.coroutines.launch
 import vitapmate.domain.ChangeKind
-import vitapmate.core.syncHourChoices
+import vitapmate.domain.syncHourChoices
 import vitapmate.data.Settings
-import vitapmate.core.SyncHealth
+import vitapmate.domain.SyncHealth
 import vitapmate.data.SyncHealthState
 import vitapmate.data.coreFlow
 import vitapmate.features.login.MailForwarding

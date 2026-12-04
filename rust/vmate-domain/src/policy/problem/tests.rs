@@ -1,5 +1,4 @@
 use super::*;
-use crate::OtpRejection;
 
 fn other(reason: &str) -> CoreError {
     CoreError::Other {
@@ -41,7 +40,7 @@ fn every_core_error_has_a_kind() {
     assert_eq!(kind(other("parse error")), K::Unexpected);
     // Kotlin's non-CoreException case; ForwardingOff took that branch too.
     let off = CoreError::ForwardingOff {
-        kind: crate::ForwardingOffKind::NotSetUp,
+        kind: ForwardingOffKind::NotSetUp,
         reason: "off".into(),
     };
     let off = Problem::of(&off, "f1", false);

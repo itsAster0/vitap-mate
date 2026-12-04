@@ -12,10 +12,12 @@ use tracing::info;
 
 use crate::device::EdgeError;
 use crate::remote::backend::Kind;
-use crate::remote::consent::{self, CookieKind};
+use crate::remote::consent;
 use crate::remote::keys::{KeyView, refused};
-use crate::remote::server_code::ServerCode;
-use crate::{Core, CoreError, ForwardingOffKind, traced};
+use crate::{Core, traced};
+use vmate_domain::policy::problem::{CoreError, ForwardingOffKind};
+use vmate_domain::policy::prompt_board::CookieKind;
+use vmate_domain::policy::server_code::ServerCode;
 
 /// This phone's name on the server: its model, or `vitapmate` when the app gave none.
 pub(crate) fn label(shared: &crate::Shared) -> &str {
@@ -883,7 +885,7 @@ impl Core {
                 &self.shared,
                 flow,
                 CookieKind::Account,
-                consent::CookiePayload::CookieAndPassword,
+                vmate_domain::policy::prompt_board::CookiePayload::CookieAndPassword,
                 action,
                 &host,
                 false,

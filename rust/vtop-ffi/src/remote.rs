@@ -13,5 +13,4 @@ pub(crate) mod plugins;
 pub(crate) mod regno;
 pub(crate) mod route;
 pub(crate) mod server;
-pub(crate) mod server_code;
 pub(crate) mod udp;

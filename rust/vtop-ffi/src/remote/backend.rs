@@ -28,7 +28,8 @@ use serde_json::{Value, json};
 use tracing::info;
 
 use crate::convex::{CallError, ConvexClient, Served, SubscriptionId};
-use crate::{Core, CoreError, Shared};
+use crate::{Core, Shared};
+use vmate_domain::policy::problem::CoreError;
 
 use auth::{AuthMachine, Effect};
 use live::{LiveListener, LiveWatch, Renewal};
@@ -204,7 +205,7 @@ impl Core {
                     let (_, id, _) =
                         self.saved_mailbox()
                             .ok_or_else(|| CoreError::ForwardingOff {
-                                kind: crate::ForwardingOffKind::NotSetUp,
+                                kind: vmate_domain::policy::problem::ForwardingOffKind::NotSetUp,
                                 reason: "Mail forwarding is off.".into(),
                             })?;
                     ("mail:inbox", json!({ "id": id }))
@@ -309,42 +310,44 @@ impl Core {
         let core = self.clone();
         let flow_run = flow.clone();
         let opts = crate::schedule::RunOpts {
-            source: crate::schedule::RunSource::Background,
+            source: vmate_domain::policy::queue::RunSource::Background,
             user: false,
             has_cache: false,
             priority: None,
         };
-        let run =
-            self.schedule
-                .flight
-                .start(crate::schedule::RunKey::Proof, &flow, opts, async move {
-                    crate::traced("prove_in_background", &flow_run, async {
-                        if let Some(regno) = core.signed_in_regno().await {
-                            core.ask_regno(
-                                &flow_run,
-                                &regno,
-                                crate::remote::regno::RegnoAsk::FirstTime,
-                            )
-                            .await;
-                        }
-                        let allow_cellular = core
-                            .settings()
-                            .tunable(crate::settings::TunableKey::ProofOnCellular)
-                            == 1;
-                        if !network.allows_proof(allow_cellular) {
-                            return Ok(false);
-                        }
-                        match core
-                            .identity_within(&flow_run, "Background proof", Some(budget), true)
-                            .await
-                        {
-                            // Not until the student said Share; regno_allowed logged it.
-                            Err(CoreError::RegnoNotShared) => Ok(false),
-                            proved => proved.map(|(_, taken)| taken),
-                        }
-                    })
-                    .await
-                });
+        let run = self.schedule.flight.start(
+            vmate_domain::policy::queue::RunKey::Proof,
+            &flow,
+            opts,
+            async move {
+                crate::traced("prove_in_background", &flow_run, async {
+                    if let Some(regno) = core.signed_in_regno().await {
+                        core.ask_regno(
+                            &flow_run,
+                            &regno,
+                            vmate_domain::policy::prompt_board::RegnoAsk::FirstTime,
+                        )
+                        .await;
+                    }
+                    let allow_cellular = core
+                        .settings()
+                        .tunable(vmate_domain::policy::settings_rows::TunableKey::ProofOnCellular)
+                        == 1;
+                    if !network.allows_proof(allow_cellular) {
+                        return Ok(false);
+                    }
+                    match core
+                        .identity_within(&flow_run, "Background proof", Some(budget), true)
+                        .await
+                    {
+                        // Not until the student said Share; regno_allowed logged it.
+                        Err(CoreError::RegnoNotShared) => Ok(false),
+                        proved => proved.map(|(_, taken)| taken),
+                    }
+                })
+                .await
+            },
+        );
         match run.result.await {
             Ok(proved) => Ok(proved),
             Err(crate::schedule::FlightError::Failed(error)) => Err(error),
@@ -362,8 +365,8 @@ impl Core {
     /// at each app open until it worked. One at a time through [`crate::schedule::Flight`]
     /// (`RunKey::Proof`): a concurrent caller joins the running proof. Asks the first-time
     /// registration-number sharing sheet while unasked, checks `network` against
-    /// [`crate::settings::TunableKey::ProofOnCellular`], and proves within
-    /// [`crate::settings::TunableKey::ProofTimeout`] only when this install has no identity yet.
+    /// [`vmate_domain::policy::settings_rows::TunableKey::ProofOnCellular`], and proves within
+    /// [`vmate_domain::policy::settings_rows::TunableKey::ProofTimeout`] only when this install has no identity yet.
     /// True when it proved.
     pub async fn prove_in_background(
         self: Arc<Self>,
@@ -372,7 +375,7 @@ impl Core {
     ) -> Result<bool, CoreError> {
         let secs = u64::try_from(
             self.settings()
-                .tunable(crate::settings::TunableKey::ProofTimeout),
+                .tunable(vmate_domain::policy::settings_rows::TunableKey::ProofTimeout),
         )
         .unwrap_or(90);
         self.prove_in_background_within(flow, network, Duration::from_secs(secs))

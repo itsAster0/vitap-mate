@@ -1,6 +1,6 @@
 //! Pure policy and scheduling state machines (route plan, handover board, prompt board, server
-//! codes, queue, retry cooldowns, page status, inspector runs, problem classification, and
-//! settings rows).
+//! codes, queue, retry cooldowns, page status, inspector runs, problem classification,
+//! settings rows and sync health).
 
 pub mod handover_board;
 pub mod inspector_runs;
@@ -11,4 +11,5 @@ pub mod queue;
 pub mod route_plan;
 pub mod server_code;
 pub mod settings_rows;
+pub mod sync_health;
 pub mod tries;

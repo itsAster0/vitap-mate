@@ -11,7 +11,7 @@ import androidx.compose.ui.platform.testTag
 import com.composables.icons.lucide.CalendarX
 import com.composables.icons.lucide.Lucide
 import kotlinx.coroutines.launch
-import vitapmate.core.PageId
+import vitapmate.domain.PageId
 import vitapmate.domain.examPaperDone
 import vitapmate.data.Settings
 import vitapmate.data.clockMs

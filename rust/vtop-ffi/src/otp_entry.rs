@@ -10,10 +10,11 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 
 use tracing::{info, warn};
 
-use crate::problem::Problem;
+use crate::Core;
 use crate::runtime::Runtime;
-use crate::settings::OtpSource;
-use crate::{Core, CoreError, OtpRejection};
+use vmate_domain::policy::problem::Problem;
+use vmate_domain::policy::problem::{CoreError, OtpRejection};
+use vmate_domain::policy::settings_rows::OtpSource;
 
 /// How long a code stays good, in seconds. Assumed: VTOP's mail and pages don't say.
 const LIFETIME_S: u32 = 180;

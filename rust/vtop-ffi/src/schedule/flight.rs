@@ -28,10 +28,12 @@ use futures::FutureExt;
 use futures::channel::oneshot;
 use futures::future::{BoxFuture, Shared};
 
-use super::RunKey;
-use super::queue::{FetchQueue, QueueConfig, QueueEffect, QueueEvent, RunSource, Ticket};
-use crate::CoreError;
 use crate::runtime::Runtime;
+use vmate_domain::policy::problem::CoreError;
+use vmate_domain::policy::queue::RunKey;
+use vmate_domain::policy::queue::{
+    FetchQueue, QueueConfig, QueueEffect, QueueEvent, RunSource, Ticket,
+};
 
 /// Why a run gave no value. `Dropped` and `Cancelled` are the queue's, not VTOP's.
 #[derive(Debug, Clone, PartialEq, Eq)]

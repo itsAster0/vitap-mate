@@ -22,11 +22,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicBoolean
-import vitapmate.core.HandoverAsker
-import vitapmate.core.HandoverEffect
-import vitapmate.core.HandoverEvent
-import vitapmate.core.HandoverStatus
-import vitapmate.core.KeyKind
+import vitapmate.domain.HandoverAsker
+import vitapmate.domain.HandoverEffect
+import vitapmate.domain.HandoverEvent
+import vitapmate.domain.HandoverStatus
+import vitapmate.domain.KeyKind
 import vitapmate.data.HandoverConsent
 import vitapmate.core.LiveTopic
 import vitapmate.data.AppCore
@@ -38,7 +38,7 @@ import vitapmate.data.Live
 import vitapmate.data.Settings
 import vitapmate.data.attempt
 import vitapmate.data.coreFlow
-import vitapmate.core.TunableKey
+import vitapmate.domain.TunableKey
 import vitapmate.data.problemOf
 import vitapmate.data.toasts
 import vitapmate.observability.Log

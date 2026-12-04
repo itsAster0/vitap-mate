@@ -13,7 +13,8 @@ use vtop_core::inputs::{CourseFilePath, SemesterId};
 use vtop_core::spec;
 use vtop_core::types::{CoursePageClasses, CoursePageCourses, CoursePageDetail, TimetableData};
 
-use crate::{Core, CoreError, TIMETABLE, traced, traced_sync};
+use crate::{Core, TIMETABLE, traced, traced_sync};
+use vmate_domain::policy::problem::CoreError;
 
 const COURSES: &str = spec::COURSE_PAGE_COURSES.file;
 /// A course's sections: `course_page/classes/<course id>.json`.

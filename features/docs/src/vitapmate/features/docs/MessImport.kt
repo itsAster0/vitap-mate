@@ -29,8 +29,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import vitapmate.core.Doc
-import vitapmate.core.DocKind
+import vitapmate.domain.Doc
+import vitapmate.domain.DocKind
 import vitapmate.domain.Meal
 import vitapmate.core.MessIssue
 import vitapmate.core.MessKind
@@ -184,7 +184,7 @@ private fun MessImportSheet(file: MessFile, scope: CoroutineScope, onShared: () 
                     }
                     issue != null -> Problem(
                         issue,
-                        isPhoto = r.staged?.name?.let { vitapmate.core.docKindOf(it) == DocKind.IMAGE } ?: ((file as? MessFile.Saved)?.doc?.kind == DocKind.IMAGE),
+                        isPhoto = r.staged?.name?.let { vitapmate.domain.docKindOf(it) == DocKind.IMAGE } ?: ((file as? MessFile.Saved)?.doc?.kind == DocKind.IMAGE),
                         onAnother = { onDismiss(); MessImport.pick() },
                         onKeep = { finish(asMenu = false, tables = null, sheet = null) },
                         onShowAsMenu = { finish(asMenu = true, tables = null, sheet = null) },

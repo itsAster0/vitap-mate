@@ -12,8 +12,9 @@ use super::Backend;
 use super::rpc::edge_error;
 use crate::convex::CallError;
 use crate::device::EdgeError;
-use crate::remote::server_code::ServerCode;
-use crate::{Core, CoreError, Shared};
+use crate::{Core, Shared};
+use vmate_domain::policy::problem::CoreError;
+use vmate_domain::policy::server_code::ServerCode;
 
 /// What a screen follows live ([`Core::live_watch`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, uniffi::Enum)]

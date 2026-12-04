@@ -18,7 +18,6 @@
 //! [`Shared`]) and runs it.
 
 pub(crate) mod batch;
-mod plan;
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, MutexGuard, PoisonError};
@@ -35,12 +34,16 @@ use vtop_shared::page_dictionary;
 
 use crate::device::EdgeError;
 use crate::remote::backend::Kind;
-use crate::remote::consent::{self, CookieKind};
-use crate::remote::server_code::ServerCode;
+use crate::remote::consent;
 use crate::remote::udp::UdpFetchError;
-use crate::{Core, CoreError, Shared, Slot, traced_sync, transport};
+use crate::{Core, Shared, Slot, traced_sync, transport};
+use vmate_domain::policy::problem::CoreError;
+use vmate_domain::policy::prompt_board::CookieKind;
+use vmate_domain::policy::server_code::ServerCode;
 
-use plan::{Next, Outcome, RoutePlan, ServerError, ServerFetch};
+use vmate_domain::policy::route_plan::{
+    Next, Outcome, Route, RoutePlan, RouteStatus, ServerError, ServerFetch, StoredRoute,
+};
 
 pub(crate) const FILE: &str = "route.json";
 /// The proxy's URL as the server last gave it ([`ProxyUrl`]).
@@ -48,79 +51,10 @@ const PROXY_FILE: &str = "proxy.json";
 /// How long the proxy's URL is used before the server is asked again.
 const PROXY_KEEP_SECS: i64 = 6 * 3600;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default, uniffi::Enum)]
-pub enum Route {
-    #[default]
-    Direct,
-    Proxy,
-    Server,
-    Udp,
-}
-
-/// A route skipped after it failed.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct SkippedRoute {
-    pub route: Route,
-    /// Unix seconds.
-    pub until: i64,
-    pub reason: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct RouteStatus {
-    pub chosen: Route,
-    /// None before VTOP answered by any route.
-    pub last_use: Option<LastRouteUse>,
-    pub skipped: Vec<SkippedRoute>,
-    /// Seconds until the soonest skip ends (read the status again then); None without one.
-    pub retry_in_secs: Option<i64>,
-}
-
-/// The route VTOP's last answer came by, and when.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
-pub struct LastRouteUse {
-    pub route: Route,
-    /// Unix seconds.
-    pub at: i64,
-}
-
 /// [`FILE`] on disk: `{"route":"server"}`.
 #[derive(Default, Serialize, Deserialize)]
 struct Stored {
     route: StoredRoute,
-}
-
-/// A [`Route`] as [`FILE`] spells it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-enum StoredRoute {
-    #[default]
-    Direct,
-    Proxy,
-    Server,
-    Udp,
-}
-
-impl From<StoredRoute> for Route {
-    fn from(route: StoredRoute) -> Self {
-        match route {
-            StoredRoute::Direct => Self::Direct,
-            StoredRoute::Proxy => Self::Proxy,
-            StoredRoute::Server => Self::Server,
-            StoredRoute::Udp => Self::Udp,
-        }
-    }
-}
-
-impl From<Route> for StoredRoute {
-    fn from(route: Route) -> Self {
-        match route {
-            Route::Direct => Self::Direct,
-            Route::Proxy => Self::Proxy,
-            Route::Server => Self::Server,
-            Route::Udp => Self::Udp,
-        }
-    }
 }
 
 /// The proxy Worker's origin from `proxy:info`, for the server that gave it: in memory and, as
@@ -184,7 +118,7 @@ impl Shared {
             self,
             flow,
             CookieKind::Route,
-            consent::CookiePayload::Cookie,
+            vmate_domain::policy::prompt_board::CookiePayload::Cookie,
             action,
             &consent::host(url),
             true,
@@ -671,7 +605,7 @@ impl Core {
                 return Ok(());
             }
             return Err(CoreError::OtpRejected {
-                kind: crate::OtpRejection::SignInEnded,
+                kind: vmate_domain::policy::problem::OtpRejection::SignInEnded,
                 reason: "That sign-in had ended. VTOP sent a new code; use the newest email."
                     .into(),
             });
@@ -723,7 +657,7 @@ fn otp_refusal(error: EdgeError) -> CoreError {
             code: ServerCode::OtpExpired,
             message,
         } => CoreError::OtpRejected {
-            kind: crate::OtpRejection::Expired,
+            kind: vmate_domain::policy::problem::OtpRejection::Expired,
             reason: message,
         },
         EdgeError::Status {
@@ -733,9 +667,9 @@ fn otp_refusal(error: EdgeError) -> CoreError {
             // An engine from before `otp_expired` sends an expired OTP as this code; only VTOP's
             // words tell it apart. Goes once every engine sends `otp_expired`.
             kind: if message.to_ascii_lowercase().contains("expire") {
-                crate::OtpRejection::Expired
+                vmate_domain::policy::problem::OtpRejection::Expired
             } else {
-                crate::OtpRejection::Wrong
+                vmate_domain::policy::problem::OtpRejection::Wrong
             },
             reason: message,
         },

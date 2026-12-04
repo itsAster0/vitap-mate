@@ -5,9 +5,9 @@ import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import vitapmate.core.ActivityEntry
-import vitapmate.core.ActivityRun
-import vitapmate.core.TrackEnd
+import vitapmate.domain.ActivityEntry
+import vitapmate.domain.ActivityRun
+import vitapmate.domain.TrackEnd
 
 /**
  * Work that talks to VTOP, for the app bar ("Refreshing attendance…") and its recent-activity

@@ -1,5 +1,5 @@
 //! The 4 coarse platform I/O ports (`NetPort`, `CookiePort`, `SecretPort`, `SystemPort`)
-//! that a platform shell passes into [`crate::Core::new`] via [`Host`], plus [`FlowCtx`] and
+//! that a platform shell passes into [`crate::Core::new`] via [`Host`], plus `FlowCtx` and
 //! internal adapters bridging [`Host`] to the crate's internal traits.
 
 use std::fs;
@@ -23,13 +23,6 @@ use crate::transport::{Header, HttpRequest, HttpResponse, HttpTransport, Transpo
 /// Must remain `"account.password"` (Keystore key `"vitapmate.account.password"`) for compatibility
 /// with existing installs.
 const ACCOUNT_PASSWORD_ALIAS: &str = "account.password";
-
-/// One caller flow: its correlation id and whether it runs unattended in the background.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct FlowCtx {
-    pub id: String,
-    pub unattended: bool,
-}
 
 /// Result of opening a sealed secret through [`SecretPort::open`].
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]

@@ -19,7 +19,8 @@ use futures::future::{Either, select};
 use tracing::{info, warn};
 use vtop_core::sync::sleep;
 
-use crate::{Core, CoreError, Slot, traced};
+use crate::{Core, Slot, traced};
+use vmate_domain::policy::problem::CoreError;
 
 /// How long a call waits on an open prompt before it gives up with `OtpRequired` (the prompt
 /// stays open, and the page's retry goes through once the code is in).

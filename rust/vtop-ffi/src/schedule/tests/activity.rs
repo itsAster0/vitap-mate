@@ -2,10 +2,11 @@ use std::sync::{Arc, Mutex};
 
 use smol::future::{block_on, poll_once};
 
-use crate::CoreError;
-use crate::problem::{Problem, ProblemKind};
 use crate::runtime::{Clock, ManualClock};
-use crate::schedule::activity::{Activity, ActivityEntry, ActivityRun, ActivityState, KEEP};
+use crate::schedule::activity::{Activity, ActivityState, KEEP};
+use vmate_domain::contract::{ActivityEntry, ActivityRun};
+use vmate_domain::policy::problem::CoreError;
+use vmate_domain::policy::problem::{Problem, ProblemKind};
 
 fn entry(n: u64) -> ActivityEntry {
     ActivityEntry {

@@ -7,9 +7,10 @@ use serde_json::{Value, json};
 
 use crate::Core;
 use crate::now::{self, ClassUp};
-use vmate_domain::pages::mess_menu::{Meal, MealWindow, MessMenu, MessTable, read_mess_menu};
+use vmate_domain::pages::mess_menu::{Meal, MessMenu, MessTable, read_mess_menu};
 use vmate_domain::pages::outing::OutingKind;
 use vmate_domain::pages::records::{self, ClassKind, ClassSlot};
+use vmate_domain::policy::settings_rows::MealWindow;
 
 /// What the assistant asked for.
 #[derive(Debug, Clone, uniffi::Enum)]

@@ -5,7 +5,6 @@
 //! Kotlin's `rememberPage` and `PageHandle`; the screen reads the data itself when `updated_at`
 //! changes. Each change is logged as `ui.<id>`, in the same fields as before.
 
-mod state;
 #[cfg(test)]
 mod tests;
 
@@ -20,45 +19,21 @@ use futures::future::{BoxFuture, Shared};
 use tracing::warn;
 use vtop_core::spec;
 
-pub(crate) use state::PageData;
-pub use state::{PageActivity, PageStatus};
-use state::{PageEvent, Seen, Wake, next, refresh_trigger, waiting_for};
+use vmate_domain::policy::page_state::{
+    PageActivity, PageData, PageEvent, PageId, PageStatus, Seen, Wake, next, refresh_trigger,
+    waiting_for,
+};
 
-use crate::problem::Problem;
-use crate::schedule::{FlightError, RunKey, RunOpts, RunSource};
-use crate::settings::TunableKey;
-use crate::{Core, CoreError};
+use crate::Core;
+use crate::schedule::{FlightError, RunOpts};
+use vmate_domain::policy::problem::CoreError;
+use vmate_domain::policy::problem::Problem;
+use vmate_domain::policy::queue::{RunKey, RunSource};
+use vmate_domain::policy::settings_rows::TunableKey;
 
-/// Every page a screen watches. [`page_id_name`] gives its id in logs, flows and queue keys.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, uniffi::Enum)]
-pub enum PageId {
-    Attendance,
-    /// `item`: the course key.
-    AttendanceDetail,
-    Timetable,
-    /// `item`: the semester id, empty for the selected one (also for marks and exams).
-    Calendar,
-    Marks,
-    Exams,
-    /// `item`: the semester id.
-    Grades,
-    GradeHistory,
-    Profile,
-    GeneralOuting,
-    WeekendOuting,
-    /// `item`: the day (IST epoch day).
-    Biometric,
-    CoursePage,
-    /// `item`: `<course id>/<class id or empty>/<1 to match the timetable, else 0>`.
-    CoursePageCourse,
-}
-
-/// One [`PageId`]'s names, spec and calls ([`PageId::row`]).
+/// One [`PageId`]'s spec and calls ([`row`]); its names are [`PageId::name`] and
+/// [`PageId::sync_name`].
 pub(crate) struct PageRow {
-    /// In logs, flows and queue keys (`attendance_detail`).
-    pub(crate) name: &'static str,
-    /// In sync's labels and `page` fields (`history`).
-    pub(crate) sync: &'static str,
     /// The spec of a page that is one request with no arguments, with the item it has then.
     spec: Option<(&'static str, &'static str)>,
     /// The saved copy of the page with `item`, read in `flow`.
@@ -72,11 +47,9 @@ type FetchPage = fn(Arc<Core>, String, String) -> BoxFuture<'static, Result<Page
 /// A [`PageRow`]: its saved copy and its fetch (over the item `$i`), and the [`PageData`] of
 /// what either gives (`$v`).
 macro_rules! row {
-    ($name:literal, $sync:literal, $spec:expr, |$c:ident, $f:ident, $i:ident|
+    ($spec:expr, |$c:ident, $f:ident, $i:ident|
      $cached:expr, $fetch:expr, |$v:ident| $data:expr) => {
         PageRow {
-            name: $name,
-            sync: $sync,
             spec: $spec,
             cached: |$c, $f, $i| $cached.map(|$v| $data),
             fetch: |$c, $f, $i| {
@@ -93,40 +66,40 @@ macro_rules! row {
 /// The page watch, sync and sweep read and fetch each page through here.
 #[rustfmt::skip]
 const ROWS: [PageRow; 14] = [
-    row!("attendance", "attendance", Some((spec::ATTENDANCE.name, "")), |c, f, _i|
+    row!(Some((spec::ATTENDANCE.name, "")), |c, f, _i|
         c.cached_attendance(f), c.fetch_attendance(f), |v| data(v.updated_at, v.courses.len())),
-    row!("attendance_detail", "history", None, |c, f, i|
+    row!(None, |c, f, i|
         c.cached_attendance_detail(f, i), c.fetch_attendance_detail(f, i),
         |v| data(v.updated_at, v.classes.len())),
-    row!("timetable", "timetable", Some((spec::TIMETABLE.name, "")), |c, f, _i|
+    row!(Some((spec::TIMETABLE.name, "")), |c, f, _i|
         c.cached_timetable(f), c.fetch_timetable(f), |v| data(v.updated_at, v.slots.len())),
-    row!("calendar", "calendar", Some((spec::ACADEMIC_CALENDAR.name, "")), |c, f, i|
+    row!(Some((spec::ACADEMIC_CALENDAR.name, "")), |c, f, i|
         c.cached_calendar(f, i), c.fetch_calendar(f, i), |v| data(v.updated_at, v.months.len())),
-    row!("marks", "marks", Some((spec::MARKS.name, "")), |c, f, i|
+    row!(Some((spec::MARKS.name, "")), |c, f, i|
         c.cached_marks(f, i), c.fetch_marks(f, i), |v| data(v.updated_at, v.courses.len())),
-    row!("exams", "exams", Some((spec::EXAM_SCHEDULE.name, "")), |c, f, i|
+    row!(Some((spec::EXAM_SCHEDULE.name, "")), |c, f, i|
         c.cached_exams(f, i), c.fetch_exams(f, i), |v| data(v.updated_at, exam_rows(&v))),
-    row!("grades", "grades", None, |c, f, i|
+    row!(None, |c, f, i|
         c.cached_grades(f, i), c.fetch_grades(f, i), |v| data(v.updated_at, v.courses.len())),
-    row!("grade_history", "grade_history", Some((spec::GRADE_HISTORY.name, "")), |c, f, _i|
+    row!(Some((spec::GRADE_HISTORY.name, "")), |c, f, _i|
         c.cached_grade_history(f), c.fetch_grade_history(f), |v| PageData {
             updated_at: v.updated_at,
             count: Some(v.course_count),
         }),
-    row!("profile", "profile", Some((spec::PROFILE.name, "")), |c, f, _i|
+    row!(Some((spec::PROFILE.name, "")), |c, f, _i|
         c.cached_profile(f), c.fetch_profile(f), |v| data(v.updated_at, v.details.len())),
-    row!("outing", "general_outing", Some((spec::GENERAL_OUTING.name, "general")), |c, f, _i|
+    row!(Some((spec::GENERAL_OUTING.name, "general")), |c, f, _i|
         c.cached_general_outing(f), c.fetch_general_outing(f),
         |v| data(v.updated_at, v.requests.len())),
-    row!("outing", "weekend_outing", Some((spec::WEEKEND_OUTING.name, "weekend")), |c, f, _i|
+    row!(Some((spec::WEEKEND_OUTING.name, "weekend")), |c, f, _i|
         c.cached_weekend_outing(f), c.fetch_weekend_outing(f),
         |v| data(v.updated_at, v.requests.len())),
-    row!("biometric", "biometric", None, |c, f, i|
+    row!(None, |c, f, i|
         day(&i).ok().and_then(|day| c.cached_biometric(f, day)), c.fetch_biometric(f, day(&i)?),
         |v| data(v.updated_at, v.punches.len())),
-    row!("coursepage", "course_page", Some((spec::COURSE_PAGE_COURSES.name, "")), |c, f, _i|
+    row!(Some((spec::COURSE_PAGE_COURSES.name, "")), |c, f, _i|
         c.cached_course_page(f), c.fetch_course_page(f), |v| data(v.updated_at, v.groups.len())),
-    row!("coursepage_course", "course_files", None, |c, f, i|
+    row!(None, |c, f, i|
         { let (course, picked, insights) = course_view(&i);
           c.cached_course_view(f, course, picked, insights) },
         { let (course, picked, insights) = course_view(&i);
@@ -141,82 +114,53 @@ fn day(item: &str) -> Result<i32, CoreError> {
     })
 }
 
-impl PageId {
-    pub(crate) fn row(self) -> &'static PageRow {
-        match self {
-            Self::Attendance => &ROWS[0],
-            Self::AttendanceDetail => &ROWS[1],
-            Self::Timetable => &ROWS[2],
-            Self::Calendar => &ROWS[3],
-            Self::Marks => &ROWS[4],
-            Self::Exams => &ROWS[5],
-            Self::Grades => &ROWS[6],
-            Self::GradeHistory => &ROWS[7],
-            Self::Profile => &ROWS[8],
-            Self::GeneralOuting => &ROWS[9],
-            Self::WeekendOuting => &ROWS[10],
-            Self::Biometric => &ROWS[11],
-            Self::CoursePage => &ROWS[12],
-            Self::CoursePageCourse => &ROWS[13],
-        }
-    }
-
-    pub(crate) fn name(self) -> &'static str {
-        self.row().name
-    }
-
-    /// The page (and its item) that is one request of spec `name` with no arguments.
-    pub(crate) fn of_spec(name: &str) -> Option<(Self, &'static str)> {
-        ALL.into_iter().find_map(|page| {
-            page.row()
-                .spec
-                .filter(|(spec, _)| *spec == name)
-                .map(|(_, item)| (page, item))
-        })
-    }
-
-    /// The spec of a page that is one request with no arguments.
-    pub(crate) fn spec_name(self) -> Option<&'static str> {
-        self.row().spec.map(|(name, _)| name)
-    }
-
-    /// The saved copy of the page with `item`; None when there is none or it doesn't read.
-    pub(crate) fn cached(self, core: &Core, flow: &str, item: &str) -> Option<PageData> {
-        (self.row().cached)(core, flow.to_owned(), item.to_owned())
-    }
-
-    /// The page with `item` fetched and saved in `flow`.
-    pub(crate) fn fetch(
-        self,
-        core: Arc<Core>,
-        flow: String,
-        item: String,
-    ) -> BoxFuture<'static, Result<PageData, CoreError>> {
-        (self.row().fetch)(core, flow, item)
+fn row(page: PageId) -> &'static PageRow {
+    match page {
+        PageId::Attendance => &ROWS[0],
+        PageId::AttendanceDetail => &ROWS[1],
+        PageId::Timetable => &ROWS[2],
+        PageId::Calendar => &ROWS[3],
+        PageId::Marks => &ROWS[4],
+        PageId::Exams => &ROWS[5],
+        PageId::Grades => &ROWS[6],
+        PageId::GradeHistory => &ROWS[7],
+        PageId::Profile => &ROWS[8],
+        PageId::GeneralOuting => &ROWS[9],
+        PageId::WeekendOuting => &ROWS[10],
+        PageId::Biometric => &ROWS[11],
+        PageId::CoursePage => &ROWS[12],
+        PageId::CoursePageCourse => &ROWS[13],
     }
 }
 
-const ALL: [PageId; 14] = [
-    PageId::Attendance,
-    PageId::AttendanceDetail,
-    PageId::Timetable,
-    PageId::Calendar,
-    PageId::Marks,
-    PageId::Exams,
-    PageId::Grades,
-    PageId::GradeHistory,
-    PageId::Profile,
-    PageId::GeneralOuting,
-    PageId::WeekendOuting,
-    PageId::Biometric,
-    PageId::CoursePage,
-    PageId::CoursePageCourse,
-];
+/// The page (and its item) that is one request of spec `name` with no arguments.
+pub(crate) fn of_spec(name: &str) -> Option<(PageId, &'static str)> {
+    PageId::ALL.into_iter().find_map(|page| {
+        row(page)
+            .spec
+            .filter(|(spec, _)| *spec == name)
+            .map(|(_, item)| (page, item))
+    })
+}
 
-/// `page`'s id: `attendance`, `attendance_detail`, ...
-#[uniffi::export]
-pub fn page_id_name(page: PageId) -> String {
-    page.name().into()
+/// The spec of a page that is one request with no arguments.
+pub(crate) fn spec_name(page: PageId) -> Option<&'static str> {
+    row(page).spec.map(|(name, _)| name)
+}
+
+/// The saved copy of `page` with `item`; None when there is none or it doesn't read.
+pub(crate) fn cached(page: PageId, core: &Core, flow: &str, item: &str) -> Option<PageData> {
+    (row(page).cached)(core, flow.to_owned(), item.to_owned())
+}
+
+/// `page` with `item` fetched and saved in `flow`.
+pub(crate) fn fetch(
+    page: PageId,
+    core: Arc<Core>,
+    flow: String,
+    item: String,
+) -> BoxFuture<'static, Result<PageData, CoreError>> {
+    (row(page).fetch)(core, flow, item)
 }
 
 /// Hears a watched page's status; Kotlin implements it. Called on the core's threads, in
@@ -275,11 +219,11 @@ fn exam_rows(exams: &vmate_domain::pages::exams::Exams) -> usize {
 
 impl PageSource for CorePage {
     fn cached(&self, flow: &str) -> Option<PageData> {
-        self.page.cached(&self.core, flow, &self.item)
+        cached(self.page, &self.core, flow, &self.item)
     }
 
     fn fetch(&self, flow: String) -> BoxFuture<'static, Result<PageData, CoreError>> {
-        self.page.fetch(self.core.clone(), flow, self.item.clone())
+        fetch(self.page, self.core.clone(), flow, self.item.clone())
     }
 }
 

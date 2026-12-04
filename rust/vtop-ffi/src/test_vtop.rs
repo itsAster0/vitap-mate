@@ -7,7 +7,8 @@ use futures::FutureExt;
 use serde_json::Value;
 
 use crate::runtime::ManualClock;
-use crate::{Account, Core, CoreError, Session, Shared};
+use crate::{Account, Core, Session, Shared};
+use vmate_domain::policy::problem::CoreError;
 
 /// The semester the snapshots are of.
 pub(crate) const SEMESTER: &str = "AP2026271";

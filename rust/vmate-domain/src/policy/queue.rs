@@ -1,4 +1,4 @@
-//! Fetch queue state machine, with no I/O: pure `next(state, event) -> (state, effects)`.
+//! The fetch queue's state, with no I/O: pure `next(state, event) -> (state, effects)`.
 //!
 //! Waiting laned runs are ordered by a live numeric [`priority`] (higher starts first), recomputed
 //! on every queue event; ties break by oldest (`at`), then `id`. How many run at once adapts as
@@ -19,7 +19,7 @@ const RECENT: usize = 3;
 /// without beating a student-requested (`user`) run.
 pub const MAX_AGE_BONUS: i64 = 600;
 
-/// Typed key for the fetch queue, flight deduplication, and retry cooldowns.
+/// Typed key for the fetch queue, flight deduplication and retry cooldowns.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum RunKey {
     /// One VTOP page under a semester (None when none is picked yet).
@@ -65,8 +65,8 @@ impl RunKey {
     }
 
     /// Whether this key takes one of [`FetchQueue`]'s VTOP page-fetch lanes. Composite runs
-    /// (`FetchAll`, whose inner pages take lanes) and non-VTOP jobs (`Proof`) join without
-    /// occupying a lane or appearing in `running_pages`.
+    /// (`FetchAll`, whose inner pages take lanes) and non-VTOP jobs (`Proof`) join the flight
+    /// without occupying a lane or appearing in `running_pages`.
     pub fn uses_lane(&self) -> bool {
         matches!(
             self,
@@ -126,7 +126,7 @@ pub enum RunSource {
 }
 
 impl RunSource {
-    pub const fn name(self) -> &'static str {
+    pub fn name(self) -> &'static str {
         match self {
             Self::Screen => "screen",
             Self::Sync => "sync",
@@ -174,7 +174,7 @@ impl QueueConfig {
         age_weight: 1,
     };
 
-    pub const fn source_weight(&self, source: RunSource) -> i64 {
+    pub fn source_weight(&self, source: RunSource) -> i64 {
         match source {
             RunSource::Screen => self.screen_weight,
             RunSource::Sync => self.sync_weight,
@@ -205,6 +205,12 @@ pub fn priority(ticket: &Ticket, queue: &FetchQueue, now: i64, config: QueueConf
 }
 
 /// One run of `key` started in `flow` at `at` (ms); `id` breaks ties deterministically.
+/// `source`: the highest-priority caller source that started or joined this run;
+/// `priority`: optional caller-supplied base priority overriding `source`'s weight;
+/// `user`: a student asked for it (big priority bonus, never dropped);
+/// `has_cache`: the page has a copy to keep showing if this one is dropped;
+/// `waiters`: callers currently waiting on its result;
+/// `logged`: its wait was logged as `queued`, so its start is logged too.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Ticket {
     pub id: u64,
@@ -304,9 +310,9 @@ pub struct QueueStep {
 
 /// Each key's [`Slot`], the pages on screen (with how many screens show each), the last few
 /// fetch times (ms) and whether the last came over UDP, the lanes in use, the adaptive lane
-/// `limit` and the `start` it was set from (0: not yet). [`FetchQueue::next`] gives the state
-/// after an event and what to do about it; every event drops stale waiting runs and starts the
-/// highest-priority waiting run while a lane is free.
+/// `limit` and the `start` it was set from (0: not yet). [`FetchQueue::next`]
+/// gives the state after an event and what to do about it; every event drops stale waiting runs
+/// and starts the highest-priority waiting run while a lane is free.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct FetchQueue {
     pub slots: BTreeMap<RunKey, Slot>,
@@ -670,497 +676,4 @@ impl FetchQueue {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn page_key(page: PageId, semester: Option<&str>) -> RunKey {
-        RunKey::Page {
-            page,
-            item: String::new(),
-            semester: semester.map(str::to_owned),
-        }
-    }
-
-    fn ap1(page: PageId) -> RunKey {
-        page_key(page, Some("AP1"))
-    }
-
-    #[test]
-    fn run_key_display_matches_old_strings() {
-        let detail = RunKey::Page {
-            page: PageId::AttendanceDetail,
-            item: "CSE1001.TH".into(),
-            semester: Some("AP1".into()),
-        };
-        let calendar = RunKey::Calendar {
-            semester: "AP1".into(),
-        };
-        for (key, shown, lane) in [
-            (ap1(PageId::Attendance), "attendance//AP1", true),
-            (page_key(PageId::Marks, None), "marks//null", true),
-            (detail, "attendance_detail/CSE1001.TH/AP1", true),
-            (
-                RunKey::Semesters { semester: None },
-                "semesters//null",
-                true,
-            ),
-            (calendar, "calendar/AP1", true),
-            (RunKey::Sweep, "sweep", false),
-            (RunKey::Proof, "proof", false),
-            (RunKey::FetchAll, "fetch_all", false),
-        ] {
-            assert_eq!(key.to_string(), shown);
-            assert_eq!(key.uses_lane(), lane, "{shown}");
-        }
-    }
-
-    const CONFIG: QueueConfig = QueueConfig {
-        fetch_lanes: 1,
-        lanes_max: 1,
-        queue_drop_ms: 10_000,
-        slow_fetch_ms: 5_000,
-        ..QueueConfig::DEFAULT
-    };
-
-    #[derive(Default)]
-    struct Q(FetchQueue);
-
-    impl Q {
-        fn on_with(
-            &mut self,
-            event: QueueEvent,
-            now: i64,
-            config: QueueConfig,
-        ) -> Vec<QueueEffect> {
-            let step = std::mem::take(&mut self.0).next(event, now, config);
-            self.0 = step.queue;
-            step.effects
-        }
-
-        fn on(&mut self, event: QueueEvent, now: i64) -> Vec<QueueEffect> {
-            self.on_with(event, now, CONFIG)
-        }
-
-        fn start_with(
-            &mut self,
-            key: RunKey,
-            at: i64,
-            source: RunSource,
-            user: bool,
-            has_cache: bool,
-            priority_override: Option<i64>,
-        ) -> (u64, Vec<QueueEffect>) {
-            let flow = format!("f.{key}");
-            let ticket = Ticket {
-                id: self.0.next_id,
-                key,
-                flow,
-                source,
-                priority: priority_override,
-                user,
-                has_cache,
-                waiters: 1,
-                at,
-                logged: false,
-            };
-            let id = ticket.id;
-            (id, self.on(QueueEvent::Start(ticket), at))
-        }
-
-        fn start_at(
-            &mut self,
-            key: RunKey,
-            at: i64,
-            user: bool,
-            has_cache: bool,
-        ) -> (u64, Vec<QueueEffect>) {
-            self.start_with(key, at, RunSource::Screen, user, has_cache, None)
-        }
-
-        fn start(&mut self, key: RunKey) -> (u64, Vec<QueueEffect>) {
-            self.start_at(key, 0, false, true)
-        }
-    }
-
-    fn finished(id: u64, key: RunKey, succeeded: bool) -> QueueEvent {
-        QueueEvent::Finished {
-            ticket_id: id,
-            key,
-            flow: "f".into(),
-            succeeded,
-            offline: false,
-        }
-    }
-
-    fn shown(page: &str, on: bool) -> QueueEvent {
-        QueueEvent::Shown {
-            page: page.into(),
-            on,
-        }
-    }
-
-    fn fetched(ms: i64, udp: bool) -> QueueEvent {
-        QueueEvent::Fetched {
-            flow: "f".into(),
-            ms,
-            udp,
-        }
-    }
-
-    fn logs(effects: &[QueueEffect]) -> Vec<String> {
-        effects
-            .iter()
-            .filter_map(|effect| match effect {
-                QueueEffect::Log { msg, fields, .. } => {
-                    let page = fields
-                        .iter()
-                        .find(|(key, _)| *key == "page")
-                        .map_or("null", |(_, value)| value.as_str());
-                    Some(format!("{msg} {page}"))
-                }
-                _ => None,
-            })
-            .collect()
-    }
-
-    #[test]
-    fn a_free_lane_starts_the_run_at_once_and_the_next_waits_with_a_queued_line() {
-        let mut q = Q::default();
-        let (a, first) = q.start(ap1(PageId::Attendance));
-        assert_eq!(first, vec![QueueEffect::Go(a)]);
-        let (b, second) = q.start(ap1(PageId::Marks));
-        assert!(!second.iter().any(|e| matches!(e, QueueEffect::Go(_))));
-        assert_eq!(logs(&second), ["queued marks"]);
-        assert_eq!(q.0.running_pages(), ["attendance"]);
-        assert_eq!(q.0.active(&ap1(PageId::Marks)).map(|t| t.id), Some(b));
-        let done = q.on(finished(a, ap1(PageId::Attendance), true), 300);
-        assert!(done.contains(&QueueEffect::Go(b)));
-        assert_eq!(logs(&done), ["started marks"]);
-        assert_eq!(q.0.running_pages(), ["marks"]);
-    }
-
-    #[test]
-    fn success_is_remembered_across_the_next_run_and_a_failure_keeps_the_old_one() {
-        let mut q = Q::default();
-        let tt = ap1(PageId::Timetable);
-        let marks = ap1(PageId::Marks);
-        let (a, _) = q.start(tt.clone());
-        q.on(finished(a, tt.clone(), true), 1_000);
-        assert!(matches!(q.0.slots.get(&tt), Some(Slot::Cooldown { .. })));
-        assert!(q.0.succeeded_within(&tt, 60_000, 2_000));
-        let (b, _) = q.start_at(tt.clone(), 2_000, false, true);
-        assert!(q.0.succeeded_within(&tt, 60_000, 2_000));
-        q.on(finished(b, tt.clone(), false), 3_000);
-        assert_eq!(
-            q.0.slots.get(&tt),
-            Some(&Slot::Cooldown {
-                succeeded_at: 1_000,
-            })
-        );
-        let (c, _) = q.start(marks.clone());
-        q.on(finished(c, marks.clone(), false), 0);
-        assert_eq!(q.0.slots.get(&marks), None);
-        assert!(!q.0.succeeded_within(&marks, 60_000, 0));
-    }
-
-    #[test]
-    fn a_late_end_of_an_older_run_leaves_the_new_one_alone() {
-        let mut q = Q::default();
-        let marks = ap1(PageId::Marks);
-        let (a, _) = q.start(marks.clone());
-        q.on(QueueEvent::CancelAll, 0);
-        let (b, _) = q.start(marks.clone());
-        q.on(finished(a, marks.clone(), false), 0);
-        assert_eq!(q.0.active(&marks).map(|t| t.id), Some(b));
-    }
-
-    #[test]
-    fn leaving_a_page_drops_its_stale_automatic_run_at_once() {
-        let mut q = Q::default();
-        q.start(ap1(PageId::Profile));
-        q.on(shown("marks", true), 0);
-        let (marks, _) = q.start(ap1(PageId::Marks));
-        assert!(
-            !q.on(fetched(100, false), 20_000)
-                .iter()
-                .any(|e| matches!(e, QueueEffect::Drop(_)))
-        );
-        let left = q.on(shown("marks", false), 20_000);
-        assert!(left.contains(&QueueEffect::Drop(marks)));
-        assert_eq!(logs(&left), ["dropped marks"]);
-        assert!(q.0.active(&ap1(PageId::Marks)).is_none());
-    }
-
-    #[test]
-    fn priority_formula_parts_and_caps() {
-        let mut q = Q::default();
-        q.start(ap1(PageId::Profile));
-        let (_, queued) = q.start_with(
-            ap1(PageId::Marks),
-            1_000,
-            RunSource::Sweep,
-            false,
-            false,
-            None,
-        );
-        let ticket = q.0.active(&ap1(PageId::Marks)).unwrap().clone();
-        assert_eq!(priority(&ticket, &q.0, 1_000, CONFIG), 60);
-        let fields = queued
-            .iter()
-            .find_map(|e| match e {
-                QueueEffect::Log {
-                    msg: "queued",
-                    fields,
-                    ..
-                } => Some(fields),
-                _ => None,
-            })
-            .expect("queued log line");
-        assert!(fields.contains(&("priority", "60".into())), "{fields:?}");
-        assert!(fields.contains(&("waiters", "1".into())), "{fields:?}");
-        assert!(fields.contains(&("source", "sweep".into())), "{fields:?}");
-
-        q.on(shown("marks", true), 1_000);
-        assert_eq!(priority(&ticket, &q.0, 1_000, CONFIG), 360);
-        assert_eq!(priority(&ticket, &q.0, 11_000, CONFIG), 370);
-        assert_eq!(
-            priority(&ticket, &q.0, 1_000 + 10_000_000, CONFIG),
-            360 + MAX_AGE_BONUS
-        );
-
-        let mut auto_max = ticket.clone();
-        auto_max.source = RunSource::Screen;
-        auto_max.waiters = 10;
-        let user_min = Ticket {
-            id: 99,
-            key: ap1(PageId::Exams),
-            flow: "f.user".into(),
-            source: RunSource::Background,
-            priority: None,
-            user: true,
-            has_cache: false,
-            waiters: 0,
-            at: 1_000 + 10_000_000,
-            logged: false,
-        };
-        assert!(
-            priority(&user_min, &q.0, 1_000 + 10_000_000, CONFIG)
-                > priority(&auto_max, &q.0, 1_000 + 10_000_000, CONFIG)
-        );
-
-        let mut custom = ticket.clone();
-        custom.priority = Some(500);
-        assert_eq!(priority(&custom, &q.0, 1_000, CONFIG), 500 + 300 + 20);
-    }
-
-    #[test]
-    fn queue_orders_by_source_waiters_leave_shown_age_and_deterministic_ties() {
-        let mut q = Q::default();
-        let (blocker, _) = q.start(ap1(PageId::Profile));
-        let (bg, _) = q.start_with(
-            ap1(PageId::Grades),
-            0,
-            RunSource::Background,
-            false,
-            false,
-            None,
-        );
-        let (hist, _) = q.start_with(
-            ap1(PageId::AttendanceDetail),
-            0,
-            RunSource::History,
-            false,
-            false,
-            None,
-        );
-        let (sweep, _) = q.start_with(ap1(PageId::Exams), 0, RunSource::Sweep, false, false, None);
-        let (sync, _) = q.start_with(
-            ap1(PageId::Timetable),
-            0,
-            RunSource::Sync,
-            false,
-            false,
-            None,
-        );
-        let (screen, _) =
-            q.start_with(ap1(PageId::Marks), 0, RunSource::Screen, false, false, None);
-        let ids: Vec<u64> = q.0.waiting(0, CONFIG).into_iter().map(|t| t.id).collect();
-        assert_eq!(ids, vec![screen, sync, sweep, hist, bg]);
-
-        q.on(
-            QueueEvent::Join {
-                key: ap1(PageId::Exams),
-                source: RunSource::Sweep,
-                priority: None,
-                user: false,
-            },
-            0,
-        );
-        q.on(
-            QueueEvent::Join {
-                key: ap1(PageId::Exams),
-                source: RunSource::Sweep,
-                priority: None,
-                user: false,
-            },
-            0,
-        );
-        let ids: Vec<u64> = q.0.waiting(0, CONFIG).into_iter().map(|t| t.id).collect();
-        assert_eq!(ids[..2], [screen, sweep]);
-        q.on(
-            QueueEvent::Leave {
-                ticket_id: sweep,
-                key: ap1(PageId::Exams),
-            },
-            0,
-        );
-        q.on(
-            QueueEvent::Leave {
-                ticket_id: sweep,
-                key: ap1(PageId::Exams),
-            },
-            0,
-        );
-        q.on(
-            QueueEvent::Leave {
-                ticket_id: sweep + 999,
-                key: ap1(PageId::Exams),
-            },
-            0,
-        );
-        assert_eq!(q.0.active(&ap1(PageId::Exams)).unwrap().waiters, 1);
-        let ids: Vec<u64> = q.0.waiting(0, CONFIG).into_iter().map(|t| t.id).collect();
-        assert_eq!(ids, vec![screen, sync, sweep, hist, bg]);
-
-        let (fresh_screen, _) = q.start_with(
-            ap1(PageId::Attendance),
-            150_000,
-            RunSource::Screen,
-            false,
-            false,
-            None,
-        );
-        let waiting = q.0.waiting(150_000, CONFIG);
-        let bg_pos = waiting.iter().position(|t| t.id == bg).unwrap();
-        let fresh_pos = waiting.iter().position(|t| t.id == fresh_screen).unwrap();
-        assert!(bg_pos < fresh_pos, "{waiting:?}");
-
-        q.on(finished(blocker, ap1(PageId::Profile), true), 150_000);
-
-        let mut tq = Q::default();
-        tq.start(ap1(PageId::Profile));
-        let (newer_low_id, _) = tq.start_with(
-            ap1(PageId::Marks),
-            500,
-            RunSource::Screen,
-            false,
-            false,
-            None,
-        );
-        let (older_high_id, _) = tq.start_with(
-            ap1(PageId::Exams),
-            100,
-            RunSource::Screen,
-            false,
-            false,
-            None,
-        );
-        let (same_at_a, _) = tq.start_with(
-            ap1(PageId::Timetable),
-            500,
-            RunSource::Screen,
-            false,
-            false,
-            None,
-        );
-        let (same_at_b, _) = tq.start_with(
-            ap1(PageId::Grades),
-            500,
-            RunSource::Screen,
-            false,
-            false,
-            None,
-        );
-        let order: Vec<u64> =
-            tq.0.waiting(500, CONFIG)
-                .into_iter()
-                .map(|t| t.id)
-                .collect();
-        assert_eq!(
-            order,
-            vec![older_high_id, newer_low_id, same_at_a, same_at_b]
-        );
-    }
-
-    fn ended(q: &mut Q, key: RunKey, offline: bool, config: QueueConfig) -> i32 {
-        let id = q.0.next_id;
-        let ticket = Ticket {
-            id,
-            key: key.clone(),
-            flow: "f".into(),
-            source: RunSource::Screen,
-            priority: None,
-            user: true,
-            has_cache: false,
-            waiters: 1,
-            at: 0,
-            logged: false,
-        };
-        q.on_with(QueueEvent::Start(ticket), 0, config);
-        let event = QueueEvent::Finished {
-            ticket_id: id,
-            key,
-            flow: "f".into(),
-            succeeded: !offline,
-            offline,
-        };
-        q.on_with(event, 0, config);
-        q.0.lanes
-    }
-
-    #[test]
-    fn network_failures_halve_the_lanes_and_quick_fetches_add_one_back() {
-        let aimd = QueueConfig {
-            fetch_lanes: 10,
-            lanes_min: 2,
-            lanes_max: 40,
-            ..CONFIG
-        };
-        let marks = ap1(PageId::Marks);
-        let mut q = Q::default();
-        q.on_with(shown("marks", true), 0, aimd);
-        assert_eq!(q.0.lanes, 10);
-        assert_eq!(ended(&mut q, marks.clone(), true, aimd), 5);
-        let halved = q.on_with(shown("marks", true), 0, aimd);
-        assert!(logs(&halved).is_empty());
-        assert_eq!(ended(&mut q, marks.clone(), true, aimd), 2);
-        assert_eq!(ended(&mut q, marks.clone(), true, aimd), 2);
-        assert_eq!(ended(&mut q, marks.clone(), false, aimd), 2);
-        assert_eq!(ended(&mut q, RunKey::FetchAll, true, aimd), 2);
-        let more = q.on_with(fetched(100, false), 0, aimd);
-        assert_eq!(q.0.lanes, 3);
-        assert_eq!(logs(&more), ["lanes null"]);
-        for _ in 0..50 {
-            q.on_with(fetched(100, false), 0, aimd);
-        }
-        assert_eq!(q.0.lanes, 40);
-        q.on_with(fetched(9_000, false), 0, aimd);
-        assert_eq!(q.0.lanes, 20);
-        for _ in 0..3 {
-            q.on_with(fetched(100, true), 0, aimd);
-        }
-        assert_eq!(q.0.lanes, 1);
-        assert!(q.0.slow(aimd));
-        q.on_with(fetched(100, false), 0, aimd);
-        assert_eq!(q.0.lanes, 21);
-        q.on_with(QueueEvent::CancelAll, 0, aimd);
-        q.on_with(shown("marks", true), 0, aimd);
-        assert_eq!(q.0.lanes, 10);
-        let start = QueueConfig {
-            fetch_lanes: 6,
-            ..aimd
-        };
-        q.on_with(shown("marks", true), 0, start);
-        assert_eq!(q.0.lanes, 6);
-    }
-}
+mod tests;

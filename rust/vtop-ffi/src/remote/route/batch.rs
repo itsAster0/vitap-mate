@@ -14,11 +14,13 @@ use vtop_shared::engine::{BatchPage, PageBatch};
 use vtop_shared::page_dictionary;
 use vtop_shared::wire_page::{BATCH, WirePageRequest, batch_args};
 
-use super::plan::ServerError;
-use super::{Route, page_data};
-use crate::remote::server_code::ServerCode;
+use super::page_data;
 use crate::remote::udp::UdpFetchError;
-use crate::{Core, CoreError, SEMESTERS, SemesterData, traced};
+use crate::{Core, SEMESTERS, SemesterData, traced};
+use vmate_domain::policy::problem::CoreError;
+use vmate_domain::policy::route_plan::Route;
+use vmate_domain::policy::route_plan::ServerError;
+use vmate_domain::policy::server_code::ServerCode;
 
 /// The pages a batch takes, by their engine names: those whose fetch caches the page as it
 /// came (with no arguments).

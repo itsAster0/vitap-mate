@@ -17,14 +17,14 @@ import kotlinx.coroutines.withContext
 import vitapmate.domain.AttendanceCourse
 import vitapmate.domain.ClassDay
 import vitapmate.domain.DayClass
-import vitapmate.core.PageId
+import vitapmate.domain.PageId
 import vitapmate.domain.Timetable
 import vitapmate.domain.TimetableDay
 import vitapmate.data.Histories
 import vitapmate.data.AppCore
 import vitapmate.data.SemesterChoice
 import vitapmate.data.Settings
-import vitapmate.core.TimetableViewMode
+import vitapmate.domain.TimetableViewMode
 import vitapmate.data.clockShiftMin
 import vitapmate.data.istDay
 import vitapmate.data.rememberPage

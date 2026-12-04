@@ -9,7 +9,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import vitapmate.core.Core
-import vitapmate.core.CoreException
+import vitapmate.domain.CoreException
 import vitapmate.data.AppCore
 import vitapmate.data.Problem
 import vitapmate.data.ServerFailure

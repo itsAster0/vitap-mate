@@ -4,287 +4,30 @@
 //! File I/O and SAF operations stay in Kotlin (`Docs.kt`, `Downloads.kt`); Kotlin calls Rust
 //! after each SAF write or delete. Logs never include file names.
 
-use std::cmp::Ordering;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::fs;
 use std::sync::PoisonError;
 
 use tracing::warn;
 
 use crate::store::write_atomic;
-use crate::{Core, CoreError, traced_sync};
-use vmate_domain::pages::app_files::{StoredDoc, StoredDocIndex, StoredSavedFile};
+use crate::{Core, traced_sync};
+use vmate_domain::foundations::docs::{
+    Doc, DocIndex, DocKind, DocReconcile, DocSort, FolderFile, PendingDownload, StoredDocIndex,
+    StoredSavedFile, merge_legacy_pending, saved_files_by_name,
+};
+use vmate_domain::policy::problem::CoreError;
 
 const INDEX_FILE: &str = "docs/index.json";
 const DOWNLOADS_FILE: &str = "docs/downloads.json";
 /// DownloadManager downloads still to copy into the download folder, kept across launches.
 const PENDING_FILE: &str = "docs/pending.json";
 
-/// A VTOP download DownloadManager is still fetching, to save as `name` from `source` once done.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize, uniffi::Record)]
-pub struct PendingDownload {
-    pub id: i64,
-    pub source: String,
-    pub name: String,
-}
-
-/// What Docs can show a file as, from its extension; anything else is a plain [`DocKind::File`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, uniffi::Enum)]
-pub enum DocKind {
-    Pdf,
-    Image,
-    Spreadsheet,
-    Text,
-    File,
-}
-
-impl DocKind {
-    fn as_stored(self) -> &'static str {
-        match self {
-            Self::Pdf => "Pdf",
-            Self::Image => "Image",
-            Self::Spreadsheet => "Spreadsheet",
-            Self::Text => "Text",
-            Self::File => "File",
-        }
-    }
-
-    fn from_stored(name: &str) -> Option<Self> {
-        match name {
-            "Pdf" => Some(Self::Pdf),
-            "Image" => Some(Self::Image),
-            "Spreadsheet" => Some(Self::Spreadsheet),
-            "Text" => Some(Self::Text),
-            "File" => Some(Self::File),
-            _ => None,
-        }
-    }
-}
-
-/// Extension-based kind for `file_name` (case-insensitive).
-#[uniffi::export]
-pub fn doc_kind_of(file_name: String) -> DocKind {
-    kind_of(&file_name)
-}
-
-pub(crate) fn kind_of(file_name: &str) -> DocKind {
-    let Some((_, ext)) = file_name.rsplit_once('.') else {
-        return DocKind::File;
-    };
-    match ext.to_ascii_lowercase().as_str() {
-        "pdf" => DocKind::Pdf,
-        "png" | "jpg" | "jpeg" | "webp" | "gif" | "bmp" => DocKind::Image,
-        "xlsx" | "xlsm" | "xls" | "ods" => DocKind::Spreadsheet,
-        "xml" | "html" | "htm" | "txt" | "json" | "md" | "csv" => DocKind::Text,
-        _ => DocKind::File,
-    }
-}
-
-/// The Flutter app's Docs sort options.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, uniffi::Enum)]
-pub enum DocSort {
-    #[default]
-    RecentlyOpened,
-    RecentlyAdded,
-    NameAscending,
-    NameDescending,
-    Largest,
-    Type,
-}
-
-impl DocSort {
-    fn as_stored(self) -> &'static str {
-        match self {
-            Self::RecentlyOpened => "RecentlyOpened",
-            Self::RecentlyAdded => "RecentlyAdded",
-            Self::NameAscending => "NameAscending",
-            Self::NameDescending => "NameDescending",
-            Self::Largest => "Largest",
-            Self::Type => "Type",
-        }
-    }
-
-    fn from_stored(name: &str) -> Self {
-        match name {
-            "RecentlyOpened" => Self::RecentlyOpened,
-            "RecentlyAdded" => Self::RecentlyAdded,
-            "NameAscending" => Self::NameAscending,
-            "NameDescending" => Self::NameDescending,
-            "Largest" => Self::Largest,
-            "Type" => Self::Type,
-            _ => Self::RecentlyOpened,
-        }
-    }
-}
-
-#[uniffi::export]
-impl DocSort {
-    /// The sort menu's text.
-    pub fn label(&self) -> String {
-        match self {
-            Self::RecentlyOpened => "Recently opened",
-            Self::RecentlyAdded => "Recently added",
-            Self::NameAscending => "Name A–Z",
-            Self::NameDescending => "Name Z–A",
-            Self::Largest => "Largest first",
-            Self::Type => "Type",
-        }
-        .to_owned()
-    }
-}
-
-/// One saved document in the student's download folder.
-#[derive(Debug, Clone, PartialEq, uniffi::Record)]
-pub struct Doc {
-    pub id: String,
-    pub name: String,
-    pub file: String,
-    /// None only for a document still in app storage from before migration.
-    pub uri: Option<String>,
-    pub kind: DocKind,
-    pub size: i64,
-    pub source: String,
-    pub added_at: i64,
-    #[uniffi(default = None)]
-    pub last_opened_at: Option<i64>,
-    /// A spreadsheet read as the mess menu instead of a table; the file is unchanged.
-    #[uniffi(default = false)]
-    pub as_mess_menu: bool,
-    /// Where the viewer was left.
-    #[uniffi(default = 0)]
-    pub page: i32,
-    #[uniffi(default = 1.0)]
-    pub zoom: f64,
-}
-
-impl From<StoredDoc> for Doc {
-    fn from(stored: StoredDoc) -> Self {
-        let kind = DocKind::from_stored(&stored.kind).unwrap_or_else(|| kind_of(&stored.file));
-        Self {
-            id: stored.id,
-            name: stored.name,
-            file: stored.file,
-            uri: stored.uri,
-            kind,
-            size: stored.size,
-            source: stored.source,
-            added_at: stored.added_at,
-            last_opened_at: stored.last_opened_at,
-            as_mess_menu: stored.as_mess_menu,
-            page: stored.page,
-            zoom: stored.zoom,
-        }
-    }
-}
-
-impl From<&Doc> for StoredDoc {
-    fn from(doc: &Doc) -> Self {
-        Self {
-            id: doc.id.clone(),
-            name: doc.name.clone(),
-            file: doc.file.clone(),
-            uri: doc.uri.clone(),
-            kind: doc.kind.as_stored().to_owned(),
-            size: doc.size,
-            source: doc.source.clone(),
-            added_at: doc.added_at,
-            last_opened_at: doc.last_opened_at,
-            as_mess_menu: doc.as_mess_menu,
-            page: doc.page,
-            zoom: doc.zoom,
-        }
-    }
-}
-
-/// One file observed in the download folder by Kotlin's SAF listing, for [`Core::docs_reconcile`].
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct FolderFile {
-    pub uri: String,
-    pub name: String,
-    pub size: i64,
-}
-
-/// Result of catching up the Docs index with external folder changes.
-#[derive(Debug, Clone, PartialEq, uniffi::Record)]
-pub struct DocReconcile {
-    pub changed: bool,
-    pub docs: Vec<Doc>,
-    pub removed: u32,
-    pub renamed: u32,
-    pub added: u32,
-}
-
-/// Filters `docs` by case-insensitive substring `query` and optional `kind`, sorted by `sort`
-/// with ties broken by lowercase name then id.
-#[uniffi::export]
-pub fn query_docs(docs: Vec<Doc>, sort: DocSort, query: String, kind: Option<DocKind>) -> Vec<Doc> {
-    query_slice(&docs, sort, &query, kind)
-}
-
-/// The mess menu in use: the one document marked as the menu (the newest, for an index saved
-/// while several could be).
-#[uniffi::export]
-pub fn active_mess_menu(docs: Vec<Doc>) -> Option<Doc> {
-    newest_mess_menu_slice(&docs)
-}
-
-fn query_slice(docs: &[Doc], sort: DocSort, query: &str, kind: Option<DocKind>) -> Vec<Doc> {
-    let needle = query.trim().to_lowercase();
-    let mut filtered: Vec<Doc> = docs
-        .iter()
-        .filter(|d| {
-            d.name.to_lowercase().contains(&needle) && kind.is_none_or(|wanted| d.kind == wanted)
-        })
-        .cloned()
-        .collect();
-    filtered.sort_by(|a, b| compare_docs(a, b, sort));
-    filtered
-}
-
-fn compare_docs(a: &Doc, b: &Doc, sort: DocSort) -> Ordering {
-    let primary = match sort {
-        // Never-opened documents go last.
-        DocSort::RecentlyOpened => match (a.last_opened_at, b.last_opened_at) {
-            (Some(ta), Some(tb)) => tb.cmp(&ta),
-            (Some(_), None) => Ordering::Less,
-            (None, Some(_)) => Ordering::Greater,
-            (None, None) => Ordering::Equal,
-        },
-        DocSort::RecentlyAdded => b.added_at.cmp(&a.added_at),
-        DocSort::NameAscending => a.name.to_lowercase().cmp(&b.name.to_lowercase()),
-        DocSort::NameDescending => b.name.to_lowercase().cmp(&a.name.to_lowercase()),
-        DocSort::Largest => b.size.cmp(&a.size),
-        DocSort::Type => a.kind.cmp(&b.kind),
-    };
-    primary
-        .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
-        .then_with(|| a.id.cmp(&b.id))
-}
-
-fn newest_mess_menu_slice(docs: &[Doc]) -> Option<Doc> {
-    let mut best: Option<&Doc> = None;
-    for doc in docs.iter().filter(|d| d.as_mess_menu) {
-        if best.is_none_or(|b| doc.added_at > b.added_at) {
-            best = Some(doc);
-        }
-    }
-    best.cloned()
-}
-
-fn stem_of(file_name: &str) -> String {
-    match file_name.rsplit_once('.') {
-        Some((before, _)) if !before.is_empty() => before.to_owned(),
-        _ => file_name.to_owned(),
-    }
-}
-
 /// Per-core in-memory Docs index and download bookkeeping state, lazily read from disk on first use.
 #[derive(Default)]
 pub(crate) struct State {
     index_loaded: bool,
-    sort: DocSort,
-    docs: Vec<Doc>,
-    reconcile_counter: u64,
+    index: DocIndex,
     downloads_loaded: bool,
     downloads: Vec<StoredSavedFile>,
 }
@@ -298,14 +41,11 @@ impl State {
         if path.is_file() {
             match fs::read(&path) {
                 Ok(bytes) => match serde_json::from_slice::<StoredDocIndex>(&bytes) {
+                    // Older versions let several be the menu; only the newest stays it.
                     Ok(stored) => {
-                        self.sort = DocSort::from_stored(&stored.sort);
-                        self.docs = stored.docs.into_iter().map(Doc::from).collect();
-                        // Older versions let several be the menu; only the newest stays it.
-                        if let Some(keep) = newest_mess_menu_slice(&self.docs).map(|d| d.id) {
-                            for doc in &mut self.docs {
-                                doc.as_mess_menu = doc.id == keep;
-                            }
+                        self.index = DocIndex {
+                            reconcile_counter: self.index.reconcile_counter,
+                            ..DocIndex::from_stored(stored)
                         }
                     }
                     Err(error) => warn!(file = INDEX_FILE, %error, "docs index unreadable"),
@@ -317,10 +57,7 @@ impl State {
     }
 
     fn save_index(&self, core: &Core) {
-        let stored = StoredDocIndex {
-            sort: self.sort.as_stored().to_owned(),
-            docs: self.docs.iter().map(StoredDoc::from).collect(),
-        };
+        let stored = self.index.to_stored();
         let path = core.at(INDEX_FILE);
         if let Some(parent) = path.parent()
             && let Err(error) = fs::create_dir_all(parent)
@@ -379,7 +116,7 @@ impl Core {
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner);
             state.ensure_index(self);
-            Ok(state.docs.clone())
+            Ok(state.index.docs.clone())
         })
         .unwrap_or_default()
     }
@@ -393,7 +130,7 @@ impl Core {
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner);
             state.ensure_index(self);
-            Ok(state.sort)
+            Ok(state.index.sort)
         })
         .unwrap_or_default()
     }
@@ -411,7 +148,7 @@ impl Core {
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner);
             state.ensure_index(self);
-            state.sort = sort;
+            state.index.set_sort(sort);
             state.save_index(self);
             Ok(())
         });
@@ -432,7 +169,7 @@ impl Core {
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner);
             state.ensure_index(self);
-            Ok(query_slice(&state.docs, sort, &query, kind))
+            Ok(state.index.query(sort, &query, kind))
         })
         .unwrap_or_default()
     }
@@ -446,12 +183,9 @@ impl Core {
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner);
             state.ensure_index(self);
-            state.docs.retain(|existing| {
-                existing.id != doc.id && (doc.uri.is_none() || existing.uri != doc.uri)
-            });
-            state.docs.push(doc);
+            state.index.add(doc);
             state.save_index(self);
-            Ok(state.docs.clone())
+            Ok(state.index.docs.clone())
         })
         .unwrap_or_default()
     }
@@ -465,14 +199,10 @@ impl Core {
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner);
             state.ensure_index(self);
-            let trimmed = name.trim();
-            if !trimmed.is_empty()
-                && let Some(doc) = state.docs.iter_mut().find(|d| d.id == id)
-            {
-                doc.name = trimmed.to_owned();
+            if state.index.rename(&id, &name) {
                 state.save_index(self);
             }
-            Ok(state.docs.clone())
+            Ok(state.index.docs.clone())
         })
         .unwrap_or_default()
     }
@@ -486,17 +216,10 @@ impl Core {
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner);
             state.ensure_index(self);
-            if state.docs.iter().any(|d| d.id == id) {
-                for doc in &mut state.docs {
-                    if doc.id == id {
-                        doc.as_mess_menu = on;
-                    } else if on {
-                        doc.as_mess_menu = false;
-                    }
-                }
+            if state.index.set_mess_menu(&id, on) {
                 state.save_index(self);
             }
-            Ok(state.docs.clone())
+            Ok(state.index.docs.clone())
         })
         .unwrap_or_default()
     }
@@ -510,11 +233,10 @@ impl Core {
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner);
             state.ensure_index(self);
-            if let Some(doc) = state.docs.iter_mut().find(|d| d.id == id) {
-                doc.last_opened_at = Some(now_ms);
+            if state.index.mark_opened(&id, now_ms) {
                 state.save_index(self);
             }
-            Ok(state.docs.clone())
+            Ok(state.index.docs.clone())
         })
         .unwrap_or_default()
     }
@@ -528,12 +250,10 @@ impl Core {
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner);
             state.ensure_index(self);
-            if let Some(doc) = state.docs.iter_mut().find(|d| d.id == id) {
-                doc.page = page;
-                doc.zoom = zoom;
+            if state.index.save_view(&id, page, zoom) {
                 state.save_index(self);
             }
-            Ok(state.docs.clone())
+            Ok(state.index.docs.clone())
         })
         .unwrap_or_default()
     }
@@ -547,10 +267,9 @@ impl Core {
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner);
             state.ensure_index(self);
-            let Some(pos) = state.docs.iter().position(|d| d.id == id) else {
+            let Some(removed) = state.index.remove(&id) else {
                 return Ok(None);
             };
-            let removed = state.docs.remove(pos);
             state.save_index(self);
             Ok(Some(removed))
         })
@@ -567,7 +286,7 @@ impl Core {
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner);
             state.ensure_index(self);
-            Ok(newest_mess_menu_slice(&state.docs))
+            Ok(state.index.active_mess_menu())
         })
         .ok()
         .flatten()
@@ -582,15 +301,10 @@ impl Core {
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner);
             state.ensure_index(self);
-            for doc in &mut state.docs {
-                if let Some(uri) = doc.uri.as_deref()
-                    && let Some(new_uri) = moves.get(uri)
-                {
-                    doc.uri = Some(new_uri.clone());
-                }
-            }
+            // Saved whether or not a URI moved, as before.
+            state.index.remap(&moves);
             state.save_index(self);
-            Ok(state.docs.clone())
+            Ok(state.index.docs.clone())
         })
         .unwrap_or_default()
     }
@@ -604,9 +318,9 @@ impl Core {
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner);
             state.ensure_index(self);
-            state.docs = docs;
+            state.index.docs = docs;
             state.save_index(self);
-            Ok(state.docs.clone())
+            Ok(state.index.docs.clone())
         })
         .unwrap_or_default()
     }
@@ -627,88 +341,11 @@ impl Core {
                 .unwrap_or_else(PoisonError::into_inner);
             state.ensure_index(self);
 
-            let by_uri: HashMap<&str, &FolderFile> =
-                files.iter().map(|f| (f.uri.as_str(), f)).collect();
-            let known: HashSet<&str> = state.docs.iter().filter_map(|d| d.uri.as_deref()).collect();
-            let mut added: Vec<&FolderFile> = files
-                .iter()
-                .filter(|f| !known.contains(f.uri.as_str()))
-                .collect();
-            let mut renamed = 0u32;
-            let mut removed = 0u32;
-            let mut kept: Vec<Doc> = Vec::with_capacity(state.docs.len());
-
-            for d in &state.docs {
-                let Some(uri) = d.uri.as_deref() else {
-                    kept.push(d.clone());
-                    continue;
-                };
-                if let Some(file) = by_uri.get(uri) {
-                    if file.name == d.file {
-                        kept.push(d.clone());
-                    } else {
-                        let mut updated = d.clone();
-                        updated.file = file.name.clone();
-                        updated.name = stem_of(&file.name);
-                        updated.kind = kind_of(&file.name);
-                        kept.push(updated);
-                    }
-                } else if let Some(pos) = added
-                    .iter()
-                    .position(|f| f.size == d.size && kind_of(&f.name) == d.kind)
-                {
-                    let moved = added.remove(pos);
-                    renamed += 1;
-                    let mut updated = d.clone();
-                    updated.uri = Some(moved.uri.clone());
-                    updated.file = moved.name.clone();
-                    updated.name = stem_of(&moved.name);
-                    kept.push(updated);
-                } else {
-                    removed += 1;
-                }
+            let reconciled = state.index.reconcile(&files, now_ms);
+            if reconciled.changed {
+                state.save_index(self);
             }
-
-            let mut joined: Vec<Doc> = Vec::with_capacity(added.len());
-            for (i, f) in added.into_iter().enumerate() {
-                let counter = state.reconcile_counter;
-                state.reconcile_counter = state.reconcile_counter.saturating_add(1);
-                joined.push(Doc {
-                    id: format!("doc-{now_ms}-{counter}-{i}"),
-                    name: stem_of(&f.name),
-                    file: f.name.clone(),
-                    uri: Some(f.uri.clone()),
-                    kind: kind_of(&f.name),
-                    size: f.size,
-                    source: "folder".to_owned(),
-                    added_at: now_ms,
-                    last_opened_at: None,
-                    as_mess_menu: false,
-                    page: 0,
-                    zoom: 1.0,
-                });
-            }
-
-            let added_count = joined.len() as u32;
-            if removed == 0 && renamed == 0 && joined.is_empty() && kept == state.docs {
-                return Ok(DocReconcile {
-                    changed: false,
-                    docs: state.docs.clone(),
-                    removed: 0,
-                    renamed: 0,
-                    added: 0,
-                });
-            }
-            kept.extend(joined);
-            state.docs = kept;
-            state.save_index(self);
-            Ok(DocReconcile {
-                changed: true,
-                docs: state.docs.clone(),
-                removed,
-                renamed,
-                added: added_count,
-            })
+            Ok(reconciled)
         })
         .unwrap_or_else(|_| DocReconcile {
             changed: false,
@@ -740,19 +377,7 @@ impl Core {
         flow: String,
         legacy: HashMap<String, String>,
     ) -> Vec<PendingDownload> {
-        self.update_pending(&flow, |pending| {
-            for (id, saved) in legacy {
-                if let (Ok(id), Some((source, name))) = (id.parse(), saved.split_once('/'))
-                    && !pending.iter().any(|p| p.id == id)
-                {
-                    pending.push(PendingDownload {
-                        id,
-                        source: source.to_owned(),
-                        name: name.to_owned(),
-                    });
-                }
-            }
-        })
+        self.update_pending(&flow, |pending| merge_legacy_pending(pending, &legacy))
     }
 
     /// True while `docs/downloads.json` has not been created yet (one-time import from
@@ -876,11 +501,7 @@ impl Core {
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner);
             state.ensure_downloads(self);
-            let mut map = HashMap::with_capacity(state.downloads.len());
-            for file in &state.downloads {
-                map.insert(file.name.clone(), file.uri.clone());
-            }
-            Ok(map)
+            Ok(saved_files_by_name(&state.downloads))
         })
         .unwrap_or_default()
     }

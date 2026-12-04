@@ -31,7 +31,7 @@ import com.composables.icons.lucide.Lock
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.User
 import kotlinx.coroutines.launch
-import vitapmate.core.CoreException
+import vitapmate.domain.CoreException
 import vitapmate.core.Core
 import vitapmate.core.SignIn
 import vitapmate.data.AppCore

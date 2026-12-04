@@ -4,9 +4,10 @@ use std::fs;
 
 use vtop_core::{VtopClient, VtopError};
 
+use crate::Core;
 use crate::remote::consent;
-use crate::remote::handover::{HandoverAsk, HandoverStatus};
-use crate::{Core, CoreError};
+use vmate_domain::policy::handover_board::{HandoverAsk, HandoverStatus};
+use vmate_domain::policy::problem::CoreError;
 
 /// Optional one-line server URL (e.g. `http://127.0.0.1:3210` for a local Convex behind
 /// `adb reverse`), read when the server's client is made; an address keeps the server it was

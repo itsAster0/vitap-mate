@@ -11,10 +11,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import vitapmate.core.ConsentAnswer
 import vitapmate.core.ConsentAsk
-import vitapmate.core.HandoverAsk
-import vitapmate.core.HandoverSheetPhase
-import vitapmate.core.HandoverStatus
-import vitapmate.core.KeyKind
+import vitapmate.domain.HandoverAsk
+import vitapmate.domain.HandoverSheetPhase
+import vitapmate.domain.HandoverStatus
+import vitapmate.domain.KeyKind
 
 /**
  * UI mirror for Rust's connected-app handover approve sheet (`consent.rs`) and handover status

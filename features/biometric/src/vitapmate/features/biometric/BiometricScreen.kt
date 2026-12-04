@@ -1,6 +1,6 @@
 package vitapmate.features.biometric
 
-import vitapmate.core.PageId
+import vitapmate.domain.PageId
 import vitapmate.data.istDay
 import vitapmate.ui.rememberHaptics
 import androidx.compose.foundation.layout.*

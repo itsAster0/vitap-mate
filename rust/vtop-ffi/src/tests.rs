@@ -13,9 +13,9 @@ use vmate_domain::pages::calendar::CalendarKind;
 use vmate_domain::pages::records::{self, ClassDay, ClassStatus};
 
 use crate::pages::changes;
-use crate::remote::handover::HandoverAsk;
 use crate::remote::{consent, edge, forwarding, route};
 use crate::store::cookies;
+use vmate_domain::policy::handover_board::HandoverAsk;
 
 /// The cache folder of every test that opens a real [`Core::new`]. The log pipeline is
 /// process-wide ([`obs::obs_init`]): the first core's cache folder gets the one log file, so
@@ -787,14 +787,17 @@ fn sign_out_forgets_the_connection_choice() {
     fs::create_dir_all(&dir).unwrap();
     let dir_s = dir.to_string_lossy().into();
     let core = Core::open("route-new".into(), dir_s, shared_cache(), Shared::default()).unwrap();
-    core.set_route("route-set".into(), route::Route::Server)
-        .unwrap();
+    core.set_route(
+        "route-set".into(),
+        vmate_domain::policy::route_plan::Route::Server,
+    )
+    .unwrap();
     assert!(dir.join(route::FILE).exists());
     core.sign_out_here("route-out");
     assert!(!dir.join(route::FILE).exists());
     assert_eq!(
         core.route_status("route-status".into()).chosen,
-        route::Route::Direct
+        vmate_domain::policy::route_plan::Route::Direct
     );
 }
 

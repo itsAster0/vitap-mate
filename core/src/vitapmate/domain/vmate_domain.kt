@@ -674,6 +674,12 @@ internal object IntegrityCheckingUniffiLib {
     }
 
     internal fun ensureInitialized() = Unit
+    external fun uniffi_vmate_domain_checksum_func_active_mess_menu(
+    ): Int
+    external fun uniffi_vmate_domain_checksum_func_doc_kind_of(
+    ): Int
+    external fun uniffi_vmate_domain_checksum_func_query_docs(
+    ): Int
     external fun uniffi_vmate_domain_checksum_func_decode_doc_index(
     ): Int
     external fun uniffi_vmate_domain_checksum_func_decode_saved_files(
@@ -722,6 +728,26 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_vmate_domain_checksum_func_vtop_asset_plan(
     ): Int
+    external fun uniffi_vmate_domain_checksum_func_page_id_name(
+    ): Int
+    external fun uniffi_vmate_domain_checksum_func_problem_of(
+    ): Int
+    external fun uniffi_vmate_domain_checksum_func_problem_toasts(
+    ): Int
+    external fun uniffi_vmate_domain_checksum_func_default_settings(
+    ): Int
+    external fun uniffi_vmate_domain_checksum_func_display_sizes(
+    ): Int
+    external fun uniffi_vmate_domain_checksum_func_legacy_pref_keys(
+    ): Int
+    external fun uniffi_vmate_domain_checksum_func_settings_pref_keys(
+    ): Int
+    external fun uniffi_vmate_domain_checksum_func_sync_hour_choices(
+    ): Int
+    external fun uniffi_vmate_domain_checksum_func_tunables(
+    ): Int
+    external fun uniffi_vmate_domain_checksum_func_settings_rows(
+    ): Int
     external fun ffi_vmate_domain_uniffi_contract_version(
     ): Int
 
@@ -737,11 +763,27 @@ internal object UniffiLib {
     }
 
     internal fun ensureInitialized() = Unit
+    external fun uniffi_vmate_domain_fn_method_docsort_label(`ptr`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     external fun uniffi_vmate_domain_fn_method_meal_label(`ptr`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_vmate_domain_fn_method_tunablekey_info(`ptr`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_vmate_domain_fn_method_messsheet_has_day(`ptr`: RustBuffer.ByValue,`day`: Int,uniffi_out_err: UniffiRustCallStatus, 
     ): Byte
     external fun uniffi_vmate_domain_fn_method_messsheet_items_for(`ptr`: RustBuffer.ByValue,`day`: Int,`meal`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_vmate_domain_fn_method_settings_effective_skip_advice(`ptr`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
+    external fun uniffi_vmate_domain_fn_method_settings_mess_windows(`ptr`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_vmate_domain_fn_method_settings_tunable(`ptr`: RustBuffer.ByValue,`key`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Int
+    external fun uniffi_vmate_domain_fn_func_active_mess_menu(`docs`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_vmate_domain_fn_func_doc_kind_of(`fileName`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_vmate_domain_fn_func_query_docs(`docs`: RustBuffer.ByValue,`sort`: RustBuffer.ByValue,`query`: RustBuffer.ByValue,`kind`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_vmate_domain_fn_func_decode_doc_index(`raw`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -790,6 +832,26 @@ internal object UniffiLib {
     external fun uniffi_vmate_domain_fn_func_project_attendance(`course`: RustBuffer.ByValue,`attend`: Int,`skip`: Int,`od`: Int,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_vmate_domain_fn_func_vtop_asset_plan(`path`: RustBuffer.ByValue,`checkedMs`: RustBuffer.ByValue,`nowMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_vmate_domain_fn_func_page_id_name(`page`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_vmate_domain_fn_func_problem_of(`error`: RustBuffer.ByValue,`flow`: RustBuffer.ByValue,`server`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_vmate_domain_fn_func_problem_toasts(`problem`: RustBuffer.ByValue,`showBackgroundErrors`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
+    external fun uniffi_vmate_domain_fn_func_default_settings(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_vmate_domain_fn_func_display_sizes(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_vmate_domain_fn_func_legacy_pref_keys(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_vmate_domain_fn_func_settings_pref_keys(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_vmate_domain_fn_func_sync_hour_choices(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_vmate_domain_fn_func_tunables(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_vmate_domain_fn_func_settings_rows(`page`: RustBuffer.ByValue,`settings`: RustBuffer.ByValue,`host`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun ffi_vmate_domain_rustbuffer_alloc(`size`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -910,6 +972,15 @@ private fun uniffiCheckContractApiVersion(lib: IntegrityCheckingUniffiLib) {
 }
 @Suppress("UNUSED_PARAMETER")
 private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
+    if ((lib.uniffi_vmate_domain_checksum_func_active_mess_menu() and 0xFFFF) != 14813) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_vmate_domain_checksum_func_doc_kind_of() and 0xFFFF) != 15991) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_vmate_domain_checksum_func_query_docs() and 0xFFFF) != 27991) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_vmate_domain_checksum_func_decode_doc_index() and 0xFFFF) != 31467) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -980,6 +1051,36 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vmate_domain_checksum_func_vtop_asset_plan() and 0xFFFF) != 16800) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_vmate_domain_checksum_func_page_id_name() and 0xFFFF) != 12052) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_vmate_domain_checksum_func_problem_of() and 0xFFFF) != 33116) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_vmate_domain_checksum_func_problem_toasts() and 0xFFFF) != 3617) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_vmate_domain_checksum_func_default_settings() and 0xFFFF) != 22463) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_vmate_domain_checksum_func_display_sizes() and 0xFFFF) != 15907) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_vmate_domain_checksum_func_legacy_pref_keys() and 0xFFFF) != 26940) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_vmate_domain_checksum_func_settings_pref_keys() and 0xFFFF) != 24002) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_vmate_domain_checksum_func_sync_hour_choices() and 0xFFFF) != 21939) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_vmate_domain_checksum_func_tunables() and 0xFFFF) != 39478) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_vmate_domain_checksum_func_settings_rows() and 0xFFFF) != 58414) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
 }
@@ -10094,7 +10195,8 @@ data class Settings (
     val `vtopDesktop`: kotlin.Boolean
     , 
     /**
-     * A semester line under the titles of Exams, Marks, Grades and Calendar.
+     * A semester line under the titles of Exams, Marks, Grades and Calendar, to show
+     * another semester there without changing the app's.
      */
     val `semesterPicker`: kotlin.Boolean
     , 
@@ -10116,6 +10218,46 @@ data class Settings (
     val `messSheet`: kotlin.String?
     
 ){
+    
+    /**
+     * Whether skip advice shows: it needs calculated insights on too.
+     */ fun `effectiveSkipAdvice`(): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vmate_domain_fn_method_settings_effective_skip_advice(FfiConverterTypeSettings.lower(this),
+        _status)
+}
+    )
+    }
+    
+
+    
+    /**
+     * The mess timings, Breakfast to Dinner.
+     */ fun `messWindows`(): List<MealWindow> {
+            return FfiConverterSequenceTypeMealWindow.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vmate_domain_fn_method_settings_mess_windows(FfiConverterTypeSettings.lower(this),
+        _status)
+}
+    )
+    }
+    
+
+    
+    /**
+     * Current value of `key`, in its unit, clamped to its valid range.
+     */ fun `tunable`(`key`: TunableKey): kotlin.Int {
+            return FfiConverterInt.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vmate_domain_fn_method_settings_tunable(FfiConverterTypeSettings.lower(this),
+        
+        FfiConverterTypeTunableKey.lower(`key`),_status)
+}
+    )
+    }
+    
+
     
 
     
@@ -15820,7 +15962,7 @@ public object FfiConverterTypeCalendarMark: FfiConverterRustBuffer<CalendarMark>
 
 
 /**
- * Change notification category (mirrors `pages::changes_diff::ChangeKind`).
+ * What a change is about, for the inbox and the per-kind notification switches.
  */
 
 enum class ChangeKind {
@@ -15905,7 +16047,10 @@ public object FfiConverterTypeChangesQuery: FfiConverterRustBuffer<ChangesQuery>
  */
 sealed class ChangesResult {
     
-    data class Items(
+    /**
+     * Named `Changes`, not `List`: the Kotlin variant would shadow `List`.
+     */
+    data class Changes(
         val `changes`: List<vitapmate.domain.Change>) : ChangesResult()
         
     {
@@ -15948,7 +16093,7 @@ sealed class ChangesResult {
 public object FfiConverterTypeChangesResult : FfiConverterRustBuffer<ChangesResult>{
     override fun read(buf: ByteBuffer): ChangesResult {
         return when(buf.getInt()) {
-            1 -> ChangesResult.Items(
+            1 -> ChangesResult.Changes(
                 FfiConverterSequenceTypeChange.read(buf),
                 )
             2 -> ChangesResult.Batch(
@@ -15962,7 +16107,7 @@ public object FfiConverterTypeChangesResult : FfiConverterRustBuffer<ChangesResu
     }
 
     override fun allocationSize(value: ChangesResult): ULong = when(value) {
-        is ChangesResult.Items -> {
+        is ChangesResult.Changes -> {
             // Add the size for the Int that specifies the variant plus the size needed for all fields
             (
                 4UL
@@ -15987,7 +16132,7 @@ public object FfiConverterTypeChangesResult : FfiConverterRustBuffer<ChangesResu
 
     override fun write(value: ChangesResult, buf: ByteBuffer) {
         when(value) {
-            is ChangesResult.Items -> {
+            is ChangesResult.Changes -> {
                 buf.putInt(1)
                 FfiConverterSequenceTypeChange.write(value.`changes`, buf)
                 Unit
@@ -19624,7 +19769,8 @@ sealed class CoreException: kotlin.Exception() {
     }
     
     /**
-     * No semester picked yet (or VTOP no longer lists the pick).
+     * No semester picked yet (or VTOP no longer lists the pick): the
+     * student picks one from `Core::fetch_semesters` first.
      */
     class SemesterNeeded(
         ) : CoreException() {
@@ -19642,7 +19788,8 @@ sealed class CoreException: kotlin.Exception() {
     }
     
     /**
-     * The student hasn't let this install share their registration number with the server.
+     * The student hasn't let this install share their registration number with the server
+     * (`remote/regno.rs`): no server identity is taken.
      */
     class RegnoNotShared(
         ) : CoreException() {
@@ -20398,6 +20545,19 @@ enum class DocSort {
     NAME_DESCENDING,
     LARGEST,
     TYPE;
+
+    
+    /**
+     * The sort menu's text.
+     */ fun `label`(): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vmate_domain_fn_method_docsort_label(FfiConverterTypeDocSort.lower(this),
+        _status)
+}
+    )
+    }
+    
 
     
 
@@ -27042,9 +27202,6 @@ public object FfiConverterTypeRejectedBy: FfiConverterRustBuffer<RejectedBy> {
 
 
 
-/**
- * How the app reaches VTOP (Settings -> Connection).
- */
 
 enum class Route {
     
@@ -28499,7 +28656,7 @@ public object FfiConverterTypeSettingAction: FfiConverterRustBuffer<SettingActio
 
 
 /**
- * One mutation applied to [`Settings`].
+ * One mutation applied by `SettingsStore::set`.
  */
 sealed class SettingChange {
     
@@ -28842,7 +28999,7 @@ sealed class SettingChange {
     }
     
     /**
-     * A settings row's switch ([`SettingRow::Switch`]).
+     * A settings row's switch ([`rows::SettingRow::Switch`]).
      */
     data class Switch(
         val `key`: vitapmate.domain.SwitchKey, 
@@ -30373,7 +30530,8 @@ public object FfiConverterTypeSwitchKey: FfiConverterRustBuffer<SwitchKey> {
 
 
 /**
- * How background sync stands.
+ * How background sync stands: `Active` counts the runs in a row whose OTP code never came;
+ * `Paused` says why, until a run goes through (runs still try while paused).
  */
 sealed class SyncHealth {
     
@@ -30536,12 +30694,18 @@ public object FfiConverterTypeSyncOutcome: FfiConverterRustBuffer<SyncOutcome> {
 
 
 /**
- * What the student fixed, for resuming paused sync health.
+ * What the student fixed, for `Core::sync_health_resume_if`.
  */
 
 enum class SyncResume {
     
+    /**
+     * Connected Gmail again.
+     */
     GMAIL,
+    /**
+     * Saved a new password.
+     */
     PASSWORD_REJECTED;
 
     
@@ -30819,6 +30983,19 @@ enum class TunableKey {
     QUEUE_AGE_WEIGHT,
     FETCH_LANES_MIN,
     FETCH_LANES_MAX;
+
+    
+    /**
+     * This tunable's metadata.
+     */ fun `info`(): TunableInfo {
+            return FfiConverterTypeTunableInfo.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vmate_domain_fn_method_tunablekey_info(FfiConverterTypeTunableKey.lower(this),
+        _status)
+}
+    )
+    }
+    
 
     
 
@@ -33824,6 +34001,38 @@ public object FfiConverterOptionalTypeClassStatus: FfiConverterRustBuffer<ClassS
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypeDocKind: FfiConverterRustBuffer<DocKind?> {
+    override fun read(buf: ByteBuffer): DocKind? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeDocKind.read(buf)
+    }
+
+    override fun allocationSize(value: DocKind?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeDocKind.allocationSize(value)
+        }
+    }
+
+    override fun write(value: DocKind?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeDocKind.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalTypeForwardingHint: FfiConverterRustBuffer<ForwardingHint?> {
     override fun read(buf: ByteBuffer): ForwardingHint? {
         if (buf.get().toInt() == 0) {
@@ -36712,6 +36921,34 @@ public object FfiConverterSequenceTypeSyncEvent: FfiConverterRustBuffer<List<Syn
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeSyncHoursChoice: FfiConverterRustBuffer<List<SyncHoursChoice>> {
+    override fun read(buf: ByteBuffer): List<SyncHoursChoice> {
+        val len = buf.getInt()
+        return List<SyncHoursChoice>(len) {
+            FfiConverterTypeSyncHoursChoice.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<SyncHoursChoice>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeSyncHoursChoice.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<SyncHoursChoice>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeSyncHoursChoice.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeTimetableDay: FfiConverterRustBuffer<List<TimetableDay>> {
     override fun read(buf: ByteBuffer): List<TimetableDay> {
         val len = buf.getInt()
@@ -36730,6 +36967,34 @@ public object FfiConverterSequenceTypeTimetableDay: FfiConverterRustBuffer<List<
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeTimetableDay.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeTunableInfo: FfiConverterRustBuffer<List<TunableInfo>> {
+    override fun read(buf: ByteBuffer): List<TunableInfo> {
+        val len = buf.getInt()
+        return List<TunableInfo>(len) {
+            FfiConverterTypeTunableInfo.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<TunableInfo>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeTunableInfo.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<TunableInfo>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeTunableInfo.write(it, buf)
         }
     }
 }
@@ -37300,6 +37565,34 @@ public object FfiConverterSequenceTypeOutingUpdate: FfiConverterRustBuffer<List<
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeSettingRow: FfiConverterRustBuffer<List<SettingRow>> {
+    override fun read(buf: ByteBuffer): List<SettingRow> {
+        val len = buf.getInt()
+        return List<SettingRow>(len) {
+            FfiConverterTypeSettingRow.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<SettingRow>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeSettingRow.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<SettingRow>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeSettingRow.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeWrappedDay: FfiConverterRustBuffer<List<WrappedDay>> {
     override fun read(buf: ByteBuffer): List<WrappedDay> {
         val len = buf.getInt()
@@ -37455,6 +37748,53 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
         }
     }
 }
+        /**
+         * The mess menu in use: the one document marked as the menu (the newest, for an index saved
+         * while several could be).
+         */ fun `activeMessMenu`(`docs`: List<Doc>): Doc? {
+            return FfiConverterOptionalTypeDoc.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vmate_domain_fn_func_active_mess_menu(
+    
+        
+        FfiConverterSequenceTypeDoc.lower(`docs`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Extension-based kind for `file_name` (case-insensitive).
+         */ fun `docKindOf`(`fileName`: kotlin.String): DocKind {
+            return FfiConverterTypeDocKind.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vmate_domain_fn_func_doc_kind_of(
+    
+        
+        FfiConverterString.lower(`fileName`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Filters `docs` by case-insensitive substring `query` and optional `kind`, sorted by `sort`
+         * with ties broken by lowercase name then id.
+         */ fun `queryDocs`(`docs`: List<Doc>, `sort`: DocSort, `query`: kotlin.String, `kind`: DocKind?): List<Doc> {
+            return FfiConverterSequenceTypeDoc.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vmate_domain_fn_func_query_docs(
+    
+        
+        FfiConverterSequenceTypeDoc.lower(`docs`),
+        FfiConverterTypeDocSort.lower(`sort`),
+        FfiConverterString.lower(`query`),
+        FfiConverterOptionalTypeDocKind.lower(`kind`),_status)
+}
+    )
+    }
+    
+
         /**
          * The Docs index in `raw`; None when it doesn't read at all.
          */ fun `decodeDocIndex`(`raw`: kotlin.String): StoredDocIndex? {
@@ -37819,6 +38159,146 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
         FfiConverterString.lower(`path`),
         FfiConverterOptionalLong.lower(`checkedMs`),
         FfiConverterLong.lower(`nowMs`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * `page`'s id: `attendance`, `attendance_detail`, ...
+         */ fun `pageIdName`(`page`: PageId): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vmate_domain_fn_func_page_id_name(
+    
+        
+        FfiConverterTypePageId.lower(`page`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * [`Problem::of`] for Kotlin, which passes the `CoreException` it caught.
+         */ fun `problemOf`(`error`: CoreException, `flow`: kotlin.String, `server`: kotlin.Boolean): Problem {
+            return FfiConverterTypeProblem.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vmate_domain_fn_func_problem_of(
+    
+        
+        FfiConverterTypeCoreError.lower(`error`),
+        FfiConverterString.lower(`flow`),
+        FfiConverterBoolean.lower(`server`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * [`Problem::toasts`] for Kotlin.
+         */ fun `problemToasts`(`problem`: Problem, `showBackgroundErrors`: kotlin.Boolean): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vmate_domain_fn_func_problem_toasts(
+    
+        
+        FfiConverterTypeProblem.lower(`problem`),
+        FfiConverterBoolean.lower(`showBackgroundErrors`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The settings before anything is saved: what Kotlin shows until the store opens.
+         */ fun `defaultSettings`(): Settings {
+            return FfiConverterTypeSettings.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vmate_domain_fn_func_default_settings(
+    
+        _status)
+}
+    )
+    }
+    
+
+        /**
+         * Settings → Appearance → Display size's choices, in percent; 0 follows the phone.
+         */ fun `displaySizes`(): List<kotlin.Int> {
+            return FfiConverterSequenceInt.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vmate_domain_fn_func_display_sizes(
+    
+        _status)
+}
+    )
+    }
+    
+
+        /**
+         * [`LEGACY_PREF_KEYS`], for Kotlin to read.
+         */ fun `legacyPrefKeys`(): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vmate_domain_fn_func_legacy_pref_keys(
+    
+        _status)
+}
+    )
+    }
+    
+
+        /**
+         * Every key in Android's `"settings"` SharedPreferences that `SettingsStore::import` consumes,
+         * so Kotlin can remove only those keys after import and keep keys owned by other screens.
+         */ fun `settingsPrefKeys`(): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vmate_domain_fn_func_settings_pref_keys(
+    
+        _status)
+}
+    )
+    }
+    
+
+        /**
+         * The background sync intervals on offer.
+         */ fun `syncHourChoices`(): List<SyncHoursChoice> {
+            return FfiConverterSequenceTypeSyncHoursChoice.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vmate_domain_fn_func_sync_hour_choices(
+    
+        _status)
+}
+    )
+    }
+    
+
+        /**
+         * Every tunable in Developer screen order.
+         */ fun `tunables`(): List<TunableInfo> {
+            return FfiConverterSequenceTypeTunableInfo.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vmate_domain_fn_func_tunables(
+    
+        _status)
+}
+    )
+    }
+    
+
+        /**
+         * `page`'s rows for `settings` on a phone like `host`.
+         */ fun `settingsRows`(`page`: SettingsPage, `settings`: Settings, `host`: SettingsHost): List<SettingRow> {
+            return FfiConverterSequenceTypeSettingRow.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vmate_domain_fn_func_settings_rows(
+    
+        
+        FfiConverterTypeSettingsPage.lower(`page`),
+        FfiConverterTypeSettings.lower(`settings`),
+        FfiConverterTypeSettingsHost.lower(`host`),_status)
 }
     )
     }

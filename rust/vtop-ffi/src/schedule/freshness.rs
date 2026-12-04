@@ -19,12 +19,13 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use futures::FutureExt;
 use futures::future::BoxFuture;
 
-use super::RunKey;
 use super::flight::RunOpts;
-use super::queue::RunSource;
-use crate::problem::Problem;
-use crate::settings::TunableKey;
-use crate::{Core, CoreError};
+use crate::Core;
+use vmate_domain::policy::problem::CoreError;
+use vmate_domain::policy::problem::Problem;
+use vmate_domain::policy::queue::RunKey;
+use vmate_domain::policy::queue::RunSource;
+use vmate_domain::policy::settings_rows::TunableKey;
 
 /// One fetch at a time, at most one try per semester in this long (offline, VTOP down).
 pub(crate) const RETRY_MS: i64 = 15 * 60_000;

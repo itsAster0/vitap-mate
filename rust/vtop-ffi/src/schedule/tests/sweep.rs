@@ -8,12 +8,12 @@ use smol::future::{block_on, poll_once};
 
 use super::*;
 use crate::events::AppEvents;
-use crate::problem::Problem;
 use crate::remote::consent::ConsentAsk;
-use crate::remote::handover::HandoverStatus;
 use crate::runtime::{Clock, ManualClock, Runtime};
-use crate::schedule::{ActivityEntry, TrackEnd};
-use crate::settings::SettingChange;
+use vmate_domain::contract::{ActivityEntry, TrackEnd};
+use vmate_domain::policy::handover_board::HandoverStatus;
+use vmate_domain::policy::problem::Problem;
+use vmate_domain::policy::settings_rows::SettingChange;
 
 struct FakeSweepState {
     batched: Mutex<Vec<String>>,
@@ -166,7 +166,12 @@ impl AppEvents for HeardProblems {
     }
     fn on_activity(&self, _entries: Vec<ActivityEntry>) {}
     fn on_semesters(&self, _state: crate::SemesterState) {}
-    fn on_sync_health(&self, _health: crate::SyncHealth, _paused: Option<String>) {}
+    fn on_sync_health(
+        &self,
+        _health: vmate_domain::policy::sync_health::SyncHealth,
+        _paused: Option<String>,
+    ) {
+    }
     fn on_fetch_all(&self, _running: bool) {}
     fn on_unseen_changes(&self, _count: u32) {}
     fn on_consent(&self, _ask: ConsentAsk) {}
@@ -683,9 +688,8 @@ fn sweep_batch_page_joins_page_watch_fetch() {
     // 2) Sweep batch starts first -> a PageWatch opening attendance joins the sweep's
     //    Flight run instead of sending a second attendance request.
     {
-        use crate::page_watch::{
-            PageActivity, PageData, PageListener, PageSource, PageStatus, PageWatch,
-        };
+        use crate::page_watch::{PageListener, PageSource, PageWatch};
+        use vmate_domain::policy::page_state::{PageActivity, PageData, PageStatus};
 
         struct FakeWatchPage {
             saved: Mutex<Option<PageData>>,

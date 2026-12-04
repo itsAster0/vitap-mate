@@ -30,13 +30,13 @@ import kotlinx.coroutines.withContext
 import vitapmate.domain.Change
 import vitapmate.domain.ChangeKind
 import vitapmate.core.Core
-import vitapmate.core.PauseReason
-import vitapmate.core.SyncHealth
+import vitapmate.domain.PauseReason
+import vitapmate.domain.SyncHealth
 import vitapmate.core.SyncKind
 import vitapmate.core.SyncOtp
 import vitapmate.data.AppCore
 import vitapmate.data.AppScope
-import vitapmate.core.OtpSource
+import vitapmate.domain.OtpSource
 import vitapmate.data.Settings
 import vitapmate.data.StoreCap
 import vitapmate.data.coreFlow

@@ -27,8 +27,8 @@ import com.composables.icons.lucide.Image
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Utensils
 import kotlinx.coroutines.delay
-import vitapmate.core.Doc
-import vitapmate.core.DocKind
+import vitapmate.domain.Doc
+import vitapmate.domain.DocKind
 import vitapmate.ui.AppTheme
 import vitapmate.ui.Space
 import vitapmate.ui.Tone

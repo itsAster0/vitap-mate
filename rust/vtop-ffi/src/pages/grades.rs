@@ -10,8 +10,9 @@ use vtop_core::types::{
     GradeDetailsData, GradeHistoryData, GradeViewData, SemesterData, TimetableData,
 };
 
-use crate::page_watch::PageId;
-use crate::{Core, CoreError, PAGES, SEMESTERS, TIMETABLE, traced, traced_sync};
+use crate::{Core, PAGES, SEMESTERS, TIMETABLE, traced, traced_sync};
+use vmate_domain::policy::page_state::PageId;
+use vmate_domain::policy::problem::CoreError;
 
 pub(crate) const GRADES: &str = spec::GRADES.file;
 

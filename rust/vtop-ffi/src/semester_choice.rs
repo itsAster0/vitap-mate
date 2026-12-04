@@ -5,10 +5,11 @@
 use std::collections::HashMap;
 use std::sync::{Mutex, PoisonError};
 
-use crate::page_watch::PageActivity;
-use crate::problem::Problem;
-use crate::{Core, CoreError};
+use crate::Core;
 use vmate_domain::pages::records::Semesters;
+use vmate_domain::policy::page_state::PageActivity;
+use vmate_domain::policy::problem::CoreError;
+use vmate_domain::policy::problem::Problem;
 
 /// The semester list as the picker and Settings show it.
 #[derive(Debug, Clone, PartialEq, uniffi::Enum)]

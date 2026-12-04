@@ -4,8 +4,9 @@ use tracing::info;
 use vmate_domain::pages::marks::{Marks, note_posted};
 use vtop_core::types::MarksData;
 
-use crate::page_watch::PageId;
-use crate::{Core, CoreError, PAGES, traced, traced_sync};
+use crate::{Core, PAGES, traced, traced_sync};
+use vmate_domain::policy::page_state::PageId;
+use vmate_domain::policy::problem::CoreError;
 
 pub(crate) const MARKS: &str = vtop_core::spec::MARKS.file;
 

@@ -12,9 +12,9 @@ use std::sync::Mutex;
 use serde::{Deserialize, Serialize};
 use tracing::{info, warn};
 
-use super::runs::{PageHit, Run, RunStep, RunTrigger, StepState};
 use super::{LogView, locked};
 use crate::store::write_atomic;
+use vmate_domain::policy::inspector_runs::{PageHit, Run, RunStep, RunTrigger, StepState};
 
 const FILE: &str = "activity.jsonl";
 

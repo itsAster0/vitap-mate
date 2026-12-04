@@ -6,7 +6,8 @@ use vmate_domain::pages::profile::Profile;
 use vtop_core::spec;
 use vtop_core::types::StudentProfile;
 
-use crate::{Core, CoreError, PAGES, traced, traced_sync};
+use crate::{Core, PAGES, traced, traced_sync};
+use vmate_domain::policy::problem::CoreError;
 
 /// Not per semester: straight under `pages/`.
 const PROFILE: &str = spec::PROFILE.file;

@@ -22,7 +22,8 @@ use vtop_core::types::{GeneralOutingData, OutingCancelResult, WeekendOutingData}
 use vmate_domain::pages::course_page::FileLink;
 
 use crate::pages::course_page::file_link;
-use crate::{Core, CoreError, PAGES, traced, traced_sync};
+use crate::{Core, PAGES, traced, traced_sync};
+use vmate_domain::policy::problem::CoreError;
 
 /// Outings are not per semester; under `pages/` so signing out drops them.
 pub(crate) const GENERAL: &str = spec::GENERAL_OUTING.file;
