@@ -1,9 +1,6 @@
 package vitapmate.data
 
 import androidx.compose.runtime.*
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import vitapmate.core.AccountListener
 import vitapmate.domain.AccountStatus
@@ -11,19 +8,13 @@ import vitapmate.domain.Standing
 
 /**
  * Rust's [AccountStatus] (`Core.watchAccount`): who is signed in, and where their account
- * stands. The app's phase (the login screen or the shell) and what Kotlin keeps for a student
- * follow [heard]; screens draw [status]: when VTOP rejected the saved password, Settings shows
+ * stands. Screens draw [status]: when VTOP rejected the saved password, Settings shows
  * "Needs attention" and highlights Your account, and a sign-in problem opens the
  * Account page instead of the login screen, so nothing cached is dropped; the demo account
  * hides what needs a real VTOP session or the server. Only Rust changes it.
  */
 object AccountWatch : AccountListener {
-    private val told = MutableStateFlow<AccountStatus?>(null)
-
-    /** Each status as Rust tells it, in order, on any thread; null until its first word. */
-    val heard: StateFlow<AccountStatus?> = told.asStateFlow()
-
-    /** [heard] for Compose, moved to the main thread. */
+    /** Rust's status for Compose, moved to the main thread. */
     var status by mutableStateOf<AccountStatus>(AccountStatus.SignedOut)
         private set
 
@@ -37,7 +28,6 @@ object AccountWatch : AccountListener {
     val demo: Boolean get() = (status as? AccountStatus.SignedIn)?.standing == Standing.Demo
 
     override fun changed(status: AccountStatus) {
-        told.value = status
         AppScope.launch { this@AccountWatch.status = status }
     }
 }

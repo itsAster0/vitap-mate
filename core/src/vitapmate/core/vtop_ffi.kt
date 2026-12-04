@@ -43,6 +43,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import vitapmate.domain.AcademicCalendar
 import vitapmate.domain.AccountStatus
 import vitapmate.domain.ActivityEntry
+import vitapmate.domain.AppPhase
 import vitapmate.domain.AssistantAsk
 import vitapmate.domain.Attendance
 import vitapmate.domain.AttendanceDetail
@@ -70,6 +71,7 @@ import vitapmate.domain.Exams
 import vitapmate.domain.FfiConverterTypeAcademicCalendar
 import vitapmate.domain.FfiConverterTypeAccountStatus
 import vitapmate.domain.FfiConverterTypeActivityEntry
+import vitapmate.domain.FfiConverterTypeAppPhase
 import vitapmate.domain.FfiConverterTypeAssistantAsk
 import vitapmate.domain.FfiConverterTypeAttendance
 import vitapmate.domain.FfiConverterTypeAttendanceDetail
@@ -261,6 +263,7 @@ import vitapmate.domain.WrappedStale
 import vitapmate.domain.RustBuffer as RustBufferAcademicCalendar
 import vitapmate.domain.RustBuffer as RustBufferAccountStatus
 import vitapmate.domain.RustBuffer as RustBufferActivityEntry
+import vitapmate.domain.RustBuffer as RustBufferAppPhase
 import vitapmate.domain.RustBuffer as RustBufferAssistantAsk
 import vitapmate.domain.RustBuffer as RustBufferAttendance
 import vitapmate.domain.RustBuffer as RustBufferAttendanceDetail
@@ -1028,6 +1031,9 @@ internal interface UniffiCallbackInterfaceAppEventsMethod7 : com.sun.jna.Callbac
 internal interface UniffiCallbackInterfaceAppEventsMethod8 : com.sun.jna.Callback {
     fun callback(`uniffiHandle`: Long,`count`: Int,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
+internal interface UniffiCallbackInterfaceAppEventsMethod9 : com.sun.jna.Callback {
+    fun callback(`uniffiHandle`: Long,`phase`: RustBufferAppPhase.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
+}
 internal interface UniffiCallbackInterfaceCookiePortMethod0 : com.sun.jna.Callback {
     fun callback(`uniffiHandle`: Long,`url`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
 }
@@ -1165,7 +1171,7 @@ internal open class UniffiVTableCallbackInterfaceConvexSocketListener(
     }
 
 }
-@Structure.FieldOrder("uniffiFree", "uniffiClone", "onBackgroundProblem", "onActivity", "onConsent", "onHandoverStatus", "isFlowUnattended", "onSemesters", "onSyncHealth", "onFetchAll", "onUnseenChanges")
+@Structure.FieldOrder("uniffiFree", "uniffiClone", "onBackgroundProblem", "onActivity", "onConsent", "onHandoverStatus", "isFlowUnattended", "onSemesters", "onSyncHealth", "onFetchAll", "onUnseenChanges", "onPhase")
 internal open class UniffiVTableCallbackInterfaceAppEvents(
     @JvmField internal var `uniffiFree`: UniffiCallbackInterfaceFree? = null,
     @JvmField internal var `uniffiClone`: UniffiCallbackInterfaceClone? = null,
@@ -1178,6 +1184,7 @@ internal open class UniffiVTableCallbackInterfaceAppEvents(
     @JvmField internal var `onSyncHealth`: UniffiCallbackInterfaceAppEventsMethod6? = null,
     @JvmField internal var `onFetchAll`: UniffiCallbackInterfaceAppEventsMethod7? = null,
     @JvmField internal var `onUnseenChanges`: UniffiCallbackInterfaceAppEventsMethod8? = null,
+    @JvmField internal var `onPhase`: UniffiCallbackInterfaceAppEventsMethod9? = null,
 ) : Structure() {
     class UniffiByValue(
         `uniffiFree`: UniffiCallbackInterfaceFree? = null,
@@ -1191,7 +1198,8 @@ internal open class UniffiVTableCallbackInterfaceAppEvents(
         `onSyncHealth`: UniffiCallbackInterfaceAppEventsMethod6? = null,
         `onFetchAll`: UniffiCallbackInterfaceAppEventsMethod7? = null,
         `onUnseenChanges`: UniffiCallbackInterfaceAppEventsMethod8? = null,
-    ): UniffiVTableCallbackInterfaceAppEvents(`uniffiFree`,`uniffiClone`,`onBackgroundProblem`,`onActivity`,`onConsent`,`onHandoverStatus`,`isFlowUnattended`,`onSemesters`,`onSyncHealth`,`onFetchAll`,`onUnseenChanges`,), Structure.ByValue
+        `onPhase`: UniffiCallbackInterfaceAppEventsMethod9? = null,
+    ): UniffiVTableCallbackInterfaceAppEvents(`uniffiFree`,`uniffiClone`,`onBackgroundProblem`,`onActivity`,`onConsent`,`onHandoverStatus`,`isFlowUnattended`,`onSemesters`,`onSyncHealth`,`onFetchAll`,`onUnseenChanges`,`onPhase`,), Structure.ByValue
 
    internal fun uniffiSetValue(other: UniffiVTableCallbackInterfaceAppEvents) {
         `uniffiFree` = other.`uniffiFree`
@@ -1205,6 +1213,7 @@ internal open class UniffiVTableCallbackInterfaceAppEvents(
         `onSyncHealth` = other.`onSyncHealth`
         `onFetchAll` = other.`onFetchAll`
         `onUnseenChanges` = other.`onUnseenChanges`
+        `onPhase` = other.`onPhase`
     }
 
 }
@@ -1985,9 +1994,9 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_vtop_ffi_checksum_method_core_sync_health_resume_if(
     ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_forget_student(
+    external fun uniffi_vtop_ffi_checksum_method_core_follow_account(
     ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_is_another_student(
+    external fun uniffi_vtop_ffi_checksum_method_core_onboarding_done(
     ): Int
     external fun uniffi_vtop_ffi_checksum_method_core_vtop_recent(
     ): Int
@@ -2022,6 +2031,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_vtop_ffi_checksum_method_appevents_on_fetch_all(
     ): Int
     external fun uniffi_vtop_ffi_checksum_method_appevents_on_unseen_changes(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_appevents_on_phase(
     ): Int
     external fun uniffi_vtop_ffi_checksum_method_cookieport_cookie(
     ): Int
@@ -2602,10 +2613,10 @@ internal object UniffiLib {
     ): RustBufferSyncHealth.ByValue
     external fun uniffi_vtop_ffi_fn_method_core_sync_health_resume_if(`ptr`: Long,`flow`: RustBuffer.ByValue,`cleared`: RustBufferSyncResume.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBufferSyncHealth.ByValue
-    external fun uniffi_vtop_ffi_fn_method_core_forget_student(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_vtop_ffi_fn_method_core_follow_account(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
-    external fun uniffi_vtop_ffi_fn_method_core_is_another_student(`ptr`: Long,`username`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Byte
+    external fun uniffi_vtop_ffi_fn_method_core_onboarding_done(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
     external fun uniffi_vtop_ffi_fn_method_core_vtop_recent(`ptr`: Long,`flow`: RustBuffer.ByValue,`legacy`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_vtop_ffi_fn_method_core_vtop_visited(`ptr`: Long,`flow`: RustBuffer.ByValue,`page`: RustBufferVtopRecentPage.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -2655,6 +2666,8 @@ internal object UniffiLib {
     external fun uniffi_vtop_ffi_fn_method_appevents_on_fetch_all(`ptr`: Long,`running`: Byte,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     external fun uniffi_vtop_ffi_fn_method_appevents_on_unseen_changes(`ptr`: Long,`count`: Int,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_vtop_ffi_fn_method_appevents_on_phase(`ptr`: Long,`phase`: RustBufferAppPhase.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     external fun uniffi_vtop_ffi_fn_clone_cookieport(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Long
@@ -3650,7 +3663,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_vtop_ffi_checksum_method_core_sign_in() and 0xFFFF) != 46329) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_sign_out() and 0xFFFF) != 17130) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_sign_out() and 0xFFFF) != 39227) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_method_core_signed_in_user() and 0xFFFF) != 46790) {
@@ -3686,10 +3699,10 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_vtop_ffi_checksum_method_core_sync_health_resume_if() and 0xFFFF) != 11322) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_forget_student() and 0xFFFF) != 38553) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_follow_account() and 0xFFFF) != 43973) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_is_another_student() and 0xFFFF) != 46348) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_onboarding_done() and 0xFFFF) != 52228) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_method_core_vtop_recent() and 0xFFFF) != 31653) {
@@ -3741,6 +3754,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_method_appevents_on_unseen_changes() and 0xFFFF) != 44591) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_vtop_ffi_checksum_method_appevents_on_phase() and 0xFFFF) != 47479) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_method_cookieport_cookie() and 0xFFFF) != 17859) {
@@ -4949,6 +4965,12 @@ public interface AppEvents {
      */
     fun `onUnseenChanges`(`count`: kotlin.UInt)
     
+    /**
+     * Where the app is between start and the shell, after every change and when the app
+     * starts listening.
+     */
+    fun `onPhase`(`phase`: AppPhase)
+    
     companion object
 }
 
@@ -5210,6 +5232,23 @@ open class AppEventsImpl: Disposable, AutoCloseable, AppEvents
     
 
     
+    /**
+     * Where the app is between start and the shell, after every change and when the app
+     * starts listening.
+     */override fun `onPhase`(`phase`: AppPhase)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_appevents_on_phase(
+        it,
+        
+        FfiConverterTypeAppPhase.lower(`phase`),_status)
+}
+    }
+    
+    
+
+    
 
     
 
@@ -5338,6 +5377,18 @@ internal object uniffiCallbackInterfaceAppEvents {
             uniffiTraitInterfaceCall(uniffiCallStatus, makeCall, writeReturn)
         }
     }
+    internal object `onPhase`: UniffiCallbackInterfaceAppEventsMethod9 {
+        override fun callback(`uniffiHandle`: Long,`phase`: RustBufferAppPhase.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
+            val uniffiObj = FfiConverterTypeAppEvents.handleMap.get(uniffiHandle)
+            val makeCall = { ->
+                uniffiObj.`onPhase`(
+                    FfiConverterTypeAppPhase.lift(`phase`),
+                )
+            }
+            val writeReturn = { _: Unit -> Unit }
+            uniffiTraitInterfaceCall(uniffiCallStatus, makeCall, writeReturn)
+        }
+    }
 
     internal object uniffiFree: UniffiCallbackInterfaceFree {
         override fun callback(handle: Long) {
@@ -5363,6 +5414,7 @@ internal object uniffiCallbackInterfaceAppEvents {
         `onSyncHealth`,
         `onFetchAll`,
         `onUnseenChanges`,
+        `onPhase`,
     )
 
     // Registers the foreign callback with the Rust side.
@@ -8009,7 +8061,8 @@ public interface CoreInterface {
      * Signs out, in the one order that leaves nothing behind: off the server while the identity
      * lasts ([`Core::sign_out_of_server`], for every phone on the account with `everywhere`),
      * then everything on this phone ([`Core::sign_out_here`]), then off the forwarding
-     * addresses left behind ([`Core::leave_old_forwarding`]). Each server step is best effort
+     * addresses left behind ([`Core::leave_old_forwarding`]), then what was kept for the student
+     * ([`Core::forget_student`]) and the web view's cookies. Each server step is best effort
      * and queued for later when offline, so this always ends signed out here.
      */
     suspend fun `signOut`(`flow`: kotlin.String, `everywhere`: kotlin.Boolean)
@@ -8076,15 +8129,16 @@ public interface CoreInterface {
     fun `syncHealthResumeIf`(`flow`: kotlin.String, `cleared`: SyncResume): SyncHealth
     
     /**
-     * Forgets what was kept for the student who signed out or was replaced: their photo and
-     * what was set up for them (OTP source, sync, Wrapped, outing contact).
+     * Follows who is signed in for the life of the core, from the app's screens (another
+     * student signs in only there), starting with the status now: the phase moves, and
+     * [`Core::on_account`] runs for each status in order. Later calls do nothing.
      */
-    fun `forgetStudent`(`flow`: kotlin.String)
+    fun `followAccount`(`flow`: kotlin.String)
     
     /**
-     * Whether `username` signing in replaces the student whose things are kept.
+     * The student finished the setup page: it won't open again, and the shell follows.
      */
-    fun `isAnotherStudent`(`username`: kotlin.String): kotlin.Boolean
+    fun `onboardingDone`(`flow`: kotlin.String)
     
     /**
      * The signed-in student's recent VTOP pages. `legacy` is the list older versions kept in
@@ -12582,7 +12636,8 @@ open class Core: Disposable, AutoCloseable, CoreInterface
      * Signs out, in the one order that leaves nothing behind: off the server while the identity
      * lasts ([`Core::sign_out_of_server`], for every phone on the account with `everywhere`),
      * then everything on this phone ([`Core::sign_out_here`]), then off the forwarding
-     * addresses left behind ([`Core::leave_old_forwarding`]). Each server step is best effort
+     * addresses left behind ([`Core::leave_old_forwarding`]), then what was kept for the student
+     * ([`Core::forget_student`]) and the web view's cookies. Each server step is best effort
      * and queued for later when offline, so this always ends signed out here.
      */
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
@@ -12832,13 +12887,14 @@ open class Core: Disposable, AutoCloseable, CoreInterface
 
     
     /**
-     * Forgets what was kept for the student who signed out or was replaced: their photo and
-     * what was set up for them (OTP source, sync, Wrapped, outing contact).
-     */override fun `forgetStudent`(`flow`: kotlin.String)
+     * Follows who is signed in for the life of the core, from the app's screens (another
+     * student signs in only there), starting with the status now: the phase moves, and
+     * [`Core::on_account`] runs for each status in order. Later calls do nothing.
+     */override fun `followAccount`(`flow`: kotlin.String)
         = 
     callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_forget_student(
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_follow_account(
         it,
         
         FfiConverterString.lower(`flow`),_status)
@@ -12849,19 +12905,18 @@ open class Core: Disposable, AutoCloseable, CoreInterface
 
     
     /**
-     * Whether `username` signing in replaces the student whose things are kept.
-     */override fun `isAnotherStudent`(`username`: kotlin.String): kotlin.Boolean {
-            return FfiConverterBoolean.lift(
+     * The student finished the setup page: it won't open again, and the shell follows.
+     */override fun `onboardingDone`(`flow`: kotlin.String)
+        = 
     callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_is_another_student(
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_onboarding_done(
         it,
         
-        FfiConverterString.lower(`username`),_status)
+        FfiConverterString.lower(`flow`),_status)
 }
     }
-    )
-    }
+    
     
 
     
@@ -19872,7 +19927,15 @@ public object FfiConverterTypeForwardingPhase : FfiConverterRustBuffer<Forwardin
 enum class PlatformCleanup {
     
     CLEAR_WEB_VIEW_COOKIES,
-    RESCHEDULE_BACKGROUND_SYNC;
+    RESCHEDULE_BACKGROUND_SYNC,
+    /**
+     * The last student's things went: drop what the app shows of them (Gmail, forwarding).
+     */
+    STUDENT_FORGOTTEN,
+    /**
+     * The forwarding address may have moved: read it again.
+     */
+    FORWARDING_CHANGED;
 
     
 
@@ -22433,6 +22496,8 @@ public object FfiConverterMapStringTypePrefValue: FfiConverterRustBuffer<Map<kot
         }
     }
 }
+
+
 
 
 

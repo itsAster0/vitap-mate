@@ -37,6 +37,8 @@ import vitapmate.data.Downloads
 import vitapmate.data.SemesterChoice
 import vitapmate.data.Settings
 import vitapmate.data.coreFlow
+import vitapmate.data.AppScope
+import vitapmate.observability.Log
 import vitapmate.data.orNull
 import vitapmate.features.attendance.ATTENDANCE_GUIDE
 import vitapmate.features.docs.MessTimingsSheet
@@ -234,7 +236,7 @@ private fun SignOutButton() {
             "Sign out",
             {
                 confirm = false
-                AccountTeardown.signOut(context)
+                signOut()
             },
             icon = Lucide.LogOut,
             danger = true,
@@ -304,3 +306,16 @@ fun SettingsRows(page: SettingsPage, custom: @Composable (CustomRow) -> Unit = {
 /** Onboarding's Insights group: Calculated insights and Classes you can skip, each asked first. */
 @Composable
 fun InsightsSetting() = SettingsRows(SettingsPage.INSIGHTS)
+
+/**
+ * Rust's sign-out, which also lets go of what was kept for the student; the app follows Rust's
+ * status back to the login screen. Runs on [AppScope], so leaving the screen can't half-finish it.
+ */
+fun signOut(everywhere: Boolean = false) {
+    AppScope.launch {
+        coreFlow("sign_out") { core, f ->
+            Log.info("ui.settings", "sign out", f, mapOf("everywhere" to "$everywhere"))
+            core.signOut(f, everywhere)
+        }
+    }
+}

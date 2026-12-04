@@ -19,7 +19,7 @@ import vitapmate.observability.Log
  */
 class AndroidSystemPort(
     private val context: Context,
-    private val onRescheduleBackgroundSync: () -> Unit = {},
+    private val onCleanup: (PlatformCleanup) -> Unit = {},
 ) : SystemPort {
     override fun openUrl(url: String) {
         runCatching {
@@ -55,10 +55,8 @@ class AndroidSystemPort(
                 runCatching { CookieManager.getInstance().removeAllCookies(null) }
                     .onFailure { Log.warn("host", "web view cookies not cleared: ${it::class.simpleName}") }
             }
-            PlatformCleanup.RESCHEDULE_BACKGROUND_SYNC -> {
-                runCatching { onRescheduleBackgroundSync() }
-                    .onFailure { Log.warn("host", "background sync reschedule failed: ${it::class.simpleName}") }
-            }
+            else -> runCatching { onCleanup(kind) }
+                .onFailure { Log.warn("host", "platform cleanup $kind failed: ${it::class.simpleName}") }
         }
     }
 }

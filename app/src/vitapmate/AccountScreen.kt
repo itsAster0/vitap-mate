@@ -54,7 +54,7 @@ import vitapmate.ui.showToast
 /** Route id of Settings → Account. */
 const val ACCOUNT = "account"
 
-/** Bumped when the saved account changes (Account, Developer, another student): Settings reads the username again. */
+/** Bumped when the saved account changes (Account, Developer): Settings reads the username again. */
 var accountVersion by mutableIntStateOf(0)
 
 /**
@@ -117,8 +117,8 @@ fun AccountScreen() {
                     // Paused over the old password: the next run can try again.
                     withContext(Dispatchers.IO) { AppCore.await().syncHealthResumeIf(flowId, SyncResume.PASSWORD_REJECTED) }
                     savedPassword = password
-                    // Another student: the app lets go of the last one's things as Rust reports
-                    // the switch ([AccountTeardown.follow]), wherever this page is by then.
+                    // Another student: Rust lets go of the last one's things as it hears the
+                    // switch (`Core.followAccount`), wherever this page is by then.
                     if (!other) accountVersion++
                     haptics.confirm()
                     // Keeps the phone's password manager in step with what VTOP just accepted.
@@ -261,7 +261,7 @@ fun AccountScreen() {
             "Sign out",
             {
                 signingOut = null
-                AccountTeardown.signOut(context, everywhere)
+                signOut(everywhere)
             },
             icon = Lucide.LogOut,
             danger = true,

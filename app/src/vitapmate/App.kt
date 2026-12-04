@@ -9,22 +9,20 @@ import androidx.compose.ui.*
 import androidx.compose.ui.semantics.*
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.TriangleAlert
-import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.flow.first
-import vitapmate.domain.AccountStatus
 import vitapmate.data.AccountWatch
+import kotlinx.coroutines.launch
 import vitapmate.data.AppCore
+import vitapmate.data.AppScope
+import vitapmate.data.SessionPhase
+import vitapmate.data.coreFlow
+import vitapmate.domain.AppPhase
 import vitapmate.data.InspectorOpener
 import vitapmate.data.LocalInspector
-import vitapmate.data.SemesterChoice
-import vitapmate.data.Settings
 import vitapmate.data.attempt
 import vitapmate.features.login.ChooseSemester
 import vitapmate.features.login.FetchOtpOverlay
 import vitapmate.features.login.LoginScreen
-import vitapmate.features.login.MailForwarding
 import vitapmate.observability.Log
-import vitapmate.observability.flow
 import vitapmate.ui.DownloadFolderPrompt
 import vitapmate.ui.EmptyState
 import vitapmate.ui.LocalOpenInsights
@@ -32,43 +30,20 @@ import vitapmate.ui.LocalSignIn
 import vitapmate.ui.ToastHost
 
 /**
- * The [AppSession], following who Rust says is signed in: signed out, the login screen; signed
- * in without a semester picked: [ChooseSemester] (the first time, [Onboarding] after it); then
- * the shell. Any screen's "Details" opens a flow here.
+ * Rust's [AppPhase] ([SessionPhase]), following who is signed in: signed out, the login screen;
+ * signed in without a semester picked: [ChooseSemester] (the first time, [Onboarding] after it);
+ * then the shell. Any screen's "Details" opens a flow here.
  */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun App() {
-    var session by remember { mutableStateOf<AppSession>(AppSession.Booting) }
-    val on = { e: SessionEvent -> session = next(session, e) }
-    // Who is signed in is Rust's: the phase follows its status from the start.
-    LaunchedEffect(Unit) {
-        attempt { AppCore.await() }.onFailure { on(SessionEvent.BootError(it)) }.onSuccess {
-            AccountWatch.heard.filterNotNull().collect { on(SessionEvent.Account((it as? AccountStatus.SignedIn)?.username)) }
-        }
-    }
-    val signedIn = session.signedIn
+    val session = SessionPhase.phase
+    val user = session.user
+    val signedIn = user != null
     val nav = rememberNav()
     // Signed out (here, or the saved account gone): the login screen, on the first tab after.
     LaunchedEffect(signedIn) {
-        if (!signedIn && session !is AppSession.Booting) nav.goTab(navTabs.first())
-    }
-    // The saved pick, read once per student (after the last one's things went) before choosing
-    // between the picker and the shell; then each time the pick comes or goes.
-    val loading = (session as? AppSession.LoadingAccount)?.user
-    LaunchedEffect(loading) {
-        val user = loading ?: return@LaunchedEffect
-        AccountTeardown.settled.first { it.equals(user, ignoreCase = true) }
-        flow("semesters.check") { SemesterChoice.readCache(it) }
-        on(SessionEvent.AccountRead(SemesterChoice.selected != null, setup()))
-    }
-    LaunchedEffect(signedIn) {
-        if (!signedIn) return@LaunchedEffect
-        snapshotFlow { SemesterChoice.selected != null }.collect { on(SessionEvent.PickChanged(it, setup())) }
-    }
-    // The setup page is kept pending until done, so a restart on it opens it again.
-    LaunchedEffect(session is AppSession.Onboarding) {
-        if (session is AppSession.Onboarding) Settings.onboardingPending = true
+        if (!signedIn && session !is AppPhase.Booting) nav.goTab(navTabs.first())
     }
     // A problem's "Sign in": signed in (VTOP rejected the password, or turned the saved details
     // down), they are fixed on the Account page in place, so the cache stays; signed out, the
@@ -92,23 +67,13 @@ fun App() {
             Log.info("ui.shell", "open insights setting")
             nav.push(Route.Screen(INSIGHTS_SETTING))
         },
-        LocalUser provides session.user,
+        LocalUser provides user,
     ) {
         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).semantics { testTagsAsResourceId = true }) {
-            val user = session.user
-            if (user != null) {
-                // After a sign-in, an account switch, or on opening signed in, while the session is
-                // likely live. The address may have moved: what Settings shows is read again after.
-                LaunchedEffect(user) {
-                    AccountTeardown.settled.first { it.equals(user, ignoreCase = true) }
-                    AppCore.keepForwarding { MailForwarding.load("keep") }
-                    AppCore.proveInBackground()
-                }
-            }
             when (val s = session) {
-                AppSession.Booting, is AppSession.LoadingAccount -> {}
-                is AppSession.BootFailed -> EmptyState(Lucide.TriangleAlert, "Couldn't start", Modifier.align(Alignment.Center), message = "${s.error}")
-                AppSession.SignedOut -> {
+                AppPhase.Booting, is AppPhase.LoadingAccount -> {}
+                is AppPhase.BootFailed -> EmptyState(Lucide.TriangleAlert, "Couldn't start", Modifier.align(Alignment.Center), message = s.message)
+                AppPhase.SignedOut -> {
                     // Rust's status moves the app on once signed in; addresses a sign-out couldn't
                     // leave (offline) are left now, not at the next start.
                     LoginScreen { AppCore.leaveOldForwarding() }
@@ -118,14 +83,11 @@ fun App() {
                         FlowScreen(it.flow)
                     }
                 }
-                is AppSession.PickingSemester -> ChooseSemester()
-                is AppSession.Onboarding -> Onboarding {
-                    Log.info("ui.shell", "onboarding done")
-                    Settings.onboarded = true
-                    Settings.onboardingPending = false
-                    on(SessionEvent.OnboardingDone)
+                is AppPhase.PickingSemester -> ChooseSemester()
+                is AppPhase.Onboarding -> Onboarding {
+                    AppScope.launch { attempt { coreFlow("onboarding.done") { core, f -> core.onboardingDone(f) } } }
                 }
-                is AppSession.Ready -> Shell(nav)
+                is AppPhase.Ready -> Shell(nav)
             }
             FetchOtpOverlay()
             UpdatePillHost()
@@ -135,9 +97,12 @@ fun App() {
     }
 }
 
-/** How far this install got with the setup page ([Settings.onboarded], [Settings.onboardingPending]). */
-private fun setup(): Setup = when {
-    Settings.onboarded -> Setup.Done
-    Settings.onboardingPending -> Setup.Pending
-    else -> Setup.NotYet
-}
+/** The signed-in username, for the avatar; null signed out. */
+private val AppPhase.user: String?
+    get() = when (this) {
+        AppPhase.Booting, is AppPhase.BootFailed, AppPhase.SignedOut -> null
+        is AppPhase.LoadingAccount -> user
+        is AppPhase.PickingSemester -> user
+        is AppPhase.Onboarding -> user
+        is AppPhase.Ready -> user
+    }

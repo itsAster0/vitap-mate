@@ -99,6 +99,7 @@ impl Core {
         let now = state.clone();
         self.events
             .tell("on_semesters", |events| events.on_semesters(now.clone()));
+        self.pick_changed(&now);
         now
     }
 

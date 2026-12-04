@@ -502,6 +502,7 @@ fn fetch_all_second_caller_joins_running_one_and_pushes_state() {
             self.0.lock().unwrap().push(running);
         }
         fn on_unseen_changes(&self, _count: u32) {}
+        fn on_phase(&self, _phase: vmate_domain::foundations::session_phase::AppPhase) {}
     }
 
     let lab = lab("fetch-all-join");

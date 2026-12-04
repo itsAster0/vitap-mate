@@ -62,6 +62,7 @@ impl AppEvents for Panics {
         panic!("listener threw");
     }
     fn on_unseen_changes(&self, _count: u32) {}
+    fn on_phase(&self, _phase: AppPhase) {}
 }
 
 struct Counts(Mutex<u32>);
@@ -87,6 +88,7 @@ impl AppEvents for Counts {
 
     fn on_fetch_all(&self, _running: bool) {}
     fn on_unseen_changes(&self, _count: u32) {}
+    fn on_phase(&self, _phase: AppPhase) {}
 }
 
 fn offline() -> Problem {

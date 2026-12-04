@@ -149,6 +149,7 @@ impl AppEvents for TestGate {
     }
     fn on_fetch_all(&self, _running: bool) {}
     fn on_unseen_changes(&self, _count: u32) {}
+    fn on_phase(&self, _phase: vmate_domain::foundations::session_phase::AppPhase) {}
 }
 
 /// Gives `core` a fresh gate (and no remembered kinds).
@@ -499,6 +500,7 @@ impl AppEvents for ManualEvents {
     }
     fn on_fetch_all(&self, _running: bool) {}
     fn on_unseen_changes(&self, _count: u32) {}
+    fn on_phase(&self, _phase: vmate_domain::foundations::session_phase::AppPhase) {}
 }
 
 fn manual_core() -> (Core, ManualClock, Arc<ManualEvents>) {

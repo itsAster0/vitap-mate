@@ -4,6 +4,7 @@ import android.os.Handler
 import android.os.Looper
 import androidx.compose.runtime.*
 import vitapmate.domain.ActivityEntry
+import vitapmate.domain.AppPhase
 import vitapmate.core.AppEvents
 import vitapmate.core.ConsentAsk
 import vitapmate.domain.HandoverStatus
@@ -49,6 +50,19 @@ object AppEventsBridge : AppEvents {
     override fun onUnseenChanges(count: UInt) {
         main.post { UnseenChanges.count = count.toInt() }
     }
+
+    override fun onPhase(phase: AppPhase) {
+        SessionPhase.phase = phase
+    }
+}
+
+/**
+ * Where the app is between start and the shell, as Rust pushes it (`teardown.rs`), or why the
+ * core didn't start. Compose state, written from any thread.
+ */
+object SessionPhase {
+    var phase by mutableStateOf<AppPhase>(AppPhase.Booting)
+        internal set
 }
 
 /** How many changes the inbox has unseen, as Rust pushes it. Compose state. */

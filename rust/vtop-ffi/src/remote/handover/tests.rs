@@ -199,6 +199,7 @@ impl AppEvents for Unanswered {
     }
     fn on_fetch_all(&self, _running: bool) {}
     fn on_unseen_changes(&self, _count: u32) {}
+    fn on_phase(&self, _phase: vmate_domain::foundations::session_phase::AppPhase) {}
 }
 
 #[tokio::test]

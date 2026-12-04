@@ -75,7 +75,7 @@ pub trait AccountListener: Send + Sync {
 #[derive(Default)]
 pub(crate) struct Watch {
     listener: Option<Arc<dyn AccountListener>>,
-    heard: Option<AccountStatus>,
+    pub(crate) heard: Option<AccountStatus>,
 }
 
 /// The saved password as read back. No `Debug`: it holds the password.
@@ -407,6 +407,7 @@ impl Core {
         if watch.heard.as_ref() != Some(&status) {
             info!(?status, "account status");
             watch.heard = Some(status.clone());
+            self.account_heard(&status);
             listener.changed(status);
         }
     }

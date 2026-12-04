@@ -382,10 +382,6 @@ struct Shared {
     otp: Arc<otp::Board>,
     secrets: Option<Arc<dyn SecretBox>>,
     urls: Option<Arc<dyn UrlOpener>>,
-    #[expect(
-        dead_code,
-        reason = "stored for Phase 4 connectivity and platform cleanup hooks"
-    )]
     system: Option<Arc<dyn SystemPort>>,
     /// Gmail BYOK account cache and operation serializer (`gmail.rs`).
     gmail: Mutex<gmail::State>,
@@ -481,6 +477,7 @@ pub struct Core {
     /// This core, for VTOP requests that outlive their caller in the fetch queue ([`Core::page`]);
     /// unset on a host test's core that isn't [`Core::into_arc`]'s, which then asks VTOP inline.
     me: std::sync::OnceLock<std::sync::Weak<Core>>,
+    phase: teardown::Phase,
 }
 
 /// Every call takes the caller's flow id first; its span logs `ms` and
@@ -575,6 +572,7 @@ impl Core {
             settings,
             sync: sync::SyncState::default(),
             me: std::sync::OnceLock::new(),
+            phase: teardown::Phase::default(),
         };
         traced_sync("new", &flow, || {
             fs::create_dir_all(&core.dir)?;
@@ -662,6 +660,7 @@ impl Core {
             settings,
             sync: sync::SyncState::default(),
             me: std::sync::OnceLock::new(),
+            phase: teardown::Phase::default(),
         }
     }
 
@@ -689,6 +688,7 @@ impl Core {
             settings,
             sync: sync::SyncState::default(),
             me: std::sync::OnceLock::new(),
+            phase: teardown::Phase::default(),
         }
     }
 

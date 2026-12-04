@@ -12,6 +12,7 @@ use crate::schedule::Schedule;
 use crate::{Core, span};
 use vmate_domain::contract::ActivityEntry;
 use vmate_domain::contract::SemesterState;
+use vmate_domain::foundations::session_phase::AppPhase;
 use vmate_domain::policy::handover_board::HandoverStatus;
 use vmate_domain::policy::problem::Problem;
 use vmate_domain::policy::queue::RunKey;
@@ -43,6 +44,9 @@ pub trait AppEvents: Send + Sync {
     /// How many changes came after the inbox (or their page) was last seen, after every change
     /// to the inbox and when the app starts listening.
     fn on_unseen_changes(&self, count: u32);
+    /// Where the app is between start and the shell, after every change and when the app
+    /// starts listening.
+    fn on_phase(&self, phase: AppPhase);
 }
 
 /// Why a [`SecretBox`] call failed (the Keystore didn't answer); never holds the secret.
@@ -277,6 +281,7 @@ impl Core {
         self.events
             .tell("fetch_all", |listener| listener.on_fetch_all(running));
         self.push_unseen();
+        self.push_phase();
     }
 
     /// An activity started (`shown`) or stopped.

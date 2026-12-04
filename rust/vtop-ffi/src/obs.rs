@@ -65,10 +65,6 @@ pub(crate) fn drop_rolled_log(cache_dir: &Path) {
 }
 
 /// Mints an 8-character lowercase hex flow ID matching Kotlin's `Flow.kt` format.
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "wired into FlowCtx and Core verbs in Phase 4")
-)]
 pub(crate) fn mint_flow_id(name: &str) -> String {
     static NEXT: AtomicU64 = AtomicU64::new(1);
     let seq = NEXT.fetch_add(1, Ordering::Relaxed);

@@ -44,6 +44,10 @@ pub enum SecretOpen {
 pub enum PlatformCleanup {
     ClearWebViewCookies,
     RescheduleBackgroundSync,
+    /// The last student's things went: drop what the app shows of them (Gmail, forwarding).
+    StudentForgotten,
+    /// The forwarding address may have moved: read it again.
+    ForwardingChanged,
 }
 
 /// Network transport port: HTTP hops, Convex WebSockets, account-proof WebSockets, and UDP.

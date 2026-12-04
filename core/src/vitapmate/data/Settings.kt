@@ -172,25 +172,6 @@ object Settings {
         get() = state.value.calendarSync
         set(value) = applyChange(SettingChange.CalendarSync(value)) { it.copy(calendarSync = value) }
 
-    /** The setup page after the first semester pick (app's Onboarding) was seen; shown once per install. */
-    var onboarded: Boolean
-        get() = state.value.onboarded
-        set(value) = applyChange(SettingChange.Onboarded(value)) { it.copy(onboarded = value) }
-
-    /** A semester was picked the first time, and the setup page that follows isn't done yet. */
-    var onboardingPending: Boolean
-        get() = state.value.onboardingPending
-        set(value) = applyChange(SettingChange.OnboardingPending(value)) { it.copy(onboardingPending = value) }
-
-    /**
-     * The student (their username, as [AccountWatch] names them) whose things Kotlin keeps:
-     * the rest of these settings, their photo and Gmail grant. Another one signing in lets go
-     * of them; null signed out, or from before this was kept.
-     */
-    var student: String?
-        get() = state.value.student
-        set(value) = applyChange(SettingChange.Student(value)) { it.copy(student = value) }
-
     /** Semester ids whose Wrapped was opened. */
     var wrappedSeen: Set<String>
         get() = state.value.wrappedSeen.toSet()

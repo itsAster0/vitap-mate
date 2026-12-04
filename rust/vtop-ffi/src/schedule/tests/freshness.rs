@@ -114,6 +114,7 @@ impl AppEvents for HeardProblems {
     }
     fn on_fetch_all(&self, _running: bool) {}
     fn on_unseen_changes(&self, _count: u32) {}
+    fn on_phase(&self, _phase: vmate_domain::foundations::session_phase::AppPhase) {}
     fn on_consent(&self, _ask: ConsentAsk) {}
     fn on_handover_status(&self, _flow: String, _request_id: String, _status: HandoverStatus) {}
     fn is_flow_unattended(&self, _flow: String) -> bool {

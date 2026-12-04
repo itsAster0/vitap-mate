@@ -20,6 +20,10 @@ import kotlinx.coroutines.launch
 import vitapmate.domain.HandoverEvent
 import vitapmate.data.AppCore
 import vitapmate.data.AppScope
+import vitapmate.data.attempt
+import vitapmate.data.coreFlow
+import vitapmate.core.PlatformCleanup
+import vitapmate.features.login.MailForwarding
 import vitapmate.data.offMain
 import vitapmate.data.Foreground
 import vitapmate.data.Settings
@@ -38,10 +42,17 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         // Settings first: the core reads the developer settings when it starts.
         Settings.load(applicationContext)
-        AppCore.onRescheduleBackgroundSync = { BackgroundSync.apply(applicationContext) }
+        AppCore.onPlatformCleanup = { kind ->
+            when (kind) {
+                PlatformCleanup.RESCHEDULE_BACKGROUND_SYNC -> BackgroundSync.apply(applicationContext)
+                PlatformCleanup.STUDENT_FORGOTTEN -> AppScope.launch { MailForwarding.load("forget_student") }
+                PlatformCleanup.FORWARDING_CHANGED -> AppScope.launch { MailForwarding.load("keep") }
+                PlatformCleanup.CLEAR_WEB_VIEW_COOKIES -> {}
+            }
+        }
         AppCore.start(applicationContext)
         // Another student can only sign in from the app's screens: followed from here on.
-        AccountTeardown.follow(applicationContext)
+        AppScope.launch { attempt { coreFlow("account.follow") { core, f -> core.followAccount(f) } } }
         super.onCreate(savedInstanceState)
         opened(intent)
         // Once: a recreated activity gets the same intent again.

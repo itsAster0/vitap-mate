@@ -13,9 +13,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import vitapmate.core.Core
+import vitapmate.domain.AppPhase
 import vitapmate.domain.DevConfig
 import vitapmate.core.Host
 import vitapmate.core.Platform
+import vitapmate.core.PlatformCleanup
 import vitapmate.domain.TunableKey
 import vitapmate.core.activitySave
 import vitapmate.core.obsInit
@@ -38,8 +40,8 @@ object AppCore {
     private val started = AtomicBoolean(false)
     @Volatile private var systemPort: AndroidSystemPort? = null
 
-    /** Optional hook invoked when Rust requests `PlatformCleanup.RESCHEDULE_BACKGROUND_SYNC`. */
-    @Volatile var onRescheduleBackgroundSync: (() -> Unit)? = null
+    /** The app's part of what Rust asks of the platform ([PlatformCleanup]), past the core's own. */
+    @Volatile var onPlatformCleanup: ((PlatformCleanup) -> Unit)? = null
 
     /**
      * Starts creating the core, attaches the Inspector to the log files and, in debuggable
@@ -51,7 +53,12 @@ object AppCore {
         Settings.load(context)
         Log.catchUncaught()
         val app = context.applicationContext
-        val system = AndroidSystemPort(app) { onRescheduleBackgroundSync?.invoke() }
+        val system = AndroidSystemPort(app) { kind ->
+            if (kind == PlatformCleanup.STUDENT_FORGOTTEN) Gmail.forgotten()
+            // The sync job reads the settings Rust just changed, before their push lands.
+            if (kind == PlatformCleanup.RESCHEDULE_BACKGROUND_SYNC) Settings.refresh()
+            onPlatformCleanup?.invoke(kind)
+        }
         systemPort = system
         Inspector.attach(app)
         StateDump.register(app, Settings::snapshot)
@@ -96,6 +103,7 @@ object AppCore {
                 }
             }.fold(core::complete) { e ->
                 Log.error("core", "init failed: $e")
+                SessionPhase.phase = AppPhase.BootFailed("$e")
                 core.completeExceptionally(e)
             }
             // History kept past the log roll-over, then the 20 MB cap; never in the way of start.

@@ -239,7 +239,8 @@ impl Core {
     /// Signs out, in the one order that leaves nothing behind: off the server while the identity
     /// lasts ([`Core::sign_out_of_server`], for every phone on the account with `everywhere`),
     /// then everything on this phone ([`Core::sign_out_here`]), then off the forwarding
-    /// addresses left behind ([`Core::leave_old_forwarding`]). Each server step is best effort
+    /// addresses left behind ([`Core::leave_old_forwarding`]), then what was kept for the student
+    /// ([`Core::forget_student`]) and the web view's cookies. Each server step is best effort
     /// and queued for later when offline, so this always ends signed out here.
     pub async fn sign_out(&self, flow: String, everywhere: bool) {
         #[expect(
@@ -257,6 +258,9 @@ impl Core {
             Ok(())
         })
         .await;
+        self.forget_student(&flow).await;
+        // Rust cleared VTOP's cookies; the web view may hold others from this session.
+        self.platform_cleanup(crate::host::PlatformCleanup::ClearWebViewCookies);
     }
 }
 

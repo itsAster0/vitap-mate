@@ -76,6 +76,11 @@ object Gmail {
     var account by mutableStateOf<Account?>(null)
         private set
 
+    /** Rust disconnected the account with the last student's things. */
+    internal fun forgotten() {
+        account = null
+    }
+
     private lateinit var app: Context
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
