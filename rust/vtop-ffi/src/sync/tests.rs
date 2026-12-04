@@ -8,15 +8,15 @@ use futures::FutureExt;
 use futures::future::BoxFuture;
 use smol::future::block_on;
 
-use super::{
-    HISTORY_RETRY_MS, SyncKind, SyncOtp, SyncOutcome, SyncPage, SyncResult, SyncSource,
-    biometric_days, next_after,
-};
+use super::{HISTORY_RETRY_MS, SyncOtp, SyncPage, SyncSource, biometric_days, next_after};
 use crate::Core;
 use crate::events::{AppEvents, Events};
 use crate::remote::consent::ConsentAsk;
 use crate::runtime::{ManualClock, Runtime};
 use vmate_domain::contract::ActivityEntry;
+use vmate_domain::contract::SyncKind;
+use vmate_domain::contract::SyncOutcome;
+use vmate_domain::contract::SyncResult;
 use vmate_domain::policy::handover_board::HandoverStatus;
 use vmate_domain::policy::page_state::PageId;
 use vmate_domain::policy::problem::CoreError;
@@ -496,7 +496,7 @@ fn fetch_all_second_caller_joins_running_one_and_pushes_state() {
         fn is_flow_unattended(&self, _flow: String) -> bool {
             false
         }
-        fn on_semesters(&self, _state: crate::SemesterState) {}
+        fn on_semesters(&self, _state: vmate_domain::contract::SemesterState) {}
         fn on_sync_health(&self, _health: SyncHealth, _paused: Option<String>) {}
         fn on_fetch_all(&self, running: bool) {
             self.0.lock().unwrap().push(running);

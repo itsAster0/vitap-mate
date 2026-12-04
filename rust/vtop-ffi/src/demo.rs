@@ -18,7 +18,8 @@ use tracing::{info, warn};
 
 use crate::device::EdgeError;
 use crate::remote::backend::Kind;
-use crate::{Account, Core, SignIn, Slot, dev, obs};
+use crate::{Account, Core, Slot, dev, obs};
+use vmate_domain::contract::SignIn;
 use vmate_domain::policy::problem::CoreError;
 
 /// Not a VTOP registration number, so no student lands here by mistake.
@@ -75,7 +76,7 @@ pub(crate) fn refuse(account: &Account) -> Result<(), CoreError> {
 }
 
 impl Core {
-    /// Signed in as the demo account (Kotlin hears it as [`crate::Standing::Demo`]).
+    /// Signed in as the demo account (Kotlin hears it as [`vmate_domain::contract::Standing::Demo`]).
     pub(crate) fn is_demo(&self) -> bool {
         self.student().is_some_and(|username| username == USERNAME)
     }

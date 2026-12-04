@@ -28,7 +28,7 @@ import vitapmate.domain.HandoverEvent
 import vitapmate.domain.HandoverStatus
 import vitapmate.domain.KeyKind
 import vitapmate.data.HandoverConsent
-import vitapmate.core.LiveTopic
+import vitapmate.domain.LiveTopic
 import vitapmate.data.AppCore
 import vitapmate.data.offMain
 import vitapmate.data.orNull

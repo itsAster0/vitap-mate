@@ -26,6 +26,15 @@ impl Core {
         vmate_domain::pages::records::ist_at(self.shared.runtime.clock().now_ms())
     }
 }
+use vmate_domain::contract::ClassAdvice;
+use vmate_domain::contract::ClassUp;
+use vmate_domain::contract::ExamNow;
+use vmate_domain::contract::LiveClass;
+use vmate_domain::contract::MealNow;
+use vmate_domain::contract::Now;
+use vmate_domain::contract::NowPaper;
+use vmate_domain::contract::NowTab;
+use vmate_domain::contract::OutingUpdate;
 use vmate_domain::policy::settings_rows::MealWindow;
 use vmate_domain::policy::settings_rows::Settings;
 
@@ -51,114 +60,6 @@ const TICK: i32 = 5;
 /// Days of classes the phone calendar gets.
 const CALENDAR_DAYS: i32 = 14;
 const OUTINGS_FILE: &str = "live_outings.json";
-
-/// The class on now, else the next one within a week.
-#[expect(
-    clippy::large_enum_variant,
-    reason = "built once per answer, crosses UniFFI by value"
-)]
-#[derive(Debug, Clone, PartialEq, uniffi::Enum)]
-pub enum ClassUp {
-    NoTimetable,
-    NoneAhead,
-    /// `slot` on `day` (days since 1970, India), on now or later; `classes` are that day's.
-    Up {
-        day: i32,
-        slot: ClassSlot,
-        on_now: bool,
-        classes: Vec<ClassSlot>,
-    },
-}
-
-/// A dated paper of exam `exam` ("CAT-II"), on `day`; `end` (minutes since midnight) falls back
-/// on the exam's paper length. Times are unix ms, None without a time.
-#[derive(Debug, Clone, PartialEq, uniffi::Record)]
-pub struct NowPaper {
-    pub exam: String,
-    pub paper: ScheduledPaper,
-    pub day: i32,
-    pub end: Option<i32>,
-    pub start_ms: Option<i64>,
-    pub end_ms: Option<i64>,
-}
-
-/// The paper the live update shows, from `from_ms` (an hour before it starts) to its end.
-#[derive(Debug, Clone, PartialEq, uniffi::Record)]
-pub struct ExamNow {
-    pub paper: NowPaper,
-    pub from_ms: i64,
-}
-
-/// A course's attendance advice for its class, when it is close to 75%.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct ClassAdvice {
-    pub text: String,
-    /// No class to spare (or debarred), else one or two.
-    pub danger: bool,
-}
-
-/// The live update's class: on now (`then` the next one today), or next, its bar running from
-/// `from_ms` to `to_ms`.
-#[derive(Debug, Clone, PartialEq, uniffi::Record)]
-pub struct LiveClass {
-    pub slot: ClassSlot,
-    pub on_now: bool,
-    pub then: Option<ClassSlot>,
-    pub from_ms: i64,
-    pub to_ms: i64,
-    pub advice: Option<ClassAdvice>,
-}
-
-/// The meal being served, else the next one (tomorrow's breakfast after dinner), on `day`.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct MealNow {
-    pub meal: Meal,
-    pub day: i32,
-    pub started: bool,
-    /// Breakfast to Dinner.
-    pub windows: Vec<MealWindow>,
-}
-
-/// What the Mess or exams tab shows.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum NowTab {
-    /// From an hour before a paper today until 20 minutes into it (all day for one without a time).
-    Exams,
-    /// From half an hour before a meal until it ends, with a mess menu set.
-    Meal {
-        meal: Meal,
-    },
-    Menu,
-}
-
-#[derive(Debug, Clone, PartialEq, uniffi::Record)]
-pub struct Now {
-    /// Days since 1970 and minutes since midnight, in India.
-    pub today: i32,
-    pub minute: i32,
-    pub class_up: ClassUp,
-    pub live_class: Option<LiveClass>,
-    pub exam_now: Option<ExamNow>,
-    /// Dated papers not over yet, soonest first; None without a saved schedule.
-    pub papers_ahead: Option<Vec<NowPaper>>,
-    pub meal: MealNow,
-    pub tab: NowTab,
-    /// In class: the class or exam (from its reporting time) on now.
-    pub quiet: Option<String>,
-    /// When this answer next changes for the live update or In class (as they are set), unix ms.
-    pub wake_at_ms: Option<i64>,
-}
-
-/// What the live updates do about an outing request (keyed `<kind>.<key>`).
-#[expect(
-    clippy::large_enum_variant,
-    reason = "a few per look, crosses UniFFI by value"
-)]
-#[derive(Debug, Clone, PartialEq, uniffi::Enum)]
-pub enum OutingUpdate {
-    Show { key: String, request: OutingRequest },
-    Hide { key: String },
-}
 
 #[uniffi::export]
 impl Core {

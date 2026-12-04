@@ -15,6 +15,19 @@ use crate::remote::backend::Kind;
 use crate::remote::consent;
 use crate::remote::keys::{KeyView, refused};
 use crate::{Core, traced};
+use vmate_domain::contract::GmailGrant;
+use vmate_domain::contract::LinkedPhone;
+use vmate_domain::contract::MailPhone;
+use vmate_domain::contract::SavedVault;
+use vmate_domain::contract::ServerAccount;
+use vmate_domain::contract::ServerDevice;
+use vmate_domain::contract::ServerLink;
+use vmate_domain::contract::ServerSession;
+use vmate_domain::contract::ServerSignIn;
+use vmate_domain::contract::ServerStorage;
+use vmate_domain::contract::SessionSource;
+use vmate_domain::contract::SignInOutcome;
+use vmate_domain::contract::VaultOptions;
 use vmate_domain::policy::problem::{CoreError, ForwardingOffKind};
 use vmate_domain::policy::prompt_board::CookieKind;
 use vmate_domain::policy::server_code::ServerCode;
@@ -22,141 +35,6 @@ use vmate_domain::policy::server_code::ServerCode;
 /// This phone's name on the server: its model, or `vitapmate` when the app gave none.
 pub(crate) fn label(shared: &crate::Shared) -> &str {
     shared.label.as_deref().unwrap_or("vitapmate")
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct ServerSignIn {
-    /// Unix seconds.
-    pub at: i64,
-    /// The server signed in with the saved password, else a phone did.
-    pub by_server: bool,
-    pub outcome: SignInOutcome,
-}
-
-/// How a [`ServerSignIn`] went.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
-pub enum SignInOutcome {
-    SignedIn,
-    /// With VTOP's reason when the server kept one.
-    Failed {
-        reason: Option<String>,
-    },
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct LinkedPhone {
-    /// The short id the server removes it by.
-    pub id: String,
-    pub label: Option<String>,
-    pub added_at: i64,
-    pub seen_at: i64,
-    pub this_phone: bool,
-}
-
-/// How the server uses a saved password (`account:setSettings`); only with one saved.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct VaultOptions {
-    /// Sign in with the saved password at once, without asking a phone first.
-    pub always_use_vault: bool,
-    /// Otherwise, how long a phone gets to answer first: 10, 20 or 45.
-    pub phone_wait_secs: u32,
-    /// How long the saved password is kept: 86400, 172800, or None (until VTOP rejects it).
-    pub vault_ttl_secs: Option<i64>,
-}
-
-/// A phone on this phone's forwarding address.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct MailPhone {
-    /// Its device id, which removes it.
-    pub id: String,
-    pub label: Option<String>,
-    pub added_at: i64,
-    pub seen_at: i64,
-    pub this_phone: bool,
-}
-
-/// This install as the server knows it.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
-pub enum ServerDevice {
-    /// No identity on the server yet (never proved, or removed): nothing to show or remove.
-    Unregistered { label: String },
-    Registered {
-        /// The first 8 characters of its id.
-        id: String,
-        label: String,
-        /// The server holds a push token, so it can wake this phone for a connected app.
-        push_token: bool,
-        /// None from a server that doesn't say.
-        registered_at: Option<i64>,
-    },
-}
-
-/// Who saved the server's sealed VTOP session.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum SessionSource {
-    Phone,
-    Server,
-}
-
-/// The sealed VTOP session the server keeps for connected apps.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
-pub enum ServerSession {
-    None,
-    Saved { at: i64, by: SessionSource },
-}
-
-/// The sealed VTOP password the server keeps to sign in by itself.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct SavedVault {
-    pub at: i64,
-    /// None: kept until VTOP rejects it or the student forgets it.
-    pub expires_at: Option<i64>,
-    /// It carries Gmail access to read the sign-in code.
-    pub gmail: bool,
-}
-
-/// What the server stores of the student's VTOP for connected apps (`settings.cacheSession`
-/// and what it keeps under it). Off by default: a connected app then gets a session only while
-/// a phone answers, and the server keeps no copy.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
-pub enum ServerStorage {
-    Off,
-    /// Sessions phones hand over are kept (sealed) for a week, for connected apps.
-    SessionOnly {
-        session: ServerSession,
-    },
-    /// A saved password too, so the server signs in when no phone answers.
-    OfflineSignIn {
-        session: ServerSession,
-        vault: SavedVault,
-        options: VaultOptions,
-    },
-}
-
-/// Whether this phone is one of the account's phones (asked for sessions, sees the others).
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
-pub enum ServerLink {
-    /// Not one of them (after a reinstall or a removal): the server shows it no phones or keys.
-    Unlinked,
-    Linked {
-        phones: Vec<LinkedPhone>,
-    },
-}
-
-/// The student's account on the server (`account:view`).
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct ServerAccount {
-    pub registration_number: String,
-    /// When the server made the account (None from servers that don't say).
-    pub created_at: Option<i64>,
-    /// The semester connected apps read; None is the newest.
-    pub semester_id: Option<String>,
-    pub link: ServerLink,
-    pub storage: ServerStorage,
-    /// The student has a forwarding address, on this phone or another.
-    pub forwarding: bool,
-    /// When VTOP last rejected the saved password on the server.
-    pub credentials_rejected_at: Option<i64>,
 }
 
 /// `account:view`'s answer as the server sends it (older servers leave fields out), read once
@@ -383,16 +261,6 @@ fn supported(answer: Result<Value, EdgeError>, path: &str) -> Result<bool, CoreE
         }
         answer => answer.map(|_| true).map_err(refused),
     }
-}
-
-/// Gmail access the server may use to read the sign-in code while no phone answers (the
-/// student's own Google client, from OTP auto-fill).
-#[derive(uniffi::Record)]
-pub struct GmailGrant {
-    pub refresh_token: String,
-    pub client_id: String,
-    pub client_secret: Option<String>,
-    pub delete_after_reading: bool,
 }
 
 /// Server account calls; each takes the caller's flow id first.

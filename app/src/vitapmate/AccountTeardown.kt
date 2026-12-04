@@ -11,7 +11,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import vitapmate.core.AccountStatus
+import vitapmate.domain.AccountStatus
 import vitapmate.data.AccountWatch
 import vitapmate.data.AppCore
 import vitapmate.data.AppScope

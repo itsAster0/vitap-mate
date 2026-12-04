@@ -18,9 +18,9 @@ import kotlinx.coroutines.flow.runningFold
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
-import vitapmate.core.LiveError
+import vitapmate.domain.LiveError
 import vitapmate.core.LiveListener
-import vitapmate.core.LiveTopic
+import vitapmate.domain.LiveTopic
 import vitapmate.observability.Log
 import vitapmate.observability.flow
 

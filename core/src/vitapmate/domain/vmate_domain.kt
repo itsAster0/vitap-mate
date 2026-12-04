@@ -763,6 +763,18 @@ internal object UniffiLib {
     }
 
     internal fun ensureInitialized() = Unit
+    external fun uniffi_vmate_domain_fn_method_forwarding_last_mail_at(`ptr`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_vmate_domain_fn_method_forwarding_uses(`ptr`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_vmate_domain_fn_method_forwarding_watched_address(`ptr`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_vmate_domain_fn_method_forwarding_worth_quiet_check(`ptr`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
+    external fun uniffi_vmate_domain_fn_method_forwardingop_local(`ptr`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
+    external fun uniffi_vmate_domain_fn_method_forwardingop_tag(`ptr`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     external fun uniffi_vmate_domain_fn_method_docsort_label(`ptr`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_vmate_domain_fn_method_meal_label(`ptr`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -8519,14 +8531,12 @@ public object FfiConverterTypeOutingWhen: FfiConverterRustBuffer<OutingWhen> {
 
 
 /**
- * Per-page result of a batched server/UDP prefetch.
+ * A page of [`Core::fetch_pages`], and why it was not fetched.
  */
 data class PageFetched (
-    val `page`: kotlin.String
+    val `name`: kotlin.String
     , 
-    val `ok`: kotlin.Boolean
-    , 
-    val `error`: kotlin.String?
+    val `error`: CoreException?
     
 ){
     
@@ -8544,21 +8554,18 @@ public object FfiConverterTypePageFetched: FfiConverterRustBuffer<PageFetched> {
     override fun read(buf: ByteBuffer): PageFetched {
         return PageFetched(
             FfiConverterString.read(buf),
-            FfiConverterBoolean.read(buf),
-            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalTypeCoreError.read(buf),
         )
     }
 
     override fun allocationSize(value: PageFetched) = (
-            FfiConverterString.allocationSize(value.`page`) +
-            FfiConverterBoolean.allocationSize(value.`ok`) +
-            FfiConverterOptionalString.allocationSize(value.`error`)
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterOptionalTypeCoreError.allocationSize(value.`error`)
     )
 
     override fun write(value: PageFetched, buf: ByteBuffer) {
-            FfiConverterString.write(value.`page`, buf)
-            FfiConverterBoolean.write(value.`ok`, buf)
-            FfiConverterOptionalString.write(value.`error`, buf)
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterOptionalTypeCoreError.write(value.`error`, buf)
     }
 }
 
@@ -20732,6 +20739,60 @@ sealed class Forwarding {
 
     
     
+    /**
+     * Unix seconds of the latest forwarded mail of either kind.
+     */ fun `lastMailAt`(): kotlin.Long? {
+            return FfiConverterOptionalLong.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vmate_domain_fn_method_forwarding_last_mail_at(FfiConverterTypeForwarding.lower(this),
+        _status)
+}
+    )
+    }
+    
+
+    
+    /**
+     * What forwarding is good for now (OTP auto-fill, background sync).
+     */ fun `uses`(): ForwardingUses {
+            return FfiConverterTypeForwardingUses.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vmate_domain_fn_method_forwarding_uses(FfiConverterTypeForwarding.lower(this),
+        _status)
+}
+    )
+    }
+    
+
+    
+    /**
+     * The address the sheet watches for Gmail's mail: while waiting, and not while rejoining,
+     * where the server doesn't know this phone on the address yet.
+     */ fun `watchedAddress`(): kotlin.String? {
+            return FfiConverterOptionalString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vmate_domain_fn_method_forwarding_watched_address(FfiConverterTypeForwarding.lower(this),
+        _status)
+}
+    )
+    }
+    
+
+    
+    /**
+     * Whether coming back to the sheet is worth a quiet check: Gmail's mail awaited, a newer
+     * confirmation, or a typed-OTP hint shown.
+     */ fun `worthQuietCheck`(): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vmate_domain_fn_method_forwarding_worth_quiet_check(FfiConverterTypeForwarding.lower(this),
+        _status)
+}
+    )
+    }
+    
+
+    
 
 
     companion object
@@ -20983,6 +21044,29 @@ enum class ForwardingOp {
     DISMISS,
     TURN_OFF,
     DELETE;
+
+     fun `local`(): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vmate_domain_fn_method_forwardingop_local(FfiConverterTypeForwardingOp.lower(this),
+        _status)
+}
+    )
+    }
+    
+
+    
+    /**
+     * Names its flow, `forwarding.<tag>`.
+     */ fun `tag`(): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vmate_domain_fn_method_forwardingop_tag(FfiConverterTypeForwardingOp.lower(this),
+        _status)
+}
+    )
+    }
+    
 
     
 
@@ -33991,6 +34075,38 @@ public object FfiConverterOptionalTypeClassStatus: FfiConverterRustBuffer<ClassS
         } else {
             buf.put(1)
             FfiConverterTypeClassStatus.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeCoreError: FfiConverterRustBuffer<CoreException?> {
+    override fun read(buf: ByteBuffer): CoreException? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeCoreError.read(buf)
+    }
+
+    override fun allocationSize(value: CoreException?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeCoreError.allocationSize(value)
+        }
+    }
+
+    override fun write(value: CoreException?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeCoreError.write(value, buf)
         }
     }
 }

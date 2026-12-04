@@ -32,9 +32,9 @@ import kotlinx.coroutines.withContext
 import vitapmate.domain.Doc
 import vitapmate.domain.DocKind
 import vitapmate.domain.Meal
-import vitapmate.core.MessIssue
-import vitapmate.core.MessKind
-import vitapmate.core.MessPreview
+import vitapmate.domain.MessIssue
+import vitapmate.domain.MessKind
+import vitapmate.domain.MessPreview
 import vitapmate.domain.MessTable
 import vitapmate.data.AppCore
 import vitapmate.data.Docs

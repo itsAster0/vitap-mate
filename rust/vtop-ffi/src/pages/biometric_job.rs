@@ -12,6 +12,9 @@ use vtop_core::types::AcademicCalendarData;
 
 use crate::schedule::{RunOpts, asking};
 use crate::{CALENDAR, Core, PAGES, traced};
+use vmate_domain::contract::BiometricRun;
+use vmate_domain::contract::BiometricRunEnd;
+use vmate_domain::contract::BiometricStep;
 use vmate_domain::pages::biometric::is_complete;
 use vmate_domain::pages::calendar::SemesterCalendar;
 use vmate_domain::pages::records;
@@ -32,41 +35,6 @@ const STEP_BUDGET_MS: i64 = 15_000;
 /// WorkManager's first retry after a stalled run (then 60, 120, 240 s), and a fresh run's wait
 /// after VTOP dropped.
 const BACKOFF_SECS: u64 = 30;
-
-/// Outcome of one [`Core::biometric_step`] slice.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
-pub enum BiometricStep {
-    /// Every missing day for the semester is now cached or skipped.
-    Done { fetched: u32 },
-    /// More days remain: the budget ran out, or VTOP dropped after some days came in.
-    More { fetched: u32 },
-    /// Stopped on an error (`fetched == 0` on unreachable lets WorkManager retry; sign-in errors stop).
-    Failed { problem: Problem, fetched: u32 },
-}
-
-/// How a worker run ended.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum BiometricRun {
-    /// Every missing day is in.
-    Done,
-    /// Hand on to a fresh run (attempt 0) after `delay_secs`: the run's time is up, or VTOP
-    /// dropped after some days came in.
-    Rerun { delay_secs: u64 },
-    /// VTOP unreachable with nothing fetched: WorkManager retries with its backoff.
-    Retry,
-    /// A sign-in is needed first.
-    SignIn,
-    /// Unreachable [`MAX_STALLS`] runs in a row.
-    GiveUp,
-}
-
-/// A worker run's end, with `done` of `total` days in.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
-pub struct BiometricRunEnd {
-    pub outcome: BiometricRun,
-    pub done: u32,
-    pub total: u32,
-}
 
 /// Told `done` of `total` days as they come in, for the worker's progress and notification.
 #[uniffi::export(with_foreign)]

@@ -9,8 +9,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import vitapmate.domain.CoreException
-import vitapmate.core.GmailGrant
-import vitapmate.core.LiveTopic
+import vitapmate.domain.GmailGrant
+import vitapmate.domain.LiveTopic
 import vitapmate.core.otpLifetimeSecs
 import vitapmate.data.AppCore
 import vitapmate.data.Gmail

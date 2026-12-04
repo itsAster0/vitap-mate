@@ -8,8 +8,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import vitapmate.domain.CoreException
-import vitapmate.core.Forwarding
-import vitapmate.core.ForwardingOp
+import vitapmate.domain.Forwarding
+import vitapmate.domain.ForwardingOp
 import vitapmate.core.ForwardingPhase
 import vitapmate.data.AppCore
 import vitapmate.data.AppScope

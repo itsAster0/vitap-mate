@@ -25,9 +25,9 @@ import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Share2
 import com.composables.icons.lucide.Utensils
 import kotlinx.coroutines.launch
-import vitapmate.core.MessPhase
-import vitapmate.core.MessSource
-import vitapmate.core.MessToday
+import vitapmate.domain.MessPhase
+import vitapmate.domain.MessSource
+import vitapmate.domain.MessToday
 import vitapmate.data.Docs
 import vitapmate.data.MessTimings
 import vitapmate.data.clockMs

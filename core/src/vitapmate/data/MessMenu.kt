@@ -8,7 +8,7 @@ import vitapmate.core.Core
 import vitapmate.domain.Doc
 import vitapmate.domain.MealWindow
 import vitapmate.domain.MessTable
-import vitapmate.core.MessToday
+import vitapmate.domain.MessToday
 import vitapmate.domain.SettingChange
 import vitapmate.domain.decodeMealWindows
 

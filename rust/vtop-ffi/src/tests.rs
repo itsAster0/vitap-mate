@@ -971,7 +971,7 @@ fn kept_pages_go_with_clears_and_sign_out() {
     let (core, dir) = kept_fixture("kept-clear", 1);
     let page = dir.join(PAGES).join("AP1").join(ATTENDANCE);
     assert!(first_course(&core).is_some());
-    core.dev_clear_cache("f".into(), dev::CacheScope::Semester)
+    core.dev_clear_cache("f".into(), vmate_domain::contract::CacheScope::Semester)
         .unwrap();
     assert_eq!(
         (first_course(&core), core.shared.decoded.kept(&page)),
@@ -981,7 +981,7 @@ fn kept_pages_go_with_clears_and_sign_out() {
     fs::create_dir_all(page.parent().unwrap()).unwrap();
     fs::write(&page, attendance_json("AP1", 1, "30")).unwrap();
     assert!(first_course(&core).is_some());
-    core.dev_clear_cache("f".into(), dev::CacheScope::All)
+    core.dev_clear_cache("f".into(), vmate_domain::contract::CacheScope::All)
         .unwrap();
     assert_eq!(
         (first_course(&core), core.shared.decoded.kept(&page)),

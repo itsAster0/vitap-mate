@@ -11,7 +11,7 @@ import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.TriangleAlert
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
-import vitapmate.core.AccountStatus
+import vitapmate.domain.AccountStatus
 import vitapmate.data.AccountWatch
 import vitapmate.data.AppCore
 import vitapmate.data.InspectorOpener

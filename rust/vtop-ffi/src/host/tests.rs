@@ -12,16 +12,16 @@ use super::{
     shared_cookies, udp_network, url_opener,
 };
 use crate::convex::{ConvexSocket, ConvexSocketListener};
-use crate::dev::DevConfig;
 use crate::events::SecretError;
 use crate::otp::{OtpChallenge, OtpListener};
 use crate::remote::account_proof::ProofOpened;
-use crate::remote::backend::ProofConnectivity;
 use crate::remote::udp::{Datagram, UdpSocket};
 use crate::store::account::{Opening, Sealing};
 use crate::transport::{Header, HttpRequest, HttpResponse, TransportError};
 use crate::{Core, Platform};
+use vmate_domain::contract::DevConfig;
 use vmate_domain::contract::FlowCtx;
+use vmate_domain::contract::ProofConnectivity;
 
 static SEQ: AtomicU64 = AtomicU64::new(0);
 

@@ -8,19 +8,11 @@ use vtop_core::VtopError;
 use vtop_core::config::DEFAULT_BASE_URL;
 
 use crate::{Core, traced};
+use vmate_domain::contract::WebSession;
 use vmate_domain::policy::problem::CoreError;
 
 /// The page the Flutter app opens first: VTOP's signed-in dashboard.
 const START_PATH: &str = "/vtop/content?";
-
-/// What the web view needs to open VTOP signed in.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct WebSession {
-    /// VTOP's origin, e.g. `https://vtop.vitap.ac.in`.
-    pub base_url: String,
-    /// The page to load first.
-    pub start_url: String,
-}
 
 #[uniffi::export]
 impl Core {

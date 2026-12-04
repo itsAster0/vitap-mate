@@ -5,11 +5,13 @@ use serde_json::{Value, json};
 
 use super::auth::GrantKind;
 use super::identity::{KEPT_SIGN_OUT, KeptAfter, KeptSignOut, Refresh};
-use super::live::{LiveError, LiveListener, LiveTopic};
+use super::live::LiveListener;
 use super::*;
 use crate::Core;
 use crate::device::EdgeError;
 use crate::test_edge::{Edge, REFRESH, keep_token, paths, serve, signed_in};
+use vmate_domain::contract::LiveError;
+use vmate_domain::contract::LiveTopic;
 use vmate_domain::policy::problem::CoreError;
 
 async fn setup(name: &str) -> (Core, Arc<Mutex<Edge>>, String) {

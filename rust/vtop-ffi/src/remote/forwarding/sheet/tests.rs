@@ -1,7 +1,12 @@
 use super::*;
-use crate::remote::forwarding::{
-    ConfirmBy, ConfirmFrom, ForwardingHint, ForwardingReadiness, GmailConfirmation,
-};
+use vmate_domain::contract::ConfirmBy;
+use vmate_domain::contract::ConfirmFrom;
+use vmate_domain::contract::Forwarding;
+use vmate_domain::contract::ForwardingHint;
+use vmate_domain::contract::ForwardingOp;
+use vmate_domain::contract::ForwardingReadiness;
+use vmate_domain::contract::GmailConfirmation;
+use vmate_domain::contract::SetupStep;
 
 fn off() -> Forwarding {
     Forwarding::Off {

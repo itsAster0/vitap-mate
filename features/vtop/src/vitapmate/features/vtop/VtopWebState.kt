@@ -1,6 +1,6 @@
 package vitapmate.features.vtop
 
-import vitapmate.core.WebSession
+import vitapmate.domain.WebSession
 import vitapmate.data.Problem
 import vitapmate.data.problemOf
 

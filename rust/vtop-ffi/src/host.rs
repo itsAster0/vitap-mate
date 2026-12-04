@@ -13,11 +13,11 @@ use vtop_shared::base64::{Engine as _, engine::general_purpose::STANDARD};
 use crate::convex::{ConvexNetwork, ConvexSocket, ConvexSocketListener};
 use crate::events::{SecretBox, SecretError, UrlOpener};
 use crate::remote::account_proof::{ProofNetwork, ProofOpened};
-use crate::remote::backend::ProofConnectivity;
 use crate::remote::udp::{UdpNetwork, UdpSocket};
 use crate::store::account::{Opening, PasswordCipher, Sealing};
 use crate::store::cookies::SharedCookies;
 use crate::transport::{Header, HttpRequest, HttpResponse, HttpTransport, TransportError};
+use vmate_domain::contract::ProofConnectivity;
 
 /// Keystore alias for the saved VTOP password in `account.json`.
 /// Must remain `"account.password"` (Keystore key `"vitapmate.account.password"`) for compatibility

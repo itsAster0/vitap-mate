@@ -18,7 +18,7 @@ import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import vitapmate.domain.ClassKind
 import vitapmate.domain.ClassSlot
-import vitapmate.core.ClassUp
+import vitapmate.domain.ClassUp
 import vitapmate.data.clockMs
 import vitapmate.observability.Log
 import vitapmate.ui.clock

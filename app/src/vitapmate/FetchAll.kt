@@ -9,9 +9,9 @@ import vitapmate.data.Activity
 import vitapmate.data.AppScope
 import vitapmate.data.attempt
 import vitapmate.data.OtpPrompt
-import vitapmate.core.SyncKind
+import vitapmate.domain.SyncKind
 import vitapmate.core.SyncOtp
-import vitapmate.core.SyncOutcome
+import vitapmate.domain.SyncOutcome
 import vitapmate.data.AppCore
 import vitapmate.data.FetchAllState
 import vitapmate.data.StoreCap

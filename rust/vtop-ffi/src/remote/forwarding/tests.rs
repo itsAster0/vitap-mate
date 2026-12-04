@@ -6,6 +6,8 @@ use super::*;
 use crate::remote::consent;
 use crate::remote::edge::SERVER_FILE;
 use crate::test_edge::{Edge, ID, keep_token, now, paths, serve, signed_in};
+use vmate_domain::contract::ForwardingReadiness;
+use vmate_domain::contract::ForwardingUses;
 
 /// Seals `payload` the way the server does: to this install's seal key, for mailbox [`ID`].
 fn seal(core: &Core, edge: &Arc<Mutex<Edge>>, payload: Value) {
@@ -233,7 +235,7 @@ async fn check_shows_the_confirmation_the_edge_kept() {
     let checked = core.check_forwarding("f".into()).await.unwrap();
     assert_eq!(state(&checked), "waiting");
     assert_eq!(
-        confirmation(&checked).unwrap().confirm_by.code(),
+        confirm_code(&confirmation(&checked).unwrap().confirm_by),
         Some("981234567")
     );
     assert_eq!(last_otp_at(&checked), None);

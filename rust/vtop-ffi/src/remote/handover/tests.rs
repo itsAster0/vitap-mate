@@ -190,7 +190,7 @@ impl AppEvents for Unanswered {
     fn is_flow_unattended(&self, _flow: String) -> bool {
         false
     }
-    fn on_semesters(&self, _state: crate::SemesterState) {}
+    fn on_semesters(&self, _state: vmate_domain::contract::SemesterState) {}
     fn on_sync_health(
         &self,
         _health: vmate_domain::policy::sync_health::SyncHealth,

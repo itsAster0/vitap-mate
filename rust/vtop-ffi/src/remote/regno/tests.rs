@@ -142,7 +142,7 @@ async fn unasked_proves_nothing_in_the_background_and_sends_nothing() {
     let (core, edge, _) = setup("unasked").await;
     let core = core.into_arc();
     let gate = install(&core, false, false);
-    let wifi = crate::remote::backend::ProofConnectivity {
+    let wifi = vmate_domain::contract::ProofConnectivity {
         unmetered: true,
         validated: true,
         cellular: false,
@@ -186,7 +186,7 @@ async fn declined_never_sends_the_kept_refresh_token() {
         view(&core, "quiet", false).await,
         Err(CoreError::RegnoNotShared)
     ));
-    let wifi = crate::remote::backend::ProofConnectivity {
+    let wifi = vmate_domain::contract::ProofConnectivity {
         unmetered: true,
         validated: true,
         cellular: false,

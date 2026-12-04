@@ -23,10 +23,10 @@ import kotlinx.coroutines.Dispatchers
 import vitapmate.data.offMain
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import vitapmate.core.CacheScope
+import vitapmate.domain.CacheScope
 import vitapmate.core.Core
 import vitapmate.domain.CustomRow
-import vitapmate.core.ServerDevice
+import vitapmate.domain.ServerDevice
 import vitapmate.domain.SettingAction
 import vitapmate.domain.SettingChange
 import vitapmate.domain.SettingsPage

@@ -14,7 +14,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import vitapmate.core.Core
 import vitapmate.domain.CoreException
-import vitapmate.core.LiveTopic
+import vitapmate.domain.LiveTopic
 import vitapmate.core.OtpEntry
 import vitapmate.core.OtpEntryListener
 import vitapmate.core.OtpEntryView

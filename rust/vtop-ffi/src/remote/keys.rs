@@ -12,8 +12,17 @@ use vmate_domain::policy::handover_board::KeyKind;
 use crate::device::EdgeError;
 use crate::remote::backend::Kind;
 use crate::remote::consent;
-use crate::remote::server::{PhoneWire, ServerStorage, unexpected};
+use crate::remote::server::{PhoneWire, unexpected};
 use crate::{Core, dev, traced};
+use vmate_domain::contract::AccessKey;
+use vmate_domain::contract::ConnectedApps;
+use vmate_domain::contract::KeyOwner;
+use vmate_domain::contract::KeyPhone;
+use vmate_domain::contract::KeyUse;
+use vmate_domain::contract::NewKey;
+use vmate_domain::contract::PairApp;
+use vmate_domain::contract::ServerPush;
+use vmate_domain::contract::SessionRequest;
 use vmate_domain::policy::handover_board::{AskerIp, HandoverAsk, HandoverAsker, HandoverStatus};
 use vmate_domain::policy::problem::CoreError;
 use vmate_domain::policy::server_code::ServerCode;
@@ -25,20 +34,6 @@ const MCP_LABEL: &str = "MCP";
 /// Crockford base32, the alphabet the extension draws pairing codes from (`backend/convex/lib/pairing.ts`).
 const PAIR_ALPHABET: &str = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 const PAIR_LENGTH: usize = 10;
-
-/// A connected app's request for this phone's VTOP session, waiting for an answer.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct SessionRequest {
-    pub request_id: String,
-    /// Unix ms; None from a server before it said.
-    pub asked_at: Option<i64>,
-    /// Unix ms.
-    pub expires_at: i64,
-    /// Whether the app also asks for the saved password.
-    pub want_credentials: bool,
-    /// Who asked; None for a request the server kept no asker for.
-    pub asker: Option<HandoverAsker>,
-}
 
 /// `sessions:pending`'s item as sent.
 #[derive(Deserialize)]
@@ -94,75 +89,6 @@ impl From<SessionRequestWire> for SessionRequest {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct KeyUse {
-    /// Unix seconds.
-    pub at: i64,
-    pub via: KeyKind,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct AccessKey {
-    /// The short id the server revokes it by.
-    pub id: String,
-    pub label: String,
-    pub kind: KeyKind,
-    /// Whether it may apply for and cancel outings.
-    pub outings: bool,
-    /// Whether an AI app may take the student's live VTOP session with it.
-    pub session: bool,
-    pub created_at: i64,
-    pub last_used_at: Option<i64>,
-    /// Newest first, at most 10.
-    pub uses: Vec<KeyUse>,
-}
-
-/// Keys another phone answers for: they can be moved to this one ([`Core::move_keys`]).
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct KeyPhone {
-    pub owner: KeyOwner,
-    pub keys: u32,
-}
-
-/// Who answers for a [`KeyPhone`]'s keys.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
-pub enum KeyOwner {
-    /// A linked phone: its short id (which [`Core::move_keys`] takes) and when it was seen
-    /// (unix seconds).
-    Phone {
-        id: String,
-        label: Option<String>,
-        seen_at: i64,
-    },
-    /// Phones no longer linked, as one entry: nothing answers for their keys.
-    Unlinked,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct ConnectedApps {
-    /// This phone is one of the account's phones (it made a key, or linked before).
-    pub linked: bool,
-    pub keys: Vec<AccessKey>,
-    /// The other phones with keys, most keys first; the unlinked ones as one entry.
-    pub elsewhere: Vec<KeyPhone>,
-    /// What the server stores for these apps (Session handover).
-    pub storage: ServerStorage,
-    /// The semester they read; None is the newest.
-    pub semester_id: Option<String>,
-    /// Whether the server can wake this phone for a session request.
-    pub push: ServerPush,
-}
-
-/// Whether the server holds a push token for this phone, so a connected app's request reaches
-/// it while the app is closed.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum ServerPush {
-    Token,
-    NoToken,
-    /// The server couldn't say (an older server, or the read failed): no warning.
-    Unknown,
-}
-
 /// The other phones that answer for keys, from the account view's `phones` and `keys`.
 fn elsewhere(phones: &[PhoneWire], keys: &[KeyView]) -> Vec<KeyPhone> {
     let count = |phone: Option<&str>| {
@@ -196,15 +122,6 @@ fn elsewhere(phones: &[PhoneWire], keys: &[KeyView]) -> Vec<KeyPhone> {
     found
 }
 
-/// The MCP client (Claude and others) whose sign-in page shows a pairing code: asked before the
-/// student approves, so the sheet can name it.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct PairApp {
-    pub name: String,
-    /// Where the client goes back to (`claude.ai`), from its redirect URI.
-    pub host: String,
-}
-
 /// `pair:info`'s answer: an MCP client's sign-in page, or the extension's code.
 #[derive(Debug, PartialEq, Eq, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -223,15 +140,6 @@ enum PairInfo {
 #[derive(Deserialize)]
 struct Moved {
     moved: u32,
-}
-
-/// A key just made (`keys:create`'s answer): [`NewKey::key`] is shown once.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, uniffi::Record)]
-#[serde(rename_all = "camelCase")]
-pub struct NewKey {
-    pub id: String,
-    pub key: String,
-    pub mcp_url: String,
 }
 
 /// The edge's view of a key (`AccountRecord.view`).

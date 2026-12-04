@@ -7,7 +7,6 @@
 //! survive the update. Tokens, codes, mail contents and the email address are never logged.
 
 use std::collections::HashSet;
-use std::fmt;
 use std::fs;
 use std::io::{BufRead, BufReader, Write};
 use std::net::{TcpListener, TcpStream};
@@ -24,6 +23,10 @@ use vtop_shared::base64::Engine as _;
 use vtop_shared::base64::engine::general_purpose::URL_SAFE_NO_PAD;
 
 use crate::{Core, Shared, traced, traced_sync};
+use vmate_domain::contract::GmailAccount;
+use vmate_domain::contract::GmailClient;
+use vmate_domain::contract::GmailError;
+use vmate_domain::contract::GmailOtp;
 use vmate_domain::policy::settings_rows::{OtpSource, SettingChange};
 
 const SENDER: &str = "noreply.sdc@vitap.ac.in";
@@ -45,184 +48,6 @@ const REACHABLE_WINDOW_MS: i64 = 3 * 60_000;
 const RETRY_BASE_MS: u64 = 2_000;
 const RETRY_MAX_MS: u64 = 15_000;
 const HTTP_TIMEOUT: Duration = Duration::from_secs(20);
-
-/// A Desktop-app OAuth client from Google Cloud's JSON.
-#[derive(Clone, PartialEq, Eq, uniffi::Record)]
-pub struct GmailClient {
-    pub id: String,
-    pub secret: Option<String>,
-    pub project: String,
-}
-
-impl fmt::Debug for GmailClient {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("GmailClient")
-            .field("project", &self.project)
-            .field("has_secret", &self.secret.is_some())
-            .finish_non_exhaustive()
-    }
-}
-
-/// The connected Gmail account.
-#[derive(Clone, PartialEq, Eq, uniffi::Record)]
-pub struct GmailAccount {
-    pub email: String,
-    pub client: GmailClient,
-    pub refresh_token: String,
-    pub delete_after_reading: bool,
-    /// When Google ends the grant (unix ms): a project in Testing gets 7 days; 0 when unset.
-    pub grant_ends_at_ms: i64,
-    /// Google turned the grant down: reconnect with the same client.
-    pub ended: bool,
-    /// The grant ended, or its end had passed when this was read.
-    pub needs_reconnect: bool,
-    /// Days until the grant ends (0 on the last day); None when it doesn't end.
-    pub days_left: Option<i64>,
-}
-
-impl fmt::Debug for GmailAccount {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("GmailAccount")
-            .field("delete_after_reading", &self.delete_after_reading)
-            .field("grant_ends_at_ms", &self.grant_ends_at_ms)
-            .field("ended", &self.ended)
-            .finish_non_exhaustive()
-    }
-}
-
-/// A code found in the mailbox; `message_id` skips a code VTOP turns down.
-#[derive(Clone, PartialEq, Eq, uniffi::Record)]
-pub struct GmailOtp {
-    pub code: String,
-    pub message_id: String,
-}
-
-impl fmt::Debug for GmailOtp {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("GmailOtp").finish_non_exhaustive()
-    }
-}
-
-/// What went wrong: `reason` for the student, stable `id` for logs and `PauseReason`.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Error)]
-pub enum GmailError {
-    Unreachable { reason: String },
-    Offline { reason: String },
-    BadFile { reason: String },
-    BadJson { reason: String },
-    WrongClientType { reason: String },
-    BadClientId { reason: String },
-    NoTokens { reason: String },
-    NoScope { reason: String },
-    NoEmail { reason: String },
-    WrongAccount { reason: String },
-    GmailOff { reason: String },
-    NotConnected { reason: String },
-    SignInRefused { code: String, reason: String },
-    BadState { reason: String },
-    Timeout { reason: String },
-    Unauthorized { reason: String },
-    Forbidden { status: String, reason: String },
-    InvalidGrant { reason: String },
-    InvalidClient { reason: String },
-    Http { status: u16, reason: String },
-    Ended { reason: String },
-}
-
-impl GmailError {
-    pub(crate) fn id(&self) -> String {
-        match self {
-            Self::Unreachable { .. } => "unreachable".into(),
-            Self::Offline { .. } => "offline".into(),
-            Self::BadFile { .. } => "bad_file".into(),
-            Self::BadJson { .. } => "bad_json".into(),
-            Self::WrongClientType { .. } => "wrong_client_type".into(),
-            Self::BadClientId { .. } => "bad_client_id".into(),
-            Self::NoTokens { .. } => "no_tokens".into(),
-            Self::NoScope { .. } => "no_scope".into(),
-            Self::NoEmail { .. } => "no_email".into(),
-            Self::WrongAccount { .. } => "wrong_account".into(),
-            Self::GmailOff { .. } => "gmail_off".into(),
-            Self::NotConnected { .. } => "not_connected".into(),
-            Self::SignInRefused { code, .. } => code.clone(),
-            Self::BadState { .. } => "bad_state".into(),
-            Self::Timeout { .. } => "timeout".into(),
-            Self::Unauthorized { .. } => "unauthorized".into(),
-            Self::Forbidden { .. } => "forbidden".into(),
-            Self::InvalidGrant { .. } => "invalid_grant".into(),
-            Self::InvalidClient { .. } => "invalid_client".into(),
-            Self::Http { status, .. } => format!("http_{status}"),
-            Self::Ended { .. } => "ended".into(),
-        }
-    }
-
-    fn unreachable() -> Self {
-        Self::Unreachable {
-            reason: "Couldn't reach Google. Check your connection.".into(),
-        }
-    }
-
-    fn offline() -> Self {
-        Self::Offline {
-            reason: "Couldn't reach Google. Check your connection.".into(),
-        }
-    }
-
-    fn ended() -> Self {
-        Self::Ended {
-            reason: "Google ended the Gmail connection (a project in Testing does this every 7 days). Reconnect it in Settings → OTP auto-fill.".into(),
-        }
-    }
-
-    fn timeout() -> Self {
-        Self::Timeout {
-            reason: "Google sign-in took too long. Try again.".into(),
-        }
-    }
-
-    fn sign_in_refused(error: &str) -> Self {
-        let reason = if error == "access_denied" {
-            "Google denied access. Is your college email a test user (step 4)?".into()
-        } else {
-            format!("Google sign-in failed: {error}.")
-        };
-        Self::SignInRefused {
-            code: error.into(),
-            reason,
-        }
-    }
-}
-
-impl fmt::Display for GmailError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let reason = match self {
-            Self::Unreachable { reason }
-            | Self::Offline { reason }
-            | Self::BadFile { reason }
-            | Self::BadJson { reason }
-            | Self::WrongClientType { reason }
-            | Self::BadClientId { reason }
-            | Self::NoTokens { reason }
-            | Self::NoScope { reason }
-            | Self::NoEmail { reason }
-            | Self::WrongAccount { reason }
-            | Self::GmailOff { reason }
-            | Self::NotConnected { reason }
-            | Self::SignInRefused { reason, .. }
-            | Self::BadState { reason }
-            | Self::Timeout { reason }
-            | Self::Unauthorized { reason }
-            | Self::Forbidden { reason, .. }
-            | Self::InvalidGrant { reason }
-            | Self::InvalidClient { reason }
-            | Self::Http { reason, .. }
-            | Self::Ended { reason } => reason,
-        };
-        f.write_str(reason)
-    }
-}
-
-impl std::error::Error for GmailError {}
 
 /// Exact JSON shape sealed under [`SECRET_NAME`] by Kotlin's `Gmail.kt`.
 #[derive(Clone, Serialize, Deserialize)]

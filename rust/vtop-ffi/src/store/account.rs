@@ -12,6 +12,9 @@ use serde::{Deserialize, Serialize};
 use tracing::{info, warn};
 
 use crate::{ACCOUNT, Account, Core, Slot, demo, traced_sync};
+use vmate_domain::contract::AccountStatus;
+use vmate_domain::contract::RejectedBy;
+use vmate_domain::contract::Standing;
 
 /// [`PasswordCipher::seal`]'s answer.
 pub enum Sealing {
@@ -60,42 +63,6 @@ struct Stored {
     registration_number: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     sealed: Option<String>,
-}
-
-/// Who is signed in and where their account stands: the app's screens follow it (the login
-/// screen or the shell), Kotlin lets go of a student's things when another one's `username`
-/// comes, and Settings' "Needs attention", the profile and the sign-in problems read the
-/// standing. Rust's alone: Kotlin hears it through [`Core::watch_account`].
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
-pub enum AccountStatus {
-    SignedOut,
-    /// `username` (the VTOP login, as saved) is signed in: their account is saved and their
-    /// session installed, or their password waits on the Keystore.
-    SignedIn {
-        username: String,
-        standing: Standing,
-    },
-}
-
-/// Where a signed-in account stands.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum Standing {
-    Good,
-    /// The demo account: what needs a real VTOP session or the server is hidden.
-    Demo,
-    /// VTOP rejected the saved password: the student updates it on the Account page.
-    PasswordRejected {
-        by: RejectedBy,
-    },
-}
-
-/// Whose sign-in VTOP turned down.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum RejectedBy {
-    /// This phone's (or its server route's): no sign-in is tried with it again.
-    Phone,
-    /// The server's, with the password it keeps.
-    Server,
 }
 
 /// Hears every change of [`AccountStatus`]; Kotlin implements it. Called off the main thread.

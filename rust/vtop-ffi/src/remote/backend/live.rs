@@ -13,21 +13,10 @@ use super::rpc::edge_error;
 use crate::convex::CallError;
 use crate::device::EdgeError;
 use crate::{Core, Shared};
+use vmate_domain::contract::LiveError;
+use vmate_domain::contract::LiveTopic;
 use vmate_domain::policy::problem::CoreError;
 use vmate_domain::policy::server_code::ServerCode;
-
-/// What a screen follows live ([`Core::live_watch`]).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, uniffi::Enum)]
-pub enum LiveTopic {
-    /// `account:view`: the account, its phones and keys.
-    Account,
-    /// `mail:inbox`: this phone's forwarded mail.
-    MailInbox,
-    /// `sessions:pending`: connected apps' requests for this phone's VTOP session.
-    SessionRequests,
-    /// `account:signIns`: the account's last VTOP sign-ins.
-    SignIns,
-}
 
 /// Hears a [`Core::live_watch`], on the socket's threads.
 #[uniffi::export(with_foreign)]
@@ -38,20 +27,8 @@ pub trait LiveListener: Send + Sync {
     fn on_error(&self, error: LiveError);
 }
 
-/// Why a [`LiveListener`]'s watch failed, as the app acts on it.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
-pub enum LiveError {
-    /// Renewed here (a refused JWT; the next change follows), or our own fault the student
-    /// can't act on (the log has the reason).
-    Transient,
-    /// No identity left (signed out, this phone removed): the watch ends.
-    NoIdentity { message: String },
-    /// The server stopped following it for a reason the student may see.
-    Stopped { message: String },
-}
-
-impl LiveError {
-    pub(super) fn of(error: EdgeError) -> Self {
+impl From<EdgeError> for LiveError {
+    fn from(error: EdgeError) -> Self {
         match error {
             EdgeError::Status {
                 code:
@@ -159,7 +136,7 @@ impl LiveWatch {
                         warn!(path, gen = watch_gen, "this install was removed on the server");
                     }
                 }
-                listener.on_error(LiveError::of(error));
+                listener.on_error(LiveError::from(error));
             }
         };
         let id = backend.watch(path, self.args.clone(), Box::new(on_update));

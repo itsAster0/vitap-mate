@@ -82,22 +82,22 @@ fn live_errors_say_what_the_app_does_next() {
         ServerCode::NotFound,
         ServerCode::BadRequest,
     ] {
-        assert_eq!(LiveError::of(status(code, "x")), LiveError::Transient);
+        assert_eq!(LiveError::from(status(code, "x")), LiveError::Transient);
     }
     assert_eq!(
-        LiveError::of(status(ServerCode::DeviceRemoved, "Removed.")),
+        LiveError::from(status(ServerCode::DeviceRemoved, "Removed.")),
         LiveError::NoIdentity {
             message: "Removed.".into()
         }
     );
     assert_eq!(
-        LiveError::of(status(ServerCode::Unknown("mailbox_full".into()), "Full.")),
+        LiveError::from(status(ServerCode::Unknown("mailbox_full".into()), "Full.")),
         LiveError::Stopped {
             message: "Full.".into()
         }
     );
     assert_eq!(
-        LiveError::of(EdgeError::Offline),
+        LiveError::from(EdgeError::Offline),
         LiveError::Stopped {
             message: "The server can't be reached.".into()
         }

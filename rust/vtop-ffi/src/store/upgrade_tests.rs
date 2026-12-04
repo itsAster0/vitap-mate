@@ -12,17 +12,20 @@ use vtop_shared::{device_sig, mail_seal};
 use crate::inspector::LogView;
 use crate::pages::changes::FILE as CHANGES_FILE;
 use crate::remote::consent::FILE as CONSENT_FILE;
-use crate::remote::forwarding::{
-    ConfirmBy, FILE as FORWARDING_FILE, Forwarding, ForwardingReadiness, SetupStep,
-};
+use crate::remote::forwarding::FILE as FORWARDING_FILE;
 use crate::remote::regno::FILE as REGNO_FILE;
-use crate::semester_choice::SemesterState;
 use crate::settings::SettingsStore;
-use crate::store::account::{
-    AccountStatus, Opening, PasswordCipher, RejectedBy, Sealing, Standing,
-};
+use crate::store::account::{Opening, PasswordCipher, Sealing};
 use crate::store::cookies::{Shared as SharedCookieSlot, SharedCookies};
 use crate::{ACCOUNT, Core, SELECTED, SEMESTERS, SESSION, Shared};
+use vmate_domain::contract::AccountStatus;
+use vmate_domain::contract::ConfirmBy;
+use vmate_domain::contract::Forwarding;
+use vmate_domain::contract::ForwardingReadiness;
+use vmate_domain::contract::RejectedBy;
+use vmate_domain::contract::SemesterState;
+use vmate_domain::contract::SetupStep;
+use vmate_domain::contract::Standing;
 use vmate_domain::foundations::docs::{DocKind, DocSort};
 use vmate_domain::policy::prompt_board::CookieKind;
 use vmate_domain::policy::prompt_board::RegnoSharing;

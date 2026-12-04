@@ -140,7 +140,7 @@ impl AppEvents for TestGate {
     fn is_flow_unattended(&self, _flow: String) -> bool {
         !self.attended.load(Ordering::SeqCst)
     }
-    fn on_semesters(&self, _state: crate::SemesterState) {}
+    fn on_semesters(&self, _state: vmate_domain::contract::SemesterState) {}
     fn on_sync_health(
         &self,
         _health: vmate_domain::policy::sync_health::SyncHealth,
@@ -490,7 +490,7 @@ impl AppEvents for ManualEvents {
     fn is_flow_unattended(&self, flow: String) -> bool {
         self.unattended.lock().unwrap().contains(&flow)
     }
-    fn on_semesters(&self, _state: crate::SemesterState) {}
+    fn on_semesters(&self, _state: vmate_domain::contract::SemesterState) {}
     fn on_sync_health(
         &self,
         _health: vmate_domain::policy::sync_health::SyncHealth,

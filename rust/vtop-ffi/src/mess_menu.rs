@@ -14,26 +14,26 @@ use tracing::info;
 use vtop_core::dates::{civil_date, day_number};
 
 use vmate_domain::pages::mess_menu::{
-    Meal, MessItem, MessMenu, MessSheet, MessTable, detect_mess_menu_month, mess_menu_year,
-    parse_mess_menu,
+    Meal, MessMenu, MessSheet, MessTable, detect_mess_menu_month, mess_menu_year, parse_mess_menu,
 };
 
 use crate::now::ist;
 use crate::{Core, traced_sync};
+use vmate_domain::contract::MealSample;
+use vmate_domain::contract::MessIssue;
+use vmate_domain::contract::MessKind;
+use vmate_domain::contract::MessPhase;
+use vmate_domain::contract::MessPreview;
+use vmate_domain::contract::MessReplaces;
+use vmate_domain::contract::MessSheetPreview;
+use vmate_domain::contract::MessSource;
+use vmate_domain::contract::MessToday;
 use vmate_domain::foundations::docs::{Doc, DocKind, kind_of};
 use vmate_domain::policy::settings_rows::SettingChange;
 
 const FILE: &str = "docs/mess.json";
 /// The month's end shows from this many days before the menu's last day.
 const ENDS_SOON: i32 = 3;
-
-/// What a sheet's name says it is, for its icon.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum MessKind {
-    Regular,
-    Special,
-    Veg,
-}
 
 /// Name fragments (lowercase) to kinds, first match wins; "Veg & Non-Veg" is the regular mess.
 const KINDS: [(&str, MessKind); 3] = [
@@ -48,107 +48,6 @@ fn kind_of_sheet(name: &str) -> MessKind {
         .iter()
         .find(|(part, _)| lower.contains(part))
         .map_or(MessKind::Regular, |(_, kind)| *kind)
-}
-
-/// One meal's dishes on a sample day.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct MealSample {
-    pub meal: Meal,
-    pub items: Vec<MessItem>,
-}
-
-/// One sheet of a menu being imported.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct MessSheetPreview {
-    pub name: String,
-    pub kind: MessKind,
-    /// Days of the month it lists.
-    pub days: i32,
-    /// Day of the month the sample is from: today's when listed, else its first.
-    pub sample_day: i32,
-    /// Breakfast to Dinner on [`Self::sample_day`].
-    pub sample: Vec<MealSample>,
-}
-
-/// Why a file can't be saved as a table menu, or (OldMonth) what to know before saving it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum MessIssue {
-    /// A spreadsheet with no menu in it.
-    NotAMenu,
-    /// A file whose sheets can't be read (.xls, .ods, anything else).
-    NotXlsx,
-    /// A PDF or photo: it can only be shown as is.
-    Document,
-    /// The menu of a month already over (1–12).
-    OldMonth { menu_month: i32 },
-}
-
-/// The menu being replaced; `month` (1–12) is None for a PDF, photo or undated one.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
-pub struct MessReplaces {
-    pub month: Option<i32>,
-}
-
-/// What an imported file would be as the mess menu. `sheets` is empty with a blocking issue.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct MessPreview {
-    /// 1–12, None when the menu names no month.
-    pub month: Option<i32>,
-    pub year: i32,
-    /// Days of the month the longest sheet lists.
-    pub days: i32,
-    pub sheets: Vec<MessSheetPreview>,
-    /// Index into `sheets`: the saved choice, else a close name, else the first.
-    pub suggested: u32,
-    /// Whether the samples are today's.
-    pub sample_today: bool,
-    pub replaces: Option<MessReplaces>,
-    pub issue: Option<MessIssue>,
-}
-
-/// Where the menu in use comes from.
-#[derive(Debug, Clone, PartialEq, uniffi::Enum)]
-pub enum MessSource {
-    /// A spreadsheet read as the menu, on the picked sheet (an index into `menu.sheets`).
-    Table { menu: MessMenu, sheet: u32 },
-    /// A PDF or photo shown as is.
-    Document,
-}
-
-/// Where the menu stands against today. Only a dated table menu leaves [`MessPhase::Ready`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum MessPhase {
-    Ready,
-    /// The last listed day (days since 1970, India) is `days_left` days away, at most 3.
-    EndsSoon {
-        days_left: i32,
-        last_day: i32,
-    },
-    /// The menu's month (1–12) is over; `remind` is false the day "Later" was tapped.
-    Ended {
-        menu_month: i32,
-        remind: bool,
-    },
-    /// Its first listed day (days since 1970, India) is still ahead.
-    NotStarted {
-        starts_day: i32,
-    },
-}
-
-/// The mess menu at a moment.
-#[derive(Debug, Clone, PartialEq, uniffi::Enum)]
-pub enum MessToday {
-    NoMenu,
-    /// A spreadsheet picked before its sheets were kept here: Kotlin reads it once and passes
-    /// them to [`Core::mess_menu_use`].
-    Unread {
-        doc: Doc,
-    },
-    Set {
-        doc: Doc,
-        source: MessSource,
-        phase: MessPhase,
-    },
 }
 
 /// [`FILE`]: the sheets of the spreadsheet in use and the snooze.

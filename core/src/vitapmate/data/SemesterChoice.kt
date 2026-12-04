@@ -5,7 +5,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import vitapmate.domain.PageActivity
-import vitapmate.core.SemesterState
+import vitapmate.domain.SemesterState
 import vitapmate.domain.Semesters
 import vitapmate.observability.Log
 import vitapmate.observability.flow

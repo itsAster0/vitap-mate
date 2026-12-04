@@ -6,26 +6,11 @@ use std::collections::HashMap;
 use std::sync::{Mutex, PoisonError};
 
 use crate::Core;
+use vmate_domain::contract::SemesterState;
 use vmate_domain::pages::records::Semesters;
 use vmate_domain::policy::page_state::PageActivity;
 use vmate_domain::policy::problem::CoreError;
 use vmate_domain::policy::problem::Problem;
-
-/// The semester list as the picker and Settings show it.
-#[derive(Debug, Clone, PartialEq, uniffi::Enum)]
-pub enum SemesterState {
-    /// None cached (or not read yet), and none being fetched.
-    None,
-    /// None cached; fetching it.
-    Loading,
-    /// None cached, and the fetch failed.
-    Failed { problem: Problem },
-    /// The list, and what its refresh is doing.
-    Ready {
-        semesters: Semesters,
-        activity: PageActivity,
-    },
-}
 
 #[derive(Debug, Clone)]
 pub(crate) enum SemesterEvent {

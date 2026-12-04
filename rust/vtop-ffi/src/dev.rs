@@ -25,28 +25,12 @@ use crate::{
     ATTENDANCE, ATTENDANCE_DETAIL, Account, Core, PAGES, SELECTED, SESSION, Session, Shared,
     TIMETABLE, traced, traced_sync,
 };
+use vmate_domain::contract::CacheScope;
 use vmate_domain::pages::records;
 use vmate_domain::policy::problem::CoreError;
 
 /// The Flutter app's Cookie-Editor domain.
 pub(crate) const COOKIE_DOMAIN: &str = "vtop.vitap.ac.in";
-
-/// How the client is set up, handed to [`Core::new`] (changes apply from the next launch).
-/// (Developer → Inspect Traffic is the app's HTTP stack's: Rust sends nothing itself.)
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct DevConfig {
-    /// A saved session older than this (minutes since its sign-in) is not restored; 0 = any age.
-    pub session_reuse_minutes: u32,
-    /// Upper bound for one VTOP request, seconds; 0 = vtop-core's default.
-    pub request_timeout_s: u32,
-    /// The app is debuggable (`FLAG_DEBUGGABLE`): demo pages may be recorded
-    /// (`demo_record.json`). The .so is always a release build, so this comes from the app, not
-    /// `debug_assertions`.
-    pub debuggable: bool,
-    /// Minutes the clock is moved by (`debug.vitapmate.clock_shift_min`, which Kotlin's
-    /// `clockMs()` applies too); 0 when unset.
-    pub clock_shift_min: i64,
-}
 
 /// Whether the app said it is debuggable; false without a platform (host tests).
 pub(crate) fn debuggable(shared: &Shared) -> bool {
@@ -81,16 +65,6 @@ pub(crate) fn reusable(shared: &Shared, saved: &PersistedVtopSession) -> bool {
 
 fn within(saved_at_ms: u64, now_ms: u64, minutes: u32) -> bool {
     minutes == 0 || now_ms.saturating_sub(saved_at_ms) <= u64::from(minutes) * 60_000
-}
-
-/// Which cached pages [`Core::dev_clear_cache`] removes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum CacheScope {
-    /// The selected semester's pages: attendance and its histories, timetable, calendar,
-    /// marks and when each was seen, exams, grades.
-    Semester,
-    /// Every semester's pages, the profile and the grade history.
-    All,
 }
 
 #[uniffi::export]

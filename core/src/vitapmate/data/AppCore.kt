@@ -13,7 +13,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import vitapmate.core.Core
-import vitapmate.core.DevConfig
+import vitapmate.domain.DevConfig
 import vitapmate.core.Host
 import vitapmate.core.Platform
 import vitapmate.domain.TunableKey

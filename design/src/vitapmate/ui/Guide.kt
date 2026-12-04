@@ -6,7 +6,7 @@ import androidx.compose.ui.graphics.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import vitapmate.core.Core
-import vitapmate.core.GuideException
+import vitapmate.domain.GuideException
 import vitapmate.data.AppCore
 import vitapmate.data.Problem
 import vitapmate.data.ProblemKind

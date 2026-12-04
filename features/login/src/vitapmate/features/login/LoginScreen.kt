@@ -33,7 +33,7 @@ import com.composables.icons.lucide.User
 import kotlinx.coroutines.launch
 import vitapmate.domain.CoreException
 import vitapmate.core.Core
-import vitapmate.core.SignIn
+import vitapmate.domain.SignIn
 import vitapmate.data.AppCore
 import vitapmate.data.AppScope
 import vitapmate.data.Problem

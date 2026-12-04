@@ -41,7 +41,7 @@ use crate::pages::wrapped::{WrappedReport, WrappedStale};
 use crate::policy::handover_board::{HandoverAsker, HandoverEffect, HandoverEvent, KeyKind};
 use crate::policy::inspector_runs::{FlowDetail, FlowSummary, LogLevel, Run};
 use crate::policy::page_state::{PageActivity, PageId, PageStatus};
-use crate::policy::problem::Problem;
+use crate::policy::problem::{CoreError, Problem};
 use crate::policy::prompt_board::{
     CookieKind, Prompt, PromptReply, RegnoAnswer, RegnoAsk, RegnoSharing,
 };
@@ -459,6 +459,70 @@ pub enum GmailError {
     Ended { reason: String },
 }
 
+impl GmailError {
+    pub fn id(&self) -> String {
+        match self {
+            Self::Unreachable { .. } => "unreachable".into(),
+            Self::Offline { .. } => "offline".into(),
+            Self::BadFile { .. } => "bad_file".into(),
+            Self::BadJson { .. } => "bad_json".into(),
+            Self::WrongClientType { .. } => "wrong_client_type".into(),
+            Self::BadClientId { .. } => "bad_client_id".into(),
+            Self::NoTokens { .. } => "no_tokens".into(),
+            Self::NoScope { .. } => "no_scope".into(),
+            Self::NoEmail { .. } => "no_email".into(),
+            Self::WrongAccount { .. } => "wrong_account".into(),
+            Self::GmailOff { .. } => "gmail_off".into(),
+            Self::NotConnected { .. } => "not_connected".into(),
+            Self::SignInRefused { code, .. } => code.clone(),
+            Self::BadState { .. } => "bad_state".into(),
+            Self::Timeout { .. } => "timeout".into(),
+            Self::Unauthorized { .. } => "unauthorized".into(),
+            Self::Forbidden { .. } => "forbidden".into(),
+            Self::InvalidGrant { .. } => "invalid_grant".into(),
+            Self::InvalidClient { .. } => "invalid_client".into(),
+            Self::Http { status, .. } => format!("http_{status}"),
+            Self::Ended { .. } => "ended".into(),
+        }
+    }
+
+    pub fn unreachable() -> Self {
+        Self::Unreachable {
+            reason: "Couldn't reach Google. Check your connection.".into(),
+        }
+    }
+
+    pub fn offline() -> Self {
+        Self::Offline {
+            reason: "Couldn't reach Google. Check your connection.".into(),
+        }
+    }
+
+    pub fn ended() -> Self {
+        Self::Ended {
+            reason: "Google ended the Gmail connection (a project in Testing does this every 7 days). Reconnect it in Settings → OTP auto-fill.".into(),
+        }
+    }
+
+    pub fn timeout() -> Self {
+        Self::Timeout {
+            reason: "Google sign-in took too long. Try again.".into(),
+        }
+    }
+
+    pub fn sign_in_refused(error: &str) -> Self {
+        let reason = if error == "access_denied" {
+            "Google denied access. Is your college email a test user (step 4)?".into()
+        } else {
+            format!("Google sign-in failed: {error}.")
+        };
+        Self::SignInRefused {
+            code: error.into(),
+            reason,
+        }
+    }
+}
+
 impl fmt::Display for GmailError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let reason = match self {
@@ -603,6 +667,46 @@ pub enum Forwarding {
     },
 }
 
+#[cfg_attr(feature = "uniffi", uniffi::export)]
+impl Forwarding {
+    /// What forwarding is good for now (OTP auto-fill, background sync).
+    pub fn uses(&self) -> ForwardingUses {
+        match self {
+            Self::Off { uses, .. } | Self::Waiting { uses, .. } | Self::On { uses, .. } => *uses,
+        }
+    }
+
+    /// Unix seconds of the latest forwarded mail of either kind.
+    pub fn last_mail_at(&self) -> Option<i64> {
+        match self {
+            Self::Off { .. } => None,
+            Self::Waiting { last_mail_at, .. } | Self::On { last_mail_at, .. } => *last_mail_at,
+        }
+    }
+
+    /// The address the sheet watches for Gmail's mail: while waiting, and not while rejoining,
+    /// where the server doesn't know this phone on the address yet.
+    pub fn watched_address(&self) -> Option<String> {
+        match self {
+            Self::Waiting { address, step, .. } if *step != SetupStep::Rejoining => {
+                Some(address.clone())
+            }
+            _ => None,
+        }
+    }
+
+    /// Whether coming back to the sheet is worth a quiet check: Gmail's mail awaited, a newer
+    /// confirmation, or a typed-OTP hint shown.
+    pub fn worth_quiet_check(&self) -> bool {
+        match self {
+            Self::On {
+                hint, confirmation, ..
+            } => hint.is_some() || confirmation.is_some(),
+            _ => self.watched_address().is_some(),
+        }
+    }
+}
+
 impl Default for Forwarding {
     fn default() -> Self {
         Self::Off {
@@ -625,6 +729,31 @@ pub enum ForwardingOp {
     Dismiss,
     TurnOff,
     Delete,
+}
+
+#[cfg_attr(feature = "uniffi", uniffi::export)]
+impl ForwardingOp {
+    /// Names its flow, `forwarding.<tag>`.
+    pub fn tag(&self) -> String {
+        match self {
+            Self::Setup => "setup",
+            Self::Check => "check",
+            Self::MarkDone => "done",
+            Self::Confirm => "confirm",
+            Self::IgnoreConfirm => "ignore",
+            Self::Dismiss => "dismiss",
+            Self::TurnOff => "off",
+            Self::Delete => "delete",
+        }
+        .to_owned()
+    }
+
+    pub fn local(&self) -> bool {
+        matches!(
+            self,
+            Self::MarkDone | Self::Confirm | Self::IgnoreConfirm | Self::Dismiss
+        )
+    }
 }
 
 /// Atomic mail-forwarding view carried in [`ShellView`].
@@ -676,6 +805,8 @@ pub struct ProofConnectivity {
 }
 
 impl ProofConnectivity {
+    /// Unmetered networks always qualify; validated non-cellular networks qualify; validated
+    /// cellular networks qualify only when `allow_cellular` (`ProofOnCellular`) is enabled.
     pub const fn allows_proof(self, allow_cellular: bool) -> bool {
         self.unmetered || (self.validated && (!self.cellular || allow_cellular))
     }
@@ -887,13 +1018,12 @@ impl fmt::Debug for NewKey {
     }
 }
 
-/// Per-page result of a batched server/UDP prefetch.
+/// A page of [`Core::fetch_pages`], and why it was not fetched.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct PageFetched {
-    pub page: String,
-    pub ok: bool,
-    pub error: Option<String>,
+    pub name: String,
+    pub error: Option<CoreError>,
 }
 
 // ---------------------------------------------------------------------------

@@ -8,8 +8,8 @@ import androidx.compose.ui.*
 import com.composables.icons.lucide.Forward
 import com.composables.icons.lucide.Lucide
 import kotlinx.coroutines.launch
-import vitapmate.core.Forwarding
-import vitapmate.core.LiveTopic
+import vitapmate.domain.Forwarding
+import vitapmate.domain.LiveTopic
 import vitapmate.data.Foreground
 import vitapmate.data.LiveWake
 import vitapmate.observability.Log

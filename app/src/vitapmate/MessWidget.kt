@@ -18,9 +18,9 @@ import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import vitapmate.domain.Meal
 import vitapmate.domain.MealWindow
-import vitapmate.core.MessPhase
-import vitapmate.core.MessSource
-import vitapmate.core.MessToday
+import vitapmate.domain.MessPhase
+import vitapmate.domain.MessSource
+import vitapmate.domain.MessToday
 import vitapmate.data.MessTimings
 import vitapmate.data.clockMs
 import vitapmate.data.messToday

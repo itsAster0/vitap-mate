@@ -32,7 +32,7 @@ import vitapmate.domain.ChangeKind
 import vitapmate.core.Core
 import vitapmate.domain.PauseReason
 import vitapmate.domain.SyncHealth
-import vitapmate.core.SyncKind
+import vitapmate.domain.SyncKind
 import vitapmate.core.SyncOtp
 import vitapmate.data.AppCore
 import vitapmate.data.AppScope

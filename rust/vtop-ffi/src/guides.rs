@@ -18,6 +18,12 @@ use vtop_core::client::Hop;
 
 use crate::store::write_atomic;
 use crate::{Core, span};
+use vmate_domain::contract::GuideError;
+use vmate_domain::contract::GuideNote;
+use vmate_domain::contract::GuidePage;
+use vmate_domain::contract::GuideRelease;
+use vmate_domain::contract::GuideSection;
+use vmate_domain::contract::UpdatesGuide;
 
 /// The JSON shape this app reads; the server bumps `schema` only for a change old apps can't read.
 const SCHEMA: i64 = 1;
@@ -25,66 +31,6 @@ const UPDATES: &str = "updates.json";
 const FORWARDING: &str = "forwarding.json";
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const TIMEOUT: Duration = Duration::from_secs(15);
-
-/// Why a guide didn't load.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Error)]
-pub enum GuideError {
-    /// No answer, an error status, or a body this app can't read.
-    Unreachable,
-    /// The server's guide is a newer `schema`.
-    NeedsUpdate,
-}
-
-impl std::fmt::Display for GuideError {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.write_str(match self {
-            Self::Unreachable => "guide unreachable",
-            Self::NeedsUpdate => "guide needs a newer app",
-        })
-    }
-}
-
-impl std::error::Error for GuideError {}
-
-/// A titled list of notes.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct GuideSection {
-    pub title: String,
-    pub items: Vec<String>,
-}
-
-/// One version's notes: a line on what it is, then what changed, by section.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct GuideRelease {
-    pub version: String,
-    pub summary: String,
-    pub sections: Vec<GuideSection>,
-}
-
-/// `updates.json` for one app version: its releases and older ones, newest first, and what it does.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct UpdatesGuide {
-    pub releases: Vec<GuideRelease>,
-    pub features: Vec<GuideSection>,
-}
-
-/// A note in a `tone` ("lab", "warning", ...) with an `icon` ("mail-check", ...).
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, uniffi::Record)]
-pub struct GuideNote {
-    pub icon: String,
-    pub tone: String,
-    pub text: String,
-}
-
-/// One forwarding guide screen: what to do, maybe a note, then Gmail's screen for it.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct GuidePage {
-    pub title: String,
-    pub body: String,
-    pub note: Option<GuideNote>,
-    pub shot: Option<String>,
-    pub caption: Option<String>,
-}
 
 #[derive(Deserialize)]
 struct WireUpdates {

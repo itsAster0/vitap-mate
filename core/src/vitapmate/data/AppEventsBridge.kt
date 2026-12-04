@@ -7,7 +7,7 @@ import vitapmate.domain.ActivityEntry
 import vitapmate.core.AppEvents
 import vitapmate.core.ConsentAsk
 import vitapmate.domain.HandoverStatus
-import vitapmate.core.SemesterState
+import vitapmate.domain.SemesterState
 import vitapmate.domain.SyncHealth
 import vitapmate.observability.Unattended
 

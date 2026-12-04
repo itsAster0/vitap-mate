@@ -29,6 +29,7 @@ use crate::remote::consent;
 use crate::test_edge::{CHALLENGE, Edge, paths, serve, signed_in};
 #[cfg(feature = "proof")]
 use crate::transport::Header;
+use vmate_domain::contract::ProofConnectivity;
 
 /// The engine's part, for one proof per open.
 #[cfg(feature = "proof")]
@@ -379,8 +380,8 @@ async fn a_session_id_the_proof_cannot_carry_fails_before_the_server() {
 }
 
 #[cfg(feature = "proof")]
-fn wifi() -> crate::remote::backend::ProofConnectivity {
-    crate::remote::backend::ProofConnectivity {
+fn wifi() -> ProofConnectivity {
+    ProofConnectivity {
         unmetered: true,
         validated: true,
         cellular: false,
@@ -389,7 +390,6 @@ fn wifi() -> crate::remote::backend::ProofConnectivity {
 
 #[test]
 fn proof_network_policy_respects_unmetered_validated_and_cellular() {
-    use crate::remote::backend::ProofConnectivity;
     // Unmetered always allowed.
     assert!(
         ProofConnectivity {

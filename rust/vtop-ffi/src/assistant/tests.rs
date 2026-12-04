@@ -1,5 +1,5 @@
 use super::*;
-use vmate_domain::pages::mess_menu::default_meal_windows;
+use vmate_domain::pages::mess_menu::{MessTable, default_meal_windows};
 
 /// 2026-10-01, a Thursday.
 const OCT_1: i32 = 20_727;

@@ -9,9 +9,11 @@ use vtop_core::types::PersistedVtopSession;
 use crate::remote::route;
 use crate::store::account::{AccountFile, SavedPassword};
 use crate::{
-    ACCOUNT, Account, Core, OtpVia, SESSION, STUDENT_FILES, SavedAccount, Session, SignIn, Slot,
-    demo, obs, traced, traced_sync,
+    ACCOUNT, Account, Core, OtpVia, SESSION, STUDENT_FILES, Session, Slot, demo, obs, traced,
+    traced_sync,
 };
+use vmate_domain::contract::SavedAccount;
+use vmate_domain::contract::SignIn;
 use vmate_domain::policy::problem::{CoreError, OtpRejection};
 
 #[uniffi::export]
@@ -29,7 +31,7 @@ impl Core {
 
     /// The saved username and the registration number VTOP gave (the Gmail sign-in checks the
     /// college account against it). The password is [`Core::saved_password`]'s, and whether
-    /// VTOP rejected it the [`crate::AccountStatus`].
+    /// VTOP rejected it the [`vmate_domain::contract::AccountStatus`].
     pub fn saved_account(&self, flow: String) -> Option<SavedAccount> {
         traced_sync("saved_account", &flow, || Ok(self.read_account()))
             .ok()

@@ -13,7 +13,7 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.style.*
 import com.composables.icons.lucide.ExternalLink
 import com.composables.icons.lucide.Lucide
-import vitapmate.core.Forwarding
+import vitapmate.domain.Forwarding
 import vitapmate.ui.AppTheme
 import vitapmate.ui.Space
 import androidx.compose.foundation.shape.*

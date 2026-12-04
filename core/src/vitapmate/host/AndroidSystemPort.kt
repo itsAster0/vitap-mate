@@ -8,7 +8,7 @@ import android.net.Uri
 import android.webkit.CookieManager
 import java.security.KeyStore
 import vitapmate.core.PlatformCleanup
-import vitapmate.core.ProofConnectivity
+import vitapmate.domain.ProofConnectivity
 import vitapmate.core.SystemPort
 import vitapmate.observability.Log
 

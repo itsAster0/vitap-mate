@@ -31,7 +31,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import vitapmate.core.Core
 import vitapmate.domain.CoreException
-import vitapmate.core.SignIn
+import vitapmate.domain.SignIn
 import vitapmate.data.AccountWatch
 import vitapmate.data.AppCore
 import vitapmate.data.OtpPrompt

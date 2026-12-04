@@ -17,7 +17,7 @@ import com.composables.icons.lucide.Lock
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Smartphone
 import kotlinx.coroutines.delay
-import vitapmate.core.ForwardingOp
+import vitapmate.domain.ForwardingOp
 import vitapmate.ui.AppTheme
 import vitapmate.ui.Button
 import vitapmate.ui.Space

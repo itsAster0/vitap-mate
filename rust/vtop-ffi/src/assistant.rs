@@ -6,40 +6,13 @@
 use serde_json::{Value, json};
 
 use crate::Core;
-use crate::now::{self, ClassUp};
-use vmate_domain::pages::mess_menu::{Meal, MessMenu, MessTable, read_mess_menu};
+use crate::now::{self};
+use vmate_domain::contract::AssistantAsk;
+use vmate_domain::contract::ClassUp;
+use vmate_domain::pages::mess_menu::{Meal, MessMenu, read_mess_menu};
 use vmate_domain::pages::outing::OutingKind;
 use vmate_domain::pages::records::{self, ClassKind, ClassSlot};
 use vmate_domain::policy::settings_rows::MealWindow;
-
-/// What the assistant asked for.
-#[derive(Debug, Clone, uniffi::Enum)]
-pub enum AssistantAsk {
-    /// The class on now, else the next one within a week.
-    NextClass,
-    Classes {
-        days_from_today: i32,
-    },
-    Attendance,
-    AttendancePlan,
-    Exams {
-        include_past: bool,
-    },
-    Marks,
-    Grades,
-    Outings,
-    Calendar {
-        from_days_from_today: i32,
-        days: i32,
-    },
-    /// A day's menu from the decoded spreadsheet `tables` of document `name`, on the student's
-    /// picked sheet (else the first), with their mess timings.
-    MessMenu {
-        tables: Vec<MessTable>,
-        name: String,
-        days_from_today: i32,
-    },
-}
 
 #[uniffi::export]
 impl Core {

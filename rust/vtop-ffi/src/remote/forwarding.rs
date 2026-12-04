@@ -25,6 +25,13 @@ use vtop_core::types::StudentProfile;
 
 use crate::remote::backend::Kind;
 use crate::{Core, PAGES, Slot, traced, traced_sync};
+use vmate_domain::contract::ConfirmBy;
+use vmate_domain::contract::ConfirmFrom;
+use vmate_domain::contract::Forwarding;
+use vmate_domain::contract::ForwardingHint;
+use vmate_domain::contract::ForwardingReadiness;
+use vmate_domain::contract::GmailConfirmation;
+use vmate_domain::contract::SetupStep;
 use vmate_domain::policy::problem::{CoreError, ForwardingOffKind};
 use vmate_domain::policy::server_code::ServerCode;
 
@@ -43,34 +50,6 @@ pub const VTOP_SENDER: &str = "noreply.sdc@vitap.ac.in";
 const VTOP_SLACK_SECS: i64 = 3;
 /// With no challenge to go by, the caller's time is the phone's clock, which may be off.
 const CLOCK_SKEW_SECS: i64 = 60;
-
-/// Gmail's "confirm forwarding" mail.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct GmailConfirmation {
-    pub confirm_by: ConfirmBy,
-    /// The Gmail address asking to forward.
-    pub requester: Option<String>,
-    /// Unix seconds.
-    pub sent_at: i64,
-    /// Whose Gmail `requester` is. Anyone who knows the address can make Gmail send one, and
-    /// VTOP mails its OTPs to the college inbox only.
-    pub from: ConfirmFrom,
-}
-
-/// Whose Gmail asked to forward, as far as the app can tell.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum ConfirmFrom {
-    /// The student's college mail (`@vitapstudent.ac.in` with their regno, or the profile's
-    /// `vit_email`), where VTOP sends its OTPs.
-    CollegeInbox,
-    /// Another address on the student's saved profile: theirs, but VTOP's OTPs don't go there.
-    OwnOther,
-    /// An address the app doesn't know.
-    Unknown,
-    /// The mail named no address, or the app has nothing to tell the college mail by (no
-    /// regno, no saved profile).
-    NotSaid,
-}
 
 /// Whose Gmail `requester` (a bare address or `Name <address>`) is, from the signed-in `regno`
 /// and the saved `profile`.
@@ -127,48 +106,28 @@ fn confirm_from(
     }
 }
 
-/// What the confirmation mail offers: the code to type in Gmail, the link to open, or both.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
-pub enum ConfirmBy {
-    Code {
-        code: String,
-    },
-    /// Gmail's confirm link, already checked by [`gmail_link`].
-    Link {
-        link: String,
-    },
-    CodeAndLink {
-        code: String,
-        link: String,
-    },
-    /// Neither came through: the student confirms in Gmail itself.
-    Neither,
+/// From the mail's (or the file's) code and link; a link that isn't Gmail's is dropped.
+fn confirm_by(code: Option<String>, link: Option<&str>) -> ConfirmBy {
+    let code = code.filter(|code| !code.is_empty());
+    match (code, link.and_then(gmail_link)) {
+        (Some(code), Some(link)) => ConfirmBy::CodeAndLink { code, link },
+        (Some(code), None) => ConfirmBy::Code { code },
+        (None, Some(link)) => ConfirmBy::Link { link },
+        (None, None) => ConfirmBy::Neither,
+    }
 }
 
-impl ConfirmBy {
-    /// From the mail's (or the file's) code and link; a link that isn't Gmail's is dropped.
-    fn parse(code: Option<String>, link: Option<&str>) -> Self {
-        let code = code.filter(|code| !code.is_empty());
-        match (code, link.and_then(gmail_link)) {
-            (Some(code), Some(link)) => Self::CodeAndLink { code, link },
-            (Some(code), None) => Self::Code { code },
-            (None, Some(link)) => Self::Link { link },
-            (None, None) => Self::Neither,
-        }
+fn confirm_code(by: &ConfirmBy) -> Option<&str> {
+    match by {
+        ConfirmBy::Code { code } | ConfirmBy::CodeAndLink { code, .. } => Some(code),
+        ConfirmBy::Link { .. } | ConfirmBy::Neither => None,
     }
+}
 
-    fn code(&self) -> Option<&str> {
-        match self {
-            Self::Code { code } | Self::CodeAndLink { code, .. } => Some(code),
-            Self::Link { .. } | Self::Neither => None,
-        }
-    }
-
-    fn link(&self) -> Option<&str> {
-        match self {
-            Self::Link { link } | Self::CodeAndLink { link, .. } => Some(link),
-            Self::Code { .. } | Self::Neither => None,
-        }
+fn confirm_link(by: &ConfirmBy) -> Option<&str> {
+    match by {
+        ConfirmBy::Link { link } | ConfirmBy::CodeAndLink { link, .. } => Some(link),
+        ConfirmBy::Code { .. } | ConfirmBy::Neither => None,
     }
 }
 
@@ -184,7 +143,7 @@ struct StoredConfirmation {
 impl From<StoredConfirmation> for GmailConfirmation {
     fn from(stored: StoredConfirmation) -> Self {
         Self {
-            confirm_by: ConfirmBy::parse(stored.code, stored.link.as_deref()),
+            confirm_by: confirm_by(stored.code, stored.link.as_deref()),
             requester: stored.requester,
             sent_at: stored.sent_at,
             from: ConfirmFrom::NotSaid,
@@ -195,8 +154,8 @@ impl From<StoredConfirmation> for GmailConfirmation {
 impl From<&GmailConfirmation> for StoredConfirmation {
     fn from(confirmation: &GmailConfirmation) -> Self {
         Self {
-            code: confirmation.confirm_by.code().map(str::to_owned),
-            link: confirmation.confirm_by.link().map(str::to_owned),
+            code: confirm_code(&confirmation.confirm_by).map(str::to_owned),
+            link: confirm_link(&confirmation.confirm_by).map(str::to_owned),
             requester: confirmation.requester.clone(),
             sent_at: confirmation.sent_at,
         }
@@ -230,63 +189,6 @@ fn gmail_link(link: &str) -> Option<String> {
     (host_ok && token_ok).then(|| link.to_string())
 }
 
-/// How far mail forwarding's setup has progressed; owned by Rust so the UI,
-/// OTP auto-fill and background sync agree.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum ForwardingReadiness {
-    /// No address on this phone.
-    Off,
-    /// Address exists, waiting for Gmail's confirmation mail (or a v2 rejoin).
-    NeedsConfirmation,
-    /// Gmail's confirmation arrived; waiting for the filter (mark done or first OTP).
-    NeedsFilter,
-    /// Forwarding is active: an OTP came through or the student marked setup done.
-    Ready,
-}
-
-/// What forwarding at a [`ForwardingReadiness`] is good for, decided here so the OTP prompt,
-/// background sync and the setup sheet agree.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
-pub struct ForwardingUses {
-    /// The OTP prompt fills in forwarded codes: there is an address, set up or not yet (an OTP
-    /// may come through while the student finishes in Gmail).
-    pub usable_for_autofill: bool,
-    /// Background sync may sign in with it: Gmail's mail reaches the address (its confirmation
-    /// came, or an OTP did).
-    pub ready_for_sync: bool,
-}
-
-impl ForwardingReadiness {
-    fn uses(self) -> ForwardingUses {
-        ForwardingUses {
-            usable_for_autofill: self != Self::Off,
-            ready_for_sync: matches!(self, Self::NeedsFilter | Self::Ready),
-        }
-    }
-}
-
-/// The step of the Gmail setup the student is on, while forwarding isn't on yet.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum SetupStep {
-    /// Add the address in Gmail; Gmail's confirmation hasn't reached it.
-    AddAddress,
-    /// Confirm the forwarding in Gmail: its confirmation arrived and its link wasn't opened.
-    Confirm,
-    /// Create the filter.
-    Filter,
-    /// Kept from before; reconnects once signed in, with nothing to do in Gmail.
-    Rejoining,
-}
-
-/// Something worth a look on a working address. It never changes the state: VTOP may not send
-/// an OTP for weeks, so nothing waits for one.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
-pub enum ForwardingHint {
-    /// The student typed an OTP by hand at `at` (unix seconds) and none was forwarded since:
-    /// the filter may not be forwarding.
-    TypedOtp { at: i64 },
-}
-
 /// [`PROGRESS_FILE`]: what the student did in the sheet, for the address `id`.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Progress {
@@ -314,48 +216,6 @@ impl Progress {
         let at = Some(confirmation.sent_at);
         at > self.confirm_opened_at && at > self.ignored_confirm_at
     }
-}
-
-/// This phone's forwarding address and how far its setup got, for the app.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
-pub enum Forwarding {
-    /// No address on this phone.
-    Off {
-        /// What the Gmail filter matches in From.
-        sender: String,
-        readiness: ForwardingReadiness,
-        uses: ForwardingUses,
-    },
-    /// An address, not finished setting up in Gmail yet (or kept from v2 and not rejoined).
-    Waiting {
-        address: String,
-        sender: String,
-        /// The latest Gmail confirmation that arrived.
-        confirmation: Option<GmailConfirmation>,
-        /// Unix seconds of the latest forwarded mail of either kind.
-        last_mail_at: Option<i64>,
-        readiness: ForwardingReadiness,
-        uses: ForwardingUses,
-        step: SetupStep,
-        /// The student's college mail from their saved profile, where VTOP sends OTPs.
-        college_mail: Option<String>,
-    },
-    /// Forwarding is set up: an OTP came through, or the student marked setup done after
-    /// Gmail's confirmation arrived.
-    On {
-        address: String,
-        sender: String,
-        /// Unix seconds of the latest forwarded OTP; None when marked done before one came.
-        last_otp_at: Option<i64>,
-        last_mail_at: Option<i64>,
-        readiness: ForwardingReadiness,
-        uses: ForwardingUses,
-        hint: Option<ForwardingHint>,
-        /// A Gmail confirmation newer than every mail before it (Gmail asked again, perhaps for
-        /// another Gmail), not opened or set aside yet.
-        confirmation: Option<GmailConfirmation>,
-        college_mail: Option<String>,
-    },
 }
 
 /// Where this phone's address lives.
@@ -450,7 +310,7 @@ impl Setup {
             return self.otp_at(payload.sent_at());
         };
         let incoming = GmailConfirmation {
-            confirm_by: ConfirmBy::parse(code.clone(), link.as_deref()),
+            confirm_by: confirm_by(code.clone(), link.as_deref()),
             requester: requester.clone(),
             sent_at: *sent_at,
             from: ConfirmFrom::NotSaid,

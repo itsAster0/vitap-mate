@@ -33,7 +33,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import vitapmate.domain.SettingChange
 import vitapmate.domain.SwitchKey
-import vitapmate.core.VtopRecentPage
+import vitapmate.domain.VtopRecentPage
 import vitapmate.data.AppCore
 import vitapmate.data.Settings
 import vitapmate.data.askedOtp

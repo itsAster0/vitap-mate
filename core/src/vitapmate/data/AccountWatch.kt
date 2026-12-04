@@ -6,8 +6,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import vitapmate.core.AccountListener
-import vitapmate.core.AccountStatus
-import vitapmate.core.Standing
+import vitapmate.domain.AccountStatus
+import vitapmate.domain.Standing
 
 /**
  * Rust's [AccountStatus] (`Core.watchAccount`): who is signed in, and where their account

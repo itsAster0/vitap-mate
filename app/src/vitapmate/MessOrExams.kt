@@ -3,7 +3,7 @@ package vitapmate
 import androidx.compose.runtime.*
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Utensils
-import vitapmate.core.NowTab
+import vitapmate.domain.NowTab
 import vitapmate.data.clockMs
 import vitapmate.data.coreFlow
 import vitapmate.data.orNull

@@ -41,42 +41,54 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import vitapmate.domain.AcademicCalendar
+import vitapmate.domain.AccountStatus
 import vitapmate.domain.ActivityEntry
+import vitapmate.domain.AssistantAsk
 import vitapmate.domain.Attendance
 import vitapmate.domain.AttendanceDetail
 import vitapmate.domain.BiometricDay
+import vitapmate.domain.BiometricRunEnd
+import vitapmate.domain.BiometricStep
+import vitapmate.domain.CacheScope
 import vitapmate.domain.CalendarDiff
 import vitapmate.domain.CalendarRow
 import vitapmate.domain.Change
 import vitapmate.domain.ChangeKind
-import vitapmate.domain.ClassSlot
+import vitapmate.domain.ConnectedApps
 import vitapmate.domain.CookieKind
 import vitapmate.domain.CookiePayload
 import vitapmate.domain.CoreException
 import vitapmate.domain.CourseOutlook
 import vitapmate.domain.CoursePage
 import vitapmate.domain.CourseView
+import vitapmate.domain.DevConfig
 import vitapmate.domain.Doc
 import vitapmate.domain.DocKind
 import vitapmate.domain.DocReconcile
 import vitapmate.domain.DocSort
 import vitapmate.domain.Exams
 import vitapmate.domain.FfiConverterTypeAcademicCalendar
+import vitapmate.domain.FfiConverterTypeAccountStatus
 import vitapmate.domain.FfiConverterTypeActivityEntry
+import vitapmate.domain.FfiConverterTypeAssistantAsk
 import vitapmate.domain.FfiConverterTypeAttendance
 import vitapmate.domain.FfiConverterTypeAttendanceDetail
 import vitapmate.domain.FfiConverterTypeBiometricDay
+import vitapmate.domain.FfiConverterTypeBiometricRunEnd
+import vitapmate.domain.FfiConverterTypeBiometricStep
+import vitapmate.domain.FfiConverterTypeCacheScope
 import vitapmate.domain.FfiConverterTypeCalendarDiff
 import vitapmate.domain.FfiConverterTypeCalendarRow
 import vitapmate.domain.FfiConverterTypeChange
 import vitapmate.domain.FfiConverterTypeChangeKind
-import vitapmate.domain.FfiConverterTypeClassSlot
+import vitapmate.domain.FfiConverterTypeConnectedApps
 import vitapmate.domain.FfiConverterTypeCookieKind
 import vitapmate.domain.FfiConverterTypeCookiePayload
 import vitapmate.domain.FfiConverterTypeCoreError
 import vitapmate.domain.FfiConverterTypeCourseOutlook
 import vitapmate.domain.FfiConverterTypeCoursePage
 import vitapmate.domain.FfiConverterTypeCourseView
+import vitapmate.domain.FfiConverterTypeDevConfig
 import vitapmate.domain.FfiConverterTypeDoc
 import vitapmate.domain.FfiConverterTypeDocKind
 import vitapmate.domain.FfiConverterTypeDocReconcile
@@ -86,55 +98,80 @@ import vitapmate.domain.FfiConverterTypeFileLink
 import vitapmate.domain.FfiConverterTypeFlowDetail
 import vitapmate.domain.FfiConverterTypeFlowSummary
 import vitapmate.domain.FfiConverterTypeFolderFile
+import vitapmate.domain.FfiConverterTypeForwarding
+import vitapmate.domain.FfiConverterTypeForwardingOp
 import vitapmate.domain.FfiConverterTypeGeneralOuting
 import vitapmate.domain.FfiConverterTypeGeneralOutingForm
+import vitapmate.domain.FfiConverterTypeGmailAccount
+import vitapmate.domain.FfiConverterTypeGmailClient
+import vitapmate.domain.FfiConverterTypeGmailError
+import vitapmate.domain.FfiConverterTypeGmailGrant
+import vitapmate.domain.FfiConverterTypeGmailOtp
 import vitapmate.domain.FfiConverterTypeGradeDetails
 import vitapmate.domain.FfiConverterTypeGradeHistory
 import vitapmate.domain.FfiConverterTypeGrades
+import vitapmate.domain.FfiConverterTypeGuideError
+import vitapmate.domain.FfiConverterTypeGuidePage
 import vitapmate.domain.FfiConverterTypeHandoverAsk
-import vitapmate.domain.FfiConverterTypeHandoverAsker
 import vitapmate.domain.FfiConverterTypeHandoverEffect
 import vitapmate.domain.FfiConverterTypeHandoverEvent
 import vitapmate.domain.FfiConverterTypeHandoverSheetPhase
 import vitapmate.domain.FfiConverterTypeHandoverStatus
-import vitapmate.domain.FfiConverterTypeKeyKind
+import vitapmate.domain.FfiConverterTypeLiveError
+import vitapmate.domain.FfiConverterTypeLiveTopic
 import vitapmate.domain.FfiConverterTypeLogLevel
+import vitapmate.domain.FfiConverterTypeMailPhone
 import vitapmate.domain.FfiConverterTypeMarks
-import vitapmate.domain.FfiConverterTypeMeal
-import vitapmate.domain.FfiConverterTypeMealWindow
-import vitapmate.domain.FfiConverterTypeMessItem
-import vitapmate.domain.FfiConverterTypeMessMenu
+import vitapmate.domain.FfiConverterTypeMessPreview
 import vitapmate.domain.FfiConverterTypeMessTable
+import vitapmate.domain.FfiConverterTypeMessToday
+import vitapmate.domain.FfiConverterTypeNewKey
 import vitapmate.domain.FfiConverterTypeNextClass
 import vitapmate.domain.FfiConverterTypeNotificationBatch
+import vitapmate.domain.FfiConverterTypeNow
+import vitapmate.domain.FfiConverterTypeNowTab
 import vitapmate.domain.FfiConverterTypeOutingKind
-import vitapmate.domain.FfiConverterTypeOutingRequest
 import vitapmate.domain.FfiConverterTypeOutingResult
-import vitapmate.domain.FfiConverterTypePageActivity
+import vitapmate.domain.FfiConverterTypeOutingUpdate
+import vitapmate.domain.FfiConverterTypePageFetched
 import vitapmate.domain.FfiConverterTypePageId
 import vitapmate.domain.FfiConverterTypePageStatus
+import vitapmate.domain.FfiConverterTypePairApp
 import vitapmate.domain.FfiConverterTypePauseReason
 import vitapmate.domain.FfiConverterTypePendingDownload
 import vitapmate.domain.FfiConverterTypePlanCourse
 import vitapmate.domain.FfiConverterTypePrefValue
 import vitapmate.domain.FfiConverterTypeProblem
 import vitapmate.domain.FfiConverterTypeProfile
+import vitapmate.domain.FfiConverterTypeProofConnectivity
 import vitapmate.domain.FfiConverterTypeRegnoAnswer
 import vitapmate.domain.FfiConverterTypeRegnoAsk
 import vitapmate.domain.FfiConverterTypeRegnoSharing
 import vitapmate.domain.FfiConverterTypeRoute
 import vitapmate.domain.FfiConverterTypeRouteStatus
 import vitapmate.domain.FfiConverterTypeRun
-import vitapmate.domain.FfiConverterTypeScheduledPaper
+import vitapmate.domain.FfiConverterTypeSavedAccount
+import vitapmate.domain.FfiConverterTypeSemesterState
 import vitapmate.domain.FfiConverterTypeSemesters
+import vitapmate.domain.FfiConverterTypeServerAccount
+import vitapmate.domain.FfiConverterTypeServerDevice
+import vitapmate.domain.FfiConverterTypeServerSignIn
+import vitapmate.domain.FfiConverterTypeSessionRequest
 import vitapmate.domain.FfiConverterTypeSettingChange
 import vitapmate.domain.FfiConverterTypeSettings
+import vitapmate.domain.FfiConverterTypeSignIn
 import vitapmate.domain.FfiConverterTypeStoredSavedFile
 import vitapmate.domain.FfiConverterTypeSyncHealth
+import vitapmate.domain.FfiConverterTypeSyncKind
+import vitapmate.domain.FfiConverterTypeSyncResult
 import vitapmate.domain.FfiConverterTypeSyncResume
 import vitapmate.domain.FfiConverterTypeTimetable
 import vitapmate.domain.FfiConverterTypeTimetableDay
 import vitapmate.domain.FfiConverterTypeTrackEnd
+import vitapmate.domain.FfiConverterTypeUpdatesGuide
+import vitapmate.domain.FfiConverterTypeVaultOptions
+import vitapmate.domain.FfiConverterTypeVtopRecentPage
+import vitapmate.domain.FfiConverterTypeWebSession
 import vitapmate.domain.FfiConverterTypeWeekendOuting
 import vitapmate.domain.FfiConverterTypeWeekendOutingForm
 import vitapmate.domain.FfiConverterTypeWrappedReport
@@ -143,75 +180,106 @@ import vitapmate.domain.FileLink
 import vitapmate.domain.FlowDetail
 import vitapmate.domain.FlowSummary
 import vitapmate.domain.FolderFile
+import vitapmate.domain.Forwarding
+import vitapmate.domain.ForwardingOp
 import vitapmate.domain.GeneralOuting
 import vitapmate.domain.GeneralOutingForm
+import vitapmate.domain.GmailAccount
+import vitapmate.domain.GmailClient
+import vitapmate.domain.GmailException
+import vitapmate.domain.GmailGrant
+import vitapmate.domain.GmailOtp
 import vitapmate.domain.GradeDetails
 import vitapmate.domain.GradeHistory
 import vitapmate.domain.Grades
+import vitapmate.domain.GuideException
+import vitapmate.domain.GuidePage
 import vitapmate.domain.HandoverAsk
-import vitapmate.domain.HandoverAsker
 import vitapmate.domain.HandoverEffect
 import vitapmate.domain.HandoverEvent
 import vitapmate.domain.HandoverSheetPhase
 import vitapmate.domain.HandoverStatus
-import vitapmate.domain.KeyKind
+import vitapmate.domain.LiveError
+import vitapmate.domain.LiveTopic
 import vitapmate.domain.LogLevel
+import vitapmate.domain.MailPhone
 import vitapmate.domain.Marks
-import vitapmate.domain.Meal
-import vitapmate.domain.MealWindow
-import vitapmate.domain.MessItem
-import vitapmate.domain.MessMenu
+import vitapmate.domain.MessPreview
 import vitapmate.domain.MessTable
+import vitapmate.domain.MessToday
+import vitapmate.domain.NewKey
 import vitapmate.domain.NextClass
 import vitapmate.domain.NotificationBatch
+import vitapmate.domain.Now
+import vitapmate.domain.NowTab
 import vitapmate.domain.OutingKind
-import vitapmate.domain.OutingRequest
 import vitapmate.domain.OutingResult
-import vitapmate.domain.PageActivity
+import vitapmate.domain.OutingUpdate
+import vitapmate.domain.PageFetched
 import vitapmate.domain.PageId
 import vitapmate.domain.PageStatus
+import vitapmate.domain.PairApp
 import vitapmate.domain.PauseReason
 import vitapmate.domain.PendingDownload
 import vitapmate.domain.PlanCourse
 import vitapmate.domain.PrefValue
 import vitapmate.domain.Problem
 import vitapmate.domain.Profile
+import vitapmate.domain.ProofConnectivity
 import vitapmate.domain.RegnoAnswer
 import vitapmate.domain.RegnoAsk
 import vitapmate.domain.RegnoSharing
 import vitapmate.domain.Route
 import vitapmate.domain.RouteStatus
 import vitapmate.domain.Run
-import vitapmate.domain.ScheduledPaper
+import vitapmate.domain.SavedAccount
+import vitapmate.domain.SemesterState
 import vitapmate.domain.Semesters
+import vitapmate.domain.ServerAccount
+import vitapmate.domain.ServerDevice
+import vitapmate.domain.ServerSignIn
+import vitapmate.domain.SessionRequest
 import vitapmate.domain.SettingChange
 import vitapmate.domain.Settings
+import vitapmate.domain.SignIn
 import vitapmate.domain.StoredSavedFile
 import vitapmate.domain.SyncHealth
+import vitapmate.domain.SyncKind
+import vitapmate.domain.SyncResult
 import vitapmate.domain.SyncResume
 import vitapmate.domain.Timetable
 import vitapmate.domain.TimetableDay
 import vitapmate.domain.TrackEnd
+import vitapmate.domain.UpdatesGuide
+import vitapmate.domain.VaultOptions
+import vitapmate.domain.VtopRecentPage
+import vitapmate.domain.WebSession
 import vitapmate.domain.WeekendOuting
 import vitapmate.domain.WeekendOutingForm
 import vitapmate.domain.WrappedReport
 import vitapmate.domain.WrappedStale
 import vitapmate.domain.RustBuffer as RustBufferAcademicCalendar
+import vitapmate.domain.RustBuffer as RustBufferAccountStatus
 import vitapmate.domain.RustBuffer as RustBufferActivityEntry
+import vitapmate.domain.RustBuffer as RustBufferAssistantAsk
 import vitapmate.domain.RustBuffer as RustBufferAttendance
 import vitapmate.domain.RustBuffer as RustBufferAttendanceDetail
 import vitapmate.domain.RustBuffer as RustBufferBiometricDay
+import vitapmate.domain.RustBuffer as RustBufferBiometricRunEnd
+import vitapmate.domain.RustBuffer as RustBufferBiometricStep
+import vitapmate.domain.RustBuffer as RustBufferCacheScope
 import vitapmate.domain.RustBuffer as RustBufferCalendarDiff
 import vitapmate.domain.RustBuffer as RustBufferCalendarRow
 import vitapmate.domain.RustBuffer as RustBufferChange
 import vitapmate.domain.RustBuffer as RustBufferChangeKind
-import vitapmate.domain.RustBuffer as RustBufferClassSlot
+import vitapmate.domain.RustBuffer as RustBufferConnectedApps
 import vitapmate.domain.RustBuffer as RustBufferCookieKind
 import vitapmate.domain.RustBuffer as RustBufferCookiePayload
 import vitapmate.domain.RustBuffer as RustBufferCoreError
 import vitapmate.domain.RustBuffer as RustBufferCourseOutlook
 import vitapmate.domain.RustBuffer as RustBufferCoursePage
 import vitapmate.domain.RustBuffer as RustBufferCourseView
+import vitapmate.domain.RustBuffer as RustBufferDevConfig
 import vitapmate.domain.RustBuffer as RustBufferDoc
 import vitapmate.domain.RustBuffer as RustBufferDocKind
 import vitapmate.domain.RustBuffer as RustBufferDocReconcile
@@ -221,55 +289,80 @@ import vitapmate.domain.RustBuffer as RustBufferFileLink
 import vitapmate.domain.RustBuffer as RustBufferFlowDetail
 import vitapmate.domain.RustBuffer as RustBufferFlowSummary
 import vitapmate.domain.RustBuffer as RustBufferFolderFile
+import vitapmate.domain.RustBuffer as RustBufferForwarding
+import vitapmate.domain.RustBuffer as RustBufferForwardingOp
 import vitapmate.domain.RustBuffer as RustBufferGeneralOuting
 import vitapmate.domain.RustBuffer as RustBufferGeneralOutingForm
+import vitapmate.domain.RustBuffer as RustBufferGmailAccount
+import vitapmate.domain.RustBuffer as RustBufferGmailClient
+import vitapmate.domain.RustBuffer as RustBufferGmailError
+import vitapmate.domain.RustBuffer as RustBufferGmailGrant
+import vitapmate.domain.RustBuffer as RustBufferGmailOtp
 import vitapmate.domain.RustBuffer as RustBufferGradeDetails
 import vitapmate.domain.RustBuffer as RustBufferGradeHistory
 import vitapmate.domain.RustBuffer as RustBufferGrades
+import vitapmate.domain.RustBuffer as RustBufferGuideError
+import vitapmate.domain.RustBuffer as RustBufferGuidePage
 import vitapmate.domain.RustBuffer as RustBufferHandoverAsk
-import vitapmate.domain.RustBuffer as RustBufferHandoverAsker
 import vitapmate.domain.RustBuffer as RustBufferHandoverEffect
 import vitapmate.domain.RustBuffer as RustBufferHandoverEvent
 import vitapmate.domain.RustBuffer as RustBufferHandoverSheetPhase
 import vitapmate.domain.RustBuffer as RustBufferHandoverStatus
-import vitapmate.domain.RustBuffer as RustBufferKeyKind
+import vitapmate.domain.RustBuffer as RustBufferLiveError
+import vitapmate.domain.RustBuffer as RustBufferLiveTopic
 import vitapmate.domain.RustBuffer as RustBufferLogLevel
+import vitapmate.domain.RustBuffer as RustBufferMailPhone
 import vitapmate.domain.RustBuffer as RustBufferMarks
-import vitapmate.domain.RustBuffer as RustBufferMeal
-import vitapmate.domain.RustBuffer as RustBufferMealWindow
-import vitapmate.domain.RustBuffer as RustBufferMessItem
-import vitapmate.domain.RustBuffer as RustBufferMessMenu
+import vitapmate.domain.RustBuffer as RustBufferMessPreview
 import vitapmate.domain.RustBuffer as RustBufferMessTable
+import vitapmate.domain.RustBuffer as RustBufferMessToday
+import vitapmate.domain.RustBuffer as RustBufferNewKey
 import vitapmate.domain.RustBuffer as RustBufferNextClass
 import vitapmate.domain.RustBuffer as RustBufferNotificationBatch
+import vitapmate.domain.RustBuffer as RustBufferNow
+import vitapmate.domain.RustBuffer as RustBufferNowTab
 import vitapmate.domain.RustBuffer as RustBufferOutingKind
-import vitapmate.domain.RustBuffer as RustBufferOutingRequest
 import vitapmate.domain.RustBuffer as RustBufferOutingResult
-import vitapmate.domain.RustBuffer as RustBufferPageActivity
+import vitapmate.domain.RustBuffer as RustBufferOutingUpdate
+import vitapmate.domain.RustBuffer as RustBufferPageFetched
 import vitapmate.domain.RustBuffer as RustBufferPageId
 import vitapmate.domain.RustBuffer as RustBufferPageStatus
+import vitapmate.domain.RustBuffer as RustBufferPairApp
 import vitapmate.domain.RustBuffer as RustBufferPauseReason
 import vitapmate.domain.RustBuffer as RustBufferPendingDownload
 import vitapmate.domain.RustBuffer as RustBufferPlanCourse
 import vitapmate.domain.RustBuffer as RustBufferPrefValue
 import vitapmate.domain.RustBuffer as RustBufferProblem
 import vitapmate.domain.RustBuffer as RustBufferProfile
+import vitapmate.domain.RustBuffer as RustBufferProofConnectivity
 import vitapmate.domain.RustBuffer as RustBufferRegnoAnswer
 import vitapmate.domain.RustBuffer as RustBufferRegnoAsk
 import vitapmate.domain.RustBuffer as RustBufferRegnoSharing
 import vitapmate.domain.RustBuffer as RustBufferRoute
 import vitapmate.domain.RustBuffer as RustBufferRouteStatus
 import vitapmate.domain.RustBuffer as RustBufferRun
-import vitapmate.domain.RustBuffer as RustBufferScheduledPaper
+import vitapmate.domain.RustBuffer as RustBufferSavedAccount
+import vitapmate.domain.RustBuffer as RustBufferSemesterState
 import vitapmate.domain.RustBuffer as RustBufferSemesters
+import vitapmate.domain.RustBuffer as RustBufferServerAccount
+import vitapmate.domain.RustBuffer as RustBufferServerDevice
+import vitapmate.domain.RustBuffer as RustBufferServerSignIn
+import vitapmate.domain.RustBuffer as RustBufferSessionRequest
 import vitapmate.domain.RustBuffer as RustBufferSettingChange
 import vitapmate.domain.RustBuffer as RustBufferSettings
+import vitapmate.domain.RustBuffer as RustBufferSignIn
 import vitapmate.domain.RustBuffer as RustBufferStoredSavedFile
 import vitapmate.domain.RustBuffer as RustBufferSyncHealth
+import vitapmate.domain.RustBuffer as RustBufferSyncKind
+import vitapmate.domain.RustBuffer as RustBufferSyncResult
 import vitapmate.domain.RustBuffer as RustBufferSyncResume
 import vitapmate.domain.RustBuffer as RustBufferTimetable
 import vitapmate.domain.RustBuffer as RustBufferTimetableDay
 import vitapmate.domain.RustBuffer as RustBufferTrackEnd
+import vitapmate.domain.RustBuffer as RustBufferUpdatesGuide
+import vitapmate.domain.RustBuffer as RustBufferVaultOptions
+import vitapmate.domain.RustBuffer as RustBufferVtopRecentPage
+import vitapmate.domain.RustBuffer as RustBufferWebSession
 import vitapmate.domain.RustBuffer as RustBufferWeekendOuting
 import vitapmate.domain.RustBuffer as RustBufferWeekendOutingForm
 import vitapmate.domain.RustBuffer as RustBufferWrappedReport
@@ -924,7 +1017,7 @@ internal interface UniffiCallbackInterfaceAppEventsMethod4 : com.sun.jna.Callbac
     fun callback(`uniffiHandle`: Long,`flow`: RustBuffer.ByValue,`uniffiOutReturn`: ByteByReference,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceAppEventsMethod5 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`state`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
+    fun callback(`uniffiHandle`: Long,`state`: RustBufferSemesterState.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceAppEventsMethod6 : com.sun.jna.Callback {
     fun callback(`uniffiHandle`: Long,`health`: RustBufferSyncHealth.ByValue,`paused`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
@@ -972,7 +1065,7 @@ internal interface UniffiCallbackInterfaceSystemPortMethod0 : com.sun.jna.Callba
     fun callback(`uniffiHandle`: Long,`url`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceSystemPortMethod1 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
+    fun callback(`uniffiHandle`: Long,`uniffiOutReturn`: RustBufferProofConnectivity,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceSystemPortMethod2 : com.sun.jna.Callback {
     fun callback(`uniffiHandle`: Long,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
@@ -1005,7 +1098,7 @@ internal interface UniffiCallbackInterfaceLiveListenerMethod0 : com.sun.jna.Call
     fun callback(`uniffiHandle`: Long,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceLiveListenerMethod1 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`error`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
+    fun callback(`uniffiHandle`: Long,`error`: RustBufferLiveError.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceUdpSocketMethod0 : com.sun.jna.Callback {
     fun callback(`uniffiHandle`: Long,`ip`: RustBuffer.ByValue,`port`: Short,`data`: RustBuffer.ByValue,`uniffiFutureCallback`: UniffiForeignFutureCompleteVoid,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,)
@@ -1020,7 +1113,7 @@ internal interface UniffiCallbackInterfaceSettingsListenerMethod0 : com.sun.jna.
     fun callback(`uniffiHandle`: Long,`settings`: RustBufferSettings.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceAccountListenerMethod0 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`status`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
+    fun callback(`uniffiHandle`: Long,`status`: RustBufferAccountStatus.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceSyncOtpMethod0 : com.sun.jna.Callback {
     fun callback(`uniffiHandle`: Long,`issuedAt`: RustBuffer.ByValue,`flow`: RustBuffer.ByValue,`uniffiFutureCallback`: UniffiForeignFutureCompleteI8,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,)
@@ -2099,11 +2192,11 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_vtop_ffi_fn_method_core_select_semester(`ptr`: Long,`flow`: RustBuffer.ByValue,`id`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
-    external fun uniffi_vtop_ffi_fn_method_core_assistant(`ptr`: Long,`flow`: RustBuffer.ByValue,`ask`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_vtop_ffi_fn_method_core_assistant(`ptr`: Long,`flow`: RustBuffer.ByValue,`ask`: RustBufferAssistantAsk.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_vtop_ffi_fn_method_core_dev_clear_attendance(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Byte
-    external fun uniffi_vtop_ffi_fn_method_core_dev_clear_cache(`ptr`: Long,`flow`: RustBuffer.ByValue,`scope`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_vtop_ffi_fn_method_core_dev_clear_cache(`ptr`: Long,`flow`: RustBuffer.ByValue,`scope`: RustBufferCacheScope.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     external fun uniffi_vtop_ffi_fn_method_core_dev_clear_session(`ptr`: Long,`flow`: RustBuffer.ByValue,
     ): Long
@@ -2181,7 +2274,7 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_vtop_ffi_fn_method_core_gmail_account(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_vtop_ffi_fn_method_core_gmail_connect(`ptr`: Long,`flow`: RustBuffer.ByValue,`client`: RustBuffer.ByValue,`regno`: RustBuffer.ByValue,
+    external fun uniffi_vtop_ffi_fn_method_core_gmail_connect(`ptr`: Long,`flow`: RustBuffer.ByValue,`client`: RustBufferGmailClient.ByValue,`regno`: RustBuffer.ByValue,
     ): Long
     external fun uniffi_vtop_ffi_fn_method_core_gmail_disconnect(`ptr`: Long,`flow`: RustBuffer.ByValue,
     ): Long
@@ -2189,7 +2282,7 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_vtop_ffi_fn_method_core_gmail_set_delete_after_reading(`ptr`: Long,`flow`: RustBuffer.ByValue,`on`: Byte,
     ): Long
-    external fun uniffi_vtop_ffi_fn_method_core_gmail_tidy_up(`ptr`: Long,`flow`: RustBuffer.ByValue,`otp`: RustBuffer.ByValue,
+    external fun uniffi_vtop_ffi_fn_method_core_gmail_tidy_up(`ptr`: Long,`flow`: RustBuffer.ByValue,`otp`: RustBufferGmailOtp.ByValue,
     ): Long
     external fun uniffi_vtop_ffi_fn_method_core_cached_forwarding_guide(`ptr`: Long,`sender`: RustBuffer.ByValue,`step`: Int,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -2208,15 +2301,15 @@ internal object UniffiLib {
     external fun uniffi_vtop_ffi_fn_method_core_mess_snooze(`ptr`: Long,`flow`: RustBuffer.ByValue,`atMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     external fun uniffi_vtop_ffi_fn_method_core_mess_today(`ptr`: Long,`flow`: RustBuffer.ByValue,`atMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
+    ): RustBufferMessToday.ByValue
     external fun uniffi_vtop_ffi_fn_method_core_preview_mess_menu(`ptr`: Long,`flow`: RustBuffer.ByValue,`tables`: RustBuffer.ByValue,`fileName`: RustBuffer.ByValue,`nowMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
+    ): RustBufferMessPreview.ByValue
     external fun uniffi_vtop_ffi_fn_method_core_calendar_plan(`ptr`: Long,`flow`: RustBuffer.ByValue,`atMs`: Long,`rows`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBufferCalendarDiff.ByValue
     external fun uniffi_vtop_ffi_fn_method_core_now(`ptr`: Long,`flow`: RustBuffer.ByValue,`atMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
+    ): RustBufferNow.ByValue
     external fun uniffi_vtop_ffi_fn_method_core_now_tab(`ptr`: Long,`flow`: RustBuffer.ByValue,`atMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
+    ): RustBufferNowTab.ByValue
     external fun uniffi_vtop_ffi_fn_method_core_outing_updates(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_vtop_ffi_fn_method_core_await_otp(`ptr`: Long,`flow`: RustBuffer.ByValue,
@@ -2343,11 +2436,11 @@ internal object UniffiLib {
     ): RustBufferWrappedStale.ByValue
     external fun uniffi_vtop_ffi_fn_method_core_has_server_identity(`ptr`: Long,`flow`: RustBuffer.ByValue,
     ): Long
-    external fun uniffi_vtop_ffi_fn_method_core_live_changes(`ptr`: Long,`flow`: RustBuffer.ByValue,`topic`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_vtop_ffi_fn_method_core_live_changes(`ptr`: Long,`flow`: RustBuffer.ByValue,`topic`: RustBufferLiveTopic.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Int
-    external fun uniffi_vtop_ffi_fn_method_core_live_watch(`ptr`: Long,`flow`: RustBuffer.ByValue,`topic`: RustBuffer.ByValue,`listener`: Long,
+    external fun uniffi_vtop_ffi_fn_method_core_live_watch(`ptr`: Long,`flow`: RustBuffer.ByValue,`topic`: RustBufferLiveTopic.ByValue,`listener`: Long,
     ): Long
-    external fun uniffi_vtop_ffi_fn_method_core_prove_in_background(`ptr`: Long,`flow`: RustBuffer.ByValue,`network`: RustBuffer.ByValue,
+    external fun uniffi_vtop_ffi_fn_method_core_prove_in_background(`ptr`: Long,`flow`: RustBuffer.ByValue,`network`: RustBufferProofConnectivity.ByValue,
     ): Long
     external fun uniffi_vtop_ffi_fn_method_core_wait_server_identity(`ptr`: Long,`flow`: RustBuffer.ByValue,
     ): Long
@@ -2364,23 +2457,23 @@ internal object UniffiLib {
     external fun uniffi_vtop_ffi_fn_method_core_check_forwarding(`ptr`: Long,`flow`: RustBuffer.ByValue,
     ): Long
     external fun uniffi_vtop_ffi_fn_method_core_dismiss_forwarding_hint(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
+    ): RustBufferForwarding.ByValue
     external fun uniffi_vtop_ffi_fn_method_core_fetch_forwarded_otp(`ptr`: Long,`flow`: RustBuffer.ByValue,`since`: Long,
     ): Long
     external fun uniffi_vtop_ffi_fn_method_core_forwarding_status(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
+    ): RustBufferForwarding.ByValue
     external fun uniffi_vtop_ffi_fn_method_core_ignore_forwarding_confirm(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
+    ): RustBufferForwarding.ByValue
     external fun uniffi_vtop_ffi_fn_method_core_keep_forwarding(`ptr`: Long,`flow`: RustBuffer.ByValue,
     ): Long
     external fun uniffi_vtop_ffi_fn_method_core_leave_old_forwarding(`ptr`: Long,`flow`: RustBuffer.ByValue,
     ): Long
     external fun uniffi_vtop_ffi_fn_method_core_mark_forwarding_done(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
+    ): RustBufferForwarding.ByValue
     external fun uniffi_vtop_ffi_fn_method_core_note_typed_otp(`ptr`: Long,`flow`: RustBuffer.ByValue,`at`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
+    ): RustBufferForwarding.ByValue
     external fun uniffi_vtop_ffi_fn_method_core_opened_forwarding_confirm(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
+    ): RustBufferForwarding.ByValue
     external fun uniffi_vtop_ffi_fn_method_core_set_up_forwarding(`ptr`: Long,`flow`: RustBuffer.ByValue,
     ): Long
     external fun uniffi_vtop_ffi_fn_method_core_turn_off_forwarding(`ptr`: Long,`flow`: RustBuffer.ByValue,
@@ -2453,7 +2546,7 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_vtop_ffi_fn_method_core_set_server_storage(`ptr`: Long,`flow`: RustBuffer.ByValue,`enabled`: Byte,
     ): Long
-    external fun uniffi_vtop_ffi_fn_method_core_set_vault_options(`ptr`: Long,`flow`: RustBuffer.ByValue,`options`: RustBuffer.ByValue,
+    external fun uniffi_vtop_ffi_fn_method_core_set_vault_options(`ptr`: Long,`flow`: RustBuffer.ByValue,`options`: RustBufferVaultOptions.ByValue,
     ): Long
     external fun uniffi_vtop_ffi_fn_method_core_sign_out_of_server(`ptr`: Long,`flow`: RustBuffer.ByValue,`everywhere`: Byte,
     ): Long
@@ -2470,7 +2563,7 @@ internal object UniffiLib {
     external fun uniffi_vtop_ffi_fn_method_core_semester_pick(`ptr`: Long,`flow`: RustBuffer.ByValue,`id`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Byte
     external fun uniffi_vtop_ffi_fn_method_core_semester_read_cache(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
+    ): RustBufferSemesterState.ByValue
     external fun uniffi_vtop_ffi_fn_method_core_semester_refresh(`ptr`: Long,`flow`: RustBuffer.ByValue,`trigger`: RustBuffer.ByValue,
     ): Long
     external fun uniffi_vtop_ffi_fn_method_core_cancel_otp(`ptr`: Long,`flow`: RustBuffer.ByValue,
@@ -2499,7 +2592,7 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_vtop_ffi_fn_method_core_histories_refresh(`ptr`: Long,`flow`: RustBuffer.ByValue,`src`: RustBuffer.ByValue,`semester`: RustBuffer.ByValue,`keys`: RustBuffer.ByValue,
     ): Long
-    external fun uniffi_vtop_ffi_fn_method_core_sync(`ptr`: Long,`flow`: RustBuffer.ByValue,`kind`: RustBuffer.ByValue,`pageTimeoutMs`: RustBuffer.ByValue,`otp`: Long,
+    external fun uniffi_vtop_ffi_fn_method_core_sync(`ptr`: Long,`flow`: RustBuffer.ByValue,`kind`: RustBufferSyncKind.ByValue,`pageTimeoutMs`: RustBuffer.ByValue,`otp`: Long,
     ): Long
     external fun uniffi_vtop_ffi_fn_method_core_set_sync_health(`ptr`: Long,`flow`: RustBuffer.ByValue,`health`: RustBufferSyncHealth.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBufferSyncHealth.ByValue
@@ -2515,7 +2608,7 @@ internal object UniffiLib {
     ): Byte
     external fun uniffi_vtop_ffi_fn_method_core_vtop_recent(`ptr`: Long,`flow`: RustBuffer.ByValue,`legacy`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_vtop_ffi_fn_method_core_vtop_visited(`ptr`: Long,`flow`: RustBuffer.ByValue,`page`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_vtop_ffi_fn_method_core_vtop_visited(`ptr`: Long,`flow`: RustBuffer.ByValue,`page`: RustBufferVtopRecentPage.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_vtop_ffi_fn_method_core_web_session(`ptr`: Long,`flow`: RustBuffer.ByValue,`force`: Byte,
     ): Long
@@ -2555,7 +2648,7 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_vtop_ffi_fn_method_appevents_is_flow_unattended(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Byte
-    external fun uniffi_vtop_ffi_fn_method_appevents_on_semesters(`ptr`: Long,`state`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_vtop_ffi_fn_method_appevents_on_semesters(`ptr`: Long,`state`: RustBufferSemesterState.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     external fun uniffi_vtop_ffi_fn_method_appevents_on_sync_health(`ptr`: Long,`health`: RustBufferSyncHealth.ByValue,`paused`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
@@ -2612,7 +2705,7 @@ internal object UniffiLib {
     external fun uniffi_vtop_ffi_fn_method_systemport_open_url(`ptr`: Long,`url`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     external fun uniffi_vtop_ffi_fn_method_systemport_connectivity(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
+    ): RustBufferProofConnectivity.ByValue
     external fun uniffi_vtop_ffi_fn_method_systemport_trust_roots(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_vtop_ffi_fn_method_systemport_on_platform_cleanup(`ptr`: Long,`kind`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -2723,7 +2816,7 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_vtop_ffi_fn_method_livelistener_on_change(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
-    external fun uniffi_vtop_ffi_fn_method_livelistener_on_error(`ptr`: Long,`error`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_vtop_ffi_fn_method_livelistener_on_error(`ptr`: Long,`error`: RustBufferLiveError.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     external fun uniffi_vtop_ffi_fn_clone_livewatch(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Long
@@ -2775,7 +2868,7 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_vtop_ffi_fn_init_callback_vtable_accountlistener(`vtable`: UniffiVTableCallbackInterfaceAccountListener,
     ): Unit
-    external fun uniffi_vtop_ffi_fn_method_accountlistener_changed(`ptr`: Long,`status`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_vtop_ffi_fn_method_accountlistener_changed(`ptr`: Long,`status`: RustBufferAccountStatus.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     external fun uniffi_vtop_ffi_fn_clone_syncotp(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Long
@@ -2785,30 +2878,18 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_vtop_ffi_fn_method_syncotp_get(`ptr`: Long,`issuedAt`: RustBuffer.ByValue,`flow`: RustBuffer.ByValue,
     ): Long
-    external fun uniffi_vtop_ffi_fn_method_forwarding_last_mail_at(`ptr`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_vtop_ffi_fn_method_forwarding_uses(`ptr`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_vtop_ffi_fn_method_forwarding_watched_address(`ptr`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_vtop_ffi_fn_method_forwarding_worth_quiet_check(`ptr`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Byte
-    external fun uniffi_vtop_ffi_fn_method_forwardingop_local(`ptr`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Byte
-    external fun uniffi_vtop_ffi_fn_method_forwardingop_tag(`ptr`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
     external fun uniffi_vtop_ffi_fn_method_forwardingphase_busy(`ptr`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_vtop_ffi_fn_method_forwardingphase_finish(`ptr`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_vtop_ffi_fn_method_forwardingphase_shown(`ptr`: RustBuffer.ByValue,`value`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_vtop_ffi_fn_method_forwardingphase_shown(`ptr`: RustBuffer.ByValue,`value`: RustBufferForwarding.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_vtop_ffi_fn_method_forwardingphase_start(`ptr`: RustBuffer.ByValue,`op`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_vtop_ffi_fn_method_forwardingphase_start(`ptr`: RustBuffer.ByValue,`op`: RustBufferForwardingOp.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_vtop_ffi_fn_method_forwardingphase_status(`ptr`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_vtop_ffi_fn_func_gmail_parse_client(`bytes`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
+    ): RustBufferGmailClient.ByValue
     external fun uniffi_vtop_ffi_fn_func_activity_save(`cacheDir`: RustBuffer.ByValue,`since`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     external fun uniffi_vtop_ffi_fn_func_log_event(`level`: RustBuffer.ByValue,`src`: RustBuffer.ByValue,`flow`: RustBuffer.ByValue,`msg`: RustBuffer.ByValue,`fields`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -2948,7 +3029,7 @@ private fun uniffiCheckContractApiVersion(lib: IntegrityCheckingUniffiLib) {
 }
 @Suppress("UNUSED_PARAMETER")
 private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
-    if ((lib.uniffi_vtop_ffi_checksum_func_gmail_parse_client() and 0xFFFF) != 23010) {
+    if ((lib.uniffi_vtop_ffi_checksum_func_gmail_parse_client() and 0xFFFF) != 12481) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_func_activity_save() and 0xFFFF) != 47303) {
@@ -2990,13 +3071,13 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_vtop_ffi_checksum_method_core_select_semester() and 0xFFFF) != 9844) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_assistant() and 0xFFFF) != 53743) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_assistant() and 0xFFFF) != 30964) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_method_core_dev_clear_attendance() and 0xFFFF) != 19857) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_dev_clear_cache() and 0xFFFF) != 13505) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_dev_clear_cache() and 0xFFFF) != 38603) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_method_core_dev_clear_session() and 0xFFFF) != 54586) {
@@ -3110,40 +3191,40 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_vtop_ffi_checksum_method_core_set_events() and 0xFFFF) != 19078) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_gmail_account() and 0xFFFF) != 2176) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_gmail_account() and 0xFFFF) != 14684) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_gmail_connect() and 0xFFFF) != 61555) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_gmail_connect() and 0xFFFF) != 34502) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_method_core_gmail_disconnect() and 0xFFFF) != 54280) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_gmail_find_otp() and 0xFFFF) != 11411) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_gmail_find_otp() and 0xFFFF) != 40587) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_gmail_set_delete_after_reading() and 0xFFFF) != 13230) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_gmail_set_delete_after_reading() and 0xFFFF) != 11205) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_gmail_tidy_up() and 0xFFFF) != 50423) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_gmail_tidy_up() and 0xFFFF) != 22695) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_cached_forwarding_guide() and 0xFFFF) != 44236) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_cached_forwarding_guide() and 0xFFFF) != 4642) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_method_core_cached_guide_image() and 0xFFFF) != 18932) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_cached_updates_guide() and 0xFFFF) != 1885) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_cached_updates_guide() and 0xFFFF) != 54342) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_forwarding_guide() and 0xFFFF) != 44283) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_forwarding_guide() and 0xFFFF) != 12540) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_guide_image() and 0xFFFF) != 48168) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_guide_image() and 0xFFFF) != 4835) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_updates_guide() and 0xFFFF) != 62851) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_updates_guide() and 0xFFFF) != 64995) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_method_core_mess_menu_use() and 0xFFFF) != 51026) {
@@ -3152,22 +3233,22 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_vtop_ffi_checksum_method_core_mess_snooze() and 0xFFFF) != 63130) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_mess_today() and 0xFFFF) != 36986) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_mess_today() and 0xFFFF) != 20091) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_preview_mess_menu() and 0xFFFF) != 4712) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_preview_mess_menu() and 0xFFFF) != 55014) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_method_core_calendar_plan() and 0xFFFF) != 46457) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_now() and 0xFFFF) != 20381) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_now() and 0xFFFF) != 19917) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_now_tab() and 0xFFFF) != 52070) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_now_tab() and 0xFFFF) != 8854) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_outing_updates() and 0xFFFF) != 762) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_outing_updates() and 0xFFFF) != 39575) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_method_core_await_otp() and 0xFFFF) != 21039) {
@@ -3212,10 +3293,10 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_biometric_range() and 0xFFFF) != 11140) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_biometric_run() and 0xFFFF) != 60777) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_biometric_run() and 0xFFFF) != 65037) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_biometric_step() and 0xFFFF) != 21545) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_biometric_step() and 0xFFFF) != 15165) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_method_core_cached_calendar() and 0xFFFF) != 29738) {
@@ -3356,13 +3437,13 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_vtop_ffi_checksum_method_core_has_server_identity() and 0xFFFF) != 19095) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_live_changes() and 0xFFFF) != 5120) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_live_changes() and 0xFFFF) != 34925) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_live_watch() and 0xFFFF) != 14422) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_live_watch() and 0xFFFF) != 3821) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_prove_in_background() and 0xFFFF) != 64996) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_prove_in_background() and 0xFFFF) != 55877) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_method_core_wait_server_identity() and 0xFFFF) != 22010) {
@@ -3383,19 +3464,19 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_vtop_ffi_checksum_method_core_reset_cookie_consent() and 0xFFFF) != 46681) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_check_forwarding() and 0xFFFF) != 4168) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_check_forwarding() and 0xFFFF) != 25929) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_dismiss_forwarding_hint() and 0xFFFF) != 46710) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_dismiss_forwarding_hint() and 0xFFFF) != 62395) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_forwarded_otp() and 0xFFFF) != 26432) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_forwarding_status() and 0xFFFF) != 46814) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_forwarding_status() and 0xFFFF) != 9431) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_ignore_forwarding_confirm() and 0xFFFF) != 32228) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_ignore_forwarding_confirm() and 0xFFFF) != 53592) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_method_core_keep_forwarding() and 0xFFFF) != 65497) {
@@ -3404,16 +3485,16 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_vtop_ffi_checksum_method_core_leave_old_forwarding() and 0xFFFF) != 9634) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_mark_forwarding_done() and 0xFFFF) != 56019) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_mark_forwarding_done() and 0xFFFF) != 28035) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_note_typed_otp() and 0xFFFF) != 40638) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_note_typed_otp() and 0xFFFF) != 26633) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_opened_forwarding_confirm() and 0xFFFF) != 30164) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_opened_forwarding_confirm() and 0xFFFF) != 63277) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_set_up_forwarding() and 0xFFFF) != 882) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_set_up_forwarding() and 0xFFFF) != 20977) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_method_core_turn_off_forwarding() and 0xFFFF) != 3317) {
@@ -3425,10 +3506,10 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_vtop_ffi_checksum_method_core_handover() and 0xFFFF) != 65487) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_connected_apps() and 0xFFFF) != 50593) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_connected_apps() and 0xFFFF) != 63746) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_create_key() and 0xFFFF) != 32725) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_create_key() and 0xFFFF) != 26415) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_method_core_link_phone() and 0xFFFF) != 36899) {
@@ -3437,10 +3518,10 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_vtop_ffi_checksum_method_core_move_keys() and 0xFFFF) != 24097) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_pair_app() and 0xFFFF) != 50250) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_pair_app() and 0xFFFF) != 50565) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_pending_session_requests() and 0xFFFF) != 26622) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_pending_session_requests() and 0xFFFF) != 4601) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_method_core_rename_key() and 0xFFFF) != 25920) {
@@ -3470,7 +3551,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_vtop_ffi_checksum_method_core_set_route() and 0xFFFF) != 49024) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_pages() and 0xFFFF) != 18574) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_pages() and 0xFFFF) != 941) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_method_core_clear_server_session() and 0xFFFF) != 64302) {
@@ -3491,7 +3572,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_vtop_ffi_checksum_method_core_forget_server_password() and 0xFFFF) != 40418) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_forwarding_phones() and 0xFFFF) != 5355) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_forwarding_phones() and 0xFFFF) != 31797) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_method_core_remove_forwarding_phone() and 0xFFFF) != 13322) {
@@ -3500,28 +3581,28 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_vtop_ffi_checksum_method_core_remove_phone() and 0xFFFF) != 23978) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_resend_server_password() and 0xFFFF) != 51348) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_resend_server_password() and 0xFFFF) != 49526) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_save_server_password() and 0xFFFF) != 28085) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_save_server_password() and 0xFFFF) != 9145) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_method_core_send_server_semester() and 0xFFFF) != 36712) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_server_account() and 0xFFFF) != 54960) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_server_account() and 0xFFFF) != 26294) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_server_device() and 0xFFFF) != 58361) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_server_device() and 0xFFFF) != 58794) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_server_sign_ins() and 0xFFFF) != 64082) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_server_sign_ins() and 0xFFFF) != 24966) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_method_core_set_server_storage() and 0xFFFF) != 57407) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_set_vault_options() and 0xFFFF) != 27184) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_set_vault_options() and 0xFFFF) != 20880) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_method_core_sign_out_of_server() and 0xFFFF) != 20006) {
@@ -3545,7 +3626,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_vtop_ffi_checksum_method_core_semester_pick() and 0xFFFF) != 16071) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_semester_read_cache() and 0xFFFF) != 38447) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_semester_read_cache() and 0xFFFF) != 6355) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_method_core_semester_refresh() and 0xFFFF) != 28793) {
@@ -3560,13 +3641,13 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_vtop_ffi_checksum_method_core_resend_otp() and 0xFFFF) != 42180) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_saved_account() and 0xFFFF) != 34945) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_saved_account() and 0xFFFF) != 65210) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_method_core_saved_password() and 0xFFFF) != 34201) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_sign_in() and 0xFFFF) != 62960) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_sign_in() and 0xFFFF) != 46329) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_method_core_sign_out() and 0xFFFF) != 17130) {
@@ -3590,7 +3671,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_vtop_ffi_checksum_method_core_histories_refresh() and 0xFFFF) != 46597) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_sync() and 0xFFFF) != 8310) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_sync() and 0xFFFF) != 53306) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_method_core_set_sync_health() and 0xFFFF) != 41398) {
@@ -3611,13 +3692,13 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_vtop_ffi_checksum_method_core_is_another_student() and 0xFFFF) != 46348) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_vtop_recent() and 0xFFFF) != 40377) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_vtop_recent() and 0xFFFF) != 31653) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_vtop_visited() and 0xFFFF) != 40344) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_vtop_visited() and 0xFFFF) != 33433) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_web_session() and 0xFFFF) != 37328) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_web_session() and 0xFFFF) != 23072) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_method_convexsocket_send() and 0xFFFF) != 22327) {
@@ -3650,7 +3731,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_vtop_ffi_checksum_method_appevents_is_flow_unattended() and 0xFFFF) != 61600) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_appevents_on_semesters() and 0xFFFF) != 14539) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_appevents_on_semesters() and 0xFFFF) != 11812) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_method_appevents_on_sync_health() and 0xFFFF) != 26830) {
@@ -3698,7 +3779,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_vtop_ffi_checksum_method_systemport_open_url() and 0xFFFF) != 45404) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_systemport_connectivity() and 0xFFFF) != 31485) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_systemport_connectivity() and 0xFFFF) != 30202) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_method_systemport_trust_roots() and 0xFFFF) != 6174) {
@@ -3788,7 +3869,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_vtop_ffi_checksum_method_livelistener_on_change() and 0xFFFF) != 27609) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_livelistener_on_error() and 0xFFFF) != 30175) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_livelistener_on_error() and 0xFFFF) != 7584) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_method_livewatch_stop() and 0xFFFF) != 6120) {
@@ -3824,7 +3905,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_vtop_ffi_checksum_method_settingsstore_set_listener() and 0xFFFF) != 13913) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_accountlistener_changed() and 0xFFFF) != 34354) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_accountlistener_changed() and 0xFFFF) != 20161) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_method_syncotp_get() and 0xFFFF) != 65031) {
@@ -4642,7 +4723,7 @@ open class AccountListenerImpl: Disposable, AutoCloseable, AccountListener
 // Put the implementation in an object so we don't pollute the top-level namespace
 internal object uniffiCallbackInterfaceAccountListener {
     internal object `changed`: UniffiCallbackInterfaceAccountListenerMethod0 {
-        override fun callback(`uniffiHandle`: Long,`status`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
+        override fun callback(`uniffiHandle`: Long,`status`: RustBufferAccountStatus.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeAccountListener.handleMap.get(uniffiHandle)
             val makeCall = { ->
                 uniffiObj.`changed`(
@@ -5209,7 +5290,7 @@ internal object uniffiCallbackInterfaceAppEvents {
         }
     }
     internal object `onSemesters`: UniffiCallbackInterfaceAppEventsMethod5 {
-        override fun callback(`uniffiHandle`: Long,`state`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
+        override fun callback(`uniffiHandle`: Long,`state`: RustBufferSemesterState.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeAppEvents.handleMap.get(uniffiHandle)
             val makeCall = { ->
                 uniffiObj.`onSemesters`(
@@ -7912,7 +7993,7 @@ public interface CoreInterface {
     /**
      * The saved username and the registration number VTOP gave (the Gmail sign-in checks the
      * college account against it). The password is [`Core::saved_password`]'s, and whether
-     * VTOP rejected it the [`crate::AccountStatus`].
+     * VTOP rejected it the [`vmate_domain::contract::AccountStatus`].
      */
     fun `savedAccount`(`flow`: kotlin.String): SavedAccount?
     
@@ -9008,12 +9089,12 @@ open class Core: Disposable, AutoCloseable, CoreInterface
             )
         },
         { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferGmailAccount.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
         { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
         // lift function
         { FfiConverterTypeGmailAccount.lift(it) },
         // Error FFI converter
-        GmailException.ErrorHandler,
+        GmailExceptionExternalErrorHandler,
     )
     }
 
@@ -9066,7 +9147,7 @@ open class Core: Disposable, AutoCloseable, CoreInterface
         // lift function
         { FfiConverterOptionalTypeGmailOtp.lift(it) },
         // Error FFI converter
-        GmailException.ErrorHandler,
+        GmailExceptionExternalErrorHandler,
     )
     }
 
@@ -9196,7 +9277,7 @@ open class Core: Disposable, AutoCloseable, CoreInterface
         // lift function
         { FfiConverterSequenceTypeGuidePage.lift(it) },
         // Error FFI converter
-        GuideException.ErrorHandler,
+        GuideExceptionExternalErrorHandler,
     )
     }
 
@@ -9222,7 +9303,7 @@ open class Core: Disposable, AutoCloseable, CoreInterface
         // lift function
         { FfiConverterString.lift(it) },
         // Error FFI converter
-        GuideException.ErrorHandler,
+        GuideExceptionExternalErrorHandler,
     )
     }
 
@@ -9243,12 +9324,12 @@ open class Core: Disposable, AutoCloseable, CoreInterface
             )
         },
         { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferUpdatesGuide.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
         { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
         // lift function
         { FfiConverterTypeUpdatesGuide.lift(it) },
         // Error FFI converter
-        GuideException.ErrorHandler,
+        GuideExceptionExternalErrorHandler,
     )
     }
 
@@ -9733,7 +9814,7 @@ open class Core: Disposable, AutoCloseable, CoreInterface
             )
         },
         { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferBiometricRunEnd.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
         { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
         // lift function
         { FfiConverterTypeBiometricRunEnd.lift(it) },
@@ -9762,7 +9843,7 @@ open class Core: Disposable, AutoCloseable, CoreInterface
             )
         },
         { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferBiometricStep.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
         { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
         // lift function
         { FfiConverterTypeBiometricStep.lift(it) },
@@ -10978,7 +11059,7 @@ open class Core: Disposable, AutoCloseable, CoreInterface
             )
         },
         { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferForwarding.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
         { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
         // lift function
         { FfiConverterTypeForwarding.lift(it) },
@@ -11200,7 +11281,7 @@ open class Core: Disposable, AutoCloseable, CoreInterface
             )
         },
         { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferForwarding.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
         { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
         // lift function
         { FfiConverterTypeForwarding.lift(it) },
@@ -11304,7 +11385,7 @@ open class Core: Disposable, AutoCloseable, CoreInterface
             )
         },
         { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferConnectedApps.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
         { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
         // lift function
         { FfiConverterTypeConnectedApps.lift(it) },
@@ -11334,7 +11415,7 @@ open class Core: Disposable, AutoCloseable, CoreInterface
             )
         },
         { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferNewKey.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
         { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
         // lift function
         { FfiConverterTypeNewKey.lift(it) },
@@ -12040,7 +12121,7 @@ open class Core: Disposable, AutoCloseable, CoreInterface
             )
         },
         { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferServerAccount.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
         { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
         // lift function
         { FfiConverterTypeServerAccount.lift(it) },
@@ -12066,7 +12147,7 @@ open class Core: Disposable, AutoCloseable, CoreInterface
             )
         },
         { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferServerDevice.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
         { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
         // lift function
         { FfiConverterTypeServerDevice.lift(it) },
@@ -12439,7 +12520,7 @@ open class Core: Disposable, AutoCloseable, CoreInterface
     /**
      * The saved username and the registration number VTOP gave (the Gmail sign-in checks the
      * college account against it). The password is [`Core::saved_password`]'s, and whether
-     * VTOP rejected it the [`crate::AccountStatus`].
+     * VTOP rejected it the [`vmate_domain::contract::AccountStatus`].
      */override fun `savedAccount`(`flow`: kotlin.String): SavedAccount? {
             return FfiConverterOptionalTypeSavedAccount.lift(
     callWithHandle {
@@ -12487,7 +12568,7 @@ open class Core: Disposable, AutoCloseable, CoreInterface
             )
         },
         { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferSignIn.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
         { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
         // lift function
         { FfiConverterTypeSignIn.lift(it) },
@@ -12670,7 +12751,7 @@ open class Core: Disposable, AutoCloseable, CoreInterface
             )
         },
         { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferSyncResult.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
         { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
         // lift function
         { FfiConverterTypeSyncResult.lift(it) },
@@ -12840,7 +12921,7 @@ open class Core: Disposable, AutoCloseable, CoreInterface
             )
         },
         { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferWebSession.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
         { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
         // lift function
         { FfiConverterTypeWebSession.lift(it) },
@@ -13166,7 +13247,7 @@ internal object uniffiCallbackInterfaceLiveListener {
         }
     }
     internal object `onError`: UniffiCallbackInterfaceLiveListenerMethod1 {
-        override fun callback(`uniffiHandle`: Long,`error`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
+        override fun callback(`uniffiHandle`: Long,`error`: RustBufferLiveError.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeLiveListener.handleMap.get(uniffiHandle)
             val makeCall = { ->
                 uniffiObj.`onError`(
@@ -18370,7 +18451,7 @@ internal object uniffiCallbackInterfaceSystemPort {
         }
     }
     internal object `connectivity`: UniffiCallbackInterfaceSystemPortMethod1 {
-        override fun callback(`uniffiHandle`: Long,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,) {
+        override fun callback(`uniffiHandle`: Long,`uniffiOutReturn`: RustBufferProofConnectivity,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeSystemPort.handleMap.get(uniffiHandle)
             val makeCall = { ->
                 uniffiObj.`connectivity`(
@@ -18914,249 +18995,6 @@ public object FfiConverterTypeUdpSocket: FfiConverter<UdpSocket, Long> {
 
 
 
-data class AccessKey (
-    /**
-     * The short id the server revokes it by.
-     */
-    val `id`: kotlin.String
-    , 
-    val `label`: kotlin.String
-    , 
-    val `kind`: KeyKind
-    , 
-    /**
-     * Whether it may apply for and cancel outings.
-     */
-    val `outings`: kotlin.Boolean
-    , 
-    /**
-     * Whether an AI app may take the student's live VTOP session with it.
-     */
-    val `session`: kotlin.Boolean
-    , 
-    val `createdAt`: kotlin.Long
-    , 
-    val `lastUsedAt`: kotlin.Long?
-    , 
-    /**
-     * Newest first, at most 10.
-     */
-    val `uses`: List<KeyUse>
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeAccessKey: FfiConverterRustBuffer<AccessKey> {
-    override fun read(buf: ByteBuffer): AccessKey {
-        return AccessKey(
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterTypeKeyKind.read(buf),
-            FfiConverterBoolean.read(buf),
-            FfiConverterBoolean.read(buf),
-            FfiConverterLong.read(buf),
-            FfiConverterOptionalLong.read(buf),
-            FfiConverterSequenceTypeKeyUse.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: AccessKey) = (
-            FfiConverterString.allocationSize(value.`id`) +
-            FfiConverterString.allocationSize(value.`label`) +
-            FfiConverterTypeKeyKind.allocationSize(value.`kind`) +
-            FfiConverterBoolean.allocationSize(value.`outings`) +
-            FfiConverterBoolean.allocationSize(value.`session`) +
-            FfiConverterLong.allocationSize(value.`createdAt`) +
-            FfiConverterOptionalLong.allocationSize(value.`lastUsedAt`) +
-            FfiConverterSequenceTypeKeyUse.allocationSize(value.`uses`)
-    )
-
-    override fun write(value: AccessKey, buf: ByteBuffer) {
-            FfiConverterString.write(value.`id`, buf)
-            FfiConverterString.write(value.`label`, buf)
-            FfiConverterTypeKeyKind.write(value.`kind`, buf)
-            FfiConverterBoolean.write(value.`outings`, buf)
-            FfiConverterBoolean.write(value.`session`, buf)
-            FfiConverterLong.write(value.`createdAt`, buf)
-            FfiConverterOptionalLong.write(value.`lastUsedAt`, buf)
-            FfiConverterSequenceTypeKeyUse.write(value.`uses`, buf)
-    }
-}
-
-
-
-/**
- * A worker run's end, with `done` of `total` days in.
- */
-data class BiometricRunEnd (
-    val `outcome`: BiometricRun
-    , 
-    val `done`: kotlin.UInt
-    , 
-    val `total`: kotlin.UInt
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeBiometricRunEnd: FfiConverterRustBuffer<BiometricRunEnd> {
-    override fun read(buf: ByteBuffer): BiometricRunEnd {
-        return BiometricRunEnd(
-            FfiConverterTypeBiometricRun.read(buf),
-            FfiConverterUInt.read(buf),
-            FfiConverterUInt.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: BiometricRunEnd) = (
-            FfiConverterTypeBiometricRun.allocationSize(value.`outcome`) +
-            FfiConverterUInt.allocationSize(value.`done`) +
-            FfiConverterUInt.allocationSize(value.`total`)
-    )
-
-    override fun write(value: BiometricRunEnd, buf: ByteBuffer) {
-            FfiConverterTypeBiometricRun.write(value.`outcome`, buf)
-            FfiConverterUInt.write(value.`done`, buf)
-            FfiConverterUInt.write(value.`total`, buf)
-    }
-}
-
-
-
-/**
- * A course's attendance advice for its class, when it is close to 75%.
- */
-data class ClassAdvice (
-    val `text`: kotlin.String
-    , 
-    /**
-     * No class to spare (or debarred), else one or two.
-     */
-    val `danger`: kotlin.Boolean
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeClassAdvice: FfiConverterRustBuffer<ClassAdvice> {
-    override fun read(buf: ByteBuffer): ClassAdvice {
-        return ClassAdvice(
-            FfiConverterString.read(buf),
-            FfiConverterBoolean.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: ClassAdvice) = (
-            FfiConverterString.allocationSize(value.`text`) +
-            FfiConverterBoolean.allocationSize(value.`danger`)
-    )
-
-    override fun write(value: ClassAdvice, buf: ByteBuffer) {
-            FfiConverterString.write(value.`text`, buf)
-            FfiConverterBoolean.write(value.`danger`, buf)
-    }
-}
-
-
-
-data class ConnectedApps (
-    /**
-     * This phone is one of the account's phones (it made a key, or linked before).
-     */
-    val `linked`: kotlin.Boolean
-    , 
-    val `keys`: List<AccessKey>
-    , 
-    /**
-     * The other phones with keys, most keys first; the unlinked ones as one entry.
-     */
-    val `elsewhere`: List<KeyPhone>
-    , 
-    /**
-     * What the server stores for these apps (Session handover).
-     */
-    val `storage`: ServerStorage
-    , 
-    /**
-     * The semester they read; None is the newest.
-     */
-    val `semesterId`: kotlin.String?
-    , 
-    /**
-     * Whether the server can wake this phone for a session request.
-     */
-    val `push`: ServerPush
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeConnectedApps: FfiConverterRustBuffer<ConnectedApps> {
-    override fun read(buf: ByteBuffer): ConnectedApps {
-        return ConnectedApps(
-            FfiConverterBoolean.read(buf),
-            FfiConverterSequenceTypeAccessKey.read(buf),
-            FfiConverterSequenceTypeKeyPhone.read(buf),
-            FfiConverterTypeServerStorage.read(buf),
-            FfiConverterOptionalString.read(buf),
-            FfiConverterTypeServerPush.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: ConnectedApps) = (
-            FfiConverterBoolean.allocationSize(value.`linked`) +
-            FfiConverterSequenceTypeAccessKey.allocationSize(value.`keys`) +
-            FfiConverterSequenceTypeKeyPhone.allocationSize(value.`elsewhere`) +
-            FfiConverterTypeServerStorage.allocationSize(value.`storage`) +
-            FfiConverterOptionalString.allocationSize(value.`semesterId`) +
-            FfiConverterTypeServerPush.allocationSize(value.`push`)
-    )
-
-    override fun write(value: ConnectedApps, buf: ByteBuffer) {
-            FfiConverterBoolean.write(value.`linked`, buf)
-            FfiConverterSequenceTypeAccessKey.write(value.`keys`, buf)
-            FfiConverterSequenceTypeKeyPhone.write(value.`elsewhere`, buf)
-            FfiConverterTypeServerStorage.write(value.`storage`, buf)
-            FfiConverterOptionalString.write(value.`semesterId`, buf)
-            FfiConverterTypeServerPush.write(value.`push`, buf)
-    }
-}
-
-
-
 /**
  * One datagram received; `ip` without a scope.
  */
@@ -19198,636 +19036,6 @@ public object FfiConverterTypeDatagram: FfiConverterRustBuffer<Datagram> {
             FfiConverterString.write(value.`ip`, buf)
             FfiConverterUShort.write(value.`port`, buf)
             FfiConverterByteArray.write(value.`data`, buf)
-    }
-}
-
-
-
-/**
- * How the client is set up, handed to [`Core::new`] (changes apply from the next launch).
- * (Developer → Inspect Traffic is the app's HTTP stack's: Rust sends nothing itself.)
- */
-data class DevConfig (
-    /**
-     * A saved session older than this (minutes since its sign-in) is not restored; 0 = any age.
-     */
-    val `sessionReuseMinutes`: kotlin.UInt
-    , 
-    /**
-     * Upper bound for one VTOP request, seconds; 0 = vtop-core's default.
-     */
-    val `requestTimeoutS`: kotlin.UInt
-    , 
-    /**
-     * The app is debuggable (`FLAG_DEBUGGABLE`): demo pages may be recorded
-     * (`demo_record.json`). The .so is always a release build, so this comes from the app, not
-     * `debug_assertions`.
-     */
-    val `debuggable`: kotlin.Boolean
-    , 
-    /**
-     * Minutes the clock is moved by (`debug.vitapmate.clock_shift_min`, which Kotlin's
-     * `clockMs()` applies too); 0 when unset.
-     */
-    val `clockShiftMin`: kotlin.Long
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeDevConfig: FfiConverterRustBuffer<DevConfig> {
-    override fun read(buf: ByteBuffer): DevConfig {
-        return DevConfig(
-            FfiConverterUInt.read(buf),
-            FfiConverterUInt.read(buf),
-            FfiConverterBoolean.read(buf),
-            FfiConverterLong.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: DevConfig) = (
-            FfiConverterUInt.allocationSize(value.`sessionReuseMinutes`) +
-            FfiConverterUInt.allocationSize(value.`requestTimeoutS`) +
-            FfiConverterBoolean.allocationSize(value.`debuggable`) +
-            FfiConverterLong.allocationSize(value.`clockShiftMin`)
-    )
-
-    override fun write(value: DevConfig, buf: ByteBuffer) {
-            FfiConverterUInt.write(value.`sessionReuseMinutes`, buf)
-            FfiConverterUInt.write(value.`requestTimeoutS`, buf)
-            FfiConverterBoolean.write(value.`debuggable`, buf)
-            FfiConverterLong.write(value.`clockShiftMin`, buf)
-    }
-}
-
-
-
-/**
- * The paper the live update shows, from `from_ms` (an hour before it starts) to its end.
- */
-data class ExamNow (
-    val `paper`: NowPaper
-    , 
-    val `fromMs`: kotlin.Long
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeExamNow: FfiConverterRustBuffer<ExamNow> {
-    override fun read(buf: ByteBuffer): ExamNow {
-        return ExamNow(
-            FfiConverterTypeNowPaper.read(buf),
-            FfiConverterLong.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: ExamNow) = (
-            FfiConverterTypeNowPaper.allocationSize(value.`paper`) +
-            FfiConverterLong.allocationSize(value.`fromMs`)
-    )
-
-    override fun write(value: ExamNow, buf: ByteBuffer) {
-            FfiConverterTypeNowPaper.write(value.`paper`, buf)
-            FfiConverterLong.write(value.`fromMs`, buf)
-    }
-}
-
-
-
-/**
- * What forwarding at a [`ForwardingReadiness`] is good for, decided here so the OTP prompt,
- * background sync and the setup sheet agree.
- */
-data class ForwardingUses (
-    /**
-     * The OTP prompt fills in forwarded codes: there is an address, set up or not yet (an OTP
-     * may come through while the student finishes in Gmail).
-     */
-    val `usableForAutofill`: kotlin.Boolean
-    , 
-    /**
-     * Background sync may sign in with it: Gmail's mail reaches the address (its confirmation
-     * came, or an OTP did).
-     */
-    val `readyForSync`: kotlin.Boolean
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeForwardingUses: FfiConverterRustBuffer<ForwardingUses> {
-    override fun read(buf: ByteBuffer): ForwardingUses {
-        return ForwardingUses(
-            FfiConverterBoolean.read(buf),
-            FfiConverterBoolean.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: ForwardingUses) = (
-            FfiConverterBoolean.allocationSize(value.`usableForAutofill`) +
-            FfiConverterBoolean.allocationSize(value.`readyForSync`)
-    )
-
-    override fun write(value: ForwardingUses, buf: ByteBuffer) {
-            FfiConverterBoolean.write(value.`usableForAutofill`, buf)
-            FfiConverterBoolean.write(value.`readyForSync`, buf)
-    }
-}
-
-
-
-/**
- * The connected Gmail account.
- */
-data class GmailAccount (
-    val `email`: kotlin.String
-    , 
-    val `client`: GmailClient
-    , 
-    val `refreshToken`: kotlin.String
-    , 
-    val `deleteAfterReading`: kotlin.Boolean
-    , 
-    /**
-     * When Google ends the grant (unix ms): a project in Testing gets 7 days; 0 when unset.
-     */
-    val `grantEndsAtMs`: kotlin.Long
-    , 
-    /**
-     * Google turned the grant down: reconnect with the same client.
-     */
-    val `ended`: kotlin.Boolean
-    , 
-    /**
-     * The grant ended, or its end had passed when this was read.
-     */
-    val `needsReconnect`: kotlin.Boolean
-    , 
-    /**
-     * Days until the grant ends (0 on the last day); None when it doesn't end.
-     */
-    val `daysLeft`: kotlin.Long?
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeGmailAccount: FfiConverterRustBuffer<GmailAccount> {
-    override fun read(buf: ByteBuffer): GmailAccount {
-        return GmailAccount(
-            FfiConverterString.read(buf),
-            FfiConverterTypeGmailClient.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterBoolean.read(buf),
-            FfiConverterLong.read(buf),
-            FfiConverterBoolean.read(buf),
-            FfiConverterBoolean.read(buf),
-            FfiConverterOptionalLong.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: GmailAccount) = (
-            FfiConverterString.allocationSize(value.`email`) +
-            FfiConverterTypeGmailClient.allocationSize(value.`client`) +
-            FfiConverterString.allocationSize(value.`refreshToken`) +
-            FfiConverterBoolean.allocationSize(value.`deleteAfterReading`) +
-            FfiConverterLong.allocationSize(value.`grantEndsAtMs`) +
-            FfiConverterBoolean.allocationSize(value.`ended`) +
-            FfiConverterBoolean.allocationSize(value.`needsReconnect`) +
-            FfiConverterOptionalLong.allocationSize(value.`daysLeft`)
-    )
-
-    override fun write(value: GmailAccount, buf: ByteBuffer) {
-            FfiConverterString.write(value.`email`, buf)
-            FfiConverterTypeGmailClient.write(value.`client`, buf)
-            FfiConverterString.write(value.`refreshToken`, buf)
-            FfiConverterBoolean.write(value.`deleteAfterReading`, buf)
-            FfiConverterLong.write(value.`grantEndsAtMs`, buf)
-            FfiConverterBoolean.write(value.`ended`, buf)
-            FfiConverterBoolean.write(value.`needsReconnect`, buf)
-            FfiConverterOptionalLong.write(value.`daysLeft`, buf)
-    }
-}
-
-
-
-/**
- * A Desktop-app OAuth client from Google Cloud's JSON.
- */
-data class GmailClient (
-    val `id`: kotlin.String
-    , 
-    val `secret`: kotlin.String?
-    , 
-    val `project`: kotlin.String
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeGmailClient: FfiConverterRustBuffer<GmailClient> {
-    override fun read(buf: ByteBuffer): GmailClient {
-        return GmailClient(
-            FfiConverterString.read(buf),
-            FfiConverterOptionalString.read(buf),
-            FfiConverterString.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: GmailClient) = (
-            FfiConverterString.allocationSize(value.`id`) +
-            FfiConverterOptionalString.allocationSize(value.`secret`) +
-            FfiConverterString.allocationSize(value.`project`)
-    )
-
-    override fun write(value: GmailClient, buf: ByteBuffer) {
-            FfiConverterString.write(value.`id`, buf)
-            FfiConverterOptionalString.write(value.`secret`, buf)
-            FfiConverterString.write(value.`project`, buf)
-    }
-}
-
-
-
-/**
- * Gmail's "confirm forwarding" mail.
- */
-data class GmailConfirmation (
-    val `confirmBy`: ConfirmBy
-    , 
-    /**
-     * The Gmail address asking to forward.
-     */
-    val `requester`: kotlin.String?
-    , 
-    /**
-     * Unix seconds.
-     */
-    val `sentAt`: kotlin.Long
-    , 
-    /**
-     * Whose Gmail `requester` is. Anyone who knows the address can make Gmail send one, and
-     * VTOP mails its OTPs to the college inbox only.
-     */
-    val `from`: ConfirmFrom
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeGmailConfirmation: FfiConverterRustBuffer<GmailConfirmation> {
-    override fun read(buf: ByteBuffer): GmailConfirmation {
-        return GmailConfirmation(
-            FfiConverterTypeConfirmBy.read(buf),
-            FfiConverterOptionalString.read(buf),
-            FfiConverterLong.read(buf),
-            FfiConverterTypeConfirmFrom.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: GmailConfirmation) = (
-            FfiConverterTypeConfirmBy.allocationSize(value.`confirmBy`) +
-            FfiConverterOptionalString.allocationSize(value.`requester`) +
-            FfiConverterLong.allocationSize(value.`sentAt`) +
-            FfiConverterTypeConfirmFrom.allocationSize(value.`from`)
-    )
-
-    override fun write(value: GmailConfirmation, buf: ByteBuffer) {
-            FfiConverterTypeConfirmBy.write(value.`confirmBy`, buf)
-            FfiConverterOptionalString.write(value.`requester`, buf)
-            FfiConverterLong.write(value.`sentAt`, buf)
-            FfiConverterTypeConfirmFrom.write(value.`from`, buf)
-    }
-}
-
-
-
-/**
- * Gmail access the server may use to read the sign-in code while no phone answers (the
- * student's own Google client, from OTP auto-fill).
- */
-data class GmailGrant (
-    val `refreshToken`: kotlin.String
-    , 
-    val `clientId`: kotlin.String
-    , 
-    val `clientSecret`: kotlin.String?
-    , 
-    val `deleteAfterReading`: kotlin.Boolean
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeGmailGrant: FfiConverterRustBuffer<GmailGrant> {
-    override fun read(buf: ByteBuffer): GmailGrant {
-        return GmailGrant(
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterOptionalString.read(buf),
-            FfiConverterBoolean.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: GmailGrant) = (
-            FfiConverterString.allocationSize(value.`refreshToken`) +
-            FfiConverterString.allocationSize(value.`clientId`) +
-            FfiConverterOptionalString.allocationSize(value.`clientSecret`) +
-            FfiConverterBoolean.allocationSize(value.`deleteAfterReading`)
-    )
-
-    override fun write(value: GmailGrant, buf: ByteBuffer) {
-            FfiConverterString.write(value.`refreshToken`, buf)
-            FfiConverterString.write(value.`clientId`, buf)
-            FfiConverterOptionalString.write(value.`clientSecret`, buf)
-            FfiConverterBoolean.write(value.`deleteAfterReading`, buf)
-    }
-}
-
-
-
-/**
- * A code found in the mailbox; `message_id` skips a code VTOP turns down.
- */
-data class GmailOtp (
-    val `code`: kotlin.String
-    , 
-    val `messageId`: kotlin.String
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeGmailOtp: FfiConverterRustBuffer<GmailOtp> {
-    override fun read(buf: ByteBuffer): GmailOtp {
-        return GmailOtp(
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: GmailOtp) = (
-            FfiConverterString.allocationSize(value.`code`) +
-            FfiConverterString.allocationSize(value.`messageId`)
-    )
-
-    override fun write(value: GmailOtp, buf: ByteBuffer) {
-            FfiConverterString.write(value.`code`, buf)
-            FfiConverterString.write(value.`messageId`, buf)
-    }
-}
-
-
-
-/**
- * A note in a `tone` ("lab", "warning", ...) with an `icon` ("mail-check", ...).
- */
-data class GuideNote (
-    val `icon`: kotlin.String
-    , 
-    val `tone`: kotlin.String
-    , 
-    val `text`: kotlin.String
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeGuideNote: FfiConverterRustBuffer<GuideNote> {
-    override fun read(buf: ByteBuffer): GuideNote {
-        return GuideNote(
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: GuideNote) = (
-            FfiConverterString.allocationSize(value.`icon`) +
-            FfiConverterString.allocationSize(value.`tone`) +
-            FfiConverterString.allocationSize(value.`text`)
-    )
-
-    override fun write(value: GuideNote, buf: ByteBuffer) {
-            FfiConverterString.write(value.`icon`, buf)
-            FfiConverterString.write(value.`tone`, buf)
-            FfiConverterString.write(value.`text`, buf)
-    }
-}
-
-
-
-/**
- * One forwarding guide screen: what to do, maybe a note, then Gmail's screen for it.
- */
-data class GuidePage (
-    val `title`: kotlin.String
-    , 
-    val `body`: kotlin.String
-    , 
-    val `note`: GuideNote?
-    , 
-    val `shot`: kotlin.String?
-    , 
-    val `caption`: kotlin.String?
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeGuidePage: FfiConverterRustBuffer<GuidePage> {
-    override fun read(buf: ByteBuffer): GuidePage {
-        return GuidePage(
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterOptionalTypeGuideNote.read(buf),
-            FfiConverterOptionalString.read(buf),
-            FfiConverterOptionalString.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: GuidePage) = (
-            FfiConverterString.allocationSize(value.`title`) +
-            FfiConverterString.allocationSize(value.`body`) +
-            FfiConverterOptionalTypeGuideNote.allocationSize(value.`note`) +
-            FfiConverterOptionalString.allocationSize(value.`shot`) +
-            FfiConverterOptionalString.allocationSize(value.`caption`)
-    )
-
-    override fun write(value: GuidePage, buf: ByteBuffer) {
-            FfiConverterString.write(value.`title`, buf)
-            FfiConverterString.write(value.`body`, buf)
-            FfiConverterOptionalTypeGuideNote.write(value.`note`, buf)
-            FfiConverterOptionalString.write(value.`shot`, buf)
-            FfiConverterOptionalString.write(value.`caption`, buf)
-    }
-}
-
-
-
-/**
- * One version's notes: a line on what it is, then what changed, by section.
- */
-data class GuideRelease (
-    val `version`: kotlin.String
-    , 
-    val `summary`: kotlin.String
-    , 
-    val `sections`: List<GuideSection>
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeGuideRelease: FfiConverterRustBuffer<GuideRelease> {
-    override fun read(buf: ByteBuffer): GuideRelease {
-        return GuideRelease(
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterSequenceTypeGuideSection.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: GuideRelease) = (
-            FfiConverterString.allocationSize(value.`version`) +
-            FfiConverterString.allocationSize(value.`summary`) +
-            FfiConverterSequenceTypeGuideSection.allocationSize(value.`sections`)
-    )
-
-    override fun write(value: GuideRelease, buf: ByteBuffer) {
-            FfiConverterString.write(value.`version`, buf)
-            FfiConverterString.write(value.`summary`, buf)
-            FfiConverterSequenceTypeGuideSection.write(value.`sections`, buf)
-    }
-}
-
-
-
-/**
- * A titled list of notes.
- */
-data class GuideSection (
-    val `title`: kotlin.String
-    , 
-    val `items`: List<kotlin.String>
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeGuideSection: FfiConverterRustBuffer<GuideSection> {
-    override fun read(buf: ByteBuffer): GuideSection {
-        return GuideSection(
-            FfiConverterString.read(buf),
-            FfiConverterSequenceString.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: GuideSection) = (
-            FfiConverterString.allocationSize(value.`title`) +
-            FfiConverterSequenceString.allocationSize(value.`items`)
-    )
-
-    override fun write(value: GuideSection, buf: ByteBuffer) {
-            FfiConverterString.write(value.`title`, buf)
-            FfiConverterSequenceString.write(value.`items`, buf)
     }
 }
 
@@ -20071,742 +19279,6 @@ public object FfiConverterTypeHttpResponse: FfiConverterRustBuffer<HttpResponse>
 
 
 /**
- * Keys another phone answers for: they can be moved to this one ([`Core::move_keys`]).
- */
-data class KeyPhone (
-    val `owner`: KeyOwner
-    , 
-    val `keys`: kotlin.UInt
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeKeyPhone: FfiConverterRustBuffer<KeyPhone> {
-    override fun read(buf: ByteBuffer): KeyPhone {
-        return KeyPhone(
-            FfiConverterTypeKeyOwner.read(buf),
-            FfiConverterUInt.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: KeyPhone) = (
-            FfiConverterTypeKeyOwner.allocationSize(value.`owner`) +
-            FfiConverterUInt.allocationSize(value.`keys`)
-    )
-
-    override fun write(value: KeyPhone, buf: ByteBuffer) {
-            FfiConverterTypeKeyOwner.write(value.`owner`, buf)
-            FfiConverterUInt.write(value.`keys`, buf)
-    }
-}
-
-
-
-data class KeyUse (
-    /**
-     * Unix seconds.
-     */
-    val `at`: kotlin.Long
-    , 
-    val `via`: KeyKind
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeKeyUse: FfiConverterRustBuffer<KeyUse> {
-    override fun read(buf: ByteBuffer): KeyUse {
-        return KeyUse(
-            FfiConverterLong.read(buf),
-            FfiConverterTypeKeyKind.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: KeyUse) = (
-            FfiConverterLong.allocationSize(value.`at`) +
-            FfiConverterTypeKeyKind.allocationSize(value.`via`)
-    )
-
-    override fun write(value: KeyUse, buf: ByteBuffer) {
-            FfiConverterLong.write(value.`at`, buf)
-            FfiConverterTypeKeyKind.write(value.`via`, buf)
-    }
-}
-
-
-
-data class LinkedPhone (
-    /**
-     * The short id the server removes it by.
-     */
-    val `id`: kotlin.String
-    , 
-    val `label`: kotlin.String?
-    , 
-    val `addedAt`: kotlin.Long
-    , 
-    val `seenAt`: kotlin.Long
-    , 
-    val `thisPhone`: kotlin.Boolean
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeLinkedPhone: FfiConverterRustBuffer<LinkedPhone> {
-    override fun read(buf: ByteBuffer): LinkedPhone {
-        return LinkedPhone(
-            FfiConverterString.read(buf),
-            FfiConverterOptionalString.read(buf),
-            FfiConverterLong.read(buf),
-            FfiConverterLong.read(buf),
-            FfiConverterBoolean.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: LinkedPhone) = (
-            FfiConverterString.allocationSize(value.`id`) +
-            FfiConverterOptionalString.allocationSize(value.`label`) +
-            FfiConverterLong.allocationSize(value.`addedAt`) +
-            FfiConverterLong.allocationSize(value.`seenAt`) +
-            FfiConverterBoolean.allocationSize(value.`thisPhone`)
-    )
-
-    override fun write(value: LinkedPhone, buf: ByteBuffer) {
-            FfiConverterString.write(value.`id`, buf)
-            FfiConverterOptionalString.write(value.`label`, buf)
-            FfiConverterLong.write(value.`addedAt`, buf)
-            FfiConverterLong.write(value.`seenAt`, buf)
-            FfiConverterBoolean.write(value.`thisPhone`, buf)
-    }
-}
-
-
-
-/**
- * The live update's class: on now (`then` the next one today), or next, its bar running from
- * `from_ms` to `to_ms`.
- */
-data class LiveClass (
-    val `slot`: ClassSlot
-    , 
-    val `onNow`: kotlin.Boolean
-    , 
-    val `then`: ClassSlot?
-    , 
-    val `fromMs`: kotlin.Long
-    , 
-    val `toMs`: kotlin.Long
-    , 
-    val `advice`: ClassAdvice?
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeLiveClass: FfiConverterRustBuffer<LiveClass> {
-    override fun read(buf: ByteBuffer): LiveClass {
-        return LiveClass(
-            FfiConverterTypeClassSlot.read(buf),
-            FfiConverterBoolean.read(buf),
-            FfiConverterOptionalTypeClassSlot.read(buf),
-            FfiConverterLong.read(buf),
-            FfiConverterLong.read(buf),
-            FfiConverterOptionalTypeClassAdvice.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: LiveClass) = (
-            FfiConverterTypeClassSlot.allocationSize(value.`slot`) +
-            FfiConverterBoolean.allocationSize(value.`onNow`) +
-            FfiConverterOptionalTypeClassSlot.allocationSize(value.`then`) +
-            FfiConverterLong.allocationSize(value.`fromMs`) +
-            FfiConverterLong.allocationSize(value.`toMs`) +
-            FfiConverterOptionalTypeClassAdvice.allocationSize(value.`advice`)
-    )
-
-    override fun write(value: LiveClass, buf: ByteBuffer) {
-            FfiConverterTypeClassSlot.write(value.`slot`, buf)
-            FfiConverterBoolean.write(value.`onNow`, buf)
-            FfiConverterOptionalTypeClassSlot.write(value.`then`, buf)
-            FfiConverterLong.write(value.`fromMs`, buf)
-            FfiConverterLong.write(value.`toMs`, buf)
-            FfiConverterOptionalTypeClassAdvice.write(value.`advice`, buf)
-    }
-}
-
-
-
-/**
- * A phone on this phone's forwarding address.
- */
-data class MailPhone (
-    /**
-     * Its device id, which removes it.
-     */
-    val `id`: kotlin.String
-    , 
-    val `label`: kotlin.String?
-    , 
-    val `addedAt`: kotlin.Long
-    , 
-    val `seenAt`: kotlin.Long
-    , 
-    val `thisPhone`: kotlin.Boolean
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeMailPhone: FfiConverterRustBuffer<MailPhone> {
-    override fun read(buf: ByteBuffer): MailPhone {
-        return MailPhone(
-            FfiConverterString.read(buf),
-            FfiConverterOptionalString.read(buf),
-            FfiConverterLong.read(buf),
-            FfiConverterLong.read(buf),
-            FfiConverterBoolean.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: MailPhone) = (
-            FfiConverterString.allocationSize(value.`id`) +
-            FfiConverterOptionalString.allocationSize(value.`label`) +
-            FfiConverterLong.allocationSize(value.`addedAt`) +
-            FfiConverterLong.allocationSize(value.`seenAt`) +
-            FfiConverterBoolean.allocationSize(value.`thisPhone`)
-    )
-
-    override fun write(value: MailPhone, buf: ByteBuffer) {
-            FfiConverterString.write(value.`id`, buf)
-            FfiConverterOptionalString.write(value.`label`, buf)
-            FfiConverterLong.write(value.`addedAt`, buf)
-            FfiConverterLong.write(value.`seenAt`, buf)
-            FfiConverterBoolean.write(value.`thisPhone`, buf)
-    }
-}
-
-
-
-/**
- * The meal being served, else the next one (tomorrow's breakfast after dinner), on `day`.
- */
-data class MealNow (
-    val `meal`: Meal
-    , 
-    val `day`: kotlin.Int
-    , 
-    val `started`: kotlin.Boolean
-    , 
-    /**
-     * Breakfast to Dinner.
-     */
-    val `windows`: List<MealWindow>
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeMealNow: FfiConverterRustBuffer<MealNow> {
-    override fun read(buf: ByteBuffer): MealNow {
-        return MealNow(
-            FfiConverterTypeMeal.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterBoolean.read(buf),
-            FfiConverterSequenceTypeMealWindow.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: MealNow) = (
-            FfiConverterTypeMeal.allocationSize(value.`meal`) +
-            FfiConverterInt.allocationSize(value.`day`) +
-            FfiConverterBoolean.allocationSize(value.`started`) +
-            FfiConverterSequenceTypeMealWindow.allocationSize(value.`windows`)
-    )
-
-    override fun write(value: MealNow, buf: ByteBuffer) {
-            FfiConverterTypeMeal.write(value.`meal`, buf)
-            FfiConverterInt.write(value.`day`, buf)
-            FfiConverterBoolean.write(value.`started`, buf)
-            FfiConverterSequenceTypeMealWindow.write(value.`windows`, buf)
-    }
-}
-
-
-
-/**
- * One meal's dishes on a sample day.
- */
-data class MealSample (
-    val `meal`: Meal
-    , 
-    val `items`: List<MessItem>
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeMealSample: FfiConverterRustBuffer<MealSample> {
-    override fun read(buf: ByteBuffer): MealSample {
-        return MealSample(
-            FfiConverterTypeMeal.read(buf),
-            FfiConverterSequenceTypeMessItem.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: MealSample) = (
-            FfiConverterTypeMeal.allocationSize(value.`meal`) +
-            FfiConverterSequenceTypeMessItem.allocationSize(value.`items`)
-    )
-
-    override fun write(value: MealSample, buf: ByteBuffer) {
-            FfiConverterTypeMeal.write(value.`meal`, buf)
-            FfiConverterSequenceTypeMessItem.write(value.`items`, buf)
-    }
-}
-
-
-
-/**
- * What an imported file would be as the mess menu. `sheets` is empty with a blocking issue.
- */
-data class MessPreview (
-    /**
-     * 1–12, None when the menu names no month.
-     */
-    val `month`: kotlin.Int?
-    , 
-    val `year`: kotlin.Int
-    , 
-    /**
-     * Days of the month the longest sheet lists.
-     */
-    val `days`: kotlin.Int
-    , 
-    val `sheets`: List<MessSheetPreview>
-    , 
-    /**
-     * Index into `sheets`: the saved choice, else a close name, else the first.
-     */
-    val `suggested`: kotlin.UInt
-    , 
-    /**
-     * Whether the samples are today's.
-     */
-    val `sampleToday`: kotlin.Boolean
-    , 
-    val `replaces`: MessReplaces?
-    , 
-    val `issue`: MessIssue?
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeMessPreview: FfiConverterRustBuffer<MessPreview> {
-    override fun read(buf: ByteBuffer): MessPreview {
-        return MessPreview(
-            FfiConverterOptionalInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterSequenceTypeMessSheetPreview.read(buf),
-            FfiConverterUInt.read(buf),
-            FfiConverterBoolean.read(buf),
-            FfiConverterOptionalTypeMessReplaces.read(buf),
-            FfiConverterOptionalTypeMessIssue.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: MessPreview) = (
-            FfiConverterOptionalInt.allocationSize(value.`month`) +
-            FfiConverterInt.allocationSize(value.`year`) +
-            FfiConverterInt.allocationSize(value.`days`) +
-            FfiConverterSequenceTypeMessSheetPreview.allocationSize(value.`sheets`) +
-            FfiConverterUInt.allocationSize(value.`suggested`) +
-            FfiConverterBoolean.allocationSize(value.`sampleToday`) +
-            FfiConverterOptionalTypeMessReplaces.allocationSize(value.`replaces`) +
-            FfiConverterOptionalTypeMessIssue.allocationSize(value.`issue`)
-    )
-
-    override fun write(value: MessPreview, buf: ByteBuffer) {
-            FfiConverterOptionalInt.write(value.`month`, buf)
-            FfiConverterInt.write(value.`year`, buf)
-            FfiConverterInt.write(value.`days`, buf)
-            FfiConverterSequenceTypeMessSheetPreview.write(value.`sheets`, buf)
-            FfiConverterUInt.write(value.`suggested`, buf)
-            FfiConverterBoolean.write(value.`sampleToday`, buf)
-            FfiConverterOptionalTypeMessReplaces.write(value.`replaces`, buf)
-            FfiConverterOptionalTypeMessIssue.write(value.`issue`, buf)
-    }
-}
-
-
-
-/**
- * The menu being replaced; `month` (1–12) is None for a PDF, photo or undated one.
- */
-data class MessReplaces (
-    val `month`: kotlin.Int?
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeMessReplaces: FfiConverterRustBuffer<MessReplaces> {
-    override fun read(buf: ByteBuffer): MessReplaces {
-        return MessReplaces(
-            FfiConverterOptionalInt.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: MessReplaces) = (
-            FfiConverterOptionalInt.allocationSize(value.`month`)
-    )
-
-    override fun write(value: MessReplaces, buf: ByteBuffer) {
-            FfiConverterOptionalInt.write(value.`month`, buf)
-    }
-}
-
-
-
-/**
- * One sheet of a menu being imported.
- */
-data class MessSheetPreview (
-    val `name`: kotlin.String
-    , 
-    val `kind`: MessKind
-    , 
-    /**
-     * Days of the month it lists.
-     */
-    val `days`: kotlin.Int
-    , 
-    /**
-     * Day of the month the sample is from: today's when listed, else its first.
-     */
-    val `sampleDay`: kotlin.Int
-    , 
-    /**
-     * Breakfast to Dinner on [`Self::sample_day`].
-     */
-    val `sample`: List<MealSample>
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeMessSheetPreview: FfiConverterRustBuffer<MessSheetPreview> {
-    override fun read(buf: ByteBuffer): MessSheetPreview {
-        return MessSheetPreview(
-            FfiConverterString.read(buf),
-            FfiConverterTypeMessKind.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterSequenceTypeMealSample.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: MessSheetPreview) = (
-            FfiConverterString.allocationSize(value.`name`) +
-            FfiConverterTypeMessKind.allocationSize(value.`kind`) +
-            FfiConverterInt.allocationSize(value.`days`) +
-            FfiConverterInt.allocationSize(value.`sampleDay`) +
-            FfiConverterSequenceTypeMealSample.allocationSize(value.`sample`)
-    )
-
-    override fun write(value: MessSheetPreview, buf: ByteBuffer) {
-            FfiConverterString.write(value.`name`, buf)
-            FfiConverterTypeMessKind.write(value.`kind`, buf)
-            FfiConverterInt.write(value.`days`, buf)
-            FfiConverterInt.write(value.`sampleDay`, buf)
-            FfiConverterSequenceTypeMealSample.write(value.`sample`, buf)
-    }
-}
-
-
-
-/**
- * A key just made (`keys:create`'s answer): [`NewKey::key`] is shown once.
- */
-data class NewKey (
-    val `id`: kotlin.String
-    , 
-    val `key`: kotlin.String
-    , 
-    val `mcpUrl`: kotlin.String
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeNewKey: FfiConverterRustBuffer<NewKey> {
-    override fun read(buf: ByteBuffer): NewKey {
-        return NewKey(
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: NewKey) = (
-            FfiConverterString.allocationSize(value.`id`) +
-            FfiConverterString.allocationSize(value.`key`) +
-            FfiConverterString.allocationSize(value.`mcpUrl`)
-    )
-
-    override fun write(value: NewKey, buf: ByteBuffer) {
-            FfiConverterString.write(value.`id`, buf)
-            FfiConverterString.write(value.`key`, buf)
-            FfiConverterString.write(value.`mcpUrl`, buf)
-    }
-}
-
-
-
-data class Now (
-    /**
-     * Days since 1970 and minutes since midnight, in India.
-     */
-    val `today`: kotlin.Int
-    , 
-    val `minute`: kotlin.Int
-    , 
-    val `classUp`: ClassUp
-    , 
-    val `liveClass`: LiveClass?
-    , 
-    val `examNow`: ExamNow?
-    , 
-    /**
-     * Dated papers not over yet, soonest first; None without a saved schedule.
-     */
-    val `papersAhead`: List<NowPaper>?
-    , 
-    val `meal`: MealNow
-    , 
-    val `tab`: NowTab
-    , 
-    /**
-     * In class: the class or exam (from its reporting time) on now.
-     */
-    val `quiet`: kotlin.String?
-    , 
-    /**
-     * When this answer next changes for the live update or In class (as they are set), unix ms.
-     */
-    val `wakeAtMs`: kotlin.Long?
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeNow: FfiConverterRustBuffer<Now> {
-    override fun read(buf: ByteBuffer): Now {
-        return Now(
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterTypeClassUp.read(buf),
-            FfiConverterOptionalTypeLiveClass.read(buf),
-            FfiConverterOptionalTypeExamNow.read(buf),
-            FfiConverterOptionalSequenceTypeNowPaper.read(buf),
-            FfiConverterTypeMealNow.read(buf),
-            FfiConverterTypeNowTab.read(buf),
-            FfiConverterOptionalString.read(buf),
-            FfiConverterOptionalLong.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: Now) = (
-            FfiConverterInt.allocationSize(value.`today`) +
-            FfiConverterInt.allocationSize(value.`minute`) +
-            FfiConverterTypeClassUp.allocationSize(value.`classUp`) +
-            FfiConverterOptionalTypeLiveClass.allocationSize(value.`liveClass`) +
-            FfiConverterOptionalTypeExamNow.allocationSize(value.`examNow`) +
-            FfiConverterOptionalSequenceTypeNowPaper.allocationSize(value.`papersAhead`) +
-            FfiConverterTypeMealNow.allocationSize(value.`meal`) +
-            FfiConverterTypeNowTab.allocationSize(value.`tab`) +
-            FfiConverterOptionalString.allocationSize(value.`quiet`) +
-            FfiConverterOptionalLong.allocationSize(value.`wakeAtMs`)
-    )
-
-    override fun write(value: Now, buf: ByteBuffer) {
-            FfiConverterInt.write(value.`today`, buf)
-            FfiConverterInt.write(value.`minute`, buf)
-            FfiConverterTypeClassUp.write(value.`classUp`, buf)
-            FfiConverterOptionalTypeLiveClass.write(value.`liveClass`, buf)
-            FfiConverterOptionalTypeExamNow.write(value.`examNow`, buf)
-            FfiConverterOptionalSequenceTypeNowPaper.write(value.`papersAhead`, buf)
-            FfiConverterTypeMealNow.write(value.`meal`, buf)
-            FfiConverterTypeNowTab.write(value.`tab`, buf)
-            FfiConverterOptionalString.write(value.`quiet`, buf)
-            FfiConverterOptionalLong.write(value.`wakeAtMs`, buf)
-    }
-}
-
-
-
-/**
- * A dated paper of exam `exam` ("CAT-II"), on `day`; `end` (minutes since midnight) falls back
- * on the exam's paper length. Times are unix ms, None without a time.
- */
-data class NowPaper (
-    val `exam`: kotlin.String
-    , 
-    val `paper`: ScheduledPaper
-    , 
-    val `day`: kotlin.Int
-    , 
-    val `end`: kotlin.Int?
-    , 
-    val `startMs`: kotlin.Long?
-    , 
-    val `endMs`: kotlin.Long?
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeNowPaper: FfiConverterRustBuffer<NowPaper> {
-    override fun read(buf: ByteBuffer): NowPaper {
-        return NowPaper(
-            FfiConverterString.read(buf),
-            FfiConverterTypeScheduledPaper.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterOptionalInt.read(buf),
-            FfiConverterOptionalLong.read(buf),
-            FfiConverterOptionalLong.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: NowPaper) = (
-            FfiConverterString.allocationSize(value.`exam`) +
-            FfiConverterTypeScheduledPaper.allocationSize(value.`paper`) +
-            FfiConverterInt.allocationSize(value.`day`) +
-            FfiConverterOptionalInt.allocationSize(value.`end`) +
-            FfiConverterOptionalLong.allocationSize(value.`startMs`) +
-            FfiConverterOptionalLong.allocationSize(value.`endMs`)
-    )
-
-    override fun write(value: NowPaper, buf: ByteBuffer) {
-            FfiConverterString.write(value.`exam`, buf)
-            FfiConverterTypeScheduledPaper.write(value.`paper`, buf)
-            FfiConverterInt.write(value.`day`, buf)
-            FfiConverterOptionalInt.write(value.`end`, buf)
-            FfiConverterOptionalLong.write(value.`startMs`, buf)
-            FfiConverterOptionalLong.write(value.`endMs`, buf)
-    }
-}
-
-
-
-/**
  * The security-OTP challenge the app's sheet shows.
  */
 data class OtpChallenge (
@@ -20967,92 +19439,6 @@ public object FfiConverterTypeOtpEntryView: FfiConverterRustBuffer<OtpEntryView>
 
 
 /**
- * A page of [`Core::fetch_pages`], and why it was not fetched.
- */
-data class PageFetched (
-    val `name`: kotlin.String
-    , 
-    val `error`: CoreException?
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypePageFetched: FfiConverterRustBuffer<PageFetched> {
-    override fun read(buf: ByteBuffer): PageFetched {
-        return PageFetched(
-            FfiConverterString.read(buf),
-            FfiConverterOptionalTypeCoreError.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: PageFetched) = (
-            FfiConverterString.allocationSize(value.`name`) +
-            FfiConverterOptionalTypeCoreError.allocationSize(value.`error`)
-    )
-
-    override fun write(value: PageFetched, buf: ByteBuffer) {
-            FfiConverterString.write(value.`name`, buf)
-            FfiConverterOptionalTypeCoreError.write(value.`error`, buf)
-    }
-}
-
-
-
-/**
- * The MCP client (Claude and others) whose sign-in page shows a pairing code: asked before the
- * student approves, so the sheet can name it.
- */
-data class PairApp (
-    val `name`: kotlin.String
-    , 
-    /**
-     * Where the client goes back to (`claude.ai`), from its redirect URI.
-     */
-    val `host`: kotlin.String
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypePairApp: FfiConverterRustBuffer<PairApp> {
-    override fun read(buf: ByteBuffer): PairApp {
-        return PairApp(
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: PairApp) = (
-            FfiConverterString.allocationSize(value.`name`) +
-            FfiConverterString.allocationSize(value.`host`)
-    )
-
-    override fun write(value: PairApp, buf: ByteBuffer) {
-            FfiConverterString.write(value.`name`, buf)
-            FfiConverterString.write(value.`host`, buf)
-    }
-}
-
-
-
-/**
  * What the app hands [`Core::new`]: its 4 platform I/O ports ([`Host`]), OTP prompt,
  * Developer config and this phone's name. One record, so the app can't leave a piece out.
  */
@@ -21121,1493 +19507,6 @@ public object FfiConverterTypePlatform: FfiConverterRustBuffer<Platform> {
             FfiConverterString.write(value.`deviceLabel`, buf)
     }
 }
-
-
-
-/**
- * Network capabilities read from Android's `ConnectivityManager` so Rust decides whether a
- * background account proof may run.
- */
-data class ProofConnectivity (
-    val `unmetered`: kotlin.Boolean
-    , 
-    val `validated`: kotlin.Boolean
-    , 
-    val `cellular`: kotlin.Boolean
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeProofConnectivity: FfiConverterRustBuffer<ProofConnectivity> {
-    override fun read(buf: ByteBuffer): ProofConnectivity {
-        return ProofConnectivity(
-            FfiConverterBoolean.read(buf),
-            FfiConverterBoolean.read(buf),
-            FfiConverterBoolean.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: ProofConnectivity) = (
-            FfiConverterBoolean.allocationSize(value.`unmetered`) +
-            FfiConverterBoolean.allocationSize(value.`validated`) +
-            FfiConverterBoolean.allocationSize(value.`cellular`)
-    )
-
-    override fun write(value: ProofConnectivity, buf: ByteBuffer) {
-            FfiConverterBoolean.write(value.`unmetered`, buf)
-            FfiConverterBoolean.write(value.`validated`, buf)
-            FfiConverterBoolean.write(value.`cellular`, buf)
-    }
-}
-
-
-
-/**
- * [`Core::saved_account`]'s answer.
- */
-data class SavedAccount (
-    val `username`: kotlin.String
-    , 
-    /**
-     * Known once signed in.
-     */
-    val `registrationNumber`: kotlin.String?
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeSavedAccount: FfiConverterRustBuffer<SavedAccount> {
-    override fun read(buf: ByteBuffer): SavedAccount {
-        return SavedAccount(
-            FfiConverterString.read(buf),
-            FfiConverterOptionalString.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: SavedAccount) = (
-            FfiConverterString.allocationSize(value.`username`) +
-            FfiConverterOptionalString.allocationSize(value.`registrationNumber`)
-    )
-
-    override fun write(value: SavedAccount, buf: ByteBuffer) {
-            FfiConverterString.write(value.`username`, buf)
-            FfiConverterOptionalString.write(value.`registrationNumber`, buf)
-    }
-}
-
-
-
-/**
- * The sealed VTOP password the server keeps to sign in by itself.
- */
-data class SavedVault (
-    val `at`: kotlin.Long
-    , 
-    /**
-     * None: kept until VTOP rejects it or the student forgets it.
-     */
-    val `expiresAt`: kotlin.Long?
-    , 
-    /**
-     * It carries Gmail access to read the sign-in code.
-     */
-    val `gmail`: kotlin.Boolean
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeSavedVault: FfiConverterRustBuffer<SavedVault> {
-    override fun read(buf: ByteBuffer): SavedVault {
-        return SavedVault(
-            FfiConverterLong.read(buf),
-            FfiConverterOptionalLong.read(buf),
-            FfiConverterBoolean.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: SavedVault) = (
-            FfiConverterLong.allocationSize(value.`at`) +
-            FfiConverterOptionalLong.allocationSize(value.`expiresAt`) +
-            FfiConverterBoolean.allocationSize(value.`gmail`)
-    )
-
-    override fun write(value: SavedVault, buf: ByteBuffer) {
-            FfiConverterLong.write(value.`at`, buf)
-            FfiConverterOptionalLong.write(value.`expiresAt`, buf)
-            FfiConverterBoolean.write(value.`gmail`, buf)
-    }
-}
-
-
-
-/**
- * The student's account on the server (`account:view`).
- */
-data class ServerAccount (
-    val `registrationNumber`: kotlin.String
-    , 
-    /**
-     * When the server made the account (None from servers that don't say).
-     */
-    val `createdAt`: kotlin.Long?
-    , 
-    /**
-     * The semester connected apps read; None is the newest.
-     */
-    val `semesterId`: kotlin.String?
-    , 
-    val `link`: ServerLink
-    , 
-    val `storage`: ServerStorage
-    , 
-    /**
-     * The student has a forwarding address, on this phone or another.
-     */
-    val `forwarding`: kotlin.Boolean
-    , 
-    /**
-     * When VTOP last rejected the saved password on the server.
-     */
-    val `credentialsRejectedAt`: kotlin.Long?
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeServerAccount: FfiConverterRustBuffer<ServerAccount> {
-    override fun read(buf: ByteBuffer): ServerAccount {
-        return ServerAccount(
-            FfiConverterString.read(buf),
-            FfiConverterOptionalLong.read(buf),
-            FfiConverterOptionalString.read(buf),
-            FfiConverterTypeServerLink.read(buf),
-            FfiConverterTypeServerStorage.read(buf),
-            FfiConverterBoolean.read(buf),
-            FfiConverterOptionalLong.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: ServerAccount) = (
-            FfiConverterString.allocationSize(value.`registrationNumber`) +
-            FfiConverterOptionalLong.allocationSize(value.`createdAt`) +
-            FfiConverterOptionalString.allocationSize(value.`semesterId`) +
-            FfiConverterTypeServerLink.allocationSize(value.`link`) +
-            FfiConverterTypeServerStorage.allocationSize(value.`storage`) +
-            FfiConverterBoolean.allocationSize(value.`forwarding`) +
-            FfiConverterOptionalLong.allocationSize(value.`credentialsRejectedAt`)
-    )
-
-    override fun write(value: ServerAccount, buf: ByteBuffer) {
-            FfiConverterString.write(value.`registrationNumber`, buf)
-            FfiConverterOptionalLong.write(value.`createdAt`, buf)
-            FfiConverterOptionalString.write(value.`semesterId`, buf)
-            FfiConverterTypeServerLink.write(value.`link`, buf)
-            FfiConverterTypeServerStorage.write(value.`storage`, buf)
-            FfiConverterBoolean.write(value.`forwarding`, buf)
-            FfiConverterOptionalLong.write(value.`credentialsRejectedAt`, buf)
-    }
-}
-
-
-
-data class ServerSignIn (
-    /**
-     * Unix seconds.
-     */
-    val `at`: kotlin.Long
-    , 
-    /**
-     * The server signed in with the saved password, else a phone did.
-     */
-    val `byServer`: kotlin.Boolean
-    , 
-    val `outcome`: SignInOutcome
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeServerSignIn: FfiConverterRustBuffer<ServerSignIn> {
-    override fun read(buf: ByteBuffer): ServerSignIn {
-        return ServerSignIn(
-            FfiConverterLong.read(buf),
-            FfiConverterBoolean.read(buf),
-            FfiConverterTypeSignInOutcome.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: ServerSignIn) = (
-            FfiConverterLong.allocationSize(value.`at`) +
-            FfiConverterBoolean.allocationSize(value.`byServer`) +
-            FfiConverterTypeSignInOutcome.allocationSize(value.`outcome`)
-    )
-
-    override fun write(value: ServerSignIn, buf: ByteBuffer) {
-            FfiConverterLong.write(value.`at`, buf)
-            FfiConverterBoolean.write(value.`byServer`, buf)
-            FfiConverterTypeSignInOutcome.write(value.`outcome`, buf)
-    }
-}
-
-
-
-/**
- * A connected app's request for this phone's VTOP session, waiting for an answer.
- */
-data class SessionRequest (
-    val `requestId`: kotlin.String
-    , 
-    /**
-     * Unix ms; None from a server before it said.
-     */
-    val `askedAt`: kotlin.Long?
-    , 
-    /**
-     * Unix ms.
-     */
-    val `expiresAt`: kotlin.Long
-    , 
-    /**
-     * Whether the app also asks for the saved password.
-     */
-    val `wantCredentials`: kotlin.Boolean
-    , 
-    /**
-     * Who asked; None for a request the server kept no asker for.
-     */
-    val `asker`: HandoverAsker?
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeSessionRequest: FfiConverterRustBuffer<SessionRequest> {
-    override fun read(buf: ByteBuffer): SessionRequest {
-        return SessionRequest(
-            FfiConverterString.read(buf),
-            FfiConverterOptionalLong.read(buf),
-            FfiConverterLong.read(buf),
-            FfiConverterBoolean.read(buf),
-            FfiConverterOptionalTypeHandoverAsker.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: SessionRequest) = (
-            FfiConverterString.allocationSize(value.`requestId`) +
-            FfiConverterOptionalLong.allocationSize(value.`askedAt`) +
-            FfiConverterLong.allocationSize(value.`expiresAt`) +
-            FfiConverterBoolean.allocationSize(value.`wantCredentials`) +
-            FfiConverterOptionalTypeHandoverAsker.allocationSize(value.`asker`)
-    )
-
-    override fun write(value: SessionRequest, buf: ByteBuffer) {
-            FfiConverterString.write(value.`requestId`, buf)
-            FfiConverterOptionalLong.write(value.`askedAt`, buf)
-            FfiConverterLong.write(value.`expiresAt`, buf)
-            FfiConverterBoolean.write(value.`wantCredentials`, buf)
-            FfiConverterOptionalTypeHandoverAsker.write(value.`asker`, buf)
-    }
-}
-
-
-
-data class SyncResult (
-    val `outcome`: SyncOutcome
-    , 
-    val `fetched`: kotlin.UInt
-    , 
-    val `failed`: kotlin.UInt
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeSyncResult: FfiConverterRustBuffer<SyncResult> {
-    override fun read(buf: ByteBuffer): SyncResult {
-        return SyncResult(
-            FfiConverterTypeSyncOutcome.read(buf),
-            FfiConverterUInt.read(buf),
-            FfiConverterUInt.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: SyncResult) = (
-            FfiConverterTypeSyncOutcome.allocationSize(value.`outcome`) +
-            FfiConverterUInt.allocationSize(value.`fetched`) +
-            FfiConverterUInt.allocationSize(value.`failed`)
-    )
-
-    override fun write(value: SyncResult, buf: ByteBuffer) {
-            FfiConverterTypeSyncOutcome.write(value.`outcome`, buf)
-            FfiConverterUInt.write(value.`fetched`, buf)
-            FfiConverterUInt.write(value.`failed`, buf)
-    }
-}
-
-
-
-/**
- * `updates.json` for one app version: its releases and older ones, newest first, and what it does.
- */
-data class UpdatesGuide (
-    val `releases`: List<GuideRelease>
-    , 
-    val `features`: List<GuideSection>
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeUpdatesGuide: FfiConverterRustBuffer<UpdatesGuide> {
-    override fun read(buf: ByteBuffer): UpdatesGuide {
-        return UpdatesGuide(
-            FfiConverterSequenceTypeGuideRelease.read(buf),
-            FfiConverterSequenceTypeGuideSection.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: UpdatesGuide) = (
-            FfiConverterSequenceTypeGuideRelease.allocationSize(value.`releases`) +
-            FfiConverterSequenceTypeGuideSection.allocationSize(value.`features`)
-    )
-
-    override fun write(value: UpdatesGuide, buf: ByteBuffer) {
-            FfiConverterSequenceTypeGuideRelease.write(value.`releases`, buf)
-            FfiConverterSequenceTypeGuideSection.write(value.`features`, buf)
-    }
-}
-
-
-
-/**
- * How the server uses a saved password (`account:setSettings`); only with one saved.
- */
-data class VaultOptions (
-    /**
-     * Sign in with the saved password at once, without asking a phone first.
-     */
-    val `alwaysUseVault`: kotlin.Boolean
-    , 
-    /**
-     * Otherwise, how long a phone gets to answer first: 10, 20 or 45.
-     */
-    val `phoneWaitSecs`: kotlin.UInt
-    , 
-    /**
-     * How long the saved password is kept: 86400, 172800, or None (until VTOP rejects it).
-     */
-    val `vaultTtlSecs`: kotlin.Long?
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeVaultOptions: FfiConverterRustBuffer<VaultOptions> {
-    override fun read(buf: ByteBuffer): VaultOptions {
-        return VaultOptions(
-            FfiConverterBoolean.read(buf),
-            FfiConverterUInt.read(buf),
-            FfiConverterOptionalLong.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: VaultOptions) = (
-            FfiConverterBoolean.allocationSize(value.`alwaysUseVault`) +
-            FfiConverterUInt.allocationSize(value.`phoneWaitSecs`) +
-            FfiConverterOptionalLong.allocationSize(value.`vaultTtlSecs`)
-    )
-
-    override fun write(value: VaultOptions, buf: ByteBuffer) {
-            FfiConverterBoolean.write(value.`alwaysUseVault`, buf)
-            FfiConverterUInt.write(value.`phoneWaitSecs`, buf)
-            FfiConverterOptionalLong.write(value.`vaultTtlSecs`, buf)
-    }
-}
-
-
-
-/**
- * A page in VTOP's sidebar, under its sidebar `section`.
- */
-data class VtopRecentPage (
-    val `url`: kotlin.String
-    , 
-    val `title`: kotlin.String
-    , 
-    val `section`: kotlin.String
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeVtopRecentPage: FfiConverterRustBuffer<VtopRecentPage> {
-    override fun read(buf: ByteBuffer): VtopRecentPage {
-        return VtopRecentPage(
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: VtopRecentPage) = (
-            FfiConverterString.allocationSize(value.`url`) +
-            FfiConverterString.allocationSize(value.`title`) +
-            FfiConverterString.allocationSize(value.`section`)
-    )
-
-    override fun write(value: VtopRecentPage, buf: ByteBuffer) {
-            FfiConverterString.write(value.`url`, buf)
-            FfiConverterString.write(value.`title`, buf)
-            FfiConverterString.write(value.`section`, buf)
-    }
-}
-
-
-
-/**
- * What the web view needs to open VTOP signed in.
- */
-data class WebSession (
-    /**
-     * VTOP's origin, e.g. `https://vtop.vitap.ac.in`.
-     */
-    val `baseUrl`: kotlin.String
-    , 
-    /**
-     * The page to load first.
-     */
-    val `startUrl`: kotlin.String
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeWebSession: FfiConverterRustBuffer<WebSession> {
-    override fun read(buf: ByteBuffer): WebSession {
-        return WebSession(
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: WebSession) = (
-            FfiConverterString.allocationSize(value.`baseUrl`) +
-            FfiConverterString.allocationSize(value.`startUrl`)
-    )
-
-    override fun write(value: WebSession, buf: ByteBuffer) {
-            FfiConverterString.write(value.`baseUrl`, buf)
-            FfiConverterString.write(value.`startUrl`, buf)
-    }
-}
-
-
-
-/**
- * Who is signed in and where their account stands: the app's screens follow it (the login
- * screen or the shell), Kotlin lets go of a student's things when another one's `username`
- * comes, and Settings' "Needs attention", the profile and the sign-in problems read the
- * standing. Rust's alone: Kotlin hears it through [`Core::watch_account`].
- */
-sealed class AccountStatus {
-    
-    object SignedOut : AccountStatus()
-    
-    
-    /**
-     * `username` (the VTOP login, as saved) is signed in: their account is saved and their
-     * session installed, or their password waits on the Keystore.
-     */
-    data class SignedIn(
-        val `username`: kotlin.String, 
-        val `standing`: vitapmate.core.Standing) : AccountStatus()
-        
-    {
-        
-
-        companion object
-    }
-    
-
-    
-
-    
-    
-
-
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeAccountStatus : FfiConverterRustBuffer<AccountStatus>{
-    override fun read(buf: ByteBuffer): AccountStatus {
-        return when(buf.getInt()) {
-            1 -> AccountStatus.SignedOut
-            2 -> AccountStatus.SignedIn(
-                FfiConverterString.read(buf),
-                FfiConverterTypeStanding.read(buf),
-                )
-            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
-        }
-    }
-
-    override fun allocationSize(value: AccountStatus): ULong = when(value) {
-        is AccountStatus.SignedOut -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-            )
-        }
-        is AccountStatus.SignedIn -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-                + FfiConverterString.allocationSize(value.`username`)
-                + FfiConverterTypeStanding.allocationSize(value.`standing`)
-            )
-        }
-    }
-
-    override fun write(value: AccountStatus, buf: ByteBuffer) {
-        when(value) {
-            is AccountStatus.SignedOut -> {
-                buf.putInt(1)
-                Unit
-            }
-            is AccountStatus.SignedIn -> {
-                buf.putInt(2)
-                FfiConverterString.write(value.`username`, buf)
-                FfiConverterTypeStanding.write(value.`standing`, buf)
-                Unit
-            }
-        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
-    }
-}
-
-
-
-
-
-/**
- * What the assistant asked for.
- */
-sealed class AssistantAsk {
-    
-    /**
-     * The class on now, else the next one within a week.
-     */
-    object NextClass : AssistantAsk()
-    
-    
-    data class Classes(
-        val `daysFromToday`: kotlin.Int) : AssistantAsk()
-        
-    {
-        
-
-        companion object
-    }
-    
-    object Attendance : AssistantAsk()
-    
-    
-    object AttendancePlan : AssistantAsk()
-    
-    
-    data class Exams(
-        val `includePast`: kotlin.Boolean) : AssistantAsk()
-        
-    {
-        
-
-        companion object
-    }
-    
-    object Marks : AssistantAsk()
-    
-    
-    object Grades : AssistantAsk()
-    
-    
-    object Outings : AssistantAsk()
-    
-    
-    data class Calendar(
-        val `fromDaysFromToday`: kotlin.Int, 
-        val `days`: kotlin.Int) : AssistantAsk()
-        
-    {
-        
-
-        companion object
-    }
-    
-    /**
-     * A day's menu from the decoded spreadsheet `tables` of document `name`, on the student's
-     * picked sheet (else the first), with their mess timings.
-     */
-    data class MessMenu(
-        val `tables`: List<vitapmate.domain.MessTable>, 
-        val `name`: kotlin.String, 
-        val `daysFromToday`: kotlin.Int) : AssistantAsk()
-        
-    {
-        
-
-        companion object
-    }
-    
-
-    
-
-    
-    
-
-
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeAssistantAsk : FfiConverterRustBuffer<AssistantAsk>{
-    override fun read(buf: ByteBuffer): AssistantAsk {
-        return when(buf.getInt()) {
-            1 -> AssistantAsk.NextClass
-            2 -> AssistantAsk.Classes(
-                FfiConverterInt.read(buf),
-                )
-            3 -> AssistantAsk.Attendance
-            4 -> AssistantAsk.AttendancePlan
-            5 -> AssistantAsk.Exams(
-                FfiConverterBoolean.read(buf),
-                )
-            6 -> AssistantAsk.Marks
-            7 -> AssistantAsk.Grades
-            8 -> AssistantAsk.Outings
-            9 -> AssistantAsk.Calendar(
-                FfiConverterInt.read(buf),
-                FfiConverterInt.read(buf),
-                )
-            10 -> AssistantAsk.MessMenu(
-                FfiConverterSequenceTypeMessTable.read(buf),
-                FfiConverterString.read(buf),
-                FfiConverterInt.read(buf),
-                )
-            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
-        }
-    }
-
-    override fun allocationSize(value: AssistantAsk): ULong = when(value) {
-        is AssistantAsk.NextClass -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-            )
-        }
-        is AssistantAsk.Classes -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-                + FfiConverterInt.allocationSize(value.`daysFromToday`)
-            )
-        }
-        is AssistantAsk.Attendance -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-            )
-        }
-        is AssistantAsk.AttendancePlan -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-            )
-        }
-        is AssistantAsk.Exams -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-                + FfiConverterBoolean.allocationSize(value.`includePast`)
-            )
-        }
-        is AssistantAsk.Marks -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-            )
-        }
-        is AssistantAsk.Grades -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-            )
-        }
-        is AssistantAsk.Outings -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-            )
-        }
-        is AssistantAsk.Calendar -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-                + FfiConverterInt.allocationSize(value.`fromDaysFromToday`)
-                + FfiConverterInt.allocationSize(value.`days`)
-            )
-        }
-        is AssistantAsk.MessMenu -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-                + FfiConverterSequenceTypeMessTable.allocationSize(value.`tables`)
-                + FfiConverterString.allocationSize(value.`name`)
-                + FfiConverterInt.allocationSize(value.`daysFromToday`)
-            )
-        }
-    }
-
-    override fun write(value: AssistantAsk, buf: ByteBuffer) {
-        when(value) {
-            is AssistantAsk.NextClass -> {
-                buf.putInt(1)
-                Unit
-            }
-            is AssistantAsk.Classes -> {
-                buf.putInt(2)
-                FfiConverterInt.write(value.`daysFromToday`, buf)
-                Unit
-            }
-            is AssistantAsk.Attendance -> {
-                buf.putInt(3)
-                Unit
-            }
-            is AssistantAsk.AttendancePlan -> {
-                buf.putInt(4)
-                Unit
-            }
-            is AssistantAsk.Exams -> {
-                buf.putInt(5)
-                FfiConverterBoolean.write(value.`includePast`, buf)
-                Unit
-            }
-            is AssistantAsk.Marks -> {
-                buf.putInt(6)
-                Unit
-            }
-            is AssistantAsk.Grades -> {
-                buf.putInt(7)
-                Unit
-            }
-            is AssistantAsk.Outings -> {
-                buf.putInt(8)
-                Unit
-            }
-            is AssistantAsk.Calendar -> {
-                buf.putInt(9)
-                FfiConverterInt.write(value.`fromDaysFromToday`, buf)
-                FfiConverterInt.write(value.`days`, buf)
-                Unit
-            }
-            is AssistantAsk.MessMenu -> {
-                buf.putInt(10)
-                FfiConverterSequenceTypeMessTable.write(value.`tables`, buf)
-                FfiConverterString.write(value.`name`, buf)
-                FfiConverterInt.write(value.`daysFromToday`, buf)
-                Unit
-            }
-        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
-    }
-}
-
-
-
-
-
-/**
- * How a worker run ended.
- */
-sealed class BiometricRun {
-    
-    /**
-     * Every missing day is in.
-     */
-    object Done : BiometricRun()
-    
-    
-    /**
-     * Hand on to a fresh run (attempt 0) after `delay_secs`: the run's time is up, or VTOP
-     * dropped after some days came in.
-     */
-    data class Rerun(
-        val `delaySecs`: kotlin.ULong) : BiometricRun()
-        
-    {
-        
-
-        companion object
-    }
-    
-    /**
-     * VTOP unreachable with nothing fetched: WorkManager retries with its backoff.
-     */
-    object Retry : BiometricRun()
-    
-    
-    /**
-     * A sign-in is needed first.
-     */
-    object SignIn : BiometricRun()
-    
-    
-    /**
-     * Unreachable [`MAX_STALLS`] runs in a row.
-     */
-    object GiveUp : BiometricRun()
-    
-    
-
-    
-
-    
-    
-
-
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeBiometricRun : FfiConverterRustBuffer<BiometricRun>{
-    override fun read(buf: ByteBuffer): BiometricRun {
-        return when(buf.getInt()) {
-            1 -> BiometricRun.Done
-            2 -> BiometricRun.Rerun(
-                FfiConverterULong.read(buf),
-                )
-            3 -> BiometricRun.Retry
-            4 -> BiometricRun.SignIn
-            5 -> BiometricRun.GiveUp
-            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
-        }
-    }
-
-    override fun allocationSize(value: BiometricRun): ULong = when(value) {
-        is BiometricRun.Done -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-            )
-        }
-        is BiometricRun.Rerun -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-                + FfiConverterULong.allocationSize(value.`delaySecs`)
-            )
-        }
-        is BiometricRun.Retry -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-            )
-        }
-        is BiometricRun.SignIn -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-            )
-        }
-        is BiometricRun.GiveUp -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-            )
-        }
-    }
-
-    override fun write(value: BiometricRun, buf: ByteBuffer) {
-        when(value) {
-            is BiometricRun.Done -> {
-                buf.putInt(1)
-                Unit
-            }
-            is BiometricRun.Rerun -> {
-                buf.putInt(2)
-                FfiConverterULong.write(value.`delaySecs`, buf)
-                Unit
-            }
-            is BiometricRun.Retry -> {
-                buf.putInt(3)
-                Unit
-            }
-            is BiometricRun.SignIn -> {
-                buf.putInt(4)
-                Unit
-            }
-            is BiometricRun.GiveUp -> {
-                buf.putInt(5)
-                Unit
-            }
-        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
-    }
-}
-
-
-
-
-
-/**
- * Outcome of one [`Core::biometric_step`] slice.
- */
-sealed class BiometricStep {
-    
-    /**
-     * Every missing day for the semester is now cached or skipped.
-     */
-    data class Done(
-        val `fetched`: kotlin.UInt) : BiometricStep()
-        
-    {
-        
-
-        companion object
-    }
-    
-    /**
-     * More days remain: the budget ran out, or VTOP dropped after some days came in.
-     */
-    data class More(
-        val `fetched`: kotlin.UInt) : BiometricStep()
-        
-    {
-        
-
-        companion object
-    }
-    
-    /**
-     * Stopped on an error (`fetched == 0` on unreachable lets WorkManager retry; sign-in errors stop).
-     */
-    data class Failed(
-        val `problem`: vitapmate.domain.Problem, 
-        val `fetched`: kotlin.UInt) : BiometricStep()
-        
-    {
-        
-
-        companion object
-    }
-    
-
-    
-
-    
-    
-
-
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeBiometricStep : FfiConverterRustBuffer<BiometricStep>{
-    override fun read(buf: ByteBuffer): BiometricStep {
-        return when(buf.getInt()) {
-            1 -> BiometricStep.Done(
-                FfiConverterUInt.read(buf),
-                )
-            2 -> BiometricStep.More(
-                FfiConverterUInt.read(buf),
-                )
-            3 -> BiometricStep.Failed(
-                FfiConverterTypeProblem.read(buf),
-                FfiConverterUInt.read(buf),
-                )
-            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
-        }
-    }
-
-    override fun allocationSize(value: BiometricStep): ULong = when(value) {
-        is BiometricStep.Done -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-                + FfiConverterUInt.allocationSize(value.`fetched`)
-            )
-        }
-        is BiometricStep.More -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-                + FfiConverterUInt.allocationSize(value.`fetched`)
-            )
-        }
-        is BiometricStep.Failed -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-                + FfiConverterTypeProblem.allocationSize(value.`problem`)
-                + FfiConverterUInt.allocationSize(value.`fetched`)
-            )
-        }
-    }
-
-    override fun write(value: BiometricStep, buf: ByteBuffer) {
-        when(value) {
-            is BiometricStep.Done -> {
-                buf.putInt(1)
-                FfiConverterUInt.write(value.`fetched`, buf)
-                Unit
-            }
-            is BiometricStep.More -> {
-                buf.putInt(2)
-                FfiConverterUInt.write(value.`fetched`, buf)
-                Unit
-            }
-            is BiometricStep.Failed -> {
-                buf.putInt(3)
-                FfiConverterTypeProblem.write(value.`problem`, buf)
-                FfiConverterUInt.write(value.`fetched`, buf)
-                Unit
-            }
-        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
-    }
-}
-
-
-
-
-
-/**
- * Which cached pages [`Core::dev_clear_cache`] removes.
- */
-
-enum class CacheScope {
-    
-    /**
-     * The selected semester's pages: attendance and its histories, timetable, calendar,
-     * marks and when each was seen, exams, grades.
-     */
-    SEMESTER,
-    /**
-     * Every semester's pages, the profile and the grade history.
-     */
-    ALL;
-
-    
-
-
-    companion object
-}
-
-
-/**
- * @suppress
- */
-public object FfiConverterTypeCacheScope: FfiConverterRustBuffer<CacheScope> {
-    override fun read(buf: ByteBuffer) = try {
-        CacheScope.values()[buf.getInt() - 1]
-    } catch (e: IndexOutOfBoundsException) {
-        throw RuntimeException("invalid enum value, something is very wrong!!", e)
-    }
-
-    override fun allocationSize(value: CacheScope) = 4UL
-
-    override fun write(value: CacheScope, buf: ByteBuffer) {
-        buf.putInt(value.ordinal + 1)
-    }
-}
-
-
-
-
-
-/**
- * The class on now, else the next one within a week.
- */
-sealed class ClassUp {
-    
-    object NoTimetable : ClassUp()
-    
-    
-    object NoneAhead : ClassUp()
-    
-    
-    /**
-     * `slot` on `day` (days since 1970, India), on now or later; `classes` are that day's.
-     */
-    data class Up(
-        val `day`: kotlin.Int, 
-        val `slot`: vitapmate.domain.ClassSlot, 
-        val `onNow`: kotlin.Boolean, 
-        val `classes`: List<vitapmate.domain.ClassSlot>) : ClassUp()
-        
-    {
-        
-
-        companion object
-    }
-    
-
-    
-
-    
-    
-
-
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeClassUp : FfiConverterRustBuffer<ClassUp>{
-    override fun read(buf: ByteBuffer): ClassUp {
-        return when(buf.getInt()) {
-            1 -> ClassUp.NoTimetable
-            2 -> ClassUp.NoneAhead
-            3 -> ClassUp.Up(
-                FfiConverterInt.read(buf),
-                FfiConverterTypeClassSlot.read(buf),
-                FfiConverterBoolean.read(buf),
-                FfiConverterSequenceTypeClassSlot.read(buf),
-                )
-            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
-        }
-    }
-
-    override fun allocationSize(value: ClassUp): ULong = when(value) {
-        is ClassUp.NoTimetable -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-            )
-        }
-        is ClassUp.NoneAhead -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-            )
-        }
-        is ClassUp.Up -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-                + FfiConverterInt.allocationSize(value.`day`)
-                + FfiConverterTypeClassSlot.allocationSize(value.`slot`)
-                + FfiConverterBoolean.allocationSize(value.`onNow`)
-                + FfiConverterSequenceTypeClassSlot.allocationSize(value.`classes`)
-            )
-        }
-    }
-
-    override fun write(value: ClassUp, buf: ByteBuffer) {
-        when(value) {
-            is ClassUp.NoTimetable -> {
-                buf.putInt(1)
-                Unit
-            }
-            is ClassUp.NoneAhead -> {
-                buf.putInt(2)
-                Unit
-            }
-            is ClassUp.Up -> {
-                buf.putInt(3)
-                FfiConverterInt.write(value.`day`, buf)
-                FfiConverterTypeClassSlot.write(value.`slot`, buf)
-                FfiConverterBoolean.write(value.`onNow`, buf)
-                FfiConverterSequenceTypeClassSlot.write(value.`classes`, buf)
-                Unit
-            }
-        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
-    }
-}
-
-
-
-
-
-/**
- * What the confirmation mail offers: the code to type in Gmail, the link to open, or both.
- */
-sealed class ConfirmBy {
-    
-    data class Code(
-        val `code`: kotlin.String) : ConfirmBy()
-        
-    {
-        
-
-        companion object
-    }
-    
-    /**
-     * Gmail's confirm link, already checked by [`gmail_link`].
-     */
-    data class Link(
-        val `link`: kotlin.String) : ConfirmBy()
-        
-    {
-        
-
-        companion object
-    }
-    
-    data class CodeAndLink(
-        val `code`: kotlin.String, 
-        val `link`: kotlin.String) : ConfirmBy()
-        
-    {
-        
-
-        companion object
-    }
-    
-    /**
-     * Neither came through: the student confirms in Gmail itself.
-     */
-    object Neither : ConfirmBy()
-    
-    
-
-    
-
-    
-    
-
-
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeConfirmBy : FfiConverterRustBuffer<ConfirmBy>{
-    override fun read(buf: ByteBuffer): ConfirmBy {
-        return when(buf.getInt()) {
-            1 -> ConfirmBy.Code(
-                FfiConverterString.read(buf),
-                )
-            2 -> ConfirmBy.Link(
-                FfiConverterString.read(buf),
-                )
-            3 -> ConfirmBy.CodeAndLink(
-                FfiConverterString.read(buf),
-                FfiConverterString.read(buf),
-                )
-            4 -> ConfirmBy.Neither
-            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
-        }
-    }
-
-    override fun allocationSize(value: ConfirmBy): ULong = when(value) {
-        is ConfirmBy.Code -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-                + FfiConverterString.allocationSize(value.`code`)
-            )
-        }
-        is ConfirmBy.Link -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-                + FfiConverterString.allocationSize(value.`link`)
-            )
-        }
-        is ConfirmBy.CodeAndLink -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-                + FfiConverterString.allocationSize(value.`code`)
-                + FfiConverterString.allocationSize(value.`link`)
-            )
-        }
-        is ConfirmBy.Neither -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-            )
-        }
-    }
-
-    override fun write(value: ConfirmBy, buf: ByteBuffer) {
-        when(value) {
-            is ConfirmBy.Code -> {
-                buf.putInt(1)
-                FfiConverterString.write(value.`code`, buf)
-                Unit
-            }
-            is ConfirmBy.Link -> {
-                buf.putInt(2)
-                FfiConverterString.write(value.`link`, buf)
-                Unit
-            }
-            is ConfirmBy.CodeAndLink -> {
-                buf.putInt(3)
-                FfiConverterString.write(value.`code`, buf)
-                FfiConverterString.write(value.`link`, buf)
-                Unit
-            }
-            is ConfirmBy.Neither -> {
-                buf.putInt(4)
-                Unit
-            }
-        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
-    }
-}
-
-
-
-
-
-/**
- * Whose Gmail asked to forward, as far as the app can tell.
- */
-
-enum class ConfirmFrom {
-    
-    /**
-     * The student's college mail (`@vitapstudent.ac.in` with their regno, or the profile's
-     * `vit_email`), where VTOP sends its OTPs.
-     */
-    COLLEGE_INBOX,
-    /**
-     * Another address on the student's saved profile: theirs, but VTOP's OTPs don't go there.
-     */
-    OWN_OTHER,
-    /**
-     * An address the app doesn't know.
-     */
-    UNKNOWN,
-    /**
-     * The mail named no address, or the app has nothing to tell the college mail by (no
-     * regno, no saved profile).
-     */
-    NOT_SAID;
-
-    
-
-
-    companion object
-}
-
-
-/**
- * @suppress
- */
-public object FfiConverterTypeConfirmFrom: FfiConverterRustBuffer<ConfirmFrom> {
-    override fun read(buf: ByteBuffer) = try {
-        ConfirmFrom.values()[buf.getInt() - 1]
-    } catch (e: IndexOutOfBoundsException) {
-        throw RuntimeException("invalid enum value, something is very wrong!!", e)
-    }
-
-    override fun allocationSize(value: ConfirmFrom) = 4UL
-
-    override fun write(value: ConfirmFrom, buf: ByteBuffer) {
-        buf.putInt(value.ordinal + 1)
-    }
-}
-
-
 
 
 
@@ -22815,408 +19714,12 @@ public object FfiConverterTypeConsentAsk : FfiConverterRustBuffer<ConsentAsk>{
 
 
 /**
- * This phone's forwarding address and how far its setup got, for the app.
- */
-sealed class Forwarding {
-    
-    /**
-     * No address on this phone.
-     */
-    data class Off(
-        /**
-         * What the Gmail filter matches in From.
-         */
-        val `sender`: kotlin.String, 
-        val `readiness`: vitapmate.core.ForwardingReadiness, 
-        val `uses`: vitapmate.core.ForwardingUses) : Forwarding()
-        
-    {
-        
-
-        companion object
-    }
-    
-    /**
-     * An address, not finished setting up in Gmail yet (or kept from v2 and not rejoined).
-     */
-    data class Waiting(
-        val `address`: kotlin.String, 
-        val `sender`: kotlin.String, 
-        /**
-         * The latest Gmail confirmation that arrived.
-         */
-        val `confirmation`: vitapmate.core.GmailConfirmation?, 
-        /**
-         * Unix seconds of the latest forwarded mail of either kind.
-         */
-        val `lastMailAt`: kotlin.Long?, 
-        val `readiness`: vitapmate.core.ForwardingReadiness, 
-        val `uses`: vitapmate.core.ForwardingUses, 
-        val `step`: vitapmate.core.SetupStep, 
-        /**
-         * The student's college mail from their saved profile, where VTOP sends OTPs.
-         */
-        val `collegeMail`: kotlin.String?) : Forwarding()
-        
-    {
-        
-
-        companion object
-    }
-    
-    /**
-     * Forwarding is set up: an OTP came through, or the student marked setup done after
-     * Gmail's confirmation arrived.
-     */
-    data class On(
-        val `address`: kotlin.String, 
-        val `sender`: kotlin.String, 
-        /**
-         * Unix seconds of the latest forwarded OTP; None when marked done before one came.
-         */
-        val `lastOtpAt`: kotlin.Long?, 
-        val `lastMailAt`: kotlin.Long?, 
-        val `readiness`: vitapmate.core.ForwardingReadiness, 
-        val `uses`: vitapmate.core.ForwardingUses, 
-        val `hint`: vitapmate.core.ForwardingHint?, 
-        /**
-         * A Gmail confirmation newer than every mail before it (Gmail asked again, perhaps for
-         * another Gmail), not opened or set aside yet.
-         */
-        val `confirmation`: vitapmate.core.GmailConfirmation?, 
-        val `collegeMail`: kotlin.String?) : Forwarding()
-        
-    {
-        
-
-        companion object
-    }
-    
-
-    
-
-    
-    
-    /**
-     * Unix seconds of the latest forwarded mail of either kind.
-     */ fun `lastMailAt`(): kotlin.Long? {
-            return FfiConverterOptionalLong.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_forwarding_last_mail_at(FfiConverterTypeForwarding.lower(this),
-        _status)
-}
-    )
-    }
-    
-
-    
-    /**
-     * What forwarding is good for now (OTP auto-fill, background sync).
-     */ fun `uses`(): ForwardingUses {
-            return FfiConverterTypeForwardingUses.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_forwarding_uses(FfiConverterTypeForwarding.lower(this),
-        _status)
-}
-    )
-    }
-    
-
-    
-    /**
-     * The address the sheet watches for Gmail's mail: while waiting, and not while rejoining,
-     * where the server doesn't know this phone on the address yet.
-     */ fun `watchedAddress`(): kotlin.String? {
-            return FfiConverterOptionalString.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_forwarding_watched_address(FfiConverterTypeForwarding.lower(this),
-        _status)
-}
-    )
-    }
-    
-
-    
-    /**
-     * Whether coming back to the sheet is worth a quiet check: Gmail's mail awaited, a newer
-     * confirmation, or a typed-OTP hint shown.
-     */ fun `worthQuietCheck`(): kotlin.Boolean {
-            return FfiConverterBoolean.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_forwarding_worth_quiet_check(FfiConverterTypeForwarding.lower(this),
-        _status)
-}
-    )
-    }
-    
-
-    
-
-
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeForwarding : FfiConverterRustBuffer<Forwarding>{
-    override fun read(buf: ByteBuffer): Forwarding {
-        return when(buf.getInt()) {
-            1 -> Forwarding.Off(
-                FfiConverterString.read(buf),
-                FfiConverterTypeForwardingReadiness.read(buf),
-                FfiConverterTypeForwardingUses.read(buf),
-                )
-            2 -> Forwarding.Waiting(
-                FfiConverterString.read(buf),
-                FfiConverterString.read(buf),
-                FfiConverterOptionalTypeGmailConfirmation.read(buf),
-                FfiConverterOptionalLong.read(buf),
-                FfiConverterTypeForwardingReadiness.read(buf),
-                FfiConverterTypeForwardingUses.read(buf),
-                FfiConverterTypeSetupStep.read(buf),
-                FfiConverterOptionalString.read(buf),
-                )
-            3 -> Forwarding.On(
-                FfiConverterString.read(buf),
-                FfiConverterString.read(buf),
-                FfiConverterOptionalLong.read(buf),
-                FfiConverterOptionalLong.read(buf),
-                FfiConverterTypeForwardingReadiness.read(buf),
-                FfiConverterTypeForwardingUses.read(buf),
-                FfiConverterOptionalTypeForwardingHint.read(buf),
-                FfiConverterOptionalTypeGmailConfirmation.read(buf),
-                FfiConverterOptionalString.read(buf),
-                )
-            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
-        }
-    }
-
-    override fun allocationSize(value: Forwarding): ULong = when(value) {
-        is Forwarding.Off -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-                + FfiConverterString.allocationSize(value.`sender`)
-                + FfiConverterTypeForwardingReadiness.allocationSize(value.`readiness`)
-                + FfiConverterTypeForwardingUses.allocationSize(value.`uses`)
-            )
-        }
-        is Forwarding.Waiting -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-                + FfiConverterString.allocationSize(value.`address`)
-                + FfiConverterString.allocationSize(value.`sender`)
-                + FfiConverterOptionalTypeGmailConfirmation.allocationSize(value.`confirmation`)
-                + FfiConverterOptionalLong.allocationSize(value.`lastMailAt`)
-                + FfiConverterTypeForwardingReadiness.allocationSize(value.`readiness`)
-                + FfiConverterTypeForwardingUses.allocationSize(value.`uses`)
-                + FfiConverterTypeSetupStep.allocationSize(value.`step`)
-                + FfiConverterOptionalString.allocationSize(value.`collegeMail`)
-            )
-        }
-        is Forwarding.On -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-                + FfiConverterString.allocationSize(value.`address`)
-                + FfiConverterString.allocationSize(value.`sender`)
-                + FfiConverterOptionalLong.allocationSize(value.`lastOtpAt`)
-                + FfiConverterOptionalLong.allocationSize(value.`lastMailAt`)
-                + FfiConverterTypeForwardingReadiness.allocationSize(value.`readiness`)
-                + FfiConverterTypeForwardingUses.allocationSize(value.`uses`)
-                + FfiConverterOptionalTypeForwardingHint.allocationSize(value.`hint`)
-                + FfiConverterOptionalTypeGmailConfirmation.allocationSize(value.`confirmation`)
-                + FfiConverterOptionalString.allocationSize(value.`collegeMail`)
-            )
-        }
-    }
-
-    override fun write(value: Forwarding, buf: ByteBuffer) {
-        when(value) {
-            is Forwarding.Off -> {
-                buf.putInt(1)
-                FfiConverterString.write(value.`sender`, buf)
-                FfiConverterTypeForwardingReadiness.write(value.`readiness`, buf)
-                FfiConverterTypeForwardingUses.write(value.`uses`, buf)
-                Unit
-            }
-            is Forwarding.Waiting -> {
-                buf.putInt(2)
-                FfiConverterString.write(value.`address`, buf)
-                FfiConverterString.write(value.`sender`, buf)
-                FfiConverterOptionalTypeGmailConfirmation.write(value.`confirmation`, buf)
-                FfiConverterOptionalLong.write(value.`lastMailAt`, buf)
-                FfiConverterTypeForwardingReadiness.write(value.`readiness`, buf)
-                FfiConverterTypeForwardingUses.write(value.`uses`, buf)
-                FfiConverterTypeSetupStep.write(value.`step`, buf)
-                FfiConverterOptionalString.write(value.`collegeMail`, buf)
-                Unit
-            }
-            is Forwarding.On -> {
-                buf.putInt(3)
-                FfiConverterString.write(value.`address`, buf)
-                FfiConverterString.write(value.`sender`, buf)
-                FfiConverterOptionalLong.write(value.`lastOtpAt`, buf)
-                FfiConverterOptionalLong.write(value.`lastMailAt`, buf)
-                FfiConverterTypeForwardingReadiness.write(value.`readiness`, buf)
-                FfiConverterTypeForwardingUses.write(value.`uses`, buf)
-                FfiConverterOptionalTypeForwardingHint.write(value.`hint`, buf)
-                FfiConverterOptionalTypeGmailConfirmation.write(value.`confirmation`, buf)
-                FfiConverterOptionalString.write(value.`collegeMail`, buf)
-                Unit
-            }
-        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
-    }
-}
-
-
-
-
-
-/**
- * Something worth a look on a working address. It never changes the state: VTOP may not send
- * an OTP for weeks, so nothing waits for one.
- */
-sealed class ForwardingHint {
-    
-    /**
-     * The student typed an OTP by hand at `at` (unix seconds) and none was forwarded since:
-     * the filter may not be forwarding.
-     */
-    data class TypedOtp(
-        val `at`: kotlin.Long) : ForwardingHint()
-        
-    {
-        
-
-        companion object
-    }
-    
-
-    
-
-    
-    
-
-
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeForwardingHint : FfiConverterRustBuffer<ForwardingHint>{
-    override fun read(buf: ByteBuffer): ForwardingHint {
-        return when(buf.getInt()) {
-            1 -> ForwardingHint.TypedOtp(
-                FfiConverterLong.read(buf),
-                )
-            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
-        }
-    }
-
-    override fun allocationSize(value: ForwardingHint): ULong = when(value) {
-        is ForwardingHint.TypedOtp -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-                + FfiConverterLong.allocationSize(value.`at`)
-            )
-        }
-    }
-
-    override fun write(value: ForwardingHint, buf: ByteBuffer) {
-        when(value) {
-            is ForwardingHint.TypedOtp -> {
-                buf.putInt(1)
-                FfiConverterLong.write(value.`at`, buf)
-                Unit
-            }
-        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
-    }
-}
-
-
-
-
-
-/**
- * An action the student starts on the address. A local one only writes the phone's own progress
- * file (Rust orders it with the rest), so it never waits for, or is turned away by, an action on
- * the network.
- */
-
-enum class ForwardingOp {
-    
-    SETUP,
-    CHECK,
-    MARK_DONE,
-    CONFIRM,
-    IGNORE_CONFIRM,
-    DISMISS,
-    TURN_OFF,
-    DELETE;
-
-     fun `local`(): kotlin.Boolean {
-            return FfiConverterBoolean.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_forwardingop_local(FfiConverterTypeForwardingOp.lower(this),
-        _status)
-}
-    )
-    }
-    
-
-    
-    /**
-     * Names its flow, `forwarding.<tag>`.
-     */ fun `tag`(): kotlin.String {
-            return FfiConverterString.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_forwardingop_tag(FfiConverterTypeForwardingOp.lower(this),
-        _status)
-}
-    )
-    }
-    
-
-    
-
-
-    companion object
-}
-
-
-/**
- * @suppress
- */
-public object FfiConverterTypeForwardingOp: FfiConverterRustBuffer<ForwardingOp> {
-    override fun read(buf: ByteBuffer) = try {
-        ForwardingOp.values()[buf.getInt() - 1]
-    } catch (e: IndexOutOfBoundsException) {
-        throw RuntimeException("invalid enum value, something is very wrong!!", e)
-    }
-
-    override fun allocationSize(value: ForwardingOp) = 4UL
-
-    override fun write(value: ForwardingOp, buf: ByteBuffer) {
-        buf.putInt(value.ordinal + 1)
-    }
-}
-
-
-
-
-
-/**
  * The sheet's state: `status` is None before it loaded.
  */
 sealed class ForwardingPhase {
     
     data class Idle(
-        val `status`: vitapmate.core.Forwarding?) : ForwardingPhase()
+        val `status`: vitapmate.domain.Forwarding?) : ForwardingPhase()
         
     {
         
@@ -23225,8 +19728,8 @@ sealed class ForwardingPhase {
     }
     
     data class Busy(
-        val `op`: vitapmate.core.ForwardingOp, 
-        val `status`: vitapmate.core.Forwarding?) : ForwardingPhase()
+        val `op`: vitapmate.domain.ForwardingOp, 
+        val `status`: vitapmate.domain.Forwarding?) : ForwardingPhase()
         
     {
         
@@ -23352,1569 +19855,6 @@ public object FfiConverterTypeForwardingPhase : FfiConverterRustBuffer<Forwardin
                 buf.putInt(2)
                 FfiConverterTypeForwardingOp.write(value.`op`, buf)
                 FfiConverterOptionalTypeForwarding.write(value.`status`, buf)
-                Unit
-            }
-        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
-    }
-}
-
-
-
-
-
-/**
- * How far mail forwarding's setup has progressed; owned by Rust so the UI,
- * OTP auto-fill and background sync agree.
- */
-
-enum class ForwardingReadiness {
-    
-    /**
-     * No address on this phone.
-     */
-    OFF,
-    /**
-     * Address exists, waiting for Gmail's confirmation mail (or a v2 rejoin).
-     */
-    NEEDS_CONFIRMATION,
-    /**
-     * Gmail's confirmation arrived; waiting for the filter (mark done or first OTP).
-     */
-    NEEDS_FILTER,
-    /**
-     * Forwarding is active: an OTP came through or the student marked setup done.
-     */
-    READY;
-
-    
-
-
-    companion object
-}
-
-
-/**
- * @suppress
- */
-public object FfiConverterTypeForwardingReadiness: FfiConverterRustBuffer<ForwardingReadiness> {
-    override fun read(buf: ByteBuffer) = try {
-        ForwardingReadiness.values()[buf.getInt() - 1]
-    } catch (e: IndexOutOfBoundsException) {
-        throw RuntimeException("invalid enum value, something is very wrong!!", e)
-    }
-
-    override fun allocationSize(value: ForwardingReadiness) = 4UL
-
-    override fun write(value: ForwardingReadiness, buf: ByteBuffer) {
-        buf.putInt(value.ordinal + 1)
-    }
-}
-
-
-
-
-
-
-
-/**
- * What went wrong: `reason` for the student, stable `id` for logs and `PauseReason`.
- */
-sealed class GmailException: kotlin.Exception() {
-    
-    class Unreachable(
-        
-        val `reason`: kotlin.String
-        ) : GmailException() {
-        override val message
-            get() = "reason=${ `reason` }"
-    }
-    
-    class Offline(
-        
-        val `reason`: kotlin.String
-        ) : GmailException() {
-        override val message
-            get() = "reason=${ `reason` }"
-    }
-    
-    class BadFile(
-        
-        val `reason`: kotlin.String
-        ) : GmailException() {
-        override val message
-            get() = "reason=${ `reason` }"
-    }
-    
-    class BadJson(
-        
-        val `reason`: kotlin.String
-        ) : GmailException() {
-        override val message
-            get() = "reason=${ `reason` }"
-    }
-    
-    class WrongClientType(
-        
-        val `reason`: kotlin.String
-        ) : GmailException() {
-        override val message
-            get() = "reason=${ `reason` }"
-    }
-    
-    class BadClientId(
-        
-        val `reason`: kotlin.String
-        ) : GmailException() {
-        override val message
-            get() = "reason=${ `reason` }"
-    }
-    
-    class NoTokens(
-        
-        val `reason`: kotlin.String
-        ) : GmailException() {
-        override val message
-            get() = "reason=${ `reason` }"
-    }
-    
-    class NoScope(
-        
-        val `reason`: kotlin.String
-        ) : GmailException() {
-        override val message
-            get() = "reason=${ `reason` }"
-    }
-    
-    class NoEmail(
-        
-        val `reason`: kotlin.String
-        ) : GmailException() {
-        override val message
-            get() = "reason=${ `reason` }"
-    }
-    
-    class WrongAccount(
-        
-        val `reason`: kotlin.String
-        ) : GmailException() {
-        override val message
-            get() = "reason=${ `reason` }"
-    }
-    
-    class GmailOff(
-        
-        val `reason`: kotlin.String
-        ) : GmailException() {
-        override val message
-            get() = "reason=${ `reason` }"
-    }
-    
-    class NotConnected(
-        
-        val `reason`: kotlin.String
-        ) : GmailException() {
-        override val message
-            get() = "reason=${ `reason` }"
-    }
-    
-    class SignInRefused(
-        
-        val `code`: kotlin.String, 
-        
-        val `reason`: kotlin.String
-        ) : GmailException() {
-        override val message
-            get() = "code=${ `code` }, reason=${ `reason` }"
-    }
-    
-    class BadState(
-        
-        val `reason`: kotlin.String
-        ) : GmailException() {
-        override val message
-            get() = "reason=${ `reason` }"
-    }
-    
-    class Timeout(
-        
-        val `reason`: kotlin.String
-        ) : GmailException() {
-        override val message
-            get() = "reason=${ `reason` }"
-    }
-    
-    class Unauthorized(
-        
-        val `reason`: kotlin.String
-        ) : GmailException() {
-        override val message
-            get() = "reason=${ `reason` }"
-    }
-    
-    class Forbidden(
-        
-        val `status`: kotlin.String, 
-        
-        val `reason`: kotlin.String
-        ) : GmailException() {
-        override val message
-            get() = "status=${ `status` }, reason=${ `reason` }"
-    }
-    
-    class InvalidGrant(
-        
-        val `reason`: kotlin.String
-        ) : GmailException() {
-        override val message
-            get() = "reason=${ `reason` }"
-    }
-    
-    class InvalidClient(
-        
-        val `reason`: kotlin.String
-        ) : GmailException() {
-        override val message
-            get() = "reason=${ `reason` }"
-    }
-    
-    class Http(
-        
-        val `status`: kotlin.UShort, 
-        
-        val `reason`: kotlin.String
-        ) : GmailException() {
-        override val message
-            get() = "status=${ `status` }, reason=${ `reason` }"
-    }
-    
-    class Ended(
-        
-        val `reason`: kotlin.String
-        ) : GmailException() {
-        override val message
-            get() = "reason=${ `reason` }"
-    }
-    
-
-    
-
-
-    companion object ErrorHandler : UniffiRustCallStatusErrorHandler<GmailException> {
-        override fun lift(error_buf: RustBuffer.ByValue): GmailException = FfiConverterTypeGmailError.lift(error_buf)
-    }
-
-    
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeGmailError : FfiConverterRustBuffer<GmailException> {
-    override fun read(buf: ByteBuffer): GmailException {
-        
-
-        return when(buf.getInt()) {
-            1 -> GmailException.Unreachable(
-                FfiConverterString.read(buf),
-                )
-            2 -> GmailException.Offline(
-                FfiConverterString.read(buf),
-                )
-            3 -> GmailException.BadFile(
-                FfiConverterString.read(buf),
-                )
-            4 -> GmailException.BadJson(
-                FfiConverterString.read(buf),
-                )
-            5 -> GmailException.WrongClientType(
-                FfiConverterString.read(buf),
-                )
-            6 -> GmailException.BadClientId(
-                FfiConverterString.read(buf),
-                )
-            7 -> GmailException.NoTokens(
-                FfiConverterString.read(buf),
-                )
-            8 -> GmailException.NoScope(
-                FfiConverterString.read(buf),
-                )
-            9 -> GmailException.NoEmail(
-                FfiConverterString.read(buf),
-                )
-            10 -> GmailException.WrongAccount(
-                FfiConverterString.read(buf),
-                )
-            11 -> GmailException.GmailOff(
-                FfiConverterString.read(buf),
-                )
-            12 -> GmailException.NotConnected(
-                FfiConverterString.read(buf),
-                )
-            13 -> GmailException.SignInRefused(
-                FfiConverterString.read(buf),
-                FfiConverterString.read(buf),
-                )
-            14 -> GmailException.BadState(
-                FfiConverterString.read(buf),
-                )
-            15 -> GmailException.Timeout(
-                FfiConverterString.read(buf),
-                )
-            16 -> GmailException.Unauthorized(
-                FfiConverterString.read(buf),
-                )
-            17 -> GmailException.Forbidden(
-                FfiConverterString.read(buf),
-                FfiConverterString.read(buf),
-                )
-            18 -> GmailException.InvalidGrant(
-                FfiConverterString.read(buf),
-                )
-            19 -> GmailException.InvalidClient(
-                FfiConverterString.read(buf),
-                )
-            20 -> GmailException.Http(
-                FfiConverterUShort.read(buf),
-                FfiConverterString.read(buf),
-                )
-            21 -> GmailException.Ended(
-                FfiConverterString.read(buf),
-                )
-            else -> throw RuntimeException("invalid error enum value, something is very wrong!!")
-        }
-    }
-
-    override fun allocationSize(value: GmailException): ULong {
-        return when(value) {
-            is GmailException.Unreachable -> (
-                // Add the size for the Int that specifies the variant plus the size needed for all fields
-                4UL
-                + FfiConverterString.allocationSize(value.`reason`)
-            )
-            is GmailException.Offline -> (
-                // Add the size for the Int that specifies the variant plus the size needed for all fields
-                4UL
-                + FfiConverterString.allocationSize(value.`reason`)
-            )
-            is GmailException.BadFile -> (
-                // Add the size for the Int that specifies the variant plus the size needed for all fields
-                4UL
-                + FfiConverterString.allocationSize(value.`reason`)
-            )
-            is GmailException.BadJson -> (
-                // Add the size for the Int that specifies the variant plus the size needed for all fields
-                4UL
-                + FfiConverterString.allocationSize(value.`reason`)
-            )
-            is GmailException.WrongClientType -> (
-                // Add the size for the Int that specifies the variant plus the size needed for all fields
-                4UL
-                + FfiConverterString.allocationSize(value.`reason`)
-            )
-            is GmailException.BadClientId -> (
-                // Add the size for the Int that specifies the variant plus the size needed for all fields
-                4UL
-                + FfiConverterString.allocationSize(value.`reason`)
-            )
-            is GmailException.NoTokens -> (
-                // Add the size for the Int that specifies the variant plus the size needed for all fields
-                4UL
-                + FfiConverterString.allocationSize(value.`reason`)
-            )
-            is GmailException.NoScope -> (
-                // Add the size for the Int that specifies the variant plus the size needed for all fields
-                4UL
-                + FfiConverterString.allocationSize(value.`reason`)
-            )
-            is GmailException.NoEmail -> (
-                // Add the size for the Int that specifies the variant plus the size needed for all fields
-                4UL
-                + FfiConverterString.allocationSize(value.`reason`)
-            )
-            is GmailException.WrongAccount -> (
-                // Add the size for the Int that specifies the variant plus the size needed for all fields
-                4UL
-                + FfiConverterString.allocationSize(value.`reason`)
-            )
-            is GmailException.GmailOff -> (
-                // Add the size for the Int that specifies the variant plus the size needed for all fields
-                4UL
-                + FfiConverterString.allocationSize(value.`reason`)
-            )
-            is GmailException.NotConnected -> (
-                // Add the size for the Int that specifies the variant plus the size needed for all fields
-                4UL
-                + FfiConverterString.allocationSize(value.`reason`)
-            )
-            is GmailException.SignInRefused -> (
-                // Add the size for the Int that specifies the variant plus the size needed for all fields
-                4UL
-                + FfiConverterString.allocationSize(value.`code`)
-                + FfiConverterString.allocationSize(value.`reason`)
-            )
-            is GmailException.BadState -> (
-                // Add the size for the Int that specifies the variant plus the size needed for all fields
-                4UL
-                + FfiConverterString.allocationSize(value.`reason`)
-            )
-            is GmailException.Timeout -> (
-                // Add the size for the Int that specifies the variant plus the size needed for all fields
-                4UL
-                + FfiConverterString.allocationSize(value.`reason`)
-            )
-            is GmailException.Unauthorized -> (
-                // Add the size for the Int that specifies the variant plus the size needed for all fields
-                4UL
-                + FfiConverterString.allocationSize(value.`reason`)
-            )
-            is GmailException.Forbidden -> (
-                // Add the size for the Int that specifies the variant plus the size needed for all fields
-                4UL
-                + FfiConverterString.allocationSize(value.`status`)
-                + FfiConverterString.allocationSize(value.`reason`)
-            )
-            is GmailException.InvalidGrant -> (
-                // Add the size for the Int that specifies the variant plus the size needed for all fields
-                4UL
-                + FfiConverterString.allocationSize(value.`reason`)
-            )
-            is GmailException.InvalidClient -> (
-                // Add the size for the Int that specifies the variant plus the size needed for all fields
-                4UL
-                + FfiConverterString.allocationSize(value.`reason`)
-            )
-            is GmailException.Http -> (
-                // Add the size for the Int that specifies the variant plus the size needed for all fields
-                4UL
-                + FfiConverterUShort.allocationSize(value.`status`)
-                + FfiConverterString.allocationSize(value.`reason`)
-            )
-            is GmailException.Ended -> (
-                // Add the size for the Int that specifies the variant plus the size needed for all fields
-                4UL
-                + FfiConverterString.allocationSize(value.`reason`)
-            )
-        }
-    }
-
-    override fun write(value: GmailException, buf: ByteBuffer) {
-        when(value) {
-            is GmailException.Unreachable -> {
-                buf.putInt(1)
-                FfiConverterString.write(value.`reason`, buf)
-                Unit
-            }
-            is GmailException.Offline -> {
-                buf.putInt(2)
-                FfiConverterString.write(value.`reason`, buf)
-                Unit
-            }
-            is GmailException.BadFile -> {
-                buf.putInt(3)
-                FfiConverterString.write(value.`reason`, buf)
-                Unit
-            }
-            is GmailException.BadJson -> {
-                buf.putInt(4)
-                FfiConverterString.write(value.`reason`, buf)
-                Unit
-            }
-            is GmailException.WrongClientType -> {
-                buf.putInt(5)
-                FfiConverterString.write(value.`reason`, buf)
-                Unit
-            }
-            is GmailException.BadClientId -> {
-                buf.putInt(6)
-                FfiConverterString.write(value.`reason`, buf)
-                Unit
-            }
-            is GmailException.NoTokens -> {
-                buf.putInt(7)
-                FfiConverterString.write(value.`reason`, buf)
-                Unit
-            }
-            is GmailException.NoScope -> {
-                buf.putInt(8)
-                FfiConverterString.write(value.`reason`, buf)
-                Unit
-            }
-            is GmailException.NoEmail -> {
-                buf.putInt(9)
-                FfiConverterString.write(value.`reason`, buf)
-                Unit
-            }
-            is GmailException.WrongAccount -> {
-                buf.putInt(10)
-                FfiConverterString.write(value.`reason`, buf)
-                Unit
-            }
-            is GmailException.GmailOff -> {
-                buf.putInt(11)
-                FfiConverterString.write(value.`reason`, buf)
-                Unit
-            }
-            is GmailException.NotConnected -> {
-                buf.putInt(12)
-                FfiConverterString.write(value.`reason`, buf)
-                Unit
-            }
-            is GmailException.SignInRefused -> {
-                buf.putInt(13)
-                FfiConverterString.write(value.`code`, buf)
-                FfiConverterString.write(value.`reason`, buf)
-                Unit
-            }
-            is GmailException.BadState -> {
-                buf.putInt(14)
-                FfiConverterString.write(value.`reason`, buf)
-                Unit
-            }
-            is GmailException.Timeout -> {
-                buf.putInt(15)
-                FfiConverterString.write(value.`reason`, buf)
-                Unit
-            }
-            is GmailException.Unauthorized -> {
-                buf.putInt(16)
-                FfiConverterString.write(value.`reason`, buf)
-                Unit
-            }
-            is GmailException.Forbidden -> {
-                buf.putInt(17)
-                FfiConverterString.write(value.`status`, buf)
-                FfiConverterString.write(value.`reason`, buf)
-                Unit
-            }
-            is GmailException.InvalidGrant -> {
-                buf.putInt(18)
-                FfiConverterString.write(value.`reason`, buf)
-                Unit
-            }
-            is GmailException.InvalidClient -> {
-                buf.putInt(19)
-                FfiConverterString.write(value.`reason`, buf)
-                Unit
-            }
-            is GmailException.Http -> {
-                buf.putInt(20)
-                FfiConverterUShort.write(value.`status`, buf)
-                FfiConverterString.write(value.`reason`, buf)
-                Unit
-            }
-            is GmailException.Ended -> {
-                buf.putInt(21)
-                FfiConverterString.write(value.`reason`, buf)
-                Unit
-            }
-        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
-    }
-
-}
-
-
-
-
-
-/**
- * Why a guide didn't load.
- */
-sealed class GuideException: kotlin.Exception() {
-    
-    /**
-     * No answer, an error status, or a body this app can't read.
-     */
-    class Unreachable(
-        ) : GuideException() {
-        override val message
-            get() = ""
-    }
-    
-    /**
-     * The server's guide is a newer `schema`.
-     */
-    class NeedsUpdate(
-        ) : GuideException() {
-        override val message
-            get() = ""
-    }
-    
-
-    
-
-
-    companion object ErrorHandler : UniffiRustCallStatusErrorHandler<GuideException> {
-        override fun lift(error_buf: RustBuffer.ByValue): GuideException = FfiConverterTypeGuideError.lift(error_buf)
-    }
-
-    
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeGuideError : FfiConverterRustBuffer<GuideException> {
-    override fun read(buf: ByteBuffer): GuideException {
-        
-
-        return when(buf.getInt()) {
-            1 -> GuideException.Unreachable()
-            2 -> GuideException.NeedsUpdate()
-            else -> throw RuntimeException("invalid error enum value, something is very wrong!!")
-        }
-    }
-
-    override fun allocationSize(value: GuideException): ULong {
-        return when(value) {
-            is GuideException.Unreachable -> (
-                // Add the size for the Int that specifies the variant plus the size needed for all fields
-                4UL
-            )
-            is GuideException.NeedsUpdate -> (
-                // Add the size for the Int that specifies the variant plus the size needed for all fields
-                4UL
-            )
-        }
-    }
-
-    override fun write(value: GuideException, buf: ByteBuffer) {
-        when(value) {
-            is GuideException.Unreachable -> {
-                buf.putInt(1)
-                Unit
-            }
-            is GuideException.NeedsUpdate -> {
-                buf.putInt(2)
-                Unit
-            }
-        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
-    }
-
-}
-
-
-
-/**
- * Who answers for a [`KeyPhone`]'s keys.
- */
-sealed class KeyOwner {
-    
-    /**
-     * A linked phone: its short id (which [`Core::move_keys`] takes) and when it was seen
-     * (unix seconds).
-     */
-    data class Phone(
-        val `id`: kotlin.String, 
-        val `label`: kotlin.String?, 
-        val `seenAt`: kotlin.Long) : KeyOwner()
-        
-    {
-        
-
-        companion object
-    }
-    
-    /**
-     * Phones no longer linked, as one entry: nothing answers for their keys.
-     */
-    object Unlinked : KeyOwner()
-    
-    
-
-    
-
-    
-    
-
-
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeKeyOwner : FfiConverterRustBuffer<KeyOwner>{
-    override fun read(buf: ByteBuffer): KeyOwner {
-        return when(buf.getInt()) {
-            1 -> KeyOwner.Phone(
-                FfiConverterString.read(buf),
-                FfiConverterOptionalString.read(buf),
-                FfiConverterLong.read(buf),
-                )
-            2 -> KeyOwner.Unlinked
-            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
-        }
-    }
-
-    override fun allocationSize(value: KeyOwner): ULong = when(value) {
-        is KeyOwner.Phone -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-                + FfiConverterString.allocationSize(value.`id`)
-                + FfiConverterOptionalString.allocationSize(value.`label`)
-                + FfiConverterLong.allocationSize(value.`seenAt`)
-            )
-        }
-        is KeyOwner.Unlinked -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-            )
-        }
-    }
-
-    override fun write(value: KeyOwner, buf: ByteBuffer) {
-        when(value) {
-            is KeyOwner.Phone -> {
-                buf.putInt(1)
-                FfiConverterString.write(value.`id`, buf)
-                FfiConverterOptionalString.write(value.`label`, buf)
-                FfiConverterLong.write(value.`seenAt`, buf)
-                Unit
-            }
-            is KeyOwner.Unlinked -> {
-                buf.putInt(2)
-                Unit
-            }
-        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
-    }
-}
-
-
-
-
-
-/**
- * Why a [`LiveListener`]'s watch failed, as the app acts on it.
- */
-sealed class LiveError {
-    
-    /**
-     * Renewed here (a refused JWT; the next change follows), or our own fault the student
-     * can't act on (the log has the reason).
-     */
-    object Transient : LiveError()
-    
-    
-    /**
-     * No identity left (signed out, this phone removed): the watch ends.
-     */
-    data class NoIdentity(
-        val `message`: kotlin.String) : LiveError()
-        
-    {
-        
-
-        companion object
-    }
-    
-    /**
-     * The server stopped following it for a reason the student may see.
-     */
-    data class Stopped(
-        val `message`: kotlin.String) : LiveError()
-        
-    {
-        
-
-        companion object
-    }
-    
-
-    
-
-    
-    
-
-
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeLiveError : FfiConverterRustBuffer<LiveError>{
-    override fun read(buf: ByteBuffer): LiveError {
-        return when(buf.getInt()) {
-            1 -> LiveError.Transient
-            2 -> LiveError.NoIdentity(
-                FfiConverterString.read(buf),
-                )
-            3 -> LiveError.Stopped(
-                FfiConverterString.read(buf),
-                )
-            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
-        }
-    }
-
-    override fun allocationSize(value: LiveError): ULong = when(value) {
-        is LiveError.Transient -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-            )
-        }
-        is LiveError.NoIdentity -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-                + FfiConverterString.allocationSize(value.`message`)
-            )
-        }
-        is LiveError.Stopped -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-                + FfiConverterString.allocationSize(value.`message`)
-            )
-        }
-    }
-
-    override fun write(value: LiveError, buf: ByteBuffer) {
-        when(value) {
-            is LiveError.Transient -> {
-                buf.putInt(1)
-                Unit
-            }
-            is LiveError.NoIdentity -> {
-                buf.putInt(2)
-                FfiConverterString.write(value.`message`, buf)
-                Unit
-            }
-            is LiveError.Stopped -> {
-                buf.putInt(3)
-                FfiConverterString.write(value.`message`, buf)
-                Unit
-            }
-        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
-    }
-}
-
-
-
-
-
-/**
- * What a screen follows live ([`Core::live_watch`]).
- */
-
-enum class LiveTopic {
-    
-    /**
-     * `account:view`: the account, its phones and keys.
-     */
-    ACCOUNT,
-    /**
-     * `mail:inbox`: this phone's forwarded mail.
-     */
-    MAIL_INBOX,
-    /**
-     * `sessions:pending`: connected apps' requests for this phone's VTOP session.
-     */
-    SESSION_REQUESTS,
-    /**
-     * `account:signIns`: the account's last VTOP sign-ins.
-     */
-    SIGN_INS;
-
-    
-
-
-    companion object
-}
-
-
-/**
- * @suppress
- */
-public object FfiConverterTypeLiveTopic: FfiConverterRustBuffer<LiveTopic> {
-    override fun read(buf: ByteBuffer) = try {
-        LiveTopic.values()[buf.getInt() - 1]
-    } catch (e: IndexOutOfBoundsException) {
-        throw RuntimeException("invalid enum value, something is very wrong!!", e)
-    }
-
-    override fun allocationSize(value: LiveTopic) = 4UL
-
-    override fun write(value: LiveTopic, buf: ByteBuffer) {
-        buf.putInt(value.ordinal + 1)
-    }
-}
-
-
-
-
-
-/**
- * Why a file can't be saved as a table menu, or (OldMonth) what to know before saving it.
- */
-sealed class MessIssue {
-    
-    /**
-     * A spreadsheet with no menu in it.
-     */
-    object NotAMenu : MessIssue()
-    
-    
-    /**
-     * A file whose sheets can't be read (.xls, .ods, anything else).
-     */
-    object NotXlsx : MessIssue()
-    
-    
-    /**
-     * A PDF or photo: it can only be shown as is.
-     */
-    object Document : MessIssue()
-    
-    
-    /**
-     * The menu of a month already over (1–12).
-     */
-    data class OldMonth(
-        val `menuMonth`: kotlin.Int) : MessIssue()
-        
-    {
-        
-
-        companion object
-    }
-    
-
-    
-
-    
-    
-
-
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeMessIssue : FfiConverterRustBuffer<MessIssue>{
-    override fun read(buf: ByteBuffer): MessIssue {
-        return when(buf.getInt()) {
-            1 -> MessIssue.NotAMenu
-            2 -> MessIssue.NotXlsx
-            3 -> MessIssue.Document
-            4 -> MessIssue.OldMonth(
-                FfiConverterInt.read(buf),
-                )
-            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
-        }
-    }
-
-    override fun allocationSize(value: MessIssue): ULong = when(value) {
-        is MessIssue.NotAMenu -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-            )
-        }
-        is MessIssue.NotXlsx -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-            )
-        }
-        is MessIssue.Document -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-            )
-        }
-        is MessIssue.OldMonth -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-                + FfiConverterInt.allocationSize(value.`menuMonth`)
-            )
-        }
-    }
-
-    override fun write(value: MessIssue, buf: ByteBuffer) {
-        when(value) {
-            is MessIssue.NotAMenu -> {
-                buf.putInt(1)
-                Unit
-            }
-            is MessIssue.NotXlsx -> {
-                buf.putInt(2)
-                Unit
-            }
-            is MessIssue.Document -> {
-                buf.putInt(3)
-                Unit
-            }
-            is MessIssue.OldMonth -> {
-                buf.putInt(4)
-                FfiConverterInt.write(value.`menuMonth`, buf)
-                Unit
-            }
-        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
-    }
-}
-
-
-
-
-
-/**
- * What a sheet's name says it is, for its icon.
- */
-
-enum class MessKind {
-    
-    REGULAR,
-    SPECIAL,
-    VEG;
-
-    
-
-
-    companion object
-}
-
-
-/**
- * @suppress
- */
-public object FfiConverterTypeMessKind: FfiConverterRustBuffer<MessKind> {
-    override fun read(buf: ByteBuffer) = try {
-        MessKind.values()[buf.getInt() - 1]
-    } catch (e: IndexOutOfBoundsException) {
-        throw RuntimeException("invalid enum value, something is very wrong!!", e)
-    }
-
-    override fun allocationSize(value: MessKind) = 4UL
-
-    override fun write(value: MessKind, buf: ByteBuffer) {
-        buf.putInt(value.ordinal + 1)
-    }
-}
-
-
-
-
-
-/**
- * Where the menu stands against today. Only a dated table menu leaves [`MessPhase::Ready`].
- */
-sealed class MessPhase {
-    
-    object Ready : MessPhase()
-    
-    
-    /**
-     * The last listed day (days since 1970, India) is `days_left` days away, at most 3.
-     */
-    data class EndsSoon(
-        val `daysLeft`: kotlin.Int, 
-        val `lastDay`: kotlin.Int) : MessPhase()
-        
-    {
-        
-
-        companion object
-    }
-    
-    /**
-     * The menu's month (1–12) is over; `remind` is false the day "Later" was tapped.
-     */
-    data class Ended(
-        val `menuMonth`: kotlin.Int, 
-        val `remind`: kotlin.Boolean) : MessPhase()
-        
-    {
-        
-
-        companion object
-    }
-    
-    /**
-     * Its first listed day (days since 1970, India) is still ahead.
-     */
-    data class NotStarted(
-        val `startsDay`: kotlin.Int) : MessPhase()
-        
-    {
-        
-
-        companion object
-    }
-    
-
-    
-
-    
-    
-
-
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeMessPhase : FfiConverterRustBuffer<MessPhase>{
-    override fun read(buf: ByteBuffer): MessPhase {
-        return when(buf.getInt()) {
-            1 -> MessPhase.Ready
-            2 -> MessPhase.EndsSoon(
-                FfiConverterInt.read(buf),
-                FfiConverterInt.read(buf),
-                )
-            3 -> MessPhase.Ended(
-                FfiConverterInt.read(buf),
-                FfiConverterBoolean.read(buf),
-                )
-            4 -> MessPhase.NotStarted(
-                FfiConverterInt.read(buf),
-                )
-            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
-        }
-    }
-
-    override fun allocationSize(value: MessPhase): ULong = when(value) {
-        is MessPhase.Ready -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-            )
-        }
-        is MessPhase.EndsSoon -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-                + FfiConverterInt.allocationSize(value.`daysLeft`)
-                + FfiConverterInt.allocationSize(value.`lastDay`)
-            )
-        }
-        is MessPhase.Ended -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-                + FfiConverterInt.allocationSize(value.`menuMonth`)
-                + FfiConverterBoolean.allocationSize(value.`remind`)
-            )
-        }
-        is MessPhase.NotStarted -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-                + FfiConverterInt.allocationSize(value.`startsDay`)
-            )
-        }
-    }
-
-    override fun write(value: MessPhase, buf: ByteBuffer) {
-        when(value) {
-            is MessPhase.Ready -> {
-                buf.putInt(1)
-                Unit
-            }
-            is MessPhase.EndsSoon -> {
-                buf.putInt(2)
-                FfiConverterInt.write(value.`daysLeft`, buf)
-                FfiConverterInt.write(value.`lastDay`, buf)
-                Unit
-            }
-            is MessPhase.Ended -> {
-                buf.putInt(3)
-                FfiConverterInt.write(value.`menuMonth`, buf)
-                FfiConverterBoolean.write(value.`remind`, buf)
-                Unit
-            }
-            is MessPhase.NotStarted -> {
-                buf.putInt(4)
-                FfiConverterInt.write(value.`startsDay`, buf)
-                Unit
-            }
-        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
-    }
-}
-
-
-
-
-
-/**
- * Where the menu in use comes from.
- */
-sealed class MessSource {
-    
-    /**
-     * A spreadsheet read as the menu, on the picked sheet (an index into `menu.sheets`).
-     */
-    data class Table(
-        val `menu`: vitapmate.domain.MessMenu, 
-        val `sheet`: kotlin.UInt) : MessSource()
-        
-    {
-        
-
-        companion object
-    }
-    
-    /**
-     * A PDF or photo shown as is.
-     */
-    object Document : MessSource()
-    
-    
-
-    
-
-    
-    
-
-
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeMessSource : FfiConverterRustBuffer<MessSource>{
-    override fun read(buf: ByteBuffer): MessSource {
-        return when(buf.getInt()) {
-            1 -> MessSource.Table(
-                FfiConverterTypeMessMenu.read(buf),
-                FfiConverterUInt.read(buf),
-                )
-            2 -> MessSource.Document
-            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
-        }
-    }
-
-    override fun allocationSize(value: MessSource): ULong = when(value) {
-        is MessSource.Table -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-                + FfiConverterTypeMessMenu.allocationSize(value.`menu`)
-                + FfiConverterUInt.allocationSize(value.`sheet`)
-            )
-        }
-        is MessSource.Document -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-            )
-        }
-    }
-
-    override fun write(value: MessSource, buf: ByteBuffer) {
-        when(value) {
-            is MessSource.Table -> {
-                buf.putInt(1)
-                FfiConverterTypeMessMenu.write(value.`menu`, buf)
-                FfiConverterUInt.write(value.`sheet`, buf)
-                Unit
-            }
-            is MessSource.Document -> {
-                buf.putInt(2)
-                Unit
-            }
-        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
-    }
-}
-
-
-
-
-
-/**
- * The mess menu at a moment.
- */
-sealed class MessToday {
-    
-    object NoMenu : MessToday()
-    
-    
-    /**
-     * A spreadsheet picked before its sheets were kept here: Kotlin reads it once and passes
-     * them to [`Core::mess_menu_use`].
-     */
-    data class Unread(
-        val `doc`: vitapmate.domain.Doc) : MessToday()
-        
-    {
-        
-
-        companion object
-    }
-    
-    data class Set(
-        val `doc`: vitapmate.domain.Doc, 
-        val `source`: vitapmate.core.MessSource, 
-        val `phase`: vitapmate.core.MessPhase) : MessToday()
-        
-    {
-        
-
-        companion object
-    }
-    
-
-    
-
-    
-    
-
-
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeMessToday : FfiConverterRustBuffer<MessToday>{
-    override fun read(buf: ByteBuffer): MessToday {
-        return when(buf.getInt()) {
-            1 -> MessToday.NoMenu
-            2 -> MessToday.Unread(
-                FfiConverterTypeDoc.read(buf),
-                )
-            3 -> MessToday.Set(
-                FfiConverterTypeDoc.read(buf),
-                FfiConverterTypeMessSource.read(buf),
-                FfiConverterTypeMessPhase.read(buf),
-                )
-            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
-        }
-    }
-
-    override fun allocationSize(value: MessToday): ULong = when(value) {
-        is MessToday.NoMenu -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-            )
-        }
-        is MessToday.Unread -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-                + FfiConverterTypeDoc.allocationSize(value.`doc`)
-            )
-        }
-        is MessToday.Set -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-                + FfiConverterTypeDoc.allocationSize(value.`doc`)
-                + FfiConverterTypeMessSource.allocationSize(value.`source`)
-                + FfiConverterTypeMessPhase.allocationSize(value.`phase`)
-            )
-        }
-    }
-
-    override fun write(value: MessToday, buf: ByteBuffer) {
-        when(value) {
-            is MessToday.NoMenu -> {
-                buf.putInt(1)
-                Unit
-            }
-            is MessToday.Unread -> {
-                buf.putInt(2)
-                FfiConverterTypeDoc.write(value.`doc`, buf)
-                Unit
-            }
-            is MessToday.Set -> {
-                buf.putInt(3)
-                FfiConverterTypeDoc.write(value.`doc`, buf)
-                FfiConverterTypeMessSource.write(value.`source`, buf)
-                FfiConverterTypeMessPhase.write(value.`phase`, buf)
-                Unit
-            }
-        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
-    }
-}
-
-
-
-
-
-/**
- * What the Mess or exams tab shows.
- */
-sealed class NowTab {
-    
-    /**
-     * From an hour before a paper today until 20 minutes into it (all day for one without a time).
-     */
-    object Exams : NowTab()
-    
-    
-    /**
-     * From half an hour before a meal until it ends, with a mess menu set.
-     */
-    data class Meal(
-        val `meal`: vitapmate.domain.Meal) : NowTab()
-        
-    {
-        
-
-        companion object
-    }
-    
-    object Menu : NowTab()
-    
-    
-
-    
-
-    
-    
-
-
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeNowTab : FfiConverterRustBuffer<NowTab>{
-    override fun read(buf: ByteBuffer): NowTab {
-        return when(buf.getInt()) {
-            1 -> NowTab.Exams
-            2 -> NowTab.Meal(
-                FfiConverterTypeMeal.read(buf),
-                )
-            3 -> NowTab.Menu
-            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
-        }
-    }
-
-    override fun allocationSize(value: NowTab): ULong = when(value) {
-        is NowTab.Exams -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-            )
-        }
-        is NowTab.Meal -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-                + FfiConverterTypeMeal.allocationSize(value.`meal`)
-            )
-        }
-        is NowTab.Menu -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-            )
-        }
-    }
-
-    override fun write(value: NowTab, buf: ByteBuffer) {
-        when(value) {
-            is NowTab.Exams -> {
-                buf.putInt(1)
-                Unit
-            }
-            is NowTab.Meal -> {
-                buf.putInt(2)
-                FfiConverterTypeMeal.write(value.`meal`, buf)
-                Unit
-            }
-            is NowTab.Menu -> {
-                buf.putInt(3)
-                Unit
-            }
-        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
-    }
-}
-
-
-
-
-
-/**
- * What the live updates do about an outing request (keyed `<kind>.<key>`).
- */
-sealed class OutingUpdate {
-    
-    data class Show(
-        val `key`: kotlin.String, 
-        val `request`: vitapmate.domain.OutingRequest) : OutingUpdate()
-        
-    {
-        
-
-        companion object
-    }
-    
-    data class Hide(
-        val `key`: kotlin.String) : OutingUpdate()
-        
-    {
-        
-
-        companion object
-    }
-    
-
-    
-
-    
-    
-
-
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeOutingUpdate : FfiConverterRustBuffer<OutingUpdate>{
-    override fun read(buf: ByteBuffer): OutingUpdate {
-        return when(buf.getInt()) {
-            1 -> OutingUpdate.Show(
-                FfiConverterString.read(buf),
-                FfiConverterTypeOutingRequest.read(buf),
-                )
-            2 -> OutingUpdate.Hide(
-                FfiConverterString.read(buf),
-                )
-            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
-        }
-    }
-
-    override fun allocationSize(value: OutingUpdate): ULong = when(value) {
-        is OutingUpdate.Show -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-                + FfiConverterString.allocationSize(value.`key`)
-                + FfiConverterTypeOutingRequest.allocationSize(value.`request`)
-            )
-        }
-        is OutingUpdate.Hide -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-                + FfiConverterString.allocationSize(value.`key`)
-            )
-        }
-    }
-
-    override fun write(value: OutingUpdate, buf: ByteBuffer) {
-        when(value) {
-            is OutingUpdate.Show -> {
-                buf.putInt(1)
-                FfiConverterString.write(value.`key`, buf)
-                FfiConverterTypeOutingRequest.write(value.`request`, buf)
-                Unit
-            }
-            is OutingUpdate.Hide -> {
-                buf.putInt(2)
-                FfiConverterString.write(value.`key`, buf)
                 Unit
             }
         }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
@@ -25168,49 +20108,6 @@ public object FfiConverterTypeProofOpened : FfiConverterRustBuffer<ProofOpened>{
 
 
 
-/**
- * Whose sign-in VTOP turned down.
- */
-
-enum class RejectedBy {
-    
-    /**
-     * This phone's (or its server route's): no sign-in is tried with it again.
-     */
-    PHONE,
-    /**
-     * The server's, with the password it keeps.
-     */
-    SERVER;
-
-    
-
-
-    companion object
-}
-
-
-/**
- * @suppress
- */
-public object FfiConverterTypeRejectedBy: FfiConverterRustBuffer<RejectedBy> {
-    override fun read(buf: ByteBuffer) = try {
-        RejectedBy.values()[buf.getInt() - 1]
-    } catch (e: IndexOutOfBoundsException) {
-        throw RuntimeException("invalid enum value, something is very wrong!!", e)
-    }
-
-    override fun allocationSize(value: RejectedBy) = 4UL
-
-    override fun write(value: RejectedBy, buf: ByteBuffer) {
-        buf.putInt(value.ordinal + 1)
-    }
-}
-
-
-
-
-
 
 
 /**
@@ -25383,988 +20280,6 @@ public object FfiConverterTypeSecretOpen : FfiConverterRustBuffer<SecretOpen>{
 
 
 
-/**
- * The semester list as the picker and Settings show it.
- */
-sealed class SemesterState {
-    
-    /**
-     * None cached (or not read yet), and none being fetched.
-     */
-    object None : SemesterState()
-    
-    
-    /**
-     * None cached; fetching it.
-     */
-    object Loading : SemesterState()
-    
-    
-    /**
-     * None cached, and the fetch failed.
-     */
-    data class Failed(
-        val `problem`: vitapmate.domain.Problem) : SemesterState()
-        
-    {
-        
-
-        companion object
-    }
-    
-    /**
-     * The list, and what its refresh is doing.
-     */
-    data class Ready(
-        val `semesters`: vitapmate.domain.Semesters, 
-        val `activity`: vitapmate.domain.PageActivity) : SemesterState()
-        
-    {
-        
-
-        companion object
-    }
-    
-
-    
-
-    
-    
-
-
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeSemesterState : FfiConverterRustBuffer<SemesterState>{
-    override fun read(buf: ByteBuffer): SemesterState {
-        return when(buf.getInt()) {
-            1 -> SemesterState.None
-            2 -> SemesterState.Loading
-            3 -> SemesterState.Failed(
-                FfiConverterTypeProblem.read(buf),
-                )
-            4 -> SemesterState.Ready(
-                FfiConverterTypeSemesters.read(buf),
-                FfiConverterTypePageActivity.read(buf),
-                )
-            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
-        }
-    }
-
-    override fun allocationSize(value: SemesterState): ULong = when(value) {
-        is SemesterState.None -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-            )
-        }
-        is SemesterState.Loading -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-            )
-        }
-        is SemesterState.Failed -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-                + FfiConverterTypeProblem.allocationSize(value.`problem`)
-            )
-        }
-        is SemesterState.Ready -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-                + FfiConverterTypeSemesters.allocationSize(value.`semesters`)
-                + FfiConverterTypePageActivity.allocationSize(value.`activity`)
-            )
-        }
-    }
-
-    override fun write(value: SemesterState, buf: ByteBuffer) {
-        when(value) {
-            is SemesterState.None -> {
-                buf.putInt(1)
-                Unit
-            }
-            is SemesterState.Loading -> {
-                buf.putInt(2)
-                Unit
-            }
-            is SemesterState.Failed -> {
-                buf.putInt(3)
-                FfiConverterTypeProblem.write(value.`problem`, buf)
-                Unit
-            }
-            is SemesterState.Ready -> {
-                buf.putInt(4)
-                FfiConverterTypeSemesters.write(value.`semesters`, buf)
-                FfiConverterTypePageActivity.write(value.`activity`, buf)
-                Unit
-            }
-        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
-    }
-}
-
-
-
-
-
-/**
- * This install as the server knows it.
- */
-sealed class ServerDevice {
-    
-    /**
-     * No identity on the server yet (never proved, or removed): nothing to show or remove.
-     */
-    data class Unregistered(
-        val `label`: kotlin.String) : ServerDevice()
-        
-    {
-        
-
-        companion object
-    }
-    
-    data class Registered(
-        /**
-         * The first 8 characters of its id.
-         */
-        val `id`: kotlin.String, 
-        val `label`: kotlin.String, 
-        /**
-         * The server holds a push token, so it can wake this phone for a connected app.
-         */
-        val `pushToken`: kotlin.Boolean, 
-        /**
-         * None from a server that doesn't say.
-         */
-        val `registeredAt`: kotlin.Long?) : ServerDevice()
-        
-    {
-        
-
-        companion object
-    }
-    
-
-    
-
-    
-    
-
-
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeServerDevice : FfiConverterRustBuffer<ServerDevice>{
-    override fun read(buf: ByteBuffer): ServerDevice {
-        return when(buf.getInt()) {
-            1 -> ServerDevice.Unregistered(
-                FfiConverterString.read(buf),
-                )
-            2 -> ServerDevice.Registered(
-                FfiConverterString.read(buf),
-                FfiConverterString.read(buf),
-                FfiConverterBoolean.read(buf),
-                FfiConverterOptionalLong.read(buf),
-                )
-            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
-        }
-    }
-
-    override fun allocationSize(value: ServerDevice): ULong = when(value) {
-        is ServerDevice.Unregistered -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-                + FfiConverterString.allocationSize(value.`label`)
-            )
-        }
-        is ServerDevice.Registered -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-                + FfiConverterString.allocationSize(value.`id`)
-                + FfiConverterString.allocationSize(value.`label`)
-                + FfiConverterBoolean.allocationSize(value.`pushToken`)
-                + FfiConverterOptionalLong.allocationSize(value.`registeredAt`)
-            )
-        }
-    }
-
-    override fun write(value: ServerDevice, buf: ByteBuffer) {
-        when(value) {
-            is ServerDevice.Unregistered -> {
-                buf.putInt(1)
-                FfiConverterString.write(value.`label`, buf)
-                Unit
-            }
-            is ServerDevice.Registered -> {
-                buf.putInt(2)
-                FfiConverterString.write(value.`id`, buf)
-                FfiConverterString.write(value.`label`, buf)
-                FfiConverterBoolean.write(value.`pushToken`, buf)
-                FfiConverterOptionalLong.write(value.`registeredAt`, buf)
-                Unit
-            }
-        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
-    }
-}
-
-
-
-
-
-/**
- * Whether this phone is one of the account's phones (asked for sessions, sees the others).
- */
-sealed class ServerLink {
-    
-    /**
-     * Not one of them (after a reinstall or a removal): the server shows it no phones or keys.
-     */
-    object Unlinked : ServerLink()
-    
-    
-    data class Linked(
-        val `phones`: List<vitapmate.core.LinkedPhone>) : ServerLink()
-        
-    {
-        
-
-        companion object
-    }
-    
-
-    
-
-    
-    
-
-
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeServerLink : FfiConverterRustBuffer<ServerLink>{
-    override fun read(buf: ByteBuffer): ServerLink {
-        return when(buf.getInt()) {
-            1 -> ServerLink.Unlinked
-            2 -> ServerLink.Linked(
-                FfiConverterSequenceTypeLinkedPhone.read(buf),
-                )
-            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
-        }
-    }
-
-    override fun allocationSize(value: ServerLink): ULong = when(value) {
-        is ServerLink.Unlinked -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-            )
-        }
-        is ServerLink.Linked -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-                + FfiConverterSequenceTypeLinkedPhone.allocationSize(value.`phones`)
-            )
-        }
-    }
-
-    override fun write(value: ServerLink, buf: ByteBuffer) {
-        when(value) {
-            is ServerLink.Unlinked -> {
-                buf.putInt(1)
-                Unit
-            }
-            is ServerLink.Linked -> {
-                buf.putInt(2)
-                FfiConverterSequenceTypeLinkedPhone.write(value.`phones`, buf)
-                Unit
-            }
-        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
-    }
-}
-
-
-
-
-
-/**
- * Whether the server holds a push token for this phone, so a connected app's request reaches
- * it while the app is closed.
- */
-
-enum class ServerPush {
-    
-    TOKEN,
-    NO_TOKEN,
-    /**
-     * The server couldn't say (an older server, or the read failed): no warning.
-     */
-    UNKNOWN;
-
-    
-
-
-    companion object
-}
-
-
-/**
- * @suppress
- */
-public object FfiConverterTypeServerPush: FfiConverterRustBuffer<ServerPush> {
-    override fun read(buf: ByteBuffer) = try {
-        ServerPush.values()[buf.getInt() - 1]
-    } catch (e: IndexOutOfBoundsException) {
-        throw RuntimeException("invalid enum value, something is very wrong!!", e)
-    }
-
-    override fun allocationSize(value: ServerPush) = 4UL
-
-    override fun write(value: ServerPush, buf: ByteBuffer) {
-        buf.putInt(value.ordinal + 1)
-    }
-}
-
-
-
-
-
-/**
- * The sealed VTOP session the server keeps for connected apps.
- */
-sealed class ServerSession {
-    
-    object None : ServerSession()
-    
-    
-    data class Saved(
-        val `at`: kotlin.Long, 
-        val `by`: vitapmate.core.SessionSource) : ServerSession()
-        
-    {
-        
-
-        companion object
-    }
-    
-
-    
-
-    
-    
-
-
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeServerSession : FfiConverterRustBuffer<ServerSession>{
-    override fun read(buf: ByteBuffer): ServerSession {
-        return when(buf.getInt()) {
-            1 -> ServerSession.None
-            2 -> ServerSession.Saved(
-                FfiConverterLong.read(buf),
-                FfiConverterTypeSessionSource.read(buf),
-                )
-            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
-        }
-    }
-
-    override fun allocationSize(value: ServerSession): ULong = when(value) {
-        is ServerSession.None -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-            )
-        }
-        is ServerSession.Saved -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-                + FfiConverterLong.allocationSize(value.`at`)
-                + FfiConverterTypeSessionSource.allocationSize(value.`by`)
-            )
-        }
-    }
-
-    override fun write(value: ServerSession, buf: ByteBuffer) {
-        when(value) {
-            is ServerSession.None -> {
-                buf.putInt(1)
-                Unit
-            }
-            is ServerSession.Saved -> {
-                buf.putInt(2)
-                FfiConverterLong.write(value.`at`, buf)
-                FfiConverterTypeSessionSource.write(value.`by`, buf)
-                Unit
-            }
-        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
-    }
-}
-
-
-
-
-
-/**
- * What the server stores of the student's VTOP for connected apps (`settings.cacheSession`
- * and what it keeps under it). Off by default: a connected app then gets a session only while
- * a phone answers, and the server keeps no copy.
- */
-sealed class ServerStorage {
-    
-    object Off : ServerStorage()
-    
-    
-    /**
-     * Sessions phones hand over are kept (sealed) for a week, for connected apps.
-     */
-    data class SessionOnly(
-        val `session`: vitapmate.core.ServerSession) : ServerStorage()
-        
-    {
-        
-
-        companion object
-    }
-    
-    /**
-     * A saved password too, so the server signs in when no phone answers.
-     */
-    data class OfflineSignIn(
-        val `session`: vitapmate.core.ServerSession, 
-        val `vault`: vitapmate.core.SavedVault, 
-        val `options`: vitapmate.core.VaultOptions) : ServerStorage()
-        
-    {
-        
-
-        companion object
-    }
-    
-
-    
-
-    
-    
-
-
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeServerStorage : FfiConverterRustBuffer<ServerStorage>{
-    override fun read(buf: ByteBuffer): ServerStorage {
-        return when(buf.getInt()) {
-            1 -> ServerStorage.Off
-            2 -> ServerStorage.SessionOnly(
-                FfiConverterTypeServerSession.read(buf),
-                )
-            3 -> ServerStorage.OfflineSignIn(
-                FfiConverterTypeServerSession.read(buf),
-                FfiConverterTypeSavedVault.read(buf),
-                FfiConverterTypeVaultOptions.read(buf),
-                )
-            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
-        }
-    }
-
-    override fun allocationSize(value: ServerStorage): ULong = when(value) {
-        is ServerStorage.Off -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-            )
-        }
-        is ServerStorage.SessionOnly -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-                + FfiConverterTypeServerSession.allocationSize(value.`session`)
-            )
-        }
-        is ServerStorage.OfflineSignIn -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-                + FfiConverterTypeServerSession.allocationSize(value.`session`)
-                + FfiConverterTypeSavedVault.allocationSize(value.`vault`)
-                + FfiConverterTypeVaultOptions.allocationSize(value.`options`)
-            )
-        }
-    }
-
-    override fun write(value: ServerStorage, buf: ByteBuffer) {
-        when(value) {
-            is ServerStorage.Off -> {
-                buf.putInt(1)
-                Unit
-            }
-            is ServerStorage.SessionOnly -> {
-                buf.putInt(2)
-                FfiConverterTypeServerSession.write(value.`session`, buf)
-                Unit
-            }
-            is ServerStorage.OfflineSignIn -> {
-                buf.putInt(3)
-                FfiConverterTypeServerSession.write(value.`session`, buf)
-                FfiConverterTypeSavedVault.write(value.`vault`, buf)
-                FfiConverterTypeVaultOptions.write(value.`options`, buf)
-                Unit
-            }
-        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
-    }
-}
-
-
-
-
-
-/**
- * Who saved the server's sealed VTOP session.
- */
-
-enum class SessionSource {
-    
-    PHONE,
-    SERVER;
-
-    
-
-
-    companion object
-}
-
-
-/**
- * @suppress
- */
-public object FfiConverterTypeSessionSource: FfiConverterRustBuffer<SessionSource> {
-    override fun read(buf: ByteBuffer) = try {
-        SessionSource.values()[buf.getInt() - 1]
-    } catch (e: IndexOutOfBoundsException) {
-        throw RuntimeException("invalid enum value, something is very wrong!!", e)
-    }
-
-    override fun allocationSize(value: SessionSource) = 4UL
-
-    override fun write(value: SessionSource, buf: ByteBuffer) {
-        buf.putInt(value.ordinal + 1)
-    }
-}
-
-
-
-
-
-/**
- * The step of the Gmail setup the student is on, while forwarding isn't on yet.
- */
-
-enum class SetupStep {
-    
-    /**
-     * Add the address in Gmail; Gmail's confirmation hasn't reached it.
-     */
-    ADD_ADDRESS,
-    /**
-     * Confirm the forwarding in Gmail: its confirmation arrived and its link wasn't opened.
-     */
-    CONFIRM,
-    /**
-     * Create the filter.
-     */
-    FILTER,
-    /**
-     * Kept from before; reconnects once signed in, with nothing to do in Gmail.
-     */
-    REJOINING;
-
-    
-
-
-    companion object
-}
-
-
-/**
- * @suppress
- */
-public object FfiConverterTypeSetupStep: FfiConverterRustBuffer<SetupStep> {
-    override fun read(buf: ByteBuffer) = try {
-        SetupStep.values()[buf.getInt() - 1]
-    } catch (e: IndexOutOfBoundsException) {
-        throw RuntimeException("invalid enum value, something is very wrong!!", e)
-    }
-
-    override fun allocationSize(value: SetupStep) = 4UL
-
-    override fun write(value: SetupStep, buf: ByteBuffer) {
-        buf.putInt(value.ordinal + 1)
-    }
-}
-
-
-
-
-
-sealed class SignIn {
-    
-    object Done : SignIn()
-    
-    
-    /**
-     * VTOP mailed the security OTP at `issued_at` (unix seconds); mail from before it can't
-     * hold this code.
-     */
-    data class NeedsOtp(
-        val `message`: kotlin.String, 
-        val `issuedAt`: kotlin.ULong) : SignIn()
-        
-    {
-        
-
-        companion object
-    }
-    
-
-    
-
-    
-    
-
-
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeSignIn : FfiConverterRustBuffer<SignIn>{
-    override fun read(buf: ByteBuffer): SignIn {
-        return when(buf.getInt()) {
-            1 -> SignIn.Done
-            2 -> SignIn.NeedsOtp(
-                FfiConverterString.read(buf),
-                FfiConverterULong.read(buf),
-                )
-            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
-        }
-    }
-
-    override fun allocationSize(value: SignIn): ULong = when(value) {
-        is SignIn.Done -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-            )
-        }
-        is SignIn.NeedsOtp -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-                + FfiConverterString.allocationSize(value.`message`)
-                + FfiConverterULong.allocationSize(value.`issuedAt`)
-            )
-        }
-    }
-
-    override fun write(value: SignIn, buf: ByteBuffer) {
-        when(value) {
-            is SignIn.Done -> {
-                buf.putInt(1)
-                Unit
-            }
-            is SignIn.NeedsOtp -> {
-                buf.putInt(2)
-                FfiConverterString.write(value.`message`, buf)
-                FfiConverterULong.write(value.`issuedAt`, buf)
-                Unit
-            }
-        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
-    }
-}
-
-
-
-
-
-/**
- * How a [`ServerSignIn`] went.
- */
-sealed class SignInOutcome {
-    
-    object SignedIn : SignInOutcome()
-    
-    
-    /**
-     * With VTOP's reason when the server kept one.
-     */
-    data class Failed(
-        val `reason`: kotlin.String?) : SignInOutcome()
-        
-    {
-        
-
-        companion object
-    }
-    
-
-    
-
-    
-    
-
-
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeSignInOutcome : FfiConverterRustBuffer<SignInOutcome>{
-    override fun read(buf: ByteBuffer): SignInOutcome {
-        return when(buf.getInt()) {
-            1 -> SignInOutcome.SignedIn
-            2 -> SignInOutcome.Failed(
-                FfiConverterOptionalString.read(buf),
-                )
-            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
-        }
-    }
-
-    override fun allocationSize(value: SignInOutcome): ULong = when(value) {
-        is SignInOutcome.SignedIn -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-            )
-        }
-        is SignInOutcome.Failed -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-                + FfiConverterOptionalString.allocationSize(value.`reason`)
-            )
-        }
-    }
-
-    override fun write(value: SignInOutcome, buf: ByteBuffer) {
-        when(value) {
-            is SignInOutcome.SignedIn -> {
-                buf.putInt(1)
-                Unit
-            }
-            is SignInOutcome.Failed -> {
-                buf.putInt(2)
-                FfiConverterOptionalString.write(value.`reason`, buf)
-                Unit
-            }
-        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
-    }
-}
-
-
-
-
-
-/**
- * Where a signed-in account stands.
- */
-sealed class Standing {
-    
-    object Good : Standing()
-    
-    
-    /**
-     * The demo account: what needs a real VTOP session or the server is hidden.
-     */
-    object Demo : Standing()
-    
-    
-    /**
-     * VTOP rejected the saved password: the student updates it on the Account page.
-     */
-    data class PasswordRejected(
-        val `by`: vitapmate.core.RejectedBy) : Standing()
-        
-    {
-        
-
-        companion object
-    }
-    
-
-    
-
-    
-    
-
-
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeStanding : FfiConverterRustBuffer<Standing>{
-    override fun read(buf: ByteBuffer): Standing {
-        return when(buf.getInt()) {
-            1 -> Standing.Good
-            2 -> Standing.Demo
-            3 -> Standing.PasswordRejected(
-                FfiConverterTypeRejectedBy.read(buf),
-                )
-            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
-        }
-    }
-
-    override fun allocationSize(value: Standing): ULong = when(value) {
-        is Standing.Good -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-            )
-        }
-        is Standing.Demo -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-            )
-        }
-        is Standing.PasswordRejected -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-                + FfiConverterTypeRejectedBy.allocationSize(value.`by`)
-            )
-        }
-    }
-
-    override fun write(value: Standing, buf: ByteBuffer) {
-        when(value) {
-            is Standing.Good -> {
-                buf.putInt(1)
-                Unit
-            }
-            is Standing.Demo -> {
-                buf.putInt(2)
-                Unit
-            }
-            is Standing.PasswordRejected -> {
-                buf.putInt(3)
-                FfiConverterTypeRejectedBy.write(value.`by`, buf)
-                Unit
-            }
-        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
-    }
-}
-
-
-
-
-
-/**
- * Which run: background sync leaves out the profile, the course page and (unless a trip is
- * pending) outings, and checks one course's files a run instead.
- */
-
-enum class SyncKind {
-    
-    BACKGROUND,
-    FETCH_ALL;
-
-    
-
-
-    companion object
-}
-
-
-/**
- * @suppress
- */
-public object FfiConverterTypeSyncKind: FfiConverterRustBuffer<SyncKind> {
-    override fun read(buf: ByteBuffer) = try {
-        SyncKind.values()[buf.getInt() - 1]
-    } catch (e: IndexOutOfBoundsException) {
-        throw RuntimeException("invalid enum value, something is very wrong!!", e)
-    }
-
-    override fun allocationSize(value: SyncKind) = 4UL
-
-    override fun write(value: SyncKind, buf: ByteBuffer) {
-        buf.putInt(value.ordinal + 1)
-    }
-}
-
-
-
-
-
-/**
- * How a run ended.
- */
-
-enum class SyncOutcome {
-    
-    DONE,
-    STOPPED_AT_OTP,
-    REJECTED,
-    FAILED,
-    /**
-     * Sign-out cancelled it.
-     */
-    CANCELLED;
-
-    
-
-
-    companion object
-}
-
-
-/**
- * @suppress
- */
-public object FfiConverterTypeSyncOutcome: FfiConverterRustBuffer<SyncOutcome> {
-    override fun read(buf: ByteBuffer) = try {
-        SyncOutcome.values()[buf.getInt() - 1]
-    } catch (e: IndexOutOfBoundsException) {
-        throw RuntimeException("invalid enum value, something is very wrong!!", e)
-    }
-
-    override fun allocationSize(value: SyncOutcome) = 4UL
-
-    override fun write(value: SyncOutcome, buf: ByteBuffer) {
-        buf.putInt(value.ordinal + 1)
-    }
-}
-
-
-
-
-
 
 
 /**
@@ -26479,38 +20394,6 @@ public object FfiConverterTypeTransportError : FfiConverterRustBuffer<TransportE
 /**
  * @suppress
  */
-public object FfiConverterOptionalInt: FfiConverterRustBuffer<kotlin.Int?> {
-    override fun read(buf: ByteBuffer): kotlin.Int? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterInt.read(buf)
-    }
-
-    override fun allocationSize(value: kotlin.Int?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterInt.allocationSize(value)
-        }
-    }
-
-    override fun write(value: kotlin.Int?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterInt.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
 public object FfiConverterOptionalULong: FfiConverterRustBuffer<kotlin.ULong?> {
     override fun read(buf: ByteBuffer): kotlin.ULong? {
         if (buf.get().toInt() == 0) {
@@ -26533,38 +20416,6 @@ public object FfiConverterOptionalULong: FfiConverterRustBuffer<kotlin.ULong?> {
         } else {
             buf.put(1)
             FfiConverterULong.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterOptionalLong: FfiConverterRustBuffer<kotlin.Long?> {
-    override fun read(buf: ByteBuffer): kotlin.Long? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterLong.read(buf)
-    }
-
-    override fun allocationSize(value: kotlin.Long?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterLong.allocationSize(value)
-        }
-    }
-
-    override fun write(value: kotlin.Long?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterLong.write(value, buf)
         }
     }
 }
@@ -26725,38 +20576,6 @@ public object FfiConverterOptionalTypeBiometricDay: FfiConverterRustBuffer<Biome
         } else {
             buf.put(1)
             FfiConverterTypeBiometricDay.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterOptionalTypeClassSlot: FfiConverterRustBuffer<ClassSlot?> {
-    override fun read(buf: ByteBuffer): ClassSlot? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeClassSlot.read(buf)
-    }
-
-    override fun allocationSize(value: ClassSlot?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeClassSlot.allocationSize(value)
-        }
-    }
-
-    override fun write(value: ClassSlot?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeClassSlot.write(value, buf)
         }
     }
 }
@@ -26959,6 +20778,102 @@ public object FfiConverterOptionalTypeGeneralOuting: FfiConverterRustBuffer<Gene
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypeGmailAccount: FfiConverterRustBuffer<GmailAccount?> {
+    override fun read(buf: ByteBuffer): GmailAccount? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeGmailAccount.read(buf)
+    }
+
+    override fun allocationSize(value: GmailAccount?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeGmailAccount.allocationSize(value)
+        }
+    }
+
+    override fun write(value: GmailAccount?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeGmailAccount.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeGmailGrant: FfiConverterRustBuffer<GmailGrant?> {
+    override fun read(buf: ByteBuffer): GmailGrant? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeGmailGrant.read(buf)
+    }
+
+    override fun allocationSize(value: GmailGrant?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeGmailGrant.allocationSize(value)
+        }
+    }
+
+    override fun write(value: GmailGrant?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeGmailGrant.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeGmailOtp: FfiConverterRustBuffer<GmailOtp?> {
+    override fun read(buf: ByteBuffer): GmailOtp? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeGmailOtp.read(buf)
+    }
+
+    override fun allocationSize(value: GmailOtp?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeGmailOtp.allocationSize(value)
+        }
+    }
+
+    override fun write(value: GmailOtp?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeGmailOtp.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalTypeGradeDetails: FfiConverterRustBuffer<GradeDetails?> {
     override fun read(buf: ByteBuffer): GradeDetails? {
         if (buf.get().toInt() == 0) {
@@ -27055,38 +20970,6 @@ public object FfiConverterOptionalTypeGrades: FfiConverterRustBuffer<Grades?> {
 /**
  * @suppress
  */
-public object FfiConverterOptionalTypeHandoverAsker: FfiConverterRustBuffer<HandoverAsker?> {
-    override fun read(buf: ByteBuffer): HandoverAsker? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeHandoverAsker.read(buf)
-    }
-
-    override fun allocationSize(value: HandoverAsker?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeHandoverAsker.allocationSize(value)
-        }
-    }
-
-    override fun write(value: HandoverAsker?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeHandoverAsker.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
 public object FfiConverterOptionalTypeMarks: FfiConverterRustBuffer<Marks?> {
     override fun read(buf: ByteBuffer): Marks? {
         if (buf.get().toInt() == 0) {
@@ -27119,6 +21002,38 @@ public object FfiConverterOptionalTypeMarks: FfiConverterRustBuffer<Marks?> {
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypePairApp: FfiConverterRustBuffer<PairApp?> {
+    override fun read(buf: ByteBuffer): PairApp? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypePairApp.read(buf)
+    }
+
+    override fun allocationSize(value: PairApp?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypePairApp.allocationSize(value)
+        }
+    }
+
+    override fun write(value: PairApp?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypePairApp.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalTypeProfile: FfiConverterRustBuffer<Profile?> {
     override fun read(buf: ByteBuffer): Profile? {
         if (buf.get().toInt() == 0) {
@@ -27141,6 +21056,38 @@ public object FfiConverterOptionalTypeProfile: FfiConverterRustBuffer<Profile?> 
         } else {
             buf.put(1)
             FfiConverterTypeProfile.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeSavedAccount: FfiConverterRustBuffer<SavedAccount?> {
+    override fun read(buf: ByteBuffer): SavedAccount? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeSavedAccount.read(buf)
+    }
+
+    override fun allocationSize(value: SavedAccount?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeSavedAccount.allocationSize(value)
+        }
+    }
+
+    override fun write(value: SavedAccount?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeSavedAccount.write(value, buf)
         }
     }
 }
@@ -27215,6 +21162,38 @@ public object FfiConverterOptionalTypeTimetable: FfiConverterRustBuffer<Timetabl
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypeUpdatesGuide: FfiConverterRustBuffer<UpdatesGuide?> {
+    override fun read(buf: ByteBuffer): UpdatesGuide? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeUpdatesGuide.read(buf)
+    }
+
+    override fun allocationSize(value: UpdatesGuide?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeUpdatesGuide.allocationSize(value)
+        }
+    }
+
+    override fun write(value: UpdatesGuide?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeUpdatesGuide.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalTypeWeekendOuting: FfiConverterRustBuffer<WeekendOuting?> {
     override fun read(buf: ByteBuffer): WeekendOuting? {
         if (buf.get().toInt() == 0) {
@@ -27279,38 +21258,6 @@ public object FfiConverterOptionalTypeWrappedReport: FfiConverterRustBuffer<Wrap
 /**
  * @suppress
  */
-public object FfiConverterOptionalTypeClassAdvice: FfiConverterRustBuffer<ClassAdvice?> {
-    override fun read(buf: ByteBuffer): ClassAdvice? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeClassAdvice.read(buf)
-    }
-
-    override fun allocationSize(value: ClassAdvice?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeClassAdvice.allocationSize(value)
-        }
-    }
-
-    override fun write(value: ClassAdvice?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeClassAdvice.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
 public object FfiConverterOptionalTypeDatagram: FfiConverterRustBuffer<Datagram?> {
     override fun read(buf: ByteBuffer): Datagram? {
         if (buf.get().toInt() == 0) {
@@ -27333,262 +21280,6 @@ public object FfiConverterOptionalTypeDatagram: FfiConverterRustBuffer<Datagram?
         } else {
             buf.put(1)
             FfiConverterTypeDatagram.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterOptionalTypeExamNow: FfiConverterRustBuffer<ExamNow?> {
-    override fun read(buf: ByteBuffer): ExamNow? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeExamNow.read(buf)
-    }
-
-    override fun allocationSize(value: ExamNow?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeExamNow.allocationSize(value)
-        }
-    }
-
-    override fun write(value: ExamNow?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeExamNow.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterOptionalTypeGmailAccount: FfiConverterRustBuffer<GmailAccount?> {
-    override fun read(buf: ByteBuffer): GmailAccount? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeGmailAccount.read(buf)
-    }
-
-    override fun allocationSize(value: GmailAccount?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeGmailAccount.allocationSize(value)
-        }
-    }
-
-    override fun write(value: GmailAccount?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeGmailAccount.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterOptionalTypeGmailConfirmation: FfiConverterRustBuffer<GmailConfirmation?> {
-    override fun read(buf: ByteBuffer): GmailConfirmation? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeGmailConfirmation.read(buf)
-    }
-
-    override fun allocationSize(value: GmailConfirmation?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeGmailConfirmation.allocationSize(value)
-        }
-    }
-
-    override fun write(value: GmailConfirmation?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeGmailConfirmation.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterOptionalTypeGmailGrant: FfiConverterRustBuffer<GmailGrant?> {
-    override fun read(buf: ByteBuffer): GmailGrant? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeGmailGrant.read(buf)
-    }
-
-    override fun allocationSize(value: GmailGrant?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeGmailGrant.allocationSize(value)
-        }
-    }
-
-    override fun write(value: GmailGrant?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeGmailGrant.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterOptionalTypeGmailOtp: FfiConverterRustBuffer<GmailOtp?> {
-    override fun read(buf: ByteBuffer): GmailOtp? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeGmailOtp.read(buf)
-    }
-
-    override fun allocationSize(value: GmailOtp?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeGmailOtp.allocationSize(value)
-        }
-    }
-
-    override fun write(value: GmailOtp?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeGmailOtp.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterOptionalTypeGuideNote: FfiConverterRustBuffer<GuideNote?> {
-    override fun read(buf: ByteBuffer): GuideNote? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeGuideNote.read(buf)
-    }
-
-    override fun allocationSize(value: GuideNote?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeGuideNote.allocationSize(value)
-        }
-    }
-
-    override fun write(value: GuideNote?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeGuideNote.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterOptionalTypeLiveClass: FfiConverterRustBuffer<LiveClass?> {
-    override fun read(buf: ByteBuffer): LiveClass? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeLiveClass.read(buf)
-    }
-
-    override fun allocationSize(value: LiveClass?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeLiveClass.allocationSize(value)
-        }
-    }
-
-    override fun write(value: LiveClass?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeLiveClass.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterOptionalTypeMessReplaces: FfiConverterRustBuffer<MessReplaces?> {
-    override fun read(buf: ByteBuffer): MessReplaces? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeMessReplaces.read(buf)
-    }
-
-    override fun allocationSize(value: MessReplaces?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeMessReplaces.allocationSize(value)
-        }
-    }
-
-    override fun write(value: MessReplaces?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeMessReplaces.write(value, buf)
         }
     }
 }
@@ -27631,134 +21322,6 @@ public object FfiConverterOptionalTypeOtpChallenge: FfiConverterRustBuffer<OtpCh
 /**
  * @suppress
  */
-public object FfiConverterOptionalTypePairApp: FfiConverterRustBuffer<PairApp?> {
-    override fun read(buf: ByteBuffer): PairApp? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypePairApp.read(buf)
-    }
-
-    override fun allocationSize(value: PairApp?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypePairApp.allocationSize(value)
-        }
-    }
-
-    override fun write(value: PairApp?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypePairApp.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterOptionalTypeSavedAccount: FfiConverterRustBuffer<SavedAccount?> {
-    override fun read(buf: ByteBuffer): SavedAccount? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeSavedAccount.read(buf)
-    }
-
-    override fun allocationSize(value: SavedAccount?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeSavedAccount.allocationSize(value)
-        }
-    }
-
-    override fun write(value: SavedAccount?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeSavedAccount.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterOptionalTypeUpdatesGuide: FfiConverterRustBuffer<UpdatesGuide?> {
-    override fun read(buf: ByteBuffer): UpdatesGuide? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeUpdatesGuide.read(buf)
-    }
-
-    override fun allocationSize(value: UpdatesGuide?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeUpdatesGuide.allocationSize(value)
-        }
-    }
-
-    override fun write(value: UpdatesGuide?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeUpdatesGuide.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterOptionalTypeCoreError: FfiConverterRustBuffer<CoreException?> {
-    override fun read(buf: ByteBuffer): CoreException? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeCoreError.read(buf)
-    }
-
-    override fun allocationSize(value: CoreException?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeCoreError.allocationSize(value)
-        }
-    }
-
-    override fun write(value: CoreException?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeCoreError.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
 public object FfiConverterOptionalTypeDocKind: FfiConverterRustBuffer<DocKind?> {
     override fun read(buf: ByteBuffer): DocKind? {
         if (buf.get().toInt() == 0) {
@@ -27781,38 +21344,6 @@ public object FfiConverterOptionalTypeDocKind: FfiConverterRustBuffer<DocKind?> 
         } else {
             buf.put(1)
             FfiConverterTypeDocKind.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterOptionalTypePauseReason: FfiConverterRustBuffer<PauseReason?> {
-    override fun read(buf: ByteBuffer): PauseReason? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypePauseReason.read(buf)
-    }
-
-    override fun allocationSize(value: PauseReason?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypePauseReason.allocationSize(value)
-        }
-    }
-
-    override fun write(value: PauseReason?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypePauseReason.write(value, buf)
         }
     }
 }
@@ -27855,38 +21386,6 @@ public object FfiConverterOptionalTypeForwarding: FfiConverterRustBuffer<Forward
 /**
  * @suppress
  */
-public object FfiConverterOptionalTypeForwardingHint: FfiConverterRustBuffer<ForwardingHint?> {
-    override fun read(buf: ByteBuffer): ForwardingHint? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeForwardingHint.read(buf)
-    }
-
-    override fun allocationSize(value: ForwardingHint?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeForwardingHint.allocationSize(value)
-        }
-    }
-
-    override fun write(value: ForwardingHint?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeForwardingHint.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
 public object FfiConverterOptionalTypeForwardingOp: FfiConverterRustBuffer<ForwardingOp?> {
     override fun read(buf: ByteBuffer): ForwardingOp? {
         if (buf.get().toInt() == 0) {
@@ -27909,6 +21408,38 @@ public object FfiConverterOptionalTypeForwardingOp: FfiConverterRustBuffer<Forwa
         } else {
             buf.put(1)
             FfiConverterTypeForwardingOp.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypePauseReason: FfiConverterRustBuffer<PauseReason?> {
+    override fun read(buf: ByteBuffer): PauseReason? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypePauseReason.read(buf)
+    }
+
+    override fun allocationSize(value: PauseReason?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypePauseReason.allocationSize(value)
+        }
+    }
+
+    override fun write(value: PauseReason?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypePauseReason.write(value, buf)
         }
     }
 }
@@ -27951,38 +21482,6 @@ public object FfiConverterOptionalTypeForwardingPhase: FfiConverterRustBuffer<Fo
 /**
  * @suppress
  */
-public object FfiConverterOptionalTypeMessIssue: FfiConverterRustBuffer<MessIssue?> {
-    override fun read(buf: ByteBuffer): MessIssue? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeMessIssue.read(buf)
-    }
-
-    override fun allocationSize(value: MessIssue?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeMessIssue.allocationSize(value)
-        }
-    }
-
-    override fun write(value: MessIssue?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeMessIssue.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
 public object FfiConverterOptionalTypeProofFrame: FfiConverterRustBuffer<ProofFrame?> {
     override fun read(buf: ByteBuffer): ProofFrame? {
         if (buf.get().toInt() == 0) {
@@ -28005,38 +21504,6 @@ public object FfiConverterOptionalTypeProofFrame: FfiConverterRustBuffer<ProofFr
         } else {
             buf.put(1)
             FfiConverterTypeProofFrame.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterOptionalSequenceTypeMessTable: FfiConverterRustBuffer<List<MessTable>?> {
-    override fun read(buf: ByteBuffer): List<MessTable>? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterSequenceTypeMessTable.read(buf)
-    }
-
-    override fun allocationSize(value: List<MessTable>?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterSequenceTypeMessTable.allocationSize(value)
-        }
-    }
-
-    override fun write(value: List<MessTable>?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterSequenceTypeMessTable.write(value, buf)
         }
     }
 }
@@ -28079,28 +21546,28 @@ public object FfiConverterOptionalSequenceTypeGuidePage: FfiConverterRustBuffer<
 /**
  * @suppress
  */
-public object FfiConverterOptionalSequenceTypeNowPaper: FfiConverterRustBuffer<List<NowPaper>?> {
-    override fun read(buf: ByteBuffer): List<NowPaper>? {
+public object FfiConverterOptionalSequenceTypeMessTable: FfiConverterRustBuffer<List<MessTable>?> {
+    override fun read(buf: ByteBuffer): List<MessTable>? {
         if (buf.get().toInt() == 0) {
             return null
         }
-        return FfiConverterSequenceTypeNowPaper.read(buf)
+        return FfiConverterSequenceTypeMessTable.read(buf)
     }
 
-    override fun allocationSize(value: List<NowPaper>?): ULong {
+    override fun allocationSize(value: List<MessTable>?): ULong {
         if (value == null) {
             return 1UL
         } else {
-            return 1UL + FfiConverterSequenceTypeNowPaper.allocationSize(value)
+            return 1UL + FfiConverterSequenceTypeMessTable.allocationSize(value)
         }
     }
 
-    override fun write(value: List<NowPaper>?, buf: ByteBuffer) {
+    override fun write(value: List<MessTable>?, buf: ByteBuffer) {
         if (value == null) {
             buf.put(0)
         } else {
             buf.put(1)
-            FfiConverterSequenceTypeNowPaper.write(value, buf)
+            FfiConverterSequenceTypeMessTable.write(value, buf)
         }
     }
 }
@@ -28307,34 +21774,6 @@ public object FfiConverterSequenceTypeChange: FfiConverterRustBuffer<List<Change
 /**
  * @suppress
  */
-public object FfiConverterSequenceTypeClassSlot: FfiConverterRustBuffer<List<ClassSlot>> {
-    override fun read(buf: ByteBuffer): List<ClassSlot> {
-        val len = buf.getInt()
-        return List<ClassSlot>(len) {
-            FfiConverterTypeClassSlot.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<ClassSlot>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeClassSlot.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<ClassSlot>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeClassSlot.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
 public object FfiConverterSequenceTypeCourseOutlook: FfiConverterRustBuffer<List<CourseOutlook>> {
     override fun read(buf: ByteBuffer): List<CourseOutlook> {
         val len = buf.getInt()
@@ -28447,24 +21886,24 @@ public object FfiConverterSequenceTypeFolderFile: FfiConverterRustBuffer<List<Fo
 /**
  * @suppress
  */
-public object FfiConverterSequenceTypeMealWindow: FfiConverterRustBuffer<List<MealWindow>> {
-    override fun read(buf: ByteBuffer): List<MealWindow> {
+public object FfiConverterSequenceTypeGuidePage: FfiConverterRustBuffer<List<GuidePage>> {
+    override fun read(buf: ByteBuffer): List<GuidePage> {
         val len = buf.getInt()
-        return List<MealWindow>(len) {
-            FfiConverterTypeMealWindow.read(buf)
+        return List<GuidePage>(len) {
+            FfiConverterTypeGuidePage.read(buf)
         }
     }
 
-    override fun allocationSize(value: List<MealWindow>): ULong {
+    override fun allocationSize(value: List<GuidePage>): ULong {
         val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeMealWindow.allocationSize(it) }.sum()
+        val sizeForItems = value.map { FfiConverterTypeGuidePage.allocationSize(it) }.sum()
         return sizeForLength + sizeForItems
     }
 
-    override fun write(value: List<MealWindow>, buf: ByteBuffer) {
+    override fun write(value: List<GuidePage>, buf: ByteBuffer) {
         buf.putInt(value.size)
         value.iterator().forEach {
-            FfiConverterTypeMealWindow.write(it, buf)
+            FfiConverterTypeGuidePage.write(it, buf)
         }
     }
 }
@@ -28475,24 +21914,24 @@ public object FfiConverterSequenceTypeMealWindow: FfiConverterRustBuffer<List<Me
 /**
  * @suppress
  */
-public object FfiConverterSequenceTypeMessItem: FfiConverterRustBuffer<List<MessItem>> {
-    override fun read(buf: ByteBuffer): List<MessItem> {
+public object FfiConverterSequenceTypeMailPhone: FfiConverterRustBuffer<List<MailPhone>> {
+    override fun read(buf: ByteBuffer): List<MailPhone> {
         val len = buf.getInt()
-        return List<MessItem>(len) {
-            FfiConverterTypeMessItem.read(buf)
+        return List<MailPhone>(len) {
+            FfiConverterTypeMailPhone.read(buf)
         }
     }
 
-    override fun allocationSize(value: List<MessItem>): ULong {
+    override fun allocationSize(value: List<MailPhone>): ULong {
         val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeMessItem.allocationSize(it) }.sum()
+        val sizeForItems = value.map { FfiConverterTypeMailPhone.allocationSize(it) }.sum()
         return sizeForLength + sizeForItems
     }
 
-    override fun write(value: List<MessItem>, buf: ByteBuffer) {
+    override fun write(value: List<MailPhone>, buf: ByteBuffer) {
         buf.putInt(value.size)
         value.iterator().forEach {
-            FfiConverterTypeMessItem.write(it, buf)
+            FfiConverterTypeMailPhone.write(it, buf)
         }
     }
 }
@@ -28549,6 +21988,34 @@ public object FfiConverterSequenceTypeNextClass: FfiConverterRustBuffer<List<Nex
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeNextClass.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypePageFetched: FfiConverterRustBuffer<List<PageFetched>> {
+    override fun read(buf: ByteBuffer): List<PageFetched> {
+        val len = buf.getInt()
+        return List<PageFetched>(len) {
+            FfiConverterTypePageFetched.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<PageFetched>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypePageFetched.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<PageFetched>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypePageFetched.write(it, buf)
         }
     }
 }
@@ -28643,426 +22110,6 @@ public object FfiConverterSequenceTypeRun: FfiConverterRustBuffer<List<Run>> {
 /**
  * @suppress
  */
-public object FfiConverterSequenceTypeStoredSavedFile: FfiConverterRustBuffer<List<StoredSavedFile>> {
-    override fun read(buf: ByteBuffer): List<StoredSavedFile> {
-        val len = buf.getInt()
-        return List<StoredSavedFile>(len) {
-            FfiConverterTypeStoredSavedFile.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<StoredSavedFile>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeStoredSavedFile.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<StoredSavedFile>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeStoredSavedFile.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypeTimetableDay: FfiConverterRustBuffer<List<TimetableDay>> {
-    override fun read(buf: ByteBuffer): List<TimetableDay> {
-        val len = buf.getInt()
-        return List<TimetableDay>(len) {
-            FfiConverterTypeTimetableDay.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<TimetableDay>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeTimetableDay.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<TimetableDay>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeTimetableDay.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypeAccessKey: FfiConverterRustBuffer<List<AccessKey>> {
-    override fun read(buf: ByteBuffer): List<AccessKey> {
-        val len = buf.getInt()
-        return List<AccessKey>(len) {
-            FfiConverterTypeAccessKey.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<AccessKey>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeAccessKey.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<AccessKey>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeAccessKey.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypeGuidePage: FfiConverterRustBuffer<List<GuidePage>> {
-    override fun read(buf: ByteBuffer): List<GuidePage> {
-        val len = buf.getInt()
-        return List<GuidePage>(len) {
-            FfiConverterTypeGuidePage.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<GuidePage>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeGuidePage.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<GuidePage>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeGuidePage.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypeGuideRelease: FfiConverterRustBuffer<List<GuideRelease>> {
-    override fun read(buf: ByteBuffer): List<GuideRelease> {
-        val len = buf.getInt()
-        return List<GuideRelease>(len) {
-            FfiConverterTypeGuideRelease.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<GuideRelease>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeGuideRelease.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<GuideRelease>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeGuideRelease.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypeGuideSection: FfiConverterRustBuffer<List<GuideSection>> {
-    override fun read(buf: ByteBuffer): List<GuideSection> {
-        val len = buf.getInt()
-        return List<GuideSection>(len) {
-            FfiConverterTypeGuideSection.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<GuideSection>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeGuideSection.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<GuideSection>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeGuideSection.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypeHeader: FfiConverterRustBuffer<List<Header>> {
-    override fun read(buf: ByteBuffer): List<Header> {
-        val len = buf.getInt()
-        return List<Header>(len) {
-            FfiConverterTypeHeader.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<Header>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeHeader.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<Header>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeHeader.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypeKeyPhone: FfiConverterRustBuffer<List<KeyPhone>> {
-    override fun read(buf: ByteBuffer): List<KeyPhone> {
-        val len = buf.getInt()
-        return List<KeyPhone>(len) {
-            FfiConverterTypeKeyPhone.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<KeyPhone>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeKeyPhone.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<KeyPhone>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeKeyPhone.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypeKeyUse: FfiConverterRustBuffer<List<KeyUse>> {
-    override fun read(buf: ByteBuffer): List<KeyUse> {
-        val len = buf.getInt()
-        return List<KeyUse>(len) {
-            FfiConverterTypeKeyUse.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<KeyUse>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeKeyUse.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<KeyUse>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeKeyUse.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypeLinkedPhone: FfiConverterRustBuffer<List<LinkedPhone>> {
-    override fun read(buf: ByteBuffer): List<LinkedPhone> {
-        val len = buf.getInt()
-        return List<LinkedPhone>(len) {
-            FfiConverterTypeLinkedPhone.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<LinkedPhone>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeLinkedPhone.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<LinkedPhone>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeLinkedPhone.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypeMailPhone: FfiConverterRustBuffer<List<MailPhone>> {
-    override fun read(buf: ByteBuffer): List<MailPhone> {
-        val len = buf.getInt()
-        return List<MailPhone>(len) {
-            FfiConverterTypeMailPhone.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<MailPhone>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeMailPhone.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<MailPhone>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeMailPhone.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypeMealSample: FfiConverterRustBuffer<List<MealSample>> {
-    override fun read(buf: ByteBuffer): List<MealSample> {
-        val len = buf.getInt()
-        return List<MealSample>(len) {
-            FfiConverterTypeMealSample.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<MealSample>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeMealSample.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<MealSample>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeMealSample.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypeMessSheetPreview: FfiConverterRustBuffer<List<MessSheetPreview>> {
-    override fun read(buf: ByteBuffer): List<MessSheetPreview> {
-        val len = buf.getInt()
-        return List<MessSheetPreview>(len) {
-            FfiConverterTypeMessSheetPreview.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<MessSheetPreview>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeMessSheetPreview.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<MessSheetPreview>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeMessSheetPreview.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypeNowPaper: FfiConverterRustBuffer<List<NowPaper>> {
-    override fun read(buf: ByteBuffer): List<NowPaper> {
-        val len = buf.getInt()
-        return List<NowPaper>(len) {
-            FfiConverterTypeNowPaper.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<NowPaper>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeNowPaper.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<NowPaper>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeNowPaper.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypePageFetched: FfiConverterRustBuffer<List<PageFetched>> {
-    override fun read(buf: ByteBuffer): List<PageFetched> {
-        val len = buf.getInt()
-        return List<PageFetched>(len) {
-            FfiConverterTypePageFetched.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<PageFetched>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypePageFetched.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<PageFetched>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypePageFetched.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
 public object FfiConverterSequenceTypeServerSignIn: FfiConverterRustBuffer<List<ServerSignIn>> {
     override fun read(buf: ByteBuffer): List<ServerSignIn> {
         val len = buf.getInt()
@@ -29119,6 +22166,62 @@ public object FfiConverterSequenceTypeSessionRequest: FfiConverterRustBuffer<Lis
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeStoredSavedFile: FfiConverterRustBuffer<List<StoredSavedFile>> {
+    override fun read(buf: ByteBuffer): List<StoredSavedFile> {
+        val len = buf.getInt()
+        return List<StoredSavedFile>(len) {
+            FfiConverterTypeStoredSavedFile.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<StoredSavedFile>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeStoredSavedFile.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<StoredSavedFile>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeStoredSavedFile.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeTimetableDay: FfiConverterRustBuffer<List<TimetableDay>> {
+    override fun read(buf: ByteBuffer): List<TimetableDay> {
+        val len = buf.getInt()
+        return List<TimetableDay>(len) {
+            FfiConverterTypeTimetableDay.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<TimetableDay>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeTimetableDay.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<TimetableDay>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeTimetableDay.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeVtopRecentPage: FfiConverterRustBuffer<List<VtopRecentPage>> {
     override fun read(buf: ByteBuffer): List<VtopRecentPage> {
         val len = buf.getInt()
@@ -29137,6 +22240,34 @@ public object FfiConverterSequenceTypeVtopRecentPage: FfiConverterRustBuffer<Lis
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeVtopRecentPage.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeHeader: FfiConverterRustBuffer<List<Header>> {
+    override fun read(buf: ByteBuffer): List<Header> {
+        val len = buf.getInt()
+        return List<Header>(len) {
+            FfiConverterTypeHeader.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<Header>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeHeader.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<Header>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeHeader.write(it, buf)
         }
     }
 }
@@ -29413,10 +22544,86 @@ public object FfiConverterMapStringTypePrefValue: FfiConverterRustBuffer<Map<kot
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 object CoreExceptionExternalErrorHandler : UniffiRustCallStatusErrorHandler<CoreException> {
     override fun lift(error_buf: RustBuffer.ByValue): CoreException =
         vitapmate.domain.CoreException.ErrorHandler.lift(
             RustBufferCoreError.ByValue().apply {
+                capacity = error_buf.capacity
+                len = error_buf.len
+                data = error_buf.data
+            }
+        )
+}
+
+
+
+
+
+
+
+
+
+
+
+object GmailExceptionExternalErrorHandler : UniffiRustCallStatusErrorHandler<GmailException> {
+    override fun lift(error_buf: RustBuffer.ByValue): GmailException =
+        vitapmate.domain.GmailException.ErrorHandler.lift(
+            RustBufferGmailError.ByValue().apply {
+                capacity = error_buf.capacity
+                len = error_buf.len
+                data = error_buf.data
+            }
+        )
+}
+
+
+
+object GuideExceptionExternalErrorHandler : UniffiRustCallStatusErrorHandler<GuideException> {
+    override fun lift(error_buf: RustBuffer.ByValue): GuideException =
+        vitapmate.domain.GuideException.ErrorHandler.lift(
+            RustBufferGuideError.ByValue().apply {
                 capacity = error_buf.capacity
                 len = error_buf.len
                 data = error_buf.data
@@ -29477,12 +22684,20 @@ object CoreExceptionExternalErrorHandler : UniffiRustCallStatusErrorHandler<Core
 
 
 
+
+
+
+
+
+
+
+
         /**
          * Parses a Desktop-app OAuth client JSON downloaded from Google Cloud.
          */
     @Throws(GmailException::class) fun `gmailParseClient`(`bytes`: kotlin.ByteArray): GmailClient {
             return FfiConverterTypeGmailClient.lift(
-    uniffiRustCallWithError(GmailException) { _status ->
+    uniffiRustCallWithError(GmailExceptionExternalErrorHandler) { _status ->
     UniffiLib.uniffi_vtop_ffi_fn_func_gmail_parse_client(
     
         

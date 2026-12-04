@@ -27,7 +27,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import vitapmate.core.BiometricProgress
-import vitapmate.core.BiometricRun
+import vitapmate.domain.BiometricRun
 import vitapmate.core.biometricBackoffSecs
 import vitapmate.observability.Log
 import vitapmate.observability.flow

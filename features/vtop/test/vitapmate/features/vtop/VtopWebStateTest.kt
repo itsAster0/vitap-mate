@@ -5,7 +5,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
-import vitapmate.core.WebSession
+import vitapmate.domain.WebSession
 import vitapmate.data.Problem
 import vitapmate.data.ProblemKind
 

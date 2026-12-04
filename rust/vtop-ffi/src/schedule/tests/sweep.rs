@@ -165,7 +165,7 @@ impl AppEvents for HeardProblems {
         self.0.lock().unwrap().push(problem);
     }
     fn on_activity(&self, _entries: Vec<ActivityEntry>) {}
-    fn on_semesters(&self, _state: crate::SemesterState) {}
+    fn on_semesters(&self, _state: vmate_domain::contract::SemesterState) {}
     fn on_sync_health(
         &self,
         _health: vmate_domain::policy::sync_health::SyncHealth,

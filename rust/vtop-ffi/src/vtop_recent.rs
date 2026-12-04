@@ -8,20 +8,10 @@ mod tests;
 use serde::{Deserialize, Serialize};
 
 use crate::{Core, traced_sync};
+use vmate_domain::contract::VtopRecentPage;
 
 pub(crate) const FILE: &str = "vtop_recent.json";
 const KEEP: usize = 6;
-
-/// A page in VTOP's sidebar, under its sidebar `section`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
-pub struct VtopRecentPage {
-    #[serde(default)]
-    pub url: String,
-    #[serde(default)]
-    pub title: String,
-    #[serde(default)]
-    pub section: String,
-}
 
 #[derive(Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 struct StoredRecent {

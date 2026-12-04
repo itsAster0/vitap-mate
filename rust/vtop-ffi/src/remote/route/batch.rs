@@ -17,6 +17,7 @@ use vtop_shared::wire_page::{BATCH, WirePageRequest, batch_args};
 use super::page_data;
 use crate::remote::udp::UdpFetchError;
 use crate::{Core, SEMESTERS, SemesterData, traced};
+use vmate_domain::contract::PageFetched;
 use vmate_domain::policy::problem::CoreError;
 use vmate_domain::policy::route_plan::Route;
 use vmate_domain::policy::route_plan::ServerError;
@@ -42,13 +43,6 @@ pub fn batched_pages() -> Vec<String> {
 
 /// Page fetches run at once on the phone.
 const AT_ONCE: usize = 4;
-
-/// A page of [`Core::fetch_pages`], and why it was not fetched.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct PageFetched {
-    pub name: String,
-    pub error: Option<CoreError>,
-}
 
 #[uniffi::export]
 impl Core {

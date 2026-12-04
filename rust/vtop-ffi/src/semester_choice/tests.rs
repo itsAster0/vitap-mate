@@ -33,6 +33,7 @@ fn after(state: SemesterState, events: Vec<SemesterEvent>) -> SemesterState {
 
 use SemesterEvent as E;
 use SemesterState as S;
+use vmate_domain::contract::SemesterState;
 
 #[test]
 fn first_fetch_loads_then_settles() {

@@ -16,20 +16,15 @@ use futures::future::BoxFuture;
 use crate::Core;
 use crate::runtime::TimedOut;
 use crate::schedule::{FlightError, RunOpts};
+use vmate_domain::contract::SyncKind;
+use vmate_domain::contract::SyncOutcome;
+use vmate_domain::contract::SyncResult;
 use vmate_domain::pages::outing::OutingStanding;
 use vmate_domain::policy::page_state::PageId;
 use vmate_domain::policy::problem::CoreError;
 use vmate_domain::policy::queue::{RunKey, RunSource};
 use vmate_domain::policy::settings_rows::SettingChange;
 use vmate_domain::policy::sync_health::{PauseReason, SyncHealth};
-
-/// Which run: background sync leaves out the profile, the course page and (unless a trip is
-/// pending) outings, and checks one course's files a run instead.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum SyncKind {
-    Background,
-    FetchAll,
-}
 
 /// Gets the OTP VTOP asked for accepted (background: auto-fill alone; Fetch all: the prompt).
 #[uniffi::export(with_foreign)]
@@ -38,24 +33,6 @@ pub trait SyncOtp: Send + Sync {
     /// VTOP mailed the code at `issued_at` (unix seconds; None when unknown); true once VTOP
     /// accepted one, false to stop the run.
     async fn get(&self, issued_at: Option<u64>, flow: String) -> bool;
-}
-
-/// How a run ended.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum SyncOutcome {
-    Done,
-    StoppedAtOtp,
-    Rejected,
-    Failed,
-    /// Sign-out cancelled it.
-    Cancelled,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
-pub struct SyncResult {
-    pub outcome: SyncOutcome,
-    pub fetched: u32,
-    pub failed: u32,
 }
 
 /// One page a run fetches: the semester list, or a page with its item (see [`PageId`]).

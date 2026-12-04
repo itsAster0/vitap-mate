@@ -9,9 +9,9 @@ use tracing::{info, warn};
 
 use crate::remote::consent::ConsentAsk;
 use crate::schedule::Schedule;
-use crate::semester_choice::SemesterState;
 use crate::{Core, span};
 use vmate_domain::contract::ActivityEntry;
+use vmate_domain::contract::SemesterState;
 use vmate_domain::policy::handover_board::HandoverStatus;
 use vmate_domain::policy::problem::Problem;
 use vmate_domain::policy::queue::RunKey;

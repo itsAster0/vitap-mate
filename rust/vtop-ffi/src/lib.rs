@@ -82,24 +82,16 @@ use vtop_core::types::{PersistedVtopSession, SemesterData};
 use vtop_core::{VtopClient, VtopError};
 
 pub use events::{AppEvents, SecretBox, SecretError, UrlOpener};
-pub use gmail::{GmailAccount, GmailClient, GmailError, GmailOtp, gmail_parse_client};
+pub use gmail::gmail_parse_client;
 pub use host::{CookiePort, Host, NetPort, PlatformCleanup, SecretOpen, SecretPort, SystemPort};
-pub use mess_menu::{
-    MealSample, MessIssue, MessKind, MessPhase, MessPreview, MessReplaces, MessSheetPreview,
-    MessSource, MessToday,
-};
 pub use obs::log_event;
 pub use page_watch::{PageListener, PageWatch};
-pub use pages::biometric_job::{BiometricStallNext, BiometricStep, biometric_after_stall};
-pub use remote::backend::ProofConnectivity;
+pub use pages::biometric_job::{BiometricStallNext, biometric_after_stall};
 pub use remote::consent::{ConsentAnswer, ConsentAsk};
-pub use semester_choice::SemesterState;
 pub use settings::{SettingsListener, SettingsStore};
-pub use store::account::{
-    AccountListener, AccountStatus, Opening, PasswordCipher, RejectedBy, Sealing, Standing,
-};
+pub use store::account::{AccountListener, Opening, PasswordCipher, Sealing};
 pub use store::cookies::SharedCookies;
-pub use sync::{SyncKind, SyncOtp, SyncOutcome, SyncResult};
+pub use sync::SyncOtp;
 
 uniffi::setup_scaffolding!();
 
@@ -128,17 +120,6 @@ const CALENDAR: &str = spec::ACADEMIC_CALENDAR.file;
 /// One course's class-by-class history: `attendance_detail/<course key>.json`.
 const ATTENDANCE_DETAIL: &str = spec::FULL_ATTENDANCE.file;
 
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
-pub enum SignIn {
-    Done,
-    /// VTOP mailed the security OTP at `issued_at` (unix seconds); mail from before it can't
-    /// hold this code.
-    NeedsOtp {
-        message: String,
-        issued_at: u64,
-    },
-}
-
 /// Saved sign-in; on disk its password is sealed and whether VTOP rejected it is kept beside it
 /// ([`store::account`]). In memory a rejected password is the session's
 /// [`SessionPhase::PasswordRejected`].
@@ -150,14 +131,6 @@ struct Account {
     password: String,
     /// VTOP's registration number, saved at the first sign-in (the college email ends with it).
     registration_number: Option<String>,
-}
-
-/// [`Core::saved_account`]'s answer.
-#[derive(Clone, PartialEq, uniffi::Record)]
-pub struct SavedAccount {
-    pub username: String,
-    /// Known once signed in.
-    pub registration_number: Option<String>,
 }
 
 /// Where an active security OTP challenge started.
@@ -370,7 +343,7 @@ pub struct Platform {
     pub host: Host,
     /// Shows the OTP prompt ([`otp`]).
     pub otp: Arc<dyn otp::OtpListener>,
-    pub dev: dev::DevConfig,
+    pub dev: vmate_domain::contract::DevConfig,
     /// The name the server shows for this phone ("OnePlus CPH2573").
     pub device_label: String,
 }
@@ -392,7 +365,7 @@ struct Shared {
     /// One registration-number sheet at a time, and the flow that last said "Not now"
     /// ([`remote::regno`]).
     regno_ask: futures::lock::Mutex<Option<String>>,
-    dev: Option<dev::DevConfig>,
+    dev: Option<vmate_domain::contract::DevConfig>,
     /// Without one (host tests), vtop-core's own.
     http: Option<Arc<dyn vtop_core::client::Transport>>,
     /// The shared cookie store and which session's cookies it holds.

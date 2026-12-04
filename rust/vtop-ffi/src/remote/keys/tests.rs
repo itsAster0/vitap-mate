@@ -5,6 +5,7 @@ use super::*;
 use crate::remote::consent;
 use crate::remote::server::AccountWire;
 use crate::test_edge::{Edge, keep_token, paths, serve, signed_in};
+use vmate_domain::contract::ServerStorage;
 
 fn core(name: &str) -> Core {
     let dir = std::env::temp_dir().join(format!("vtop-ffi-keys-{name}-{}", std::process::id()));
@@ -140,9 +141,9 @@ async fn connected_apps_read_storage_semester_and_push() {
         (apps.storage, apps.semester_id.as_deref(), apps.push),
         (
             ServerStorage::SessionOnly {
-                session: crate::remote::server::ServerSession::Saved {
+                session: vmate_domain::contract::ServerSession::Saved {
                     at: 5,
-                    by: crate::remote::server::SessionSource::Phone
+                    by: vmate_domain::contract::SessionSource::Phone
                 }
             },
             Some("AP2026"),
