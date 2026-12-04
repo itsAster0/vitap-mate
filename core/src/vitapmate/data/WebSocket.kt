@@ -27,7 +27,6 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
-import vitapmate.core.ConvexSocket
 
 internal const val OP_CONTINUATION = 0x0
 internal const val OP_TEXT = 0x1
@@ -88,7 +87,7 @@ internal class WebSocket(
     private val cleartext: (String) -> Boolean,
     private val headers: List<Pair<String, String>> = emptyList(),
     private val idleMs: Int = IDLE_MS,
-) : ConvexSocket {
+) {
     private val outbox = Channel<ByteArray>(Channel.UNLIMITED)
     private val closing = AtomicBoolean()
     private val socket = Socket()
@@ -98,11 +97,11 @@ internal class WebSocket(
         scope.launch { run() }
     }
 
-    override fun send(text: String): Boolean = !closing.get() && outbox.trySend(masked(OP_TEXT, text.encodeToByteArray())).isSuccess
+    fun send(text: String): Boolean = !closing.get() && outbox.trySend(masked(OP_TEXT, text.encodeToByteArray())).isSuccess
 
     fun sendBinary(data: ByteArray): Boolean = !closing.get() && outbox.trySend(masked(OP_BINARY, data)).isSuccess
 
-    override fun disconnect() {
+    fun disconnect() {
         if (startClose()) scope.launch {
             delay(CLOSE_WAIT_MS)
             socket.close()

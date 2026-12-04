@@ -18,6 +18,7 @@ use crate::otp_autofill::{PullError, Wake};
 use crate::runtime::Runtime;
 use crate::schedule::{flow_id, log};
 use vmate_domain::contract::GmailOtp;
+pub use vmate_domain::contract::{AutofillStep, OtpEntryView};
 use vmate_domain::policy::otp_autofill::OTP_LIFETIME_S;
 use vmate_domain::policy::problem::Problem;
 use vmate_domain::policy::problem::{CoreError, OtpRejection};
@@ -371,42 +372,6 @@ fn from(source: OtpSource) -> &'static str {
         OtpSource::Forwarding => "forwarded mail",
         OtpSource::Gmail => "Gmail",
     }
-}
-
-/// What the sheet draws.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct OtpEntryView {
-    /// Seconds the code stays good.
-    pub remaining: u32,
-    pub submitting: bool,
-    pub resending: bool,
-    pub can_resend: bool,
-    /// A 6-digit code can be submitted now.
-    pub takes_code: bool,
-    /// VTOP took a code.
-    pub done: bool,
-    /// The code expiring asks VTOP for a new one by itself.
-    pub will_auto_resend: bool,
-    pub message: String,
-    pub error: Option<String>,
-    /// When the current code was mailed (unix seconds).
-    pub issued_at: u64,
-    /// Bumps on each resent code.
-    pub round: u32,
-    /// What filled in the code, or what auto-fill watches for it.
-    pub source: Option<String>,
-}
-
-/// What auto-fill asks of the sheet.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
-pub enum AutofillStep {
-    /// It watches the mail: the sheet stays its pill until a code comes or the wait ends.
-    Watching,
-    /// Put `code` in the field and submit it.
-    Fill { code: String },
-    /// It stopped watching this round. `open`: nothing more will come by itself, so the sheet
-    /// opens for the student to type the code.
-    Ended { open: bool },
 }
 
 /// Told every state of the entry, on Rust's threads.

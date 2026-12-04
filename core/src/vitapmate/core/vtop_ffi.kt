@@ -41,12 +41,10 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import vitapmate.domain.AcademicCalendar
-import vitapmate.domain.AccountStatus
-import vitapmate.domain.ActivityEntry
-import vitapmate.domain.AppPhase
 import vitapmate.domain.AssistantAsk
 import vitapmate.domain.Attendance
 import vitapmate.domain.AttendanceDetail
+import vitapmate.domain.AutofillStep
 import vitapmate.domain.BiometricDay
 import vitapmate.domain.BiometricRunEnd
 import vitapmate.domain.BiometricStep
@@ -56,25 +54,23 @@ import vitapmate.domain.CalendarRow
 import vitapmate.domain.Change
 import vitapmate.domain.ChangeKind
 import vitapmate.domain.ConnectedApps
+import vitapmate.domain.ConsentAnswer
 import vitapmate.domain.CookieKind
-import vitapmate.domain.CookiePayload
 import vitapmate.domain.CoreException
 import vitapmate.domain.CourseOutlook
 import vitapmate.domain.CoursePage
 import vitapmate.domain.CourseView
-import vitapmate.domain.DevConfig
+import vitapmate.domain.Datagram
 import vitapmate.domain.Doc
 import vitapmate.domain.DocKind
 import vitapmate.domain.DocReconcile
 import vitapmate.domain.DocSort
 import vitapmate.domain.Exams
 import vitapmate.domain.FfiConverterTypeAcademicCalendar
-import vitapmate.domain.FfiConverterTypeAccountStatus
-import vitapmate.domain.FfiConverterTypeActivityEntry
-import vitapmate.domain.FfiConverterTypeAppPhase
 import vitapmate.domain.FfiConverterTypeAssistantAsk
 import vitapmate.domain.FfiConverterTypeAttendance
 import vitapmate.domain.FfiConverterTypeAttendanceDetail
+import vitapmate.domain.FfiConverterTypeAutofillStep
 import vitapmate.domain.FfiConverterTypeBiometricDay
 import vitapmate.domain.FfiConverterTypeBiometricRunEnd
 import vitapmate.domain.FfiConverterTypeBiometricStep
@@ -84,13 +80,13 @@ import vitapmate.domain.FfiConverterTypeCalendarRow
 import vitapmate.domain.FfiConverterTypeChange
 import vitapmate.domain.FfiConverterTypeChangeKind
 import vitapmate.domain.FfiConverterTypeConnectedApps
+import vitapmate.domain.FfiConverterTypeConsentAnswer
 import vitapmate.domain.FfiConverterTypeCookieKind
-import vitapmate.domain.FfiConverterTypeCookiePayload
 import vitapmate.domain.FfiConverterTypeCoreError
 import vitapmate.domain.FfiConverterTypeCourseOutlook
 import vitapmate.domain.FfiConverterTypeCoursePage
 import vitapmate.domain.FfiConverterTypeCourseView
-import vitapmate.domain.FfiConverterTypeDevConfig
+import vitapmate.domain.FfiConverterTypeDatagram
 import vitapmate.domain.FfiConverterTypeDoc
 import vitapmate.domain.FfiConverterTypeDocKind
 import vitapmate.domain.FfiConverterTypeDocReconcile
@@ -101,7 +97,6 @@ import vitapmate.domain.FfiConverterTypeFlowDetail
 import vitapmate.domain.FfiConverterTypeFlowSummary
 import vitapmate.domain.FfiConverterTypeFolderFile
 import vitapmate.domain.FfiConverterTypeForwarding
-import vitapmate.domain.FfiConverterTypeForwardingOp
 import vitapmate.domain.FfiConverterTypeGeneralOuting
 import vitapmate.domain.FfiConverterTypeGeneralOutingForm
 import vitapmate.domain.FfiConverterTypeGmailAccount
@@ -114,11 +109,11 @@ import vitapmate.domain.FfiConverterTypeGradeHistory
 import vitapmate.domain.FfiConverterTypeGrades
 import vitapmate.domain.FfiConverterTypeGuideError
 import vitapmate.domain.FfiConverterTypeGuidePage
-import vitapmate.domain.FfiConverterTypeHandoverAsk
 import vitapmate.domain.FfiConverterTypeHandoverEffect
 import vitapmate.domain.FfiConverterTypeHandoverEvent
-import vitapmate.domain.FfiConverterTypeHandoverSheetPhase
 import vitapmate.domain.FfiConverterTypeHandoverStatus
+import vitapmate.domain.FfiConverterTypeHeader
+import vitapmate.domain.FfiConverterTypeHttpRequest
 import vitapmate.domain.FfiConverterTypeLiveError
 import vitapmate.domain.FfiConverterTypeLiveTopic
 import vitapmate.domain.FfiConverterTypeLogLevel
@@ -132,6 +127,7 @@ import vitapmate.domain.FfiConverterTypeNextClass
 import vitapmate.domain.FfiConverterTypeNotificationBatch
 import vitapmate.domain.FfiConverterTypeNow
 import vitapmate.domain.FfiConverterTypeNowTab
+import vitapmate.domain.FfiConverterTypeOtpEntryView
 import vitapmate.domain.FfiConverterTypeOutingKind
 import vitapmate.domain.FfiConverterTypeOutingResult
 import vitapmate.domain.FfiConverterTypeOutingUpdate
@@ -141,10 +137,13 @@ import vitapmate.domain.FfiConverterTypePageStatus
 import vitapmate.domain.FfiConverterTypePairApp
 import vitapmate.domain.FfiConverterTypePendingDownload
 import vitapmate.domain.FfiConverterTypePlanCourse
+import vitapmate.domain.FfiConverterTypePlatformCleanup
+import vitapmate.domain.FfiConverterTypePlatformConfig
 import vitapmate.domain.FfiConverterTypePrefValue
 import vitapmate.domain.FfiConverterTypeProblem
 import vitapmate.domain.FfiConverterTypeProfile
 import vitapmate.domain.FfiConverterTypeProofConnectivity
+import vitapmate.domain.FfiConverterTypeProofFrame
 import vitapmate.domain.FfiConverterTypeRegnoAnswer
 import vitapmate.domain.FfiConverterTypeRegnoAsk
 import vitapmate.domain.FfiConverterTypeRegnoSharing
@@ -152,6 +151,7 @@ import vitapmate.domain.FfiConverterTypeRoute
 import vitapmate.domain.FfiConverterTypeRouteStatus
 import vitapmate.domain.FfiConverterTypeRun
 import vitapmate.domain.FfiConverterTypeSavedAccount
+import vitapmate.domain.FfiConverterTypeSecretOpen
 import vitapmate.domain.FfiConverterTypeSemesterState
 import vitapmate.domain.FfiConverterTypeSemesters
 import vitapmate.domain.FfiConverterTypeServerAccount
@@ -160,6 +160,7 @@ import vitapmate.domain.FfiConverterTypeServerSignIn
 import vitapmate.domain.FfiConverterTypeSessionRequest
 import vitapmate.domain.FfiConverterTypeSettingChange
 import vitapmate.domain.FfiConverterTypeSettings
+import vitapmate.domain.FfiConverterTypeShellView
 import vitapmate.domain.FfiConverterTypeSignIn
 import vitapmate.domain.FfiConverterTypeStoredSavedFile
 import vitapmate.domain.FfiConverterTypeSyncHealth
@@ -182,7 +183,6 @@ import vitapmate.domain.FlowDetail
 import vitapmate.domain.FlowSummary
 import vitapmate.domain.FolderFile
 import vitapmate.domain.Forwarding
-import vitapmate.domain.ForwardingOp
 import vitapmate.domain.GeneralOuting
 import vitapmate.domain.GeneralOutingForm
 import vitapmate.domain.GmailAccount
@@ -195,11 +195,11 @@ import vitapmate.domain.GradeHistory
 import vitapmate.domain.Grades
 import vitapmate.domain.GuideException
 import vitapmate.domain.GuidePage
-import vitapmate.domain.HandoverAsk
 import vitapmate.domain.HandoverEffect
 import vitapmate.domain.HandoverEvent
-import vitapmate.domain.HandoverSheetPhase
 import vitapmate.domain.HandoverStatus
+import vitapmate.domain.Header
+import vitapmate.domain.HttpRequest
 import vitapmate.domain.LiveError
 import vitapmate.domain.LiveTopic
 import vitapmate.domain.LogLevel
@@ -213,6 +213,7 @@ import vitapmate.domain.NextClass
 import vitapmate.domain.NotificationBatch
 import vitapmate.domain.Now
 import vitapmate.domain.NowTab
+import vitapmate.domain.OtpEntryView
 import vitapmate.domain.OutingKind
 import vitapmate.domain.OutingResult
 import vitapmate.domain.OutingUpdate
@@ -222,10 +223,13 @@ import vitapmate.domain.PageStatus
 import vitapmate.domain.PairApp
 import vitapmate.domain.PendingDownload
 import vitapmate.domain.PlanCourse
+import vitapmate.domain.PlatformCleanup
+import vitapmate.domain.PlatformConfig
 import vitapmate.domain.PrefValue
 import vitapmate.domain.Problem
 import vitapmate.domain.Profile
 import vitapmate.domain.ProofConnectivity
+import vitapmate.domain.ProofFrame
 import vitapmate.domain.RegnoAnswer
 import vitapmate.domain.RegnoAsk
 import vitapmate.domain.RegnoSharing
@@ -233,6 +237,7 @@ import vitapmate.domain.Route
 import vitapmate.domain.RouteStatus
 import vitapmate.domain.Run
 import vitapmate.domain.SavedAccount
+import vitapmate.domain.SecretOpen
 import vitapmate.domain.SemesterState
 import vitapmate.domain.Semesters
 import vitapmate.domain.ServerAccount
@@ -241,6 +246,7 @@ import vitapmate.domain.ServerSignIn
 import vitapmate.domain.SessionRequest
 import vitapmate.domain.SettingChange
 import vitapmate.domain.Settings
+import vitapmate.domain.ShellView
 import vitapmate.domain.SignIn
 import vitapmate.domain.StoredSavedFile
 import vitapmate.domain.SyncHealth
@@ -259,12 +265,10 @@ import vitapmate.domain.WeekendOutingForm
 import vitapmate.domain.WrappedReport
 import vitapmate.domain.WrappedStale
 import vitapmate.domain.RustBuffer as RustBufferAcademicCalendar
-import vitapmate.domain.RustBuffer as RustBufferAccountStatus
-import vitapmate.domain.RustBuffer as RustBufferActivityEntry
-import vitapmate.domain.RustBuffer as RustBufferAppPhase
 import vitapmate.domain.RustBuffer as RustBufferAssistantAsk
 import vitapmate.domain.RustBuffer as RustBufferAttendance
 import vitapmate.domain.RustBuffer as RustBufferAttendanceDetail
+import vitapmate.domain.RustBuffer as RustBufferAutofillStep
 import vitapmate.domain.RustBuffer as RustBufferBiometricDay
 import vitapmate.domain.RustBuffer as RustBufferBiometricRunEnd
 import vitapmate.domain.RustBuffer as RustBufferBiometricStep
@@ -274,13 +278,13 @@ import vitapmate.domain.RustBuffer as RustBufferCalendarRow
 import vitapmate.domain.RustBuffer as RustBufferChange
 import vitapmate.domain.RustBuffer as RustBufferChangeKind
 import vitapmate.domain.RustBuffer as RustBufferConnectedApps
+import vitapmate.domain.RustBuffer as RustBufferConsentAnswer
 import vitapmate.domain.RustBuffer as RustBufferCookieKind
-import vitapmate.domain.RustBuffer as RustBufferCookiePayload
 import vitapmate.domain.RustBuffer as RustBufferCoreError
 import vitapmate.domain.RustBuffer as RustBufferCourseOutlook
 import vitapmate.domain.RustBuffer as RustBufferCoursePage
 import vitapmate.domain.RustBuffer as RustBufferCourseView
-import vitapmate.domain.RustBuffer as RustBufferDevConfig
+import vitapmate.domain.RustBuffer as RustBufferDatagram
 import vitapmate.domain.RustBuffer as RustBufferDoc
 import vitapmate.domain.RustBuffer as RustBufferDocKind
 import vitapmate.domain.RustBuffer as RustBufferDocReconcile
@@ -291,7 +295,6 @@ import vitapmate.domain.RustBuffer as RustBufferFlowDetail
 import vitapmate.domain.RustBuffer as RustBufferFlowSummary
 import vitapmate.domain.RustBuffer as RustBufferFolderFile
 import vitapmate.domain.RustBuffer as RustBufferForwarding
-import vitapmate.domain.RustBuffer as RustBufferForwardingOp
 import vitapmate.domain.RustBuffer as RustBufferGeneralOuting
 import vitapmate.domain.RustBuffer as RustBufferGeneralOutingForm
 import vitapmate.domain.RustBuffer as RustBufferGmailAccount
@@ -304,11 +307,11 @@ import vitapmate.domain.RustBuffer as RustBufferGradeHistory
 import vitapmate.domain.RustBuffer as RustBufferGrades
 import vitapmate.domain.RustBuffer as RustBufferGuideError
 import vitapmate.domain.RustBuffer as RustBufferGuidePage
-import vitapmate.domain.RustBuffer as RustBufferHandoverAsk
 import vitapmate.domain.RustBuffer as RustBufferHandoverEffect
 import vitapmate.domain.RustBuffer as RustBufferHandoverEvent
-import vitapmate.domain.RustBuffer as RustBufferHandoverSheetPhase
 import vitapmate.domain.RustBuffer as RustBufferHandoverStatus
+import vitapmate.domain.RustBuffer as RustBufferHeader
+import vitapmate.domain.RustBuffer as RustBufferHttpRequest
 import vitapmate.domain.RustBuffer as RustBufferLiveError
 import vitapmate.domain.RustBuffer as RustBufferLiveTopic
 import vitapmate.domain.RustBuffer as RustBufferLogLevel
@@ -322,6 +325,7 @@ import vitapmate.domain.RustBuffer as RustBufferNextClass
 import vitapmate.domain.RustBuffer as RustBufferNotificationBatch
 import vitapmate.domain.RustBuffer as RustBufferNow
 import vitapmate.domain.RustBuffer as RustBufferNowTab
+import vitapmate.domain.RustBuffer as RustBufferOtpEntryView
 import vitapmate.domain.RustBuffer as RustBufferOutingKind
 import vitapmate.domain.RustBuffer as RustBufferOutingResult
 import vitapmate.domain.RustBuffer as RustBufferOutingUpdate
@@ -331,10 +335,13 @@ import vitapmate.domain.RustBuffer as RustBufferPageStatus
 import vitapmate.domain.RustBuffer as RustBufferPairApp
 import vitapmate.domain.RustBuffer as RustBufferPendingDownload
 import vitapmate.domain.RustBuffer as RustBufferPlanCourse
+import vitapmate.domain.RustBuffer as RustBufferPlatformCleanup
+import vitapmate.domain.RustBuffer as RustBufferPlatformConfig
 import vitapmate.domain.RustBuffer as RustBufferPrefValue
 import vitapmate.domain.RustBuffer as RustBufferProblem
 import vitapmate.domain.RustBuffer as RustBufferProfile
 import vitapmate.domain.RustBuffer as RustBufferProofConnectivity
+import vitapmate.domain.RustBuffer as RustBufferProofFrame
 import vitapmate.domain.RustBuffer as RustBufferRegnoAnswer
 import vitapmate.domain.RustBuffer as RustBufferRegnoAsk
 import vitapmate.domain.RustBuffer as RustBufferRegnoSharing
@@ -342,6 +349,7 @@ import vitapmate.domain.RustBuffer as RustBufferRoute
 import vitapmate.domain.RustBuffer as RustBufferRouteStatus
 import vitapmate.domain.RustBuffer as RustBufferRun
 import vitapmate.domain.RustBuffer as RustBufferSavedAccount
+import vitapmate.domain.RustBuffer as RustBufferSecretOpen
 import vitapmate.domain.RustBuffer as RustBufferSemesterState
 import vitapmate.domain.RustBuffer as RustBufferSemesters
 import vitapmate.domain.RustBuffer as RustBufferServerAccount
@@ -350,6 +358,7 @@ import vitapmate.domain.RustBuffer as RustBufferServerSignIn
 import vitapmate.domain.RustBuffer as RustBufferSessionRequest
 import vitapmate.domain.RustBuffer as RustBufferSettingChange
 import vitapmate.domain.RustBuffer as RustBufferSettings
+import vitapmate.domain.RustBuffer as RustBufferShellView
 import vitapmate.domain.RustBuffer as RustBufferSignIn
 import vitapmate.domain.RustBuffer as RustBufferStoredSavedFile
 import vitapmate.domain.RustBuffer as RustBufferSyncHealth
@@ -986,21 +995,6 @@ internal open class UniffiForeignFutureResultVoid(
 internal interface UniffiForeignFutureCompleteVoid : com.sun.jna.Callback {
     fun callback(`callbackData`: Long,`result`: UniffiForeignFutureResultVoid.UniffiByValue,)
 }
-internal interface UniffiCallbackInterfaceConvexSocketMethod0 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`text`: RustBuffer.ByValue,`uniffiOutReturn`: ByteByReference,uniffiCallStatus: UniffiRustCallStatus,)
-}
-internal interface UniffiCallbackInterfaceConvexSocketMethod1 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
-}
-internal interface UniffiCallbackInterfaceConvexSocketListenerMethod0 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
-}
-internal interface UniffiCallbackInterfaceConvexSocketListenerMethod1 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`text`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
-}
-internal interface UniffiCallbackInterfaceConvexSocketListenerMethod2 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`reason`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
-}
 internal interface UniffiCallbackInterfaceAppEventsMethod0 : com.sun.jna.Callback {
     fun callback(`uniffiHandle`: Long,`problem`: RustBufferProblem.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
@@ -1023,25 +1017,49 @@ internal interface UniffiCallbackInterfaceCookiePortMethod3 : com.sun.jna.Callba
     fun callback(`uniffiHandle`: Long,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceNetPortMethod0 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`request`: RustBuffer.ByValue,`uniffiFutureCallback`: UniffiForeignFutureCompleteRustBuffer,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,)
+    fun callback(`uniffiHandle`: Long,`request`: RustBufferHttpRequest.ByValue,`uniffiFutureCallback`: UniffiForeignFutureCompleteRustBuffer,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,)
 }
 internal interface UniffiCallbackInterfaceNetPortMethod1 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`url`: RustBuffer.ByValue,`listener`: Long,`uniffiOutReturn`: LongByReference,uniffiCallStatus: UniffiRustCallStatus,)
+    fun callback(`uniffiHandle`: Long,`id`: Long,`url`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceNetPortMethod2 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`url`: RustBuffer.ByValue,`headers`: RustBuffer.ByValue,`timeoutMs`: Int,`uniffiFutureCallback`: UniffiForeignFutureCompleteRustBuffer,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,)
+    fun callback(`uniffiHandle`: Long,`id`: Long,`text`: RustBuffer.ByValue,`uniffiOutReturn`: ByteByReference,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceNetPortMethod3 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`uniffiOutReturn`: LongByReference,uniffiCallStatus: UniffiRustCallStatus,)
+    fun callback(`uniffiHandle`: Long,`id`: Long,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceNetPortMethod4 : com.sun.jna.Callback {
+    fun callback(`uniffiHandle`: Long,`url`: RustBuffer.ByValue,`headers`: RustBuffer.ByValue,`timeoutMs`: Int,`uniffiFutureCallback`: UniffiForeignFutureCompleteRustBuffer,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,)
+}
+internal interface UniffiCallbackInterfaceNetPortMethod5 : com.sun.jna.Callback {
+    fun callback(`uniffiHandle`: Long,`id`: Long,`data`: RustBuffer.ByValue,`uniffiFutureCallback`: UniffiForeignFutureCompleteVoid,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,)
+}
+internal interface UniffiCallbackInterfaceNetPortMethod6 : com.sun.jna.Callback {
+    fun callback(`uniffiHandle`: Long,`id`: Long,`uniffiFutureCallback`: UniffiForeignFutureCompleteRustBuffer,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,)
+}
+internal interface UniffiCallbackInterfaceNetPortMethod7 : com.sun.jna.Callback {
+    fun callback(`uniffiHandle`: Long,`id`: Long,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
+}
+internal interface UniffiCallbackInterfaceNetPortMethod8 : com.sun.jna.Callback {
+    fun callback(`uniffiHandle`: Long,`uniffiOutReturn`: LongByReference,uniffiCallStatus: UniffiRustCallStatus,)
+}
+internal interface UniffiCallbackInterfaceNetPortMethod9 : com.sun.jna.Callback {
+    fun callback(`uniffiHandle`: Long,`id`: Long,`ip`: RustBuffer.ByValue,`port`: Short,`data`: RustBuffer.ByValue,`uniffiFutureCallback`: UniffiForeignFutureCompleteVoid,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,)
+}
+internal interface UniffiCallbackInterfaceNetPortMethod10 : com.sun.jna.Callback {
+    fun callback(`uniffiHandle`: Long,`id`: Long,`timeoutMs`: Int,`uniffiFutureCallback`: UniffiForeignFutureCompleteRustBuffer,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,)
+}
+internal interface UniffiCallbackInterfaceNetPortMethod11 : com.sun.jna.Callback {
+    fun callback(`uniffiHandle`: Long,`id`: Long,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
+}
+internal interface UniffiCallbackInterfaceNetPortMethod12 : com.sun.jna.Callback {
     fun callback(`uniffiHandle`: Long,`host`: RustBuffer.ByValue,`timeoutMs`: Int,`uniffiFutureCallback`: UniffiForeignFutureCompleteRustBuffer,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,)
 }
 internal interface UniffiCallbackInterfaceSecretPortMethod0 : com.sun.jna.Callback {
     fun callback(`uniffiHandle`: Long,`alias`: RustBuffer.ByValue,`plain`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceSecretPortMethod1 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`alias`: RustBuffer.ByValue,`sealed`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
+    fun callback(`uniffiHandle`: Long,`alias`: RustBuffer.ByValue,`sealed`: RustBuffer.ByValue,`uniffiOutReturn`: RustBufferSecretOpen,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceSystemPortMethod0 : com.sun.jna.Callback {
     fun callback(`uniffiHandle`: Long,`url`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
@@ -1053,13 +1071,13 @@ internal interface UniffiCallbackInterfaceSystemPortMethod2 : com.sun.jna.Callba
     fun callback(`uniffiHandle`: Long,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceSystemPortMethod3 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`kind`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
+    fun callback(`uniffiHandle`: Long,`kind`: RustBufferPlatformCleanup.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceOtpEntryListenerMethod0 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`view`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
+    fun callback(`uniffiHandle`: Long,`view`: RustBufferOtpEntryView.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceOtpEntryListenerMethod1 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`step`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
+    fun callback(`uniffiHandle`: Long,`step`: RustBufferAutofillStep.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfacePageListenerMethod0 : com.sun.jna.Callback {
     fun callback(`uniffiHandle`: Long,`status`: RustBufferPageStatus.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
@@ -1067,79 +1085,14 @@ internal interface UniffiCallbackInterfacePageListenerMethod0 : com.sun.jna.Call
 internal interface UniffiCallbackInterfaceBiometricProgressMethod0 : com.sun.jna.Callback {
     fun callback(`uniffiHandle`: Long,`done`: Int,`total`: Int,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
-internal interface UniffiCallbackInterfaceProofSocketMethod0 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`data`: RustBuffer.ByValue,`uniffiFutureCallback`: UniffiForeignFutureCompleteVoid,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,)
-}
-internal interface UniffiCallbackInterfaceProofSocketMethod1 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`uniffiFutureCallback`: UniffiForeignFutureCompleteRustBuffer,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,)
-}
-internal interface UniffiCallbackInterfaceProofSocketMethod2 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
-}
 internal interface UniffiCallbackInterfaceLiveListenerMethod0 : com.sun.jna.Callback {
     fun callback(`uniffiHandle`: Long,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceLiveListenerMethod1 : com.sun.jna.Callback {
     fun callback(`uniffiHandle`: Long,`error`: RustBufferLiveError.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
-internal interface UniffiCallbackInterfaceUdpSocketMethod0 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`ip`: RustBuffer.ByValue,`port`: Short,`data`: RustBuffer.ByValue,`uniffiFutureCallback`: UniffiForeignFutureCompleteVoid,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,)
-}
-internal interface UniffiCallbackInterfaceUdpSocketMethod1 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`timeoutMs`: Int,`uniffiFutureCallback`: UniffiForeignFutureCompleteRustBuffer,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,)
-}
-internal interface UniffiCallbackInterfaceUdpSocketMethod2 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
-}
 internal interface UniffiCallbackInterfaceShellListenerMethod0 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`view`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
-}
-@Structure.FieldOrder("uniffiFree", "uniffiClone", "send", "disconnect")
-internal open class UniffiVTableCallbackInterfaceConvexSocket(
-    @JvmField internal var `uniffiFree`: UniffiCallbackInterfaceFree? = null,
-    @JvmField internal var `uniffiClone`: UniffiCallbackInterfaceClone? = null,
-    @JvmField internal var `send`: UniffiCallbackInterfaceConvexSocketMethod0? = null,
-    @JvmField internal var `disconnect`: UniffiCallbackInterfaceConvexSocketMethod1? = null,
-) : Structure() {
-    class UniffiByValue(
-        `uniffiFree`: UniffiCallbackInterfaceFree? = null,
-        `uniffiClone`: UniffiCallbackInterfaceClone? = null,
-        `send`: UniffiCallbackInterfaceConvexSocketMethod0? = null,
-        `disconnect`: UniffiCallbackInterfaceConvexSocketMethod1? = null,
-    ): UniffiVTableCallbackInterfaceConvexSocket(`uniffiFree`,`uniffiClone`,`send`,`disconnect`,), Structure.ByValue
-
-   internal fun uniffiSetValue(other: UniffiVTableCallbackInterfaceConvexSocket) {
-        `uniffiFree` = other.`uniffiFree`
-        `uniffiClone` = other.`uniffiClone`
-        `send` = other.`send`
-        `disconnect` = other.`disconnect`
-    }
-
-}
-@Structure.FieldOrder("uniffiFree", "uniffiClone", "onOpen", "onText", "onClosed")
-internal open class UniffiVTableCallbackInterfaceConvexSocketListener(
-    @JvmField internal var `uniffiFree`: UniffiCallbackInterfaceFree? = null,
-    @JvmField internal var `uniffiClone`: UniffiCallbackInterfaceClone? = null,
-    @JvmField internal var `onOpen`: UniffiCallbackInterfaceConvexSocketListenerMethod0? = null,
-    @JvmField internal var `onText`: UniffiCallbackInterfaceConvexSocketListenerMethod1? = null,
-    @JvmField internal var `onClosed`: UniffiCallbackInterfaceConvexSocketListenerMethod2? = null,
-) : Structure() {
-    class UniffiByValue(
-        `uniffiFree`: UniffiCallbackInterfaceFree? = null,
-        `uniffiClone`: UniffiCallbackInterfaceClone? = null,
-        `onOpen`: UniffiCallbackInterfaceConvexSocketListenerMethod0? = null,
-        `onText`: UniffiCallbackInterfaceConvexSocketListenerMethod1? = null,
-        `onClosed`: UniffiCallbackInterfaceConvexSocketListenerMethod2? = null,
-    ): UniffiVTableCallbackInterfaceConvexSocketListener(`uniffiFree`,`uniffiClone`,`onOpen`,`onText`,`onClosed`,), Structure.ByValue
-
-   internal fun uniffiSetValue(other: UniffiVTableCallbackInterfaceConvexSocketListener) {
-        `uniffiFree` = other.`uniffiFree`
-        `uniffiClone` = other.`uniffiClone`
-        `onOpen` = other.`onOpen`
-        `onText` = other.`onText`
-        `onClosed` = other.`onClosed`
-    }
-
+    fun callback(`uniffiHandle`: Long,`view`: RustBufferShellView.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 @Structure.FieldOrder("uniffiFree", "uniffiClone", "onBackgroundProblem", "onHandoverStatus", "isFlowUnattended")
 internal open class UniffiVTableCallbackInterfaceAppEvents(
@@ -1194,33 +1147,57 @@ internal open class UniffiVTableCallbackInterfaceCookiePort(
     }
 
 }
-@Structure.FieldOrder("uniffiFree", "uniffiClone", "httpSend", "wsOpen", "proofWsOpen", "udpOpen", "udpResolve")
+@Structure.FieldOrder("uniffiFree", "uniffiClone", "httpSend", "wsOpen", "wsSend", "wsDisconnect", "proofWsOpen", "proofWsSend", "proofWsReceive", "proofWsShutdown", "udpOpen", "udpSend", "udpReceive", "udpShutdown", "udpResolve")
 internal open class UniffiVTableCallbackInterfaceNetPort(
     @JvmField internal var `uniffiFree`: UniffiCallbackInterfaceFree? = null,
     @JvmField internal var `uniffiClone`: UniffiCallbackInterfaceClone? = null,
     @JvmField internal var `httpSend`: UniffiCallbackInterfaceNetPortMethod0? = null,
     @JvmField internal var `wsOpen`: UniffiCallbackInterfaceNetPortMethod1? = null,
-    @JvmField internal var `proofWsOpen`: UniffiCallbackInterfaceNetPortMethod2? = null,
-    @JvmField internal var `udpOpen`: UniffiCallbackInterfaceNetPortMethod3? = null,
-    @JvmField internal var `udpResolve`: UniffiCallbackInterfaceNetPortMethod4? = null,
+    @JvmField internal var `wsSend`: UniffiCallbackInterfaceNetPortMethod2? = null,
+    @JvmField internal var `wsDisconnect`: UniffiCallbackInterfaceNetPortMethod3? = null,
+    @JvmField internal var `proofWsOpen`: UniffiCallbackInterfaceNetPortMethod4? = null,
+    @JvmField internal var `proofWsSend`: UniffiCallbackInterfaceNetPortMethod5? = null,
+    @JvmField internal var `proofWsReceive`: UniffiCallbackInterfaceNetPortMethod6? = null,
+    @JvmField internal var `proofWsShutdown`: UniffiCallbackInterfaceNetPortMethod7? = null,
+    @JvmField internal var `udpOpen`: UniffiCallbackInterfaceNetPortMethod8? = null,
+    @JvmField internal var `udpSend`: UniffiCallbackInterfaceNetPortMethod9? = null,
+    @JvmField internal var `udpReceive`: UniffiCallbackInterfaceNetPortMethod10? = null,
+    @JvmField internal var `udpShutdown`: UniffiCallbackInterfaceNetPortMethod11? = null,
+    @JvmField internal var `udpResolve`: UniffiCallbackInterfaceNetPortMethod12? = null,
 ) : Structure() {
     class UniffiByValue(
         `uniffiFree`: UniffiCallbackInterfaceFree? = null,
         `uniffiClone`: UniffiCallbackInterfaceClone? = null,
         `httpSend`: UniffiCallbackInterfaceNetPortMethod0? = null,
         `wsOpen`: UniffiCallbackInterfaceNetPortMethod1? = null,
-        `proofWsOpen`: UniffiCallbackInterfaceNetPortMethod2? = null,
-        `udpOpen`: UniffiCallbackInterfaceNetPortMethod3? = null,
-        `udpResolve`: UniffiCallbackInterfaceNetPortMethod4? = null,
-    ): UniffiVTableCallbackInterfaceNetPort(`uniffiFree`,`uniffiClone`,`httpSend`,`wsOpen`,`proofWsOpen`,`udpOpen`,`udpResolve`,), Structure.ByValue
+        `wsSend`: UniffiCallbackInterfaceNetPortMethod2? = null,
+        `wsDisconnect`: UniffiCallbackInterfaceNetPortMethod3? = null,
+        `proofWsOpen`: UniffiCallbackInterfaceNetPortMethod4? = null,
+        `proofWsSend`: UniffiCallbackInterfaceNetPortMethod5? = null,
+        `proofWsReceive`: UniffiCallbackInterfaceNetPortMethod6? = null,
+        `proofWsShutdown`: UniffiCallbackInterfaceNetPortMethod7? = null,
+        `udpOpen`: UniffiCallbackInterfaceNetPortMethod8? = null,
+        `udpSend`: UniffiCallbackInterfaceNetPortMethod9? = null,
+        `udpReceive`: UniffiCallbackInterfaceNetPortMethod10? = null,
+        `udpShutdown`: UniffiCallbackInterfaceNetPortMethod11? = null,
+        `udpResolve`: UniffiCallbackInterfaceNetPortMethod12? = null,
+    ): UniffiVTableCallbackInterfaceNetPort(`uniffiFree`,`uniffiClone`,`httpSend`,`wsOpen`,`wsSend`,`wsDisconnect`,`proofWsOpen`,`proofWsSend`,`proofWsReceive`,`proofWsShutdown`,`udpOpen`,`udpSend`,`udpReceive`,`udpShutdown`,`udpResolve`,), Structure.ByValue
 
    internal fun uniffiSetValue(other: UniffiVTableCallbackInterfaceNetPort) {
         `uniffiFree` = other.`uniffiFree`
         `uniffiClone` = other.`uniffiClone`
         `httpSend` = other.`httpSend`
         `wsOpen` = other.`wsOpen`
+        `wsSend` = other.`wsSend`
+        `wsDisconnect` = other.`wsDisconnect`
         `proofWsOpen` = other.`proofWsOpen`
+        `proofWsSend` = other.`proofWsSend`
+        `proofWsReceive` = other.`proofWsReceive`
+        `proofWsShutdown` = other.`proofWsShutdown`
         `udpOpen` = other.`udpOpen`
+        `udpSend` = other.`udpSend`
+        `udpReceive` = other.`udpReceive`
+        `udpShutdown` = other.`udpShutdown`
         `udpResolve` = other.`udpResolve`
     }
 
@@ -1335,31 +1312,6 @@ internal open class UniffiVTableCallbackInterfaceBiometricProgress(
     }
 
 }
-@Structure.FieldOrder("uniffiFree", "uniffiClone", "send", "receive", "shutdown")
-internal open class UniffiVTableCallbackInterfaceProofSocket(
-    @JvmField internal var `uniffiFree`: UniffiCallbackInterfaceFree? = null,
-    @JvmField internal var `uniffiClone`: UniffiCallbackInterfaceClone? = null,
-    @JvmField internal var `send`: UniffiCallbackInterfaceProofSocketMethod0? = null,
-    @JvmField internal var `receive`: UniffiCallbackInterfaceProofSocketMethod1? = null,
-    @JvmField internal var `shutdown`: UniffiCallbackInterfaceProofSocketMethod2? = null,
-) : Structure() {
-    class UniffiByValue(
-        `uniffiFree`: UniffiCallbackInterfaceFree? = null,
-        `uniffiClone`: UniffiCallbackInterfaceClone? = null,
-        `send`: UniffiCallbackInterfaceProofSocketMethod0? = null,
-        `receive`: UniffiCallbackInterfaceProofSocketMethod1? = null,
-        `shutdown`: UniffiCallbackInterfaceProofSocketMethod2? = null,
-    ): UniffiVTableCallbackInterfaceProofSocket(`uniffiFree`,`uniffiClone`,`send`,`receive`,`shutdown`,), Structure.ByValue
-
-   internal fun uniffiSetValue(other: UniffiVTableCallbackInterfaceProofSocket) {
-        `uniffiFree` = other.`uniffiFree`
-        `uniffiClone` = other.`uniffiClone`
-        `send` = other.`send`
-        `receive` = other.`receive`
-        `shutdown` = other.`shutdown`
-    }
-
-}
 @Structure.FieldOrder("uniffiFree", "uniffiClone", "onChange", "onError")
 internal open class UniffiVTableCallbackInterfaceLiveListener(
     @JvmField internal var `uniffiFree`: UniffiCallbackInterfaceFree? = null,
@@ -1379,31 +1331,6 @@ internal open class UniffiVTableCallbackInterfaceLiveListener(
         `uniffiClone` = other.`uniffiClone`
         `onChange` = other.`onChange`
         `onError` = other.`onError`
-    }
-
-}
-@Structure.FieldOrder("uniffiFree", "uniffiClone", "send", "receive", "shutdown")
-internal open class UniffiVTableCallbackInterfaceUdpSocket(
-    @JvmField internal var `uniffiFree`: UniffiCallbackInterfaceFree? = null,
-    @JvmField internal var `uniffiClone`: UniffiCallbackInterfaceClone? = null,
-    @JvmField internal var `send`: UniffiCallbackInterfaceUdpSocketMethod0? = null,
-    @JvmField internal var `receive`: UniffiCallbackInterfaceUdpSocketMethod1? = null,
-    @JvmField internal var `shutdown`: UniffiCallbackInterfaceUdpSocketMethod2? = null,
-) : Structure() {
-    class UniffiByValue(
-        `uniffiFree`: UniffiCallbackInterfaceFree? = null,
-        `uniffiClone`: UniffiCallbackInterfaceClone? = null,
-        `send`: UniffiCallbackInterfaceUdpSocketMethod0? = null,
-        `receive`: UniffiCallbackInterfaceUdpSocketMethod1? = null,
-        `shutdown`: UniffiCallbackInterfaceUdpSocketMethod2? = null,
-    ): UniffiVTableCallbackInterfaceUdpSocket(`uniffiFree`,`uniffiClone`,`send`,`receive`,`shutdown`,), Structure.ByValue
-
-   internal fun uniffiSetValue(other: UniffiVTableCallbackInterfaceUdpSocket) {
-        `uniffiFree` = other.`uniffiFree`
-        `uniffiClone` = other.`uniffiClone`
-        `send` = other.`send`
-        `receive` = other.`receive`
-        `shutdown` = other.`shutdown`
     }
 
 }
@@ -1470,8 +1397,6 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_vtop_ffi_checksum_func_pair_code(
     ): Int
     external fun uniffi_vtop_ffi_checksum_func_batched_pages(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_func_shell_boot(
     ): Int
     external fun uniffi_vtop_ffi_checksum_func_vtop_intermediate_ca(
     ): Int
@@ -1584,6 +1509,12 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_vtop_ffi_checksum_method_core_fetch_guide_image(
     ): Int
     external fun uniffi_vtop_ffi_checksum_method_core_fetch_updates_guide(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_ws_on_closed(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_ws_on_open(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_ws_on_text(
     ): Int
     external fun uniffi_vtop_ffi_checksum_method_core_mess_menu_use(
     ): Int
@@ -1899,16 +1830,6 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_vtop_ffi_checksum_method_core_web_session(
     ): Int
-    external fun uniffi_vtop_ffi_checksum_method_convexsocket_send(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_convexsocket_disconnect(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_convexsocketlistener_on_open(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_convexsocketlistener_on_text(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_convexsocketlistener_on_closed(
-    ): Int
     external fun uniffi_vtop_ffi_checksum_method_appevents_on_background_problem(
     ): Int
     external fun uniffi_vtop_ffi_checksum_method_appevents_on_handover_status(
@@ -1927,9 +1848,25 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_vtop_ffi_checksum_method_netport_ws_open(
     ): Int
+    external fun uniffi_vtop_ffi_checksum_method_netport_ws_send(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_netport_ws_disconnect(
+    ): Int
     external fun uniffi_vtop_ffi_checksum_method_netport_proof_ws_open(
     ): Int
+    external fun uniffi_vtop_ffi_checksum_method_netport_proof_ws_send(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_netport_proof_ws_receive(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_netport_proof_ws_shutdown(
+    ): Int
     external fun uniffi_vtop_ffi_checksum_method_netport_udp_open(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_netport_udp_send(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_netport_udp_receive(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_netport_udp_shutdown(
     ): Int
     external fun uniffi_vtop_ffi_checksum_method_netport_udp_resolve(
     ): Int
@@ -1987,23 +1924,11 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_vtop_ffi_checksum_method_biometricprogress_on_progress(
     ): Int
-    external fun uniffi_vtop_ffi_checksum_method_proofsocket_send(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_proofsocket_receive(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_proofsocket_shutdown(
-    ): Int
     external fun uniffi_vtop_ffi_checksum_method_livelistener_on_change(
     ): Int
     external fun uniffi_vtop_ffi_checksum_method_livelistener_on_error(
     ): Int
     external fun uniffi_vtop_ffi_checksum_method_livewatch_stop(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_udpsocket_send(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_udpsocket_receive(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_udpsocket_shutdown(
     ): Int
     external fun uniffi_vtop_ffi_checksum_method_settingsstore_get(
     ): Int
@@ -2045,17 +1970,14 @@ internal object UniffiLib {
         Native.register(UniffiLib::class.java, findLibraryName(componentName = "vtop_ffi"))
         uniffiCallbackInterfaceAppEvents.register(this)
         uniffiCallbackInterfaceBiometricProgress.register(this)
-        uniffiCallbackInterfaceConvexSocket.register(this)
         uniffiCallbackInterfaceCookiePort.register(this)
         uniffiCallbackInterfaceLiveListener.register(this)
         uniffiCallbackInterfaceNetPort.register(this)
         uniffiCallbackInterfaceOtpEntryListener.register(this)
         uniffiCallbackInterfacePageListener.register(this)
-        uniffiCallbackInterfaceProofSocket.register(this)
         uniffiCallbackInterfaceSecretPort.register(this)
         uniffiCallbackInterfaceShellListener.register(this)
         uniffiCallbackInterfaceSystemPort.register(this)
-        uniffiCallbackInterfaceUdpSocket.register(this)
         vitapmate.domain.uniffiEnsureInitialized()
         
     }
@@ -2065,7 +1987,7 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_vtop_ffi_fn_free_core(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
-    external fun uniffi_vtop_ffi_fn_constructor_core_new(`flow`: RustBuffer.ByValue,`dataDir`: RustBuffer.ByValue,`cacheDir`: RustBuffer.ByValue,`platform`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_vtop_ffi_fn_constructor_core_new(`flow`: RustBuffer.ByValue,`dataDir`: RustBuffer.ByValue,`cacheDir`: RustBuffer.ByValue,`config`: RustBufferPlatformConfig.ByValue,`net`: Long,`cookies`: Long,`secrets`: Long,`system`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Long
     external fun uniffi_vtop_ffi_fn_method_core_cached_semesters(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -2177,6 +2099,12 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_vtop_ffi_fn_method_core_fetch_updates_guide(`ptr`: Long,`flow`: RustBuffer.ByValue,`code`: Long,
     ): Long
+    external fun uniffi_vtop_ffi_fn_method_core_ws_on_closed(`ptr`: Long,`id`: Long,`reason`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_vtop_ffi_fn_method_core_ws_on_open(`ptr`: Long,`id`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_vtop_ffi_fn_method_core_ws_on_text(`ptr`: Long,`id`: Long,`text`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
     external fun uniffi_vtop_ffi_fn_method_core_mess_menu_use(`ptr`: Long,`flow`: RustBuffer.ByValue,`docId`: RustBuffer.ByValue,`tables`: RustBuffer.ByValue,`sheet`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_vtop_ffi_fn_method_core_mess_snooze(`ptr`: Long,`flow`: RustBuffer.ByValue,`atMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
@@ -2325,7 +2253,7 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_vtop_ffi_fn_method_core_wait_server_identity(`ptr`: Long,`flow`: RustBuffer.ByValue,
     ): Long
-    external fun uniffi_vtop_ffi_fn_method_core_consent_answer(`ptr`: Long,`flow`: RustBuffer.ByValue,`id`: Long,`answer`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_vtop_ffi_fn_method_core_consent_answer(`ptr`: Long,`flow`: RustBuffer.ByValue,`id`: Long,`answer`: RustBufferConsentAnswer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     external fun uniffi_vtop_ffi_fn_method_core_cookie_consent_remembered(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -2491,26 +2419,6 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_vtop_ffi_fn_method_core_web_session(`ptr`: Long,`flow`: RustBuffer.ByValue,`force`: Byte,
     ): Long
-    external fun uniffi_vtop_ffi_fn_clone_convexsocket(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Long
-    external fun uniffi_vtop_ffi_fn_free_convexsocket(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    external fun uniffi_vtop_ffi_fn_init_callback_vtable_convexsocket(`vtable`: UniffiVTableCallbackInterfaceConvexSocket,
-    ): Unit
-    external fun uniffi_vtop_ffi_fn_method_convexsocket_send(`ptr`: Long,`text`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Byte
-    external fun uniffi_vtop_ffi_fn_method_convexsocket_disconnect(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    external fun uniffi_vtop_ffi_fn_clone_convexsocketlistener(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Long
-    external fun uniffi_vtop_ffi_fn_free_convexsocketlistener(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    external fun uniffi_vtop_ffi_fn_method_convexsocketlistener_on_open(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    external fun uniffi_vtop_ffi_fn_method_convexsocketlistener_on_text(`ptr`: Long,`text`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    external fun uniffi_vtop_ffi_fn_method_convexsocketlistener_on_closed(`ptr`: Long,`reason`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
     external fun uniffi_vtop_ffi_fn_clone_appevents(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Long
     external fun uniffi_vtop_ffi_fn_free_appevents(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
@@ -2543,14 +2451,30 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_vtop_ffi_fn_init_callback_vtable_netport(`vtable`: UniffiVTableCallbackInterfaceNetPort,
     ): Unit
-    external fun uniffi_vtop_ffi_fn_method_netport_http_send(`ptr`: Long,`request`: RustBuffer.ByValue,
+    external fun uniffi_vtop_ffi_fn_method_netport_http_send(`ptr`: Long,`request`: RustBufferHttpRequest.ByValue,
     ): Long
-    external fun uniffi_vtop_ffi_fn_method_netport_ws_open(`ptr`: Long,`url`: RustBuffer.ByValue,`listener`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Long
+    external fun uniffi_vtop_ffi_fn_method_netport_ws_open(`ptr`: Long,`id`: Long,`url`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_vtop_ffi_fn_method_netport_ws_send(`ptr`: Long,`id`: Long,`text`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
+    external fun uniffi_vtop_ffi_fn_method_netport_ws_disconnect(`ptr`: Long,`id`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
     external fun uniffi_vtop_ffi_fn_method_netport_proof_ws_open(`ptr`: Long,`url`: RustBuffer.ByValue,`headers`: RustBuffer.ByValue,`timeoutMs`: Int,
     ): Long
+    external fun uniffi_vtop_ffi_fn_method_netport_proof_ws_send(`ptr`: Long,`id`: Long,`data`: RustBuffer.ByValue,
+    ): Long
+    external fun uniffi_vtop_ffi_fn_method_netport_proof_ws_receive(`ptr`: Long,`id`: Long,
+    ): Long
+    external fun uniffi_vtop_ffi_fn_method_netport_proof_ws_shutdown(`ptr`: Long,`id`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
     external fun uniffi_vtop_ffi_fn_method_netport_udp_open(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Long
+    external fun uniffi_vtop_ffi_fn_method_netport_udp_send(`ptr`: Long,`id`: Long,`ip`: RustBuffer.ByValue,`port`: Short,`data`: RustBuffer.ByValue,
+    ): Long
+    external fun uniffi_vtop_ffi_fn_method_netport_udp_receive(`ptr`: Long,`id`: Long,`timeoutMs`: Int,
+    ): Long
+    external fun uniffi_vtop_ffi_fn_method_netport_udp_shutdown(`ptr`: Long,`id`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
     external fun uniffi_vtop_ffi_fn_method_netport_udp_resolve(`ptr`: Long,`host`: RustBuffer.ByValue,`timeoutMs`: Int,
     ): Long
     external fun uniffi_vtop_ffi_fn_clone_secretport(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
@@ -2562,7 +2486,7 @@ internal object UniffiLib {
     external fun uniffi_vtop_ffi_fn_method_secretport_seal(`ptr`: Long,`alias`: RustBuffer.ByValue,`plain`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_vtop_ffi_fn_method_secretport_open(`ptr`: Long,`alias`: RustBuffer.ByValue,`sealed`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
+    ): RustBufferSecretOpen.ByValue
     external fun uniffi_vtop_ffi_fn_clone_systemport(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Long
     external fun uniffi_vtop_ffi_fn_free_systemport(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
@@ -2575,7 +2499,7 @@ internal object UniffiLib {
     ): RustBufferProofConnectivity.ByValue
     external fun uniffi_vtop_ffi_fn_method_systemport_trust_roots(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_vtop_ffi_fn_method_systemport_on_platform_cleanup(`ptr`: Long,`kind`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_vtop_ffi_fn_method_systemport_on_platform_cleanup(`ptr`: Long,`kind`: RustBufferPlatformCleanup.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     external fun uniffi_vtop_ffi_fn_clone_logview(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Long
@@ -2612,16 +2536,16 @@ internal object UniffiLib {
     external fun uniffi_vtop_ffi_fn_method_otpentry_submit(`ptr`: Long,`core`: Long,`flow`: RustBuffer.ByValue,`code`: RustBuffer.ByValue,
     ): Long
     external fun uniffi_vtop_ffi_fn_method_otpentry_view(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
+    ): RustBufferOtpEntryView.ByValue
     external fun uniffi_vtop_ffi_fn_clone_otpentrylistener(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Long
     external fun uniffi_vtop_ffi_fn_free_otpentrylistener(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     external fun uniffi_vtop_ffi_fn_init_callback_vtable_otpentrylistener(`vtable`: UniffiVTableCallbackInterfaceOtpEntryListener,
     ): Unit
-    external fun uniffi_vtop_ffi_fn_method_otpentrylistener_on_entry(`ptr`: Long,`view`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_vtop_ffi_fn_method_otpentrylistener_on_entry(`ptr`: Long,`view`: RustBufferOtpEntryView.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
-    external fun uniffi_vtop_ffi_fn_method_otpentrylistener_on_autofill(`ptr`: Long,`step`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_vtop_ffi_fn_method_otpentrylistener_on_autofill(`ptr`: Long,`step`: RustBufferAutofillStep.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     external fun uniffi_vtop_ffi_fn_clone_pagelistener(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Long
@@ -2653,18 +2577,6 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_vtop_ffi_fn_method_biometricprogress_on_progress(`ptr`: Long,`done`: Int,`total`: Int,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
-    external fun uniffi_vtop_ffi_fn_clone_proofsocket(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Long
-    external fun uniffi_vtop_ffi_fn_free_proofsocket(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    external fun uniffi_vtop_ffi_fn_init_callback_vtable_proofsocket(`vtable`: UniffiVTableCallbackInterfaceProofSocket,
-    ): Unit
-    external fun uniffi_vtop_ffi_fn_method_proofsocket_send(`ptr`: Long,`data`: RustBuffer.ByValue,
-    ): Long
-    external fun uniffi_vtop_ffi_fn_method_proofsocket_receive(`ptr`: Long,
-    ): Long
-    external fun uniffi_vtop_ffi_fn_method_proofsocket_shutdown(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
     external fun uniffi_vtop_ffi_fn_clone_livelistener(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Long
     external fun uniffi_vtop_ffi_fn_free_livelistener(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
@@ -2680,18 +2592,6 @@ internal object UniffiLib {
     external fun uniffi_vtop_ffi_fn_free_livewatch(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     external fun uniffi_vtop_ffi_fn_method_livewatch_stop(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    external fun uniffi_vtop_ffi_fn_clone_udpsocket(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Long
-    external fun uniffi_vtop_ffi_fn_free_udpsocket(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    external fun uniffi_vtop_ffi_fn_init_callback_vtable_udpsocket(`vtable`: UniffiVTableCallbackInterfaceUdpSocket,
-    ): Unit
-    external fun uniffi_vtop_ffi_fn_method_udpsocket_send(`ptr`: Long,`ip`: RustBuffer.ByValue,`port`: Short,`data`: RustBuffer.ByValue,
-    ): Long
-    external fun uniffi_vtop_ffi_fn_method_udpsocket_receive(`ptr`: Long,`timeoutMs`: Int,
-    ): Long
-    external fun uniffi_vtop_ffi_fn_method_udpsocket_shutdown(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     external fun uniffi_vtop_ffi_fn_clone_settingsstore(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Long
@@ -2715,7 +2615,7 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_vtop_ffi_fn_init_callback_vtable_shelllistener(`vtable`: UniffiVTableCallbackInterfaceShellListener,
     ): Unit
-    external fun uniffi_vtop_ffi_fn_method_shelllistener_on_shell(`ptr`: Long,`view`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_vtop_ffi_fn_method_shelllistener_on_shell(`ptr`: Long,`view`: RustBufferShellView.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     external fun uniffi_vtop_ffi_fn_clone_shellwatch(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Long
@@ -2723,16 +2623,6 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_vtop_ffi_fn_method_shellwatch_stop(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
-    external fun uniffi_vtop_ffi_fn_method_forwardingphase_busy(`ptr`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_vtop_ffi_fn_method_forwardingphase_finish(`ptr`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_vtop_ffi_fn_method_forwardingphase_shown(`ptr`: RustBuffer.ByValue,`value`: RustBufferForwarding.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_vtop_ffi_fn_method_forwardingphase_start(`ptr`: RustBuffer.ByValue,`op`: RustBufferForwardingOp.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_vtop_ffi_fn_method_forwardingphase_status(`ptr`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
     external fun uniffi_vtop_ffi_fn_func_gmail_parse_client(`bytes`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBufferGmailClient.ByValue
     external fun uniffi_vtop_ffi_fn_func_activity_save(`cacheDir`: RustBuffer.ByValue,`since`: Long,uniffi_out_err: UniffiRustCallStatus, 
@@ -2752,8 +2642,6 @@ internal object UniffiLib {
     external fun uniffi_vtop_ffi_fn_func_pair_code(`text`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_vtop_ffi_fn_func_batched_pages(uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_vtop_ffi_fn_func_shell_boot(`settings`: RustBufferSettings.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_vtop_ffi_fn_func_vtop_intermediate_ca(uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -2904,9 +2792,6 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_func_batched_pages() and 0xFFFF) != 25254) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_vtop_ffi_checksum_func_shell_boot() and 0xFFFF) != 53374) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_func_vtop_intermediate_ca() and 0xFFFF) != 39519) {
@@ -3075,6 +2960,15 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_updates_guide() and 0xFFFF) != 64995) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_ws_on_closed() and 0xFFFF) != 12015) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_ws_on_open() and 0xFFFF) != 49203) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_ws_on_text() and 0xFFFF) != 39681) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_method_core_mess_menu_use() and 0xFFFF) != 51026) {
@@ -3299,16 +3193,16 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_vtop_ffi_checksum_method_core_wait_server_identity() and 0xFFFF) != 22010) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_consent_answer() and 0xFFFF) != 54575) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_consent_answer() and 0xFFFF) != 60142) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_cookie_consent_remembered() and 0xFFFF) != 41560) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_cookie_consent_remembered() and 0xFFFF) != 3337) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_forget_cookie_consent() and 0xFFFF) != 2343) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_forget_cookie_consent() and 0xFFFF) != 38938) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_remember_cookie_consent() and 0xFFFF) != 54352) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_remember_cookie_consent() and 0xFFFF) != 64971) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_method_core_reset_cookie_consent() and 0xFFFF) != 46681) {
@@ -3386,13 +3280,13 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_vtop_ffi_checksum_method_core_set_key_session() and 0xFFFF) != 17291) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_ask_regno_sharing() and 0xFFFF) != 48943) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_ask_regno_sharing() and 0xFFFF) != 12206) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_regno_sharing() and 0xFFFF) != 48938) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_regno_sharing() and 0xFFFF) != 27834) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_set_regno_sharing() and 0xFFFF) != 65108) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_set_regno_sharing() and 0xFFFF) != 21030) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_method_core_route_status() and 0xFFFF) != 50513) {
@@ -3548,21 +3442,6 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_vtop_ffi_checksum_method_core_web_session() and 0xFFFF) != 23072) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_convexsocket_send() and 0xFFFF) != 22327) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_vtop_ffi_checksum_method_convexsocket_disconnect() and 0xFFFF) != 12697) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_vtop_ffi_checksum_method_convexsocketlistener_on_open() and 0xFFFF) != 32352) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_vtop_ffi_checksum_method_convexsocketlistener_on_text() and 0xFFFF) != 33599) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_vtop_ffi_checksum_method_convexsocketlistener_on_closed() and 0xFFFF) != 6255) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
     if ((lib.uniffi_vtop_ffi_checksum_method_appevents_on_background_problem() and 0xFFFF) != 62605) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -3584,25 +3463,49 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_vtop_ffi_checksum_method_cookieport_flush() and 0xFFFF) != 60644) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_netport_http_send() and 0xFFFF) != 35547) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_netport_http_send() and 0xFFFF) != 10074) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_netport_ws_open() and 0xFFFF) != 5091) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_netport_ws_open() and 0xFFFF) != 9463) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_netport_proof_ws_open() and 0xFFFF) != 38025) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_netport_ws_send() and 0xFFFF) != 60463) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_netport_udp_open() and 0xFFFF) != 25549) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_netport_ws_disconnect() and 0xFFFF) != 42434) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_netport_udp_resolve() and 0xFFFF) != 16712) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_netport_proof_ws_open() and 0xFFFF) != 59155) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_secretport_seal() and 0xFFFF) != 24648) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_netport_proof_ws_send() and 0xFFFF) != 23539) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_secretport_open() and 0xFFFF) != 4439) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_netport_proof_ws_receive() and 0xFFFF) != 63864) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_vtop_ffi_checksum_method_netport_proof_ws_shutdown() and 0xFFFF) != 36365) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_vtop_ffi_checksum_method_netport_udp_open() and 0xFFFF) != 28308) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_vtop_ffi_checksum_method_netport_udp_send() and 0xFFFF) != 37798) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_vtop_ffi_checksum_method_netport_udp_receive() and 0xFFFF) != 13568) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_vtop_ffi_checksum_method_netport_udp_shutdown() and 0xFFFF) != 56656) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_vtop_ffi_checksum_method_netport_udp_resolve() and 0xFFFF) != 29663) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_vtop_ffi_checksum_method_secretport_seal() and 0xFFFF) != 25024) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_vtop_ffi_checksum_method_secretport_open() and 0xFFFF) != 37114) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_method_systemport_open_url() and 0xFFFF) != 45404) {
@@ -3614,7 +3517,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_vtop_ffi_checksum_method_systemport_trust_roots() and 0xFFFF) != 6174) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_systemport_on_platform_cleanup() and 0xFFFF) != 5684) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_systemport_on_platform_cleanup() and 0xFFFF) != 28979) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_method_logview_flow() and 0xFFFF) != 28039) {
@@ -3650,13 +3553,13 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_vtop_ffi_checksum_method_otpentry_submit() and 0xFFFF) != 33169) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_otpentry_view() and 0xFFFF) != 23179) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_otpentry_view() and 0xFFFF) != 34857) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_otpentrylistener_on_entry() and 0xFFFF) != 42930) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_otpentrylistener_on_entry() and 0xFFFF) != 51470) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_otpentrylistener_on_autofill() and 0xFFFF) != 56948) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_otpentrylistener_on_autofill() and 0xFFFF) != 58959) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_method_pagelistener_on_status() and 0xFFFF) != 26848) {
@@ -3680,15 +3583,6 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_vtop_ffi_checksum_method_biometricprogress_on_progress() and 0xFFFF) != 62669) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_proofsocket_send() and 0xFFFF) != 47696) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_vtop_ffi_checksum_method_proofsocket_receive() and 0xFFFF) != 48239) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_vtop_ffi_checksum_method_proofsocket_shutdown() and 0xFFFF) != 9822) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
     if ((lib.uniffi_vtop_ffi_checksum_method_livelistener_on_change() and 0xFFFF) != 27609) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -3696,15 +3590,6 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_method_livewatch_stop() and 0xFFFF) != 6120) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_vtop_ffi_checksum_method_udpsocket_send() and 0xFFFF) != 47778) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_vtop_ffi_checksum_method_udpsocket_receive() and 0xFFFF) != 13744) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_vtop_ffi_checksum_method_udpsocket_shutdown() and 0xFFFF) != 36603) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_method_settingsstore_get() and 0xFFFF) != 10677) {
@@ -3722,13 +3607,13 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_vtop_ffi_checksum_method_settingsstore_set() and 0xFFFF) != 56988) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_shelllistener_on_shell() and 0xFFFF) != 13043) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_shelllistener_on_shell() and 0xFFFF) != 49083) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_method_shellwatch_stop() and 0xFFFF) != 56245) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_constructor_core_new() and 0xFFFF) != 13003) {
+    if ((lib.uniffi_vtop_ffi_checksum_constructor_core_new() and 0xFFFF) != 39598) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_constructor_logview_new() and 0xFFFF) != 55589) {
@@ -5118,662 +5003,6 @@ public object FfiConverterTypeBiometricProgress: FfiConverter<BiometricProgress,
 
 
 /**
- * One open (or opening) WebSocket.
- */
-public interface ConvexSocket {
-    
-    /**
-     * Queues a text frame; false when the socket is closing or closed. Must not call the
-     * listener synchronously.
-     */
-    fun `send`(`text`: kotlin.String): kotlin.Boolean
-    
-    /**
-     * Starts closing. Must not call the listener synchronously. (Not `close`: UniFFI's Kotlin
-     * objects already have one.)
-     */
-    fun `disconnect`()
-    
-    companion object
-}
-
-/**
- * One open (or opening) WebSocket.
- */
-open class ConvexSocketImpl: Disposable, AutoCloseable, ConvexSocket
-{
-
-    @Suppress("UNUSED_PARAMETER")
-    /**
-     * @suppress
-     */
-    constructor(withHandle: UniffiWithHandle, handle: Long) {
-        this.handle = handle
-        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(handle))
-    }
-
-    /**
-     * @suppress
-     *
-     * This constructor can be used to instantiate a fake object. Only used for tests. Any
-     * attempt to actually use an object constructed this way will fail as there is no
-     * connected Rust object.
-     */
-    @Suppress("UNUSED_PARAMETER")
-    constructor(noHandle: NoHandle) {
-        this.handle = 0
-        this.cleanable = null
-    }
-
-    protected val handle: Long
-    protected val cleanable: UniffiCleaner.Cleanable?
-
-    private val wasDestroyed = AtomicBoolean(false)
-    private val callCounter = AtomicLong(1)
-
-    /**
-     * Whether the current object has been destroyed and its reference is gone in the Rust side.
-     */
-    val uniffiIsDestroyed: Boolean get() = wasDestroyed.get()
-
-    override fun destroy() {
-        // Only allow a single call to this method.
-        // TODO: maybe we should log a warning if called more than once?
-        if (this.wasDestroyed.compareAndSet(false, true)) {
-            // This decrement always matches the initial count of 1 given at creation time.
-            if (this.callCounter.decrementAndGet() == 0L) {
-                cleanable?.clean()
-            }
-        }
-    }
-
-    @Synchronized
-    override fun close() {
-        this.destroy()
-    }
-
-    internal inline fun <R> callWithHandle(block: (handle: Long) -> R): R {
-        // Check and increment the call counter, to keep the object alive.
-        // This needs a compare-and-set retry loop in case of concurrent updates.
-        do {
-            val c = this.callCounter.get()
-            if (c == 0L) {
-                throw IllegalStateException("${this.javaClass.simpleName} object has already been destroyed")
-            }
-            if (c == Long.MAX_VALUE) {
-                throw IllegalStateException("${this.javaClass.simpleName} call counter would overflow")
-            }
-        } while (! this.callCounter.compareAndSet(c, c + 1L))
-        // Now we can safely do the method call without the handle being freed concurrently.
-        try {
-            return block(this.uniffiCloneHandle())
-        } finally {
-            // This decrement always matches the increment we performed above.
-            if (this.callCounter.decrementAndGet() == 0L) {
-                cleanable?.clean()
-            }
-        }
-    }
-
-    // Use a static inner class instead of a closure so as not to accidentally
-    // capture `this` as part of the cleanable's action.
-    private class UniffiCleanAction(private val handle: Long) : Runnable {
-        override fun run() {
-            if (handle == 0.toLong()) {
-                // Fake object created with `NoHandle`, don't try to free.
-                return;
-            }
-            uniffiRustCall { status ->
-                UniffiLib.uniffi_vtop_ffi_fn_free_convexsocket(handle, status)
-            }
-        }
-    }
-
-    /**
-     * @suppress
-     */
-    fun uniffiCloneHandle(): Long {
-        if (handle == 0.toLong()) {
-            throw InternalException("uniffiCloneHandle() called on NoHandle object");
-        }
-        return uniffiRustCall() { status ->
-            UniffiLib.uniffi_vtop_ffi_fn_clone_convexsocket(handle, status)
-        }
-    }
-
-    
-    /**
-     * Queues a text frame; false when the socket is closing or closed. Must not call the
-     * listener synchronously.
-     */override fun `send`(`text`: kotlin.String): kotlin.Boolean {
-            return FfiConverterBoolean.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_convexsocket_send(
-        it,
-        
-        FfiConverterString.lower(`text`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Starts closing. Must not call the listener synchronously. (Not `close`: UniFFI's Kotlin
-     * objects already have one.)
-     */override fun `disconnect`()
-        = 
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_convexsocket_disconnect(
-        it,
-        _status)
-}
-    }
-    
-    
-
-    
-
-    
-
-
-    
-    
-    /**
-     * @suppress
-     */
-    companion object
-    
-}
-
-
-
-// Put the implementation in an object so we don't pollute the top-level namespace
-internal object uniffiCallbackInterfaceConvexSocket {
-    internal object `send`: UniffiCallbackInterfaceConvexSocketMethod0 {
-        override fun callback(`uniffiHandle`: Long,`text`: RustBuffer.ByValue,`uniffiOutReturn`: ByteByReference,uniffiCallStatus: UniffiRustCallStatus,) {
-            val uniffiObj = FfiConverterTypeConvexSocket.handleMap.get(uniffiHandle)
-            val makeCall = { ->
-                uniffiObj.`send`(
-                    FfiConverterString.lift(`text`),
-                )
-            }
-            val writeReturn = { value: kotlin.Boolean -> uniffiOutReturn.setValue(FfiConverterBoolean.lower(value)) }
-            uniffiTraitInterfaceCall(uniffiCallStatus, makeCall, writeReturn)
-        }
-    }
-    internal object `disconnect`: UniffiCallbackInterfaceConvexSocketMethod1 {
-        override fun callback(`uniffiHandle`: Long,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
-            val uniffiObj = FfiConverterTypeConvexSocket.handleMap.get(uniffiHandle)
-            val makeCall = { ->
-                uniffiObj.`disconnect`(
-                )
-            }
-            val writeReturn = { _: Unit -> Unit }
-            uniffiTraitInterfaceCall(uniffiCallStatus, makeCall, writeReturn)
-        }
-    }
-
-    internal object uniffiFree: UniffiCallbackInterfaceFree {
-        override fun callback(handle: Long) {
-            FfiConverterTypeConvexSocket.handleMap.remove(handle)
-        }
-    }
-
-    internal object uniffiClone: UniffiCallbackInterfaceClone {
-        override fun callback(handle: Long): Long {
-            return FfiConverterTypeConvexSocket.handleMap.clone(handle)
-        }
-    }
-
-    internal var vtable = UniffiVTableCallbackInterfaceConvexSocket.UniffiByValue(
-        uniffiFree,
-        uniffiClone,
-        `send`,
-        `disconnect`,
-    )
-
-    // Registers the foreign callback with the Rust side.
-    // This method is generated for each callback interface.
-    internal fun register(lib: UniffiLib) {
-        lib.uniffi_vtop_ffi_fn_init_callback_vtable_convexsocket(vtable)
-    }
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeConvexSocket: FfiConverter<ConvexSocket, Long> {
-    internal val handleMap = UniffiHandleMap<ConvexSocket>()
-
-    override fun lower(value: ConvexSocket): Long {
-        if (value is ConvexSocketImpl) {
-             // Rust-implemented object.  Clone the handle and return it
-            return value.uniffiCloneHandle()
-         } else {
-            // Kotlin object, generate a new vtable handle and return that.
-            return handleMap.insert(value)
-         }
-    }
-
-    override fun lift(value: Long): ConvexSocket {
-        if ((value and 1.toLong()) == 0.toLong()) {
-            // Rust-generated handle, construct a new class that uses the handle to implement the
-            // interface
-            return ConvexSocketImpl(UniffiWithHandle, value)
-        } else {
-            // Kotlin-generated handle, get the object from the handle map
-            return handleMap.remove(value)
-        }
-    }
-
-    override fun read(buf: ByteBuffer): ConvexSocket {
-        return lift(buf.getLong())
-    }
-
-    override fun allocationSize(value: ConvexSocket) = 8UL
-
-    override fun write(value: ConvexSocket, buf: ByteBuffer) {
-        buf.putLong(lower(value))
-    }
-}
-
-
-// This template implements a class for working with a Rust struct via a handle
-// to the live Rust struct on the other side of the FFI.
-//
-// There's some subtlety here, because we have to be careful not to operate on a Rust
-// struct after it has been dropped, and because we must expose a public API for freeing
-// theq Kotlin wrapper object in lieu of reliable finalizers. The core requirements are:
-//
-//   * Each instance holds an opaque handle to the underlying Rust struct.
-//     Method calls need to read this handle from the object's state and pass it in to
-//     the Rust FFI.
-//
-//   * When an instance is no longer needed, its handle should be passed to a
-//     special destructor function provided by the Rust FFI, which will drop the
-//     underlying Rust struct.
-//
-//   * Given an instance, calling code is expected to call the special
-//     `destroy` method in order to free it after use, either by calling it explicitly
-//     or by using a higher-level helper like the `use` method. Failing to do so risks
-//     leaking the underlying Rust struct.
-//
-//   * We can't assume that calling code will do the right thing, and must be prepared
-//     to handle Kotlin method calls executing concurrently with or even after a call to
-//     `destroy`, and to handle multiple (possibly concurrent!) calls to `destroy`.
-//
-//   * We must never allow Rust code to operate on the underlying Rust struct after
-//     the destructor has been called, and must never call the destructor more than once.
-//     Doing so may trigger memory unsafety.
-//
-//   * To mitigate many of the risks of leaking memory and use-after-free unsafety, a `Cleaner`
-//     is implemented to call the destructor when the Kotlin object becomes unreachable.
-//     This is done in a background thread. This is not a panacea, and client code should be aware that
-//      1. the thread may starve if some there are objects that have poorly performing
-//     `drop` methods or do significant work in their `drop` methods.
-//      2. the thread is shared across the whole library. This can be tuned by using `android_cleaner = true`,
-//         or `android = true` in the [`kotlin` section of the `uniffi.toml` file](https://mozilla.github.io/uniffi-rs/kotlin/configuration.html).
-//
-// If we try to implement this with mutual exclusion on access to the handle, there is the
-// possibility of a race between a method call and a concurrent call to `destroy`:
-//
-//    * Thread A starts a method call, reads the value of the handle, but is interrupted
-//      before it can pass the handle over the FFI to Rust.
-//    * Thread B calls `destroy` and frees the underlying Rust struct.
-//    * Thread A resumes, passing the already-read handle value to Rust and triggering
-//      a use-after-free.
-//
-// One possible solution would be to use a `ReadWriteLock`, with each method call taking
-// a read lock (and thus allowed to run concurrently) and the special `destroy` method
-// taking a write lock (and thus blocking on live method calls). However, we aim not to
-// generate methods with any hidden blocking semantics, and a `destroy` method that might
-// block if called incorrectly seems to meet that bar.
-//
-// So, we achieve our goals by giving each instance an associated `AtomicLong` counter to track
-// the number of in-flight method calls, and an `AtomicBoolean` flag to indicate whether `destroy`
-// has been called. These are updated according to the following rules:
-//
-//    * The initial value of the counter is 1, indicating a live object with no in-flight calls.
-//      The initial value for the flag is false.
-//
-//    * At the start of each method call, we atomically check the counter.
-//      If it is 0 then the underlying Rust struct has already been destroyed and the call is aborted.
-//      If it is nonzero them we atomically increment it by 1 and proceed with the method call.
-//
-//    * At the end of each method call, we atomically decrement and check the counter.
-//      If it has reached zero then we destroy the underlying Rust struct.
-//
-//    * When `destroy` is called, we atomically flip the flag from false to true.
-//      If the flag was already true we silently fail.
-//      Otherwise we atomically decrement and check the counter.
-//      If it has reached zero then we destroy the underlying Rust struct.
-//
-// Astute readers may observe that this all sounds very similar to the way that Rust's `Arc<T>` works,
-// and indeed it is, with the addition of a flag to guard against multiple calls to `destroy`.
-//
-// The overall effect is that the underlying Rust struct is destroyed only when `destroy` has been
-// called *and* all in-flight method calls have completed, avoiding violating any of the expectations
-// of the underlying Rust code.
-//
-// This makes a cleaner a better alternative to _not_ calling `destroy()` as
-// and when the object is finished with, but the abstraction is not perfect: if the Rust object's `drop`
-// method is slow, and/or there are many objects to cleanup, and it's on a low end Android device, then the cleaner
-// thread may be starved, and the app will leak memory.
-//
-// In this case, `destroy`ing manually may be a better solution.
-//
-// The cleaner can live side by side with the manual calling of `destroy`. In the order of responsiveness, uniffi objects
-// with Rust peers are reclaimed:
-//
-// 1. By calling the `destroy` method of the object, which calls `rustObject.free()`. If that doesn't happen:
-// 2. When the object becomes unreachable, AND the Cleaner thread gets to call `rustObject.free()`. If the thread is starved then:
-// 3. The memory is reclaimed when the process terminates.
-//
-// [1] https://stackoverflow.com/questions/24376768/can-java-finalize-an-object-when-it-is-still-in-scope/24380219
-//
-
-
-/**
- * What happens to a socket, from the app's socket threads.
- */
-public interface ConvexSocketListenerInterface {
-    
-    fun `onOpen`()
-    
-    fun `onText`(`text`: kotlin.String)
-    
-    /**
-     * The socket closed or failed to open; it gets no more calls.
-     */
-    fun `onClosed`(`reason`: kotlin.String)
-    
-    companion object
-}
-
-/**
- * What happens to a socket, from the app's socket threads.
- */
-open class ConvexSocketListener: Disposable, AutoCloseable, ConvexSocketListenerInterface
-{
-
-    @Suppress("UNUSED_PARAMETER")
-    /**
-     * @suppress
-     */
-    constructor(withHandle: UniffiWithHandle, handle: Long) {
-        this.handle = handle
-        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(handle))
-    }
-
-    /**
-     * @suppress
-     *
-     * This constructor can be used to instantiate a fake object. Only used for tests. Any
-     * attempt to actually use an object constructed this way will fail as there is no
-     * connected Rust object.
-     */
-    @Suppress("UNUSED_PARAMETER")
-    constructor(noHandle: NoHandle) {
-        this.handle = 0
-        this.cleanable = null
-    }
-
-    protected val handle: Long
-    protected val cleanable: UniffiCleaner.Cleanable?
-
-    private val wasDestroyed = AtomicBoolean(false)
-    private val callCounter = AtomicLong(1)
-
-    /**
-     * Whether the current object has been destroyed and its reference is gone in the Rust side.
-     */
-    val uniffiIsDestroyed: Boolean get() = wasDestroyed.get()
-
-    override fun destroy() {
-        // Only allow a single call to this method.
-        // TODO: maybe we should log a warning if called more than once?
-        if (this.wasDestroyed.compareAndSet(false, true)) {
-            // This decrement always matches the initial count of 1 given at creation time.
-            if (this.callCounter.decrementAndGet() == 0L) {
-                cleanable?.clean()
-            }
-        }
-    }
-
-    @Synchronized
-    override fun close() {
-        this.destroy()
-    }
-
-    internal inline fun <R> callWithHandle(block: (handle: Long) -> R): R {
-        // Check and increment the call counter, to keep the object alive.
-        // This needs a compare-and-set retry loop in case of concurrent updates.
-        do {
-            val c = this.callCounter.get()
-            if (c == 0L) {
-                throw IllegalStateException("${this.javaClass.simpleName} object has already been destroyed")
-            }
-            if (c == Long.MAX_VALUE) {
-                throw IllegalStateException("${this.javaClass.simpleName} call counter would overflow")
-            }
-        } while (! this.callCounter.compareAndSet(c, c + 1L))
-        // Now we can safely do the method call without the handle being freed concurrently.
-        try {
-            return block(this.uniffiCloneHandle())
-        } finally {
-            // This decrement always matches the increment we performed above.
-            if (this.callCounter.decrementAndGet() == 0L) {
-                cleanable?.clean()
-            }
-        }
-    }
-
-    // Use a static inner class instead of a closure so as not to accidentally
-    // capture `this` as part of the cleanable's action.
-    private class UniffiCleanAction(private val handle: Long) : Runnable {
-        override fun run() {
-            if (handle == 0.toLong()) {
-                // Fake object created with `NoHandle`, don't try to free.
-                return;
-            }
-            uniffiRustCall { status ->
-                UniffiLib.uniffi_vtop_ffi_fn_free_convexsocketlistener(handle, status)
-            }
-        }
-    }
-
-    /**
-     * @suppress
-     */
-    fun uniffiCloneHandle(): Long {
-        if (handle == 0.toLong()) {
-            throw InternalException("uniffiCloneHandle() called on NoHandle object");
-        }
-        return uniffiRustCall() { status ->
-            UniffiLib.uniffi_vtop_ffi_fn_clone_convexsocketlistener(handle, status)
-        }
-    }
-
-    override fun `onOpen`()
-        = 
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_convexsocketlistener_on_open(
-        it,
-        _status)
-}
-    }
-    
-    
-
-    override fun `onText`(`text`: kotlin.String)
-        = 
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_convexsocketlistener_on_text(
-        it,
-        
-        FfiConverterString.lower(`text`),_status)
-}
-    }
-    
-    
-
-    
-    /**
-     * The socket closed or failed to open; it gets no more calls.
-     */override fun `onClosed`(`reason`: kotlin.String)
-        = 
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_convexsocketlistener_on_closed(
-        it,
-        
-        FfiConverterString.lower(`reason`),_status)
-}
-    }
-    
-    
-
-    
-
-    
-
-
-    
-    
-    /**
-     * @suppress
-     */
-    companion object
-    
-}
-
-
-/**
- * @suppress
- */
-public object FfiConverterTypeConvexSocketListener: FfiConverter<ConvexSocketListener, Long> {
-    override fun lower(value: ConvexSocketListener): Long {
-        return value.uniffiCloneHandle()
-    }
-
-    override fun lift(value: Long): ConvexSocketListener {
-        return ConvexSocketListener(UniffiWithHandle, value)
-    }
-
-    override fun read(buf: ByteBuffer): ConvexSocketListener {
-        return lift(buf.getLong())
-    }
-
-    override fun allocationSize(value: ConvexSocketListener) = 8UL
-
-    override fun write(value: ConvexSocketListener, buf: ByteBuffer) {
-        buf.putLong(lower(value))
-    }
-}
-
-
-// This template implements a class for working with a Rust struct via a handle
-// to the live Rust struct on the other side of the FFI.
-//
-// There's some subtlety here, because we have to be careful not to operate on a Rust
-// struct after it has been dropped, and because we must expose a public API for freeing
-// theq Kotlin wrapper object in lieu of reliable finalizers. The core requirements are:
-//
-//   * Each instance holds an opaque handle to the underlying Rust struct.
-//     Method calls need to read this handle from the object's state and pass it in to
-//     the Rust FFI.
-//
-//   * When an instance is no longer needed, its handle should be passed to a
-//     special destructor function provided by the Rust FFI, which will drop the
-//     underlying Rust struct.
-//
-//   * Given an instance, calling code is expected to call the special
-//     `destroy` method in order to free it after use, either by calling it explicitly
-//     or by using a higher-level helper like the `use` method. Failing to do so risks
-//     leaking the underlying Rust struct.
-//
-//   * We can't assume that calling code will do the right thing, and must be prepared
-//     to handle Kotlin method calls executing concurrently with or even after a call to
-//     `destroy`, and to handle multiple (possibly concurrent!) calls to `destroy`.
-//
-//   * We must never allow Rust code to operate on the underlying Rust struct after
-//     the destructor has been called, and must never call the destructor more than once.
-//     Doing so may trigger memory unsafety.
-//
-//   * To mitigate many of the risks of leaking memory and use-after-free unsafety, a `Cleaner`
-//     is implemented to call the destructor when the Kotlin object becomes unreachable.
-//     This is done in a background thread. This is not a panacea, and client code should be aware that
-//      1. the thread may starve if some there are objects that have poorly performing
-//     `drop` methods or do significant work in their `drop` methods.
-//      2. the thread is shared across the whole library. This can be tuned by using `android_cleaner = true`,
-//         or `android = true` in the [`kotlin` section of the `uniffi.toml` file](https://mozilla.github.io/uniffi-rs/kotlin/configuration.html).
-//
-// If we try to implement this with mutual exclusion on access to the handle, there is the
-// possibility of a race between a method call and a concurrent call to `destroy`:
-//
-//    * Thread A starts a method call, reads the value of the handle, but is interrupted
-//      before it can pass the handle over the FFI to Rust.
-//    * Thread B calls `destroy` and frees the underlying Rust struct.
-//    * Thread A resumes, passing the already-read handle value to Rust and triggering
-//      a use-after-free.
-//
-// One possible solution would be to use a `ReadWriteLock`, with each method call taking
-// a read lock (and thus allowed to run concurrently) and the special `destroy` method
-// taking a write lock (and thus blocking on live method calls). However, we aim not to
-// generate methods with any hidden blocking semantics, and a `destroy` method that might
-// block if called incorrectly seems to meet that bar.
-//
-// So, we achieve our goals by giving each instance an associated `AtomicLong` counter to track
-// the number of in-flight method calls, and an `AtomicBoolean` flag to indicate whether `destroy`
-// has been called. These are updated according to the following rules:
-//
-//    * The initial value of the counter is 1, indicating a live object with no in-flight calls.
-//      The initial value for the flag is false.
-//
-//    * At the start of each method call, we atomically check the counter.
-//      If it is 0 then the underlying Rust struct has already been destroyed and the call is aborted.
-//      If it is nonzero them we atomically increment it by 1 and proceed with the method call.
-//
-//    * At the end of each method call, we atomically decrement and check the counter.
-//      If it has reached zero then we destroy the underlying Rust struct.
-//
-//    * When `destroy` is called, we atomically flip the flag from false to true.
-//      If the flag was already true we silently fail.
-//      Otherwise we atomically decrement and check the counter.
-//      If it has reached zero then we destroy the underlying Rust struct.
-//
-// Astute readers may observe that this all sounds very similar to the way that Rust's `Arc<T>` works,
-// and indeed it is, with the addition of a flag to guard against multiple calls to `destroy`.
-//
-// The overall effect is that the underlying Rust struct is destroyed only when `destroy` has been
-// called *and* all in-flight method calls have completed, avoiding violating any of the expectations
-// of the underlying Rust code.
-//
-// This makes a cleaner a better alternative to _not_ calling `destroy()` as
-// and when the object is finished with, but the abstraction is not perfect: if the Rust object's `drop`
-// method is slow, and/or there are many objects to cleanup, and it's on a low end Android device, then the cleaner
-// thread may be starved, and the app will leak memory.
-//
-// In this case, `destroy`ing manually may be a better solution.
-//
-// The cleaner can live side by side with the manual calling of `destroy`. In the order of responsiveness, uniffi objects
-// with Rust peers are reclaimed:
-//
-// 1. By calling the `destroy` method of the object, which calls `rustObject.free()`. If that doesn't happen:
-// 2. When the object becomes unreachable, AND the Cleaner thread gets to call `rustObject.free()`. If the thread is starved then:
-// 3. The memory is reclaimed when the process terminates.
-//
-// [1] https://stackoverflow.com/questions/24376768/can-java-finalize-an-object-when-it-is-still-in-scope/24380219
-//
-
-
-/**
  * Platform cookie jar shared with the VTOP web view.
  */
 public interface CookiePort {
@@ -6473,6 +5702,21 @@ public interface CoreInterface {
      * The server's `updates.json` for app version `code`.
      */
     suspend fun `fetchUpdatesGuide`(`flow`: kotlin.String, `code`: kotlin.Long): UpdatesGuide
+    
+    /**
+     * Delivers the final close event for handle `id` opened via [`NetPort::ws_open`].
+     */
+    fun `wsOnClosed`(`id`: kotlin.ULong, `reason`: kotlin.String)
+    
+    /**
+     * Delivers a WebSocket open event for handle `id` opened via [`NetPort::ws_open`].
+     */
+    fun `wsOnOpen`(`id`: kotlin.ULong)
+    
+    /**
+     * Delivers an incoming text frame for handle `id` opened via [`NetPort::ws_open`].
+     */
+    fun `wsOnText`(`id`: kotlin.ULong, `text`: kotlin.String)
     
     /**
      * Makes document `doc_id` the mess menu, the only one, with its decoded `tables` (None for
@@ -7424,9 +6668,9 @@ open class Core: Disposable, AutoCloseable, CoreInterface
     }
     /**
      * Opens the cache in `data_dir`, the change inbox in `cache_dir`, and
-     * restores the saved session, reaching the world through `platform`.
+     * restores the saved session, reaching the world through the 4 platform ports.
      */
-    constructor(`flow`: kotlin.String, `dataDir`: kotlin.String, `cacheDir`: kotlin.String, `platform`: Platform) :
+    constructor(`flow`: kotlin.String, `dataDir`: kotlin.String, `cacheDir`: kotlin.String, `config`: PlatformConfig, `net`: NetPort, `cookies`: CookiePort, `secrets`: SecretPort, `system`: SystemPort) :
         this(UniffiWithHandle, 
     uniffiRustCallWithError(CoreExceptionExternalErrorHandler) { _status ->
     UniffiLib.uniffi_vtop_ffi_fn_constructor_core_new(
@@ -7435,7 +6679,11 @@ open class Core: Disposable, AutoCloseable, CoreInterface
         FfiConverterString.lower(`flow`),
         FfiConverterString.lower(`dataDir`),
         FfiConverterString.lower(`cacheDir`),
-        FfiConverterTypePlatform.lower(`platform`),_status)
+        FfiConverterTypePlatformConfig.lower(`config`),
+        FfiConverterTypeNetPort.lower(`net`),
+        FfiConverterTypeCookiePort.lower(`cookies`),
+        FfiConverterTypeSecretPort.lower(`secrets`),
+        FfiConverterTypeSystemPort.lower(`system`),_status)
 }
     )
 
@@ -8622,6 +7870,56 @@ open class Core: Disposable, AutoCloseable, CoreInterface
         GuideExceptionExternalErrorHandler,
     )
     }
+
+    
+    /**
+     * Delivers the final close event for handle `id` opened via [`NetPort::ws_open`].
+     */override fun `wsOnClosed`(`id`: kotlin.ULong, `reason`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_ws_on_closed(
+        it,
+        
+        FfiConverterULong.lower(`id`),
+        FfiConverterString.lower(`reason`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Delivers a WebSocket open event for handle `id` opened via [`NetPort::ws_open`].
+     */override fun `wsOnOpen`(`id`: kotlin.ULong)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_ws_on_open(
+        it,
+        
+        FfiConverterULong.lower(`id`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Delivers an incoming text frame for handle `id` opened via [`NetPort::ws_open`].
+     */override fun `wsOnText`(`id`: kotlin.ULong, `text`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_ws_on_text(
+        it,
+        
+        FfiConverterULong.lower(`id`),
+        FfiConverterString.lower(`text`),_status)
+}
+    }
+    
+    
 
     
     /**
@@ -13341,16 +12639,33 @@ public object FfiConverterTypeLogView: FfiConverter<LogView, Long> {
 
 /**
  * Network transport port: HTTP hops, Convex WebSockets, account-proof WebSockets, and UDP.
+ * Sockets cross FFI as opaque `u64` handle IDs rather than callback objects.
  */
 public interface NetPort {
     
     suspend fun `httpSend`(`request`: HttpRequest): HttpResponse
     
-    fun `wsOpen`(`url`: kotlin.String, `listener`: ConvexSocketListener): ConvexSocket
+    fun `wsOpen`(`id`: kotlin.ULong, `url`: kotlin.String)
+    
+    fun `wsSend`(`id`: kotlin.ULong, `text`: kotlin.String): kotlin.Boolean
+    
+    fun `wsDisconnect`(`id`: kotlin.ULong)
     
     suspend fun `proofWsOpen`(`url`: kotlin.String, `headers`: List<Header>, `timeoutMs`: kotlin.UInt): ProofOpened
     
-    fun `udpOpen`(): UdpSocket
+    suspend fun `proofWsSend`(`id`: kotlin.ULong, `data`: kotlin.ByteArray)
+    
+    suspend fun `proofWsReceive`(`id`: kotlin.ULong): ProofFrame?
+    
+    fun `proofWsShutdown`(`id`: kotlin.ULong)
+    
+    fun `udpOpen`(): kotlin.ULong
+    
+    suspend fun `udpSend`(`id`: kotlin.ULong, `ip`: kotlin.String, `port`: kotlin.UShort, `data`: kotlin.ByteArray)
+    
+    suspend fun `udpReceive`(`id`: kotlin.ULong, `timeoutMs`: kotlin.UInt): Datagram?
+    
+    fun `udpShutdown`(`id`: kotlin.ULong)
     
     suspend fun `udpResolve`(`host`: kotlin.String, `timeoutMs`: kotlin.UInt): List<kotlin.String>
     
@@ -13359,6 +12674,7 @@ public interface NetPort {
 
 /**
  * Network transport port: HTTP hops, Convex WebSockets, account-proof WebSockets, and UDP.
+ * Sockets cross FFI as opaque `u64` handle IDs rather than callback objects.
  */
 open class NetPortImpl: Disposable, AutoCloseable, NetPort
 {
@@ -13483,19 +12799,46 @@ open class NetPortImpl: Disposable, AutoCloseable, NetPort
     )
     }
 
-    override fun `wsOpen`(`url`: kotlin.String, `listener`: ConvexSocketListener): ConvexSocket {
-            return FfiConverterTypeConvexSocket.lift(
+    override fun `wsOpen`(`id`: kotlin.ULong, `url`: kotlin.String)
+        = 
     callWithHandle {
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_vtop_ffi_fn_method_netport_ws_open(
         it,
         
-        FfiConverterString.lower(`url`),
-        FfiConverterTypeConvexSocketListener.lower(`listener`),_status)
+        FfiConverterULong.lower(`id`),
+        FfiConverterString.lower(`url`),_status)
+}
+    }
+    
+    
+
+    override fun `wsSend`(`id`: kotlin.ULong, `text`: kotlin.String): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_netport_ws_send(
+        it,
+        
+        FfiConverterULong.lower(`id`),
+        FfiConverterString.lower(`text`),_status)
 }
     }
     )
     }
+    
+
+    override fun `wsDisconnect`(`id`: kotlin.ULong)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_netport_ws_disconnect(
+        it,
+        
+        FfiConverterULong.lower(`id`),_status)
+}
+    }
+    
     
 
     
@@ -13522,8 +12865,67 @@ open class NetPortImpl: Disposable, AutoCloseable, NetPort
     )
     }
 
-    override fun `udpOpen`(): UdpSocket {
-            return FfiConverterTypeUdpSocket.lift(
+    
+    @Throws(TransportException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `proofWsSend`(`id`: kotlin.ULong, `data`: kotlin.ByteArray) {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_vtop_ffi_fn_method_netport_proof_ws_send(
+                uniffiHandle,
+                
+        FfiConverterULong.lower(`id`),
+        FfiConverterByteArray.lower(`data`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_void(future) },
+        // lift function
+        { },
+        
+        // Error FFI converter
+        TransportException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(TransportException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `proofWsReceive`(`id`: kotlin.ULong) : ProofFrame? {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_vtop_ffi_fn_method_netport_proof_ws_receive(
+                uniffiHandle,
+                
+        FfiConverterULong.lower(`id`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterOptionalTypeProofFrame.lift(it) },
+        // Error FFI converter
+        TransportException.ErrorHandler,
+    )
+    }
+
+    override fun `proofWsShutdown`(`id`: kotlin.ULong)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_netport_proof_ws_shutdown(
+        it,
+        
+        FfiConverterULong.lower(`id`),_status)
+}
+    }
+    
+    
+
+    override fun `udpOpen`(): kotlin.ULong {
+            return FfiConverterULong.lift(
     callWithHandle {
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_vtop_ffi_fn_method_netport_udp_open(
@@ -13533,6 +12935,68 @@ open class NetPortImpl: Disposable, AutoCloseable, NetPort
     }
     )
     }
+    
+
+    
+    @Throws(TransportException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `udpSend`(`id`: kotlin.ULong, `ip`: kotlin.String, `port`: kotlin.UShort, `data`: kotlin.ByteArray) {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_vtop_ffi_fn_method_netport_udp_send(
+                uniffiHandle,
+                
+        FfiConverterULong.lower(`id`),
+        FfiConverterString.lower(`ip`),
+        FfiConverterUShort.lower(`port`),
+        FfiConverterByteArray.lower(`data`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_void(future) },
+        // lift function
+        { },
+        
+        // Error FFI converter
+        TransportException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(TransportException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `udpReceive`(`id`: kotlin.ULong, `timeoutMs`: kotlin.UInt) : Datagram? {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_vtop_ffi_fn_method_netport_udp_receive(
+                uniffiHandle,
+                
+        FfiConverterULong.lower(`id`),
+        FfiConverterUInt.lower(`timeoutMs`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterOptionalTypeDatagram.lift(it) },
+        // Error FFI converter
+        TransportException.ErrorHandler,
+    )
+    }
+
+    override fun `udpShutdown`(`id`: kotlin.ULong)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_netport_udp_shutdown(
+        it,
+        
+        FfiConverterULong.lower(`id`),_status)
+}
+    }
+    
     
 
     
@@ -13576,7 +13040,7 @@ open class NetPortImpl: Disposable, AutoCloseable, NetPort
 // Put the implementation in an object so we don't pollute the top-level namespace
 internal object uniffiCallbackInterfaceNetPort {
     internal object `httpSend`: UniffiCallbackInterfaceNetPortMethod0 {
-        override fun callback(`uniffiHandle`: Long,`request`: RustBuffer.ByValue,`uniffiFutureCallback`: UniffiForeignFutureCompleteRustBuffer,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,) {
+        override fun callback(`uniffiHandle`: Long,`request`: RustBufferHttpRequest.ByValue,`uniffiFutureCallback`: UniffiForeignFutureCompleteRustBuffer,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,) {
             val uniffiObj = FfiConverterTypeNetPort.handleMap.get(uniffiHandle)
             val makeCall = suspend { ->
                 uniffiObj.`httpSend`(
@@ -13610,19 +13074,44 @@ internal object uniffiCallbackInterfaceNetPort {
         }
     }
     internal object `wsOpen`: UniffiCallbackInterfaceNetPortMethod1 {
-        override fun callback(`uniffiHandle`: Long,`url`: RustBuffer.ByValue,`listener`: Long,`uniffiOutReturn`: LongByReference,uniffiCallStatus: UniffiRustCallStatus,) {
+        override fun callback(`uniffiHandle`: Long,`id`: Long,`url`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeNetPort.handleMap.get(uniffiHandle)
             val makeCall = { ->
                 uniffiObj.`wsOpen`(
+                    FfiConverterULong.lift(`id`),
                     FfiConverterString.lift(`url`),
-                    FfiConverterTypeConvexSocketListener.lift(`listener`),
                 )
             }
-            val writeReturn = { value: ConvexSocket -> uniffiOutReturn.setValue(FfiConverterTypeConvexSocket.lower(value)) }
+            val writeReturn = { _: Unit -> Unit }
             uniffiTraitInterfaceCall(uniffiCallStatus, makeCall, writeReturn)
         }
     }
-    internal object `proofWsOpen`: UniffiCallbackInterfaceNetPortMethod2 {
+    internal object `wsSend`: UniffiCallbackInterfaceNetPortMethod2 {
+        override fun callback(`uniffiHandle`: Long,`id`: Long,`text`: RustBuffer.ByValue,`uniffiOutReturn`: ByteByReference,uniffiCallStatus: UniffiRustCallStatus,) {
+            val uniffiObj = FfiConverterTypeNetPort.handleMap.get(uniffiHandle)
+            val makeCall = { ->
+                uniffiObj.`wsSend`(
+                    FfiConverterULong.lift(`id`),
+                    FfiConverterString.lift(`text`),
+                )
+            }
+            val writeReturn = { value: kotlin.Boolean -> uniffiOutReturn.setValue(FfiConverterBoolean.lower(value)) }
+            uniffiTraitInterfaceCall(uniffiCallStatus, makeCall, writeReturn)
+        }
+    }
+    internal object `wsDisconnect`: UniffiCallbackInterfaceNetPortMethod3 {
+        override fun callback(`uniffiHandle`: Long,`id`: Long,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
+            val uniffiObj = FfiConverterTypeNetPort.handleMap.get(uniffiHandle)
+            val makeCall = { ->
+                uniffiObj.`wsDisconnect`(
+                    FfiConverterULong.lift(`id`),
+                )
+            }
+            val writeReturn = { _: Unit -> Unit }
+            uniffiTraitInterfaceCall(uniffiCallStatus, makeCall, writeReturn)
+        }
+    }
+    internal object `proofWsOpen`: UniffiCallbackInterfaceNetPortMethod4 {
         override fun callback(`uniffiHandle`: Long,`url`: RustBuffer.ByValue,`headers`: RustBuffer.ByValue,`timeoutMs`: Int,`uniffiFutureCallback`: UniffiForeignFutureCompleteRustBuffer,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,) {
             val uniffiObj = FfiConverterTypeNetPort.handleMap.get(uniffiHandle)
             val makeCall = suspend { ->
@@ -13658,18 +13147,179 @@ internal object uniffiCallbackInterfaceNetPort {
             )
         }
     }
-    internal object `udpOpen`: UniffiCallbackInterfaceNetPortMethod3 {
+    internal object `proofWsSend`: UniffiCallbackInterfaceNetPortMethod5 {
+        override fun callback(`uniffiHandle`: Long,`id`: Long,`data`: RustBuffer.ByValue,`uniffiFutureCallback`: UniffiForeignFutureCompleteVoid,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,) {
+            val uniffiObj = FfiConverterTypeNetPort.handleMap.get(uniffiHandle)
+            val makeCall = suspend { ->
+                uniffiObj.`proofWsSend`(
+                    FfiConverterULong.lift(`id`),
+                    FfiConverterByteArray.lift(`data`),
+                )
+            }
+            val uniffiHandleSuccess = { _: Unit ->
+                val uniffiResult = UniffiForeignFutureResultVoid.UniffiByValue(
+                    UniffiRustCallStatus.ByValue()
+                )
+                uniffiResult.write()
+                uniffiFutureCallback.callback(uniffiCallbackData, uniffiResult)
+            }
+            val uniffiHandleError = { callStatus: UniffiRustCallStatus.ByValue ->
+                uniffiFutureCallback.callback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultVoid.UniffiByValue(
+                        callStatus,
+                    ),
+                )
+            }
+            uniffiTraitInterfaceCallAsyncWithError(
+                makeCall,
+                uniffiHandleSuccess,
+                uniffiHandleError,
+                { e: TransportException -> FfiConverterTypeTransportError.lower(e) },
+                uniffiOutDroppedCallback
+            )
+        }
+    }
+    internal object `proofWsReceive`: UniffiCallbackInterfaceNetPortMethod6 {
+        override fun callback(`uniffiHandle`: Long,`id`: Long,`uniffiFutureCallback`: UniffiForeignFutureCompleteRustBuffer,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,) {
+            val uniffiObj = FfiConverterTypeNetPort.handleMap.get(uniffiHandle)
+            val makeCall = suspend { ->
+                uniffiObj.`proofWsReceive`(
+                    FfiConverterULong.lift(`id`),
+                )
+            }
+            val uniffiHandleSuccess = { returnValue: ProofFrame? ->
+                val uniffiResult = UniffiForeignFutureResultRustBuffer.UniffiByValue(
+                    FfiConverterOptionalTypeProofFrame.lower(returnValue),
+                    UniffiRustCallStatus.ByValue()
+                )
+                uniffiResult.write()
+                uniffiFutureCallback.callback(uniffiCallbackData, uniffiResult)
+            }
+            val uniffiHandleError = { callStatus: UniffiRustCallStatus.ByValue ->
+                uniffiFutureCallback.callback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultRustBuffer.UniffiByValue(
+                        RustBuffer.ByValue(),
+                        callStatus,
+                    ),
+                )
+            }
+            uniffiTraitInterfaceCallAsyncWithError(
+                makeCall,
+                uniffiHandleSuccess,
+                uniffiHandleError,
+                { e: TransportException -> FfiConverterTypeTransportError.lower(e) },
+                uniffiOutDroppedCallback
+            )
+        }
+    }
+    internal object `proofWsShutdown`: UniffiCallbackInterfaceNetPortMethod7 {
+        override fun callback(`uniffiHandle`: Long,`id`: Long,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
+            val uniffiObj = FfiConverterTypeNetPort.handleMap.get(uniffiHandle)
+            val makeCall = { ->
+                uniffiObj.`proofWsShutdown`(
+                    FfiConverterULong.lift(`id`),
+                )
+            }
+            val writeReturn = { _: Unit -> Unit }
+            uniffiTraitInterfaceCall(uniffiCallStatus, makeCall, writeReturn)
+        }
+    }
+    internal object `udpOpen`: UniffiCallbackInterfaceNetPortMethod8 {
         override fun callback(`uniffiHandle`: Long,`uniffiOutReturn`: LongByReference,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeNetPort.handleMap.get(uniffiHandle)
             val makeCall = { ->
                 uniffiObj.`udpOpen`(
                 )
             }
-            val writeReturn = { value: UdpSocket -> uniffiOutReturn.setValue(FfiConverterTypeUdpSocket.lower(value)) }
+            val writeReturn = { value: kotlin.ULong -> uniffiOutReturn.setValue(FfiConverterULong.lower(value)) }
             uniffiTraitInterfaceCall(uniffiCallStatus, makeCall, writeReturn)
         }
     }
-    internal object `udpResolve`: UniffiCallbackInterfaceNetPortMethod4 {
+    internal object `udpSend`: UniffiCallbackInterfaceNetPortMethod9 {
+        override fun callback(`uniffiHandle`: Long,`id`: Long,`ip`: RustBuffer.ByValue,`port`: Short,`data`: RustBuffer.ByValue,`uniffiFutureCallback`: UniffiForeignFutureCompleteVoid,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,) {
+            val uniffiObj = FfiConverterTypeNetPort.handleMap.get(uniffiHandle)
+            val makeCall = suspend { ->
+                uniffiObj.`udpSend`(
+                    FfiConverterULong.lift(`id`),
+                    FfiConverterString.lift(`ip`),
+                    FfiConverterUShort.lift(`port`),
+                    FfiConverterByteArray.lift(`data`),
+                )
+            }
+            val uniffiHandleSuccess = { _: Unit ->
+                val uniffiResult = UniffiForeignFutureResultVoid.UniffiByValue(
+                    UniffiRustCallStatus.ByValue()
+                )
+                uniffiResult.write()
+                uniffiFutureCallback.callback(uniffiCallbackData, uniffiResult)
+            }
+            val uniffiHandleError = { callStatus: UniffiRustCallStatus.ByValue ->
+                uniffiFutureCallback.callback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultVoid.UniffiByValue(
+                        callStatus,
+                    ),
+                )
+            }
+            uniffiTraitInterfaceCallAsyncWithError(
+                makeCall,
+                uniffiHandleSuccess,
+                uniffiHandleError,
+                { e: TransportException -> FfiConverterTypeTransportError.lower(e) },
+                uniffiOutDroppedCallback
+            )
+        }
+    }
+    internal object `udpReceive`: UniffiCallbackInterfaceNetPortMethod10 {
+        override fun callback(`uniffiHandle`: Long,`id`: Long,`timeoutMs`: Int,`uniffiFutureCallback`: UniffiForeignFutureCompleteRustBuffer,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,) {
+            val uniffiObj = FfiConverterTypeNetPort.handleMap.get(uniffiHandle)
+            val makeCall = suspend { ->
+                uniffiObj.`udpReceive`(
+                    FfiConverterULong.lift(`id`),
+                    FfiConverterUInt.lift(`timeoutMs`),
+                )
+            }
+            val uniffiHandleSuccess = { returnValue: Datagram? ->
+                val uniffiResult = UniffiForeignFutureResultRustBuffer.UniffiByValue(
+                    FfiConverterOptionalTypeDatagram.lower(returnValue),
+                    UniffiRustCallStatus.ByValue()
+                )
+                uniffiResult.write()
+                uniffiFutureCallback.callback(uniffiCallbackData, uniffiResult)
+            }
+            val uniffiHandleError = { callStatus: UniffiRustCallStatus.ByValue ->
+                uniffiFutureCallback.callback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultRustBuffer.UniffiByValue(
+                        RustBuffer.ByValue(),
+                        callStatus,
+                    ),
+                )
+            }
+            uniffiTraitInterfaceCallAsyncWithError(
+                makeCall,
+                uniffiHandleSuccess,
+                uniffiHandleError,
+                { e: TransportException -> FfiConverterTypeTransportError.lower(e) },
+                uniffiOutDroppedCallback
+            )
+        }
+    }
+    internal object `udpShutdown`: UniffiCallbackInterfaceNetPortMethod11 {
+        override fun callback(`uniffiHandle`: Long,`id`: Long,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
+            val uniffiObj = FfiConverterTypeNetPort.handleMap.get(uniffiHandle)
+            val makeCall = { ->
+                uniffiObj.`udpShutdown`(
+                    FfiConverterULong.lift(`id`),
+                )
+            }
+            val writeReturn = { _: Unit -> Unit }
+            uniffiTraitInterfaceCall(uniffiCallStatus, makeCall, writeReturn)
+        }
+    }
+    internal object `udpResolve`: UniffiCallbackInterfaceNetPortMethod12 {
         override fun callback(`uniffiHandle`: Long,`host`: RustBuffer.ByValue,`timeoutMs`: Int,`uniffiFutureCallback`: UniffiForeignFutureCompleteRustBuffer,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,) {
             val uniffiObj = FfiConverterTypeNetPort.handleMap.get(uniffiHandle)
             val makeCall = suspend { ->
@@ -13721,8 +13371,16 @@ internal object uniffiCallbackInterfaceNetPort {
         uniffiClone,
         `httpSend`,
         `wsOpen`,
+        `wsSend`,
+        `wsDisconnect`,
         `proofWsOpen`,
+        `proofWsSend`,
+        `proofWsReceive`,
+        `proofWsShutdown`,
         `udpOpen`,
+        `udpSend`,
+        `udpReceive`,
+        `udpShutdown`,
         `udpResolve`,
     )
 
@@ -14459,7 +14117,7 @@ open class OtpEntryListenerImpl: Disposable, AutoCloseable, OtpEntryListener
 // Put the implementation in an object so we don't pollute the top-level namespace
 internal object uniffiCallbackInterfaceOtpEntryListener {
     internal object `onEntry`: UniffiCallbackInterfaceOtpEntryListenerMethod0 {
-        override fun callback(`uniffiHandle`: Long,`view`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
+        override fun callback(`uniffiHandle`: Long,`view`: RustBufferOtpEntryView.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeOtpEntryListener.handleMap.get(uniffiHandle)
             val makeCall = { ->
                 uniffiObj.`onEntry`(
@@ -14471,7 +14129,7 @@ internal object uniffiCallbackInterfaceOtpEntryListener {
         }
     }
     internal object `onAutofill`: UniffiCallbackInterfaceOtpEntryListenerMethod1 {
-        override fun callback(`uniffiHandle`: Long,`step`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
+        override fun callback(`uniffiHandle`: Long,`step`: RustBufferAutofillStep.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeOtpEntryListener.handleMap.get(uniffiHandle)
             val makeCall = { ->
                 uniffiObj.`onAutofill`(
@@ -15333,458 +14991,6 @@ public object FfiConverterTypePageWatch: FfiConverter<PageWatch, Long> {
 
 
 /**
- * One WebSocket. `send` and `receive` are called at the same time; `receive` keeps the
- * order frames arrived in (the engine's last text often comes right before its close), and
- * `shutdown` makes a pending `receive` return promptly.
- */
-public interface ProofSocket {
-    
-    /**
-     * Sends one binary message.
-     */
-    suspend fun `send`(`data`: kotlin.ByteArray)
-    
-    /**
-     * The next message; None once the socket closed.
-     */
-    suspend fun `receive`(): ProofFrame?
-    
-    /**
-     * Closes the socket (not `close`: UniFFI objects already have one).
-     */
-    fun `shutdown`()
-    
-    companion object
-}
-
-/**
- * One WebSocket. `send` and `receive` are called at the same time; `receive` keeps the
- * order frames arrived in (the engine's last text often comes right before its close), and
- * `shutdown` makes a pending `receive` return promptly.
- */
-open class ProofSocketImpl: Disposable, AutoCloseable, ProofSocket
-{
-
-    @Suppress("UNUSED_PARAMETER")
-    /**
-     * @suppress
-     */
-    constructor(withHandle: UniffiWithHandle, handle: Long) {
-        this.handle = handle
-        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(handle))
-    }
-
-    /**
-     * @suppress
-     *
-     * This constructor can be used to instantiate a fake object. Only used for tests. Any
-     * attempt to actually use an object constructed this way will fail as there is no
-     * connected Rust object.
-     */
-    @Suppress("UNUSED_PARAMETER")
-    constructor(noHandle: NoHandle) {
-        this.handle = 0
-        this.cleanable = null
-    }
-
-    protected val handle: Long
-    protected val cleanable: UniffiCleaner.Cleanable?
-
-    private val wasDestroyed = AtomicBoolean(false)
-    private val callCounter = AtomicLong(1)
-
-    /**
-     * Whether the current object has been destroyed and its reference is gone in the Rust side.
-     */
-    val uniffiIsDestroyed: Boolean get() = wasDestroyed.get()
-
-    override fun destroy() {
-        // Only allow a single call to this method.
-        // TODO: maybe we should log a warning if called more than once?
-        if (this.wasDestroyed.compareAndSet(false, true)) {
-            // This decrement always matches the initial count of 1 given at creation time.
-            if (this.callCounter.decrementAndGet() == 0L) {
-                cleanable?.clean()
-            }
-        }
-    }
-
-    @Synchronized
-    override fun close() {
-        this.destroy()
-    }
-
-    internal inline fun <R> callWithHandle(block: (handle: Long) -> R): R {
-        // Check and increment the call counter, to keep the object alive.
-        // This needs a compare-and-set retry loop in case of concurrent updates.
-        do {
-            val c = this.callCounter.get()
-            if (c == 0L) {
-                throw IllegalStateException("${this.javaClass.simpleName} object has already been destroyed")
-            }
-            if (c == Long.MAX_VALUE) {
-                throw IllegalStateException("${this.javaClass.simpleName} call counter would overflow")
-            }
-        } while (! this.callCounter.compareAndSet(c, c + 1L))
-        // Now we can safely do the method call without the handle being freed concurrently.
-        try {
-            return block(this.uniffiCloneHandle())
-        } finally {
-            // This decrement always matches the increment we performed above.
-            if (this.callCounter.decrementAndGet() == 0L) {
-                cleanable?.clean()
-            }
-        }
-    }
-
-    // Use a static inner class instead of a closure so as not to accidentally
-    // capture `this` as part of the cleanable's action.
-    private class UniffiCleanAction(private val handle: Long) : Runnable {
-        override fun run() {
-            if (handle == 0.toLong()) {
-                // Fake object created with `NoHandle`, don't try to free.
-                return;
-            }
-            uniffiRustCall { status ->
-                UniffiLib.uniffi_vtop_ffi_fn_free_proofsocket(handle, status)
-            }
-        }
-    }
-
-    /**
-     * @suppress
-     */
-    fun uniffiCloneHandle(): Long {
-        if (handle == 0.toLong()) {
-            throw InternalException("uniffiCloneHandle() called on NoHandle object");
-        }
-        return uniffiRustCall() { status ->
-            UniffiLib.uniffi_vtop_ffi_fn_clone_proofsocket(handle, status)
-        }
-    }
-
-    
-    /**
-     * Sends one binary message.
-     */
-    @Throws(TransportException::class)
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `send`(`data`: kotlin.ByteArray) {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_vtop_ffi_fn_method_proofsocket_send(
-                uniffiHandle,
-                
-        FfiConverterByteArray.lower(`data`),
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_void(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_void(future, continuation) },
-        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_void(future) },
-        // lift function
-        { },
-        
-        // Error FFI converter
-        TransportException.ErrorHandler,
-    )
-    }
-
-    
-    /**
-     * The next message; None once the socket closed.
-     */
-    @Throws(TransportException::class)
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `receive`() : ProofFrame? {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_vtop_ffi_fn_method_proofsocket_receive(
-                uniffiHandle,
-                
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation) },
-        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
-        // lift function
-        { FfiConverterOptionalTypeProofFrame.lift(it) },
-        // Error FFI converter
-        TransportException.ErrorHandler,
-    )
-    }
-
-    
-    /**
-     * Closes the socket (not `close`: UniFFI objects already have one).
-     */override fun `shutdown`()
-        = 
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_proofsocket_shutdown(
-        it,
-        _status)
-}
-    }
-    
-    
-
-    
-
-    
-
-
-    
-    
-    /**
-     * @suppress
-     */
-    companion object
-    
-}
-
-
-
-// Put the implementation in an object so we don't pollute the top-level namespace
-internal object uniffiCallbackInterfaceProofSocket {
-    internal object `send`: UniffiCallbackInterfaceProofSocketMethod0 {
-        override fun callback(`uniffiHandle`: Long,`data`: RustBuffer.ByValue,`uniffiFutureCallback`: UniffiForeignFutureCompleteVoid,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,) {
-            val uniffiObj = FfiConverterTypeProofSocket.handleMap.get(uniffiHandle)
-            val makeCall = suspend { ->
-                uniffiObj.`send`(
-                    FfiConverterByteArray.lift(`data`),
-                )
-            }
-            val uniffiHandleSuccess = { _: Unit ->
-                val uniffiResult = UniffiForeignFutureResultVoid.UniffiByValue(
-                    UniffiRustCallStatus.ByValue()
-                )
-                uniffiResult.write()
-                uniffiFutureCallback.callback(uniffiCallbackData, uniffiResult)
-            }
-            val uniffiHandleError = { callStatus: UniffiRustCallStatus.ByValue ->
-                uniffiFutureCallback.callback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultVoid.UniffiByValue(
-                        callStatus,
-                    ),
-                )
-            }
-            uniffiTraitInterfaceCallAsyncWithError(
-                makeCall,
-                uniffiHandleSuccess,
-                uniffiHandleError,
-                { e: TransportException -> FfiConverterTypeTransportError.lower(e) },
-                uniffiOutDroppedCallback
-            )
-        }
-    }
-    internal object `receive`: UniffiCallbackInterfaceProofSocketMethod1 {
-        override fun callback(`uniffiHandle`: Long,`uniffiFutureCallback`: UniffiForeignFutureCompleteRustBuffer,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,) {
-            val uniffiObj = FfiConverterTypeProofSocket.handleMap.get(uniffiHandle)
-            val makeCall = suspend { ->
-                uniffiObj.`receive`(
-                )
-            }
-            val uniffiHandleSuccess = { returnValue: ProofFrame? ->
-                val uniffiResult = UniffiForeignFutureResultRustBuffer.UniffiByValue(
-                    FfiConverterOptionalTypeProofFrame.lower(returnValue),
-                    UniffiRustCallStatus.ByValue()
-                )
-                uniffiResult.write()
-                uniffiFutureCallback.callback(uniffiCallbackData, uniffiResult)
-            }
-            val uniffiHandleError = { callStatus: UniffiRustCallStatus.ByValue ->
-                uniffiFutureCallback.callback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultRustBuffer.UniffiByValue(
-                        RustBuffer.ByValue(),
-                        callStatus,
-                    ),
-                )
-            }
-            uniffiTraitInterfaceCallAsyncWithError(
-                makeCall,
-                uniffiHandleSuccess,
-                uniffiHandleError,
-                { e: TransportException -> FfiConverterTypeTransportError.lower(e) },
-                uniffiOutDroppedCallback
-            )
-        }
-    }
-    internal object `shutdown`: UniffiCallbackInterfaceProofSocketMethod2 {
-        override fun callback(`uniffiHandle`: Long,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
-            val uniffiObj = FfiConverterTypeProofSocket.handleMap.get(uniffiHandle)
-            val makeCall = { ->
-                uniffiObj.`shutdown`(
-                )
-            }
-            val writeReturn = { _: Unit -> Unit }
-            uniffiTraitInterfaceCall(uniffiCallStatus, makeCall, writeReturn)
-        }
-    }
-
-    internal object uniffiFree: UniffiCallbackInterfaceFree {
-        override fun callback(handle: Long) {
-            FfiConverterTypeProofSocket.handleMap.remove(handle)
-        }
-    }
-
-    internal object uniffiClone: UniffiCallbackInterfaceClone {
-        override fun callback(handle: Long): Long {
-            return FfiConverterTypeProofSocket.handleMap.clone(handle)
-        }
-    }
-
-    internal var vtable = UniffiVTableCallbackInterfaceProofSocket.UniffiByValue(
-        uniffiFree,
-        uniffiClone,
-        `send`,
-        `receive`,
-        `shutdown`,
-    )
-
-    // Registers the foreign callback with the Rust side.
-    // This method is generated for each callback interface.
-    internal fun register(lib: UniffiLib) {
-        lib.uniffi_vtop_ffi_fn_init_callback_vtable_proofsocket(vtable)
-    }
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeProofSocket: FfiConverter<ProofSocket, Long> {
-    internal val handleMap = UniffiHandleMap<ProofSocket>()
-
-    override fun lower(value: ProofSocket): Long {
-        if (value is ProofSocketImpl) {
-             // Rust-implemented object.  Clone the handle and return it
-            return value.uniffiCloneHandle()
-         } else {
-            // Kotlin object, generate a new vtable handle and return that.
-            return handleMap.insert(value)
-         }
-    }
-
-    override fun lift(value: Long): ProofSocket {
-        if ((value and 1.toLong()) == 0.toLong()) {
-            // Rust-generated handle, construct a new class that uses the handle to implement the
-            // interface
-            return ProofSocketImpl(UniffiWithHandle, value)
-        } else {
-            // Kotlin-generated handle, get the object from the handle map
-            return handleMap.remove(value)
-        }
-    }
-
-    override fun read(buf: ByteBuffer): ProofSocket {
-        return lift(buf.getLong())
-    }
-
-    override fun allocationSize(value: ProofSocket) = 8UL
-
-    override fun write(value: ProofSocket, buf: ByteBuffer) {
-        buf.putLong(lower(value))
-    }
-}
-
-
-// This template implements a class for working with a Rust struct via a handle
-// to the live Rust struct on the other side of the FFI.
-//
-// There's some subtlety here, because we have to be careful not to operate on a Rust
-// struct after it has been dropped, and because we must expose a public API for freeing
-// theq Kotlin wrapper object in lieu of reliable finalizers. The core requirements are:
-//
-//   * Each instance holds an opaque handle to the underlying Rust struct.
-//     Method calls need to read this handle from the object's state and pass it in to
-//     the Rust FFI.
-//
-//   * When an instance is no longer needed, its handle should be passed to a
-//     special destructor function provided by the Rust FFI, which will drop the
-//     underlying Rust struct.
-//
-//   * Given an instance, calling code is expected to call the special
-//     `destroy` method in order to free it after use, either by calling it explicitly
-//     or by using a higher-level helper like the `use` method. Failing to do so risks
-//     leaking the underlying Rust struct.
-//
-//   * We can't assume that calling code will do the right thing, and must be prepared
-//     to handle Kotlin method calls executing concurrently with or even after a call to
-//     `destroy`, and to handle multiple (possibly concurrent!) calls to `destroy`.
-//
-//   * We must never allow Rust code to operate on the underlying Rust struct after
-//     the destructor has been called, and must never call the destructor more than once.
-//     Doing so may trigger memory unsafety.
-//
-//   * To mitigate many of the risks of leaking memory and use-after-free unsafety, a `Cleaner`
-//     is implemented to call the destructor when the Kotlin object becomes unreachable.
-//     This is done in a background thread. This is not a panacea, and client code should be aware that
-//      1. the thread may starve if some there are objects that have poorly performing
-//     `drop` methods or do significant work in their `drop` methods.
-//      2. the thread is shared across the whole library. This can be tuned by using `android_cleaner = true`,
-//         or `android = true` in the [`kotlin` section of the `uniffi.toml` file](https://mozilla.github.io/uniffi-rs/kotlin/configuration.html).
-//
-// If we try to implement this with mutual exclusion on access to the handle, there is the
-// possibility of a race between a method call and a concurrent call to `destroy`:
-//
-//    * Thread A starts a method call, reads the value of the handle, but is interrupted
-//      before it can pass the handle over the FFI to Rust.
-//    * Thread B calls `destroy` and frees the underlying Rust struct.
-//    * Thread A resumes, passing the already-read handle value to Rust and triggering
-//      a use-after-free.
-//
-// One possible solution would be to use a `ReadWriteLock`, with each method call taking
-// a read lock (and thus allowed to run concurrently) and the special `destroy` method
-// taking a write lock (and thus blocking on live method calls). However, we aim not to
-// generate methods with any hidden blocking semantics, and a `destroy` method that might
-// block if called incorrectly seems to meet that bar.
-//
-// So, we achieve our goals by giving each instance an associated `AtomicLong` counter to track
-// the number of in-flight method calls, and an `AtomicBoolean` flag to indicate whether `destroy`
-// has been called. These are updated according to the following rules:
-//
-//    * The initial value of the counter is 1, indicating a live object with no in-flight calls.
-//      The initial value for the flag is false.
-//
-//    * At the start of each method call, we atomically check the counter.
-//      If it is 0 then the underlying Rust struct has already been destroyed and the call is aborted.
-//      If it is nonzero them we atomically increment it by 1 and proceed with the method call.
-//
-//    * At the end of each method call, we atomically decrement and check the counter.
-//      If it has reached zero then we destroy the underlying Rust struct.
-//
-//    * When `destroy` is called, we atomically flip the flag from false to true.
-//      If the flag was already true we silently fail.
-//      Otherwise we atomically decrement and check the counter.
-//      If it has reached zero then we destroy the underlying Rust struct.
-//
-// Astute readers may observe that this all sounds very similar to the way that Rust's `Arc<T>` works,
-// and indeed it is, with the addition of a flag to guard against multiple calls to `destroy`.
-//
-// The overall effect is that the underlying Rust struct is destroyed only when `destroy` has been
-// called *and* all in-flight method calls have completed, avoiding violating any of the expectations
-// of the underlying Rust code.
-//
-// This makes a cleaner a better alternative to _not_ calling `destroy()` as
-// and when the object is finished with, but the abstraction is not perfect: if the Rust object's `drop`
-// method is slow, and/or there are many objects to cleanup, and it's on a low end Android device, then the cleaner
-// thread may be starved, and the app will leak memory.
-//
-// In this case, `destroy`ing manually may be a better solution.
-//
-// The cleaner can live side by side with the manual calling of `destroy`. In the order of responsiveness, uniffi objects
-// with Rust peers are reclaimed:
-//
-// 1. By calling the `destroy` method of the object, which calls `rustObject.free()`. If that doesn't happen:
-// 2. When the object becomes unreachable, AND the Cleaner thread gets to call `rustObject.free()`. If the thread is starved then:
-// 3. The memory is reclaimed when the process terminates.
-//
-// [1] https://stackoverflow.com/questions/24376768/can-java-finalize-an-object-when-it-is-still-in-scope/24380219
-//
-
-
-/**
  * Pure platform Keystore AES-GCM sealing/opening (no file I/O, no Base64).
  * Keystore key for `alias` is `"vitapmate.<alias>"`.
  */
@@ -15970,7 +15176,7 @@ internal object uniffiCallbackInterfaceSecretPort {
         }
     }
     internal object `open`: UniffiCallbackInterfaceSecretPortMethod1 {
-        override fun callback(`uniffiHandle`: Long,`alias`: RustBuffer.ByValue,`sealed`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,) {
+        override fun callback(`uniffiHandle`: Long,`alias`: RustBuffer.ByValue,`sealed`: RustBuffer.ByValue,`uniffiOutReturn`: RustBufferSecretOpen,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeSecretPort.handleMap.get(uniffiHandle)
             val makeCall = { ->
                 uniffiObj.`open`(
@@ -16654,7 +15860,7 @@ open class ShellListenerImpl: Disposable, AutoCloseable, ShellListener
 // Put the implementation in an object so we don't pollute the top-level namespace
 internal object uniffiCallbackInterfaceShellListener {
     internal object `onShell`: UniffiCallbackInterfaceShellListenerMethod0 {
-        override fun callback(`uniffiHandle`: Long,`view`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
+        override fun callback(`uniffiHandle`: Long,`view`: RustBufferShellView.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeShellListener.handleMap.get(uniffiHandle)
             val makeCall = { ->
                 uniffiObj.`onShell`(
@@ -17318,7 +16524,7 @@ internal object uniffiCallbackInterfaceSystemPort {
         }
     }
     internal object `onPlatformCleanup`: UniffiCallbackInterfaceSystemPortMethod3 {
-        override fun callback(`uniffiHandle`: Long,`kind`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
+        override fun callback(`uniffiHandle`: Long,`kind`: RustBufferPlatformCleanup.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeSystemPort.handleMap.get(uniffiHandle)
             val makeCall = { ->
                 uniffiObj.`onPlatformCleanup`(
@@ -17397,676 +16603,7 @@ public object FfiConverterTypeSystemPort: FfiConverter<SystemPort, Long> {
 }
 
 
-// This template implements a class for working with a Rust struct via a handle
-// to the live Rust struct on the other side of the FFI.
-//
-// There's some subtlety here, because we have to be careful not to operate on a Rust
-// struct after it has been dropped, and because we must expose a public API for freeing
-// theq Kotlin wrapper object in lieu of reliable finalizers. The core requirements are:
-//
-//   * Each instance holds an opaque handle to the underlying Rust struct.
-//     Method calls need to read this handle from the object's state and pass it in to
-//     the Rust FFI.
-//
-//   * When an instance is no longer needed, its handle should be passed to a
-//     special destructor function provided by the Rust FFI, which will drop the
-//     underlying Rust struct.
-//
-//   * Given an instance, calling code is expected to call the special
-//     `destroy` method in order to free it after use, either by calling it explicitly
-//     or by using a higher-level helper like the `use` method. Failing to do so risks
-//     leaking the underlying Rust struct.
-//
-//   * We can't assume that calling code will do the right thing, and must be prepared
-//     to handle Kotlin method calls executing concurrently with or even after a call to
-//     `destroy`, and to handle multiple (possibly concurrent!) calls to `destroy`.
-//
-//   * We must never allow Rust code to operate on the underlying Rust struct after
-//     the destructor has been called, and must never call the destructor more than once.
-//     Doing so may trigger memory unsafety.
-//
-//   * To mitigate many of the risks of leaking memory and use-after-free unsafety, a `Cleaner`
-//     is implemented to call the destructor when the Kotlin object becomes unreachable.
-//     This is done in a background thread. This is not a panacea, and client code should be aware that
-//      1. the thread may starve if some there are objects that have poorly performing
-//     `drop` methods or do significant work in their `drop` methods.
-//      2. the thread is shared across the whole library. This can be tuned by using `android_cleaner = true`,
-//         or `android = true` in the [`kotlin` section of the `uniffi.toml` file](https://mozilla.github.io/uniffi-rs/kotlin/configuration.html).
-//
-// If we try to implement this with mutual exclusion on access to the handle, there is the
-// possibility of a race between a method call and a concurrent call to `destroy`:
-//
-//    * Thread A starts a method call, reads the value of the handle, but is interrupted
-//      before it can pass the handle over the FFI to Rust.
-//    * Thread B calls `destroy` and frees the underlying Rust struct.
-//    * Thread A resumes, passing the already-read handle value to Rust and triggering
-//      a use-after-free.
-//
-// One possible solution would be to use a `ReadWriteLock`, with each method call taking
-// a read lock (and thus allowed to run concurrently) and the special `destroy` method
-// taking a write lock (and thus blocking on live method calls). However, we aim not to
-// generate methods with any hidden blocking semantics, and a `destroy` method that might
-// block if called incorrectly seems to meet that bar.
-//
-// So, we achieve our goals by giving each instance an associated `AtomicLong` counter to track
-// the number of in-flight method calls, and an `AtomicBoolean` flag to indicate whether `destroy`
-// has been called. These are updated according to the following rules:
-//
-//    * The initial value of the counter is 1, indicating a live object with no in-flight calls.
-//      The initial value for the flag is false.
-//
-//    * At the start of each method call, we atomically check the counter.
-//      If it is 0 then the underlying Rust struct has already been destroyed and the call is aborted.
-//      If it is nonzero them we atomically increment it by 1 and proceed with the method call.
-//
-//    * At the end of each method call, we atomically decrement and check the counter.
-//      If it has reached zero then we destroy the underlying Rust struct.
-//
-//    * When `destroy` is called, we atomically flip the flag from false to true.
-//      If the flag was already true we silently fail.
-//      Otherwise we atomically decrement and check the counter.
-//      If it has reached zero then we destroy the underlying Rust struct.
-//
-// Astute readers may observe that this all sounds very similar to the way that Rust's `Arc<T>` works,
-// and indeed it is, with the addition of a flag to guard against multiple calls to `destroy`.
-//
-// The overall effect is that the underlying Rust struct is destroyed only when `destroy` has been
-// called *and* all in-flight method calls have completed, avoiding violating any of the expectations
-// of the underlying Rust code.
-//
-// This makes a cleaner a better alternative to _not_ calling `destroy()` as
-// and when the object is finished with, but the abstraction is not perfect: if the Rust object's `drop`
-// method is slow, and/or there are many objects to cleanup, and it's on a low end Android device, then the cleaner
-// thread may be starved, and the app will leak memory.
-//
-// In this case, `destroy`ing manually may be a better solution.
-//
-// The cleaner can live side by side with the manual calling of `destroy`. In the order of responsiveness, uniffi objects
-// with Rust peers are reclaimed:
-//
-// 1. By calling the `destroy` method of the object, which calls `rustObject.free()`. If that doesn't happen:
-// 2. When the object becomes unreachable, AND the Cleaner thread gets to call `rustObject.free()`. If the thread is starved then:
-// 3. The memory is reclaimed when the process terminates.
-//
-// [1] https://stackoverflow.com/questions/24376768/can-java-finalize-an-object-when-it-is-still-in-scope/24380219
-//
 
-
-public interface UdpSocket {
-    
-    suspend fun `send`(`ip`: kotlin.String, `port`: kotlin.UShort, `data`: kotlin.ByteArray)
-    
-    /**
-     * The next datagram, or None after `timeout_ms` (at least 1).
-     */
-    suspend fun `receive`(`timeoutMs`: kotlin.UInt): Datagram?
-    
-    /**
-     * Closes the socket (not `close`: UniFFI objects already have one).
-     */
-    fun `shutdown`()
-    
-    companion object
-}
-
-open class UdpSocketImpl: Disposable, AutoCloseable, UdpSocket
-{
-
-    @Suppress("UNUSED_PARAMETER")
-    /**
-     * @suppress
-     */
-    constructor(withHandle: UniffiWithHandle, handle: Long) {
-        this.handle = handle
-        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(handle))
-    }
-
-    /**
-     * @suppress
-     *
-     * This constructor can be used to instantiate a fake object. Only used for tests. Any
-     * attempt to actually use an object constructed this way will fail as there is no
-     * connected Rust object.
-     */
-    @Suppress("UNUSED_PARAMETER")
-    constructor(noHandle: NoHandle) {
-        this.handle = 0
-        this.cleanable = null
-    }
-
-    protected val handle: Long
-    protected val cleanable: UniffiCleaner.Cleanable?
-
-    private val wasDestroyed = AtomicBoolean(false)
-    private val callCounter = AtomicLong(1)
-
-    /**
-     * Whether the current object has been destroyed and its reference is gone in the Rust side.
-     */
-    val uniffiIsDestroyed: Boolean get() = wasDestroyed.get()
-
-    override fun destroy() {
-        // Only allow a single call to this method.
-        // TODO: maybe we should log a warning if called more than once?
-        if (this.wasDestroyed.compareAndSet(false, true)) {
-            // This decrement always matches the initial count of 1 given at creation time.
-            if (this.callCounter.decrementAndGet() == 0L) {
-                cleanable?.clean()
-            }
-        }
-    }
-
-    @Synchronized
-    override fun close() {
-        this.destroy()
-    }
-
-    internal inline fun <R> callWithHandle(block: (handle: Long) -> R): R {
-        // Check and increment the call counter, to keep the object alive.
-        // This needs a compare-and-set retry loop in case of concurrent updates.
-        do {
-            val c = this.callCounter.get()
-            if (c == 0L) {
-                throw IllegalStateException("${this.javaClass.simpleName} object has already been destroyed")
-            }
-            if (c == Long.MAX_VALUE) {
-                throw IllegalStateException("${this.javaClass.simpleName} call counter would overflow")
-            }
-        } while (! this.callCounter.compareAndSet(c, c + 1L))
-        // Now we can safely do the method call without the handle being freed concurrently.
-        try {
-            return block(this.uniffiCloneHandle())
-        } finally {
-            // This decrement always matches the increment we performed above.
-            if (this.callCounter.decrementAndGet() == 0L) {
-                cleanable?.clean()
-            }
-        }
-    }
-
-    // Use a static inner class instead of a closure so as not to accidentally
-    // capture `this` as part of the cleanable's action.
-    private class UniffiCleanAction(private val handle: Long) : Runnable {
-        override fun run() {
-            if (handle == 0.toLong()) {
-                // Fake object created with `NoHandle`, don't try to free.
-                return;
-            }
-            uniffiRustCall { status ->
-                UniffiLib.uniffi_vtop_ffi_fn_free_udpsocket(handle, status)
-            }
-        }
-    }
-
-    /**
-     * @suppress
-     */
-    fun uniffiCloneHandle(): Long {
-        if (handle == 0.toLong()) {
-            throw InternalException("uniffiCloneHandle() called on NoHandle object");
-        }
-        return uniffiRustCall() { status ->
-            UniffiLib.uniffi_vtop_ffi_fn_clone_udpsocket(handle, status)
-        }
-    }
-
-    
-    @Throws(TransportException::class)
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `send`(`ip`: kotlin.String, `port`: kotlin.UShort, `data`: kotlin.ByteArray) {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_vtop_ffi_fn_method_udpsocket_send(
-                uniffiHandle,
-                
-        FfiConverterString.lower(`ip`),
-        FfiConverterUShort.lower(`port`),
-        FfiConverterByteArray.lower(`data`),
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_void(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_void(future, continuation) },
-        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_void(future) },
-        // lift function
-        { },
-        
-        // Error FFI converter
-        TransportException.ErrorHandler,
-    )
-    }
-
-    
-    /**
-     * The next datagram, or None after `timeout_ms` (at least 1).
-     */
-    @Throws(TransportException::class)
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `receive`(`timeoutMs`: kotlin.UInt) : Datagram? {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_vtop_ffi_fn_method_udpsocket_receive(
-                uniffiHandle,
-                
-        FfiConverterUInt.lower(`timeoutMs`),
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation) },
-        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
-        // lift function
-        { FfiConverterOptionalTypeDatagram.lift(it) },
-        // Error FFI converter
-        TransportException.ErrorHandler,
-    )
-    }
-
-    
-    /**
-     * Closes the socket (not `close`: UniFFI objects already have one).
-     */override fun `shutdown`()
-        = 
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_udpsocket_shutdown(
-        it,
-        _status)
-}
-    }
-    
-    
-
-    
-
-    
-
-
-    
-    
-    /**
-     * @suppress
-     */
-    companion object
-    
-}
-
-
-
-// Put the implementation in an object so we don't pollute the top-level namespace
-internal object uniffiCallbackInterfaceUdpSocket {
-    internal object `send`: UniffiCallbackInterfaceUdpSocketMethod0 {
-        override fun callback(`uniffiHandle`: Long,`ip`: RustBuffer.ByValue,`port`: Short,`data`: RustBuffer.ByValue,`uniffiFutureCallback`: UniffiForeignFutureCompleteVoid,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,) {
-            val uniffiObj = FfiConverterTypeUdpSocket.handleMap.get(uniffiHandle)
-            val makeCall = suspend { ->
-                uniffiObj.`send`(
-                    FfiConverterString.lift(`ip`),
-                    FfiConverterUShort.lift(`port`),
-                    FfiConverterByteArray.lift(`data`),
-                )
-            }
-            val uniffiHandleSuccess = { _: Unit ->
-                val uniffiResult = UniffiForeignFutureResultVoid.UniffiByValue(
-                    UniffiRustCallStatus.ByValue()
-                )
-                uniffiResult.write()
-                uniffiFutureCallback.callback(uniffiCallbackData, uniffiResult)
-            }
-            val uniffiHandleError = { callStatus: UniffiRustCallStatus.ByValue ->
-                uniffiFutureCallback.callback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultVoid.UniffiByValue(
-                        callStatus,
-                    ),
-                )
-            }
-            uniffiTraitInterfaceCallAsyncWithError(
-                makeCall,
-                uniffiHandleSuccess,
-                uniffiHandleError,
-                { e: TransportException -> FfiConverterTypeTransportError.lower(e) },
-                uniffiOutDroppedCallback
-            )
-        }
-    }
-    internal object `receive`: UniffiCallbackInterfaceUdpSocketMethod1 {
-        override fun callback(`uniffiHandle`: Long,`timeoutMs`: Int,`uniffiFutureCallback`: UniffiForeignFutureCompleteRustBuffer,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,) {
-            val uniffiObj = FfiConverterTypeUdpSocket.handleMap.get(uniffiHandle)
-            val makeCall = suspend { ->
-                uniffiObj.`receive`(
-                    FfiConverterUInt.lift(`timeoutMs`),
-                )
-            }
-            val uniffiHandleSuccess = { returnValue: Datagram? ->
-                val uniffiResult = UniffiForeignFutureResultRustBuffer.UniffiByValue(
-                    FfiConverterOptionalTypeDatagram.lower(returnValue),
-                    UniffiRustCallStatus.ByValue()
-                )
-                uniffiResult.write()
-                uniffiFutureCallback.callback(uniffiCallbackData, uniffiResult)
-            }
-            val uniffiHandleError = { callStatus: UniffiRustCallStatus.ByValue ->
-                uniffiFutureCallback.callback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultRustBuffer.UniffiByValue(
-                        RustBuffer.ByValue(),
-                        callStatus,
-                    ),
-                )
-            }
-            uniffiTraitInterfaceCallAsyncWithError(
-                makeCall,
-                uniffiHandleSuccess,
-                uniffiHandleError,
-                { e: TransportException -> FfiConverterTypeTransportError.lower(e) },
-                uniffiOutDroppedCallback
-            )
-        }
-    }
-    internal object `shutdown`: UniffiCallbackInterfaceUdpSocketMethod2 {
-        override fun callback(`uniffiHandle`: Long,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
-            val uniffiObj = FfiConverterTypeUdpSocket.handleMap.get(uniffiHandle)
-            val makeCall = { ->
-                uniffiObj.`shutdown`(
-                )
-            }
-            val writeReturn = { _: Unit -> Unit }
-            uniffiTraitInterfaceCall(uniffiCallStatus, makeCall, writeReturn)
-        }
-    }
-
-    internal object uniffiFree: UniffiCallbackInterfaceFree {
-        override fun callback(handle: Long) {
-            FfiConverterTypeUdpSocket.handleMap.remove(handle)
-        }
-    }
-
-    internal object uniffiClone: UniffiCallbackInterfaceClone {
-        override fun callback(handle: Long): Long {
-            return FfiConverterTypeUdpSocket.handleMap.clone(handle)
-        }
-    }
-
-    internal var vtable = UniffiVTableCallbackInterfaceUdpSocket.UniffiByValue(
-        uniffiFree,
-        uniffiClone,
-        `send`,
-        `receive`,
-        `shutdown`,
-    )
-
-    // Registers the foreign callback with the Rust side.
-    // This method is generated for each callback interface.
-    internal fun register(lib: UniffiLib) {
-        lib.uniffi_vtop_ffi_fn_init_callback_vtable_udpsocket(vtable)
-    }
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeUdpSocket: FfiConverter<UdpSocket, Long> {
-    internal val handleMap = UniffiHandleMap<UdpSocket>()
-
-    override fun lower(value: UdpSocket): Long {
-        if (value is UdpSocketImpl) {
-             // Rust-implemented object.  Clone the handle and return it
-            return value.uniffiCloneHandle()
-         } else {
-            // Kotlin object, generate a new vtable handle and return that.
-            return handleMap.insert(value)
-         }
-    }
-
-    override fun lift(value: Long): UdpSocket {
-        if ((value and 1.toLong()) == 0.toLong()) {
-            // Rust-generated handle, construct a new class that uses the handle to implement the
-            // interface
-            return UdpSocketImpl(UniffiWithHandle, value)
-        } else {
-            // Kotlin-generated handle, get the object from the handle map
-            return handleMap.remove(value)
-        }
-    }
-
-    override fun read(buf: ByteBuffer): UdpSocket {
-        return lift(buf.getLong())
-    }
-
-    override fun allocationSize(value: UdpSocket) = 8UL
-
-    override fun write(value: UdpSocket, buf: ByteBuffer) {
-        buf.putLong(lower(value))
-    }
-}
-
-
-
-/**
- * One datagram received; `ip` without a scope.
- */
-data class Datagram (
-    val `ip`: kotlin.String
-    , 
-    val `port`: kotlin.UShort
-    , 
-    val `data`: kotlin.ByteArray
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeDatagram: FfiConverterRustBuffer<Datagram> {
-    override fun read(buf: ByteBuffer): Datagram {
-        return Datagram(
-            FfiConverterString.read(buf),
-            FfiConverterUShort.read(buf),
-            FfiConverterByteArray.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: Datagram) = (
-            FfiConverterString.allocationSize(value.`ip`) +
-            FfiConverterUShort.allocationSize(value.`port`) +
-            FfiConverterByteArray.allocationSize(value.`data`)
-    )
-
-    override fun write(value: Datagram, buf: ByteBuffer) {
-            FfiConverterString.write(value.`ip`, buf)
-            FfiConverterUShort.write(value.`port`, buf)
-            FfiConverterByteArray.write(value.`data`, buf)
-    }
-}
-
-
-
-/**
- * One header; a name can repeat (`Set-Cookie`).
- */
-data class Header (
-    val `name`: kotlin.String
-    , 
-    val `value`: kotlin.String
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeHeader: FfiConverterRustBuffer<Header> {
-    override fun read(buf: ByteBuffer): Header {
-        return Header(
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: Header) = (
-            FfiConverterString.allocationSize(value.`name`) +
-            FfiConverterString.allocationSize(value.`value`)
-    )
-
-    override fun write(value: Header, buf: ByteBuffer) {
-            FfiConverterString.write(value.`name`, buf)
-            FfiConverterString.write(value.`value`, buf)
-    }
-}
-
-
-
-/**
- * All 4 platform I/O ports bundled together for [`crate::Platform`].
- */
-data class Host (
-    val `net`: NetPort
-    , 
-    val `cookies`: CookiePort
-    , 
-    val `secrets`: SecretPort
-    , 
-    val `system`: SystemPort
-    
-): Disposable{
-    
-
-    
-
-    
-    @Suppress("UNNECESSARY_SAFE_CALL") // codegen is much simpler if we unconditionally emit safe calls here
-    override fun destroy() {
-        
-    Disposable.destroy(
-        this.`net`,
-        this.`cookies`,
-        this.`secrets`,
-        this.`system`
-    )
-    }
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeHost: FfiConverterRustBuffer<Host> {
-    override fun read(buf: ByteBuffer): Host {
-        return Host(
-            FfiConverterTypeNetPort.read(buf),
-            FfiConverterTypeCookiePort.read(buf),
-            FfiConverterTypeSecretPort.read(buf),
-            FfiConverterTypeSystemPort.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: Host) = (
-            FfiConverterTypeNetPort.allocationSize(value.`net`) +
-            FfiConverterTypeCookiePort.allocationSize(value.`cookies`) +
-            FfiConverterTypeSecretPort.allocationSize(value.`secrets`) +
-            FfiConverterTypeSystemPort.allocationSize(value.`system`)
-    )
-
-    override fun write(value: Host, buf: ByteBuffer) {
-            FfiConverterTypeNetPort.write(value.`net`, buf)
-            FfiConverterTypeCookiePort.write(value.`cookies`, buf)
-            FfiConverterTypeSecretPort.write(value.`secrets`, buf)
-            FfiConverterTypeSystemPort.write(value.`system`, buf)
-    }
-}
-
-
-
-/**
- * One hop, headers final: the transport adds no cookies and follows no redirects. No
- * `Debug`: headers carry cookies, the body a password or OTP.
- */
-data class HttpRequest (
-    val `method`: kotlin.String
-    , 
-    val `url`: kotlin.String
-    , 
-    val `headers`: List<Header>
-    , 
-    val `body`: kotlin.ByteArray
-    , 
-    /**
-     * The whole hop, body included.
-     */
-    val `timeoutMs`: kotlin.UInt
-    , 
-    val `connectTimeoutMs`: kotlin.UInt
-    , 
-    /**
-     * A download: write the body to this file (created or truncated) and answer with
-     * [`HttpResponse::saved_size`] and no body.
-     */
-    val `downloadTo`: kotlin.String?
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeHttpRequest: FfiConverterRustBuffer<HttpRequest> {
-    override fun read(buf: ByteBuffer): HttpRequest {
-        return HttpRequest(
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterSequenceTypeHeader.read(buf),
-            FfiConverterByteArray.read(buf),
-            FfiConverterUInt.read(buf),
-            FfiConverterUInt.read(buf),
-            FfiConverterOptionalString.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: HttpRequest) = (
-            FfiConverterString.allocationSize(value.`method`) +
-            FfiConverterString.allocationSize(value.`url`) +
-            FfiConverterSequenceTypeHeader.allocationSize(value.`headers`) +
-            FfiConverterByteArray.allocationSize(value.`body`) +
-            FfiConverterUInt.allocationSize(value.`timeoutMs`) +
-            FfiConverterUInt.allocationSize(value.`connectTimeoutMs`) +
-            FfiConverterOptionalString.allocationSize(value.`downloadTo`)
-    )
-
-    override fun write(value: HttpRequest, buf: ByteBuffer) {
-            FfiConverterString.write(value.`method`, buf)
-            FfiConverterString.write(value.`url`, buf)
-            FfiConverterSequenceTypeHeader.write(value.`headers`, buf)
-            FfiConverterByteArray.write(value.`body`, buf)
-            FfiConverterUInt.write(value.`timeoutMs`, buf)
-            FfiConverterUInt.write(value.`connectTimeoutMs`, buf)
-            FfiConverterOptionalString.write(value.`downloadTo`, buf)
-    }
-}
-
-
-
-/**
- * The answer as it came (a 3xx too), every header kept, the body decompressed. `url` is
- * the request's.
- */
 data class HttpResponse (
     val `status`: kotlin.UShort
     , 
@@ -18076,9 +16613,6 @@ data class HttpResponse (
     , 
     val `body`: kotlin.ByteArray
     , 
-    /**
-     * The body's size when it went to [`HttpRequest::download_to`].
-     */
     val `savedSize`: kotlin.ULong?
     
 ){
@@ -18123,970 +16657,10 @@ public object FfiConverterTypeHttpResponse: FfiConverterRustBuffer<HttpResponse>
 
 
 
-/**
- * The security-OTP challenge the app's sheet shows.
- */
-data class OtpChallenge (
-    /**
-     * The prompt's: the same while it stays open, through a resent code or a fresh sign-in.
-     */
-    val `id`: kotlin.ULong
-    , 
-    /**
-     * VTOP's text.
-     */
-    val `message`: kotlin.String
-    , 
-    /**
-     * When the current code was mailed (unix seconds): VTOP's time for it, else when the
-     * challenge began or the code was resent. Auto-fill takes mail from then on.
-     */
-    val `issuedAt`: kotlin.ULong
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeOtpChallenge: FfiConverterRustBuffer<OtpChallenge> {
-    override fun read(buf: ByteBuffer): OtpChallenge {
-        return OtpChallenge(
-            FfiConverterULong.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterULong.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: OtpChallenge) = (
-            FfiConverterULong.allocationSize(value.`id`) +
-            FfiConverterString.allocationSize(value.`message`) +
-            FfiConverterULong.allocationSize(value.`issuedAt`)
-    )
-
-    override fun write(value: OtpChallenge, buf: ByteBuffer) {
-            FfiConverterULong.write(value.`id`, buf)
-            FfiConverterString.write(value.`message`, buf)
-            FfiConverterULong.write(value.`issuedAt`, buf)
-    }
-}
-
-
-
-/**
- * What the sheet draws.
- */
-data class OtpEntryView (
-    /**
-     * Seconds the code stays good.
-     */
-    val `remaining`: kotlin.UInt
-    , 
-    val `submitting`: kotlin.Boolean
-    , 
-    val `resending`: kotlin.Boolean
-    , 
-    val `canResend`: kotlin.Boolean
-    , 
-    /**
-     * A 6-digit code can be submitted now.
-     */
-    val `takesCode`: kotlin.Boolean
-    , 
-    /**
-     * VTOP took a code.
-     */
-    val `done`: kotlin.Boolean
-    , 
-    /**
-     * The code expiring asks VTOP for a new one by itself.
-     */
-    val `willAutoResend`: kotlin.Boolean
-    , 
-    val `message`: kotlin.String
-    , 
-    val `error`: kotlin.String?
-    , 
-    /**
-     * When the current code was mailed (unix seconds).
-     */
-    val `issuedAt`: kotlin.ULong
-    , 
-    /**
-     * Bumps on each resent code.
-     */
-    val `round`: kotlin.UInt
-    , 
-    /**
-     * What filled in the code, or what auto-fill watches for it.
-     */
-    val `source`: kotlin.String?
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeOtpEntryView: FfiConverterRustBuffer<OtpEntryView> {
-    override fun read(buf: ByteBuffer): OtpEntryView {
-        return OtpEntryView(
-            FfiConverterUInt.read(buf),
-            FfiConverterBoolean.read(buf),
-            FfiConverterBoolean.read(buf),
-            FfiConverterBoolean.read(buf),
-            FfiConverterBoolean.read(buf),
-            FfiConverterBoolean.read(buf),
-            FfiConverterBoolean.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterOptionalString.read(buf),
-            FfiConverterULong.read(buf),
-            FfiConverterUInt.read(buf),
-            FfiConverterOptionalString.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: OtpEntryView) = (
-            FfiConverterUInt.allocationSize(value.`remaining`) +
-            FfiConverterBoolean.allocationSize(value.`submitting`) +
-            FfiConverterBoolean.allocationSize(value.`resending`) +
-            FfiConverterBoolean.allocationSize(value.`canResend`) +
-            FfiConverterBoolean.allocationSize(value.`takesCode`) +
-            FfiConverterBoolean.allocationSize(value.`done`) +
-            FfiConverterBoolean.allocationSize(value.`willAutoResend`) +
-            FfiConverterString.allocationSize(value.`message`) +
-            FfiConverterOptionalString.allocationSize(value.`error`) +
-            FfiConverterULong.allocationSize(value.`issuedAt`) +
-            FfiConverterUInt.allocationSize(value.`round`) +
-            FfiConverterOptionalString.allocationSize(value.`source`)
-    )
-
-    override fun write(value: OtpEntryView, buf: ByteBuffer) {
-            FfiConverterUInt.write(value.`remaining`, buf)
-            FfiConverterBoolean.write(value.`submitting`, buf)
-            FfiConverterBoolean.write(value.`resending`, buf)
-            FfiConverterBoolean.write(value.`canResend`, buf)
-            FfiConverterBoolean.write(value.`takesCode`, buf)
-            FfiConverterBoolean.write(value.`done`, buf)
-            FfiConverterBoolean.write(value.`willAutoResend`, buf)
-            FfiConverterString.write(value.`message`, buf)
-            FfiConverterOptionalString.write(value.`error`, buf)
-            FfiConverterULong.write(value.`issuedAt`, buf)
-            FfiConverterUInt.write(value.`round`, buf)
-            FfiConverterOptionalString.write(value.`source`, buf)
-    }
-}
-
-
-
-/**
- * What the app hands [`Core::new`]: its 4 platform I/O ports ([`Host`]), Developer config and
- * this phone's name. One record, so the app can't leave a piece out.
- */
-data class Platform (
-    /**
-     * Network, cookies, secrets, and OS integration ports.
-     */
-    val `host`: Host
-    , 
-    val `dev`: DevConfig
-    , 
-    /**
-     * The name the server shows for this phone ("OnePlus CPH2573").
-     */
-    val `deviceLabel`: kotlin.String
-    
-): Disposable{
-    
-
-    
-
-    
-    @Suppress("UNNECESSARY_SAFE_CALL") // codegen is much simpler if we unconditionally emit safe calls here
-    override fun destroy() {
-        
-    Disposable.destroy(
-        this.`host`,
-        this.`dev`,
-        this.`deviceLabel`
-    )
-    }
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypePlatform: FfiConverterRustBuffer<Platform> {
-    override fun read(buf: ByteBuffer): Platform {
-        return Platform(
-            FfiConverterTypeHost.read(buf),
-            FfiConverterTypeDevConfig.read(buf),
-            FfiConverterString.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: Platform) = (
-            FfiConverterTypeHost.allocationSize(value.`host`) +
-            FfiConverterTypeDevConfig.allocationSize(value.`dev`) +
-            FfiConverterString.allocationSize(value.`deviceLabel`)
-    )
-
-    override fun write(value: Platform, buf: ByteBuffer) {
-            FfiConverterTypeHost.write(value.`host`, buf)
-            FfiConverterTypeDevConfig.write(value.`dev`, buf)
-            FfiConverterString.write(value.`deviceLabel`, buf)
-    }
-}
-
-
-
-/**
- * What the shell shows of the core, as one snapshot.
- */
-data class ShellView (
-    /**
-     * Bumped on every change; a watch only ever delivers a higher one.
-     */
-    val `version`: kotlin.ULong
-    , 
-    /**
-     * Where the app is between start and the shell.
-     */
-    val `phase`: AppPhase
-    , 
-    /**
-     * Who is signed in, and where their account stands.
-     */
-    val `account`: AccountStatus
-    , 
-    val `settings`: Settings
-    , 
-    /**
-     * The semester list and pick.
-     */
-    val `semesters`: SemesterState
-    , 
-    /**
-     * How background sync stands, read from `settings`.
-     */
-    val `syncHealth`: SyncHealth
-    , 
-    /**
-     * Why it is paused, as shown ("Paused: …"); None while active.
-     */
-    val `syncPaused`: kotlin.String?
-    , 
-    /**
-     * A foreground "Fetch all" (`RunKey::FetchAll`) runs.
-     */
-    val `fetchAllRunning`: kotlin.Boolean
-    , 
-    /**
-     * The tracked runs: running ones oldest first, then finished ones newest first.
-     */
-    val `activity`: List<ActivityEntry>
-    , 
-    /**
-     * Changes that came after the inbox (or their page) was last seen.
-     */
-    val `unseenChanges`: kotlin.UInt
-    , 
-    /**
-     * The consent prompt open now.
-     */
-    val `consent`: ConsentAsk
-    , 
-    /**
-     * The OTP prompt open now ([`crate::otp`]).
-     */
-    val `otp`: OtpChallenge?
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeShellView: FfiConverterRustBuffer<ShellView> {
-    override fun read(buf: ByteBuffer): ShellView {
-        return ShellView(
-            FfiConverterULong.read(buf),
-            FfiConverterTypeAppPhase.read(buf),
-            FfiConverterTypeAccountStatus.read(buf),
-            FfiConverterTypeSettings.read(buf),
-            FfiConverterTypeSemesterState.read(buf),
-            FfiConverterTypeSyncHealth.read(buf),
-            FfiConverterOptionalString.read(buf),
-            FfiConverterBoolean.read(buf),
-            FfiConverterSequenceTypeActivityEntry.read(buf),
-            FfiConverterUInt.read(buf),
-            FfiConverterTypeConsentAsk.read(buf),
-            FfiConverterOptionalTypeOtpChallenge.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: ShellView) = (
-            FfiConverterULong.allocationSize(value.`version`) +
-            FfiConverterTypeAppPhase.allocationSize(value.`phase`) +
-            FfiConverterTypeAccountStatus.allocationSize(value.`account`) +
-            FfiConverterTypeSettings.allocationSize(value.`settings`) +
-            FfiConverterTypeSemesterState.allocationSize(value.`semesters`) +
-            FfiConverterTypeSyncHealth.allocationSize(value.`syncHealth`) +
-            FfiConverterOptionalString.allocationSize(value.`syncPaused`) +
-            FfiConverterBoolean.allocationSize(value.`fetchAllRunning`) +
-            FfiConverterSequenceTypeActivityEntry.allocationSize(value.`activity`) +
-            FfiConverterUInt.allocationSize(value.`unseenChanges`) +
-            FfiConverterTypeConsentAsk.allocationSize(value.`consent`) +
-            FfiConverterOptionalTypeOtpChallenge.allocationSize(value.`otp`)
-    )
-
-    override fun write(value: ShellView, buf: ByteBuffer) {
-            FfiConverterULong.write(value.`version`, buf)
-            FfiConverterTypeAppPhase.write(value.`phase`, buf)
-            FfiConverterTypeAccountStatus.write(value.`account`, buf)
-            FfiConverterTypeSettings.write(value.`settings`, buf)
-            FfiConverterTypeSemesterState.write(value.`semesters`, buf)
-            FfiConverterTypeSyncHealth.write(value.`syncHealth`, buf)
-            FfiConverterOptionalString.write(value.`syncPaused`, buf)
-            FfiConverterBoolean.write(value.`fetchAllRunning`, buf)
-            FfiConverterSequenceTypeActivityEntry.write(value.`activity`, buf)
-            FfiConverterUInt.write(value.`unseenChanges`, buf)
-            FfiConverterTypeConsentAsk.write(value.`consent`, buf)
-            FfiConverterOptionalTypeOtpChallenge.write(value.`otp`, buf)
-    }
-}
-
-
-
-/**
- * What auto-fill asks of the sheet.
- */
-sealed class AutofillStep {
-    
-    /**
-     * It watches the mail: the sheet stays its pill until a code comes or the wait ends.
-     */
-    object Watching : AutofillStep()
-    
-    
-    /**
-     * Put `code` in the field and submit it.
-     */
-    data class Fill(
-        val `code`: kotlin.String) : AutofillStep()
-        
-    {
-        
-
-        companion object
-    }
-    
-    /**
-     * It stopped watching this round. `open`: nothing more will come by itself, so the sheet
-     * opens for the student to type the code.
-     */
-    data class Ended(
-        val `open`: kotlin.Boolean) : AutofillStep()
-        
-    {
-        
-
-        companion object
-    }
-    
-
-    
-
-    
-    
-
-
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeAutofillStep : FfiConverterRustBuffer<AutofillStep>{
-    override fun read(buf: ByteBuffer): AutofillStep {
-        return when(buf.getInt()) {
-            1 -> AutofillStep.Watching
-            2 -> AutofillStep.Fill(
-                FfiConverterString.read(buf),
-                )
-            3 -> AutofillStep.Ended(
-                FfiConverterBoolean.read(buf),
-                )
-            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
-        }
-    }
-
-    override fun allocationSize(value: AutofillStep): ULong = when(value) {
-        is AutofillStep.Watching -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-            )
-        }
-        is AutofillStep.Fill -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-                + FfiConverterString.allocationSize(value.`code`)
-            )
-        }
-        is AutofillStep.Ended -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-                + FfiConverterBoolean.allocationSize(value.`open`)
-            )
-        }
-    }
-
-    override fun write(value: AutofillStep, buf: ByteBuffer) {
-        when(value) {
-            is AutofillStep.Watching -> {
-                buf.putInt(1)
-                Unit
-            }
-            is AutofillStep.Fill -> {
-                buf.putInt(2)
-                FfiConverterString.write(value.`code`, buf)
-                Unit
-            }
-            is AutofillStep.Ended -> {
-                buf.putInt(3)
-                FfiConverterBoolean.write(value.`open`, buf)
-                Unit
-            }
-        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
-    }
-}
-
-
-
-
-
-/**
- * The student's answer to a [`ConsentAsk`], sent to [`Core::consent_answer`].
- * Only the variants fitting the prompt's kind are accepted; any other is logged and treated as deny.
- */
-
-enum class ConsentAnswer {
-    
-    SEND,
-    CANCEL,
-    DONT_ASK_AGAIN,
-    SHARE,
-    NOT_NOW,
-    APPROVE,
-    DENY;
-
-    
-
-
-    companion object
-}
-
-
-/**
- * @suppress
- */
-public object FfiConverterTypeConsentAnswer: FfiConverterRustBuffer<ConsentAnswer> {
-    override fun read(buf: ByteBuffer) = try {
-        ConsentAnswer.values()[buf.getInt() - 1]
-    } catch (e: IndexOutOfBoundsException) {
-        throw RuntimeException("invalid enum value, something is very wrong!!", e)
-    }
-
-    override fun allocationSize(value: ConsentAnswer) = 4UL
-
-    override fun write(value: ConsentAnswer, buf: ByteBuffer) {
-        buf.putInt(value.ordinal + 1)
-    }
-}
-
-
-
-
-
-/**
- * The consent prompt to show now, in the shell.
- */
-sealed class ConsentAsk {
-    
-    object None : ConsentAsk()
-    
-    
-    data class Cookie(
-        val `id`: kotlin.ULong, 
-        val `flow`: kotlin.String, 
-        val `kind`: vitapmate.domain.CookieKind, 
-        val `payload`: vitapmate.domain.CookiePayload, 
-        val `action`: kotlin.String, 
-        val `server`: kotlin.String) : ConsentAsk()
-        
-    {
-        
-
-        companion object
-    }
-    
-    data class Regno(
-        val `id`: kotlin.ULong, 
-        val `flow`: kotlin.String) : ConsentAsk()
-        
-    {
-        
-
-        companion object
-    }
-    
-    data class Handover(
-        val `id`: kotlin.ULong, 
-        val `flow`: kotlin.String, 
-        val `ask`: vitapmate.domain.HandoverAsk, 
-        val `phase`: vitapmate.domain.HandoverSheetPhase) : ConsentAsk()
-        
-    {
-        
-
-        companion object
-    }
-    
-
-    
-
-    
-    
-
-
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeConsentAsk : FfiConverterRustBuffer<ConsentAsk>{
-    override fun read(buf: ByteBuffer): ConsentAsk {
-        return when(buf.getInt()) {
-            1 -> ConsentAsk.None
-            2 -> ConsentAsk.Cookie(
-                FfiConverterULong.read(buf),
-                FfiConverterString.read(buf),
-                FfiConverterTypeCookieKind.read(buf),
-                FfiConverterTypeCookiePayload.read(buf),
-                FfiConverterString.read(buf),
-                FfiConverterString.read(buf),
-                )
-            3 -> ConsentAsk.Regno(
-                FfiConverterULong.read(buf),
-                FfiConverterString.read(buf),
-                )
-            4 -> ConsentAsk.Handover(
-                FfiConverterULong.read(buf),
-                FfiConverterString.read(buf),
-                FfiConverterTypeHandoverAsk.read(buf),
-                FfiConverterTypeHandoverSheetPhase.read(buf),
-                )
-            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
-        }
-    }
-
-    override fun allocationSize(value: ConsentAsk): ULong = when(value) {
-        is ConsentAsk.None -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-            )
-        }
-        is ConsentAsk.Cookie -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-                + FfiConverterULong.allocationSize(value.`id`)
-                + FfiConverterString.allocationSize(value.`flow`)
-                + FfiConverterTypeCookieKind.allocationSize(value.`kind`)
-                + FfiConverterTypeCookiePayload.allocationSize(value.`payload`)
-                + FfiConverterString.allocationSize(value.`action`)
-                + FfiConverterString.allocationSize(value.`server`)
-            )
-        }
-        is ConsentAsk.Regno -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-                + FfiConverterULong.allocationSize(value.`id`)
-                + FfiConverterString.allocationSize(value.`flow`)
-            )
-        }
-        is ConsentAsk.Handover -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-                + FfiConverterULong.allocationSize(value.`id`)
-                + FfiConverterString.allocationSize(value.`flow`)
-                + FfiConverterTypeHandoverAsk.allocationSize(value.`ask`)
-                + FfiConverterTypeHandoverSheetPhase.allocationSize(value.`phase`)
-            )
-        }
-    }
-
-    override fun write(value: ConsentAsk, buf: ByteBuffer) {
-        when(value) {
-            is ConsentAsk.None -> {
-                buf.putInt(1)
-                Unit
-            }
-            is ConsentAsk.Cookie -> {
-                buf.putInt(2)
-                FfiConverterULong.write(value.`id`, buf)
-                FfiConverterString.write(value.`flow`, buf)
-                FfiConverterTypeCookieKind.write(value.`kind`, buf)
-                FfiConverterTypeCookiePayload.write(value.`payload`, buf)
-                FfiConverterString.write(value.`action`, buf)
-                FfiConverterString.write(value.`server`, buf)
-                Unit
-            }
-            is ConsentAsk.Regno -> {
-                buf.putInt(3)
-                FfiConverterULong.write(value.`id`, buf)
-                FfiConverterString.write(value.`flow`, buf)
-                Unit
-            }
-            is ConsentAsk.Handover -> {
-                buf.putInt(4)
-                FfiConverterULong.write(value.`id`, buf)
-                FfiConverterString.write(value.`flow`, buf)
-                FfiConverterTypeHandoverAsk.write(value.`ask`, buf)
-                FfiConverterTypeHandoverSheetPhase.write(value.`phase`, buf)
-                Unit
-            }
-        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
-    }
-}
-
-
-
-
-
-/**
- * The sheet's state: `status` is None before it loaded.
- */
-sealed class ForwardingPhase {
-    
-    data class Idle(
-        val `status`: vitapmate.domain.Forwarding?) : ForwardingPhase()
-        
-    {
-        
-
-        companion object
-    }
-    
-    data class Busy(
-        val `op`: vitapmate.domain.ForwardingOp, 
-        val `status`: vitapmate.domain.Forwarding?) : ForwardingPhase()
-        
-    {
-        
-
-        companion object
-    }
-    
-
-    
-
-    
-    
-    /**
-     * The student's action running, if any.
-     */ fun `busy`(): ForwardingOp? {
-            return FfiConverterOptionalTypeForwardingOp.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_forwardingphase_busy(FfiConverterTypeForwardingPhase.lower(this),
-        _status)
-}
-    )
-    }
-    
-
-     fun `finish`(): ForwardingPhase {
-            return FfiConverterTypeForwardingPhase.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_forwardingphase_finish(FfiConverterTypeForwardingPhase.lower(this),
-        _status)
-}
-    )
-    }
-    
-
-    
-    /**
-     * `value` read from Rust, keeping the action running.
-     */ fun `shown`(`value`: Forwarding): ForwardingPhase {
-            return FfiConverterTypeForwardingPhase.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_forwardingphase_shown(FfiConverterTypeForwardingPhase.lower(this),
-        
-        FfiConverterTypeForwarding.lower(`value`),_status)
-}
-    )
-    }
-    
-
-    
-    /**
-     * Network `op` starting; None while another runs (one at a time), and for a local one,
-     * which never marks the sheet busy.
-     */ fun `start`(`op`: ForwardingOp): ForwardingPhase? {
-            return FfiConverterOptionalTypeForwardingPhase.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_forwardingphase_start(FfiConverterTypeForwardingPhase.lower(this),
-        
-        FfiConverterTypeForwardingOp.lower(`op`),_status)
-}
-    )
-    }
-    
-
-     fun `status`(): Forwarding? {
-            return FfiConverterOptionalTypeForwarding.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_forwardingphase_status(FfiConverterTypeForwardingPhase.lower(this),
-        _status)
-}
-    )
-    }
-    
-
-    
-
-
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeForwardingPhase : FfiConverterRustBuffer<ForwardingPhase>{
-    override fun read(buf: ByteBuffer): ForwardingPhase {
-        return when(buf.getInt()) {
-            1 -> ForwardingPhase.Idle(
-                FfiConverterOptionalTypeForwarding.read(buf),
-                )
-            2 -> ForwardingPhase.Busy(
-                FfiConverterTypeForwardingOp.read(buf),
-                FfiConverterOptionalTypeForwarding.read(buf),
-                )
-            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
-        }
-    }
-
-    override fun allocationSize(value: ForwardingPhase): ULong = when(value) {
-        is ForwardingPhase.Idle -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-                + FfiConverterOptionalTypeForwarding.allocationSize(value.`status`)
-            )
-        }
-        is ForwardingPhase.Busy -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-                + FfiConverterTypeForwardingOp.allocationSize(value.`op`)
-                + FfiConverterOptionalTypeForwarding.allocationSize(value.`status`)
-            )
-        }
-    }
-
-    override fun write(value: ForwardingPhase, buf: ByteBuffer) {
-        when(value) {
-            is ForwardingPhase.Idle -> {
-                buf.putInt(1)
-                FfiConverterOptionalTypeForwarding.write(value.`status`, buf)
-                Unit
-            }
-            is ForwardingPhase.Busy -> {
-                buf.putInt(2)
-                FfiConverterTypeForwardingOp.write(value.`op`, buf)
-                FfiConverterOptionalTypeForwarding.write(value.`status`, buf)
-                Unit
-            }
-        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
-    }
-}
-
-
-
-
-
-/**
- * Platform-side cleanup actions requested by the core.
- */
-
-enum class PlatformCleanup {
-    
-    CLEAR_WEB_VIEW_COOKIES,
-    RESCHEDULE_BACKGROUND_SYNC,
-    /**
-     * The last student's things went: drop what the app shows of them (Gmail, forwarding).
-     */
-    STUDENT_FORGOTTEN,
-    /**
-     * Forwarding or Gmail may have changed (an address moved, Google refused): read both again.
-     */
-    MAIL_SOURCES_CHANGED;
-
-    
-
-
-    companion object
-}
-
-
-/**
- * @suppress
- */
-public object FfiConverterTypePlatformCleanup: FfiConverterRustBuffer<PlatformCleanup> {
-    override fun read(buf: ByteBuffer) = try {
-        PlatformCleanup.values()[buf.getInt() - 1]
-    } catch (e: IndexOutOfBoundsException) {
-        throw RuntimeException("invalid enum value, something is very wrong!!", e)
-    }
-
-    override fun allocationSize(value: PlatformCleanup) = 4UL
-
-    override fun write(value: PlatformCleanup, buf: ByteBuffer) {
-        buf.putInt(value.ordinal + 1)
-    }
-}
-
-
-
-
-
-/**
- * One message on the proof's WebSocket.
- */
-sealed class ProofFrame {
-    
-    /**
-     * The tlsn session, either way.
-     */
-    data class Binary(
-        val `data`: kotlin.ByteArray) : ProofFrame()
-        
-    {
-        
-
-        companion object
-    }
-    
-    /**
-     * The engine's last message: proved, or why not.
-     */
-    data class Text(
-        val `text`: kotlin.String) : ProofFrame()
-        
-    {
-        
-
-        companion object
-    }
-    
-
-    
-
-    
-    
-
-
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeProofFrame : FfiConverterRustBuffer<ProofFrame>{
-    override fun read(buf: ByteBuffer): ProofFrame {
-        return when(buf.getInt()) {
-            1 -> ProofFrame.Binary(
-                FfiConverterByteArray.read(buf),
-                )
-            2 -> ProofFrame.Text(
-                FfiConverterString.read(buf),
-                )
-            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
-        }
-    }
-
-    override fun allocationSize(value: ProofFrame): ULong = when(value) {
-        is ProofFrame.Binary -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-                + FfiConverterByteArray.allocationSize(value.`data`)
-            )
-        }
-        is ProofFrame.Text -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-                + FfiConverterString.allocationSize(value.`text`)
-            )
-        }
-    }
-
-    override fun write(value: ProofFrame, buf: ByteBuffer) {
-        when(value) {
-            is ProofFrame.Binary -> {
-                buf.putInt(1)
-                FfiConverterByteArray.write(value.`data`, buf)
-                Unit
-            }
-            is ProofFrame.Text -> {
-                buf.putInt(2)
-                FfiConverterString.write(value.`text`, buf)
-                Unit
-            }
-        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
-    }
-}
-
-
-
-
-
-/**
- * What opening the socket gave.
- */
-sealed class ProofOpened: Disposable  {
+sealed class ProofOpened {
     
     data class Open(
-        val `socket`: vitapmate.core.ProofSocket) : ProofOpened()
+        val `id`: kotlin.ULong) : ProofOpened()
         
     {
         
@@ -19094,9 +16668,6 @@ sealed class ProofOpened: Disposable  {
         companion object
     }
     
-    /**
-     * The server refused before the upgrade: its status and `{ code, error }` body.
-     */
     data class Refused(
         val `status`: kotlin.UShort, 
         val `body`: kotlin.ByteArray) : ProofOpened()
@@ -19108,27 +16679,6 @@ sealed class ProofOpened: Disposable  {
     }
     
 
-    
-    @Suppress("UNNECESSARY_SAFE_CALL") // codegen is much simpler if we unconditionally emit safe calls here
-    override fun destroy() {
-        when(this) {
-            is ProofOpened.Open -> {
-                
-    Disposable.destroy(
-        this.`socket`
-    )
-                
-            }
-            is ProofOpened.Refused -> {
-                
-    Disposable.destroy(
-        this.`status`,
-        this.`body`
-    )
-                
-            }
-        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
-    }
     
 
     
@@ -19145,7 +16695,7 @@ public object FfiConverterTypeProofOpened : FfiConverterRustBuffer<ProofOpened>{
     override fun read(buf: ByteBuffer): ProofOpened {
         return when(buf.getInt()) {
             1 -> ProofOpened.Open(
-                FfiConverterTypeProofSocket.read(buf),
+                FfiConverterULong.read(buf),
                 )
             2 -> ProofOpened.Refused(
                 FfiConverterUShort.read(buf),
@@ -19160,7 +16710,7 @@ public object FfiConverterTypeProofOpened : FfiConverterRustBuffer<ProofOpened>{
             // Add the size for the Int that specifies the variant plus the size needed for all fields
             (
                 4UL
-                + FfiConverterTypeProofSocket.allocationSize(value.`socket`)
+                + FfiConverterULong.allocationSize(value.`id`)
             )
         }
         is ProofOpened.Refused -> {
@@ -19177,7 +16727,7 @@ public object FfiConverterTypeProofOpened : FfiConverterRustBuffer<ProofOpened>{
         when(value) {
             is ProofOpened.Open -> {
                 buf.putInt(1)
-                FfiConverterTypeProofSocket.write(value.`socket`, buf)
+                FfiConverterULong.write(value.`id`, buf)
                 Unit
             }
             is ProofOpened.Refused -> {
@@ -19196,9 +16746,6 @@ public object FfiConverterTypeProofOpened : FfiConverterRustBuffer<ProofOpened>{
 
 
 
-/**
- * Why a [`SecretBox`] call failed (the Keystore didn't answer); never holds the secret.
- */
 sealed class SecretException: kotlin.Exception() {
     
     class Unavailable(
@@ -19259,118 +16806,8 @@ public object FfiConverterTypeSecretError : FfiConverterRustBuffer<SecretExcepti
 
 
 
-/**
- * Result of opening a sealed secret through [`SecretPort::open`].
- */
-sealed class SecretOpen {
-    
-    data class Opened(
-        val `plain`: kotlin.ByteArray) : SecretOpen()
-        
-    {
-        
-
-        companion object
-    }
-    
-    /**
-     * Sealed under another key (restored onto another phone, or key gone after reinstall),
-     * or malformed ciphertext: will never open here.
-     */
-    object WrongKey : SecretOpen()
-    
-    
-    /**
-     * Temporary Keystore failure: the ciphertext stays on disk and may open on the next try.
-     */
-    data class Unavailable(
-        val `reason`: kotlin.String) : SecretOpen()
-        
-    {
-        
-
-        companion object
-    }
-    
-
-    
-
-    
-    
 
 
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeSecretOpen : FfiConverterRustBuffer<SecretOpen>{
-    override fun read(buf: ByteBuffer): SecretOpen {
-        return when(buf.getInt()) {
-            1 -> SecretOpen.Opened(
-                FfiConverterByteArray.read(buf),
-                )
-            2 -> SecretOpen.WrongKey
-            3 -> SecretOpen.Unavailable(
-                FfiConverterString.read(buf),
-                )
-            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
-        }
-    }
-
-    override fun allocationSize(value: SecretOpen): ULong = when(value) {
-        is SecretOpen.Opened -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-                + FfiConverterByteArray.allocationSize(value.`plain`)
-            )
-        }
-        is SecretOpen.WrongKey -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-            )
-        }
-        is SecretOpen.Unavailable -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-                + FfiConverterString.allocationSize(value.`reason`)
-            )
-        }
-    }
-
-    override fun write(value: SecretOpen, buf: ByteBuffer) {
-        when(value) {
-            is SecretOpen.Opened -> {
-                buf.putInt(1)
-                FfiConverterByteArray.write(value.`plain`, buf)
-                Unit
-            }
-            is SecretOpen.WrongKey -> {
-                buf.putInt(2)
-                Unit
-            }
-            is SecretOpen.Unavailable -> {
-                buf.putInt(3)
-                FfiConverterString.write(value.`reason`, buf)
-                Unit
-            }
-        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
-    }
-}
-
-
-
-
-
-
-
-/**
- * A hop that got no answer; `reason` never holds the URL.
- */
 sealed class TransportException: kotlin.Exception() {
     
     class Timeout(
@@ -19381,9 +16818,6 @@ sealed class TransportException: kotlin.Exception() {
             get() = "reason=${ `reason` }"
     }
     
-    /**
-     * No connection: DNS, refused, unreachable.
-     */
     class Connect(
         
         val `reason`: kotlin.String
@@ -19726,6 +17160,38 @@ public object FfiConverterOptionalTypeCourseView: FfiConverterRustBuffer<CourseV
         } else {
             buf.put(1)
             FfiConverterTypeCourseView.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeDatagram: FfiConverterRustBuffer<Datagram?> {
+    override fun read(buf: ByteBuffer): Datagram? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeDatagram.read(buf)
+    }
+
+    override fun allocationSize(value: Datagram?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeDatagram.allocationSize(value)
+        }
+    }
+
+    override fun write(value: Datagram?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeDatagram.write(value, buf)
         }
     }
 }
@@ -20344,70 +17810,6 @@ public object FfiConverterOptionalTypeWrappedReport: FfiConverterRustBuffer<Wrap
 /**
  * @suppress
  */
-public object FfiConverterOptionalTypeDatagram: FfiConverterRustBuffer<Datagram?> {
-    override fun read(buf: ByteBuffer): Datagram? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeDatagram.read(buf)
-    }
-
-    override fun allocationSize(value: Datagram?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeDatagram.allocationSize(value)
-        }
-    }
-
-    override fun write(value: Datagram?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeDatagram.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterOptionalTypeOtpChallenge: FfiConverterRustBuffer<OtpChallenge?> {
-    override fun read(buf: ByteBuffer): OtpChallenge? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeOtpChallenge.read(buf)
-    }
-
-    override fun allocationSize(value: OtpChallenge?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeOtpChallenge.allocationSize(value)
-        }
-    }
-
-    override fun write(value: OtpChallenge?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeOtpChallenge.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
 public object FfiConverterOptionalTypeDocKind: FfiConverterRustBuffer<DocKind?> {
     override fun read(buf: ByteBuffer): DocKind? {
         if (buf.get().toInt() == 0) {
@@ -20430,102 +17832,6 @@ public object FfiConverterOptionalTypeDocKind: FfiConverterRustBuffer<DocKind?> 
         } else {
             buf.put(1)
             FfiConverterTypeDocKind.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterOptionalTypeForwarding: FfiConverterRustBuffer<Forwarding?> {
-    override fun read(buf: ByteBuffer): Forwarding? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeForwarding.read(buf)
-    }
-
-    override fun allocationSize(value: Forwarding?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeForwarding.allocationSize(value)
-        }
-    }
-
-    override fun write(value: Forwarding?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeForwarding.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterOptionalTypeForwardingOp: FfiConverterRustBuffer<ForwardingOp?> {
-    override fun read(buf: ByteBuffer): ForwardingOp? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeForwardingOp.read(buf)
-    }
-
-    override fun allocationSize(value: ForwardingOp?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeForwardingOp.allocationSize(value)
-        }
-    }
-
-    override fun write(value: ForwardingOp?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeForwardingOp.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterOptionalTypeForwardingPhase: FfiConverterRustBuffer<ForwardingPhase?> {
-    override fun read(buf: ByteBuffer): ForwardingPhase? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeForwardingPhase.read(buf)
-    }
-
-    override fun allocationSize(value: ForwardingPhase?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeForwardingPhase.allocationSize(value)
-        }
-    }
-
-    override fun write(value: ForwardingPhase?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeForwardingPhase.write(value, buf)
         }
     }
 }
@@ -20706,34 +18012,6 @@ public object FfiConverterSequenceByteArray: FfiConverterRustBuffer<List<kotlin.
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterByteArray.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypeActivityEntry: FfiConverterRustBuffer<List<ActivityEntry>> {
-    override fun read(buf: ByteBuffer): List<ActivityEntry> {
-        val len = buf.getInt()
-        return List<ActivityEntry>(len) {
-            FfiConverterTypeActivityEntry.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<ActivityEntry>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeActivityEntry.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<ActivityEntry>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeActivityEntry.write(it, buf)
         }
     }
 }
@@ -20958,6 +18236,34 @@ public object FfiConverterSequenceTypeGuidePage: FfiConverterRustBuffer<List<Gui
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeGuidePage.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeHeader: FfiConverterRustBuffer<List<Header>> {
+    override fun read(buf: ByteBuffer): List<Header> {
+        val len = buf.getInt()
+        return List<Header>(len) {
+            FfiConverterTypeHeader.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<Header>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeHeader.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<Header>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeHeader.write(it, buf)
         }
     }
 }
@@ -21304,34 +18610,6 @@ public object FfiConverterSequenceTypeVtopRecentPage: FfiConverterRustBuffer<Lis
 /**
  * @suppress
  */
-public object FfiConverterSequenceTypeHeader: FfiConverterRustBuffer<List<Header>> {
-    override fun read(buf: ByteBuffer): List<Header> {
-        val len = buf.getInt()
-        return List<Header>(len) {
-            FfiConverterTypeHeader.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<Header>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeHeader.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<Header>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeHeader.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
 public object FfiConverterSequenceTypeCookieKind: FfiConverterRustBuffer<List<CookieKind>> {
     override fun read(buf: ByteBuffer): List<CookieKind> {
         val len = buf.getInt()
@@ -21642,6 +18920,10 @@ public object FfiConverterMapStringTypePrefValue: FfiConverterRustBuffer<Map<kot
 
 
 
+
+
+
+
 object CoreExceptionExternalErrorHandler : UniffiRustCallStatusErrorHandler<CoreException> {
     override fun lift(error_buf: RustBuffer.ByValue): CoreException =
         vitapmate.domain.CoreException.ErrorHandler.lift(
@@ -21652,8 +18934,6 @@ object CoreExceptionExternalErrorHandler : UniffiRustCallStatusErrorHandler<Core
             }
         )
 }
-
-
 
 
 
@@ -21686,6 +18966,10 @@ object GuideExceptionExternalErrorHandler : UniffiRustCallStatusErrorHandler<Gui
             }
         )
 }
+
+
+
+
 
 
 
@@ -21888,20 +19172,6 @@ object GuideExceptionExternalErrorHandler : UniffiRustCallStatusErrorHandler<Gui
     UniffiLib.uniffi_vtop_ffi_fn_func_batched_pages(
     
         _status)
-}
-    )
-    }
-    
-
-        /**
-         * The shell before the core started: `settings` (read from disk), and nothing else yet.
-         */ fun `shellBoot`(`settings`: Settings): ShellView {
-            return FfiConverterTypeShellView.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_func_shell_boot(
-    
-        
-        FfiConverterTypeSettings.lower(`settings`),_status)
 }
     )
     }

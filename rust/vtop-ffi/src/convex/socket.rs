@@ -15,7 +15,6 @@ pub trait ConvexNetwork: Send + Sync {
 }
 
 /// One open (or opening) WebSocket.
-#[uniffi::export(with_foreign)]
 pub trait ConvexSocket: Send + Sync {
     /// Queues a text frame; false when the socket is closing or closed. Must not call the
     /// listener synchronously.
@@ -26,7 +25,6 @@ pub trait ConvexSocket: Send + Sync {
 }
 
 /// What happens to a socket, from the app's socket threads.
-#[uniffi::export]
 pub trait ConvexSocketListener: Send + Sync {
     fn on_open(&self);
     fn on_text(&self, text: String);

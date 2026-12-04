@@ -13,13 +13,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import vitapmate.core.Core
-import vitapmate.domain.DevConfig
-import vitapmate.core.Host
-import vitapmate.core.Platform
-import vitapmate.core.PlatformCleanup
-import vitapmate.domain.TunableKey
 import vitapmate.core.activitySave
 import vitapmate.core.obsInit
+import vitapmate.domain.DevConfig
+import vitapmate.domain.PlatformCleanup
+import vitapmate.domain.PlatformConfig
+import vitapmate.domain.TunableKey
 import vitapmate.host.AndroidNetPort
 import vitapmate.host.AndroidSecretPort
 import vitapmate.host.AndroidSystemPort
@@ -32,7 +31,7 @@ import vitapmate.observability.flow
 suspend fun <T> coreFlow(name: String, block: suspend (Core, String) -> T): T =
     flow(name) { id -> withContext(Dispatchers.IO) { block(AppCore.await(), id) } }
 
-/** The one process-wide [Core], created off the main thread at app start (loads the .so and hands Rust the 4 platform [Host] ports). */
+/** The one process-wide [Core], created off the main thread at app start (loads the .so and hands Rust the 4 platform ports). */
 object AppCore {
     private val core = CompletableDeferred<Core>()
 
@@ -78,20 +77,15 @@ object AppCore {
                 val debuggable = app.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
                 val engine = Settings.httpEngine && !Settings.inspectTraffic && Build.VERSION.SDK_INT >= 34
                 Log.info("core", "http transport", fields = mapOf("stack" to if (engine) "httpengine" else "urlconnection"))
-                val host = Host(
-                    net = AndroidNetPort(app, useHttpEngine = engine, inspectTraffic = Settings.inspectTraffic),
-                    cookies = VtopCookies,
-                    secrets = AndroidSecretPort,
-                    system = system,
-                )
-                val platform = Platform(
-                    host = host,
+                val net = AndroidNetPort(app, useHttpEngine = engine, inspectTraffic = Settings.inspectTraffic)
+                val config = PlatformConfig(
                     dev = DevConfig(Settings.tunable(TunableKey.SESSION_REUSE).toUInt(), Settings.tunable(TunableKey.VTOP_TIMEOUT).toUInt(), debuggable, clockShiftMin),
                     deviceLabel = if (Build.MODEL.startsWith(Build.MANUFACTURER, ignoreCase = true)) Build.MODEL else "${Build.MANUFACTURER} ${Build.MODEL}",
                 )
                 runBlocking {
                     flow("core_init") { id ->
-                        Core(id, dir, app.cacheDir.path, platform).also { created ->
+                        Core(id, dir, app.cacheDir.path, config, net, VtopCookies, AndroidSecretPort, system).also { created ->
+                            net.attach(created)
                             created.setEvents(AppEventsBridge)
                             AppStore.follow(created)
                             runCatching { Gmail.load(created, id) }

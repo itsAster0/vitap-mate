@@ -85,7 +85,9 @@ use vtop_core::{VtopClient, VtopError};
 
 pub use events::{AppEvents, SecretBox, SecretError, UrlOpener};
 pub use gmail::gmail_parse_client;
-pub use host::{CookiePort, Host, NetPort, PlatformCleanup, SecretOpen, SecretPort, SystemPort};
+pub use host::{
+    CookiePort, NetPort, PlatformCleanup, PlatformConfig, SecretOpen, SecretPort, SystemPort,
+};
 pub use obs::log_event;
 pub use page_watch::{PageListener, PageWatch};
 pub use pages::biometric_job::{BiometricStallNext, biometric_after_stall};
@@ -337,19 +339,8 @@ enum Signed {
     },
 }
 
-/// What the app hands [`Core::new`]: its 4 platform I/O ports ([`Host`]), Developer config and
-/// this phone's name. One record, so the app can't leave a piece out.
-#[derive(uniffi::Record)]
-pub struct Platform {
-    /// Network, cookies, secrets, and OS integration ports.
-    pub host: Host,
-    pub dev: vmate_domain::contract::DevConfig,
-    /// The name the server shows for this phone ("OnePlus CPH2573").
-    pub device_label: String,
-}
-
 /// The core's state that every VTOP client shares: the route plan, cookie consent, the
-/// Developer config and what the app handed over ([`Platform`]). Each client's transport
+/// Developer config and what the app handed over in [`Core::new`]. Each client's transport
 /// ([`remote::route::Routed`]) holds the same `Arc`. The platform's pieces are optional only so
 /// host tests can leave out what they don't use; the app always sets every one.
 #[derive(Default)]
@@ -373,6 +364,8 @@ struct Shared {
     /// Without one, the UDP route fails and falls back to HTTPS.
     udp: Option<Arc<dyn remote::udp::UdpNetwork>>,
     convex: Option<Arc<dyn convex::ConvexNetwork>>,
+    /// Routes handle-ID Convex WebSocket callbacks from [`Core::ws_on_open`]/`ws_on_text`/`ws_on_closed`.
+    ws: Arc<host::WsHub>,
     proof: Option<Arc<dyn remote::account_proof::ProofNetwork>>,
     /// This phone's name on the server; `vitapmate` when none was given.
     label: Option<String>,
@@ -426,8 +419,15 @@ type TestPages = Arc<
 >;
 
 impl Shared {
-    fn from_platform(platform: Platform, data_dir: PathBuf) -> Self {
-        let dev = &platform.dev;
+    fn from_platform(
+        config: PlatformConfig,
+        net: Arc<dyn NetPort>,
+        cookies: Arc<dyn CookiePort>,
+        secrets: Arc<dyn SecretPort>,
+        system: Arc<dyn SystemPort>,
+        data_dir: PathBuf,
+    ) -> Self {
+        let dev = &config.dev;
         info!(
             session_reuse_minutes = dev.session_reuse_minutes,
             request_timeout_s = dev.request_timeout_s,
@@ -435,22 +435,18 @@ impl Shared {
             clock_shift_min = dev.clock_shift_min,
             "platform: foreign"
         );
-        let Host {
-            net,
-            cookies,
-            secrets,
-            system,
-        } = platform.host;
+        let ws = Arc::new(host::WsHub::default());
         Self {
-            dev: Some(platform.dev),
+            dev: Some(config.dev),
             http: Some(Arc::new(transport::Foreign(host::http_transport(
                 net.clone(),
             )))),
             cookies: store::cookies::Shared::new(host::shared_cookies(cookies)),
             udp: Some(host::udp_network(net.clone())),
-            convex: Some(host::convex_network(net.clone())),
+            convex: Some(host::convex_network(net.clone(), ws.clone())),
+            ws,
             proof: Some(host::proof_network(net, system.clone())),
-            label: Some(platform.device_label.trim().chars().take(64).collect()),
+            label: Some(config.device_label.trim().chars().take(64).collect()),
             cipher: Some(host::password_cipher(secrets.clone())),
             secrets: Some(host::secret_box(secrets, data_dir)),
             urls: Some(host::url_opener(system.clone())),
@@ -483,15 +479,30 @@ pub struct Core {
 #[uniffi::export]
 impl Core {
     /// Opens the cache in `data_dir`, the change inbox in `cache_dir`, and
-    /// restores the saved session, reaching the world through `platform`.
+    /// restores the saved session, reaching the world through the 4 platform ports.
     #[uniffi::constructor]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "flat constructor avoids callback-bearing structs across FFI"
+    )]
     pub fn new(
         flow: String,
         data_dir: String,
         cache_dir: String,
-        platform: Platform,
+        config: PlatformConfig,
+        net: Arc<dyn NetPort>,
+        cookies: Arc<dyn CookiePort>,
+        secrets: Arc<dyn SecretPort>,
+        system: Arc<dyn SystemPort>,
     ) -> Result<Arc<Self>, CoreError> {
-        let shared = Shared::from_platform(platform, PathBuf::from(&data_dir));
+        let shared = Shared::from_platform(
+            config,
+            net,
+            cookies,
+            secrets,
+            system,
+            PathBuf::from(&data_dir),
+        );
         Self::open(flow, data_dir, cache_dir, shared)
     }
 

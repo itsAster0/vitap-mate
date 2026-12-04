@@ -3,9 +3,9 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 
 use super::*;
-use vmate_domain::contract::ActivityRun;
+use vmate_domain::contract::{ActivityRun, OtpChallenge};
 use vmate_domain::policy::settings_rows::{SettingChange, ThemeMode};
-use vmate_domain::policy::sync_health::PauseReason;
+use vmate_domain::policy::sync_health::{PauseReason, SyncHealth};
 
 /// Sends each view's version; the first call waits for `gate` (when given) or panics (`panics`).
 struct Heard {

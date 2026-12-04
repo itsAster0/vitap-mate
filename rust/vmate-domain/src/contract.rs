@@ -8,6 +8,7 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 
 use crate::foundations::docs::Doc;
+use crate::foundations::session_phase::AppPhase;
 pub use crate::pages::course_page::{
     CourseGroup, CoursePage, CoursePart, CoursePlan, CourseSection, CourseView, FileLink, Lecture,
     Material,
@@ -20,10 +21,12 @@ pub use crate::pages::profile::{
     Parent, Profile,
 };
 use crate::pages::records::{ClassSlot, Semesters};
+use crate::policy::consent::ConsentAsk;
 use crate::policy::handover_board::{HandoverAsker, KeyKind};
 use crate::policy::page_state::PageActivity;
 use crate::policy::problem::{CoreError, Problem};
-use crate::policy::settings_rows::MealWindow;
+use crate::policy::settings_rows::{MealWindow, Settings};
+use crate::policy::sync_health::SyncHealth;
 
 const REDACTED: &str = "[REDACTED]";
 
@@ -712,6 +715,64 @@ impl ForwardingOp {
     }
 }
 
+/// The forwarding sheet's state: `status` is None before it loaded.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+pub enum ForwardingPhase {
+    Idle {
+        status: Option<Forwarding>,
+    },
+    Busy {
+        op: ForwardingOp,
+        status: Option<Forwarding>,
+    },
+}
+
+#[cfg_attr(feature = "uniffi", uniffi::export)]
+impl ForwardingPhase {
+    pub fn status(&self) -> Option<Forwarding> {
+        match self {
+            Self::Idle { status } | Self::Busy { status, .. } => status.clone(),
+        }
+    }
+
+    /// The student's action running, if any.
+    pub fn busy(&self) -> Option<ForwardingOp> {
+        match self {
+            Self::Idle { .. } => None,
+            Self::Busy { op, .. } => Some(*op),
+        }
+    }
+
+    /// Network `op` starting; None while another runs (one at a time), and for a local one,
+    /// which never marks the sheet busy.
+    pub fn start(&self, op: ForwardingOp) -> Option<ForwardingPhase> {
+        match self {
+            Self::Idle { status } if !op.local() => Some(Self::Busy {
+                op,
+                status: status.clone(),
+            }),
+            _ => None,
+        }
+    }
+
+    /// `value` read from Rust, keeping the action running.
+    pub fn shown(&self, value: Forwarding) -> ForwardingPhase {
+        let status = Some(value);
+
+        match self {
+            Self::Idle { .. } => Self::Idle { status },
+            Self::Busy { op, .. } => Self::Busy { op: *op, status },
+        }
+    }
+
+    pub fn finish(&self) -> ForwardingPhase {
+        Self::Idle {
+            status: self.status(),
+        }
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Server account, Connected apps, Live topics & Proof view types
 // ---------------------------------------------------------------------------
@@ -1058,6 +1119,15 @@ pub struct DevConfig {
     pub clock_shift_min: i64,
 }
 
+/// Platform configuration passed into `Core::new` alongside the 4 platform I/O ports.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+pub struct PlatformConfig {
+    pub dev: DevConfig,
+    /// The name the server shows for this phone ("OnePlus CPH2573").
+    pub device_label: String,
+}
+
 /// Which cached pages to clear in Developer settings.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
@@ -1193,6 +1263,307 @@ pub enum AssistantAsk {
     },
 }
 
+// ---------------------------------------------------------------------------
+// Platform transport, secret, cleanup, OTP & Shell view types
+// ---------------------------------------------------------------------------
+
+/// One HTTP header; a name can repeat (`Set-Cookie`).
+#[derive(Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+pub struct Header {
+    pub name: String,
+    pub value: String,
+}
+
+/// One HTTP hop, headers final: the transport adds no cookies and follows no redirects.
+/// No `Debug`: headers carry cookies, the body a password or OTP.
+#[derive(Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+pub struct HttpRequest {
+    pub method: String,
+    pub url: String,
+    pub headers: Vec<Header>,
+    pub body: Vec<u8>,
+    /// The whole hop, body included.
+    pub timeout_ms: u32,
+    pub connect_timeout_ms: u32,
+    /// A download: write the body to this file (created or truncated) and answer with
+    /// [`HttpResponse::saved_size`] and no body.
+    pub download_to: Option<String>,
+}
+
+/// The HTTP answer as it came (a 3xx too), every header kept, the body decompressed.
+/// `url` is the request's.
+///
+/// UniFFI scaffolding lives in `vtop-ffi` via `#[uniffi::remote(Record)]` because UniFFI 0.32
+/// expects the callback crate's `RustBuffer` on async foreign-trait direct return types.
+#[derive(Clone, PartialEq, Eq)]
+pub struct HttpResponse {
+    pub status: u16,
+    pub headers: Vec<Header>,
+    pub url: String,
+    pub body: Vec<u8>,
+    /// The body's size when it went to [`HttpRequest::download_to`].
+    pub saved_size: Option<u64>,
+}
+
+/// A transport hop that got no answer; `reason` never holds the URL.
+///
+/// UniFFI scaffolding lives in `vtop-ffi` via `#[uniffi::remote(Error)]` because UniFFI 0.32
+/// expects the callback crate's `RustBuffer` on foreign-trait error types.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TransportError {
+    Timeout {
+        reason: String,
+    },
+    /// No connection: DNS, refused, unreachable.
+    Connect {
+        reason: String,
+    },
+    Other {
+        reason: String,
+    },
+}
+
+impl fmt::Display for TransportError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Timeout { reason } | Self::Connect { reason } | Self::Other { reason } => {
+                formatter.write_str(reason)
+            }
+        }
+    }
+}
+
+impl std::error::Error for TransportError {}
+
+#[cfg(feature = "uniffi")]
+impl From<uniffi::UnexpectedUniFFICallbackError> for TransportError {
+    fn from(error: uniffi::UnexpectedUniFFICallbackError) -> Self {
+        Self::Other {
+            reason: error.reason,
+        }
+    }
+}
+
+/// Why a secret seal/open call failed (the Keystore didn't answer); never holds the secret.
+///
+/// UniFFI scaffolding lives in `vtop-ffi` via `#[uniffi::remote(Error)]` because UniFFI 0.32
+/// expects the callback crate's `RustBuffer` on foreign-trait error types.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SecretError {
+    Unavailable { reason: String },
+}
+
+impl fmt::Display for SecretError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Unavailable { reason } => formatter.write_str(reason),
+        }
+    }
+}
+
+impl std::error::Error for SecretError {}
+
+#[cfg(feature = "uniffi")]
+impl From<uniffi::UnexpectedUniFFICallbackError> for SecretError {
+    fn from(error: uniffi::UnexpectedUniFFICallbackError) -> Self {
+        Self::Unavailable {
+            reason: error.reason,
+        }
+    }
+}
+
+/// Result of opening a sealed secret through `SecretPort::open`.
+#[derive(Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+pub enum SecretOpen {
+    Opened {
+        plain: Vec<u8>,
+    },
+    /// Sealed under another key (restored onto another phone, or key gone after reinstall),
+    /// or malformed ciphertext: will never open here.
+    WrongKey,
+    /// Temporary Keystore failure: the ciphertext stays on disk and may open on the next try.
+    Unavailable {
+        reason: String,
+    },
+}
+
+impl fmt::Debug for SecretOpen {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Opened { .. } => f.debug_struct("Opened").field("plain", &REDACTED).finish(),
+            Self::WrongKey => f.write_str("WrongKey"),
+            Self::Unavailable { reason } => f
+                .debug_struct("Unavailable")
+                .field("reason", reason)
+                .finish(),
+        }
+    }
+}
+
+/// Platform-side cleanup actions requested by the core.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+pub enum PlatformCleanup {
+    ClearWebViewCookies,
+    RescheduleBackgroundSync,
+    /// The last student's things went: drop what the app shows of them (Gmail, forwarding).
+    StudentForgotten,
+    /// Forwarding or Gmail may have changed (an address moved, Google refused): read both again.
+    MailSourcesChanged,
+}
+
+/// One UDP datagram received; `ip` without a scope.
+#[derive(Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+pub struct Datagram {
+    pub ip: String,
+    pub port: u16,
+    pub data: Vec<u8>,
+}
+
+/// One message on the account-proof WebSocket.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+pub enum ProofFrame {
+    /// The tlsn session, either way.
+    Binary { data: Vec<u8> },
+    /// The engine's last message: proved, or why not.
+    Text { text: String },
+}
+
+/// What opening the account-proof WebSocket gave.
+///
+/// UniFFI scaffolding lives in `vtop-ffi` via `#[uniffi::remote(Enum)]` because UniFFI 0.32
+/// expects the callback crate's `RustBuffer` on async foreign-trait direct return types.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ProofOpened {
+    Open {
+        id: u64,
+    },
+    /// The server refused before the upgrade: its status and `{ code, error }` body.
+    Refused {
+        status: u16,
+        body: Vec<u8>,
+    },
+}
+
+/// The security-OTP challenge the app's sheet shows.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+pub struct OtpChallenge {
+    /// The prompt's: the same while it stays open, through a resent code or a fresh sign-in.
+    pub id: u64,
+    /// VTOP's text.
+    pub message: String,
+    /// When the current code was mailed (unix seconds): VTOP's time for it, else when the
+    /// challenge began or the code was resent. Auto-fill takes mail from then on.
+    pub issued_at: u64,
+}
+
+/// What the OTP sheet draws.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+pub struct OtpEntryView {
+    /// Seconds the code stays good.
+    pub remaining: u32,
+    pub submitting: bool,
+    pub resending: bool,
+    pub can_resend: bool,
+    /// A 6-digit code can be submitted now.
+    pub takes_code: bool,
+    /// VTOP took a code.
+    pub done: bool,
+    /// The code expiring asks VTOP for a new one by itself.
+    pub will_auto_resend: bool,
+    pub message: String,
+    pub error: Option<String>,
+    /// When the current code was mailed (unix seconds).
+    pub issued_at: u64,
+    /// Bumps on each resent code.
+    pub round: u32,
+    /// What filled in the code, or what auto-fill watches for it.
+    pub source: Option<String>,
+}
+
+/// What OTP auto-fill asks of the sheet.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+pub enum AutofillStep {
+    /// It watches the mail: the sheet stays its pill until a code comes or the wait ends.
+    Watching,
+    /// Put `code` in the field and submit it.
+    Fill { code: String },
+    /// It stopped watching this round. `open`: nothing more will come by itself, so the sheet
+    /// opens for the student to type the code.
+    Ended { open: bool },
+}
+
+/// What the shell shows of the core, as one snapshot.
+#[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+pub struct ShellView {
+    /// Bumped on every change; a watch only ever delivers a higher one.
+    pub version: u64,
+    /// Where the app is between start and the shell.
+    pub phase: AppPhase,
+    /// Who is signed in, and where their account stands.
+    pub account: AccountStatus,
+    pub settings: Settings,
+    /// The semester list and pick.
+    pub semesters: SemesterState,
+    /// How background sync stands, read from `settings`.
+    pub sync_health: SyncHealth,
+    /// Why it is paused, as shown ("Paused: …"); None while active.
+    pub sync_paused: Option<String>,
+    /// A foreground "Fetch all" (`RunKey::FetchAll`) runs.
+    pub fetch_all_running: bool,
+    /// The tracked runs: running ones oldest first, then finished ones newest first.
+    pub activity: Vec<ActivityEntry>,
+    /// Changes that came after the inbox (or their page) was last seen.
+    pub unseen_changes: u32,
+    /// The consent prompt open now.
+    pub consent: ConsentAsk,
+    /// The OTP prompt open now.
+    pub otp: Option<OtpChallenge>,
+}
+
+/// The shell before the core started: `settings` (read from disk), and nothing else yet.
+#[cfg_attr(feature = "uniffi", uniffi::export)]
+pub fn shell_boot(settings: Settings) -> ShellView {
+    let mut view = ShellView {
+        version: 0,
+        phase: AppPhase::Booting,
+        account: AccountStatus::SignedOut,
+        settings: Settings::default(),
+        semesters: SemesterState::None,
+        sync_health: SyncHealth::Active { otp_misses: 0 },
+        sync_paused: None,
+        fetch_all_running: false,
+        activity: Vec::new(),
+        unseen_changes: 0,
+        consent: ConsentAsk::None,
+        otp: None,
+    };
+    view.set_settings(settings);
+    view
+}
+
+impl ShellView {
+    /// `settings`, and the sync health they hold.
+    pub fn set_settings(&mut self, settings: Settings) {
+        self.sync_health =
+            SyncHealth::parse(settings.sync_paused.as_deref(), settings.sync_otp_misses);
+        self.sync_paused = match &self.sync_health {
+            SyncHealth::Paused { reason } => Some(reason.text()),
+            SyncHealth::Active { .. } => None,
+        };
+        self.settings = settings;
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1233,6 +1604,11 @@ mod tests {
         let gmail_dbg = format!("{gmail:?}");
         assert!(!gmail_dbg.contains("gmail-client-secret"));
         assert!(!gmail_dbg.contains("gmail-refresh-secret"));
+
+        let opened = SecretOpen::Opened {
+            plain: b"top-secret-password".to_vec(),
+        };
+        assert!(!format!("{opened:?}").contains("top-secret-password"));
     }
 
     #[test]
@@ -1281,5 +1657,101 @@ mod tests {
         let ctx = FlowCtx::unattended("sync.bg");
         assert_eq!(ctx.id, "sync.bg");
         assert!(ctx.unattended);
+    }
+
+    fn forwarding_off() -> Forwarding {
+        Forwarding::Off {
+            sender: VTOP_OTP_SENDER.into(),
+            readiness: ForwardingReadiness::Off,
+            uses: ForwardingReadiness::Off.uses(),
+        }
+    }
+
+    fn forwarding_waiting(step: SetupStep) -> Forwarding {
+        Forwarding::Waiting {
+            address: "otp+x@vmate.aster0.dev".into(),
+            sender: VTOP_OTP_SENDER.into(),
+            confirmation: None,
+            last_mail_at: Some(10),
+            readiness: ForwardingReadiness::NeedsFilter,
+            uses: ForwardingReadiness::NeedsFilter.uses(),
+            step,
+            college_mail: None,
+        }
+    }
+
+    fn forwarding_on(
+        hint: Option<ForwardingHint>,
+        confirmation: Option<GmailConfirmation>,
+    ) -> Forwarding {
+        Forwarding::On {
+            address: "otp+x@vmate.aster0.dev".into(),
+            sender: VTOP_OTP_SENDER.into(),
+            last_otp_at: Some(20),
+            last_mail_at: Some(20),
+            readiness: ForwardingReadiness::Ready,
+            uses: ForwardingReadiness::Ready.uses(),
+            hint,
+            confirmation,
+            college_mail: None,
+        }
+    }
+
+    #[test]
+    fn one_network_action_at_a_time_and_local_writes_never_mark_busy() {
+        let idle = ForwardingPhase::Idle {
+            status: Some(forwarding_waiting(SetupStep::Filter)),
+        };
+        let busy = idle.start(ForwardingOp::TurnOff).unwrap();
+        assert_eq!(busy.busy(), Some(ForwardingOp::TurnOff));
+        assert_eq!(busy.start(ForwardingOp::Setup), None);
+        for op in [
+            ForwardingOp::Confirm,
+            ForwardingOp::IgnoreConfirm,
+            ForwardingOp::Dismiss,
+            ForwardingOp::MarkDone,
+        ] {
+            assert_eq!(idle.start(op), None, "{op:?}");
+        }
+    }
+
+    #[test]
+    fn results_keep_the_action_until_it_finishes() {
+        let busy = ForwardingPhase::Busy {
+            op: ForwardingOp::TurnOff,
+            status: Some(forwarding_waiting(SetupStep::Filter)),
+        };
+        let shown = busy.shown(forwarding_off());
+        assert_eq!(
+            shown,
+            ForwardingPhase::Busy {
+                op: ForwardingOp::TurnOff,
+                status: Some(forwarding_off())
+            }
+        );
+        assert_eq!(
+            shown.finish(),
+            ForwardingPhase::Idle {
+                status: Some(forwarding_off())
+            }
+        );
+    }
+
+    #[test]
+    fn a_quiet_check_on_return_only_when_something_is_awaited() {
+        let confirm = GmailConfirmation {
+            confirm_by: ConfirmBy::Link {
+                link: "https://mail.google.com/c".into(),
+            },
+            requester: Some("a@vitapstudent.ac.in".into()),
+            sent_at: 30,
+            from: ConfirmFrom::CollegeInbox,
+        };
+        assert!(forwarding_waiting(SetupStep::Filter).worth_quiet_check());
+        assert!(!forwarding_waiting(SetupStep::Rejoining).worth_quiet_check());
+        assert!(!forwarding_on(None, None).worth_quiet_check());
+        assert!(forwarding_on(Some(ForwardingHint::TypedOtp { at: 30 }), None).worth_quiet_check());
+        assert!(forwarding_on(None, Some(confirm)).worth_quiet_check());
+        assert!(!forwarding_off().worth_quiet_check());
     }
 }

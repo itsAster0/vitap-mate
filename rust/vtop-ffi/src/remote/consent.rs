@@ -23,10 +23,10 @@ use futures::channel::oneshot;
 use tracing::{info, warn};
 
 use crate::{Core, Shared, store, traced_sync};
-use vmate_domain::policy::consent::RegnoAnswer;
+pub use vmate_domain::policy::consent::{ConsentAnswer, ConsentAsk};
 use vmate_domain::policy::consent::{
     ConsentDecision, CookieAnswer, CookieKind, CookiePayload, DeniedWhy, HandoverSheetPhase,
-    SentWhy, StoredConsent,
+    RegnoAnswer, SentWhy, StoredConsent,
 };
 use vmate_domain::policy::handover_board::{HandoverAsk, HandoverStatus};
 use vmate_domain::policy::problem::CoreError;
@@ -36,44 +36,6 @@ pub(crate) const FILE: &str = "consent.json";
 /// How long an answer covers the rest of its flow (one screen's pages, `sync.all`).
 const FLOW_GRANT_S: i64 = 120;
 const DEFAULT_WAIT_SECS: i32 = 60;
-
-/// The consent prompt to show now, in the shell.
-#[derive(Debug, Default, Clone, PartialEq, Eq, uniffi::Enum)]
-pub enum ConsentAsk {
-    #[default]
-    None,
-    Cookie {
-        id: u64,
-        flow: String,
-        kind: CookieKind,
-        payload: CookiePayload,
-        action: String,
-        server: String,
-    },
-    Regno {
-        id: u64,
-        flow: String,
-    },
-    Handover {
-        id: u64,
-        flow: String,
-        ask: HandoverAsk,
-        phase: HandoverSheetPhase,
-    },
-}
-
-/// The student's answer to a [`ConsentAsk`], sent to [`Core::consent_answer`].
-/// Only the variants fitting the prompt's kind are accepted; any other is logged and treated as deny.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum ConsentAnswer {
-    Send,
-    Cancel,
-    DontAskAgain,
-    Share,
-    NotNow,
-    Approve,
-    Deny,
-}
 
 struct CookiePrompt {
     id: u64,

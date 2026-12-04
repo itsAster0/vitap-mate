@@ -20,23 +20,12 @@ use tracing::{info, warn};
 use vtop_core::sync::sleep;
 
 use crate::{Core, Slot, traced};
+pub use vmate_domain::contract::OtpChallenge;
 use vmate_domain::policy::problem::CoreError;
 
 /// How long a call waits on an open prompt before it gives up with `OtpRequired` (the prompt
 /// stays open, and the page's retry goes through once the code is in).
 const WAIT: Duration = Duration::from_secs(10 * 60);
-
-/// The security-OTP challenge the app's sheet shows.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct OtpChallenge {
-    /// The prompt's: the same while it stays open, through a resent code or a fresh sign-in.
-    pub id: u64,
-    /// VTOP's text.
-    pub message: String,
-    /// When the current code was mailed (unix seconds): VTOP's time for it, else when the
-    /// challenge began or the code was resent. Auto-fill takes mail from then on.
-    pub issued_at: u64,
-}
 
 /// Told the prompt as it opens, changes and closes (None), under the board's lock so changes
 /// arrive in order: it must not call back into the board. The core's puts it in its shell.

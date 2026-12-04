@@ -21,6 +21,7 @@ use crate::remote::backend::Kind;
 use crate::remote::plugins::{self, UdpRequest, UdpRouteError};
 use crate::remote::route::unpacked;
 use crate::transport::TransportError;
+pub use vmate_domain::contract::Datagram;
 use vmate_domain::policy::server_code::ServerCode;
 
 const GATEWAY: &str = "udp-gateway.json";
@@ -79,14 +80,6 @@ fn jwt_hash(jwt: &str) -> u64 {
     hasher.finish().max(1)
 }
 
-/// One datagram received; `ip` without a scope.
-#[derive(Clone, PartialEq, Eq, uniffi::Record)]
-pub struct Datagram {
-    pub ip: String,
-    pub port: u16,
-    pub data: Vec<u8>,
-}
-
 /// Internal UDP adapter (bridged from [`crate::NetPort`]).
 #[async_trait::async_trait]
 pub trait UdpNetwork: Send + Sync {
@@ -110,7 +103,6 @@ pub trait UdpNetwork: Send + Sync {
     async fn resolve(&self, host: String, timeout_ms: u32) -> Result<Vec<String>, TransportError>;
 }
 
-#[uniffi::export(with_foreign)]
 #[async_trait::async_trait]
 pub trait UdpSocket: Send + Sync {
     async fn send(&self, ip: String, port: u16, data: Vec<u8>) -> Result<(), TransportError>;

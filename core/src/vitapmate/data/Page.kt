@@ -14,7 +14,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import vitapmate.core.Core
-import vitapmate.core.OtpChallenge
+import vitapmate.domain.OtpChallenge
 import vitapmate.domain.PageId
 import vitapmate.core.PageListener
 import vitapmate.domain.PageStatus

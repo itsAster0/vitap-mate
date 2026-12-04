@@ -9,6 +9,7 @@ use std::sync::Arc;
 use vtop_core::client::{Hop, HopFuture, HopResponse, Transport};
 
 use crate::Shared;
+pub use vmate_domain::contract::{Header, HttpRequest, HttpResponse, TransportError};
 
 thread_local! {
     /// The flow of the [`crate::traced`] call being polled on this thread, sent as
@@ -24,76 +25,6 @@ pub(crate) fn flow() -> String {
 /// Runs `work` with `flow` set in [`FLOW`] around each poll, whichever thread polls it.
 pub(crate) async fn with_flow<F: Future>(flow: String, work: F) -> F::Output {
     crate::runtime::scoped(&FLOW, flow, work).await
-}
-
-/// One header; a name can repeat (`Set-Cookie`).
-#[derive(Clone, PartialEq, Eq, uniffi::Record)]
-pub struct Header {
-    pub name: String,
-    pub value: String,
-}
-
-/// One hop, headers final: the transport adds no cookies and follows no redirects. No
-/// `Debug`: headers carry cookies, the body a password or OTP.
-#[derive(Clone, PartialEq, Eq, uniffi::Record)]
-pub struct HttpRequest {
-    pub method: String,
-    pub url: String,
-    pub headers: Vec<Header>,
-    pub body: Vec<u8>,
-    /// The whole hop, body included.
-    pub timeout_ms: u32,
-    pub connect_timeout_ms: u32,
-    /// A download: write the body to this file (created or truncated) and answer with
-    /// [`HttpResponse::saved_size`] and no body.
-    pub download_to: Option<String>,
-}
-
-/// The answer as it came (a 3xx too), every header kept, the body decompressed. `url` is
-/// the request's.
-#[derive(Clone, PartialEq, Eq, uniffi::Record)]
-pub struct HttpResponse {
-    pub status: u16,
-    pub headers: Vec<Header>,
-    pub url: String,
-    pub body: Vec<u8>,
-    /// The body's size when it went to [`HttpRequest::download_to`].
-    pub saved_size: Option<u64>,
-}
-
-/// A hop that got no answer; `reason` never holds the URL.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Error)]
-pub enum TransportError {
-    Timeout {
-        reason: String,
-    },
-    /// No connection: DNS, refused, unreachable.
-    Connect {
-        reason: String,
-    },
-    Other {
-        reason: String,
-    },
-}
-
-impl std::fmt::Display for TransportError {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::Timeout { reason } | Self::Connect { reason } | Self::Other { reason } => {
-                formatter.write_str(reason)
-            }
-        }
-    }
-}
-
-impl std::error::Error for TransportError {}
-
-impl From<uniffi::UnexpectedUniFFICallbackError> for TransportError {
-    fn from(error: uniffi::UnexpectedUniFFICallbackError) -> Self {
-        Self::Other {
-            reason: error.reason,
-        }
-    }
 }
 
 #[async_trait::async_trait]

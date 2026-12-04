@@ -7,20 +7,18 @@ use std::sync::{Arc, Mutex};
 use vtop_shared::base64::{Engine as _, engine::general_purpose::STANDARD};
 
 use super::{
-    ACCOUNT_PASSWORD_ALIAS, CookiePort, Host, NetPort, PlatformCleanup, SecretOpen, SecretPort,
-    SystemPort, convex_network, http_transport, password_cipher, proof_network, secret_box,
-    shared_cookies, udp_network, url_opener,
+    ACCOUNT_PASSWORD_ALIAS, CookiePort, NetPort, PlatformCleanup, PlatformConfig, SecretOpen,
+    SecretPort, SystemPort, WsHub, convex_network, http_transport, password_cipher, proof_network,
+    secret_box, shared_cookies, udp_network, url_opener,
 };
-use crate::convex::{ConvexSocket, ConvexSocketListener};
+use crate::Core;
+use crate::convex::ConvexSocketListener;
 use crate::events::SecretError;
-use crate::remote::account_proof::ProofOpened;
-use crate::remote::udp::{Datagram, UdpSocket};
+use crate::remote::account_proof::{ProofFrame, ProofOpened, ProofSocketOpened};
+use crate::remote::udp::Datagram;
 use crate::store::account::{Opening, Sealing};
 use crate::transport::{Header, HttpRequest, HttpResponse, TransportError};
-use crate::{Core, Platform};
-use vmate_domain::contract::DevConfig;
-use vmate_domain::contract::FlowCtx;
-use vmate_domain::contract::ProofConnectivity;
+use vmate_domain::contract::{DevConfig, FlowCtx, ProofConnectivity};
 
 static SEQ: AtomicU64 = AtomicU64::new(0);
 
@@ -88,34 +86,19 @@ impl SecretPort for FakeSecretPort {
     }
 }
 
-struct DummyConvexSocket;
-
-impl ConvexSocket for DummyConvexSocket {
-    fn send(&self, _text: String) -> bool {
-        true
-    }
-
-    fn disconnect(&self) {}
-}
-
-struct DummyUdpSocket;
-
-#[async_trait::async_trait]
-impl UdpSocket for DummyUdpSocket {
-    async fn send(&self, _ip: String, _port: u16, _data: Vec<u8>) -> Result<(), TransportError> {
-        Ok(())
-    }
-
-    async fn receive(&self, _timeout_ms: u32) -> Result<Option<Datagram>, TransportError> {
-        Ok(None)
-    }
-
-    fn shutdown(&self) {}
-}
+type UdpSent = (u64, String, u16, Vec<u8>);
 
 #[derive(Default)]
 struct FakeNetPort {
-    ws_urls: Mutex<Vec<String>>,
+    ws_opened: Mutex<Vec<(u64, String)>>,
+    ws_sent: Mutex<Vec<(u64, String)>>,
+    ws_disconnected: Mutex<Vec<u64>>,
+    proof_open_ok: Mutex<bool>,
+    proof_sent: Mutex<Vec<(u64, Vec<u8>)>>,
+    proof_shutdowns: Mutex<Vec<u64>>,
+    udp_next_id: AtomicU64,
+    udp_sent: Mutex<Vec<UdpSent>>,
+    udp_shutdowns: Mutex<Vec<u64>>,
     resolved_hosts: Mutex<Vec<String>>,
 }
 
@@ -134,13 +117,17 @@ impl NetPort for FakeNetPort {
         })
     }
 
-    fn ws_open(
-        &self,
-        url: String,
-        _listener: Arc<dyn ConvexSocketListener>,
-    ) -> Arc<dyn ConvexSocket> {
-        self.ws_urls.lock().unwrap().push(url);
-        Arc::new(DummyConvexSocket)
+    fn ws_open(&self, id: u64, url: String) {
+        self.ws_opened.lock().unwrap().push((id, url));
+    }
+
+    fn ws_send(&self, id: u64, text: String) -> bool {
+        self.ws_sent.lock().unwrap().push((id, text));
+        true
+    }
+
+    fn ws_disconnect(&self, id: u64) {
+        self.ws_disconnected.lock().unwrap().push(id);
     }
 
     async fn proof_ws_open(
@@ -149,14 +136,60 @@ impl NetPort for FakeNetPort {
         _headers: Vec<Header>,
         _timeout_ms: u32,
     ) -> Result<ProofOpened, TransportError> {
-        Ok(ProofOpened::Refused {
-            status: 403,
-            body: b"nope".to_vec(),
-        })
+        if *self.proof_open_ok.lock().unwrap() {
+            Ok(ProofOpened::Open { id: 42 })
+        } else {
+            Ok(ProofOpened::Refused {
+                status: 403,
+                body: b"nope".to_vec(),
+            })
+        }
     }
 
-    fn udp_open(&self) -> Arc<dyn UdpSocket> {
-        Arc::new(DummyUdpSocket)
+    async fn proof_ws_send(&self, id: u64, data: Vec<u8>) -> Result<(), TransportError> {
+        self.proof_sent.lock().unwrap().push((id, data));
+        Ok(())
+    }
+
+    async fn proof_ws_receive(&self, _id: u64) -> Result<Option<ProofFrame>, TransportError> {
+        Ok(Some(ProofFrame::Text {
+            text: "proved".into(),
+        }))
+    }
+
+    fn proof_ws_shutdown(&self, id: u64) {
+        self.proof_shutdowns.lock().unwrap().push(id);
+    }
+
+    fn udp_open(&self) -> u64 {
+        self.udp_next_id.fetch_add(1, Ordering::Relaxed) + 1
+    }
+
+    async fn udp_send(
+        &self,
+        id: u64,
+        ip: String,
+        port: u16,
+        data: Vec<u8>,
+    ) -> Result<(), TransportError> {
+        self.udp_sent.lock().unwrap().push((id, ip, port, data));
+        Ok(())
+    }
+
+    async fn udp_receive(
+        &self,
+        _id: u64,
+        _timeout_ms: u32,
+    ) -> Result<Option<Datagram>, TransportError> {
+        Ok(Some(Datagram {
+            ip: "127.0.0.1".into(),
+            port: 9999,
+            data: b"pong".to_vec(),
+        }))
+    }
+
+    fn udp_shutdown(&self, id: u64) {
+        self.udp_shutdowns.lock().unwrap().push(id);
     }
 
     async fn udp_resolve(&self, host: String, _timeout_ms: u32) -> Vec<String> {
@@ -238,12 +271,23 @@ impl SystemPort for FakeSystemPort {
     }
 }
 
-struct NoopConvexListener;
+#[derive(Default)]
+struct RecordingConvexListener {
+    events: Mutex<Vec<String>>,
+}
 
-impl ConvexSocketListener for NoopConvexListener {
-    fn on_open(&self) {}
-    fn on_text(&self, _text: String) {}
-    fn on_closed(&self, _reason: String) {}
+impl ConvexSocketListener for RecordingConvexListener {
+    fn on_open(&self) {
+        self.events.lock().unwrap().push("open".into());
+    }
+
+    fn on_text(&self, text: String) {
+        self.events.lock().unwrap().push(format!("text:{text}"));
+    }
+
+    fn on_closed(&self, reason: String) {
+        self.events.lock().unwrap().push(format!("closed:{reason}"));
+    }
 }
 
 #[test]
@@ -327,6 +371,7 @@ async fn net_cookie_and_system_adapters_forward_to_ports() {
     let net = Arc::new(FakeNetPort::default());
     let cookies = Arc::new(FakeCookiePort::default());
     let system = Arc::new(FakeSystemPort::new());
+    let ws = Arc::new(WsHub::default());
 
     let http = http_transport(net.clone());
     let resp = http
@@ -344,9 +389,25 @@ async fn net_cookie_and_system_adapters_forward_to_ports() {
     assert_eq!(resp.status, 200);
     assert_eq!(resp.body, b"hi");
 
-    let convex = convex_network(net.clone());
-    let _sock = convex.open("wss://example.test".into(), Arc::new(NoopConvexListener));
-    assert_eq!(*net.ws_urls.lock().unwrap(), vec!["wss://example.test"]);
+    let convex = convex_network(net.clone(), ws.clone());
+    let listener = Arc::new(RecordingConvexListener::default());
+    let sock = convex.open("wss://example.test".into(), listener.clone());
+    let opened = net.ws_opened.lock().unwrap().clone();
+    assert_eq!(opened, vec![(1, "wss://example.test".to_string())]);
+    assert!(sock.send("hello".into()));
+    sock.disconnect();
+    assert_eq!(*net.ws_sent.lock().unwrap(), vec![(1, "hello".to_string())]);
+    assert_eq!(*net.ws_disconnected.lock().unwrap(), vec![1]);
+
+    ws.on_open(1);
+    ws.on_text(1, "msg".into());
+    ws.on_closed(1, "done".into());
+    // Entry is removed on close, so late events are ignored.
+    ws.on_text(1, "late".into());
+    assert_eq!(
+        *listener.events.lock().unwrap(),
+        vec!["open", "text:msg", "closed:done"]
+    );
 
     let proof = proof_network(net.clone(), system.clone());
     assert!(matches!(
@@ -354,12 +415,43 @@ async fn net_cookie_and_system_adapters_forward_to_ports() {
             .open("wss://example.test/proof".into(), Vec::new(), 1000)
             .await
             .unwrap(),
-        ProofOpened::Refused { status: 403, .. }
+        ProofSocketOpened::Refused { status: 403, .. }
     ));
+    *net.proof_open_ok.lock().unwrap() = true;
+    let ProofSocketOpened::Open { socket: proof_sock } = proof
+        .open("wss://example.test/proof".into(), Vec::new(), 1000)
+        .await
+        .unwrap()
+    else {
+        panic!("expected open proof socket");
+    };
+    proof_sock.send(vec![1, 2]).await.unwrap();
+    assert_eq!(
+        proof_sock.receive().await.unwrap(),
+        Some(ProofFrame::Text {
+            text: "proved".into()
+        })
+    );
+    proof_sock.shutdown();
+    assert_eq!(*net.proof_sent.lock().unwrap(), vec![(42, vec![1, 2])]);
+    assert_eq!(*net.proof_shutdowns.lock().unwrap(), vec![42]);
     assert_eq!(proof.trust_roots(), vec![vec![0x30, 0x82]]);
 
     let udp = udp_network(net.clone());
-    let _udp_sock = udp.open().unwrap();
+    let udp_sock = udp.open().unwrap();
+    udp_sock
+        .send("127.0.0.1".into(), 5000, b"ping".to_vec())
+        .await
+        .unwrap();
+    let got = udp_sock.receive(100).await.unwrap().unwrap();
+    assert_eq!(got.port, 9999);
+    assert_eq!(got.data, b"pong");
+    udp_sock.shutdown();
+    assert_eq!(
+        *net.udp_sent.lock().unwrap(),
+        vec![(1, "127.0.0.1".to_string(), 5000, b"ping".to_vec())]
+    );
+    assert_eq!(*net.udp_shutdowns.lock().unwrap(), vec![1]);
     assert_eq!(
         udp.resolve("gw.example.test".into(), 500).await.unwrap(),
         vec!["127.0.0.1"]
@@ -395,7 +487,7 @@ async fn net_cookie_and_system_adapters_forward_to_ports() {
 }
 
 #[test]
-fn core_new_wires_host_ports_and_flow_ctx() {
+fn core_new_wires_host_ports_and_ws_callbacks() {
     let dir = temp_dir("core-new");
     let files = dir.join("files");
     let cache = dir.join("cache");
@@ -403,13 +495,7 @@ fn core_new_wires_host_ports_and_flow_ctx() {
         id: "f-1".into(),
         unattended: false,
     };
-    let platform = Platform {
-        host: Host {
-            net: Arc::new(FakeNetPort::default()),
-            cookies: Arc::new(FakeCookiePort::default()),
-            secrets: Arc::new(FakeSecretPort::new(b"k1")),
-            system: Arc::new(FakeSystemPort::new()),
-        },
+    let config = PlatformConfig {
         dev: DevConfig {
             session_reuse_minutes: 30,
             request_timeout_s: 30,
@@ -422,9 +508,17 @@ fn core_new_wires_host_ports_and_flow_ctx() {
         ctx.id,
         files.to_string_lossy().into_owned(),
         cache.to_string_lossy().into_owned(),
-        platform,
+        config,
+        Arc::new(FakeNetPort::default()),
+        Arc::new(FakeCookiePort::default()),
+        Arc::new(FakeSecretPort::new(b"k1")),
+        Arc::new(FakeSystemPort::new()),
     )
     .unwrap();
     assert_eq!(core.signed_in_user("f-2".into()), None);
+    // Unknown socket IDs are safe no-ops.
+    core.ws_on_open(999);
+    core.ws_on_text(999, "ignored".into());
+    core.ws_on_closed(999, "done".into());
     let _ = fs::remove_dir_all(dir);
 }

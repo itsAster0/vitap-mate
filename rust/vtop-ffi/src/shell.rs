@@ -9,74 +9,8 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use tracing::warn;
 
 use crate::Core;
-use crate::otp::OtpChallenge;
-use crate::remote::consent::ConsentAsk;
-use vmate_domain::contract::{AccountStatus, ActivityEntry, SemesterState};
-use vmate_domain::foundations::session_phase::AppPhase;
+pub use vmate_domain::contract::{ShellView, shell_boot};
 use vmate_domain::policy::settings_rows::Settings;
-use vmate_domain::policy::sync_health::SyncHealth;
-
-/// What the shell shows of the core, as one snapshot.
-#[derive(Debug, Clone, PartialEq, uniffi::Record)]
-pub struct ShellView {
-    /// Bumped on every change; a watch only ever delivers a higher one.
-    pub version: u64,
-    /// Where the app is between start and the shell.
-    pub phase: AppPhase,
-    /// Who is signed in, and where their account stands.
-    pub account: AccountStatus,
-    pub settings: Settings,
-    /// The semester list and pick.
-    pub semesters: SemesterState,
-    /// How background sync stands, read from `settings`.
-    pub sync_health: SyncHealth,
-    /// Why it is paused, as shown ("Paused: …"); None while active.
-    pub sync_paused: Option<String>,
-    /// A foreground "Fetch all" (`RunKey::FetchAll`) runs.
-    pub fetch_all_running: bool,
-    /// The tracked runs: running ones oldest first, then finished ones newest first.
-    pub activity: Vec<ActivityEntry>,
-    /// Changes that came after the inbox (or their page) was last seen.
-    pub unseen_changes: u32,
-    /// The consent prompt open now.
-    pub consent: ConsentAsk,
-    /// The OTP prompt open now ([`crate::otp`]).
-    pub otp: Option<OtpChallenge>,
-}
-
-/// The shell before the core started: `settings` (read from disk), and nothing else yet.
-#[uniffi::export]
-pub fn shell_boot(settings: Settings) -> ShellView {
-    let mut view = ShellView {
-        version: 0,
-        phase: AppPhase::Booting,
-        account: AccountStatus::SignedOut,
-        settings: Settings::default(),
-        semesters: SemesterState::None,
-        sync_health: SyncHealth::Active { otp_misses: 0 },
-        sync_paused: None,
-        fetch_all_running: false,
-        activity: Vec::new(),
-        unseen_changes: 0,
-        consent: ConsentAsk::None,
-        otp: None,
-    };
-    view.set_settings(settings);
-    view
-}
-
-impl ShellView {
-    /// `settings`, and the sync health they hold.
-    pub(crate) fn set_settings(&mut self, settings: Settings) {
-        self.sync_health =
-            SyncHealth::parse(settings.sync_paused.as_deref(), settings.sync_otp_misses);
-        self.sync_paused = match &self.sync_health {
-            SyncHealth::Paused { reason } => Some(reason.text()),
-            SyncHealth::Active { .. } => None,
-        };
-        self.settings = settings;
-    }
-}
 
 /// Hears the [`ShellView`] on the core's threads, never the main one. A call that panics (a
 /// Kotlin throw arrives as one) is logged and the watch goes on.

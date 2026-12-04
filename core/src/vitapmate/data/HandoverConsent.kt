@@ -6,8 +6,8 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import vitapmate.core.ConsentAnswer
-import vitapmate.core.ConsentAsk
+import vitapmate.domain.ConsentAnswer
+import vitapmate.domain.ConsentAsk
 import vitapmate.domain.HandoverAsk
 import vitapmate.domain.HandoverSheetPhase
 import vitapmate.domain.HandoverStatus

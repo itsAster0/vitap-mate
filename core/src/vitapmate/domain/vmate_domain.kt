@@ -674,6 +674,8 @@ internal object IntegrityCheckingUniffiLib {
     }
 
     internal fun ensureInitialized() = Unit
+    external fun uniffi_vmate_domain_checksum_func_shell_boot(
+    ): Int
     external fun uniffi_vmate_domain_checksum_func_active_mess_menu(
     ): Int
     external fun uniffi_vmate_domain_checksum_func_doc_kind_of(
@@ -775,6 +777,16 @@ internal object UniffiLib {
     ): Byte
     external fun uniffi_vmate_domain_fn_method_forwardingop_tag(`ptr`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    external fun uniffi_vmate_domain_fn_method_forwardingphase_busy(`ptr`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_vmate_domain_fn_method_forwardingphase_finish(`ptr`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_vmate_domain_fn_method_forwardingphase_shown(`ptr`: RustBuffer.ByValue,`value`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_vmate_domain_fn_method_forwardingphase_start(`ptr`: RustBuffer.ByValue,`op`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_vmate_domain_fn_method_forwardingphase_status(`ptr`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     external fun uniffi_vmate_domain_fn_method_docsort_label(`ptr`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_vmate_domain_fn_method_meal_label(`ptr`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -801,6 +813,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_vmate_domain_fn_method_settings_tunable(`ptr`: RustBuffer.ByValue,`key`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Int
+    external fun uniffi_vmate_domain_fn_func_shell_boot(`settings`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     external fun uniffi_vmate_domain_fn_func_active_mess_menu(`docs`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_vmate_domain_fn_func_doc_kind_of(`fileName`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -994,6 +1008,9 @@ private fun uniffiCheckContractApiVersion(lib: IntegrityCheckingUniffiLib) {
 }
 @Suppress("UNUSED_PARAMETER")
 private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
+    if ((lib.uniffi_vmate_domain_checksum_func_shell_boot() and 0xFFFF) != 44233) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_vmate_domain_checksum_func_active_mess_menu() and 0xFFFF) != 14813) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -3821,6 +3838,52 @@ public object FfiConverterTypeCourseView: FfiConverterRustBuffer<CourseView> {
 
 
 
+/**
+ * One UDP datagram received; `ip` without a scope.
+ */
+data class Datagram (
+    val `ip`: kotlin.String
+    , 
+    val `port`: kotlin.UShort
+    , 
+    val `data`: kotlin.ByteArray
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeDatagram: FfiConverterRustBuffer<Datagram> {
+    override fun read(buf: ByteBuffer): Datagram {
+        return Datagram(
+            FfiConverterString.read(buf),
+            FfiConverterUShort.read(buf),
+            FfiConverterByteArray.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: Datagram) = (
+            FfiConverterString.allocationSize(value.`ip`) +
+            FfiConverterUShort.allocationSize(value.`port`) +
+            FfiConverterByteArray.allocationSize(value.`data`)
+    )
+
+    override fun write(value: Datagram, buf: ByteBuffer) {
+            FfiConverterString.write(value.`ip`, buf)
+            FfiConverterUShort.write(value.`port`, buf)
+            FfiConverterByteArray.write(value.`data`, buf)
+    }
+}
+
+
+
 data class DayClass (
     val `slot`: ClassSlot
     , 
@@ -6416,6 +6479,47 @@ public object FfiConverterTypeHandoverAsker: FfiConverterRustBuffer<HandoverAske
 
 
 
+/**
+ * One HTTP header; a name can repeat (`Set-Cookie`).
+ */
+data class Header (
+    val `name`: kotlin.String
+    , 
+    val `value`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeHeader: FfiConverterRustBuffer<Header> {
+    override fun read(buf: ByteBuffer): Header {
+        return Header(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: Header) = (
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterString.allocationSize(value.`value`)
+    )
+
+    override fun write(value: Header, buf: ByteBuffer) {
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterString.write(value.`value`, buf)
+    }
+}
+
+
+
 data class HistoryCourse (
     /**
      * Unique in the history.
@@ -6527,6 +6631,80 @@ public object FfiConverterTypeHostel: FfiConverterRustBuffer<Hostel> {
     override fun write(value: Hostel, buf: ByteBuffer) {
             FfiConverterString.write(value.`title`, buf)
             FfiConverterOptionalString.write(value.`line`, buf)
+    }
+}
+
+
+
+/**
+ * One HTTP hop, headers final: the transport adds no cookies and follows no redirects.
+ * No `Debug`: headers carry cookies, the body a password or OTP.
+ */
+data class HttpRequest (
+    val `method`: kotlin.String
+    , 
+    val `url`: kotlin.String
+    , 
+    val `headers`: List<Header>
+    , 
+    val `body`: kotlin.ByteArray
+    , 
+    /**
+     * The whole hop, body included.
+     */
+    val `timeoutMs`: kotlin.UInt
+    , 
+    val `connectTimeoutMs`: kotlin.UInt
+    , 
+    /**
+     * A download: write the body to this file (created or truncated) and answer with
+     * [`HttpResponse::saved_size`] and no body.
+     */
+    val `downloadTo`: kotlin.String?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeHttpRequest: FfiConverterRustBuffer<HttpRequest> {
+    override fun read(buf: ByteBuffer): HttpRequest {
+        return HttpRequest(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterSequenceTypeHeader.read(buf),
+            FfiConverterByteArray.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: HttpRequest) = (
+            FfiConverterString.allocationSize(value.`method`) +
+            FfiConverterString.allocationSize(value.`url`) +
+            FfiConverterSequenceTypeHeader.allocationSize(value.`headers`) +
+            FfiConverterByteArray.allocationSize(value.`body`) +
+            FfiConverterUInt.allocationSize(value.`timeoutMs`) +
+            FfiConverterUInt.allocationSize(value.`connectTimeoutMs`) +
+            FfiConverterOptionalString.allocationSize(value.`downloadTo`)
+    )
+
+    override fun write(value: HttpRequest, buf: ByteBuffer) {
+            FfiConverterString.write(value.`method`, buf)
+            FfiConverterString.write(value.`url`, buf)
+            FfiConverterSequenceTypeHeader.write(value.`headers`, buf)
+            FfiConverterByteArray.write(value.`body`, buf)
+            FfiConverterUInt.write(value.`timeoutMs`, buf)
+            FfiConverterUInt.write(value.`connectTimeoutMs`, buf)
+            FfiConverterOptionalString.write(value.`downloadTo`, buf)
     }
 }
 
@@ -8169,6 +8347,174 @@ public object FfiConverterTypeNowPaper: FfiConverterRustBuffer<NowPaper> {
 
 
 /**
+ * The security-OTP challenge the app's sheet shows.
+ */
+data class OtpChallenge (
+    /**
+     * The prompt's: the same while it stays open, through a resent code or a fresh sign-in.
+     */
+    val `id`: kotlin.ULong
+    , 
+    /**
+     * VTOP's text.
+     */
+    val `message`: kotlin.String
+    , 
+    /**
+     * When the current code was mailed (unix seconds): VTOP's time for it, else when the
+     * challenge began or the code was resent. Auto-fill takes mail from then on.
+     */
+    val `issuedAt`: kotlin.ULong
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeOtpChallenge: FfiConverterRustBuffer<OtpChallenge> {
+    override fun read(buf: ByteBuffer): OtpChallenge {
+        return OtpChallenge(
+            FfiConverterULong.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterULong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: OtpChallenge) = (
+            FfiConverterULong.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`message`) +
+            FfiConverterULong.allocationSize(value.`issuedAt`)
+    )
+
+    override fun write(value: OtpChallenge, buf: ByteBuffer) {
+            FfiConverterULong.write(value.`id`, buf)
+            FfiConverterString.write(value.`message`, buf)
+            FfiConverterULong.write(value.`issuedAt`, buf)
+    }
+}
+
+
+
+/**
+ * What the OTP sheet draws.
+ */
+data class OtpEntryView (
+    /**
+     * Seconds the code stays good.
+     */
+    val `remaining`: kotlin.UInt
+    , 
+    val `submitting`: kotlin.Boolean
+    , 
+    val `resending`: kotlin.Boolean
+    , 
+    val `canResend`: kotlin.Boolean
+    , 
+    /**
+     * A 6-digit code can be submitted now.
+     */
+    val `takesCode`: kotlin.Boolean
+    , 
+    /**
+     * VTOP took a code.
+     */
+    val `done`: kotlin.Boolean
+    , 
+    /**
+     * The code expiring asks VTOP for a new one by itself.
+     */
+    val `willAutoResend`: kotlin.Boolean
+    , 
+    val `message`: kotlin.String
+    , 
+    val `error`: kotlin.String?
+    , 
+    /**
+     * When the current code was mailed (unix seconds).
+     */
+    val `issuedAt`: kotlin.ULong
+    , 
+    /**
+     * Bumps on each resent code.
+     */
+    val `round`: kotlin.UInt
+    , 
+    /**
+     * What filled in the code, or what auto-fill watches for it.
+     */
+    val `source`: kotlin.String?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeOtpEntryView: FfiConverterRustBuffer<OtpEntryView> {
+    override fun read(buf: ByteBuffer): OtpEntryView {
+        return OtpEntryView(
+            FfiConverterUInt.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: OtpEntryView) = (
+            FfiConverterUInt.allocationSize(value.`remaining`) +
+            FfiConverterBoolean.allocationSize(value.`submitting`) +
+            FfiConverterBoolean.allocationSize(value.`resending`) +
+            FfiConverterBoolean.allocationSize(value.`canResend`) +
+            FfiConverterBoolean.allocationSize(value.`takesCode`) +
+            FfiConverterBoolean.allocationSize(value.`done`) +
+            FfiConverterBoolean.allocationSize(value.`willAutoResend`) +
+            FfiConverterString.allocationSize(value.`message`) +
+            FfiConverterOptionalString.allocationSize(value.`error`) +
+            FfiConverterULong.allocationSize(value.`issuedAt`) +
+            FfiConverterUInt.allocationSize(value.`round`) +
+            FfiConverterOptionalString.allocationSize(value.`source`)
+    )
+
+    override fun write(value: OtpEntryView, buf: ByteBuffer) {
+            FfiConverterUInt.write(value.`remaining`, buf)
+            FfiConverterBoolean.write(value.`submitting`, buf)
+            FfiConverterBoolean.write(value.`resending`, buf)
+            FfiConverterBoolean.write(value.`canResend`, buf)
+            FfiConverterBoolean.write(value.`takesCode`, buf)
+            FfiConverterBoolean.write(value.`done`, buf)
+            FfiConverterBoolean.write(value.`willAutoResend`, buf)
+            FfiConverterString.write(value.`message`, buf)
+            FfiConverterOptionalString.write(value.`error`, buf)
+            FfiConverterULong.write(value.`issuedAt`, buf)
+            FfiConverterUInt.write(value.`round`, buf)
+            FfiConverterOptionalString.write(value.`source`, buf)
+    }
+}
+
+
+
+/**
  * A `<select>` option: what VTOP expects back and what to show.
  */
 data class OutingChoice (
@@ -8841,6 +9187,50 @@ public object FfiConverterTypePlannedCourse: FfiConverterRustBuffer<PlannedCours
     override fun write(value: PlannedCourse, buf: ByteBuffer) {
             FfiConverterDouble.write(value.`credits`, buf)
             FfiConverterString.write(value.`grade`, buf)
+    }
+}
+
+
+
+/**
+ * Platform configuration passed into `Core::new` alongside the 4 platform I/O ports.
+ */
+data class PlatformConfig (
+    val `dev`: DevConfig
+    , 
+    /**
+     * The name the server shows for this phone ("OnePlus CPH2573").
+     */
+    val `deviceLabel`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePlatformConfig: FfiConverterRustBuffer<PlatformConfig> {
+    override fun read(buf: ByteBuffer): PlatformConfig {
+        return PlatformConfig(
+            FfiConverterTypeDevConfig.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: PlatformConfig) = (
+            FfiConverterTypeDevConfig.allocationSize(value.`dev`) +
+            FfiConverterString.allocationSize(value.`deviceLabel`)
+    )
+
+    override fun write(value: PlatformConfig, buf: ByteBuffer) {
+            FfiConverterTypeDevConfig.write(value.`dev`, buf)
+            FfiConverterString.write(value.`deviceLabel`, buf)
     }
 }
 
@@ -10427,6 +10817,130 @@ public object FfiConverterTypeSettingsHost: FfiConverterRustBuffer<SettingsHost>
             FfiConverterBoolean.write(value.`dndAccess`, buf)
             FfiConverterBoolean.write(value.`livePromoted`, buf)
             FfiConverterOptionalString.write(value.`semester`, buf)
+    }
+}
+
+
+
+/**
+ * What the shell shows of the core, as one snapshot.
+ */
+data class ShellView (
+    /**
+     * Bumped on every change; a watch only ever delivers a higher one.
+     */
+    val `version`: kotlin.ULong
+    , 
+    /**
+     * Where the app is between start and the shell.
+     */
+    val `phase`: AppPhase
+    , 
+    /**
+     * Who is signed in, and where their account stands.
+     */
+    val `account`: AccountStatus
+    , 
+    val `settings`: Settings
+    , 
+    /**
+     * The semester list and pick.
+     */
+    val `semesters`: SemesterState
+    , 
+    /**
+     * How background sync stands, read from `settings`.
+     */
+    val `syncHealth`: SyncHealth
+    , 
+    /**
+     * Why it is paused, as shown ("Paused: …"); None while active.
+     */
+    val `syncPaused`: kotlin.String?
+    , 
+    /**
+     * A foreground "Fetch all" (`RunKey::FetchAll`) runs.
+     */
+    val `fetchAllRunning`: kotlin.Boolean
+    , 
+    /**
+     * The tracked runs: running ones oldest first, then finished ones newest first.
+     */
+    val `activity`: List<ActivityEntry>
+    , 
+    /**
+     * Changes that came after the inbox (or their page) was last seen.
+     */
+    val `unseenChanges`: kotlin.UInt
+    , 
+    /**
+     * The consent prompt open now.
+     */
+    val `consent`: ConsentAsk
+    , 
+    /**
+     * The OTP prompt open now.
+     */
+    val `otp`: OtpChallenge?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeShellView: FfiConverterRustBuffer<ShellView> {
+    override fun read(buf: ByteBuffer): ShellView {
+        return ShellView(
+            FfiConverterULong.read(buf),
+            FfiConverterTypeAppPhase.read(buf),
+            FfiConverterTypeAccountStatus.read(buf),
+            FfiConverterTypeSettings.read(buf),
+            FfiConverterTypeSemesterState.read(buf),
+            FfiConverterTypeSyncHealth.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterSequenceTypeActivityEntry.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterTypeConsentAsk.read(buf),
+            FfiConverterOptionalTypeOtpChallenge.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ShellView) = (
+            FfiConverterULong.allocationSize(value.`version`) +
+            FfiConverterTypeAppPhase.allocationSize(value.`phase`) +
+            FfiConverterTypeAccountStatus.allocationSize(value.`account`) +
+            FfiConverterTypeSettings.allocationSize(value.`settings`) +
+            FfiConverterTypeSemesterState.allocationSize(value.`semesters`) +
+            FfiConverterTypeSyncHealth.allocationSize(value.`syncHealth`) +
+            FfiConverterOptionalString.allocationSize(value.`syncPaused`) +
+            FfiConverterBoolean.allocationSize(value.`fetchAllRunning`) +
+            FfiConverterSequenceTypeActivityEntry.allocationSize(value.`activity`) +
+            FfiConverterUInt.allocationSize(value.`unseenChanges`) +
+            FfiConverterTypeConsentAsk.allocationSize(value.`consent`) +
+            FfiConverterOptionalTypeOtpChallenge.allocationSize(value.`otp`)
+    )
+
+    override fun write(value: ShellView, buf: ByteBuffer) {
+            FfiConverterULong.write(value.`version`, buf)
+            FfiConverterTypeAppPhase.write(value.`phase`, buf)
+            FfiConverterTypeAccountStatus.write(value.`account`, buf)
+            FfiConverterTypeSettings.write(value.`settings`, buf)
+            FfiConverterTypeSemesterState.write(value.`semesters`, buf)
+            FfiConverterTypeSyncHealth.write(value.`syncHealth`, buf)
+            FfiConverterOptionalString.write(value.`syncPaused`, buf)
+            FfiConverterBoolean.write(value.`fetchAllRunning`, buf)
+            FfiConverterSequenceTypeActivityEntry.write(value.`activity`, buf)
+            FfiConverterUInt.write(value.`unseenChanges`, buf)
+            FfiConverterTypeConsentAsk.write(value.`consent`, buf)
+            FfiConverterOptionalTypeOtpChallenge.write(value.`otp`, buf)
     }
 }
 
@@ -15201,6 +15715,116 @@ public object FfiConverterTypeAssistantAsk : FfiConverterRustBuffer<AssistantAsk
 
 
 /**
+ * What OTP auto-fill asks of the sheet.
+ */
+sealed class AutofillStep {
+    
+    /**
+     * It watches the mail: the sheet stays its pill until a code comes or the wait ends.
+     */
+    object Watching : AutofillStep()
+    
+    
+    /**
+     * Put `code` in the field and submit it.
+     */
+    data class Fill(
+        val `code`: kotlin.String) : AutofillStep()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * It stopped watching this round. `open`: nothing more will come by itself, so the sheet
+     * opens for the student to type the code.
+     */
+    data class Ended(
+        val `open`: kotlin.Boolean) : AutofillStep()
+        
+    {
+        
+
+        companion object
+    }
+    
+
+    
+
+    
+    
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeAutofillStep : FfiConverterRustBuffer<AutofillStep>{
+    override fun read(buf: ByteBuffer): AutofillStep {
+        return when(buf.getInt()) {
+            1 -> AutofillStep.Watching
+            2 -> AutofillStep.Fill(
+                FfiConverterString.read(buf),
+                )
+            3 -> AutofillStep.Ended(
+                FfiConverterBoolean.read(buf),
+                )
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: AutofillStep): ULong = when(value) {
+        is AutofillStep.Watching -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is AutofillStep.Fill -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`code`)
+            )
+        }
+        is AutofillStep.Ended -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterBoolean.allocationSize(value.`open`)
+            )
+        }
+    }
+
+    override fun write(value: AutofillStep, buf: ByteBuffer) {
+        when(value) {
+            is AutofillStep.Watching -> {
+                buf.putInt(1)
+                Unit
+            }
+            is AutofillStep.Fill -> {
+                buf.putInt(2)
+                FfiConverterString.write(value.`code`, buf)
+                Unit
+            }
+            is AutofillStep.Ended -> {
+                buf.putInt(3)
+                FfiConverterBoolean.write(value.`open`, buf)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+}
+
+
+
+
+
+/**
  * How a biometric WorkManager run ended.
  */
 sealed class BiometricRun {
@@ -16086,6 +16710,209 @@ public object FfiConverterTypeConfirmFrom: FfiConverterRustBuffer<ConfirmFrom> {
 
     override fun write(value: ConfirmFrom, buf: ByteBuffer) {
         buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
+ * The student's answer to a [`ConsentAsk`], sent to `Core::consent_answer`.
+ * Only the variants fitting the prompt's kind are accepted; any other is logged and treated as deny.
+ */
+
+enum class ConsentAnswer {
+    
+    SEND,
+    CANCEL,
+    DONT_ASK_AGAIN,
+    SHARE,
+    NOT_NOW,
+    APPROVE,
+    DENY;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeConsentAnswer: FfiConverterRustBuffer<ConsentAnswer> {
+    override fun read(buf: ByteBuffer) = try {
+        ConsentAnswer.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: ConsentAnswer) = 4UL
+
+    override fun write(value: ConsentAnswer, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
+ * The consent prompt to show now, in the shell.
+ */
+sealed class ConsentAsk {
+    
+    object None : ConsentAsk()
+    
+    
+    data class Cookie(
+        val `id`: kotlin.ULong, 
+        val `flow`: kotlin.String, 
+        val `kind`: vitapmate.domain.CookieKind, 
+        val `payload`: vitapmate.domain.CookiePayload, 
+        val `action`: kotlin.String, 
+        val `server`: kotlin.String) : ConsentAsk()
+        
+    {
+        
+
+        companion object
+    }
+    
+    data class Regno(
+        val `id`: kotlin.ULong, 
+        val `flow`: kotlin.String) : ConsentAsk()
+        
+    {
+        
+
+        companion object
+    }
+    
+    data class Handover(
+        val `id`: kotlin.ULong, 
+        val `flow`: kotlin.String, 
+        val `ask`: vitapmate.domain.HandoverAsk, 
+        val `phase`: vitapmate.domain.HandoverSheetPhase) : ConsentAsk()
+        
+    {
+        
+
+        companion object
+    }
+    
+
+    
+
+    
+    
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeConsentAsk : FfiConverterRustBuffer<ConsentAsk>{
+    override fun read(buf: ByteBuffer): ConsentAsk {
+        return when(buf.getInt()) {
+            1 -> ConsentAsk.None
+            2 -> ConsentAsk.Cookie(
+                FfiConverterULong.read(buf),
+                FfiConverterString.read(buf),
+                FfiConverterTypeCookieKind.read(buf),
+                FfiConverterTypeCookiePayload.read(buf),
+                FfiConverterString.read(buf),
+                FfiConverterString.read(buf),
+                )
+            3 -> ConsentAsk.Regno(
+                FfiConverterULong.read(buf),
+                FfiConverterString.read(buf),
+                )
+            4 -> ConsentAsk.Handover(
+                FfiConverterULong.read(buf),
+                FfiConverterString.read(buf),
+                FfiConverterTypeHandoverAsk.read(buf),
+                FfiConverterTypeHandoverSheetPhase.read(buf),
+                )
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: ConsentAsk): ULong = when(value) {
+        is ConsentAsk.None -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is ConsentAsk.Cookie -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterULong.allocationSize(value.`id`)
+                + FfiConverterString.allocationSize(value.`flow`)
+                + FfiConverterTypeCookieKind.allocationSize(value.`kind`)
+                + FfiConverterTypeCookiePayload.allocationSize(value.`payload`)
+                + FfiConverterString.allocationSize(value.`action`)
+                + FfiConverterString.allocationSize(value.`server`)
+            )
+        }
+        is ConsentAsk.Regno -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterULong.allocationSize(value.`id`)
+                + FfiConverterString.allocationSize(value.`flow`)
+            )
+        }
+        is ConsentAsk.Handover -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterULong.allocationSize(value.`id`)
+                + FfiConverterString.allocationSize(value.`flow`)
+                + FfiConverterTypeHandoverAsk.allocationSize(value.`ask`)
+                + FfiConverterTypeHandoverSheetPhase.allocationSize(value.`phase`)
+            )
+        }
+    }
+
+    override fun write(value: ConsentAsk, buf: ByteBuffer) {
+        when(value) {
+            is ConsentAsk.None -> {
+                buf.putInt(1)
+                Unit
+            }
+            is ConsentAsk.Cookie -> {
+                buf.putInt(2)
+                FfiConverterULong.write(value.`id`, buf)
+                FfiConverterString.write(value.`flow`, buf)
+                FfiConverterTypeCookieKind.write(value.`kind`, buf)
+                FfiConverterTypeCookiePayload.write(value.`payload`, buf)
+                FfiConverterString.write(value.`action`, buf)
+                FfiConverterString.write(value.`server`, buf)
+                Unit
+            }
+            is ConsentAsk.Regno -> {
+                buf.putInt(3)
+                FfiConverterULong.write(value.`id`, buf)
+                FfiConverterString.write(value.`flow`, buf)
+                Unit
+            }
+            is ConsentAsk.Handover -> {
+                buf.putInt(4)
+                FfiConverterULong.write(value.`id`, buf)
+                FfiConverterString.write(value.`flow`, buf)
+                FfiConverterTypeHandoverAsk.write(value.`ask`, buf)
+                FfiConverterTypeHandoverSheetPhase.write(value.`phase`, buf)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
     }
 }
 
@@ -17233,6 +18060,158 @@ public object FfiConverterTypeForwardingOp: FfiConverterRustBuffer<ForwardingOp>
 
     override fun write(value: ForwardingOp, buf: ByteBuffer) {
         buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
+ * The forwarding sheet's state: `status` is None before it loaded.
+ */
+sealed class ForwardingPhase {
+    
+    data class Idle(
+        val `status`: vitapmate.domain.Forwarding?) : ForwardingPhase()
+        
+    {
+        
+
+        companion object
+    }
+    
+    data class Busy(
+        val `op`: vitapmate.domain.ForwardingOp, 
+        val `status`: vitapmate.domain.Forwarding?) : ForwardingPhase()
+        
+    {
+        
+
+        companion object
+    }
+    
+
+    
+
+    
+    
+    /**
+     * The student's action running, if any.
+     */ fun `busy`(): ForwardingOp? {
+            return FfiConverterOptionalTypeForwardingOp.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vmate_domain_fn_method_forwardingphase_busy(FfiConverterTypeForwardingPhase.lower(this),
+        _status)
+}
+    )
+    }
+    
+
+     fun `finish`(): ForwardingPhase {
+            return FfiConverterTypeForwardingPhase.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vmate_domain_fn_method_forwardingphase_finish(FfiConverterTypeForwardingPhase.lower(this),
+        _status)
+}
+    )
+    }
+    
+
+    
+    /**
+     * `value` read from Rust, keeping the action running.
+     */ fun `shown`(`value`: Forwarding): ForwardingPhase {
+            return FfiConverterTypeForwardingPhase.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vmate_domain_fn_method_forwardingphase_shown(FfiConverterTypeForwardingPhase.lower(this),
+        
+        FfiConverterTypeForwarding.lower(`value`),_status)
+}
+    )
+    }
+    
+
+    
+    /**
+     * Network `op` starting; None while another runs (one at a time), and for a local one,
+     * which never marks the sheet busy.
+     */ fun `start`(`op`: ForwardingOp): ForwardingPhase? {
+            return FfiConverterOptionalTypeForwardingPhase.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vmate_domain_fn_method_forwardingphase_start(FfiConverterTypeForwardingPhase.lower(this),
+        
+        FfiConverterTypeForwardingOp.lower(`op`),_status)
+}
+    )
+    }
+    
+
+     fun `status`(): Forwarding? {
+            return FfiConverterOptionalTypeForwarding.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vmate_domain_fn_method_forwardingphase_status(FfiConverterTypeForwardingPhase.lower(this),
+        _status)
+}
+    )
+    }
+    
+
+    
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeForwardingPhase : FfiConverterRustBuffer<ForwardingPhase>{
+    override fun read(buf: ByteBuffer): ForwardingPhase {
+        return when(buf.getInt()) {
+            1 -> ForwardingPhase.Idle(
+                FfiConverterOptionalTypeForwarding.read(buf),
+                )
+            2 -> ForwardingPhase.Busy(
+                FfiConverterTypeForwardingOp.read(buf),
+                FfiConverterOptionalTypeForwarding.read(buf),
+                )
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: ForwardingPhase): ULong = when(value) {
+        is ForwardingPhase.Idle -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterOptionalTypeForwarding.allocationSize(value.`status`)
+            )
+        }
+        is ForwardingPhase.Busy -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterTypeForwardingOp.allocationSize(value.`op`)
+                + FfiConverterOptionalTypeForwarding.allocationSize(value.`status`)
+            )
+        }
+    }
+
+    override fun write(value: ForwardingPhase, buf: ByteBuffer) {
+        when(value) {
+            is ForwardingPhase.Idle -> {
+                buf.putInt(1)
+                FfiConverterOptionalTypeForwarding.write(value.`status`, buf)
+                Unit
+            }
+            is ForwardingPhase.Busy -> {
+                buf.putInt(2)
+                FfiConverterTypeForwardingOp.write(value.`op`, buf)
+                FfiConverterOptionalTypeForwarding.write(value.`status`, buf)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
     }
 }
 
@@ -20049,6 +21028,51 @@ public object FfiConverterTypePauseReason : FfiConverterRustBuffer<PauseReason>{
 
 
 /**
+ * Platform-side cleanup actions requested by the core.
+ */
+
+enum class PlatformCleanup {
+    
+    CLEAR_WEB_VIEW_COOKIES,
+    RESCHEDULE_BACKGROUND_SYNC,
+    /**
+     * The last student's things went: drop what the app shows of them (Gmail, forwarding).
+     */
+    STUDENT_FORGOTTEN,
+    /**
+     * Forwarding or Gmail may have changed (an address moved, Google refused): read both again.
+     */
+    MAIL_SOURCES_CHANGED;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePlatformCleanup: FfiConverterRustBuffer<PlatformCleanup> {
+    override fun read(buf: ByteBuffer) = try {
+        PlatformCleanup.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: PlatformCleanup) = 4UL
+
+    override fun write(value: PlatformCleanup, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
  * One typed value from Android's SharedPreferences, for one-time import.
  */
 sealed class PrefValue {
@@ -20276,18 +21300,15 @@ public object FfiConverterTypeProblemKind: FfiConverterRustBuffer<ProblemKind> {
 
 
 /**
- * The single active interactive prompt.
+ * One message on the account-proof WebSocket.
  */
-sealed class Prompt {
+sealed class ProofFrame {
     
-    data class Cookie(
-        val `id`: kotlin.ULong, 
-        val `flow`: kotlin.String, 
-        val `kind`: vitapmate.domain.CookieKind, 
-        val `payload`: vitapmate.domain.CookiePayload, 
-        val `action`: kotlin.String, 
-        val `server`: kotlin.String, 
-        val `expiresAtMs`: kotlin.Long) : Prompt()
+    /**
+     * The tlsn session, either way.
+     */
+    data class Binary(
+        val `data`: kotlin.ByteArray) : ProofFrame()
         
     {
         
@@ -20295,43 +21316,11 @@ sealed class Prompt {
         companion object
     }
     
-    data class Regno(
-        val `id`: kotlin.ULong, 
-        val `flow`: kotlin.String, 
-        val `expiresAtMs`: kotlin.Long) : Prompt()
-        
-    {
-        
-
-        companion object
-    }
-    
-    data class Handover(
-        val `id`: kotlin.ULong, 
-        val `flow`: kotlin.String, 
-        val `ask`: vitapmate.domain.HandoverAsk, 
-        val `phase`: vitapmate.domain.HandoverSheetPhase, 
-        val `expiresAtMs`: kotlin.Long) : Prompt()
-        
-    {
-        
-
-        companion object
-    }
-    
-    data class Otp(
-        val `id`: kotlin.ULong, 
-        val `flow`: kotlin.String, 
-        val `message`: kotlin.String, 
-        val `issuedAt`: kotlin.ULong, 
-        val `remainingSecs`: kotlin.UInt, 
-        val `submitting`: kotlin.Boolean, 
-        val `resending`: kotlin.Boolean, 
-        val `canResend`: kotlin.Boolean, 
-        val `takesCode`: kotlin.Boolean, 
-        val `willAutoResend`: kotlin.Boolean, 
-        val `error`: kotlin.String?, 
-        val `round`: kotlin.UInt) : Prompt()
+    /**
+     * The engine's last message: proved, or why not.
+     */
+    data class Text(
+        val `text`: kotlin.String) : ProofFrame()
         
     {
         
@@ -20352,350 +21341,46 @@ sealed class Prompt {
 /**
  * @suppress
  */
-public object FfiConverterTypePrompt : FfiConverterRustBuffer<Prompt>{
-    override fun read(buf: ByteBuffer): Prompt {
+public object FfiConverterTypeProofFrame : FfiConverterRustBuffer<ProofFrame>{
+    override fun read(buf: ByteBuffer): ProofFrame {
         return when(buf.getInt()) {
-            1 -> Prompt.Cookie(
-                FfiConverterULong.read(buf),
-                FfiConverterString.read(buf),
-                FfiConverterTypeCookieKind.read(buf),
-                FfiConverterTypeCookiePayload.read(buf),
-                FfiConverterString.read(buf),
-                FfiConverterString.read(buf),
-                FfiConverterLong.read(buf),
+            1 -> ProofFrame.Binary(
+                FfiConverterByteArray.read(buf),
                 )
-            2 -> Prompt.Regno(
-                FfiConverterULong.read(buf),
+            2 -> ProofFrame.Text(
                 FfiConverterString.read(buf),
-                FfiConverterLong.read(buf),
-                )
-            3 -> Prompt.Handover(
-                FfiConverterULong.read(buf),
-                FfiConverterString.read(buf),
-                FfiConverterTypeHandoverAsk.read(buf),
-                FfiConverterTypeHandoverSheetPhase.read(buf),
-                FfiConverterLong.read(buf),
-                )
-            4 -> Prompt.Otp(
-                FfiConverterULong.read(buf),
-                FfiConverterString.read(buf),
-                FfiConverterString.read(buf),
-                FfiConverterULong.read(buf),
-                FfiConverterUInt.read(buf),
-                FfiConverterBoolean.read(buf),
-                FfiConverterBoolean.read(buf),
-                FfiConverterBoolean.read(buf),
-                FfiConverterBoolean.read(buf),
-                FfiConverterBoolean.read(buf),
-                FfiConverterOptionalString.read(buf),
-                FfiConverterUInt.read(buf),
                 )
             else -> throw RuntimeException("invalid enum value, something is very wrong!!")
         }
     }
 
-    override fun allocationSize(value: Prompt): ULong = when(value) {
-        is Prompt.Cookie -> {
+    override fun allocationSize(value: ProofFrame): ULong = when(value) {
+        is ProofFrame.Binary -> {
             // Add the size for the Int that specifies the variant plus the size needed for all fields
             (
                 4UL
-                + FfiConverterULong.allocationSize(value.`id`)
-                + FfiConverterString.allocationSize(value.`flow`)
-                + FfiConverterTypeCookieKind.allocationSize(value.`kind`)
-                + FfiConverterTypeCookiePayload.allocationSize(value.`payload`)
-                + FfiConverterString.allocationSize(value.`action`)
-                + FfiConverterString.allocationSize(value.`server`)
-                + FfiConverterLong.allocationSize(value.`expiresAtMs`)
+                + FfiConverterByteArray.allocationSize(value.`data`)
             )
         }
-        is Prompt.Regno -> {
+        is ProofFrame.Text -> {
             // Add the size for the Int that specifies the variant plus the size needed for all fields
             (
                 4UL
-                + FfiConverterULong.allocationSize(value.`id`)
-                + FfiConverterString.allocationSize(value.`flow`)
-                + FfiConverterLong.allocationSize(value.`expiresAtMs`)
-            )
-        }
-        is Prompt.Handover -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-                + FfiConverterULong.allocationSize(value.`id`)
-                + FfiConverterString.allocationSize(value.`flow`)
-                + FfiConverterTypeHandoverAsk.allocationSize(value.`ask`)
-                + FfiConverterTypeHandoverSheetPhase.allocationSize(value.`phase`)
-                + FfiConverterLong.allocationSize(value.`expiresAtMs`)
-            )
-        }
-        is Prompt.Otp -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-                + FfiConverterULong.allocationSize(value.`id`)
-                + FfiConverterString.allocationSize(value.`flow`)
-                + FfiConverterString.allocationSize(value.`message`)
-                + FfiConverterULong.allocationSize(value.`issuedAt`)
-                + FfiConverterUInt.allocationSize(value.`remainingSecs`)
-                + FfiConverterBoolean.allocationSize(value.`submitting`)
-                + FfiConverterBoolean.allocationSize(value.`resending`)
-                + FfiConverterBoolean.allocationSize(value.`canResend`)
-                + FfiConverterBoolean.allocationSize(value.`takesCode`)
-                + FfiConverterBoolean.allocationSize(value.`willAutoResend`)
-                + FfiConverterOptionalString.allocationSize(value.`error`)
-                + FfiConverterUInt.allocationSize(value.`round`)
+                + FfiConverterString.allocationSize(value.`text`)
             )
         }
     }
 
-    override fun write(value: Prompt, buf: ByteBuffer) {
+    override fun write(value: ProofFrame, buf: ByteBuffer) {
         when(value) {
-            is Prompt.Cookie -> {
+            is ProofFrame.Binary -> {
                 buf.putInt(1)
-                FfiConverterULong.write(value.`id`, buf)
-                FfiConverterString.write(value.`flow`, buf)
-                FfiConverterTypeCookieKind.write(value.`kind`, buf)
-                FfiConverterTypeCookiePayload.write(value.`payload`, buf)
-                FfiConverterString.write(value.`action`, buf)
-                FfiConverterString.write(value.`server`, buf)
-                FfiConverterLong.write(value.`expiresAtMs`, buf)
+                FfiConverterByteArray.write(value.`data`, buf)
                 Unit
             }
-            is Prompt.Regno -> {
+            is ProofFrame.Text -> {
                 buf.putInt(2)
-                FfiConverterULong.write(value.`id`, buf)
-                FfiConverterString.write(value.`flow`, buf)
-                FfiConverterLong.write(value.`expiresAtMs`, buf)
-                Unit
-            }
-            is Prompt.Handover -> {
-                buf.putInt(3)
-                FfiConverterULong.write(value.`id`, buf)
-                FfiConverterString.write(value.`flow`, buf)
-                FfiConverterTypeHandoverAsk.write(value.`ask`, buf)
-                FfiConverterTypeHandoverSheetPhase.write(value.`phase`, buf)
-                FfiConverterLong.write(value.`expiresAtMs`, buf)
-                Unit
-            }
-            is Prompt.Otp -> {
-                buf.putInt(4)
-                FfiConverterULong.write(value.`id`, buf)
-                FfiConverterString.write(value.`flow`, buf)
-                FfiConverterString.write(value.`message`, buf)
-                FfiConverterULong.write(value.`issuedAt`, buf)
-                FfiConverterUInt.write(value.`remainingSecs`, buf)
-                FfiConverterBoolean.write(value.`submitting`, buf)
-                FfiConverterBoolean.write(value.`resending`, buf)
-                FfiConverterBoolean.write(value.`canResend`, buf)
-                FfiConverterBoolean.write(value.`takesCode`, buf)
-                FfiConverterBoolean.write(value.`willAutoResend`, buf)
-                FfiConverterOptionalString.write(value.`error`, buf)
-                FfiConverterUInt.write(value.`round`, buf)
-                Unit
-            }
-        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
-    }
-}
-
-
-
-
-
-/**
- * Discriminant for [`Prompt`].
- */
-
-enum class PromptKind {
-    
-    COOKIE,
-    REGNO,
-    HANDOVER,
-    OTP;
-
-    
-
-
-    companion object
-}
-
-
-/**
- * @suppress
- */
-public object FfiConverterTypePromptKind: FfiConverterRustBuffer<PromptKind> {
-    override fun read(buf: ByteBuffer) = try {
-        PromptKind.values()[buf.getInt() - 1]
-    } catch (e: IndexOutOfBoundsException) {
-        throw RuntimeException("invalid enum value, something is very wrong!!", e)
-    }
-
-    override fun allocationSize(value: PromptKind) = 4UL
-
-    override fun write(value: PromptKind, buf: ByteBuffer) {
-        buf.putInt(value.ordinal + 1)
-    }
-}
-
-
-
-
-
-/**
- * The student's response to an active [`Prompt`].
- */
-sealed class PromptReply {
-    
-    data class Cookie(
-        val `allow`: kotlin.Boolean, 
-        val `remember`: kotlin.Boolean) : PromptReply()
-        
-    {
-        
-
-        companion object
-    }
-    
-    data class Regno(
-        val `share`: kotlin.Boolean) : PromptReply()
-        
-    {
-        
-
-        companion object
-    }
-    
-    data class Handover(
-        val `approve`: kotlin.Boolean) : PromptReply()
-        
-    {
-        
-
-        companion object
-    }
-    
-    data class OtpSubmit(
-        val `code`: kotlin.String) : PromptReply()
-        
-    {
-        
-
-        companion object
-    }
-    
-    object OtpResend : PromptReply()
-    
-    
-    object OtpCancel : PromptReply()
-    
-    
-
-    
-
-    
-    
-
-
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypePromptReply : FfiConverterRustBuffer<PromptReply>{
-    override fun read(buf: ByteBuffer): PromptReply {
-        return when(buf.getInt()) {
-            1 -> PromptReply.Cookie(
-                FfiConverterBoolean.read(buf),
-                FfiConverterBoolean.read(buf),
-                )
-            2 -> PromptReply.Regno(
-                FfiConverterBoolean.read(buf),
-                )
-            3 -> PromptReply.Handover(
-                FfiConverterBoolean.read(buf),
-                )
-            4 -> PromptReply.OtpSubmit(
-                FfiConverterString.read(buf),
-                )
-            5 -> PromptReply.OtpResend
-            6 -> PromptReply.OtpCancel
-            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
-        }
-    }
-
-    override fun allocationSize(value: PromptReply): ULong = when(value) {
-        is PromptReply.Cookie -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-                + FfiConverterBoolean.allocationSize(value.`allow`)
-                + FfiConverterBoolean.allocationSize(value.`remember`)
-            )
-        }
-        is PromptReply.Regno -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-                + FfiConverterBoolean.allocationSize(value.`share`)
-            )
-        }
-        is PromptReply.Handover -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-                + FfiConverterBoolean.allocationSize(value.`approve`)
-            )
-        }
-        is PromptReply.OtpSubmit -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-                + FfiConverterString.allocationSize(value.`code`)
-            )
-        }
-        is PromptReply.OtpResend -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-            )
-        }
-        is PromptReply.OtpCancel -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-            )
-        }
-    }
-
-    override fun write(value: PromptReply, buf: ByteBuffer) {
-        when(value) {
-            is PromptReply.Cookie -> {
-                buf.putInt(1)
-                FfiConverterBoolean.write(value.`allow`, buf)
-                FfiConverterBoolean.write(value.`remember`, buf)
-                Unit
-            }
-            is PromptReply.Regno -> {
-                buf.putInt(2)
-                FfiConverterBoolean.write(value.`share`, buf)
-                Unit
-            }
-            is PromptReply.Handover -> {
-                buf.putInt(3)
-                FfiConverterBoolean.write(value.`approve`, buf)
-                Unit
-            }
-            is PromptReply.OtpSubmit -> {
-                buf.putInt(4)
-                FfiConverterString.write(value.`code`, buf)
-                Unit
-            }
-            is PromptReply.OtpResend -> {
-                buf.putInt(5)
-                Unit
-            }
-            is PromptReply.OtpCancel -> {
-                buf.putInt(6)
+                FfiConverterString.write(value.`text`, buf)
                 Unit
             }
         }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
@@ -21058,6 +21743,113 @@ public object FfiConverterTypeScoreBand: FfiConverterRustBuffer<ScoreBand> {
 
     override fun write(value: ScoreBand, buf: ByteBuffer) {
         buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
+ * Result of opening a sealed secret through `SecretPort::open`.
+ */
+sealed class SecretOpen {
+    
+    data class Opened(
+        val `plain`: kotlin.ByteArray) : SecretOpen()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * Sealed under another key (restored onto another phone, or key gone after reinstall),
+     * or malformed ciphertext: will never open here.
+     */
+    object WrongKey : SecretOpen()
+    
+    
+    /**
+     * Temporary Keystore failure: the ciphertext stays on disk and may open on the next try.
+     */
+    data class Unavailable(
+        val `reason`: kotlin.String) : SecretOpen()
+        
+    {
+        
+
+        companion object
+    }
+    
+
+    
+
+    
+    
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSecretOpen : FfiConverterRustBuffer<SecretOpen>{
+    override fun read(buf: ByteBuffer): SecretOpen {
+        return when(buf.getInt()) {
+            1 -> SecretOpen.Opened(
+                FfiConverterByteArray.read(buf),
+                )
+            2 -> SecretOpen.WrongKey
+            3 -> SecretOpen.Unavailable(
+                FfiConverterString.read(buf),
+                )
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: SecretOpen): ULong = when(value) {
+        is SecretOpen.Opened -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterByteArray.allocationSize(value.`plain`)
+            )
+        }
+        is SecretOpen.WrongKey -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is SecretOpen.Unavailable -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`reason`)
+            )
+        }
+    }
+
+    override fun write(value: SecretOpen, buf: ByteBuffer) {
+        when(value) {
+            is SecretOpen.Opened -> {
+                buf.putInt(1)
+                FfiConverterByteArray.write(value.`plain`, buf)
+                Unit
+            }
+            is SecretOpen.WrongKey -> {
+                buf.putInt(2)
+                Unit
+            }
+            is SecretOpen.Unavailable -> {
+                buf.putInt(3)
+                FfiConverterString.write(value.`reason`, buf)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
     }
 }
 
@@ -25450,6 +26242,38 @@ public object FfiConverterOptionalTypeMessReplaces: FfiConverterRustBuffer<MessR
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypeOtpChallenge: FfiConverterRustBuffer<OtpChallenge?> {
+    override fun read(buf: ByteBuffer): OtpChallenge? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeOtpChallenge.read(buf)
+    }
+
+    override fun allocationSize(value: OtpChallenge?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeOtpChallenge.allocationSize(value)
+        }
+    }
+
+    override fun write(value: OtpChallenge?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeOtpChallenge.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalTypeSettingConfirm: FfiConverterRustBuffer<SettingConfirm?> {
     override fun read(buf: ByteBuffer): SettingConfirm? {
         if (buf.get().toInt() == 0) {
@@ -26698,6 +27522,38 @@ public object FfiConverterOptionalTypeDocKind: FfiConverterRustBuffer<DocKind?> 
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypeForwarding: FfiConverterRustBuffer<Forwarding?> {
+    override fun read(buf: ByteBuffer): Forwarding? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeForwarding.read(buf)
+    }
+
+    override fun allocationSize(value: Forwarding?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeForwarding.allocationSize(value)
+        }
+    }
+
+    override fun write(value: Forwarding?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeForwarding.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalTypeForwardingHint: FfiConverterRustBuffer<ForwardingHint?> {
     override fun read(buf: ByteBuffer): ForwardingHint? {
         if (buf.get().toInt() == 0) {
@@ -26752,6 +27608,70 @@ public object FfiConverterOptionalTypeForwardingOffKind: FfiConverterRustBuffer<
         } else {
             buf.put(1)
             FfiConverterTypeForwardingOffKind.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeForwardingOp: FfiConverterRustBuffer<ForwardingOp?> {
+    override fun read(buf: ByteBuffer): ForwardingOp? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeForwardingOp.read(buf)
+    }
+
+    override fun allocationSize(value: ForwardingOp?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeForwardingOp.allocationSize(value)
+        }
+    }
+
+    override fun write(value: ForwardingOp?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeForwardingOp.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeForwardingPhase: FfiConverterRustBuffer<ForwardingPhase?> {
+    override fun read(buf: ByteBuffer): ForwardingPhase? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeForwardingPhase.read(buf)
+    }
+
+    override fun allocationSize(value: ForwardingPhase?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeForwardingPhase.allocationSize(value)
+        }
+    }
+
+    override fun write(value: ForwardingPhase?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeForwardingPhase.write(value, buf)
         }
     }
 }
@@ -27180,6 +28100,34 @@ public object FfiConverterSequenceTypeAccessKey: FfiConverterRustBuffer<List<Acc
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeAccessKey.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeActivityEntry: FfiConverterRustBuffer<List<ActivityEntry>> {
+    override fun read(buf: ByteBuffer): List<ActivityEntry> {
+        val len = buf.getInt()
+        return List<ActivityEntry>(len) {
+            FfiConverterTypeActivityEntry.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<ActivityEntry>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeActivityEntry.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<ActivityEntry>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeActivityEntry.write(it, buf)
         }
     }
 }
@@ -28076,6 +29024,34 @@ public object FfiConverterSequenceTypeGuideSection: FfiConverterRustBuffer<List<
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeGuideSection.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeHeader: FfiConverterRustBuffer<List<Header>> {
+    override fun read(buf: ByteBuffer): List<Header> {
+        val len = buf.getInt()
+        return List<Header>(len) {
+            FfiConverterTypeHeader.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<Header>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeHeader.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<Header>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeHeader.write(it, buf)
         }
     }
 }
@@ -29725,6 +30701,20 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
         }
     }
 }
+        /**
+         * The shell before the core started: `settings` (read from disk), and nothing else yet.
+         */ fun `shellBoot`(`settings`: Settings): ShellView {
+            return FfiConverterTypeShellView.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vmate_domain_fn_func_shell_boot(
+    
+        
+        FfiConverterTypeSettings.lower(`settings`),_status)
+}
+    )
+    }
+    
+
         /**
          * The mess menu in use: the one document marked as the menu (the newest, for an index saved
          * while several could be).

@@ -10,8 +10,8 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 import vitapmate.core.SecretException
-import vitapmate.core.SecretOpen
 import vitapmate.core.SecretPort
+import vitapmate.domain.SecretOpen
 import vitapmate.observability.Log
 
 /**

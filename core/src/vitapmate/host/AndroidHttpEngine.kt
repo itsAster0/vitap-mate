@@ -21,10 +21,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asExecutor
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
-import vitapmate.core.Header
-import vitapmate.core.HttpRequest
 import vitapmate.core.HttpResponse
 import vitapmate.core.TransportException
+import vitapmate.domain.Header
+import vitapmate.domain.HttpRequest
 import vitapmate.observability.Log
 
 /**

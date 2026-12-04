@@ -7,30 +7,53 @@ import java.net.DatagramSocket
 import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.SocketTimeoutException
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import vitapmate.core.Datagram
 import vitapmate.core.TransportException
-import vitapmate.core.UdpSocket
+import vitapmate.domain.Datagram
 
 /**
  * UDP sockets and DNS on the active Android network, backing [AndroidNetPort] (Rust's vtop-wire
- * client runs on them; blocking calls run on [Dispatchers.IO]).
+ * client runs on them; blocking calls run on [Dispatchers.IO]). Sockets are tracked by opaque
+ * [ULong] handle IDs so no callback socket objects cross FFI.
  */
 class AndroidUdp(context: Context) {
     private val connectivity = context.getSystemService(ConnectivityManager::class.java)
     private val lookups = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val nextId = AtomicLong(0L)
+    private val sockets = ConcurrentHashMap<ULong, UdpHandle>()
 
-    fun open(): UdpSocket = try {
-        val socket = DatagramSocket()
-        runCatching { connectivity?.activeNetwork?.bindSocket(socket) }
-        Socket(socket)
-    } catch (e: Exception) {
-        FailedSocket(e::class.simpleName ?: "Exception")
+    fun open(): ULong {
+        val id = nextId.incrementAndGet().toULong()
+        val handle = try {
+            val socket = DatagramSocket()
+            runCatching { connectivity?.activeNetwork?.bindSocket(socket) }
+            Socket(socket)
+        } catch (e: Exception) {
+            FailedSocket(e::class.simpleName ?: "Exception")
+        }
+        sockets[id] = handle
+        return id
+    }
+
+    suspend fun send(id: ULong, ip: String, port: UShort, data: ByteArray) {
+        val handle = sockets[id] ?: throw TransportException.Other("udp closed")
+        handle.send(ip, port, data)
+    }
+
+    suspend fun receive(id: ULong, timeoutMs: UInt): Datagram? {
+        val handle = sockets[id] ?: throw TransportException.Other("udp closed")
+        return handle.receive(timeoutMs)
+    }
+
+    fun shutdown(id: ULong) {
+        sockets.remove(id)?.shutdown()
     }
 
     suspend fun resolve(host: String, timeoutMs: UInt): List<String> {
@@ -41,7 +64,13 @@ class AndroidUdp(context: Context) {
         return found.sortedBy { it !is Inet4Address }.map { address(it) }
     }
 
-    private class Socket(private val socket: DatagramSocket) : UdpSocket {
+    private interface UdpHandle {
+        suspend fun send(ip: String, port: UShort, data: ByteArray)
+        suspend fun receive(timeoutMs: UInt): Datagram?
+        fun shutdown()
+    }
+
+    private class Socket(private val socket: DatagramSocket) : UdpHandle {
         override suspend fun send(ip: String, port: UShort, data: ByteArray) = withContext(Dispatchers.IO) {
             try {
                 socket.send(DatagramPacket(data, data.size, InetAddress.getByName(ip), port.toInt()))
@@ -66,8 +95,8 @@ class AndroidUdp(context: Context) {
         override fun shutdown() = socket.close()
     }
 
-    /** Returned if [DatagramSocket] fails to bind so [open] never throws across FFI. */
-    private class FailedSocket(private val reason: String) : UdpSocket {
+    /** Stored if [DatagramSocket] fails to bind so [open] never throws across FFI. */
+    private class FailedSocket(private val reason: String) : UdpHandle {
         override suspend fun send(ip: String, port: UShort, data: ByteArray) =
             throw TransportException.Other("udp open: $reason")
 

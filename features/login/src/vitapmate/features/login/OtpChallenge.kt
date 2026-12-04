@@ -6,11 +6,11 @@ import android.os.Looper
 import androidx.compose.runtime.*
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
-import vitapmate.core.AutofillStep
+import vitapmate.domain.AutofillStep
 import vitapmate.core.Core
 import vitapmate.core.OtpEntry
 import vitapmate.core.OtpEntryListener
-import vitapmate.core.OtpEntryView
+import vitapmate.domain.OtpEntryView
 import vitapmate.data.AppScope
 import vitapmate.observability.Log
 import vitapmate.observability.flow

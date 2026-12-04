@@ -10,6 +10,7 @@ use tracing::{info, warn};
 use crate::schedule::Schedule;
 use crate::shell::ShellHub;
 use crate::{Core, span};
+pub use vmate_domain::contract::SecretError;
 use vmate_domain::policy::handover_board::HandoverStatus;
 use vmate_domain::policy::problem::Problem;
 
@@ -26,30 +27,6 @@ pub trait AppEvents: Send + Sync {
     fn on_handover_status(&self, flow: String, request_id: String, status: HandoverStatus);
     /// Whether `flow` is a background (unattended) flow started in Kotlin (`flow(..., unattended = true)`).
     fn is_flow_unattended(&self, flow: String) -> bool;
-}
-
-/// Why a [`SecretBox`] call failed (the Keystore didn't answer); never holds the secret.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Error)]
-pub enum SecretError {
-    Unavailable { reason: String },
-}
-
-impl std::fmt::Display for SecretError {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::Unavailable { reason } => formatter.write_str(reason),
-        }
-    }
-}
-
-impl std::error::Error for SecretError {}
-
-impl From<uniffi::UnexpectedUniFFICallbackError> for SecretError {
-    fn from(error: uniffi::UnexpectedUniFFICallbackError) -> Self {
-        Self::Unavailable {
-            reason: error.reason,
-        }
-    }
 }
 
 /// Small secret files sealed by the platform (bridged from [`crate::SecretPort`]), one per `name`.

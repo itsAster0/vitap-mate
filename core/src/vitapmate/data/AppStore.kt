@@ -10,9 +10,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import vitapmate.core.Core
 import vitapmate.core.ShellListener
-import vitapmate.core.ShellView
+import vitapmate.domain.ShellView
 import vitapmate.core.ShellWatch
-import vitapmate.core.shellBoot
+import vitapmate.domain.shellBoot
 import vitapmate.domain.AccountStatus
 import vitapmate.domain.AppPhase
 import vitapmate.domain.Standing

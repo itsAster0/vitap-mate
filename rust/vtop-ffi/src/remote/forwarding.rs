@@ -1647,7 +1647,5 @@ fn view_with(state: &MailboxState, progress: &Progress) -> Forwarding {
     }
 }
 
-mod sheet;
-
 #[cfg(test)]
 mod tests;

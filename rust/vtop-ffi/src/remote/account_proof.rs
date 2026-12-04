@@ -26,24 +26,15 @@ use crate::device::EdgeError;
 use crate::remote::backend::Kind;
 use crate::remote::plugins::{self, ProofPhase};
 use crate::transport::{Header, TransportError};
+pub use vmate_domain::contract::{ProofFrame, ProofOpened};
 use vmate_domain::policy::problem::CoreError;
 use vmate_domain::policy::server_code::ServerCode;
 
 /// How long opening the socket may take.
 const OPEN_TIMEOUT: Duration = Duration::from_secs(10);
 
-/// One message on the proof's WebSocket.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
-pub enum ProofFrame {
-    /// The tlsn session, either way.
-    Binary { data: Vec<u8> },
-    /// The engine's last message: proved, or why not.
-    Text { text: String },
-}
-
-/// What opening the socket gave.
-#[derive(uniffi::Enum)]
-pub enum ProofOpened {
+/// What opening an internal [`ProofNetwork`] socket gave.
+pub enum ProofSocketOpened {
     Open {
         socket: Arc<dyn ProofSocket>,
     },
@@ -54,7 +45,7 @@ pub enum ProofOpened {
     },
 }
 
-/// Internal network adapter for account proofs (bridged from [`crate::Host`]).
+/// Internal network adapter for account proofs (bridged from [`crate::NetPort`]).
 #[async_trait::async_trait]
 pub trait ProofNetwork: Send + Sync {
     /// Opens a WebSocket to `url` (`wss://…`) with `headers` as they are. Never logs `url` (it
@@ -65,7 +56,7 @@ pub trait ProofNetwork: Send + Sync {
         url: String,
         headers: Vec<Header>,
         timeout_ms: u32,
-    ) -> Result<ProofOpened, TransportError>;
+    ) -> Result<ProofSocketOpened, TransportError>;
 
     /// The phone's trusted CA certificates (DER), which the OS keeps current: the proof checks
     /// VTOP's certificate against them, so the app ships no root list of its own.
@@ -82,7 +73,6 @@ pub trait ProofNetwork: Send + Sync {
 /// One WebSocket. `send` and `receive` are called at the same time; `receive` keeps the
 /// order frames arrived in (the engine's last text often comes right before its close), and
 /// `shutdown` makes a pending `receive` return promptly.
-#[uniffi::export(with_foreign)]
 #[async_trait::async_trait]
 pub trait ProofSocket: Send + Sync {
     /// Sends one binary message.
@@ -323,8 +313,8 @@ impl Core {
                 TransportError::Other { reason } => failed(reason),
             })?;
             let socket = match opened {
-                ProofOpened::Open { socket } => socket,
-                ProofOpened::Refused { status, body } => {
+                ProofSocketOpened::Open { socket } => socket,
+                ProofSocketOpened::Refused { status, body } => {
                     info!(status, route = "proof", "proof refused");
                     return Err(refusal(&body));
                 }

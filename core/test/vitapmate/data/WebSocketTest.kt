@@ -10,6 +10,7 @@ import java.net.Socket
 import java.net.URI
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
 import javax.net.ssl.SSLSocketFactory
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -24,15 +25,13 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.cancel
-import vitapmate.core.ConvexSocket
-import vitapmate.core.ConvexSocketListener
-import vitapmate.core.Header
-import vitapmate.core.ProofFrame
+import kotlinx.coroutines.runBlocking
 import vitapmate.core.ProofOpened
-import vitapmate.core.NoHandle
+import vitapmate.domain.Header
+import vitapmate.domain.ProofFrame
 import vitapmate.host.AndroidNetPort
+import vitapmate.host.WsSink
 
 class WebSocketTest {
     private val mask = byteArrayOf(0x37, 0xfa.toByte(), 0x21, 0x3d)
@@ -93,17 +92,18 @@ class WebSocketTest {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val server = ServerSocket(0, 1, InetAddress.getLoopbackAddress())
+    private val nextWsId = AtomicLong(0L)
     private val events = LinkedBlockingQueue<String>()
-    private val listener = object : ConvexSocketListener(NoHandle) {
-        override fun onOpen() {
+    private val sink = object : WsSink {
+        override fun onOpen(id: ULong) {
             events += "open"
         }
 
-        override fun onText(text: String) {
+        override fun onText(id: ULong, text: String) {
             events += "text $text"
         }
 
-        override fun onClosed(reason: String) {
+        override fun onClosed(id: ULong, reason: String) {
             events += "closed: $reason"
         }
     }
@@ -120,9 +120,18 @@ class WebSocketTest {
 
     private fun next(): String = events.poll(5, TimeUnit.SECONDS) ?: error("no event")
 
-    private fun open(cleartext: Boolean = true): ConvexSocket =
-        AndroidNetPort(scope, SSLSocketFactory.getDefault() as SSLSocketFactory) { cleartext }
-            .wsOpen("ws://127.0.0.1:${server.localPort}/api/sync", listener)
+    private class OpenWs(val port: AndroidNetPort, val id: ULong) {
+        fun send(text: String): Boolean = port.wsSend(id, text)
+        fun disconnect() = port.wsDisconnect(id)
+    }
+
+    private fun open(cleartext: Boolean = true, attached: Boolean = true): OpenWs {
+        val port = AndroidNetPort(scope, SSLSocketFactory.getDefault() as SSLSocketFactory) { cleartext }
+        if (attached) port.attach(sink)
+        val id = nextWsId.incrementAndGet().toULong()
+        port.wsOpen(id, "ws://127.0.0.1:${server.localPort}/api/sync")
+        return OpenWs(port, id)
+    }
 
     /** Takes the client's upgrade and answers it with [answer] (by default, the right 101). */
     private fun handshake(answer: (key: String) -> String = { "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept(it)}\r\n\r\n" }): List<String> {
@@ -166,6 +175,20 @@ class WebSocketTest {
         assertEquals("text after", next())
         socket.disconnect()
         assertEquals(OP_CLOSE, readFrame(input).opcode)
+    }
+
+    @Test
+    fun `ws events arriving before attach are buffered and flushed in order`() {
+        val socket = open(attached = false)
+        handshake()
+        write(frame(OP_TEXT, "early".encodeToByteArray()))
+        write(frame(OP_CLOSE, byteArrayOf(0x03, 0xe8.toByte())))
+        assertEquals(OP_CLOSE, readFrame(input).opcode)
+        assertTrue(events.isEmpty())
+        socket.port.attach(sink)
+        assertEquals("open", next())
+        assertEquals("text early", next())
+        assertEquals("closed: closed 1000", next())
     }
 
     @Test
@@ -215,32 +238,34 @@ class WebSocketTest {
         assertEquals("closed: UnknownServiceException", next())
     }
 
-    private fun proof(timeoutMs: UInt = 5_000u) = scope.async {
-        AndroidNetPort(scope, SSLSocketFactory.getDefault() as SSLSocketFactory) { true }
-            .proofWsOpen("ws://127.0.0.1:${server.localPort}/proof?ticket=t", listOf(Header("X-Test", "1")), timeoutMs)
+    private fun proof(port: AndroidNetPort, timeoutMs: UInt = 5_000u) = scope.async {
+        port.proofWsOpen("ws://127.0.0.1:${server.localPort}/proof?ticket=t", listOf(Header("X-Test", "1")), timeoutMs)
     }
 
     @Test
     fun `the proof socket carries binary both ways and texts in order`() = runBlocking {
-        val opened = proof()
+        val port = AndroidNetPort(scope, SSLSocketFactory.getDefault() as SSLSocketFactory) { true }
+        val opened = proof(port)
         val head = handshake()
         assertTrue("X-Test: 1" in head)
-        val socket = assertIs<ProofOpened.Open>(opened.await()).socket
-        socket.send(byteArrayOf(1, 2))
+        val id = assertIs<ProofOpened.Open>(opened.await()).id
+        port.proofWsSend(id, byteArrayOf(1, 2))
         val sent = readFrame(input)
         assertEquals(OP_BINARY, sent.opcode)
         assertContentEquals(byteArrayOf(1, 2), sent.payload)
         write(frame(OP_BINARY, byteArrayOf(3)))
         write(frame(OP_TEXT, "done".encodeToByteArray()))
         write(frame(OP_CLOSE, byteArrayOf(0x03, 0xe8.toByte())))
-        assertContentEquals(byteArrayOf(3), (socket.receive() as ProofFrame.Binary).data)
-        assertEquals("done", (socket.receive() as ProofFrame.Text).text)
-        assertNull(socket.receive())
+        assertContentEquals(byteArrayOf(3), (port.proofWsReceive(id) as ProofFrame.Binary).data)
+        assertEquals("done", (port.proofWsReceive(id) as ProofFrame.Text).text)
+        assertNull(port.proofWsReceive(id))
+        port.proofWsShutdown(id)
     }
 
     @Test
     fun `a refused proof upgrade comes back with its status and body`() = runBlocking {
-        val opened = proof()
+        val port = AndroidNetPort(scope, SSLSocketFactory.getDefault() as SSLSocketFactory) { true }
+        val opened = proof(port)
         handshake { "HTTP/1.1 403 Forbidden\r\nContent-Length: 5\r\n\r\nnope!" }
         val answer = opened.await()
         val refused = assertIs<ProofOpened.Refused>(answer)

@@ -6,6 +6,8 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
+use super::handover_board::HandoverAsk;
+
 /// Why the VTOP session would leave the phone; each kind is remembered independently.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -63,6 +65,46 @@ pub enum HandoverSheetPhase {
     Sent,
     Failed { reason: String },
     Expired,
+}
+
+/// The consent prompt to show now, in the shell.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+pub enum ConsentAsk {
+    #[default]
+    None,
+    Cookie {
+        id: u64,
+        flow: String,
+        kind: CookieKind,
+        payload: CookiePayload,
+        action: String,
+        server: String,
+    },
+    Regno {
+        id: u64,
+        flow: String,
+    },
+    Handover {
+        id: u64,
+        flow: String,
+        ask: HandoverAsk,
+        phase: HandoverSheetPhase,
+    },
+}
+
+/// The student's answer to a [`ConsentAsk`], sent to `Core::consent_answer`.
+/// Only the variants fitting the prompt's kind are accepted; any other is logged and treated as deny.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+pub enum ConsentAnswer {
+    Send,
+    Cancel,
+    DontAskAgain,
+    Share,
+    NotNow,
+    Approve,
+    Deny,
 }
 
 /// Whether this install may share the signed-in student's registration number with our server.

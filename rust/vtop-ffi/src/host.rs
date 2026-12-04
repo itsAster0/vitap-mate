@@ -1,72 +1,98 @@
 //! The 4 coarse platform I/O ports (`NetPort`, `CookiePort`, `SecretPort`, `SystemPort`)
-//! that a platform shell passes into [`crate::Core::new`] via [`Host`], plus `FlowCtx` and
-//! internal adapters bridging [`Host`] to the crate's internal traits.
+//! passed into [`crate::Core::new`], plus internal adapters bridging them to the crate's
+//! internal traits and the handle-ID WebSocket hub ([`WsHub`]).
 
+use std::collections::HashMap;
 use std::fs;
 use std::io;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use tracing::warn;
 use vtop_shared::base64::{Engine as _, engine::general_purpose::STANDARD};
 
+use crate::Core;
 use crate::convex::{ConvexNetwork, ConvexSocket, ConvexSocketListener};
 use crate::events::{SecretBox, SecretError, UrlOpener};
-use crate::remote::account_proof::{ProofNetwork, ProofOpened};
-use crate::remote::udp::{UdpNetwork, UdpSocket};
+use crate::remote::account_proof::{
+    ProofFrame, ProofNetwork, ProofOpened, ProofSocket, ProofSocketOpened,
+};
+use crate::remote::udp::{Datagram, UdpNetwork, UdpSocket};
 use crate::store::account::{Opening, PasswordCipher, Sealing};
 use crate::store::cookies::SharedCookies;
 use crate::transport::{Header, HttpRequest, HttpResponse, HttpTransport, TransportError};
 use vmate_domain::contract::ProofConnectivity;
+pub use vmate_domain::contract::{PlatformCleanup, PlatformConfig, SecretOpen};
 
 /// Keystore alias for the saved VTOP password in `account.json`.
 /// Must remain `"account.password"` (Keystore key `"vitapmate.account.password"`) for compatibility
 /// with existing installs.
 const ACCOUNT_PASSWORD_ALIAS: &str = "account.password";
 
-/// Result of opening a sealed secret through [`SecretPort::open`].
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
-pub enum SecretOpen {
-    Opened {
-        plain: Vec<u8>,
-    },
-    /// Sealed under another key (restored onto another phone, or key gone after reinstall),
-    /// or malformed ciphertext: will never open here.
-    WrongKey,
-    /// Temporary Keystore failure: the ciphertext stays on disk and may open on the next try.
-    Unavailable {
-        reason: String,
-    },
+// UniFFI 0.32 generates `vitapmate.core.RustBuffer.ByValue` for foreign-trait error types and
+// direct async foreign-trait return types, so these 4 `vmate-domain` types use `uniffi::remote`
+// here while `vmate-domain` remains their single Rust definition.
+
+#[uniffi::remote(Record)]
+pub struct HttpResponse {
+    pub status: u16,
+    pub headers: Vec<Header>,
+    pub url: String,
+    pub body: Vec<u8>,
+    pub saved_size: Option<u64>,
 }
 
-/// Platform-side cleanup actions requested by the core.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum PlatformCleanup {
-    ClearWebViewCookies,
-    RescheduleBackgroundSync,
-    /// The last student's things went: drop what the app shows of them (Gmail, forwarding).
-    StudentForgotten,
-    /// Forwarding or Gmail may have changed (an address moved, Google refused): read both again.
-    MailSourcesChanged,
+#[uniffi::remote(Error)]
+pub enum TransportError {
+    Timeout { reason: String },
+    Connect { reason: String },
+    Other { reason: String },
+}
+
+#[uniffi::remote(Error)]
+pub enum SecretError {
+    Unavailable { reason: String },
+}
+
+#[uniffi::remote(Enum)]
+pub enum ProofOpened {
+    Open { id: u64 },
+    Refused { status: u16, body: Vec<u8> },
 }
 
 /// Network transport port: HTTP hops, Convex WebSockets, account-proof WebSockets, and UDP.
+/// Sockets cross FFI as opaque `u64` handle IDs rather than callback objects.
 #[uniffi::export(with_foreign)]
 #[async_trait::async_trait]
 pub trait NetPort: Send + Sync {
     async fn http_send(&self, request: HttpRequest) -> Result<HttpResponse, TransportError>;
-    fn ws_open(
-        &self,
-        url: String,
-        listener: Arc<dyn ConvexSocketListener>,
-    ) -> Arc<dyn ConvexSocket>;
+    fn ws_open(&self, id: u64, url: String);
+    fn ws_send(&self, id: u64, text: String) -> bool;
+    fn ws_disconnect(&self, id: u64);
     async fn proof_ws_open(
         &self,
         url: String,
         headers: Vec<Header>,
         timeout_ms: u32,
     ) -> Result<ProofOpened, TransportError>;
-    fn udp_open(&self) -> Arc<dyn UdpSocket>;
+    async fn proof_ws_send(&self, id: u64, data: Vec<u8>) -> Result<(), TransportError>;
+    async fn proof_ws_receive(&self, id: u64) -> Result<Option<ProofFrame>, TransportError>;
+    fn proof_ws_shutdown(&self, id: u64);
+    fn udp_open(&self) -> u64;
+    async fn udp_send(
+        &self,
+        id: u64,
+        ip: String,
+        port: u16,
+        data: Vec<u8>,
+    ) -> Result<(), TransportError>;
+    async fn udp_receive(
+        &self,
+        id: u64,
+        timeout_ms: u32,
+    ) -> Result<Option<Datagram>, TransportError>;
+    fn udp_shutdown(&self, id: u64);
     async fn udp_resolve(&self, host: String, timeout_ms: u32) -> Vec<String>;
 }
 
@@ -96,38 +122,172 @@ pub trait SystemPort: Send + Sync {
     fn on_platform_cleanup(&self, kind: PlatformCleanup);
 }
 
-/// All 4 platform I/O ports bundled together for [`crate::Platform`].
-#[derive(uniffi::Record)]
-pub struct Host {
-    pub net: Arc<dyn NetPort>,
-    pub cookies: Arc<dyn CookiePort>,
-    pub secrets: Arc<dyn SecretPort>,
-    pub system: Arc<dyn SystemPort>,
+/// Routes incoming Convex WebSocket callbacks (delivered via [`Core::ws_on_open`],
+/// [`Core::ws_on_text`], [`Core::ws_on_closed`]) by handle ID to internal
+/// [`ConvexSocketListener`]s without holding the map lock across listener calls.
+#[derive(Default)]
+pub(crate) struct WsHub {
+    next_id: AtomicU64,
+    listeners: Mutex<HashMap<u64, Arc<dyn ConvexSocketListener>>>,
 }
 
-struct NetAdapter(Arc<dyn NetPort>);
+impl WsHub {
+    pub(crate) fn register(&self, listener: Arc<dyn ConvexSocketListener>) -> u64 {
+        let id = self
+            .next_id
+            .fetch_add(1, Ordering::Relaxed)
+            .saturating_add(1);
+        self.listeners
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(id, listener);
+        id
+    }
+
+    pub(crate) fn on_open(&self, id: u64) {
+        let listener = self
+            .listeners
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(&id)
+            .cloned();
+        if let Some(listener) = listener {
+            listener.on_open();
+        }
+    }
+
+    pub(crate) fn on_text(&self, id: u64, text: String) {
+        let listener = self
+            .listeners
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(&id)
+            .cloned();
+        if let Some(listener) = listener {
+            listener.on_text(text);
+        }
+    }
+
+    pub(crate) fn on_closed(&self, id: u64, reason: String) {
+        let listener = self
+            .listeners
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&id);
+        if let Some(listener) = listener {
+            listener.on_closed(reason);
+        }
+    }
+}
+
+#[uniffi::export]
+impl Core {
+    /// Delivers a WebSocket open event for handle `id` opened via [`NetPort::ws_open`].
+    pub fn ws_on_open(&self, id: u64) {
+        self.shared.ws.on_open(id);
+    }
+
+    /// Delivers an incoming text frame for handle `id` opened via [`NetPort::ws_open`].
+    pub fn ws_on_text(&self, id: u64, text: String) {
+        self.shared.ws.on_text(id, text);
+    }
+
+    /// Delivers the final close event for handle `id` opened via [`NetPort::ws_open`].
+    pub fn ws_on_closed(&self, id: u64, reason: String) {
+        self.shared.ws.on_closed(id, reason);
+    }
+}
+
+struct ConvexSocketHandle {
+    net: Arc<dyn NetPort>,
+    id: u64,
+}
+
+impl ConvexSocket for ConvexSocketHandle {
+    fn send(&self, text: String) -> bool {
+        self.net.ws_send(self.id, text)
+    }
+
+    fn disconnect(&self) {
+        self.net.ws_disconnect(self.id);
+    }
+}
+
+struct ProofSocketHandle {
+    net: Arc<dyn NetPort>,
+    id: u64,
+}
+
+#[async_trait::async_trait]
+impl ProofSocket for ProofSocketHandle {
+    async fn send(&self, data: Vec<u8>) -> Result<(), TransportError> {
+        self.net.proof_ws_send(self.id, data).await
+    }
+
+    async fn receive(&self) -> Result<Option<ProofFrame>, TransportError> {
+        self.net.proof_ws_receive(self.id).await
+    }
+
+    fn shutdown(&self) {
+        self.net.proof_ws_shutdown(self.id);
+    }
+}
+
+struct UdpSocketHandle {
+    net: Arc<dyn NetPort>,
+    id: u64,
+}
+
+#[async_trait::async_trait]
+impl UdpSocket for UdpSocketHandle {
+    async fn send(&self, ip: String, port: u16, data: Vec<u8>) -> Result<(), TransportError> {
+        self.net.udp_send(self.id, ip, port, data).await
+    }
+
+    async fn receive(&self, timeout_ms: u32) -> Result<Option<Datagram>, TransportError> {
+        self.net.udp_receive(self.id, timeout_ms).await
+    }
+
+    fn shutdown(&self) {
+        self.net.udp_shutdown(self.id);
+    }
+}
+
+struct NetAdapter {
+    net: Arc<dyn NetPort>,
+    ws: Arc<WsHub>,
+}
 
 #[async_trait::async_trait]
 impl HttpTransport for NetAdapter {
     async fn send(&self, request: HttpRequest) -> Result<HttpResponse, TransportError> {
-        self.0.http_send(request).await
+        self.net.http_send(request).await
     }
 }
 
 impl ConvexNetwork for NetAdapter {
     fn open(&self, url: String, listener: Arc<dyn ConvexSocketListener>) -> Arc<dyn ConvexSocket> {
-        self.0.ws_open(url, listener)
+        let id = self.ws.register(listener);
+        self.net.ws_open(id, url);
+        Arc::new(ConvexSocketHandle {
+            net: self.net.clone(),
+            id,
+        })
     }
 }
 
 #[async_trait::async_trait]
 impl UdpNetwork for NetAdapter {
     fn open(&self) -> Result<Arc<dyn UdpSocket>, TransportError> {
-        Ok(self.0.udp_open())
+        let id = self.net.udp_open();
+        Ok(Arc::new(UdpSocketHandle {
+            net: self.net.clone(),
+            id,
+        }))
     }
 
     async fn resolve(&self, host: String, timeout_ms: u32) -> Result<Vec<String>, TransportError> {
-        Ok(self.0.udp_resolve(host, timeout_ms).await)
+        Ok(self.net.udp_resolve(host, timeout_ms).await)
     }
 }
 
@@ -150,8 +310,18 @@ impl ProofNetwork for ProofAdapter {
         url: String,
         headers: Vec<Header>,
         timeout_ms: u32,
-    ) -> Result<ProofOpened, TransportError> {
-        self.net.proof_ws_open(url, headers, timeout_ms).await
+    ) -> Result<ProofSocketOpened, TransportError> {
+        match self.net.proof_ws_open(url, headers, timeout_ms).await? {
+            ProofOpened::Open { id } => Ok(ProofSocketOpened::Open {
+                socket: Arc::new(ProofSocketHandle {
+                    net: self.net.clone(),
+                    id,
+                }),
+            }),
+            ProofOpened::Refused { status, body } => {
+                Ok(ProofSocketOpened::Refused { status, body })
+            }
+        }
     }
 
     fn trust_roots(&self) -> Vec<Vec<u8>> {
@@ -272,15 +442,21 @@ impl UrlOpener for UrlAdapter {
 }
 
 pub(crate) fn http_transport(net: Arc<dyn NetPort>) -> Arc<dyn HttpTransport> {
-    Arc::new(NetAdapter(net))
+    Arc::new(NetAdapter {
+        net,
+        ws: Arc::new(WsHub::default()),
+    })
 }
 
-pub(crate) fn convex_network(net: Arc<dyn NetPort>) -> Arc<dyn ConvexNetwork> {
-    Arc::new(NetAdapter(net))
+pub(crate) fn convex_network(net: Arc<dyn NetPort>, ws: Arc<WsHub>) -> Arc<dyn ConvexNetwork> {
+    Arc::new(NetAdapter { net, ws })
 }
 
 pub(crate) fn udp_network(net: Arc<dyn NetPort>) -> Arc<dyn UdpNetwork> {
-    Arc::new(NetAdapter(net))
+    Arc::new(NetAdapter {
+        net,
+        ws: Arc::new(WsHub::default()),
+    })
 }
 
 pub(crate) fn proof_network(

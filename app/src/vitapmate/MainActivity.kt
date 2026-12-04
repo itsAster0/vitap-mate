@@ -22,7 +22,7 @@ import vitapmate.data.AppCore
 import vitapmate.data.AppScope
 import vitapmate.data.attempt
 import vitapmate.data.coreFlow
-import vitapmate.core.PlatformCleanup
+import vitapmate.domain.PlatformCleanup
 import vitapmate.features.login.MailForwarding
 import vitapmate.data.offMain
 import vitapmate.data.Foreground

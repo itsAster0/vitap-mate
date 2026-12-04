@@ -96,7 +96,7 @@ impl ProofNetwork for FakeNetwork {
         url: String,
         headers: Vec<Header>,
         _timeout_ms: u32,
-    ) -> Result<ProofOpened, TransportError> {
+    ) -> Result<ProofSocketOpened, TransportError> {
         self.opened.lock().unwrap().push(url.clone());
         assert!(headers.is_empty(), "the ticket is the only credential");
         if self.hang {
@@ -110,7 +110,7 @@ impl ProofNetwork for FakeNetwork {
         let ticket = url.split_once("/proof?ticket=").map(|(_, t)| t.to_string());
         if ticket.as_deref() != Some(CHALLENGE) {
             let body = json!({ "code": "challenge_invalid", "error": "Start again." });
-            return Ok(ProofOpened::Refused {
+            return Ok(ProofSocketOpened::Refused {
                 status: 404,
                 body: body.to_string().into_bytes(),
             });
@@ -145,7 +145,7 @@ impl ProofNetwork for FakeNetwork {
             tx: tx.into(),
             last: Some(last_rx).into(),
         };
-        Ok(ProofOpened::Open {
+        Ok(ProofSocketOpened::Open {
             socket: Arc::new(socket),
         })
     }

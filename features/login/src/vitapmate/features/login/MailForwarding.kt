@@ -10,7 +10,7 @@ import kotlinx.coroutines.withContext
 import vitapmate.domain.CoreException
 import vitapmate.domain.Forwarding
 import vitapmate.domain.ForwardingOp
-import vitapmate.core.ForwardingPhase
+import vitapmate.domain.ForwardingPhase
 import vitapmate.data.AppCore
 import vitapmate.data.AppScope
 import vitapmate.domain.OtpSource
