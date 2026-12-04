@@ -1,5 +1,5 @@
 # ART baseline profile for the app's own code (AGP reads it next to AndroidManifest.xml and merges
-# it with the profiles AndroidX and Compose ship). Without it the shell, screens and UniFFI
+# it with the profiles AndroidX and Compose ship). Without it the shell, screens and BoltFFI
 # bindings run interpreted on first use, which shows as jank on the first push, tab or scroll.
 # shortcut: one wildcard over all of vitapmate, not a recorded Macrobenchmark profile; record one
 # if the compiled app code grows enough to matter for install size.
