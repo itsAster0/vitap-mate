@@ -275,17 +275,44 @@ impl Clock for ManualClock {
             state.next_sleep += 1;
             (state.next_sleep, state.now + ms as i64)
         };
-        Box::pin(poll_fn(move |cx| {
-            let mut state = clock.lock();
-            if state.now >= at {
-                state.sleepers.remove(&id);
-                return std::task::Poll::Ready(());
-            }
-            state.sleepers.insert(id, (at, cx.waker().clone()));
-            drop(state);
-            clock.state.1.notify_all();
-            std::task::Poll::Pending
-        }))
+        Box::pin(ManualSleep { clock, id, at })
+    }
+}
+
+/// One [`ManualClock::sleep`]; dropped before it ends, it stops counting as a sleeper.
+#[cfg(test)]
+struct ManualSleep {
+    clock: ManualClock,
+    id: u64,
+    at: i64,
+}
+
+#[cfg(test)]
+impl Future for ManualSleep {
+    type Output = ();
+
+    fn poll(self: Pin<&mut Self>, cx: &mut std::task::Context<'_>) -> std::task::Poll<()> {
+        let mut state = self.clock.lock();
+        if state.now >= self.at {
+            state.sleepers.remove(&self.id);
+            return std::task::Poll::Ready(());
+        }
+        state
+            .sleepers
+            .insert(self.id, (self.at, cx.waker().clone()));
+        drop(state);
+        self.clock.state.1.notify_all();
+        std::task::Poll::Pending
+    }
+}
+
+#[cfg(test)]
+impl Drop for ManualSleep {
+    fn drop(&mut self) {
+        // Poisoned only by a test already failing: skip rather than panic in a drop.
+        if let Ok(mut state) = self.clock.state.0.lock() {
+            state.sleepers.remove(&self.id);
+        }
     }
 }
 

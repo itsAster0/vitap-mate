@@ -1,5 +1,5 @@
-//! Ports of Kotlin's `PageEventTest`, `PageActivityTest` and `RefreshTriggerTest`, and watches
-//! over a fake page on a manual clock.
+//! Watches over a fake page on a manual clock; the status machine's rules are tested in
+//! `vmate_domain::policy::page_state`.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -12,16 +12,11 @@ use super::{PageListener, PageSource, PageWatch, line_fields};
 use crate::Core;
 use crate::runtime::{ManualClock, Runtime};
 use crate::schedule::RunOpts;
-use vmate_domain::policy::page_state::{PageActivity, PageId, PageStatus};
-use vmate_domain::policy::page_state::{
-    PageData, PageEvent, Seen, Wake, next, refresh_trigger, waiting_for,
-};
+use vmate_domain::policy::page_state::{PageActivity, PageData, PageId, PageStatus};
 use vmate_domain::policy::problem::CoreError;
 use vmate_domain::policy::problem::{Problem, ProblemKind};
 use vmate_domain::policy::queue::RunKey;
 use vmate_domain::policy::settings_rows::{SettingChange, TunableKey};
-
-// The status machine.
 
 fn offline() -> Problem {
     Problem {
@@ -41,278 +36,12 @@ fn at(updated_at: i64) -> PageData {
     }
 }
 
-fn ready(updated_at: i64, activity: PageActivity) -> PageStatus {
-    PageStatus::Ready {
-        updated_at,
-        count: None,
-        flow: "f".into(),
-        activity,
-    }
-}
-
 fn loading() -> PageStatus {
     PageStatus::Loading { waiting: None }
 }
 
-fn cache(updated_at: i64) -> PageEvent {
-    PageEvent::CacheLoaded {
-        data: at(updated_at),
-        flow: "f".into(),
-    }
-}
-
-fn reloaded(updated_at: i64) -> PageEvent {
-    PageEvent::CacheReloaded {
-        data: at(updated_at),
-        flow: "f".into(),
-    }
-}
-
-fn fresh(updated_at: i64) -> PageEvent {
-    PageEvent::FetchSucceeded {
-        data: at(updated_at),
-        flow: "f".into(),
-    }
-}
-
-fn after(status: PageStatus, events: impl IntoIterator<Item = PageEvent>) -> PageStatus {
-    events.into_iter().fold(status, next)
-}
-
-fn refreshing(waiting: Option<&str>) -> PageActivity {
-    PageActivity::Refreshing {
-        waiting: waiting.map(str::to_owned),
-    }
-}
-
 fn stale() -> PageActivity {
     PageActivity::Stale { problem: offline() }
-}
-
-fn waiting(text: Option<&str>) -> PageEvent {
-    PageEvent::WaitingChanged(text.map(str::to_owned))
-}
-
-#[test]
-fn the_cache_shows_first_then_the_fetch_refreshes_it() {
-    let cached = after(loading(), [cache(10)]);
-    assert_eq!(cached, ready(10, PageActivity::Idle));
-    let busy = after(
-        cached,
-        [
-            PageEvent::FetchStarted,
-            waiting(Some("Waiting for Marks to finish")),
-        ],
-    );
-    assert_eq!(
-        busy,
-        ready(10, refreshing(Some("Waiting for Marks to finish")))
-    );
-    assert_eq!(
-        after(busy, [waiting(None), fresh(20)]),
-        ready(20, PageActivity::Idle)
-    );
-}
-
-#[test]
-fn a_failure_keeps_the_cache_or_fails_with_none() {
-    let failed = PageEvent::FetchFailed(offline());
-    assert_eq!(
-        after(
-            loading(),
-            [cache(10), PageEvent::FetchStarted, failed.clone()]
-        ),
-        ready(10, stale())
-    );
-    assert_eq!(
-        after(loading(), [PageEvent::FetchStarted, failed]),
-        PageStatus::Failed { problem: offline() }
-    );
-    // A retry runs: the old problem is not shown again while it does.
-    assert_eq!(
-        next(
-            PageStatus::Failed { problem: offline() },
-            PageEvent::FetchStarted
-        ),
-        loading()
-    );
-}
-
-#[test]
-fn fresh_data_is_never_overwritten_by_the_cache() {
-    // A cache read that comes back late finds the fresh copy and leaves it.
-    let got = after(loading(), [PageEvent::FetchStarted, fresh(20)]);
-    assert_eq!(next(got.clone(), cache(10)), got);
-    // Over a failed fetch, the cache shows with the problem.
-    assert_eq!(
-        next(PageStatus::Failed { problem: offline() }, cache(10)),
-        ready(10, stale())
-    );
-}
-
-#[test]
-fn cache_reloaded_updates_when_newer_and_ignores_older_or_same() {
-    assert_eq!(next(loading(), reloaded(10)), ready(10, PageActivity::Idle));
-    assert_eq!(
-        next(PageStatus::Failed { problem: offline() }, reloaded(10)),
-        ready(10, PageActivity::Idle)
-    );
-    assert_eq!(
-        next(ready(10, PageActivity::Idle), reloaded(20)),
-        ready(20, PageActivity::Idle)
-    );
-    assert_eq!(
-        next(ready(10, stale()), reloaded(20)),
-        ready(20, PageActivity::Idle)
-    );
-    assert_eq!(
-        next(ready(10, refreshing(Some("Waiting"))), reloaded(20)),
-        ready(20, refreshing(Some("Waiting")))
-    );
-    let current = ready(20, PageActivity::Idle);
-    assert_eq!(next(current.clone(), reloaded(10)), current);
-    assert_eq!(next(current.clone(), reloaded(20)), current);
-}
-
-#[test]
-fn a_fetch_ending_without_an_answer_never_leaves_the_spinner() {
-    let cancelled = PageEvent::FetchCancelled { flow: "f2".into() };
-    let dropped = PageEvent::FetchDropped { flow: "f3".into() };
-    // Cancelled (sign-out) or dropped with nothing shown: a problem to retry from.
-    let PageStatus::Failed { problem } =
-        after(loading(), [PageEvent::FetchStarted, cancelled.clone()])
-    else {
-        panic!("not failed");
-    };
-    assert_eq!(problem.flow, "f2");
-    assert!(problem.retryable && !problem.user_initiated);
-    assert!(matches!(
-        after(loading(), [PageEvent::FetchStarted, dropped.clone()]),
-        PageStatus::Failed { .. }
-    ));
-    // With a copy shown it settles back to it.
-    let busy = ready(10, refreshing(Some("Waiting")));
-    assert_eq!(
-        next(busy.clone(), cancelled.clone()),
-        ready(10, PageActivity::Idle)
-    );
-    assert_eq!(next(busy, dropped), ready(10, PageActivity::Idle));
-    // A problem already shown stays.
-    assert_eq!(next(ready(10, stale()), cancelled), ready(10, stale()));
-}
-
-#[test]
-fn only_a_fetch_waits_for_a_lane() {
-    assert_eq!(
-        next(loading(), waiting(Some("Waiting"))),
-        PageStatus::Loading {
-            waiting: Some("Waiting".into())
-        }
-    );
-    let failed = PageStatus::Failed { problem: offline() };
-    assert_eq!(next(failed.clone(), waiting(Some("Waiting"))), failed);
-    let idle = ready(10, PageActivity::Idle);
-    assert_eq!(next(idle.clone(), waiting(Some("Waiting"))), idle);
-}
-
-#[test]
-fn only_a_running_fetch_waits_and_settles_without_an_answer() {
-    assert_eq!(
-        refreshing(None).waiting(Some("Waiting".into())),
-        refreshing(Some("Waiting"))
-    );
-    assert_eq!(refreshing(Some("Waiting")).waiting(None), refreshing(None));
-    assert_eq!(
-        PageActivity::Idle.waiting(Some("Waiting".into())),
-        PageActivity::Idle
-    );
-    assert_eq!(stale().waiting(Some("Waiting".into())), stale());
-    assert_eq!(refreshing(Some("Waiting")).settled(), PageActivity::Idle);
-    assert_eq!(stale().settled(), stale());
-    assert_eq!(PageActivity::Idle.settled(), PageActivity::Idle);
-}
-
-#[test]
-fn waiting_names_one_page_or_others() {
-    assert_eq!(waiting_for(&[]), None);
-    assert_eq!(
-        waiting_for(&["grade_history".into()]).as_deref(),
-        Some("Waiting for Grade history to finish")
-    );
-    assert_eq!(
-        waiting_for(&["marks".into(), "exams".into()]).as_deref(),
-        Some("Waiting for other pages to finish")
-    );
-}
-
-// refreshTrigger.
-
-#[test]
-fn nothing_shown_always_fetches_on_open() {
-    let seen = Seen {
-        ready: false,
-        running: true,
-        auto_refresh: false,
-        ..Seen::default()
-    };
-    assert_eq!(refresh_trigger(Wake::Open, seen), Some("open"));
-}
-
-#[test]
-fn a_fetch_still_running_is_rejoined_even_with_auto_refresh_off() {
-    let seen = Seen {
-        running: true,
-        auto_refresh: false,
-        stale: true,
-        ..Seen::default()
-    };
-    assert_eq!(refresh_trigger(Wake::Open, seen), Some("rejoin"));
-}
-
-#[test]
-fn auto_refresh_off_leaves_the_cache_on_open() {
-    let seen = Seen {
-        auto_refresh: false,
-        fetched: false,
-        stale: true,
-        ..Seen::default()
-    };
-    assert_eq!(refresh_trigger(Wake::Open, seen), None);
-}
-
-#[test]
-fn a_semester_not_fetched_yet_fetches_on_open() {
-    let seen = Seen {
-        fetched: false,
-        stale: true,
-        ..Seen::default()
-    };
-    assert_eq!(refresh_trigger(Wake::Open, seen), Some("open"));
-}
-
-#[test]
-fn old_data_fetches_on_open_and_fresh_data_does_not() {
-    let old = Seen {
-        stale: true,
-        ..Seen::default()
-    };
-    assert_eq!(refresh_trigger(Wake::Open, old), Some("stale"));
-    assert_eq!(refresh_trigger(Wake::Open, Seen::default()), None);
-}
-
-#[test]
-fn coming_back_fetches_only_old_data_with_auto_refresh_on() {
-    let old = Seen {
-        stale: true,
-        ..Seen::default()
-    };
-    assert_eq!(refresh_trigger(Wake::Resume, old), Some("resume"));
-    assert_eq!(refresh_trigger(Wake::Resume, Seen::default()), None);
-    let off = Seen {
-        auto_refresh: false,
-        ..old
-    };
-    assert_eq!(refresh_trigger(Wake::Resume, off), None);
 }
 
 #[test]

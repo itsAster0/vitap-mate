@@ -1259,6 +1259,24 @@ mod tests {
         };
         assert!(!cellular.allows_proof(false));
         assert!(cellular.allows_proof(true));
+        let unmetered = ProofConnectivity {
+            unmetered: true,
+            validated: false,
+            cellular: true,
+        };
+        assert!(unmetered.allows_proof(false));
+        let wifi = ProofConnectivity {
+            unmetered: false,
+            validated: true,
+            cellular: false,
+        };
+        assert!(wifi.allows_proof(false));
+        let unvalidated = ProofConnectivity {
+            unmetered: false,
+            validated: false,
+            cellular: false,
+        };
+        assert!(!unvalidated.allows_proof(true));
 
         let ctx = FlowCtx::unattended("sync.bg");
         assert_eq!(ctx.id, "sync.bg");

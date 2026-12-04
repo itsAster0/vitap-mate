@@ -753,6 +753,9 @@ fn epoch_days_round_trip() {
     for day in [-1, 0, 20_759, 20_762, 11_016] {
         assert_eq!(epoch_day(&civil_date(i64::from(day))), Some(day));
     }
+    assert_eq!(civil_date(0), "1970-01-01");
+    assert_eq!(civil_date(20_762), "2026-11-05");
+    assert_eq!(civil_date(-1), "1969-12-31");
     assert_eq!(epoch_day("2026-11-02"), Some(20_759));
     assert_eq!(epoch_day("2026-13-02"), None);
     assert_eq!(weekday(20_759), 0);

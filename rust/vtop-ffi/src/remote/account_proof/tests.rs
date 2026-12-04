@@ -388,45 +388,6 @@ fn wifi() -> ProofConnectivity {
     }
 }
 
-#[test]
-fn proof_network_policy_respects_unmetered_validated_and_cellular() {
-    // Unmetered always allowed.
-    assert!(
-        ProofConnectivity {
-            unmetered: true,
-            validated: false,
-            cellular: true,
-        }
-        .allows_proof(false)
-    );
-    // Validated non-cellular allowed even with cellular off.
-    assert!(
-        ProofConnectivity {
-            unmetered: false,
-            validated: true,
-            cellular: false,
-        }
-        .allows_proof(false)
-    );
-    // Metered cellular allowed only when ProofOnCellular is on.
-    let cellular = ProofConnectivity {
-        unmetered: false,
-        validated: true,
-        cellular: true,
-    };
-    assert!(!cellular.allows_proof(false));
-    assert!(cellular.allows_proof(true));
-    // Unvalidated metered network rejected even with cellular on.
-    assert!(
-        !ProofConnectivity {
-            unmetered: false,
-            validated: false,
-            cellular: false,
-        }
-        .allows_proof(true)
-    );
-}
-
 #[cfg(feature = "proof")]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_background_proof_gets_the_refresh_token_once() {

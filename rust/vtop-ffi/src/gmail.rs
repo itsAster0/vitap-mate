@@ -1140,4 +1140,4 @@ fn percent_decode(input: &str) -> String {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

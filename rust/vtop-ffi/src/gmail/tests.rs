@@ -16,7 +16,7 @@ use crate::runtime::{Clock, ManualClock};
 use crate::transport::{Foreign, HttpRequest, HttpResponse, HttpTransport, TransportError};
 
 #[derive(Default)]
-struct MemorySecrets(Mutex<HashMap<String, Vec<u8>>>);
+pub(crate) struct MemorySecrets(Mutex<HashMap<String, Vec<u8>>>);
 
 impl SecretBox for MemorySecrets {
     fn seal(&self, name: String, bytes: Vec<u8>) -> Result<(), SecretError> {
@@ -30,13 +30,13 @@ impl SecretBox for MemorySecrets {
 }
 
 #[derive(Default)]
-struct FakeHttp {
-    seen: Mutex<Vec<HttpRequest>>,
+pub(crate) struct FakeHttp {
+    pub(crate) seen: Mutex<Vec<HttpRequest>>,
     responses: Mutex<VecDeque<Result<HttpResponse, TransportError>>>,
 }
 
 impl FakeHttp {
-    fn push_json(&self, status: u16, body: Value) {
+    pub(crate) fn push_json(&self, status: u16, body: Value) {
         self.responses.lock().unwrap().push_back(Ok(HttpResponse {
             status,
             headers: Vec::new(),
@@ -129,7 +129,7 @@ fn setup(
     (core, clock, secrets, http, urls)
 }
 
-fn sample_sealed_json(delete_after: bool, expires_at_ms: i64) -> Vec<u8> {
+pub(crate) fn sample_sealed_json(delete_after: bool, expires_at_ms: i64) -> Vec<u8> {
     json!({
         "email": "student.22bce0001@vitapstudent.ac.in",
         "client_id": "1234567890-abcd.apps.googleusercontent.com",
@@ -146,7 +146,7 @@ fn sample_sealed_json(delete_after: bool, expires_at_ms: i64) -> Vec<u8> {
     .into_bytes()
 }
 
-fn gmail_message_json(id: &str, internal_date_ms: i64, code: &str) -> Value {
+pub(crate) fn gmail_message_json(id: &str, internal_date_ms: i64, code: &str) -> Value {
     let body = URL_SAFE_NO_PAD.encode(format!("Your OTP is {code}"));
     json!({
         "id": id,

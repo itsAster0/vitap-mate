@@ -10,7 +10,7 @@ use vtop_core::types::AttendanceData;
 
 use super::*;
 use vmate_domain::pages::calendar::CalendarKind;
-use vmate_domain::pages::records::{self, ClassDay, ClassStatus};
+use vmate_domain::pages::records::{ClassDay, ClassStatus};
 
 use crate::pages::changes;
 use crate::remote::{consent, edge, forwarding, route};
@@ -161,13 +161,6 @@ async fn pages_wait_for_a_picked_semester() {
         Err(CoreError::SemesterNeeded)
     );
     let _ = fs::remove_dir_all(&dir);
-}
-
-#[test]
-fn civil_dates() {
-    assert_eq!(records::civil_date(0), "1970-01-01");
-    assert_eq!(records::civil_date(20_762), "2026-11-05");
-    assert_eq!(records::civil_date(-1), "1969-12-31");
 }
 
 #[test]

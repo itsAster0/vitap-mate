@@ -1,4 +1,5 @@
 use super::*;
+use crate::otp_autofill::tests::{ISSUED, Lab};
 
 fn run(entry: Entry, events: impl IntoIterator<Item = Event>) -> (Entry, Vec<Effect>) {
     let mut effects = Vec::new();
@@ -154,4 +155,94 @@ fn the_sheet_shows_what_autofill_watches_and_what_filled_the_code() {
     let (entry, _) = run(Entry::new("x", 5), [watch(None, true)]);
     assert_eq!(entry.view().source.as_deref(), Some(RECONNECT_GMAIL));
     assert!(!entry.view().will_auto_resend);
+}
+
+/// Tells each auto-fill step.
+struct Heard(smol::channel::Sender<AutofillStep>);
+
+impl OtpEntryListener for Heard {
+    fn on_entry(&self, _view: OtpEntryView) {}
+    fn on_autofill(&self, step: AutofillStep) {
+        self.0.try_send(step).unwrap();
+    }
+}
+
+/// The sheet for the lab's pending code, its steps, and auto-fill's wait between looks (ms).
+fn sheet(lab: &Lab) -> (Arc<OtpEntry>, smol::channel::Receiver<AutofillStep>, u64) {
+    let (tell, steps) = smol::channel::unbounded();
+    let entry = OtpEntry::new("x".into(), ISSUED, Arc::new(Heard(tell)));
+    let every = u64::try_from(lab.core.settings().tunable(TunableKey::OtpPoll)).unwrap() * 1000;
+    (entry, steps, every)
+}
+
+fn autofill(lab: &Lab, entry: &Arc<OtpEntry>) {
+    entry
+        .clone()
+        .autofill(lab.core.clone(), "test.autofill".into());
+}
+
+#[tokio::test]
+async fn autofill_fills_the_code_its_second_look_finds() {
+    let lab = Lab::new("sheet-second").await;
+    lab.no_mail();
+    lab.mail("m1", "123456");
+    let (entry, steps, every) = sheet(&lab);
+    autofill(&lab, &entry);
+    assert_eq!(steps.recv().await, Ok(AutofillStep::Watching));
+    lab.clock.wait_for_sleepers(1);
+    assert_eq!(lab.looks(), 1);
+    lab.clock.advance(every);
+    let code = "123456".to_owned();
+    assert_eq!(steps.recv().await, Ok(AutofillStep::Fill { code }));
+    entry.stop();
+}
+
+#[tokio::test]
+async fn autofill_skips_a_code_vtop_turned_down() {
+    let lab = Lab::new("sheet-rejected").await;
+    lab.mail("m1", "111111");
+    lab.mail("m2", "222222");
+    let (entry, steps, every) = sheet(&lab);
+    let code = "111111".to_owned();
+    entry.apply(Event::Submit { code });
+    let reason = String::new();
+    entry.apply(Event::Rejected {
+        reason,
+        expired: false,
+    });
+    autofill(&lab, &entry);
+    assert_eq!(steps.recv().await, Ok(AutofillStep::Watching));
+    lab.clock.wait_for_sleepers(1);
+    lab.clock.advance(every);
+    let code = "222222".to_owned();
+    assert_eq!(steps.recv().await, Ok(AutofillStep::Fill { code }));
+    entry.stop();
+}
+
+#[tokio::test]
+async fn gmail_refusing_ends_autofill_and_has_settings_read_again() {
+    let lab = Lab::new("sheet-refused").await;
+    lab.gmail_refuses();
+    let (entry, steps, _) = sheet(&lab);
+    autofill(&lab, &entry);
+    assert_eq!(steps.recv().await, Ok(AutofillStep::Watching));
+    assert!(matches!(steps.recv().await, Ok(AutofillStep::Ended { .. })));
+    assert!(entry.view().error.is_some());
+    assert_eq!(lab.cleanups(), [PlatformCleanup::MailSourcesChanged]);
+}
+
+#[tokio::test]
+async fn autofill_stops_once_the_code_expires() {
+    let lab = Lab::new("sheet-expired").await;
+    let (entry, steps, every) = sheet(&lab);
+    autofill(&lab, &entry);
+    assert_eq!(steps.recv().await, Ok(AutofillStep::Watching));
+    lab.clock.wait_for_sleepers(1);
+    for _ in 0..LIFETIME_S {
+        entry.apply(Event::Tick);
+    }
+    lab.clock.advance(every);
+    // Expiring asked VTOP for a new code: the next round watches for it, so the sheet stays shut.
+    assert_eq!(steps.recv().await, Ok(AutofillStep::Ended { open: false }));
+    assert!(lab.cleanups().is_empty());
 }
