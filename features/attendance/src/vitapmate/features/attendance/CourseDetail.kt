@@ -25,8 +25,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
-import vitapmate.core.AttendanceCourse
-import vitapmate.core.AttendanceDetail
+import vitapmate.domain.AttendanceCourse
+import vitapmate.domain.AttendanceDetail
 import vitapmate.data.Settings
 import vitapmate.data.rememberPage
 import vitapmate.observability.Log

@@ -22,6 +22,7 @@ pub enum VtopAssetPlan {
 
 /// The plan for `path`, whose saved copy (if any) was last checked at `checked_ms`. Files under
 /// `/vtop/webjars/` have the version in their path, so they are checked at most daily.
+#[cfg_attr(feature = "uniffi", uniffi::export)]
 pub fn vtop_asset_plan(path: String, checked_ms: Option<i64>, now_ms: i64) -> VtopAssetPlan {
     let recheck_ms = if path.contains("..") {
         return VtopAssetPlan::Pass;
@@ -47,30 +48,4 @@ pub fn vtop_asset_plan(path: String, checked_ms: Option<i64>, now_ms: i64) -> Vt
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn versioned_files_wait_a_day_scripts_check_first() {
-        let plan = |path: &str, checked| vtop_asset_plan(path.into(), checked, DAY_MS);
-        assert_eq!(plan("/vtop/content", Some(0)), VtopAssetPlan::Pass);
-        assert_eq!(plan("/vtop/assets/../x.css", None), VtopAssetPlan::Pass);
-        assert_eq!(plan("/vtop/assets/a.css", None), VtopAssetPlan::Fetch);
-        assert_eq!(
-            plan("/vtop/assets/a.JS", Some(DAY_MS)),
-            VtopAssetPlan::CheckFirst
-        );
-        assert_eq!(
-            plan("/vtop/webjars/j.js", Some(1)),
-            VtopAssetPlan::Serve { recheck: false }
-        );
-        assert_eq!(
-            plan("/vtop/webjars/j.js", Some(0)),
-            VtopAssetPlan::Serve { recheck: true }
-        );
-        assert_eq!(
-            plan("/vtop/assets/a.png", Some(DAY_MS - 1)),
-            VtopAssetPlan::Serve { recheck: false }
-        );
-    }
-}
+mod tests;

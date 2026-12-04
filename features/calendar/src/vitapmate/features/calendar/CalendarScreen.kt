@@ -16,8 +16,8 @@ import com.composables.icons.lucide.CalendarX
 import com.composables.icons.lucide.Lucide
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
-import vitapmate.core.AcademicCalendar
-import vitapmate.core.CalendarDay
+import vitapmate.domain.AcademicCalendar
+import vitapmate.domain.CalendarDay
 import vitapmate.data.Settings
 import vitapmate.data.rememberPage
 import vitapmate.observability.Log

@@ -1,8 +1,8 @@
 //! VIT-AP monthly mess menu spreadsheet parser, dish variant resolution, and meal serving windows.
 //!
-//! One sheet per menu ("Veg & Non-Veg", "Special"), a header row of meals, and day blocks whose
-//! first cell names the weekday and dates it covers ("Thu\n1, 15, 29"). Spreadsheet zip/XML
-//! decoding stays in Kotlin (`Spreadsheet.kt`).
+//! Port of the Flutter app's `mess_menu.dart`: one sheet per menu ("Veg & Non-Veg", "Special"),
+//! a header row of meals, and day blocks whose first cell names the weekday and dates it covers
+//! ("Thu\n1, 15, 29"). Spreadsheet zip/XML decoding stays in Kotlin (`Spreadsheet.kt`).
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -54,7 +54,10 @@ impl Meal {
             Self::Dinner => 3,
         }
     }
+}
 
+#[cfg_attr(feature = "uniffi", uniffi::export)]
+impl Meal {
     pub fn label(&self) -> String {
         match self {
             Self::Breakfast => "Breakfast",
@@ -117,6 +120,7 @@ pub struct MessSheet {
     pub instructions: Vec<String>,
 }
 
+#[cfg_attr(feature = "uniffi", uniffi::export)]
 impl MessSheet {
     /// Whether the sheet lists day of month `day`.
     pub fn has_day(&self, day: i32) -> bool {
@@ -165,6 +169,7 @@ impl std::error::Error for MessMenuError {}
 
 /// Reads decoded sheets as the mess menu of document `name`, its year from the name or the one
 /// nearest to today (`now_year`, `now_month` 1–12).
+#[cfg_attr(feature = "uniffi", uniffi::export)]
 pub fn read_mess_menu(
     tables: Vec<MessTable>,
     name: String,
@@ -214,6 +219,7 @@ pub fn resolve_mess_item(raw: String, day: i32, block: Vec<i32>) -> Option<MessI
 }
 
 /// VIT-AP mess serving hours, Breakfast to Dinner; editable in Settings → Mess Timings.
+#[cfg_attr(feature = "uniffi", uniffi::export)]
 pub fn default_meal_windows() -> Vec<MealWindow> {
     DEFAULT_WINDOWS.to_vec()
 }
@@ -237,7 +243,8 @@ const DEFAULT_WINDOWS: [MealWindow; 4] = [
     },
 ];
 
-/// `"435-540,750-840,990-1095,1155-1260"`, Breakfast to Dinner.
+/// `"435-540,750-840,990-1095,1155-1260"`, Breakfast to Dinner (the Flutter setting's format).
+#[cfg_attr(feature = "uniffi", uniffi::export)]
 pub fn encode_meal_windows(windows: Vec<MealWindow>) -> String {
     Meal::ALL
         .iter()
@@ -250,6 +257,7 @@ pub fn encode_meal_windows(windows: Vec<MealWindow>) -> String {
 }
 
 /// Falls back to [`default_meal_windows`] for anything missing or malformed.
+#[cfg_attr(feature = "uniffi", uniffi::export)]
 pub fn decode_meal_windows(raw: Option<String>) -> Vec<MealWindow> {
     let parts: Vec<&str> = raw
         .as_deref()
@@ -278,6 +286,7 @@ pub fn decode_meal_windows(raw: Option<String>) -> Vec<MealWindow> {
 }
 
 /// The meal being served at `minute` of the day, else the next one; None after dinner.
+#[cfg_attr(feature = "uniffi", uniffi::export)]
 pub fn current_or_next_meal(minute: i32, windows: Vec<MealWindow>) -> Option<Meal> {
     Meal::ALL
         .into_iter()
@@ -629,6 +638,7 @@ fn strip_diet_tags(s: &str) -> (String, bool) {
         };
         let inner = after_open.get(..rel_close).unwrap_or("");
         if inner.contains('(') {
+            // Only the innermost `(...)` can be a tag; advance past this `(`.
             if let Some(prefix) = s.get(cursor..=open) {
                 out.push_str(prefix);
             }

@@ -40,6 +40,129 @@ import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
+import vitapmate.domain.AcademicCalendar
+import vitapmate.domain.Attendance
+import vitapmate.domain.AttendanceDetail
+import vitapmate.domain.BiometricDay
+import vitapmate.domain.CalendarDiff
+import vitapmate.domain.CalendarRow
+import vitapmate.domain.Change
+import vitapmate.domain.ChangeKind
+import vitapmate.domain.ClassSlot
+import vitapmate.domain.CourseOutlook
+import vitapmate.domain.CoursePage
+import vitapmate.domain.CourseView
+import vitapmate.domain.Exams
+import vitapmate.domain.FfiConverterTypeAcademicCalendar
+import vitapmate.domain.FfiConverterTypeAttendance
+import vitapmate.domain.FfiConverterTypeAttendanceDetail
+import vitapmate.domain.FfiConverterTypeBiometricDay
+import vitapmate.domain.FfiConverterTypeCalendarDiff
+import vitapmate.domain.FfiConverterTypeCalendarRow
+import vitapmate.domain.FfiConverterTypeChange
+import vitapmate.domain.FfiConverterTypeChangeKind
+import vitapmate.domain.FfiConverterTypeClassSlot
+import vitapmate.domain.FfiConverterTypeCourseOutlook
+import vitapmate.domain.FfiConverterTypeCoursePage
+import vitapmate.domain.FfiConverterTypeCourseView
+import vitapmate.domain.FfiConverterTypeExams
+import vitapmate.domain.FfiConverterTypeFileLink
+import vitapmate.domain.FfiConverterTypeGeneralOuting
+import vitapmate.domain.FfiConverterTypeGeneralOutingForm
+import vitapmate.domain.FfiConverterTypeGradeDetails
+import vitapmate.domain.FfiConverterTypeGradeHistory
+import vitapmate.domain.FfiConverterTypeGrades
+import vitapmate.domain.FfiConverterTypeMarks
+import vitapmate.domain.FfiConverterTypeMeal
+import vitapmate.domain.FfiConverterTypeMealWindow
+import vitapmate.domain.FfiConverterTypeMessItem
+import vitapmate.domain.FfiConverterTypeMessMenu
+import vitapmate.domain.FfiConverterTypeMessTable
+import vitapmate.domain.FfiConverterTypeNextClass
+import vitapmate.domain.FfiConverterTypeNotificationBatch
+import vitapmate.domain.FfiConverterTypeOutingKind
+import vitapmate.domain.FfiConverterTypeOutingRequest
+import vitapmate.domain.FfiConverterTypeOutingResult
+import vitapmate.domain.FfiConverterTypePlanCourse
+import vitapmate.domain.FfiConverterTypeProfile
+import vitapmate.domain.FfiConverterTypeScheduledPaper
+import vitapmate.domain.FfiConverterTypeSemesters
+import vitapmate.domain.FfiConverterTypeStoredSavedFile
+import vitapmate.domain.FfiConverterTypeTimetable
+import vitapmate.domain.FfiConverterTypeTimetableDay
+import vitapmate.domain.FfiConverterTypeWeekendOuting
+import vitapmate.domain.FfiConverterTypeWeekendOutingForm
+import vitapmate.domain.FfiConverterTypeWrappedReport
+import vitapmate.domain.FfiConverterTypeWrappedStale
+import vitapmate.domain.FileLink
+import vitapmate.domain.GeneralOuting
+import vitapmate.domain.GeneralOutingForm
+import vitapmate.domain.GradeDetails
+import vitapmate.domain.GradeHistory
+import vitapmate.domain.Grades
+import vitapmate.domain.Marks
+import vitapmate.domain.Meal
+import vitapmate.domain.MealWindow
+import vitapmate.domain.MessItem
+import vitapmate.domain.MessMenu
+import vitapmate.domain.MessTable
+import vitapmate.domain.NextClass
+import vitapmate.domain.NotificationBatch
+import vitapmate.domain.OutingKind
+import vitapmate.domain.OutingRequest
+import vitapmate.domain.OutingResult
+import vitapmate.domain.PlanCourse
+import vitapmate.domain.Profile
+import vitapmate.domain.ScheduledPaper
+import vitapmate.domain.Semesters
+import vitapmate.domain.StoredSavedFile
+import vitapmate.domain.Timetable
+import vitapmate.domain.TimetableDay
+import vitapmate.domain.WeekendOuting
+import vitapmate.domain.WeekendOutingForm
+import vitapmate.domain.WrappedReport
+import vitapmate.domain.WrappedStale
+import vitapmate.domain.RustBuffer as RustBufferAcademicCalendar
+import vitapmate.domain.RustBuffer as RustBufferAttendance
+import vitapmate.domain.RustBuffer as RustBufferAttendanceDetail
+import vitapmate.domain.RustBuffer as RustBufferBiometricDay
+import vitapmate.domain.RustBuffer as RustBufferCalendarDiff
+import vitapmate.domain.RustBuffer as RustBufferCalendarRow
+import vitapmate.domain.RustBuffer as RustBufferChange
+import vitapmate.domain.RustBuffer as RustBufferChangeKind
+import vitapmate.domain.RustBuffer as RustBufferClassSlot
+import vitapmate.domain.RustBuffer as RustBufferCourseOutlook
+import vitapmate.domain.RustBuffer as RustBufferCoursePage
+import vitapmate.domain.RustBuffer as RustBufferCourseView
+import vitapmate.domain.RustBuffer as RustBufferExams
+import vitapmate.domain.RustBuffer as RustBufferFileLink
+import vitapmate.domain.RustBuffer as RustBufferGeneralOuting
+import vitapmate.domain.RustBuffer as RustBufferGeneralOutingForm
+import vitapmate.domain.RustBuffer as RustBufferGradeDetails
+import vitapmate.domain.RustBuffer as RustBufferGradeHistory
+import vitapmate.domain.RustBuffer as RustBufferGrades
+import vitapmate.domain.RustBuffer as RustBufferMarks
+import vitapmate.domain.RustBuffer as RustBufferMeal
+import vitapmate.domain.RustBuffer as RustBufferMealWindow
+import vitapmate.domain.RustBuffer as RustBufferMessItem
+import vitapmate.domain.RustBuffer as RustBufferMessMenu
+import vitapmate.domain.RustBuffer as RustBufferMessTable
+import vitapmate.domain.RustBuffer as RustBufferNextClass
+import vitapmate.domain.RustBuffer as RustBufferNotificationBatch
+import vitapmate.domain.RustBuffer as RustBufferOutingKind
+import vitapmate.domain.RustBuffer as RustBufferOutingRequest
+import vitapmate.domain.RustBuffer as RustBufferOutingResult
+import vitapmate.domain.RustBuffer as RustBufferPlanCourse
+import vitapmate.domain.RustBuffer as RustBufferProfile
+import vitapmate.domain.RustBuffer as RustBufferScheduledPaper
+import vitapmate.domain.RustBuffer as RustBufferSemesters
+import vitapmate.domain.RustBuffer as RustBufferStoredSavedFile
+import vitapmate.domain.RustBuffer as RustBufferTimetable
+import vitapmate.domain.RustBuffer as RustBufferTimetableDay
+import vitapmate.domain.RustBuffer as RustBufferWeekendOuting
+import vitapmate.domain.RustBuffer as RustBufferWeekendOutingForm
+import vitapmate.domain.RustBuffer as RustBufferWrappedReport
+import vitapmate.domain.RustBuffer as RustBufferWrappedStale
 
 // This is a helper for safely working with byte buffers returned from the Rust code.
 // A rust-owned buffer is represented by its capacity, its current length, and a
@@ -1220,16 +1343,6 @@ internal object IntegrityCheckingUniffiLib {
     }
 
     internal fun ensureInitialized() = Unit
-    external fun uniffi_vtop_ffi_checksum_func_decode_doc_index(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_func_decode_saved_files(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_func_encode_doc_index(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_func_encode_saved_files(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_func_calendar_diff(
-    ): Int
     external fun uniffi_vtop_ffi_checksum_func_active_mess_menu(
     ): Int
     external fun uniffi_vtop_ffi_checksum_func_doc_kind_of(
@@ -1239,26 +1352,6 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_vtop_ffi_checksum_func_gmail_parse_client(
     ): Int
     external fun uniffi_vtop_ffi_checksum_func_activity_save(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_func_current_or_next_meal(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_func_decode_meal_windows(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_func_default_meal_windows(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_func_encode_meal_windows(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_func_read_mess_menu(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_func_nav_tabs_add(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_func_nav_tabs_max(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_func_nav_tabs_move(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_func_nav_tabs_normalize(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_func_nav_tabs_remove(
     ): Int
     external fun uniffi_vtop_ffi_checksum_func_log_event(
     ): Int
@@ -1270,25 +1363,7 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_vtop_ffi_checksum_func_biometric_backoff_secs(
     ): Int
-    external fun uniffi_vtop_ffi_checksum_func_exam_paper_done(
-    ): Int
     external fun uniffi_vtop_ffi_checksum_func_gmail_otp(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_func_plan_gpa(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_func_semester_summary(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_func_check_general_outing(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_func_check_weekend_outing(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_func_general_outing_times(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_func_general_return_last_day(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_func_attendance_goal_split(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_func_project_attendance(
     ): Int
     external fun uniffi_vtop_ffi_checksum_func_problem_of(
     ): Int
@@ -1315,8 +1390,6 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_vtop_ffi_checksum_func_settings_rows(
     ): Int
     external fun uniffi_vtop_ffi_checksum_func_vtop_intermediate_ca(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_func_vtop_asset_plan(
     ): Int
     external fun uniffi_vtop_ffi_checksum_method_core_cached_semesters(
     ): Int
@@ -1924,6 +1997,7 @@ internal object UniffiLib {
         uniffiCallbackInterfaceSyncOtp.register(this)
         uniffiCallbackInterfaceSystemPort.register(this)
         uniffiCallbackInterfaceUdpSocket.register(this)
+        vitapmate.domain.uniffiEnsureInitialized()
         
     }
 
@@ -2053,7 +2127,7 @@ internal object UniffiLib {
     external fun uniffi_vtop_ffi_fn_method_core_preview_mess_menu(`ptr`: Long,`flow`: RustBuffer.ByValue,`tables`: RustBuffer.ByValue,`fileName`: RustBuffer.ByValue,`nowMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_vtop_ffi_fn_method_core_calendar_plan(`ptr`: Long,`flow`: RustBuffer.ByValue,`atMs`: Long,`rows`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
+    ): RustBufferCalendarDiff.ByValue
     external fun uniffi_vtop_ffi_fn_method_core_now(`ptr`: Long,`flow`: RustBuffer.ByValue,`atMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_vtop_ffi_fn_method_core_now_tab(`ptr`: Long,`flow`: RustBuffer.ByValue,`atMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
@@ -2099,14 +2173,14 @@ internal object UniffiLib {
     external fun uniffi_vtop_ffi_fn_method_core_changes(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_vtop_ffi_fn_method_core_changes_to_notify(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
+    ): RustBufferNotificationBatch.ByValue
     external fun uniffi_vtop_ffi_fn_method_core_clear_changes(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     external fun uniffi_vtop_ffi_fn_method_core_mark_changes_notified(`ptr`: Long,`flow`: RustBuffer.ByValue,`atMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     external fun uniffi_vtop_ffi_fn_method_core_mark_changes_seen(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
-    external fun uniffi_vtop_ffi_fn_method_core_mark_page_seen(`ptr`: Long,`flow`: RustBuffer.ByValue,`kind`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_vtop_ffi_fn_method_core_mark_page_seen(`ptr`: Long,`flow`: RustBuffer.ByValue,`kind`: RustBufferChangeKind.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     external fun uniffi_vtop_ffi_fn_method_core_unseen_change_ids(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -2146,21 +2220,21 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_vtop_ffi_fn_method_core_fetch_marks(`ptr`: Long,`flow`: RustBuffer.ByValue,`semesterId`: RustBuffer.ByValue,
     ): Long
-    external fun uniffi_vtop_ffi_fn_method_core_apply_general_outing(`ptr`: Long,`flow`: RustBuffer.ByValue,`form`: RustBuffer.ByValue,
+    external fun uniffi_vtop_ffi_fn_method_core_apply_general_outing(`ptr`: Long,`flow`: RustBuffer.ByValue,`form`: RustBufferGeneralOutingForm.ByValue,
     ): Long
-    external fun uniffi_vtop_ffi_fn_method_core_apply_weekend_outing(`ptr`: Long,`flow`: RustBuffer.ByValue,`form`: RustBuffer.ByValue,
+    external fun uniffi_vtop_ffi_fn_method_core_apply_weekend_outing(`ptr`: Long,`flow`: RustBuffer.ByValue,`form`: RustBufferWeekendOutingForm.ByValue,
     ): Long
     external fun uniffi_vtop_ffi_fn_method_core_cached_general_outing(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_vtop_ffi_fn_method_core_cached_weekend_outing(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_vtop_ffi_fn_method_core_cancel_outing(`ptr`: Long,`flow`: RustBuffer.ByValue,`kind`: RustBuffer.ByValue,`cancelId`: RustBuffer.ByValue,
+    external fun uniffi_vtop_ffi_fn_method_core_cancel_outing(`ptr`: Long,`flow`: RustBuffer.ByValue,`kind`: RustBufferOutingKind.ByValue,`cancelId`: RustBuffer.ByValue,
     ): Long
     external fun uniffi_vtop_ffi_fn_method_core_fetch_general_outing(`ptr`: Long,`flow`: RustBuffer.ByValue,
     ): Long
     external fun uniffi_vtop_ffi_fn_method_core_fetch_weekend_outing(`ptr`: Long,`flow`: RustBuffer.ByValue,
     ): Long
-    external fun uniffi_vtop_ffi_fn_method_core_outing_pass_link(`ptr`: Long,`flow`: RustBuffer.ByValue,`kind`: RustBuffer.ByValue,`passId`: RustBuffer.ByValue,
+    external fun uniffi_vtop_ffi_fn_method_core_outing_pass_link(`ptr`: Long,`flow`: RustBuffer.ByValue,`kind`: RustBufferOutingKind.ByValue,`passId`: RustBuffer.ByValue,
     ): Long
     external fun uniffi_vtop_ffi_fn_method_core_cached_profile(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -2181,7 +2255,7 @@ internal object UniffiLib {
     external fun uniffi_vtop_ffi_fn_method_core_wrapped_missing_days(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_vtop_ffi_fn_method_core_wrapped_stale(`ptr`: Long,`flow`: RustBuffer.ByValue,`semesterId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
+    ): RustBufferWrappedStale.ByValue
     external fun uniffi_vtop_ffi_fn_method_core_has_server_identity(`ptr`: Long,`flow`: RustBuffer.ByValue,
     ): Long
     external fun uniffi_vtop_ffi_fn_method_core_live_changes(`ptr`: Long,`flow`: RustBuffer.ByValue,`topic`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -2628,8 +2702,6 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_vtop_ffi_fn_method_docsort_label(`ptr`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_vtop_ffi_fn_method_meal_label(`ptr`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
     external fun uniffi_vtop_ffi_fn_method_forwarding_last_mail_at(`ptr`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_vtop_ffi_fn_method_forwarding_uses(`ptr`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -2654,26 +2726,12 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_vtop_ffi_fn_method_tunablekey_info(`ptr`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_vtop_ffi_fn_method_messsheet_has_day(`ptr`: RustBuffer.ByValue,`day`: Int,uniffi_out_err: UniffiRustCallStatus, 
-    ): Byte
-    external fun uniffi_vtop_ffi_fn_method_messsheet_items_for(`ptr`: RustBuffer.ByValue,`day`: Int,`meal`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
     external fun uniffi_vtop_ffi_fn_method_settings_effective_skip_advice(`ptr`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Byte
     external fun uniffi_vtop_ffi_fn_method_settings_mess_windows(`ptr`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_vtop_ffi_fn_method_settings_tunable(`ptr`: RustBuffer.ByValue,`key`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Int
-    external fun uniffi_vtop_ffi_fn_func_decode_doc_index(`raw`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_vtop_ffi_fn_func_decode_saved_files(`raw`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_vtop_ffi_fn_func_encode_doc_index(`index`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_vtop_ffi_fn_func_encode_saved_files(`files`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_vtop_ffi_fn_func_calendar_diff(`rows`: RustBuffer.ByValue,`wanted`: RustBuffer.ByValue,`from`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
     external fun uniffi_vtop_ffi_fn_func_active_mess_menu(`docs`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_vtop_ffi_fn_func_doc_kind_of(`fileName`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -2684,26 +2742,6 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_vtop_ffi_fn_func_activity_save(`cacheDir`: RustBuffer.ByValue,`since`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
-    external fun uniffi_vtop_ffi_fn_func_current_or_next_meal(`minute`: Int,`windows`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_vtop_ffi_fn_func_decode_meal_windows(`raw`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_vtop_ffi_fn_func_default_meal_windows(uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_vtop_ffi_fn_func_encode_meal_windows(`windows`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_vtop_ffi_fn_func_read_mess_menu(`tables`: RustBuffer.ByValue,`name`: RustBuffer.ByValue,`nowYear`: Int,`nowMonth`: Int,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_vtop_ffi_fn_func_nav_tabs_add(`tabs`: RustBuffer.ByValue,`id`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_vtop_ffi_fn_func_nav_tabs_max(uniffi_out_err: UniffiRustCallStatus, 
-    ): Int
-    external fun uniffi_vtop_ffi_fn_func_nav_tabs_move(`tabs`: RustBuffer.ByValue,`id`: RustBuffer.ByValue,`to`: Int,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_vtop_ffi_fn_func_nav_tabs_normalize(`ids`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_vtop_ffi_fn_func_nav_tabs_remove(`tabs`: RustBuffer.ByValue,`id`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
     external fun uniffi_vtop_ffi_fn_func_log_event(`level`: RustBuffer.ByValue,`src`: RustBuffer.ByValue,`flow`: RustBuffer.ByValue,`msg`: RustBuffer.ByValue,`fields`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     external fun uniffi_vtop_ffi_fn_func_obs_init(`dataDir`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -2714,25 +2752,7 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_vtop_ffi_fn_func_biometric_backoff_secs(uniffi_out_err: UniffiRustCallStatus, 
     ): Long
-    external fun uniffi_vtop_ffi_fn_func_exam_paper_done(`paper`: RustBuffer.ByValue,`atMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Byte
     external fun uniffi_vtop_ffi_fn_func_gmail_otp(`messageJson`: RustBuffer.ByValue,`since`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_vtop_ffi_fn_func_plan_gpa(`courses`: RustBuffer.ByValue,`cgpa`: RustBuffer.ByValue,`completedCredits`: RustBuffer.ByValue,`target`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_vtop_ffi_fn_func_semester_summary(`courses`: RustBuffer.ByValue,`history`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_vtop_ffi_fn_func_check_general_outing(`rules`: RustBuffer.ByValue,`place`: RustBuffer.ByValue,`purpose`: RustBuffer.ByValue,`leaving`: RustBuffer.ByValue,`returning`: RustBuffer.ByValue,`atMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_vtop_ffi_fn_func_check_weekend_outing(`rules`: RustBuffer.ByValue,`purpose`: RustBuffer.ByValue,`day`: RustBuffer.ByValue,`contact`: RustBuffer.ByValue,`atMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_vtop_ffi_fn_func_general_outing_times(`rules`: RustBuffer.ByValue,`atMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_vtop_ffi_fn_func_general_return_last_day(`day`: Int,uniffi_out_err: UniffiRustCallStatus, 
-    ): Int
-    external fun uniffi_vtop_ffi_fn_func_attendance_goal_split(`goal`: Int,`attended`: Int,`held`: Int,`left`: Int,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_vtop_ffi_fn_func_project_attendance(`course`: RustBuffer.ByValue,`attend`: Int,`skip`: Int,`od`: Int,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_vtop_ffi_fn_func_problem_of(`error`: RustBuffer.ByValue,`flow`: RustBuffer.ByValue,`server`: Byte,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -2759,8 +2779,6 @@ internal object UniffiLib {
     external fun uniffi_vtop_ffi_fn_func_settings_rows(`page`: RustBuffer.ByValue,`settings`: RustBuffer.ByValue,`host`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_vtop_ffi_fn_func_vtop_intermediate_ca(uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_vtop_ffi_fn_func_vtop_asset_plan(`path`: RustBuffer.ByValue,`checkedMs`: RustBuffer.ByValue,`nowMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun ffi_vtop_ffi_rustbuffer_alloc(`size`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -2881,21 +2899,6 @@ private fun uniffiCheckContractApiVersion(lib: IntegrityCheckingUniffiLib) {
 }
 @Suppress("UNUSED_PARAMETER")
 private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
-    if ((lib.uniffi_vtop_ffi_checksum_func_decode_doc_index() and 0xFFFF) != 60803) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_vtop_ffi_checksum_func_decode_saved_files() and 0xFFFF) != 41411) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_vtop_ffi_checksum_func_encode_doc_index() and 0xFFFF) != 25683) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_vtop_ffi_checksum_func_encode_saved_files() and 0xFFFF) != 9384) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_vtop_ffi_checksum_func_calendar_diff() and 0xFFFF) != 28017) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
     if ((lib.uniffi_vtop_ffi_checksum_func_active_mess_menu() and 0xFFFF) != 3355) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -2911,40 +2914,10 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_vtop_ffi_checksum_func_activity_save() and 0xFFFF) != 47303) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_func_current_or_next_meal() and 0xFFFF) != 56095) {
+    if ((lib.uniffi_vtop_ffi_checksum_func_log_event() and 0xFFFF) != 55439) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_func_decode_meal_windows() and 0xFFFF) != 58528) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_vtop_ffi_checksum_func_default_meal_windows() and 0xFFFF) != 3251) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_vtop_ffi_checksum_func_encode_meal_windows() and 0xFFFF) != 48881) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_vtop_ffi_checksum_func_read_mess_menu() and 0xFFFF) != 41366) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_vtop_ffi_checksum_func_nav_tabs_add() and 0xFFFF) != 47455) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_vtop_ffi_checksum_func_nav_tabs_max() and 0xFFFF) != 20893) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_vtop_ffi_checksum_func_nav_tabs_move() and 0xFFFF) != 36671) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_vtop_ffi_checksum_func_nav_tabs_normalize() and 0xFFFF) != 187) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_vtop_ffi_checksum_func_nav_tabs_remove() and 0xFFFF) != 43643) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_vtop_ffi_checksum_func_log_event() and 0xFFFF) != 39318) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_vtop_ffi_checksum_func_obs_init() and 0xFFFF) != 51801) {
+    if ((lib.uniffi_vtop_ffi_checksum_func_obs_init() and 0xFFFF) != 61953) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_func_otp_lifetime_secs() and 0xFFFF) != 35455) {
@@ -2956,34 +2929,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_vtop_ffi_checksum_func_biometric_backoff_secs() and 0xFFFF) != 32703) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_func_exam_paper_done() and 0xFFFF) != 36941) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
     if ((lib.uniffi_vtop_ffi_checksum_func_gmail_otp() and 0xFFFF) != 37942) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_vtop_ffi_checksum_func_plan_gpa() and 0xFFFF) != 3052) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_vtop_ffi_checksum_func_semester_summary() and 0xFFFF) != 44107) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_vtop_ffi_checksum_func_check_general_outing() and 0xFFFF) != 39551) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_vtop_ffi_checksum_func_check_weekend_outing() and 0xFFFF) != 27371) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_vtop_ffi_checksum_func_general_outing_times() and 0xFFFF) != 46137) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_vtop_ffi_checksum_func_general_return_last_day() and 0xFFFF) != 52181) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_vtop_ffi_checksum_func_attendance_goal_split() and 0xFFFF) != 17514) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_vtop_ffi_checksum_func_project_attendance() and 0xFFFF) != 3284) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_func_problem_of() and 0xFFFF) != 34025) {
@@ -3025,13 +2971,10 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_vtop_ffi_checksum_func_vtop_intermediate_ca() and 0xFFFF) != 39519) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_func_vtop_asset_plan() and 0xFFFF) != 2328) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_cached_semesters() and 0xFFFF) != 44291) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_cached_semesters() and 0xFFFF) != 51331) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_semesters() and 0xFFFF) != 35717) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_semesters() and 0xFFFF) != 43615) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_method_core_select_semester() and 0xFFFF) != 14628) {
@@ -3127,7 +3070,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_vtop_ffi_checksum_method_core_downloads_forget() and 0xFFFF) != 12244) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_downloads_import() and 0xFFFF) != 12402) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_downloads_import() and 0xFFFF) != 5373) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_method_core_downloads_moved() and 0xFFFF) != 43182) {
@@ -3142,7 +3085,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_vtop_ffi_checksum_method_core_downloads_saved_by_name() and 0xFFFF) != 27192) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_downloads_saved_list() and 0xFFFF) != 25862) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_downloads_saved_list() and 0xFFFF) != 29901) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_method_core_app_shown() and 0xFFFF) != 11863) {
@@ -3193,19 +3136,19 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_updates_guide() and 0xFFFF) != 62851) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_mess_menu_use() and 0xFFFF) != 8480) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_mess_menu_use() and 0xFFFF) != 18224) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_mess_snooze() and 0xFFFF) != 38955) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_mess_snooze() and 0xFFFF) != 63130) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_mess_today() and 0xFFFF) != 6445) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_mess_today() and 0xFFFF) != 36986) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_preview_mess_menu() and 0xFFFF) != 48971) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_preview_mess_menu() and 0xFFFF) != 4712) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_calendar_plan() and 0xFFFF) != 10913) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_calendar_plan() and 0xFFFF) != 46457) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_method_core_now() and 0xFFFF) != 20381) {
@@ -3223,19 +3166,19 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_vtop_ffi_checksum_method_core_page_watch() and 0xFFFF) != 25626) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_attendance_outlook() and 0xFFFF) != 38857) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_attendance_outlook() and 0xFFFF) != 51270) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_cached_attendance() and 0xFFFF) != 50616) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_cached_attendance() and 0xFFFF) != 22998) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_cached_attendance_detail() and 0xFFFF) != 63) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_cached_attendance_detail() and 0xFFFF) != 22333) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_attendance() and 0xFFFF) != 5600) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_attendance() and 0xFFFF) != 57693) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_attendance_detail() and 0xFFFF) != 61812) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_attendance_detail() and 0xFFFF) != 21859) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_method_core_mismatched_attendance_details() and 0xFFFF) != 51993) {
@@ -3247,16 +3190,16 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_vtop_ffi_checksum_method_core_biometric_refetch() and 0xFFFF) != 37393) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_cached_biometric() and 0xFFFF) != 34213) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_cached_biometric() and 0xFFFF) != 60025) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_cached_biometric_range() and 0xFFFF) != 64532) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_cached_biometric_range() and 0xFFFF) != 45791) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_biometric() and 0xFFFF) != 52011) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_biometric() and 0xFFFF) != 31427) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_biometric_range() and 0xFFFF) != 37601) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_biometric_range() and 0xFFFF) != 21763) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_method_core_biometric_run() and 0xFFFF) != 60777) {
@@ -3265,16 +3208,16 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_vtop_ffi_checksum_method_core_biometric_step() and 0xFFFF) != 21545) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_cached_calendar() and 0xFFFF) != 49478) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_cached_calendar() and 0xFFFF) != 29738) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_calendar() and 0xFFFF) != 63438) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_calendar() and 0xFFFF) != 13444) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_changes() and 0xFFFF) != 36752) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_changes() and 0xFFFF) != 61377) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_changes_to_notify() and 0xFFFF) != 31695) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_changes_to_notify() and 0xFFFF) != 39094) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_method_core_clear_changes() and 0xFFFF) != 48990) {
@@ -3286,7 +3229,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_vtop_ffi_checksum_method_core_mark_changes_seen() and 0xFFFF) != 40073) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_mark_page_seen() and 0xFFFF) != 48595) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_mark_page_seen() and 0xFFFF) != 17776) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_method_core_unseen_change_ids() and 0xFFFF) != 14555) {
@@ -3295,100 +3238,100 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_vtop_ffi_checksum_method_core_unseen_changes() and 0xFFFF) != 26768) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_cached_course_page() and 0xFFFF) != 21026) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_cached_course_page() and 0xFFFF) != 45547) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_cached_course_view() and 0xFFFF) != 56086) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_cached_course_view() and 0xFFFF) != 46187) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_course_file_link() and 0xFFFF) != 62912) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_course_file_link() and 0xFFFF) != 64037) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_course_plan_link() and 0xFFFF) != 40505) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_course_plan_link() and 0xFFFF) != 57107) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_course_page() and 0xFFFF) != 49034) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_course_page() and 0xFFFF) != 28880) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_course_view() and 0xFFFF) != 57496) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_course_view() and 0xFFFF) != 46510) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_cached_exams() and 0xFFFF) != 10376) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_cached_exams() and 0xFFFF) != 41870) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_exams() and 0xFFFF) != 33554) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_exams() and 0xFFFF) != 50251) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_cached_grade_details() and 0xFFFF) != 20750) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_cached_grade_details() and 0xFFFF) != 39765) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_cached_grade_history() and 0xFFFF) != 21830) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_cached_grade_history() and 0xFFFF) != 27912) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_cached_grades() and 0xFFFF) != 57584) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_cached_grades() and 0xFFFF) != 25018) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_grade_details() and 0xFFFF) != 23674) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_grade_details() and 0xFFFF) != 42563) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_grade_history() and 0xFFFF) != 6709) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_grade_history() and 0xFFFF) != 14042) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_grades() and 0xFFFF) != 13057) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_grades() and 0xFFFF) != 24106) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_planner_courses() and 0xFFFF) != 52202) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_planner_courses() and 0xFFFF) != 37524) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_cached_marks() and 0xFFFF) != 7848) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_cached_marks() and 0xFFFF) != 9261) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_marks() and 0xFFFF) != 41480) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_marks() and 0xFFFF) != 49184) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_apply_general_outing() and 0xFFFF) != 33423) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_apply_general_outing() and 0xFFFF) != 33246) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_apply_weekend_outing() and 0xFFFF) != 50330) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_apply_weekend_outing() and 0xFFFF) != 24524) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_cached_general_outing() and 0xFFFF) != 52648) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_cached_general_outing() and 0xFFFF) != 36513) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_cached_weekend_outing() and 0xFFFF) != 23116) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_cached_weekend_outing() and 0xFFFF) != 50947) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_cancel_outing() and 0xFFFF) != 46951) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_cancel_outing() and 0xFFFF) != 49447) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_general_outing() and 0xFFFF) != 36154) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_general_outing() and 0xFFFF) != 15726) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_weekend_outing() and 0xFFFF) != 58813) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_weekend_outing() and 0xFFFF) != 37472) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_outing_pass_link() and 0xFFFF) != 7645) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_outing_pass_link() and 0xFFFF) != 27002) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_cached_profile() and 0xFFFF) != 26532) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_cached_profile() and 0xFFFF) != 20067) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_profile() and 0xFFFF) != 14842) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_profile() and 0xFFFF) != 42775) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_cached_timetable() and 0xFFFF) != 25928) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_cached_timetable() and 0xFFFF) != 12230) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_timetable() and 0xFFFF) != 8216) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_timetable() and 0xFFFF) != 16685) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_next_classes() and 0xFFFF) != 44215) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_next_classes() and 0xFFFF) != 34243) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_timetable_days() and 0xFFFF) != 23697) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_timetable_days() and 0xFFFF) != 50603) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_cached_wrapped() and 0xFFFF) != 20301) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_cached_wrapped() and 0xFFFF) != 6450) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_wrapped_previous() and 0xFFFF) != 43985) {
@@ -3397,7 +3340,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_vtop_ffi_checksum_method_core_wrapped_missing_days() and 0xFFFF) != 15264) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_wrapped_stale() and 0xFFFF) != 50791) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_wrapped_stale() and 0xFFFF) != 24666) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_method_core_has_server_identity() and 0xFFFF) != 19095) {
@@ -8247,7 +8190,7 @@ open class Core: Disposable, AutoCloseable, CoreInterface
             )
         },
         { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferSemesters.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
         { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
         // lift function
         { FfiConverterTypeSemesters.lift(it) },
@@ -9592,7 +9535,7 @@ open class Core: Disposable, AutoCloseable, CoreInterface
             )
         },
         { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferAttendance.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
         { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
         // lift function
         { FfiConverterTypeAttendance.lift(it) },
@@ -9619,7 +9562,7 @@ open class Core: Disposable, AutoCloseable, CoreInterface
             )
         },
         { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferAttendanceDetail.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
         { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
         // lift function
         { FfiConverterTypeAttendanceDetail.lift(it) },
@@ -9744,7 +9687,7 @@ open class Core: Disposable, AutoCloseable, CoreInterface
             )
         },
         { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferBiometricDay.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
         { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
         // lift function
         { FfiConverterTypeBiometricDay.lift(it) },
@@ -9879,7 +9822,7 @@ open class Core: Disposable, AutoCloseable, CoreInterface
             )
         },
         { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferAcademicCalendar.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
         { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
         // lift function
         { FfiConverterTypeAcademicCalendar.lift(it) },
@@ -10081,7 +10024,7 @@ open class Core: Disposable, AutoCloseable, CoreInterface
             )
         },
         { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferFileLink.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
         { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
         // lift function
         { FfiConverterTypeFileLink.lift(it) },
@@ -10107,7 +10050,7 @@ open class Core: Disposable, AutoCloseable, CoreInterface
             )
         },
         { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferFileLink.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
         { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
         // lift function
         { FfiConverterTypeFileLink.lift(it) },
@@ -10132,7 +10075,7 @@ open class Core: Disposable, AutoCloseable, CoreInterface
             )
         },
         { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferCoursePage.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
         { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
         // lift function
         { FfiConverterTypeCoursePage.lift(it) },
@@ -10161,7 +10104,7 @@ open class Core: Disposable, AutoCloseable, CoreInterface
             )
         },
         { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferCourseView.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
         { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
         // lift function
         { FfiConverterTypeCourseView.lift(it) },
@@ -10207,7 +10150,7 @@ open class Core: Disposable, AutoCloseable, CoreInterface
             )
         },
         { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferExams.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
         { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
         // lift function
         { FfiConverterTypeExams.lift(it) },
@@ -10291,7 +10234,7 @@ open class Core: Disposable, AutoCloseable, CoreInterface
             )
         },
         { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferGradeDetails.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
         { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
         // lift function
         { FfiConverterTypeGradeDetails.lift(it) },
@@ -10316,7 +10259,7 @@ open class Core: Disposable, AutoCloseable, CoreInterface
             )
         },
         { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferGradeHistory.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
         { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
         // lift function
         { FfiConverterTypeGradeHistory.lift(it) },
@@ -10344,7 +10287,7 @@ open class Core: Disposable, AutoCloseable, CoreInterface
             )
         },
         { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferGrades.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
         { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
         // lift function
         { FfiConverterTypeGrades.lift(it) },
@@ -10407,7 +10350,7 @@ open class Core: Disposable, AutoCloseable, CoreInterface
             )
         },
         { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferMarks.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
         { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
         // lift function
         { FfiConverterTypeMarks.lift(it) },
@@ -10435,7 +10378,7 @@ open class Core: Disposable, AutoCloseable, CoreInterface
             )
         },
         { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferOutingResult.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
         { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
         // lift function
         { FfiConverterTypeOutingResult.lift(it) },
@@ -10461,7 +10404,7 @@ open class Core: Disposable, AutoCloseable, CoreInterface
             )
         },
         { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferOutingResult.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
         { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
         // lift function
         { FfiConverterTypeOutingResult.lift(it) },
@@ -10518,7 +10461,7 @@ open class Core: Disposable, AutoCloseable, CoreInterface
             )
         },
         { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferOutingResult.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
         { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
         // lift function
         { FfiConverterTypeOutingResult.lift(it) },
@@ -10543,7 +10486,7 @@ open class Core: Disposable, AutoCloseable, CoreInterface
             )
         },
         { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferGeneralOuting.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
         { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
         // lift function
         { FfiConverterTypeGeneralOuting.lift(it) },
@@ -10568,7 +10511,7 @@ open class Core: Disposable, AutoCloseable, CoreInterface
             )
         },
         { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferWeekendOuting.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
         { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
         // lift function
         { FfiConverterTypeWeekendOuting.lift(it) },
@@ -10597,7 +10540,7 @@ open class Core: Disposable, AutoCloseable, CoreInterface
             )
         },
         { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferFileLink.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
         { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
         // lift function
         { FfiConverterTypeFileLink.lift(it) },
@@ -10640,7 +10583,7 @@ open class Core: Disposable, AutoCloseable, CoreInterface
             )
         },
         { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferProfile.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
         { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
         // lift function
         { FfiConverterTypeProfile.lift(it) },
@@ -10676,7 +10619,7 @@ open class Core: Disposable, AutoCloseable, CoreInterface
             )
         },
         { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferTimetable.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
         { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
         // lift function
         { FfiConverterTypeTimetable.lift(it) },
@@ -18984,82 +18927,6 @@ public object FfiConverterTypeUdpSocket: FfiConverter<UdpSocket, Long> {
 
 
 
-/**
- * The semester calendar, ready to draw.
- */
-data class AcademicCalendar (
-    val `semesterId`: kotlin.String
-    , 
-    /**
-     * Unix seconds.
-     */
-    val `updatedAt`: kotlin.Long
-    , 
-    /**
-     * Today in India, days since 1970-01-01; `days_left` counts from it.
-     */
-    val `today`: kotlin.Int
-    , 
-    /**
-     * Every month from the first listed day's to the last's.
-     */
-    val `months`: List<CalendarMonth>
-    , 
-    /**
-     * Instructional days after today.
-     */
-    val `daysLeft`: kotlin.Int
-    , 
-    /**
-     * The next weekday holiday from today on (Sundays are always off).
-     */
-    val `nextHoliday`: CalendarDay?
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeAcademicCalendar: FfiConverterRustBuffer<AcademicCalendar> {
-    override fun read(buf: ByteBuffer): AcademicCalendar {
-        return AcademicCalendar(
-            FfiConverterString.read(buf),
-            FfiConverterLong.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterSequenceTypeCalendarMonth.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterOptionalTypeCalendarDay.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: AcademicCalendar) = (
-            FfiConverterString.allocationSize(value.`semesterId`) +
-            FfiConverterLong.allocationSize(value.`updatedAt`) +
-            FfiConverterInt.allocationSize(value.`today`) +
-            FfiConverterSequenceTypeCalendarMonth.allocationSize(value.`months`) +
-            FfiConverterInt.allocationSize(value.`daysLeft`) +
-            FfiConverterOptionalTypeCalendarDay.allocationSize(value.`nextHoliday`)
-    )
-
-    override fun write(value: AcademicCalendar, buf: ByteBuffer) {
-            FfiConverterString.write(value.`semesterId`, buf)
-            FfiConverterLong.write(value.`updatedAt`, buf)
-            FfiConverterInt.write(value.`today`, buf)
-            FfiConverterSequenceTypeCalendarMonth.write(value.`months`, buf)
-            FfiConverterInt.write(value.`daysLeft`, buf)
-            FfiConverterOptionalTypeCalendarDay.write(value.`nextHoliday`, buf)
-    }
-}
-
-
-
 data class AccessKey (
     /**
      * The short id the server revokes it by.
@@ -19197,47 +19064,6 @@ public object FfiConverterTypeActivityEntry: FfiConverterRustBuffer<ActivityEntr
 
 
 
-/**
- * One address as a line of text ("Current", "2nd Floor, ..., Amaravati, Andhra Pradesh 522000, India").
- */
-data class Address (
-    val `title`: kotlin.String
-    , 
-    val `text`: kotlin.String
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeAddress: FfiConverterRustBuffer<Address> {
-    override fun read(buf: ByteBuffer): Address {
-        return Address(
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: Address) = (
-            FfiConverterString.allocationSize(value.`title`) +
-            FfiConverterString.allocationSize(value.`text`)
-    )
-
-    override fun write(value: Address, buf: ByteBuffer) {
-            FfiConverterString.write(value.`title`, buf)
-            FfiConverterString.write(value.`text`, buf)
-    }
-}
-
-
-
 data class AskerIp (
     val `address`: kotlin.String
     , 
@@ -19274,821 +19100,6 @@ public object FfiConverterTypeAskerIp: FfiConverterRustBuffer<AskerIp> {
     override fun write(value: AskerIp, buf: ByteBuffer) {
             FfiConverterString.write(value.`address`, buf)
             FfiConverterBoolean.write(value.`seen`, buf)
-    }
-}
-
-
-
-data class Assessment (
-    val `title`: kotlin.String
-    , 
-    /**
-     * None until posted.
-     */
-    val `scored`: kotlin.Double?
-    , 
-    val `max`: kotlin.Double
-    , 
-    /**
-     * The share of the course's 100 it counts for; none when VTOP gives 0.
-     */
-    val `weightage`: kotlin.Double?
-    , 
-    /**
-     * What it adds to the course's total: VTOP's, else worked out.
-     */
-    val `weighted`: kotlin.Double?
-    , 
-    /**
-     * VTOP's own weighted mark when it sends one; none when omitted.
-     */
-    val `reportedWeighted`: kotlin.Double?
-    , 
-    /**
-     * `scored / max`, 0–100.
-     */
-    val `percent`: kotlin.Double?
-    , 
-    val `band`: ScoreBand
-    , 
-    /**
-     * VTOP's status ("Present", "Absent", ...).
-     */
-    val `status`: kotlin.String
-    , 
-    /**
-     * VTOP's remark; none when blank or it only repeats the score.
-     */
-    val `remark`: kotlin.String?
-    , 
-    /**
-     * Re-marks an earlier assessment of the same title.
-     */
-    val `reevaluation`: kotlin.Boolean
-    , 
-    /**
-     * When the app first saw it posted, Unix seconds.
-     */
-    val `postedAt`: kotlin.Long?
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeAssessment: FfiConverterRustBuffer<Assessment> {
-    override fun read(buf: ByteBuffer): Assessment {
-        return Assessment(
-            FfiConverterString.read(buf),
-            FfiConverterOptionalDouble.read(buf),
-            FfiConverterDouble.read(buf),
-            FfiConverterOptionalDouble.read(buf),
-            FfiConverterOptionalDouble.read(buf),
-            FfiConverterOptionalDouble.read(buf),
-            FfiConverterOptionalDouble.read(buf),
-            FfiConverterTypeScoreBand.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterOptionalString.read(buf),
-            FfiConverterBoolean.read(buf),
-            FfiConverterOptionalLong.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: Assessment) = (
-            FfiConverterString.allocationSize(value.`title`) +
-            FfiConverterOptionalDouble.allocationSize(value.`scored`) +
-            FfiConverterDouble.allocationSize(value.`max`) +
-            FfiConverterOptionalDouble.allocationSize(value.`weightage`) +
-            FfiConverterOptionalDouble.allocationSize(value.`weighted`) +
-            FfiConverterOptionalDouble.allocationSize(value.`reportedWeighted`) +
-            FfiConverterOptionalDouble.allocationSize(value.`percent`) +
-            FfiConverterTypeScoreBand.allocationSize(value.`band`) +
-            FfiConverterString.allocationSize(value.`status`) +
-            FfiConverterOptionalString.allocationSize(value.`remark`) +
-            FfiConverterBoolean.allocationSize(value.`reevaluation`) +
-            FfiConverterOptionalLong.allocationSize(value.`postedAt`)
-    )
-
-    override fun write(value: Assessment, buf: ByteBuffer) {
-            FfiConverterString.write(value.`title`, buf)
-            FfiConverterOptionalDouble.write(value.`scored`, buf)
-            FfiConverterDouble.write(value.`max`, buf)
-            FfiConverterOptionalDouble.write(value.`weightage`, buf)
-            FfiConverterOptionalDouble.write(value.`weighted`, buf)
-            FfiConverterOptionalDouble.write(value.`reportedWeighted`, buf)
-            FfiConverterOptionalDouble.write(value.`percent`, buf)
-            FfiConverterTypeScoreBand.write(value.`band`, buf)
-            FfiConverterString.write(value.`status`, buf)
-            FfiConverterOptionalString.write(value.`remark`, buf)
-            FfiConverterBoolean.write(value.`reevaluation`, buf)
-            FfiConverterOptionalLong.write(value.`postedAt`, buf)
-    }
-}
-
-
-
-data class Attendance (
-    val `semesterId`: kotlin.String
-    , 
-    /**
-     * Unix seconds.
-     */
-    val `updatedAt`: kotlin.Long
-    , 
-    val `courses`: List<AttendanceCourse>
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeAttendance: FfiConverterRustBuffer<Attendance> {
-    override fun read(buf: ByteBuffer): Attendance {
-        return Attendance(
-            FfiConverterString.read(buf),
-            FfiConverterLong.read(buf),
-            FfiConverterSequenceTypeAttendanceCourse.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: Attendance) = (
-            FfiConverterString.allocationSize(value.`semesterId`) +
-            FfiConverterLong.allocationSize(value.`updatedAt`) +
-            FfiConverterSequenceTypeAttendanceCourse.allocationSize(value.`courses`)
-    )
-
-    override fun write(value: Attendance, buf: ByteBuffer) {
-            FfiConverterString.write(value.`semesterId`, buf)
-            FfiConverterLong.write(value.`updatedAt`, buf)
-            FfiConverterSequenceTypeAttendanceCourse.write(value.`courses`, buf)
-    }
-}
-
-
-
-/**
- * One course. `attended`, `total` and `percent` are VTOP's; the standing
- * (`safe`, `can_skip`, `must_attend`, `advice`) follows VTOP's percentage
- * and counts labs in two-period sessions, like the Flutter card.
- */
-data class AttendanceCourse (
-    /**
-     * `<code>.theory` or `<code>.lab`: the course's key in the app and in
-     * [`AttendanceDetail`] calls.
-     */
-    val `key`: kotlin.String
-    , 
-    /**
-     * VTOP's ids for the per-class history page.
-     */
-    val `courseId`: kotlin.String
-    , 
-    val `courseType`: kotlin.String
-    , 
-    val `code`: kotlin.String
-    , 
-    val `name`: kotlin.String
-    , 
-    val `kind`: ClassKind
-    , 
-    val `category`: kotlin.String
-    , 
-    val `faculty`: kotlin.String
-    , 
-    val `attended`: kotlin.Int
-    , 
-    val `total`: kotlin.Int
-    , 
-    /**
-     * The classes VTOP's percentage is over: `total` less the classes held
-     * but not posted yet, which VTOP's total counts and its percentage does
-     * not.
-     */
-    val `counted`: kotlin.Int
-    , 
-    /**
-     * Attended, held and not-posted counts in sessions (labs halved, matching
-     * VTOP's percentage and [`AttendancePlan`]).
-     */
-    val `sessionsAttended`: kotlin.Int
-    , 
-    val `sessionsHeld`: kotlin.Int
-    , 
-    val `sessionsUnposted`: kotlin.Int
-    , 
-    /**
-     * VTOP's rounded figure when it sends one, else computed.
-     */
-    val `percent`: kotlin.Double
-    , 
-    /**
-     * VTOP's own percentage when it sends one; none when omitted.
-     */
-    val `reportedPercent`: kotlin.Double?
-    , 
-    val `safe`: kotlin.Boolean
-    , 
-    val `canSkip`: kotlin.Int
-    , 
-    val `mustAttend`: kotlin.Int
-    , 
-    /**
-     * "Can skip 3", "Attend 2 labs", "Don't skip" or "No classes yet".
-     */
-    val `advice`: kotlin.String
-    , 
-    val `debarred`: kotlin.Boolean
-    , 
-    /**
-     * What VTOP's debar status says, when it debars.
-     */
-    val `debar`: Debar?
-    , 
-    /**
-     * The debarment in one line: "Debarred for CAT-II · Permitted · Clear
-     * for FAT", or "… · Clear for FAT at 3 more" while below 75%.
-     */
-    val `debarLine`: kotlin.String?
-    , 
-    /**
-     * VTOP's trimmed debar status text; empty when blank or "-".
-     */
-    val `rawDebarStatus`: kotlin.String
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeAttendanceCourse: FfiConverterRustBuffer<AttendanceCourse> {
-    override fun read(buf: ByteBuffer): AttendanceCourse {
-        return AttendanceCourse(
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterTypeClassKind.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterDouble.read(buf),
-            FfiConverterOptionalDouble.read(buf),
-            FfiConverterBoolean.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterBoolean.read(buf),
-            FfiConverterOptionalTypeDebar.read(buf),
-            FfiConverterOptionalString.read(buf),
-            FfiConverterString.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: AttendanceCourse) = (
-            FfiConverterString.allocationSize(value.`key`) +
-            FfiConverterString.allocationSize(value.`courseId`) +
-            FfiConverterString.allocationSize(value.`courseType`) +
-            FfiConverterString.allocationSize(value.`code`) +
-            FfiConverterString.allocationSize(value.`name`) +
-            FfiConverterTypeClassKind.allocationSize(value.`kind`) +
-            FfiConverterString.allocationSize(value.`category`) +
-            FfiConverterString.allocationSize(value.`faculty`) +
-            FfiConverterInt.allocationSize(value.`attended`) +
-            FfiConverterInt.allocationSize(value.`total`) +
-            FfiConverterInt.allocationSize(value.`counted`) +
-            FfiConverterInt.allocationSize(value.`sessionsAttended`) +
-            FfiConverterInt.allocationSize(value.`sessionsHeld`) +
-            FfiConverterInt.allocationSize(value.`sessionsUnposted`) +
-            FfiConverterDouble.allocationSize(value.`percent`) +
-            FfiConverterOptionalDouble.allocationSize(value.`reportedPercent`) +
-            FfiConverterBoolean.allocationSize(value.`safe`) +
-            FfiConverterInt.allocationSize(value.`canSkip`) +
-            FfiConverterInt.allocationSize(value.`mustAttend`) +
-            FfiConverterString.allocationSize(value.`advice`) +
-            FfiConverterBoolean.allocationSize(value.`debarred`) +
-            FfiConverterOptionalTypeDebar.allocationSize(value.`debar`) +
-            FfiConverterOptionalString.allocationSize(value.`debarLine`) +
-            FfiConverterString.allocationSize(value.`rawDebarStatus`)
-    )
-
-    override fun write(value: AttendanceCourse, buf: ByteBuffer) {
-            FfiConverterString.write(value.`key`, buf)
-            FfiConverterString.write(value.`courseId`, buf)
-            FfiConverterString.write(value.`courseType`, buf)
-            FfiConverterString.write(value.`code`, buf)
-            FfiConverterString.write(value.`name`, buf)
-            FfiConverterTypeClassKind.write(value.`kind`, buf)
-            FfiConverterString.write(value.`category`, buf)
-            FfiConverterString.write(value.`faculty`, buf)
-            FfiConverterInt.write(value.`attended`, buf)
-            FfiConverterInt.write(value.`total`, buf)
-            FfiConverterInt.write(value.`counted`, buf)
-            FfiConverterInt.write(value.`sessionsAttended`, buf)
-            FfiConverterInt.write(value.`sessionsHeld`, buf)
-            FfiConverterInt.write(value.`sessionsUnposted`, buf)
-            FfiConverterDouble.write(value.`percent`, buf)
-            FfiConverterOptionalDouble.write(value.`reportedPercent`, buf)
-            FfiConverterBoolean.write(value.`safe`, buf)
-            FfiConverterInt.write(value.`canSkip`, buf)
-            FfiConverterInt.write(value.`mustAttend`, buf)
-            FfiConverterString.write(value.`advice`, buf)
-            FfiConverterBoolean.write(value.`debarred`, buf)
-            FfiConverterOptionalTypeDebar.write(value.`debar`, buf)
-            FfiConverterOptionalString.write(value.`debarLine`, buf)
-            FfiConverterString.write(value.`rawDebarStatus`, buf)
-    }
-}
-
-
-
-/**
- * One course's class-by-class attendance.
- */
-data class AttendanceDetail (
-    /**
-     * The course as the saved attendance has it.
-     */
-    val `course`: AttendanceCourse
-    , 
-    /**
-     * Unix seconds.
-     */
-    val `updatedAt`: kotlin.Long
-    , 
-    /**
-     * Newest first; a lab session is one class.
-     */
-    val `classes`: List<AttendedClass>
-    , 
-    /**
-     * Posted classes by status.
-     */
-    val `present`: kotlin.Int
-    , 
-    val `onDuty`: kotlin.Int
-    , 
-    val `absent`: kotlin.Int
-    , 
-    /**
-     * Present or on duty in a row, back from the newest posted class;
-     * only an absence breaks it, and a cancelled class is skipped.
-     */
-    val `streak`: kotlin.Int
-    , 
-    /**
-     * The day of the newest absence.
-     */
-    val `lastMissed`: kotlin.Int?
-    , 
-    /**
-     * Until the next exam (when one comes before the last class day), then
-     * until the semester's end; none without a saved academic calendar.
-     */
-    val `plans`: List<AttendancePlan>
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeAttendanceDetail: FfiConverterRustBuffer<AttendanceDetail> {
-    override fun read(buf: ByteBuffer): AttendanceDetail {
-        return AttendanceDetail(
-            FfiConverterTypeAttendanceCourse.read(buf),
-            FfiConverterLong.read(buf),
-            FfiConverterSequenceTypeAttendedClass.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterOptionalInt.read(buf),
-            FfiConverterSequenceTypeAttendancePlan.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: AttendanceDetail) = (
-            FfiConverterTypeAttendanceCourse.allocationSize(value.`course`) +
-            FfiConverterLong.allocationSize(value.`updatedAt`) +
-            FfiConverterSequenceTypeAttendedClass.allocationSize(value.`classes`) +
-            FfiConverterInt.allocationSize(value.`present`) +
-            FfiConverterInt.allocationSize(value.`onDuty`) +
-            FfiConverterInt.allocationSize(value.`absent`) +
-            FfiConverterInt.allocationSize(value.`streak`) +
-            FfiConverterOptionalInt.allocationSize(value.`lastMissed`) +
-            FfiConverterSequenceTypeAttendancePlan.allocationSize(value.`plans`)
-    )
-
-    override fun write(value: AttendanceDetail, buf: ByteBuffer) {
-            FfiConverterTypeAttendanceCourse.write(value.`course`, buf)
-            FfiConverterLong.write(value.`updatedAt`, buf)
-            FfiConverterSequenceTypeAttendedClass.write(value.`classes`, buf)
-            FfiConverterInt.write(value.`present`, buf)
-            FfiConverterInt.write(value.`onDuty`, buf)
-            FfiConverterInt.write(value.`absent`, buf)
-            FfiConverterInt.write(value.`streak`, buf)
-            FfiConverterOptionalInt.write(value.`lastMissed`, buf)
-            FfiConverterSequenceTypeAttendancePlan.write(value.`plans`, buf)
-    }
-}
-
-
-
-/**
- * What the rest of the semester, or the time until an exam, holds for a
- * course; labs in sessions. From the saved timetable and academic calendar.
- */
-data class AttendancePlan (
-    /**
-     * The exam's name ("CAT-II", "FAT"), or none for the semester's end.
-     */
-    val `until`: kotlin.String?
-    , 
-    /**
-     * The day counting stops before (the exam's first day, or the day after
-     * the last class day).
-     */
-    val `untilDay`: kotlin.Int
-    , 
-    /**
-     * Attended and held as VTOP's percentage counts them.
-     */
-    val `attended`: kotlin.Int
-    , 
-    val `held`: kotlin.Int
-    , 
-    /**
-     * Classes still to come from now, by the timetable and calendar.
-     */
-    val `upcoming`: kotlin.Int
-    , 
-    /**
-     * Held but not posted yet (VTOP's total less what its percentage counts).
-     */
-    val `unposted`: kotlin.Int
-    , 
-    /**
-     * Of `upcoming + unposted`, how many can be missed to finish at 75%.
-     */
-    val `canMiss`: kotlin.Int
-    , 
-    /**
-     * How many must be attended to finish at 75%; none when even all of
-     * them are not enough.
-     */
-    val `mustAttend`: kotlin.Int?
-    , 
-    /**
-     * The percentage when every one left is attended.
-     */
-    val `bestPercent`: kotlin.Double
-    , 
-    /**
-     * The days of `upcoming`, oldest first, with how many classes each holds.
-     */
-    val `days`: List<PlanDay>
-    , 
-    /**
-     * No classes left this semester (to the semester's end, none upcoming or unposted): nothing
-     * to skip or attend.
-     */
-    val `semesterOver`: kotlin.Boolean
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeAttendancePlan: FfiConverterRustBuffer<AttendancePlan> {
-    override fun read(buf: ByteBuffer): AttendancePlan {
-        return AttendancePlan(
-            FfiConverterOptionalString.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterOptionalInt.read(buf),
-            FfiConverterDouble.read(buf),
-            FfiConverterSequenceTypePlanDay.read(buf),
-            FfiConverterBoolean.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: AttendancePlan) = (
-            FfiConverterOptionalString.allocationSize(value.`until`) +
-            FfiConverterInt.allocationSize(value.`untilDay`) +
-            FfiConverterInt.allocationSize(value.`attended`) +
-            FfiConverterInt.allocationSize(value.`held`) +
-            FfiConverterInt.allocationSize(value.`upcoming`) +
-            FfiConverterInt.allocationSize(value.`unposted`) +
-            FfiConverterInt.allocationSize(value.`canMiss`) +
-            FfiConverterOptionalInt.allocationSize(value.`mustAttend`) +
-            FfiConverterDouble.allocationSize(value.`bestPercent`) +
-            FfiConverterSequenceTypePlanDay.allocationSize(value.`days`) +
-            FfiConverterBoolean.allocationSize(value.`semesterOver`)
-    )
-
-    override fun write(value: AttendancePlan, buf: ByteBuffer) {
-            FfiConverterOptionalString.write(value.`until`, buf)
-            FfiConverterInt.write(value.`untilDay`, buf)
-            FfiConverterInt.write(value.`attended`, buf)
-            FfiConverterInt.write(value.`held`, buf)
-            FfiConverterInt.write(value.`upcoming`, buf)
-            FfiConverterInt.write(value.`unposted`, buf)
-            FfiConverterInt.write(value.`canMiss`, buf)
-            FfiConverterOptionalInt.write(value.`mustAttend`, buf)
-            FfiConverterDouble.write(value.`bestPercent`, buf)
-            FfiConverterSequenceTypePlanDay.write(value.`days`, buf)
-            FfiConverterBoolean.write(value.`semesterOver`, buf)
-    }
-}
-
-
-
-/**
- * Projected attendance after hypothetical attended, skipped and on-duty classes.
- */
-data class AttendanceProjection (
-    /**
-     * Exact percentage before any hypothetical changes (0 when no classes).
-     */
-    val `basePercent`: kotlin.Double
-    , 
-    /**
-     * Exact percentage after the hypothetical changes (0 when no classes).
-     */
-    val `percent`: kotlin.Double
-    , 
-    /**
-     * Whether the projected standing meets the 75% threshold.
-     */
-    val `safe`: kotlin.Boolean
-    , 
-    /**
-     * Projected attended count (in sessions for labs).
-     */
-    val `attended`: kotlin.Int
-    , 
-    /**
-     * Projected held count (in sessions for labs).
-     */
-    val `total`: kotlin.Int
-    , 
-    /**
-     * `base_percent` as shown: one decimal, cut so 74.96 never reads 75 ("74.9", "75").
-     */
-    val `baseLabel`: kotlin.String
-    , 
-    /**
-     * `percent` as shown, cut like `base_label`.
-     */
-    val `label`: kotlin.String
-    , 
-    /**
-     * The change between the two labels ("+1.7", "−0.4"); None when they match.
-     */
-    val `deltaLabel`: kotlin.String?
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeAttendanceProjection: FfiConverterRustBuffer<AttendanceProjection> {
-    override fun read(buf: ByteBuffer): AttendanceProjection {
-        return AttendanceProjection(
-            FfiConverterDouble.read(buf),
-            FfiConverterDouble.read(buf),
-            FfiConverterBoolean.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterOptionalString.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: AttendanceProjection) = (
-            FfiConverterDouble.allocationSize(value.`basePercent`) +
-            FfiConverterDouble.allocationSize(value.`percent`) +
-            FfiConverterBoolean.allocationSize(value.`safe`) +
-            FfiConverterInt.allocationSize(value.`attended`) +
-            FfiConverterInt.allocationSize(value.`total`) +
-            FfiConverterString.allocationSize(value.`baseLabel`) +
-            FfiConverterString.allocationSize(value.`label`) +
-            FfiConverterOptionalString.allocationSize(value.`deltaLabel`)
-    )
-
-    override fun write(value: AttendanceProjection, buf: ByteBuffer) {
-            FfiConverterDouble.write(value.`basePercent`, buf)
-            FfiConverterDouble.write(value.`percent`, buf)
-            FfiConverterBoolean.write(value.`safe`, buf)
-            FfiConverterInt.write(value.`attended`, buf)
-            FfiConverterInt.write(value.`total`, buf)
-            FfiConverterString.write(value.`baseLabel`, buf)
-            FfiConverterString.write(value.`label`, buf)
-            FfiConverterOptionalString.write(value.`deltaLabel`, buf)
-    }
-}
-
-
-
-data class AttendedClass (
-    /**
-     * Days since 1970-01-01.
-     */
-    val `day`: kotlin.Int
-    , 
-    /**
-     * 0 = Monday.
-     */
-    val `weekday`: kotlin.Int
-    , 
-    /**
-     * "A1", or "L10+L11" for a lab.
-     */
-    val `slot`: kotlin.String
-    , 
-    /**
-     * Minutes since midnight, when VTOP gives the time.
-     */
-    val `start`: kotlin.Int?
-    , 
-    val `end`: kotlin.Int?
-    , 
-    /**
-     * None until VTOP posts it.
-     */
-    val `status`: ClassStatus?
-    , 
-    /**
-     * VTOP's remark ("Medical", "No punch found ...").
-     */
-    val `remark`: kotlin.String
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeAttendedClass: FfiConverterRustBuffer<AttendedClass> {
-    override fun read(buf: ByteBuffer): AttendedClass {
-        return AttendedClass(
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterOptionalInt.read(buf),
-            FfiConverterOptionalInt.read(buf),
-            FfiConverterOptionalTypeClassStatus.read(buf),
-            FfiConverterString.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: AttendedClass) = (
-            FfiConverterInt.allocationSize(value.`day`) +
-            FfiConverterInt.allocationSize(value.`weekday`) +
-            FfiConverterString.allocationSize(value.`slot`) +
-            FfiConverterOptionalInt.allocationSize(value.`start`) +
-            FfiConverterOptionalInt.allocationSize(value.`end`) +
-            FfiConverterOptionalTypeClassStatus.allocationSize(value.`status`) +
-            FfiConverterString.allocationSize(value.`remark`)
-    )
-
-    override fun write(value: AttendedClass, buf: ByteBuffer) {
-            FfiConverterInt.write(value.`day`, buf)
-            FfiConverterInt.write(value.`weekday`, buf)
-            FfiConverterString.write(value.`slot`, buf)
-            FfiConverterOptionalInt.write(value.`start`, buf)
-            FfiConverterOptionalInt.write(value.`end`, buf)
-            FfiConverterOptionalTypeClassStatus.write(value.`status`, buf)
-            FfiConverterString.write(value.`remark`, buf)
-    }
-}
-
-
-
-data class BiometricDay (
-    /**
-     * Days since 1970-01-01, in India.
-     */
-    val `day`: kotlin.Int
-    , 
-    /**
-     * Unix seconds.
-     */
-    val `updatedAt`: kotlin.Long
-    , 
-    /**
-     * Fetched after the day ended in India: VTOP adds no more punches, so
-     * a range serves it from the cache.
-     */
-    val `complete`: kotlin.Boolean
-    , 
-    /**
-     * Newest first.
-     */
-    val `punches`: List<Punch>
-    , 
-    val `entries`: kotlin.Int
-    , 
-    val `exits`: kotlin.Int
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeBiometricDay: FfiConverterRustBuffer<BiometricDay> {
-    override fun read(buf: ByteBuffer): BiometricDay {
-        return BiometricDay(
-            FfiConverterInt.read(buf),
-            FfiConverterLong.read(buf),
-            FfiConverterBoolean.read(buf),
-            FfiConverterSequenceTypePunch.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: BiometricDay) = (
-            FfiConverterInt.allocationSize(value.`day`) +
-            FfiConverterLong.allocationSize(value.`updatedAt`) +
-            FfiConverterBoolean.allocationSize(value.`complete`) +
-            FfiConverterSequenceTypePunch.allocationSize(value.`punches`) +
-            FfiConverterInt.allocationSize(value.`entries`) +
-            FfiConverterInt.allocationSize(value.`exits`)
-    )
-
-    override fun write(value: BiometricDay, buf: ByteBuffer) {
-            FfiConverterInt.write(value.`day`, buf)
-            FfiConverterLong.write(value.`updatedAt`, buf)
-            FfiConverterBoolean.write(value.`complete`, buf)
-            FfiConverterSequenceTypePunch.write(value.`punches`, buf)
-            FfiConverterInt.write(value.`entries`, buf)
-            FfiConverterInt.write(value.`exits`, buf)
     }
 }
 
@@ -20140,443 +19151,6 @@ public object FfiConverterTypeBiometricRunEnd: FfiConverterRustBuffer<BiometricR
 
 
 
-data class CalendarDay (
-    /**
-     * Days since 1970-01-01.
-     */
-    val `day`: kotlin.Int
-    , 
-    /**
-     * `YYYY-MM-DD`.
-     */
-    val `date`: kotlin.String
-    , 
-    /**
-     * The most notable entry's kind (exam over Lab FAT over holiday over
-     * class day); none when the calendar does not list the day.
-     */
-    val `kind`: CalendarKind?
-    , 
-    val `mark`: CalendarMark?
-    , 
-    /**
-     * "Deepavali", "CAT-II", "Lab FAT", "No instructional day"; empty when
-     * not listed.
-     */
-    val `title`: kotlin.String
-    , 
-    /**
-     * VTOP's text for every entry of the day: "Holiday (Deepavali)".
-     */
-    val `label`: kotlin.String
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeCalendarDay: FfiConverterRustBuffer<CalendarDay> {
-    override fun read(buf: ByteBuffer): CalendarDay {
-        return CalendarDay(
-            FfiConverterInt.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterOptionalTypeCalendarKind.read(buf),
-            FfiConverterOptionalTypeCalendarMark.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: CalendarDay) = (
-            FfiConverterInt.allocationSize(value.`day`) +
-            FfiConverterString.allocationSize(value.`date`) +
-            FfiConverterOptionalTypeCalendarKind.allocationSize(value.`kind`) +
-            FfiConverterOptionalTypeCalendarMark.allocationSize(value.`mark`) +
-            FfiConverterString.allocationSize(value.`title`) +
-            FfiConverterString.allocationSize(value.`label`)
-    )
-
-    override fun write(value: CalendarDay, buf: ByteBuffer) {
-            FfiConverterInt.write(value.`day`, buf)
-            FfiConverterString.write(value.`date`, buf)
-            FfiConverterOptionalTypeCalendarKind.write(value.`kind`, buf)
-            FfiConverterOptionalTypeCalendarMark.write(value.`mark`, buf)
-            FfiConverterString.write(value.`title`, buf)
-            FfiConverterString.write(value.`label`, buf)
-    }
-}
-
-
-
-/**
- * What a sync writes: `insert` new events, `update` changed rows, `delete` row ids.
- */
-data class CalendarDiff (
-    val `insert`: List<SyncEvent>
-    , 
-    val `update`: List<CalendarRow>
-    , 
-    val `delete`: List<kotlin.Long>
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeCalendarDiff: FfiConverterRustBuffer<CalendarDiff> {
-    override fun read(buf: ByteBuffer): CalendarDiff {
-        return CalendarDiff(
-            FfiConverterSequenceTypeSyncEvent.read(buf),
-            FfiConverterSequenceTypeCalendarRow.read(buf),
-            FfiConverterSequenceLong.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: CalendarDiff) = (
-            FfiConverterSequenceTypeSyncEvent.allocationSize(value.`insert`) +
-            FfiConverterSequenceTypeCalendarRow.allocationSize(value.`update`) +
-            FfiConverterSequenceLong.allocationSize(value.`delete`)
-    )
-
-    override fun write(value: CalendarDiff, buf: ByteBuffer) {
-            FfiConverterSequenceTypeSyncEvent.write(value.`insert`, buf)
-            FfiConverterSequenceTypeCalendarRow.write(value.`update`, buf)
-            FfiConverterSequenceLong.write(value.`delete`, buf)
-    }
-}
-
-
-
-/**
- * One row of a month's list: a day, or a run of days with the same title
- * (an exam, the Lab FAT, back-to-back days off).
- */
-data class CalendarEvent (
-    /**
-     * Days since 1970-01-01, ends included.
-     */
-    val `first`: kotlin.Int
-    , 
-    val `last`: kotlin.Int
-    , 
-    /**
-     * `YYYY-MM-DD`.
-     */
-    val `firstDate`: kotlin.String
-    , 
-    val `lastDate`: kotlin.String
-    , 
-    val `kind`: CalendarKind
-    , 
-    val `mark`: CalendarMark
-    , 
-    /**
-     * The row's name; "3 days off" for days off with different reasons.
-     */
-    val `title`: kotlin.String
-    , 
-    /**
-     * The reasons inside a run of days off, each over its own days (one
-     * part when they all have the same reason).
-     */
-    val `parts`: List<CalendarEventPart>
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeCalendarEvent: FfiConverterRustBuffer<CalendarEvent> {
-    override fun read(buf: ByteBuffer): CalendarEvent {
-        return CalendarEvent(
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterTypeCalendarKind.read(buf),
-            FfiConverterTypeCalendarMark.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterSequenceTypeCalendarEventPart.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: CalendarEvent) = (
-            FfiConverterInt.allocationSize(value.`first`) +
-            FfiConverterInt.allocationSize(value.`last`) +
-            FfiConverterString.allocationSize(value.`firstDate`) +
-            FfiConverterString.allocationSize(value.`lastDate`) +
-            FfiConverterTypeCalendarKind.allocationSize(value.`kind`) +
-            FfiConverterTypeCalendarMark.allocationSize(value.`mark`) +
-            FfiConverterString.allocationSize(value.`title`) +
-            FfiConverterSequenceTypeCalendarEventPart.allocationSize(value.`parts`)
-    )
-
-    override fun write(value: CalendarEvent, buf: ByteBuffer) {
-            FfiConverterInt.write(value.`first`, buf)
-            FfiConverterInt.write(value.`last`, buf)
-            FfiConverterString.write(value.`firstDate`, buf)
-            FfiConverterString.write(value.`lastDate`, buf)
-            FfiConverterTypeCalendarKind.write(value.`kind`, buf)
-            FfiConverterTypeCalendarMark.write(value.`mark`, buf)
-            FfiConverterString.write(value.`title`, buf)
-            FfiConverterSequenceTypeCalendarEventPart.write(value.`parts`, buf)
-    }
-}
-
-
-
-data class CalendarEventPart (
-    val `first`: kotlin.Int
-    , 
-    val `last`: kotlin.Int
-    , 
-    val `mark`: CalendarMark
-    , 
-    val `title`: kotlin.String
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeCalendarEventPart: FfiConverterRustBuffer<CalendarEventPart> {
-    override fun read(buf: ByteBuffer): CalendarEventPart {
-        return CalendarEventPart(
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterTypeCalendarMark.read(buf),
-            FfiConverterString.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: CalendarEventPart) = (
-            FfiConverterInt.allocationSize(value.`first`) +
-            FfiConverterInt.allocationSize(value.`last`) +
-            FfiConverterTypeCalendarMark.allocationSize(value.`mark`) +
-            FfiConverterString.allocationSize(value.`title`)
-    )
-
-    override fun write(value: CalendarEventPart, buf: ByteBuffer) {
-            FfiConverterInt.write(value.`first`, buf)
-            FfiConverterInt.write(value.`last`, buf)
-            FfiConverterTypeCalendarMark.write(value.`mark`, buf)
-            FfiConverterString.write(value.`title`, buf)
-    }
-}
-
-
-
-data class CalendarMonth (
-    /**
-     * `YYYY-MM`.
-     */
-    val `month`: kotlin.String
-    , 
-    /**
-     * Every day of the month, listed or not, from the 1st.
-     */
-    val `days`: List<CalendarDay>
-    , 
-    /**
-     * The rows touching this month, in date order; a run from a
-     * neighbouring month is included whole.
-     */
-    val `events`: List<CalendarEvent>
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeCalendarMonth: FfiConverterRustBuffer<CalendarMonth> {
-    override fun read(buf: ByteBuffer): CalendarMonth {
-        return CalendarMonth(
-            FfiConverterString.read(buf),
-            FfiConverterSequenceTypeCalendarDay.read(buf),
-            FfiConverterSequenceTypeCalendarEvent.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: CalendarMonth) = (
-            FfiConverterString.allocationSize(value.`month`) +
-            FfiConverterSequenceTypeCalendarDay.allocationSize(value.`days`) +
-            FfiConverterSequenceTypeCalendarEvent.allocationSize(value.`events`)
-    )
-
-    override fun write(value: CalendarMonth, buf: ByteBuffer) {
-            FfiConverterString.write(value.`month`, buf)
-            FfiConverterSequenceTypeCalendarDay.write(value.`days`, buf)
-            FfiConverterSequenceTypeCalendarEvent.write(value.`events`, buf)
-    }
-}
-
-
-
-/**
- * One row of the calendar: its id and what it holds (None without a key).
- */
-data class CalendarRow (
-    val `id`: kotlin.Long
-    , 
-    val `event`: SyncEvent?
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeCalendarRow: FfiConverterRustBuffer<CalendarRow> {
-    override fun read(buf: ByteBuffer): CalendarRow {
-        return CalendarRow(
-            FfiConverterLong.read(buf),
-            FfiConverterOptionalTypeSyncEvent.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: CalendarRow) = (
-            FfiConverterLong.allocationSize(value.`id`) +
-            FfiConverterOptionalTypeSyncEvent.allocationSize(value.`event`)
-    )
-
-    override fun write(value: CalendarRow, buf: ByteBuffer) {
-            FfiConverterLong.write(value.`id`, buf)
-            FfiConverterOptionalTypeSyncEvent.write(value.`event`, buf)
-    }
-}
-
-
-
-/**
- * One change, for the inbox and notifications.
- */
-data class Change (
-    val `id`: kotlin.String
-    , 
-    val `kind`: ChangeKind
-    , 
-    /**
-     * When it was found (ms since 1970).
-     */
-    val `atMs`: kotlin.Long
-    , 
-    /**
-     * What it is about: "Digital Image Processing (Theory)", "General outing".
-     */
-    val `title`: kotlin.String
-    , 
-    /**
-     * What happened: "Attendance posted · 2 classes present, now 84%".
-     */
-    val `body`: kotlin.String
-    , 
-    /**
-     * The attendance course it is about ("CSE4007.theory"), for opening it.
-     */
-    val `courseKey`: kotlin.String?
-    , 
-    /**
-     * The semester its page is kept under; none for outings, kept outside any.
-     */
-    val `semester`: kotlin.String?
-    , 
-    /**
-     * Bad news the student should act on (below 75%, an outing rejected).
-     */
-    val `urgent`: kotlin.Boolean
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeChange: FfiConverterRustBuffer<Change> {
-    override fun read(buf: ByteBuffer): Change {
-        return Change(
-            FfiConverterString.read(buf),
-            FfiConverterTypeChangeKind.read(buf),
-            FfiConverterLong.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterOptionalString.read(buf),
-            FfiConverterOptionalString.read(buf),
-            FfiConverterBoolean.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: Change) = (
-            FfiConverterString.allocationSize(value.`id`) +
-            FfiConverterTypeChangeKind.allocationSize(value.`kind`) +
-            FfiConverterLong.allocationSize(value.`atMs`) +
-            FfiConverterString.allocationSize(value.`title`) +
-            FfiConverterString.allocationSize(value.`body`) +
-            FfiConverterOptionalString.allocationSize(value.`courseKey`) +
-            FfiConverterOptionalString.allocationSize(value.`semester`) +
-            FfiConverterBoolean.allocationSize(value.`urgent`)
-    )
-
-    override fun write(value: Change, buf: ByteBuffer) {
-            FfiConverterString.write(value.`id`, buf)
-            FfiConverterTypeChangeKind.write(value.`kind`, buf)
-            FfiConverterLong.write(value.`atMs`, buf)
-            FfiConverterString.write(value.`title`, buf)
-            FfiConverterString.write(value.`body`, buf)
-            FfiConverterOptionalString.write(value.`courseKey`, buf)
-            FfiConverterOptionalString.write(value.`semester`, buf)
-            FfiConverterBoolean.write(value.`urgent`, buf)
-    }
-}
-
-
-
 /**
  * A course's attendance advice for its class, when it is close to 75%.
  */
@@ -20616,98 +19190,6 @@ public object FfiConverterTypeClassAdvice: FfiConverterRustBuffer<ClassAdvice> {
     override fun write(value: ClassAdvice, buf: ByteBuffer) {
             FfiConverterString.write(value.`text`, buf)
             FfiConverterBoolean.write(value.`danger`, buf)
-    }
-}
-
-
-
-data class ClassSlot (
-    /**
-     * 0 = Monday.
-     */
-    val `day`: kotlin.Int
-    , 
-    /**
-     * Minutes since midnight.
-     */
-    val `start`: kotlin.Int
-    , 
-    val `end`: kotlin.Int
-    , 
-    val `code`: kotlin.String
-    , 
-    val `name`: kotlin.String
-    , 
-    val `kind`: ClassKind
-    , 
-    val `room`: kotlin.String
-    , 
-    val `block`: kotlin.String
-    , 
-    /**
-     * "A1", or "L1+L2" for a merged lab.
-     */
-    val `slot`: kotlin.String
-    , 
-    val `faculty`: kotlin.String
-    , 
-    val `credits`: kotlin.Double?
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeClassSlot: FfiConverterRustBuffer<ClassSlot> {
-    override fun read(buf: ByteBuffer): ClassSlot {
-        return ClassSlot(
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterTypeClassKind.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterOptionalDouble.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: ClassSlot) = (
-            FfiConverterInt.allocationSize(value.`day`) +
-            FfiConverterInt.allocationSize(value.`start`) +
-            FfiConverterInt.allocationSize(value.`end`) +
-            FfiConverterString.allocationSize(value.`code`) +
-            FfiConverterString.allocationSize(value.`name`) +
-            FfiConverterTypeClassKind.allocationSize(value.`kind`) +
-            FfiConverterString.allocationSize(value.`room`) +
-            FfiConverterString.allocationSize(value.`block`) +
-            FfiConverterString.allocationSize(value.`slot`) +
-            FfiConverterString.allocationSize(value.`faculty`) +
-            FfiConverterOptionalDouble.allocationSize(value.`credits`)
-    )
-
-    override fun write(value: ClassSlot, buf: ByteBuffer) {
-            FfiConverterInt.write(value.`day`, buf)
-            FfiConverterInt.write(value.`start`, buf)
-            FfiConverterInt.write(value.`end`, buf)
-            FfiConverterString.write(value.`code`, buf)
-            FfiConverterString.write(value.`name`, buf)
-            FfiConverterTypeClassKind.write(value.`kind`, buf)
-            FfiConverterString.write(value.`room`, buf)
-            FfiConverterString.write(value.`block`, buf)
-            FfiConverterString.write(value.`slot`, buf)
-            FfiConverterString.write(value.`faculty`, buf)
-            FfiConverterOptionalDouble.write(value.`credits`, buf)
     }
 }
 
@@ -20786,481 +19268,6 @@ public object FfiConverterTypeConnectedApps: FfiConverterRustBuffer<ConnectedApp
 
 
 
-data class Contact (
-    val `label`: kotlin.String
-    , 
-    val `value`: kotlin.String
-    , 
-    val `kind`: ContactKind
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeContact: FfiConverterRustBuffer<Contact> {
-    override fun read(buf: ByteBuffer): Contact {
-        return Contact(
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterTypeContactKind.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: Contact) = (
-            FfiConverterString.allocationSize(value.`label`) +
-            FfiConverterString.allocationSize(value.`value`) +
-            FfiConverterTypeContactKind.allocationSize(value.`kind`)
-    )
-
-    override fun write(value: Contact, buf: ByteBuffer) {
-            FfiConverterString.write(value.`label`, buf)
-            FfiConverterString.write(value.`value`, buf)
-            FfiConverterTypeContactKind.write(value.`kind`, buf)
-    }
-}
-
-
-
-data class Course (
-    val `code`: kotlin.String
-    , 
-    val `name`: kotlin.String
-    , 
-    val `kind`: ClassKind
-    , 
-    val `credits`: kotlin.Double?
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeCourse: FfiConverterRustBuffer<Course> {
-    override fun read(buf: ByteBuffer): Course {
-        return Course(
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterTypeClassKind.read(buf),
-            FfiConverterOptionalDouble.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: Course) = (
-            FfiConverterString.allocationSize(value.`code`) +
-            FfiConverterString.allocationSize(value.`name`) +
-            FfiConverterTypeClassKind.allocationSize(value.`kind`) +
-            FfiConverterOptionalDouble.allocationSize(value.`credits`)
-    )
-
-    override fun write(value: Course, buf: ByteBuffer) {
-            FfiConverterString.write(value.`code`, buf)
-            FfiConverterString.write(value.`name`, buf)
-            FfiConverterTypeClassKind.write(value.`kind`, buf)
-            FfiConverterOptionalDouble.write(value.`credits`, buf)
-    }
-}
-
-
-
-data class CourseGroup (
-    val `code`: kotlin.String
-    , 
-    val `title`: kotlin.String
-    , 
-    /**
-     * Theory, lab, project..., in VTOP's order.
-     */
-    val `parts`: List<CoursePart>
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeCourseGroup: FfiConverterRustBuffer<CourseGroup> {
-    override fun read(buf: ByteBuffer): CourseGroup {
-        return CourseGroup(
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterSequenceTypeCoursePart.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: CourseGroup) = (
-            FfiConverterString.allocationSize(value.`code`) +
-            FfiConverterString.allocationSize(value.`title`) +
-            FfiConverterSequenceTypeCoursePart.allocationSize(value.`parts`)
-    )
-
-    override fun write(value: CourseGroup, buf: ByteBuffer) {
-            FfiConverterString.write(value.`code`, buf)
-            FfiConverterString.write(value.`title`, buf)
-            FfiConverterSequenceTypeCoursePart.write(value.`parts`, buf)
-    }
-}
-
-
-
-/**
- * One course's [`AttendancePlan`] for the list, by [`AttendanceCourse::key`].
- */
-data class CourseOutlook (
-    val `key`: kotlin.String
-    , 
-    val `plan`: AttendancePlan
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeCourseOutlook: FfiConverterRustBuffer<CourseOutlook> {
-    override fun read(buf: ByteBuffer): CourseOutlook {
-        return CourseOutlook(
-            FfiConverterString.read(buf),
-            FfiConverterTypeAttendancePlan.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: CourseOutlook) = (
-            FfiConverterString.allocationSize(value.`key`) +
-            FfiConverterTypeAttendancePlan.allocationSize(value.`plan`)
-    )
-
-    override fun write(value: CourseOutlook, buf: ByteBuffer) {
-            FfiConverterString.write(value.`key`, buf)
-            FfiConverterTypeAttendancePlan.write(value.`plan`, buf)
-    }
-}
-
-
-
-data class CoursePage (
-    val `semesterId`: kotlin.String
-    , 
-    /**
-     * Unix seconds.
-     */
-    val `updatedAt`: kotlin.Long
-    , 
-    /**
-     * By code, in VTOP's order.
-     */
-    val `groups`: List<CourseGroup>
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeCoursePage: FfiConverterRustBuffer<CoursePage> {
-    override fun read(buf: ByteBuffer): CoursePage {
-        return CoursePage(
-            FfiConverterString.read(buf),
-            FfiConverterLong.read(buf),
-            FfiConverterSequenceTypeCourseGroup.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: CoursePage) = (
-            FfiConverterString.allocationSize(value.`semesterId`) +
-            FfiConverterLong.allocationSize(value.`updatedAt`) +
-            FfiConverterSequenceTypeCourseGroup.allocationSize(value.`groups`)
-    )
-
-    override fun write(value: CoursePage, buf: ByteBuffer) {
-            FfiConverterString.write(value.`semesterId`, buf)
-            FfiConverterLong.write(value.`updatedAt`, buf)
-            FfiConverterSequenceTypeCourseGroup.write(value.`groups`, buf)
-    }
-}
-
-
-
-data class CoursePart (
-    /**
-     * What [`Core::fetch_course_view`] takes.
-     */
-    val `id`: kotlin.String
-    , 
-    val `code`: kotlin.String
-    , 
-    val `title`: kotlin.String
-    , 
-    /**
-     * "Theory", "Lab", "Project", "Soft skills", else VTOP's type.
-     */
-    val `label`: kotlin.String
-    , 
-    val `lab`: kotlin.Boolean
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeCoursePart: FfiConverterRustBuffer<CoursePart> {
-    override fun read(buf: ByteBuffer): CoursePart {
-        return CoursePart(
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterBoolean.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: CoursePart) = (
-            FfiConverterString.allocationSize(value.`id`) +
-            FfiConverterString.allocationSize(value.`code`) +
-            FfiConverterString.allocationSize(value.`title`) +
-            FfiConverterString.allocationSize(value.`label`) +
-            FfiConverterBoolean.allocationSize(value.`lab`)
-    )
-
-    override fun write(value: CoursePart, buf: ByteBuffer) {
-            FfiConverterString.write(value.`id`, buf)
-            FfiConverterString.write(value.`code`, buf)
-            FfiConverterString.write(value.`title`, buf)
-            FfiConverterString.write(value.`label`, buf)
-            FfiConverterBoolean.write(value.`lab`, buf)
-    }
-}
-
-
-
-data class CoursePlan (
-    val `classId`: kotlin.String
-    , 
-    /**
-     * What [`Core::download_course_file`] takes; empty when none.
-     */
-    val `syllabusPath`: kotlin.String
-    , 
-    val `generalMaterialsPath`: kotlin.String
-    , 
-    val `allMaterialsPath`: kotlin.String
-    , 
-    /**
-     * [`Core::download_course_plan`] has a sheet.
-     */
-    val `hasCoursePlan`: kotlin.Boolean
-    , 
-    /**
-     * In VTOP's order (by date).
-     */
-    val `lectures`: List<Lecture>
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeCoursePlan: FfiConverterRustBuffer<CoursePlan> {
-    override fun read(buf: ByteBuffer): CoursePlan {
-        return CoursePlan(
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterBoolean.read(buf),
-            FfiConverterSequenceTypeLecture.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: CoursePlan) = (
-            FfiConverterString.allocationSize(value.`classId`) +
-            FfiConverterString.allocationSize(value.`syllabusPath`) +
-            FfiConverterString.allocationSize(value.`generalMaterialsPath`) +
-            FfiConverterString.allocationSize(value.`allMaterialsPath`) +
-            FfiConverterBoolean.allocationSize(value.`hasCoursePlan`) +
-            FfiConverterSequenceTypeLecture.allocationSize(value.`lectures`)
-    )
-
-    override fun write(value: CoursePlan, buf: ByteBuffer) {
-            FfiConverterString.write(value.`classId`, buf)
-            FfiConverterString.write(value.`syllabusPath`, buf)
-            FfiConverterString.write(value.`generalMaterialsPath`, buf)
-            FfiConverterString.write(value.`allMaterialsPath`, buf)
-            FfiConverterBoolean.write(value.`hasCoursePlan`, buf)
-            FfiConverterSequenceTypeLecture.write(value.`lectures`, buf)
-    }
-}
-
-
-
-data class CourseSection (
-    val `classId`: kotlin.String
-    , 
-    val `faculty`: kotlin.String
-    , 
-    val `school`: kotlin.String
-    , 
-    val `slot`: kotlin.String
-    , 
-    /**
-     * The student's own, by the timetable.
-     */
-    val `mine`: kotlin.Boolean
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeCourseSection: FfiConverterRustBuffer<CourseSection> {
-    override fun read(buf: ByteBuffer): CourseSection {
-        return CourseSection(
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterBoolean.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: CourseSection) = (
-            FfiConverterString.allocationSize(value.`classId`) +
-            FfiConverterString.allocationSize(value.`faculty`) +
-            FfiConverterString.allocationSize(value.`school`) +
-            FfiConverterString.allocationSize(value.`slot`) +
-            FfiConverterBoolean.allocationSize(value.`mine`)
-    )
-
-    override fun write(value: CourseSection, buf: ByteBuffer) {
-            FfiConverterString.write(value.`classId`, buf)
-            FfiConverterString.write(value.`faculty`, buf)
-            FfiConverterString.write(value.`school`, buf)
-            FfiConverterString.write(value.`slot`, buf)
-            FfiConverterBoolean.write(value.`mine`, buf)
-    }
-}
-
-
-
-/**
- * One course part: its sections and the shown one's lecture plan.
- */
-data class CourseView (
-    /**
-     * Unix seconds; the older of the sections and the plan.
-     */
-    val `updatedAt`: kotlin.Long
-    , 
-    val `course`: CoursePart
-    , 
-    val `sections`: List<CourseSection>
-    , 
-    /**
-     * The class id shown: the one asked for, else the student's, else the
-     * only one. None: the student picks.
-     */
-    val `selected`: kotlin.String?
-    , 
-    /**
-     * The selected section's plan.
-     */
-    val `plan`: CoursePlan?
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeCourseView: FfiConverterRustBuffer<CourseView> {
-    override fun read(buf: ByteBuffer): CourseView {
-        return CourseView(
-            FfiConverterLong.read(buf),
-            FfiConverterTypeCoursePart.read(buf),
-            FfiConverterSequenceTypeCourseSection.read(buf),
-            FfiConverterOptionalString.read(buf),
-            FfiConverterOptionalTypeCoursePlan.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: CourseView) = (
-            FfiConverterLong.allocationSize(value.`updatedAt`) +
-            FfiConverterTypeCoursePart.allocationSize(value.`course`) +
-            FfiConverterSequenceTypeCourseSection.allocationSize(value.`sections`) +
-            FfiConverterOptionalString.allocationSize(value.`selected`) +
-            FfiConverterOptionalTypeCoursePlan.allocationSize(value.`plan`)
-    )
-
-    override fun write(value: CourseView, buf: ByteBuffer) {
-            FfiConverterLong.write(value.`updatedAt`, buf)
-            FfiConverterTypeCoursePart.write(value.`course`, buf)
-            FfiConverterSequenceTypeCourseSection.write(value.`sections`, buf)
-            FfiConverterOptionalString.write(value.`selected`, buf)
-            FfiConverterOptionalTypeCoursePlan.write(value.`plan`, buf)
-    }
-}
-
-
-
 /**
  * One datagram received; `ip` without a scope.
  */
@@ -21302,163 +19309,6 @@ public object FfiConverterTypeDatagram: FfiConverterRustBuffer<Datagram> {
             FfiConverterString.write(value.`ip`, buf)
             FfiConverterUShort.write(value.`port`, buf)
             FfiConverterByteArray.write(value.`data`, buf)
-    }
-}
-
-
-
-data class DayClass (
-    val `slot`: ClassSlot
-    , 
-    val `state`: ClassDay
-    , 
-    /**
-     * The course's last class of the semester.
-     */
-    val `lastClass`: kotlin.Boolean
-    , 
-    /**
-     * What the attendance history says, once posted.
-     */
-    val `posted`: ClassStatus?
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeDayClass: FfiConverterRustBuffer<DayClass> {
-    override fun read(buf: ByteBuffer): DayClass {
-        return DayClass(
-            FfiConverterTypeClassSlot.read(buf),
-            FfiConverterTypeClassDay.read(buf),
-            FfiConverterBoolean.read(buf),
-            FfiConverterOptionalTypeClassStatus.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: DayClass) = (
-            FfiConverterTypeClassSlot.allocationSize(value.`slot`) +
-            FfiConverterTypeClassDay.allocationSize(value.`state`) +
-            FfiConverterBoolean.allocationSize(value.`lastClass`) +
-            FfiConverterOptionalTypeClassStatus.allocationSize(value.`posted`)
-    )
-
-    override fun write(value: DayClass, buf: ByteBuffer) {
-            FfiConverterTypeClassSlot.write(value.`slot`, buf)
-            FfiConverterTypeClassDay.write(value.`state`, buf)
-            FfiConverterBoolean.write(value.`lastClass`, buf)
-            FfiConverterOptionalTypeClassStatus.write(value.`posted`, buf)
-    }
-}
-
-
-
-/**
- * A debarment, which holds for one exam: attendance is checked again
- * before the next.
- */
-data class Debar (
-    /**
-     * "CAT-I", "CAT-II", "FAT" (the calendar's names), or VTOP's text;
-     * none when VTOP names none.
-     */
-    val `exam`: kotlin.String?
-    , 
-    /**
-     * VTOP's "Debarred & Permitted": let in after all.
-     */
-    val `permitted`: kotlin.Boolean
-    , 
-    /**
-     * The exam attendance is checked for next ("FAT" after "CAT-II").
-     */
-    val `nextExam`: kotlin.String?
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeDebar: FfiConverterRustBuffer<Debar> {
-    override fun read(buf: ByteBuffer): Debar {
-        return Debar(
-            FfiConverterOptionalString.read(buf),
-            FfiConverterBoolean.read(buf),
-            FfiConverterOptionalString.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: Debar) = (
-            FfiConverterOptionalString.allocationSize(value.`exam`) +
-            FfiConverterBoolean.allocationSize(value.`permitted`) +
-            FfiConverterOptionalString.allocationSize(value.`nextExam`)
-    )
-
-    override fun write(value: Debar, buf: ByteBuffer) {
-            FfiConverterOptionalString.write(value.`exam`, buf)
-            FfiConverterBoolean.write(value.`permitted`, buf)
-            FfiConverterOptionalString.write(value.`nextExam`, buf)
-    }
-}
-
-
-
-data class DetailSection (
-    /**
-     * "Personal details", "Education".
-     */
-    val `title`: kotlin.String
-    , 
-    val `groups`: List<FieldGroup>
-    , 
-    val `count`: kotlin.Int
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeDetailSection: FfiConverterRustBuffer<DetailSection> {
-    override fun read(buf: ByteBuffer): DetailSection {
-        return DetailSection(
-            FfiConverterString.read(buf),
-            FfiConverterSequenceTypeFieldGroup.read(buf),
-            FfiConverterInt.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: DetailSection) = (
-            FfiConverterString.allocationSize(value.`title`) +
-            FfiConverterSequenceTypeFieldGroup.allocationSize(value.`groups`) +
-            FfiConverterInt.allocationSize(value.`count`)
-    )
-
-    override fun write(value: DetailSection, buf: ByteBuffer) {
-            FfiConverterString.write(value.`title`, buf)
-            FfiConverterSequenceTypeFieldGroup.write(value.`groups`, buf)
-            FfiConverterInt.write(value.`count`, buf)
     }
 }
 
@@ -21687,50 +19537,6 @@ public object FfiConverterTypeDocReconcile: FfiConverterRustBuffer<DocReconcile>
 
 
 
-data class ExamGroup (
-    /**
-     * "CAT-I", "FAT".
-     */
-    val `name`: kotlin.String
-    , 
-    /**
-     * By day and start; papers without a date last.
-     */
-    val `papers`: List<ScheduledPaper>
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeExamGroup: FfiConverterRustBuffer<ExamGroup> {
-    override fun read(buf: ByteBuffer): ExamGroup {
-        return ExamGroup(
-            FfiConverterString.read(buf),
-            FfiConverterSequenceTypeScheduledPaper.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: ExamGroup) = (
-            FfiConverterString.allocationSize(value.`name`) +
-            FfiConverterSequenceTypeScheduledPaper.allocationSize(value.`papers`)
-    )
-
-    override fun write(value: ExamGroup, buf: ByteBuffer) {
-            FfiConverterString.write(value.`name`, buf)
-            FfiConverterSequenceTypeScheduledPaper.write(value.`papers`, buf)
-    }
-}
-
-
-
 /**
  * The paper the live update shows, from `from_ms` (an hour before it starts) to its end.
  */
@@ -21767,309 +19573,6 @@ public object FfiConverterTypeExamNow: FfiConverterRustBuffer<ExamNow> {
     override fun write(value: ExamNow, buf: ByteBuffer) {
             FfiConverterTypeNowPaper.write(value.`paper`, buf)
             FfiConverterLong.write(value.`fromMs`, buf)
-    }
-}
-
-
-
-data class ExamPaper (
-    val `name`: kotlin.String
-    , 
-    val `course`: kotlin.String
-    , 
-    val `day`: kotlin.Int
-    , 
-    /**
-     * Minutes since midnight.
-     */
-    val `start`: kotlin.Int?
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeExamPaper: FfiConverterRustBuffer<ExamPaper> {
-    override fun read(buf: ByteBuffer): ExamPaper {
-        return ExamPaper(
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterOptionalInt.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: ExamPaper) = (
-            FfiConverterString.allocationSize(value.`name`) +
-            FfiConverterString.allocationSize(value.`course`) +
-            FfiConverterInt.allocationSize(value.`day`) +
-            FfiConverterOptionalInt.allocationSize(value.`start`)
-    )
-
-    override fun write(value: ExamPaper, buf: ByteBuffer) {
-            FfiConverterString.write(value.`name`, buf)
-            FfiConverterString.write(value.`course`, buf)
-            FfiConverterInt.write(value.`day`, buf)
-            FfiConverterOptionalInt.write(value.`start`, buf)
-    }
-}
-
-
-
-data class ExamStart (
-    val `name`: kotlin.String
-    , 
-    val `day`: kotlin.Int
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeExamStart: FfiConverterRustBuffer<ExamStart> {
-    override fun read(buf: ByteBuffer): ExamStart {
-        return ExamStart(
-            FfiConverterString.read(buf),
-            FfiConverterInt.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: ExamStart) = (
-            FfiConverterString.allocationSize(value.`name`) +
-            FfiConverterInt.allocationSize(value.`day`)
-    )
-
-    override fun write(value: ExamStart, buf: ByteBuffer) {
-            FfiConverterString.write(value.`name`, buf)
-            FfiConverterInt.write(value.`day`, buf)
-    }
-}
-
-
-
-data class Exams (
-    val `semesterId`: kotlin.String
-    , 
-    /**
-     * Unix seconds.
-     */
-    val `updatedAt`: kotlin.Long
-    , 
-    /**
-     * The exam that happens first, first: by its first paper's day and
-     * start; exams not dated yet last, CAT-I, CAT-II, ..., FAT among them.
-     * Only exams with papers.
-     */
-    val `groups`: List<ExamGroup>
-    , 
-    /**
-     * The group to open on: the first with a paper to come or not dated
-     * yet, else the last with dates (as of now in India).
-     */
-    val `opens`: kotlin.Int
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeExams: FfiConverterRustBuffer<Exams> {
-    override fun read(buf: ByteBuffer): Exams {
-        return Exams(
-            FfiConverterString.read(buf),
-            FfiConverterLong.read(buf),
-            FfiConverterSequenceTypeExamGroup.read(buf),
-            FfiConverterInt.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: Exams) = (
-            FfiConverterString.allocationSize(value.`semesterId`) +
-            FfiConverterLong.allocationSize(value.`updatedAt`) +
-            FfiConverterSequenceTypeExamGroup.allocationSize(value.`groups`) +
-            FfiConverterInt.allocationSize(value.`opens`)
-    )
-
-    override fun write(value: Exams, buf: ByteBuffer) {
-            FfiConverterString.write(value.`semesterId`, buf)
-            FfiConverterLong.write(value.`updatedAt`, buf)
-            FfiConverterSequenceTypeExamGroup.write(value.`groups`, buf)
-            FfiConverterInt.write(value.`opens`, buf)
-    }
-}
-
-
-
-data class Field (
-    /**
-     * In sentence case: "Date of birth".
-     */
-    val `label`: kotlin.String
-    , 
-    /**
-     * In title case, as shown.
-     */
-    val `value`: kotlin.String
-    , 
-    /**
-     * VTOP's value, for copying.
-     */
-    val `raw`: kotlin.String
-    , 
-    /**
-     * An Aadhaar number: shown masked until tapped.
-     */
-    val `secret`: kotlin.Boolean
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeField: FfiConverterRustBuffer<Field> {
-    override fun read(buf: ByteBuffer): Field {
-        return Field(
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterBoolean.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: Field) = (
-            FfiConverterString.allocationSize(value.`label`) +
-            FfiConverterString.allocationSize(value.`value`) +
-            FfiConverterString.allocationSize(value.`raw`) +
-            FfiConverterBoolean.allocationSize(value.`secret`)
-    )
-
-    override fun write(value: Field, buf: ByteBuffer) {
-            FfiConverterString.write(value.`label`, buf)
-            FfiConverterString.write(value.`value`, buf)
-            FfiConverterString.write(value.`raw`, buf)
-            FfiConverterBoolean.write(value.`secret`, buf)
-    }
-}
-
-
-
-data class FieldGroup (
-    /**
-     * VTOP's sub-heading; empty for a section's first group.
-     */
-    val `title`: kotlin.String
-    , 
-    val `fields`: List<Field>
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeFieldGroup: FfiConverterRustBuffer<FieldGroup> {
-    override fun read(buf: ByteBuffer): FieldGroup {
-        return FieldGroup(
-            FfiConverterString.read(buf),
-            FfiConverterSequenceTypeField.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: FieldGroup) = (
-            FfiConverterString.allocationSize(value.`title`) +
-            FfiConverterSequenceTypeField.allocationSize(value.`fields`)
-    )
-
-    override fun write(value: FieldGroup, buf: ByteBuffer) {
-            FfiConverterString.write(value.`title`, buf)
-            FfiConverterSequenceTypeField.write(value.`fields`, buf)
-    }
-}
-
-
-
-/**
- * A course page file or outing pass for Android's DownloadManager, which fetches it straight from VTOP: the
- * URL (its CSRF token in the query) and the `Cookie` header, both secrets that are never logged;
- * VTOP's name for it (else a name from the link) and its type ("application/pdf"), when VTOP sends one.
- */
-data class FileLink (
-    val `url`: kotlin.String
-    , 
-    val `cookie`: kotlin.String
-    , 
-    val `name`: kotlin.String
-    , 
-    val `mime`: kotlin.String?
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeFileLink: FfiConverterRustBuffer<FileLink> {
-    override fun read(buf: ByteBuffer): FileLink {
-        return FileLink(
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterOptionalString.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: FileLink) = (
-            FfiConverterString.allocationSize(value.`url`) +
-            FfiConverterString.allocationSize(value.`cookie`) +
-            FfiConverterString.allocationSize(value.`name`) +
-            FfiConverterOptionalString.allocationSize(value.`mime`)
-    )
-
-    override fun write(value: FileLink, buf: ByteBuffer) {
-            FfiConverterString.write(value.`url`, buf)
-            FfiConverterString.write(value.`cookie`, buf)
-            FfiConverterString.write(value.`name`, buf)
-            FfiConverterOptionalString.write(value.`mime`, buf)
     }
 }
 
@@ -22339,327 +19842,6 @@ public object FfiConverterTypeForwardingUses: FfiConverterRustBuffer<ForwardingU
     override fun write(value: ForwardingUses, buf: ByteBuffer) {
             FfiConverterBoolean.write(value.`usableForAutofill`, buf)
             FfiConverterBoolean.write(value.`readyForSync`, buf)
-    }
-}
-
-
-
-data class GeneralOuting (
-    /**
-     * Unix seconds.
-     */
-    val `updatedAt`: kotlin.Long
-    , 
-    /**
-     * VTOP takes applications.
-     */
-    val `open`: kotlin.Boolean
-    , 
-    /**
-     * VTOP's reason while it does not; may be empty.
-     */
-    val `notice`: kotlin.String
-    , 
-    /**
-     * "MH-2 · Room 911" while open.
-     */
-    val `hostel`: kotlin.String?
-    , 
-    val `rules`: GeneralOutingRules
-    , 
-    /**
-     * Apply, Leave, Back by.
-     */
-    val `facts`: List<OutingFact>
-    , 
-    /**
-     * "6:00 AM – 10:00 PM", for the fields.
-     */
-    val `outWindow`: kotlin.String?
-    , 
-    val `inWindow`: kotlin.String?
-    , 
-    /**
-     * The days the leaving date can be on (epoch days, India).
-     */
-    val `firstDay`: kotlin.Int
-    , 
-    val `lastDay`: kotlin.Int
-    , 
-    /**
-     * Newest first.
-     */
-    val `requests`: List<OutingRequest>
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeGeneralOuting: FfiConverterRustBuffer<GeneralOuting> {
-    override fun read(buf: ByteBuffer): GeneralOuting {
-        return GeneralOuting(
-            FfiConverterLong.read(buf),
-            FfiConverterBoolean.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterOptionalString.read(buf),
-            FfiConverterTypeGeneralOutingRules.read(buf),
-            FfiConverterSequenceTypeOutingFact.read(buf),
-            FfiConverterOptionalString.read(buf),
-            FfiConverterOptionalString.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterSequenceTypeOutingRequest.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: GeneralOuting) = (
-            FfiConverterLong.allocationSize(value.`updatedAt`) +
-            FfiConverterBoolean.allocationSize(value.`open`) +
-            FfiConverterString.allocationSize(value.`notice`) +
-            FfiConverterOptionalString.allocationSize(value.`hostel`) +
-            FfiConverterTypeGeneralOutingRules.allocationSize(value.`rules`) +
-            FfiConverterSequenceTypeOutingFact.allocationSize(value.`facts`) +
-            FfiConverterOptionalString.allocationSize(value.`outWindow`) +
-            FfiConverterOptionalString.allocationSize(value.`inWindow`) +
-            FfiConverterInt.allocationSize(value.`firstDay`) +
-            FfiConverterInt.allocationSize(value.`lastDay`) +
-            FfiConverterSequenceTypeOutingRequest.allocationSize(value.`requests`)
-    )
-
-    override fun write(value: GeneralOuting, buf: ByteBuffer) {
-            FfiConverterLong.write(value.`updatedAt`, buf)
-            FfiConverterBoolean.write(value.`open`, buf)
-            FfiConverterString.write(value.`notice`, buf)
-            FfiConverterOptionalString.write(value.`hostel`, buf)
-            FfiConverterTypeGeneralOutingRules.write(value.`rules`, buf)
-            FfiConverterSequenceTypeOutingFact.write(value.`facts`, buf)
-            FfiConverterOptionalString.write(value.`outWindow`, buf)
-            FfiConverterOptionalString.write(value.`inWindow`, buf)
-            FfiConverterInt.write(value.`firstDay`, buf)
-            FfiConverterInt.write(value.`lastDay`, buf)
-            FfiConverterSequenceTypeOutingRequest.write(value.`requests`, buf)
-    }
-}
-
-
-
-/**
- * A field's problem, or none. `away` ("Away for 1 d 3 h") while both
- * times are fine.
- */
-data class GeneralOutingCheck (
-    val `place`: kotlin.String?
-    , 
-    val `purpose`: kotlin.String?
-    , 
-    val `leaving`: kotlin.String?
-    , 
-    val `returning`: kotlin.String?
-    , 
-    val `away`: kotlin.String?
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeGeneralOutingCheck: FfiConverterRustBuffer<GeneralOutingCheck> {
-    override fun read(buf: ByteBuffer): GeneralOutingCheck {
-        return GeneralOutingCheck(
-            FfiConverterOptionalString.read(buf),
-            FfiConverterOptionalString.read(buf),
-            FfiConverterOptionalString.read(buf),
-            FfiConverterOptionalString.read(buf),
-            FfiConverterOptionalString.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: GeneralOutingCheck) = (
-            FfiConverterOptionalString.allocationSize(value.`place`) +
-            FfiConverterOptionalString.allocationSize(value.`purpose`) +
-            FfiConverterOptionalString.allocationSize(value.`leaving`) +
-            FfiConverterOptionalString.allocationSize(value.`returning`) +
-            FfiConverterOptionalString.allocationSize(value.`away`)
-    )
-
-    override fun write(value: GeneralOutingCheck, buf: ByteBuffer) {
-            FfiConverterOptionalString.write(value.`place`, buf)
-            FfiConverterOptionalString.write(value.`purpose`, buf)
-            FfiConverterOptionalString.write(value.`leaving`, buf)
-            FfiConverterOptionalString.write(value.`returning`, buf)
-            FfiConverterOptionalString.write(value.`away`, buf)
-    }
-}
-
-
-
-/**
- * A general outing to apply for.
- */
-data class GeneralOutingForm (
-    val `place`: kotlin.String
-    , 
-    val `purpose`: kotlin.String
-    , 
-    val `leaving`: OutingMoment
-    , 
-    val `returning`: OutingMoment
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeGeneralOutingForm: FfiConverterRustBuffer<GeneralOutingForm> {
-    override fun read(buf: ByteBuffer): GeneralOutingForm {
-        return GeneralOutingForm(
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterTypeOutingMoment.read(buf),
-            FfiConverterTypeOutingMoment.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: GeneralOutingForm) = (
-            FfiConverterString.allocationSize(value.`place`) +
-            FfiConverterString.allocationSize(value.`purpose`) +
-            FfiConverterTypeOutingMoment.allocationSize(value.`leaving`) +
-            FfiConverterTypeOutingMoment.allocationSize(value.`returning`)
-    )
-
-    override fun write(value: GeneralOutingForm, buf: ByteBuffer) {
-            FfiConverterString.write(value.`place`, buf)
-            FfiConverterString.write(value.`purpose`, buf)
-            FfiConverterTypeOutingMoment.write(value.`leaving`, buf)
-            FfiConverterTypeOutingMoment.write(value.`returning`, buf)
-    }
-}
-
-
-
-/**
- * What the general outing form allows, from VTOP's page.
- */
-data class GeneralOutingRules (
-    /**
-     * Hours (24 h) offered for leaving and for coming back; the last one
-     * only at :00. Empty: any time.
-     */
-    val `outHours`: kotlin.ByteArray
-    , 
-    val `inHours`: kotlin.ByteArray
-    , 
-    val `placeMaxLength`: kotlin.UInt
-    , 
-    val `purposeMaxLength`: kotlin.UInt
-    , 
-    val `maxDaysAhead`: kotlin.UInt
-    , 
-    val `maxDaysAway`: kotlin.UInt
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeGeneralOutingRules: FfiConverterRustBuffer<GeneralOutingRules> {
-    override fun read(buf: ByteBuffer): GeneralOutingRules {
-        return GeneralOutingRules(
-            FfiConverterByteArray.read(buf),
-            FfiConverterByteArray.read(buf),
-            FfiConverterUInt.read(buf),
-            FfiConverterUInt.read(buf),
-            FfiConverterUInt.read(buf),
-            FfiConverterUInt.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: GeneralOutingRules) = (
-            FfiConverterByteArray.allocationSize(value.`outHours`) +
-            FfiConverterByteArray.allocationSize(value.`inHours`) +
-            FfiConverterUInt.allocationSize(value.`placeMaxLength`) +
-            FfiConverterUInt.allocationSize(value.`purposeMaxLength`) +
-            FfiConverterUInt.allocationSize(value.`maxDaysAhead`) +
-            FfiConverterUInt.allocationSize(value.`maxDaysAway`)
-    )
-
-    override fun write(value: GeneralOutingRules, buf: ByteBuffer) {
-            FfiConverterByteArray.write(value.`outHours`, buf)
-            FfiConverterByteArray.write(value.`inHours`, buf)
-            FfiConverterUInt.write(value.`placeMaxLength`, buf)
-            FfiConverterUInt.write(value.`purposeMaxLength`, buf)
-            FfiConverterUInt.write(value.`maxDaysAhead`, buf)
-            FfiConverterUInt.write(value.`maxDaysAway`, buf)
-    }
-}
-
-
-
-/**
- * The form's starting times: just over a day ahead, in the offered hours.
- */
-data class GeneralOutingTimes (
-    val `leaving`: OutingMoment
-    , 
-    val `returning`: OutingMoment
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeGeneralOutingTimes: FfiConverterRustBuffer<GeneralOutingTimes> {
-    override fun read(buf: ByteBuffer): GeneralOutingTimes {
-        return GeneralOutingTimes(
-            FfiConverterTypeOutingMoment.read(buf),
-            FfiConverterTypeOutingMoment.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: GeneralOutingTimes) = (
-            FfiConverterTypeOutingMoment.allocationSize(value.`leaving`) +
-            FfiConverterTypeOutingMoment.allocationSize(value.`returning`)
-    )
-
-    override fun write(value: GeneralOutingTimes, buf: ByteBuffer) {
-            FfiConverterTypeOutingMoment.write(value.`leaving`, buf)
-            FfiConverterTypeOutingMoment.write(value.`returning`, buf)
     }
 }
 
@@ -22943,710 +20125,6 @@ public object FfiConverterTypeGmailOtp: FfiConverterRustBuffer<GmailOtp> {
     override fun write(value: GmailOtp, buf: ByteBuffer) {
             FfiConverterString.write(value.`code`, buf)
             FfiConverterString.write(value.`messageId`, buf)
-    }
-}
-
-
-
-/**
- * How remaining classes split into must-attend and can-miss for a target percentage.
- */
-data class GoalSplit (
-    /**
-     * Classes that must be attended to reach the goal; none when attending all still falls short.
-     */
-    val `mustAttend`: kotlin.Int?
-    , 
-    /**
-     * Classes that can be missed while still reaching the goal.
-     */
-    val `canMiss`: kotlin.Int
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeGoalSplit: FfiConverterRustBuffer<GoalSplit> {
-    override fun read(buf: ByteBuffer): GoalSplit {
-        return GoalSplit(
-            FfiConverterOptionalInt.read(buf),
-            FfiConverterInt.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: GoalSplit) = (
-            FfiConverterOptionalInt.allocationSize(value.`mustAttend`) +
-            FfiConverterInt.allocationSize(value.`canMiss`)
-    )
-
-    override fun write(value: GoalSplit, buf: ByteBuffer) {
-            FfiConverterOptionalInt.write(value.`mustAttend`, buf)
-            FfiConverterInt.write(value.`canMiss`, buf)
-    }
-}
-
-
-
-data class GpaPlan (
-    /**
-     * 0 without credits.
-     */
-    val `semesterGpa`: kotlin.Double
-    , 
-    val `credits`: kotlin.Double
-    , 
-    /**
-     * The CGPA typed in, when it reads as 0–10.
-     */
-    val `current`: kotlin.Double?
-    , 
-    /**
-     * The CGPA after the semester; none without a current one.
-     */
-    val `projected`: kotlin.Double?
-    , 
-    /**
-     * `projected - current`.
-     */
-    val `delta`: kotlin.Double
-    , 
-    /**
-     * The target given, else the next quarter point above the current CGPA
-     * (9 without one).
-     */
-    val `target`: kotlin.Double
-    , 
-    /**
-     * The semester GPA the target needs; none without a current CGPA or
-     * credits.
-     */
-    val `needed`: kotlin.Double?
-    , 
-    val `outlook`: TargetOutlook?
-    , 
-    /**
-     * The letter nearest the semester GPA (for its colour).
-     */
-    val `letter`: kotlin.String
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeGpaPlan: FfiConverterRustBuffer<GpaPlan> {
-    override fun read(buf: ByteBuffer): GpaPlan {
-        return GpaPlan(
-            FfiConverterDouble.read(buf),
-            FfiConverterDouble.read(buf),
-            FfiConverterOptionalDouble.read(buf),
-            FfiConverterOptionalDouble.read(buf),
-            FfiConverterDouble.read(buf),
-            FfiConverterDouble.read(buf),
-            FfiConverterOptionalDouble.read(buf),
-            FfiConverterOptionalTypeTargetOutlook.read(buf),
-            FfiConverterString.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: GpaPlan) = (
-            FfiConverterDouble.allocationSize(value.`semesterGpa`) +
-            FfiConverterDouble.allocationSize(value.`credits`) +
-            FfiConverterOptionalDouble.allocationSize(value.`current`) +
-            FfiConverterOptionalDouble.allocationSize(value.`projected`) +
-            FfiConverterDouble.allocationSize(value.`delta`) +
-            FfiConverterDouble.allocationSize(value.`target`) +
-            FfiConverterOptionalDouble.allocationSize(value.`needed`) +
-            FfiConverterOptionalTypeTargetOutlook.allocationSize(value.`outlook`) +
-            FfiConverterString.allocationSize(value.`letter`)
-    )
-
-    override fun write(value: GpaPlan, buf: ByteBuffer) {
-            FfiConverterDouble.write(value.`semesterGpa`, buf)
-            FfiConverterDouble.write(value.`credits`, buf)
-            FfiConverterOptionalDouble.write(value.`current`, buf)
-            FfiConverterOptionalDouble.write(value.`projected`, buf)
-            FfiConverterDouble.write(value.`delta`, buf)
-            FfiConverterDouble.write(value.`target`, buf)
-            FfiConverterOptionalDouble.write(value.`needed`, buf)
-            FfiConverterOptionalTypeTargetOutlook.write(value.`outlook`, buf)
-            FfiConverterString.write(value.`letter`, buf)
-    }
-}
-
-
-
-data class GradeComponent (
-    /**
-     * "Theory component", "Lab component", "Project component".
-     */
-    val `label`: kotlin.String
-    , 
-    /**
-     * When its result was declared, as VTOP gives it.
-     */
-    val `declared`: kotlin.String
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeGradeComponent: FfiConverterRustBuffer<GradeComponent> {
-    override fun read(buf: ByteBuffer): GradeComponent {
-        return GradeComponent(
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: GradeComponent) = (
-            FfiConverterString.allocationSize(value.`label`) +
-            FfiConverterString.allocationSize(value.`declared`)
-    )
-
-    override fun write(value: GradeComponent, buf: ByteBuffer) {
-            FfiConverterString.write(value.`label`, buf)
-            FfiConverterString.write(value.`declared`, buf)
-    }
-}
-
-
-
-/**
- * A grade and how many courses got it.
- */
-data class GradeCount (
-    val `grade`: kotlin.String
-    , 
-    val `count`: kotlin.Int
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeGradeCount: FfiConverterRustBuffer<GradeCount> {
-    override fun read(buf: ByteBuffer): GradeCount {
-        return GradeCount(
-            FfiConverterString.read(buf),
-            FfiConverterInt.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: GradeCount) = (
-            FfiConverterString.allocationSize(value.`grade`) +
-            FfiConverterInt.allocationSize(value.`count`)
-    )
-
-    override fun write(value: GradeCount, buf: ByteBuffer) {
-            FfiConverterString.write(value.`grade`, buf)
-            FfiConverterInt.write(value.`count`, buf)
-    }
-}
-
-
-
-data class GradeCourse (
-    /**
-     * VTOP's class id, for [`Core::fetch_grade_details`].
-     */
-    val `courseId`: kotlin.String
-    , 
-    val `code`: kotlin.String
-    , 
-    val `title`: kotlin.String
-    , 
-    /**
-     * "Embedded Theory and Lab", "Theory Only", ...
-     */
-    val `courseType`: kotlin.String
-    , 
-    /**
-     * "RG" (relative) or "AG" (absolute); may be empty.
-     */
-    val `gradingType`: kotlin.String
-    , 
-    /**
-     * VTOP's grand total, as given.
-     */
-    val `total`: kotlin.String
-    , 
-    /**
-     * Uppercase; empty or "-" when none.
-     */
-    val `grade`: kotlin.String
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeGradeCourse: FfiConverterRustBuffer<GradeCourse> {
-    override fun read(buf: ByteBuffer): GradeCourse {
-        return GradeCourse(
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: GradeCourse) = (
-            FfiConverterString.allocationSize(value.`courseId`) +
-            FfiConverterString.allocationSize(value.`code`) +
-            FfiConverterString.allocationSize(value.`title`) +
-            FfiConverterString.allocationSize(value.`courseType`) +
-            FfiConverterString.allocationSize(value.`gradingType`) +
-            FfiConverterString.allocationSize(value.`total`) +
-            FfiConverterString.allocationSize(value.`grade`)
-    )
-
-    override fun write(value: GradeCourse, buf: ByteBuffer) {
-            FfiConverterString.write(value.`courseId`, buf)
-            FfiConverterString.write(value.`code`, buf)
-            FfiConverterString.write(value.`title`, buf)
-            FfiConverterString.write(value.`courseType`, buf)
-            FfiConverterString.write(value.`gradingType`, buf)
-            FfiConverterString.write(value.`total`, buf)
-            FfiConverterString.write(value.`grade`, buf)
-    }
-}
-
-
-
-data class GradeCutoff (
-    /**
-     * Uppercase.
-     */
-    val `grade`: kotlin.String
-    , 
-    /**
-     * ">=83 and <88" → "83–88", ">=88" → "≥88", "<50" → "<50".
-     */
-    val `range`: kotlin.String
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeGradeCutoff: FfiConverterRustBuffer<GradeCutoff> {
-    override fun read(buf: ByteBuffer): GradeCutoff {
-        return GradeCutoff(
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: GradeCutoff) = (
-            FfiConverterString.allocationSize(value.`grade`) +
-            FfiConverterString.allocationSize(value.`range`)
-    )
-
-    override fun write(value: GradeCutoff, buf: ByteBuffer) {
-            FfiConverterString.write(value.`grade`, buf)
-            FfiConverterString.write(value.`range`, buf)
-    }
-}
-
-
-
-/**
- * A course's grade cut-offs and marks by section.
- */
-data class GradeDetails (
-    val `semesterId`: kotlin.String
-    , 
-    val `courseId`: kotlin.String
-    , 
-    /**
-     * Unix seconds.
-     */
-    val `updatedAt`: kotlin.Long
-    , 
-    /**
-     * VTOP's grand total, as given.
-     */
-    val `grandTotal`: kotlin.String
-    , 
-    val `cutoffs`: List<GradeCutoff>
-    , 
-    val `sections`: List<MarkSection>
-    , 
-    /**
-     * A cut-off came as VTOP's "#" placeholder: fetch again when opened.
-     */
-    val `placeholder`: kotlin.Boolean
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeGradeDetails: FfiConverterRustBuffer<GradeDetails> {
-    override fun read(buf: ByteBuffer): GradeDetails {
-        return GradeDetails(
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterLong.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterSequenceTypeGradeCutoff.read(buf),
-            FfiConverterSequenceTypeMarkSection.read(buf),
-            FfiConverterBoolean.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: GradeDetails) = (
-            FfiConverterString.allocationSize(value.`semesterId`) +
-            FfiConverterString.allocationSize(value.`courseId`) +
-            FfiConverterLong.allocationSize(value.`updatedAt`) +
-            FfiConverterString.allocationSize(value.`grandTotal`) +
-            FfiConverterSequenceTypeGradeCutoff.allocationSize(value.`cutoffs`) +
-            FfiConverterSequenceTypeMarkSection.allocationSize(value.`sections`) +
-            FfiConverterBoolean.allocationSize(value.`placeholder`)
-    )
-
-    override fun write(value: GradeDetails, buf: ByteBuffer) {
-            FfiConverterString.write(value.`semesterId`, buf)
-            FfiConverterString.write(value.`courseId`, buf)
-            FfiConverterLong.write(value.`updatedAt`, buf)
-            FfiConverterString.write(value.`grandTotal`, buf)
-            FfiConverterSequenceTypeGradeCutoff.write(value.`cutoffs`, buf)
-            FfiConverterSequenceTypeMarkSection.write(value.`sections`, buf)
-            FfiConverterBoolean.write(value.`placeholder`, buf)
-    }
-}
-
-
-
-/**
- * Every graded course across semesters, with VTOP's CGPA.
- */
-data class GradeHistory (
-    /**
-     * Unix seconds.
-     */
-    val `updatedAt`: kotlin.Long
-    , 
-    val `name`: kotlin.String
-    , 
-    val `regNo`: kotlin.String
-    , 
-    /**
-     * VTOP's, as given ("9.12").
-     */
-    val `cgpa`: kotlin.String
-    , 
-    /**
-     * "10", "10.5".
-     */
-    val `creditsEarned`: kotlin.String
-    , 
-    val `creditsRegistered`: kotlin.String
-    , 
-    /**
-     * VTOP's grade counts, S to N, without zeros.
-     */
-    val `mix`: List<GradeCount>
-    , 
-    /**
-     * The grades the courses have, with how many: S to N, then others.
-     */
-    val `filters`: List<GradeCount>
-    , 
-    val `courseCount`: kotlin.Int
-    , 
-    /**
-     * By exam session, in VTOP's order.
-     */
-    val `sessions`: List<GradeSession>
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeGradeHistory: FfiConverterRustBuffer<GradeHistory> {
-    override fun read(buf: ByteBuffer): GradeHistory {
-        return GradeHistory(
-            FfiConverterLong.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterSequenceTypeGradeCount.read(buf),
-            FfiConverterSequenceTypeGradeCount.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterSequenceTypeGradeSession.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: GradeHistory) = (
-            FfiConverterLong.allocationSize(value.`updatedAt`) +
-            FfiConverterString.allocationSize(value.`name`) +
-            FfiConverterString.allocationSize(value.`regNo`) +
-            FfiConverterString.allocationSize(value.`cgpa`) +
-            FfiConverterString.allocationSize(value.`creditsEarned`) +
-            FfiConverterString.allocationSize(value.`creditsRegistered`) +
-            FfiConverterSequenceTypeGradeCount.allocationSize(value.`mix`) +
-            FfiConverterSequenceTypeGradeCount.allocationSize(value.`filters`) +
-            FfiConverterInt.allocationSize(value.`courseCount`) +
-            FfiConverterSequenceTypeGradeSession.allocationSize(value.`sessions`)
-    )
-
-    override fun write(value: GradeHistory, buf: ByteBuffer) {
-            FfiConverterLong.write(value.`updatedAt`, buf)
-            FfiConverterString.write(value.`name`, buf)
-            FfiConverterString.write(value.`regNo`, buf)
-            FfiConverterString.write(value.`cgpa`, buf)
-            FfiConverterString.write(value.`creditsEarned`, buf)
-            FfiConverterString.write(value.`creditsRegistered`, buf)
-            FfiConverterSequenceTypeGradeCount.write(value.`mix`, buf)
-            FfiConverterSequenceTypeGradeCount.write(value.`filters`, buf)
-            FfiConverterInt.write(value.`courseCount`, buf)
-            FfiConverterSequenceTypeGradeSession.write(value.`sessions`, buf)
-    }
-}
-
-
-
-data class GradeMark (
-    val `title`: kotlin.String
-    , 
-    val `scored`: kotlin.String
-    , 
-    val `max`: kotlin.String
-    , 
-    val `weighted`: kotlin.String
-    , 
-    val `weightage`: kotlin.String
-    , 
-    /**
-     * `scored / max`, 0–100.
-     */
-    val `percent`: kotlin.Double?
-    , 
-    val `band`: ScoreBand
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeGradeMark: FfiConverterRustBuffer<GradeMark> {
-    override fun read(buf: ByteBuffer): GradeMark {
-        return GradeMark(
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterOptionalDouble.read(buf),
-            FfiConverterTypeScoreBand.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: GradeMark) = (
-            FfiConverterString.allocationSize(value.`title`) +
-            FfiConverterString.allocationSize(value.`scored`) +
-            FfiConverterString.allocationSize(value.`max`) +
-            FfiConverterString.allocationSize(value.`weighted`) +
-            FfiConverterString.allocationSize(value.`weightage`) +
-            FfiConverterOptionalDouble.allocationSize(value.`percent`) +
-            FfiConverterTypeScoreBand.allocationSize(value.`band`)
-    )
-
-    override fun write(value: GradeMark, buf: ByteBuffer) {
-            FfiConverterString.write(value.`title`, buf)
-            FfiConverterString.write(value.`scored`, buf)
-            FfiConverterString.write(value.`max`, buf)
-            FfiConverterString.write(value.`weighted`, buf)
-            FfiConverterString.write(value.`weightage`, buf)
-            FfiConverterOptionalDouble.write(value.`percent`, buf)
-            FfiConverterTypeScoreBand.write(value.`band`, buf)
-    }
-}
-
-
-
-data class GradeSession (
-    /**
-     * VTOP's "Jan-2025"; empty for courses without one.
-     */
-    val `month`: kotlin.String
-    , 
-    /**
-     * "Jan 2025", "Other".
-     */
-    val `label`: kotlin.String
-    , 
-    /**
-     * "Jan '25", for the GPA trend.
-     */
-    val `short`: kotlin.String
-    , 
-    /**
-     * The session's credit-weighted GPA; P and N left out.
-     */
-    val `gpa`: kotlin.Double?
-    , 
-    val `courses`: List<HistoryCourse>
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeGradeSession: FfiConverterRustBuffer<GradeSession> {
-    override fun read(buf: ByteBuffer): GradeSession {
-        return GradeSession(
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterOptionalDouble.read(buf),
-            FfiConverterSequenceTypeHistoryCourse.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: GradeSession) = (
-            FfiConverterString.allocationSize(value.`month`) +
-            FfiConverterString.allocationSize(value.`label`) +
-            FfiConverterString.allocationSize(value.`short`) +
-            FfiConverterOptionalDouble.allocationSize(value.`gpa`) +
-            FfiConverterSequenceTypeHistoryCourse.allocationSize(value.`courses`)
-    )
-
-    override fun write(value: GradeSession, buf: ByteBuffer) {
-            FfiConverterString.write(value.`month`, buf)
-            FfiConverterString.write(value.`label`, buf)
-            FfiConverterString.write(value.`short`, buf)
-            FfiConverterOptionalDouble.write(value.`gpa`, buf)
-            FfiConverterSequenceTypeHistoryCourse.write(value.`courses`, buf)
-    }
-}
-
-
-
-data class Grades (
-    val `semesterId`: kotlin.String
-    , 
-    /**
-     * Unix seconds.
-     */
-    val `updatedAt`: kotlin.Long
-    , 
-    /**
-     * By VTOP's serial.
-     */
-    val `courses`: List<GradeCourse>
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeGrades: FfiConverterRustBuffer<Grades> {
-    override fun read(buf: ByteBuffer): Grades {
-        return Grades(
-            FfiConverterString.read(buf),
-            FfiConverterLong.read(buf),
-            FfiConverterSequenceTypeGradeCourse.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: Grades) = (
-            FfiConverterString.allocationSize(value.`semesterId`) +
-            FfiConverterLong.allocationSize(value.`updatedAt`) +
-            FfiConverterSequenceTypeGradeCourse.allocationSize(value.`courses`)
-    )
-
-    override fun write(value: Grades, buf: ByteBuffer) {
-            FfiConverterString.write(value.`semesterId`, buf)
-            FfiConverterLong.write(value.`updatedAt`, buf)
-            FfiConverterSequenceTypeGradeCourse.write(value.`courses`, buf)
     }
 }
 
@@ -24005,81 +20483,6 @@ public object FfiConverterTypeHeader: FfiConverterRustBuffer<Header> {
 
 
 
-data class HistoryCourse (
-    /**
-     * Unique in the history.
-     */
-    val `key`: kotlin.String
-    , 
-    val `code`: kotlin.String
-    , 
-    val `title`: kotlin.String
-    , 
-    /**
-     * "PC", "UE", ...
-     */
-    val `distribution`: kotlin.String
-    , 
-    val `credits`: kotlin.Double?
-    , 
-    /**
-     * Uppercase.
-     */
-    val `grade`: kotlin.String
-    , 
-    /**
-     * The theory, lab and project parts of an embedded course.
-     */
-    val `components`: List<GradeComponent>
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeHistoryCourse: FfiConverterRustBuffer<HistoryCourse> {
-    override fun read(buf: ByteBuffer): HistoryCourse {
-        return HistoryCourse(
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterOptionalDouble.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterSequenceTypeGradeComponent.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: HistoryCourse) = (
-            FfiConverterString.allocationSize(value.`key`) +
-            FfiConverterString.allocationSize(value.`code`) +
-            FfiConverterString.allocationSize(value.`title`) +
-            FfiConverterString.allocationSize(value.`distribution`) +
-            FfiConverterOptionalDouble.allocationSize(value.`credits`) +
-            FfiConverterString.allocationSize(value.`grade`) +
-            FfiConverterSequenceTypeGradeComponent.allocationSize(value.`components`)
-    )
-
-    override fun write(value: HistoryCourse, buf: ByteBuffer) {
-            FfiConverterString.write(value.`key`, buf)
-            FfiConverterString.write(value.`code`, buf)
-            FfiConverterString.write(value.`title`, buf)
-            FfiConverterString.write(value.`distribution`, buf)
-            FfiConverterOptionalDouble.write(value.`credits`, buf)
-            FfiConverterString.write(value.`grade`, buf)
-            FfiConverterSequenceTypeGradeComponent.write(value.`components`, buf)
-    }
-}
-
-
-
 /**
  * All 4 platform I/O ports bundled together for [`crate::Platform`].
  */
@@ -24137,47 +20540,6 @@ public object FfiConverterTypeHost: FfiConverterRustBuffer<Host> {
             FfiConverterTypeCookiePort.write(value.`cookies`, buf)
             FfiConverterTypeSecretPort.write(value.`secrets`, buf)
             FfiConverterTypeSystemPort.write(value.`system`, buf)
-    }
-}
-
-
-
-/**
- * "MH-2 · Room 101" over "4 Bed AC · Non-Veg Mess".
- */
-data class Hostel (
-    val `title`: kotlin.String
-    , 
-    val `line`: kotlin.String?
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeHostel: FfiConverterRustBuffer<Hostel> {
-    override fun read(buf: ByteBuffer): Hostel {
-        return Hostel(
-            FfiConverterString.read(buf),
-            FfiConverterOptionalString.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: Hostel) = (
-            FfiConverterString.allocationSize(value.`title`) +
-            FfiConverterOptionalString.allocationSize(value.`line`)
-    )
-
-    override fun write(value: Hostel, buf: ByteBuffer) {
-            FfiConverterString.write(value.`title`, buf)
-            FfiConverterOptionalString.write(value.`line`, buf)
     }
 }
 
@@ -24443,65 +20805,6 @@ public object FfiConverterTypeLastRouteUse: FfiConverterRustBuffer<LastRouteUse>
 
 
 
-data class Lecture (
-    val `serial`: kotlin.String
-    , 
-    /**
-     * Days since 1970-01-01.
-     */
-    val `day`: kotlin.Int?
-    , 
-    /**
-     * "TUE".
-     */
-    val `weekday`: kotlin.String
-    , 
-    val `topic`: kotlin.String
-    , 
-    val `materials`: List<Material>
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeLecture: FfiConverterRustBuffer<Lecture> {
-    override fun read(buf: ByteBuffer): Lecture {
-        return Lecture(
-            FfiConverterString.read(buf),
-            FfiConverterOptionalInt.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterSequenceTypeMaterial.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: Lecture) = (
-            FfiConverterString.allocationSize(value.`serial`) +
-            FfiConverterOptionalInt.allocationSize(value.`day`) +
-            FfiConverterString.allocationSize(value.`weekday`) +
-            FfiConverterString.allocationSize(value.`topic`) +
-            FfiConverterSequenceTypeMaterial.allocationSize(value.`materials`)
-    )
-
-    override fun write(value: Lecture, buf: ByteBuffer) {
-            FfiConverterString.write(value.`serial`, buf)
-            FfiConverterOptionalInt.write(value.`day`, buf)
-            FfiConverterString.write(value.`weekday`, buf)
-            FfiConverterString.write(value.`topic`, buf)
-            FfiConverterSequenceTypeMaterial.write(value.`materials`, buf)
-    }
-}
-
-
-
 data class LinkedPhone (
     /**
      * The short id the server removes it by.
@@ -24757,262 +21060,6 @@ public object FfiConverterTypeMailPhone: FfiConverterRustBuffer<MailPhone> {
 
 
 /**
- * The marks before "•" in their title ("ETH • CAT-1"), in first-seen order.
- */
-data class MarkSection (
-    val `title`: kotlin.String
-    , 
-    /**
-     * Weighted scored / weightage ("44.3 / 55"); empty before any mark.
-     */
-    val `total`: kotlin.String
-    , 
-    val `marks`: List<GradeMark>
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeMarkSection: FfiConverterRustBuffer<MarkSection> {
-    override fun read(buf: ByteBuffer): MarkSection {
-        return MarkSection(
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterSequenceTypeGradeMark.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: MarkSection) = (
-            FfiConverterString.allocationSize(value.`title`) +
-            FfiConverterString.allocationSize(value.`total`) +
-            FfiConverterSequenceTypeGradeMark.allocationSize(value.`marks`)
-    )
-
-    override fun write(value: MarkSection, buf: ByteBuffer) {
-            FfiConverterString.write(value.`title`, buf)
-            FfiConverterString.write(value.`total`, buf)
-            FfiConverterSequenceTypeGradeMark.write(value.`marks`, buf)
-    }
-}
-
-
-
-data class Marks (
-    val `semesterId`: kotlin.String
-    , 
-    /**
-     * Unix seconds.
-     */
-    val `updatedAt`: kotlin.Long
-    , 
-    val `courses`: List<MarksCourse>
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeMarks: FfiConverterRustBuffer<Marks> {
-    override fun read(buf: ByteBuffer): Marks {
-        return Marks(
-            FfiConverterString.read(buf),
-            FfiConverterLong.read(buf),
-            FfiConverterSequenceTypeMarksCourse.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: Marks) = (
-            FfiConverterString.allocationSize(value.`semesterId`) +
-            FfiConverterLong.allocationSize(value.`updatedAt`) +
-            FfiConverterSequenceTypeMarksCourse.allocationSize(value.`courses`)
-    )
-
-    override fun write(value: Marks, buf: ByteBuffer) {
-            FfiConverterString.write(value.`semesterId`, buf)
-            FfiConverterLong.write(value.`updatedAt`, buf)
-            FfiConverterSequenceTypeMarksCourse.write(value.`courses`, buf)
-    }
-}
-
-
-
-/**
- * One course's marks: theory and lab of an embedded course are two.
- */
-data class MarksCourse (
-    /**
-     * `<code>.theory` or `<code>.lab`, as `AttendanceCourse::key`, or `<code>.project` (kind
-     * [`ClassKind::Lab`]).
-     */
-    val `key`: kotlin.String
-    , 
-    val `code`: kotlin.String
-    , 
-    val `name`: kotlin.String
-    , 
-    val `kind`: ClassKind
-    , 
-    /**
-     * VTOP's "Embedded Theory", "Lab Only", ...
-     */
-    val `courseType`: kotlin.String
-    , 
-    val `faculty`: kotlin.String
-    , 
-    val `slot`: kotlin.String
-    , 
-    /**
-     * In VTOP's order, numbers first ("Experiment-2" before "Experiment-10").
-     */
-    val `assessments`: List<Assessment>
-    , 
-    /**
-     * Weighted marks scored so far, out of [`Self::max_weighted`]; a
-     * re-evaluation counts once, the better of the two.
-     */
-    val `weighted`: kotlin.Double
-    , 
-    /**
-     * The weightage of what was assessed so far (out of 100).
-     */
-    val `maxWeighted`: kotlin.Double
-    , 
-    /**
-     * `weighted / max_weighted`, 0–100; none before anything is assessed.
-     */
-    val `percent`: kotlin.Double?
-    , 
-    val `band`: ScoreBand
-    , 
-    /**
-     * The assessment posted last, as far as the app saw: an index into
-     * [`Self::assessments`].
-     */
-    val `latest`: kotlin.Int?
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeMarksCourse: FfiConverterRustBuffer<MarksCourse> {
-    override fun read(buf: ByteBuffer): MarksCourse {
-        return MarksCourse(
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterTypeClassKind.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterSequenceTypeAssessment.read(buf),
-            FfiConverterDouble.read(buf),
-            FfiConverterDouble.read(buf),
-            FfiConverterOptionalDouble.read(buf),
-            FfiConverterTypeScoreBand.read(buf),
-            FfiConverterOptionalInt.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: MarksCourse) = (
-            FfiConverterString.allocationSize(value.`key`) +
-            FfiConverterString.allocationSize(value.`code`) +
-            FfiConverterString.allocationSize(value.`name`) +
-            FfiConverterTypeClassKind.allocationSize(value.`kind`) +
-            FfiConverterString.allocationSize(value.`courseType`) +
-            FfiConverterString.allocationSize(value.`faculty`) +
-            FfiConverterString.allocationSize(value.`slot`) +
-            FfiConverterSequenceTypeAssessment.allocationSize(value.`assessments`) +
-            FfiConverterDouble.allocationSize(value.`weighted`) +
-            FfiConverterDouble.allocationSize(value.`maxWeighted`) +
-            FfiConverterOptionalDouble.allocationSize(value.`percent`) +
-            FfiConverterTypeScoreBand.allocationSize(value.`band`) +
-            FfiConverterOptionalInt.allocationSize(value.`latest`)
-    )
-
-    override fun write(value: MarksCourse, buf: ByteBuffer) {
-            FfiConverterString.write(value.`key`, buf)
-            FfiConverterString.write(value.`code`, buf)
-            FfiConverterString.write(value.`name`, buf)
-            FfiConverterTypeClassKind.write(value.`kind`, buf)
-            FfiConverterString.write(value.`courseType`, buf)
-            FfiConverterString.write(value.`faculty`, buf)
-            FfiConverterString.write(value.`slot`, buf)
-            FfiConverterSequenceTypeAssessment.write(value.`assessments`, buf)
-            FfiConverterDouble.write(value.`weighted`, buf)
-            FfiConverterDouble.write(value.`maxWeighted`, buf)
-            FfiConverterOptionalDouble.write(value.`percent`, buf)
-            FfiConverterTypeScoreBand.write(value.`band`, buf)
-            FfiConverterOptionalInt.write(value.`latest`, buf)
-    }
-}
-
-
-
-data class Material (
-    /**
-     * "Material II" for VTOP's "Reference Material II".
-     */
-    val `label`: kotlin.String
-    , 
-    val `path`: kotlin.String
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeMaterial: FfiConverterRustBuffer<Material> {
-    override fun read(buf: ByteBuffer): Material {
-        return Material(
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: Material) = (
-            FfiConverterString.allocationSize(value.`label`) +
-            FfiConverterString.allocationSize(value.`path`)
-    )
-
-    override fun write(value: Material, buf: ByteBuffer) {
-            FfiConverterString.write(value.`label`, buf)
-            FfiConverterString.write(value.`path`, buf)
-    }
-}
-
-
-
-/**
  * The meal being served, else the next one (tomorrow's breakfast after dinner), on `day`.
  */
 data class MealNow (
@@ -25102,310 +21149,6 @@ public object FfiConverterTypeMealSample: FfiConverterRustBuffer<MealSample> {
     override fun write(value: MealSample, buf: ByteBuffer) {
             FfiConverterTypeMeal.write(value.`meal`, buf)
             FfiConverterSequenceTypeMessItem.write(value.`items`, buf)
-    }
-}
-
-
-
-/**
- * A meal's serving hours, minutes since midnight.
- */
-data class MealWindow (
-    val `start`: kotlin.Int
-    , 
-    val `end`: kotlin.Int
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeMealWindow: FfiConverterRustBuffer<MealWindow> {
-    override fun read(buf: ByteBuffer): MealWindow {
-        return MealWindow(
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: MealWindow) = (
-            FfiConverterInt.allocationSize(value.`start`) +
-            FfiConverterInt.allocationSize(value.`end`)
-    )
-
-    override fun write(value: MealWindow, buf: ByteBuffer) {
-            FfiConverterInt.write(value.`start`, buf)
-            FfiConverterInt.write(value.`end`, buf)
-    }
-}
-
-
-
-data class Mentor (
-    /**
-     * None when no mentor is assigned.
-     */
-    val `name`: kotlin.String?
-    , 
-    val `initials`: kotlin.String
-    , 
-    /**
-     * Designation, department.
-     */
-    val `lines`: List<kotlin.String>
-    , 
-    val `cabin`: kotlin.String?
-    , 
-    val `contacts`: List<Contact>
-    , 
-    val `more`: List<Field>
-    , 
-    /**
-     * VTOP drops them after a week.
-     */
-    val `messages`: List<MentorMessage>
-    , 
-    val `updatedAt`: kotlin.Long
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeMentor: FfiConverterRustBuffer<Mentor> {
-    override fun read(buf: ByteBuffer): Mentor {
-        return Mentor(
-            FfiConverterOptionalString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterSequenceString.read(buf),
-            FfiConverterOptionalString.read(buf),
-            FfiConverterSequenceTypeContact.read(buf),
-            FfiConverterSequenceTypeField.read(buf),
-            FfiConverterSequenceTypeMentorMessage.read(buf),
-            FfiConverterLong.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: Mentor) = (
-            FfiConverterOptionalString.allocationSize(value.`name`) +
-            FfiConverterString.allocationSize(value.`initials`) +
-            FfiConverterSequenceString.allocationSize(value.`lines`) +
-            FfiConverterOptionalString.allocationSize(value.`cabin`) +
-            FfiConverterSequenceTypeContact.allocationSize(value.`contacts`) +
-            FfiConverterSequenceTypeField.allocationSize(value.`more`) +
-            FfiConverterSequenceTypeMentorMessage.allocationSize(value.`messages`) +
-            FfiConverterLong.allocationSize(value.`updatedAt`)
-    )
-
-    override fun write(value: Mentor, buf: ByteBuffer) {
-            FfiConverterOptionalString.write(value.`name`, buf)
-            FfiConverterString.write(value.`initials`, buf)
-            FfiConverterSequenceString.write(value.`lines`, buf)
-            FfiConverterOptionalString.write(value.`cabin`, buf)
-            FfiConverterSequenceTypeContact.write(value.`contacts`, buf)
-            FfiConverterSequenceTypeField.write(value.`more`, buf)
-            FfiConverterSequenceTypeMentorMessage.write(value.`messages`, buf)
-            FfiConverterLong.write(value.`updatedAt`, buf)
-    }
-}
-
-
-
-data class MentorMessage (
-    val `body`: kotlin.String
-    , 
-    /**
-     * The other columns: "Date: 01-Nov-2026".
-     */
-    val `meta`: List<kotlin.String>
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeMentorMessage: FfiConverterRustBuffer<MentorMessage> {
-    override fun read(buf: ByteBuffer): MentorMessage {
-        return MentorMessage(
-            FfiConverterString.read(buf),
-            FfiConverterSequenceString.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: MentorMessage) = (
-            FfiConverterString.allocationSize(value.`body`) +
-            FfiConverterSequenceString.allocationSize(value.`meta`)
-    )
-
-    override fun write(value: MentorMessage, buf: ByteBuffer) {
-            FfiConverterString.write(value.`body`, buf)
-            FfiConverterSequenceString.write(value.`meta`, buf)
-    }
-}
-
-
-
-/**
- * One day of a parsed mess menu sheet, with its raw meal cells and shared block dates.
- */
-data class MessDay (
-    val `day`: kotlin.Int
-    , 
-    val `block`: List<kotlin.Int>
-    , 
-    val `breakfast`: List<kotlin.String>
-    , 
-    val `lunch`: List<kotlin.String>
-    , 
-    val `snacks`: List<kotlin.String>
-    , 
-    val `dinner`: List<kotlin.String>
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeMessDay: FfiConverterRustBuffer<MessDay> {
-    override fun read(buf: ByteBuffer): MessDay {
-        return MessDay(
-            FfiConverterInt.read(buf),
-            FfiConverterSequenceInt.read(buf),
-            FfiConverterSequenceString.read(buf),
-            FfiConverterSequenceString.read(buf),
-            FfiConverterSequenceString.read(buf),
-            FfiConverterSequenceString.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: MessDay) = (
-            FfiConverterInt.allocationSize(value.`day`) +
-            FfiConverterSequenceInt.allocationSize(value.`block`) +
-            FfiConverterSequenceString.allocationSize(value.`breakfast`) +
-            FfiConverterSequenceString.allocationSize(value.`lunch`) +
-            FfiConverterSequenceString.allocationSize(value.`snacks`) +
-            FfiConverterSequenceString.allocationSize(value.`dinner`)
-    )
-
-    override fun write(value: MessDay, buf: ByteBuffer) {
-            FfiConverterInt.write(value.`day`, buf)
-            FfiConverterSequenceInt.write(value.`block`, buf)
-            FfiConverterSequenceString.write(value.`breakfast`, buf)
-            FfiConverterSequenceString.write(value.`lunch`, buf)
-            FfiConverterSequenceString.write(value.`snacks`, buf)
-            FfiConverterSequenceString.write(value.`dinner`, buf)
-    }
-}
-
-
-
-data class MessItem (
-    val `name`: kotlin.String
-    , 
-    val `nonVeg`: kotlin.Boolean
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeMessItem: FfiConverterRustBuffer<MessItem> {
-    override fun read(buf: ByteBuffer): MessItem {
-        return MessItem(
-            FfiConverterString.read(buf),
-            FfiConverterBoolean.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: MessItem) = (
-            FfiConverterString.allocationSize(value.`name`) +
-            FfiConverterBoolean.allocationSize(value.`nonVeg`)
-    )
-
-    override fun write(value: MessItem, buf: ByteBuffer) {
-            FfiConverterString.write(value.`name`, buf)
-            FfiConverterBoolean.write(value.`nonVeg`, buf)
-    }
-}
-
-
-
-data class MessMenu (
-    val `sheets`: List<MessSheet>
-    , 
-    val `month`: kotlin.Int?
-    , 
-    /**
-     * The year its dates fall in ([`mess_menu_year`]); None when parsed without one.
-     */
-    val `year`: kotlin.Int?
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeMessMenu: FfiConverterRustBuffer<MessMenu> {
-    override fun read(buf: ByteBuffer): MessMenu {
-        return MessMenu(
-            FfiConverterSequenceTypeMessSheet.read(buf),
-            FfiConverterOptionalInt.read(buf),
-            FfiConverterOptionalInt.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: MessMenu) = (
-            FfiConverterSequenceTypeMessSheet.allocationSize(value.`sheets`) +
-            FfiConverterOptionalInt.allocationSize(value.`month`) +
-            FfiConverterOptionalInt.allocationSize(value.`year`)
-    )
-
-    override fun write(value: MessMenu, buf: ByteBuffer) {
-            FfiConverterSequenceTypeMessSheet.write(value.`sheets`, buf)
-            FfiConverterOptionalInt.write(value.`month`, buf)
-            FfiConverterOptionalInt.write(value.`year`, buf)
     }
 }
 
@@ -25530,89 +21273,6 @@ public object FfiConverterTypeMessReplaces: FfiConverterRustBuffer<MessReplaces>
 
 
 
-data class MessSheet (
-    val `name`: kotlin.String
-    , 
-    /**
-     * 1–12 when the title names a month ("... FOR THE MONTH OF OCTOBER").
-     */
-    val `month`: kotlin.Int?
-    , 
-    /**
-     * Days present in this sheet, sorted by day of month.
-     */
-    val `days`: List<MessDay>
-    , 
-    val `instructions`: List<kotlin.String>
-    
-){
-    
-    /**
-     * Whether the sheet lists day of month `day`.
-     */ fun `hasDay`(`day`: kotlin.Int): kotlin.Boolean {
-            return FfiConverterBoolean.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_messsheet_has_day(FfiConverterTypeMessSheet.lower(this),
-        
-        FfiConverterInt.lower(`day`),_status)
-}
-    )
-    }
-    
-
-    
-    /**
-     * `meal`'s dishes on day of month `day`, date-specific variants resolved.
-     */ fun `itemsFor`(`day`: kotlin.Int, `meal`: Meal): List<MessItem> {
-            return FfiConverterSequenceTypeMessItem.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_messsheet_items_for(FfiConverterTypeMessSheet.lower(this),
-        
-        FfiConverterInt.lower(`day`),
-        FfiConverterTypeMeal.lower(`meal`),_status)
-}
-    )
-    }
-    
-
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeMessSheet: FfiConverterRustBuffer<MessSheet> {
-    override fun read(buf: ByteBuffer): MessSheet {
-        return MessSheet(
-            FfiConverterString.read(buf),
-            FfiConverterOptionalInt.read(buf),
-            FfiConverterSequenceTypeMessDay.read(buf),
-            FfiConverterSequenceString.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: MessSheet) = (
-            FfiConverterString.allocationSize(value.`name`) +
-            FfiConverterOptionalInt.allocationSize(value.`month`) +
-            FfiConverterSequenceTypeMessDay.allocationSize(value.`days`) +
-            FfiConverterSequenceString.allocationSize(value.`instructions`)
-    )
-
-    override fun write(value: MessSheet, buf: ByteBuffer) {
-            FfiConverterString.write(value.`name`, buf)
-            FfiConverterOptionalInt.write(value.`month`, buf)
-            FfiConverterSequenceTypeMessDay.write(value.`days`, buf)
-            FfiConverterSequenceString.write(value.`instructions`, buf)
-    }
-}
-
-
-
 /**
  * One sheet of a menu being imported.
  */
@@ -25679,47 +21339,6 @@ public object FfiConverterTypeMessSheetPreview: FfiConverterRustBuffer<MessSheet
 
 
 /**
- * One decoded spreadsheet sheet, in workbook order.
- */
-data class MessTable (
-    val `name`: kotlin.String
-    , 
-    val `rows`: List<List<kotlin.String>>
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeMessTable: FfiConverterRustBuffer<MessTable> {
-    override fun read(buf: ByteBuffer): MessTable {
-        return MessTable(
-            FfiConverterString.read(buf),
-            FfiConverterSequenceSequenceString.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: MessTable) = (
-            FfiConverterString.allocationSize(value.`name`) +
-            FfiConverterSequenceSequenceString.allocationSize(value.`rows`)
-    )
-
-    override fun write(value: MessTable, buf: ByteBuffer) {
-            FfiConverterString.write(value.`name`, buf)
-            FfiConverterSequenceSequenceString.write(value.`rows`, buf)
-    }
-}
-
-
-
-/**
  * A key just made (`keys:create`'s answer): [`NewKey::key`] is shown once.
  */
 data class NewKey (
@@ -25760,104 +21379,6 @@ public object FfiConverterTypeNewKey: FfiConverterRustBuffer<NewKey> {
             FfiConverterString.write(value.`id`, buf)
             FfiConverterString.write(value.`key`, buf)
             FfiConverterString.write(value.`mcpUrl`, buf)
-    }
-}
-
-
-
-/**
- * When a course (code and kind) meets next.
- */
-data class NextClass (
-    val `code`: kotlin.String
-    , 
-    val `kind`: ClassKind
-    , 
-    /**
-     * 0 = today, 7 = the same weekday next week.
-     */
-    val `daysAhead`: kotlin.Int
-    , 
-    /**
-     * Minutes since midnight.
-     */
-    val `start`: kotlin.Int
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeNextClass: FfiConverterRustBuffer<NextClass> {
-    override fun read(buf: ByteBuffer): NextClass {
-        return NextClass(
-            FfiConverterString.read(buf),
-            FfiConverterTypeClassKind.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: NextClass) = (
-            FfiConverterString.allocationSize(value.`code`) +
-            FfiConverterTypeClassKind.allocationSize(value.`kind`) +
-            FfiConverterInt.allocationSize(value.`daysAhead`) +
-            FfiConverterInt.allocationSize(value.`start`)
-    )
-
-    override fun write(value: NextClass, buf: ByteBuffer) {
-            FfiConverterString.write(value.`code`, buf)
-            FfiConverterTypeClassKind.write(value.`kind`, buf)
-            FfiConverterInt.write(value.`daysAhead`, buf)
-            FfiConverterInt.write(value.`start`, buf)
-    }
-}
-
-
-
-/**
- * Changes selected for background notification and the watermark to persist once posted.
- */
-data class NotificationBatch (
-    val `changes`: List<Change>
-    , 
-    val `watermarkMs`: kotlin.Long
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeNotificationBatch: FfiConverterRustBuffer<NotificationBatch> {
-    override fun read(buf: ByteBuffer): NotificationBatch {
-        return NotificationBatch(
-            FfiConverterSequenceTypeChange.read(buf),
-            FfiConverterLong.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: NotificationBatch) = (
-            FfiConverterSequenceTypeChange.allocationSize(value.`changes`) +
-            FfiConverterLong.allocationSize(value.`watermarkMs`)
-    )
-
-    override fun write(value: NotificationBatch, buf: ByteBuffer) {
-            FfiConverterSequenceTypeChange.write(value.`changes`, buf)
-            FfiConverterLong.write(value.`watermarkMs`, buf)
     }
 }
 
@@ -26176,318 +21697,6 @@ public object FfiConverterTypeOtpEntryView: FfiConverterRustBuffer<OtpEntryView>
 
 
 /**
- * A `<select>` option: what VTOP expects back and what to show.
- */
-data class OutingChoice (
-    val `value`: kotlin.String
-    , 
-    val `label`: kotlin.String
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeOutingChoice: FfiConverterRustBuffer<OutingChoice> {
-    override fun read(buf: ByteBuffer): OutingChoice {
-        return OutingChoice(
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: OutingChoice) = (
-            FfiConverterString.allocationSize(value.`value`) +
-            FfiConverterString.allocationSize(value.`label`)
-    )
-
-    override fun write(value: OutingChoice, buf: ByteBuffer) {
-            FfiConverterString.write(value.`value`, buf)
-            FfiConverterString.write(value.`label`, buf)
-    }
-}
-
-
-
-/**
- * A small label over a short value, for the rules panel.
- */
-data class OutingFact (
-    val `label`: kotlin.String
-    , 
-    val `value`: kotlin.String
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeOutingFact: FfiConverterRustBuffer<OutingFact> {
-    override fun read(buf: ByteBuffer): OutingFact {
-        return OutingFact(
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: OutingFact) = (
-            FfiConverterString.allocationSize(value.`label`) +
-            FfiConverterString.allocationSize(value.`value`)
-    )
-
-    override fun write(value: OutingFact, buf: ByteBuffer) {
-            FfiConverterString.write(value.`label`, buf)
-            FfiConverterString.write(value.`value`, buf)
-    }
-}
-
-
-
-/**
- * A wall-clock moment in India: days since 1970-01-01 and minutes since
- * midnight.
- */
-data class OutingMoment (
-    val `day`: kotlin.Int
-    , 
-    val `minute`: kotlin.Int
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeOutingMoment: FfiConverterRustBuffer<OutingMoment> {
-    override fun read(buf: ByteBuffer): OutingMoment {
-        return OutingMoment(
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: OutingMoment) = (
-            FfiConverterInt.allocationSize(value.`day`) +
-            FfiConverterInt.allocationSize(value.`minute`)
-    )
-
-    override fun write(value: OutingMoment, buf: ByteBuffer) {
-            FfiConverterInt.write(value.`day`, buf)
-            FfiConverterInt.write(value.`minute`, buf)
-    }
-}
-
-
-
-data class OutingRequest (
-    /**
-     * Unique in its list.
-     */
-    val `key`: kotlin.String
-    , 
-    val `kind`: OutingKind
-    , 
-    val `place`: kotlin.String
-    , 
-    val `purpose`: kotlin.String
-    , 
-    /**
-     * VTOP's words, e.g. "Waiting for Mentor's Approval".
-     */
-    val `status`: kotlin.String
-    , 
-    val `standing`: OutingStanding
-    , 
-    /**
-     * "APPROVED", "PENDING", "REJECTED", else VTOP's status in capitals.
-     */
-    val `statusLabel`: kotlin.String
-    , 
-    val `when`: List<OutingWhen>
-    , 
-    /**
-     * "OUT NOW", "TODAY", "TOMORROW", "IN 3 DAYS" for a trip not over
-     * (and not rejected).
-     */
-    val `highlight`: kotlin.String?
-    , 
-    /**
-     * Set once VTOP accepted the request.
-     */
-    val `passId`: kotlin.String?
-    , 
-    /**
-     * Set while VTOP still lets the request be cancelled.
-     */
-    val `cancelId`: kotlin.String?
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeOutingRequest: FfiConverterRustBuffer<OutingRequest> {
-    override fun read(buf: ByteBuffer): OutingRequest {
-        return OutingRequest(
-            FfiConverterString.read(buf),
-            FfiConverterTypeOutingKind.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterTypeOutingStanding.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterSequenceTypeOutingWhen.read(buf),
-            FfiConverterOptionalString.read(buf),
-            FfiConverterOptionalString.read(buf),
-            FfiConverterOptionalString.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: OutingRequest) = (
-            FfiConverterString.allocationSize(value.`key`) +
-            FfiConverterTypeOutingKind.allocationSize(value.`kind`) +
-            FfiConverterString.allocationSize(value.`place`) +
-            FfiConverterString.allocationSize(value.`purpose`) +
-            FfiConverterString.allocationSize(value.`status`) +
-            FfiConverterTypeOutingStanding.allocationSize(value.`standing`) +
-            FfiConverterString.allocationSize(value.`statusLabel`) +
-            FfiConverterSequenceTypeOutingWhen.allocationSize(value.`when`) +
-            FfiConverterOptionalString.allocationSize(value.`highlight`) +
-            FfiConverterOptionalString.allocationSize(value.`passId`) +
-            FfiConverterOptionalString.allocationSize(value.`cancelId`)
-    )
-
-    override fun write(value: OutingRequest, buf: ByteBuffer) {
-            FfiConverterString.write(value.`key`, buf)
-            FfiConverterTypeOutingKind.write(value.`kind`, buf)
-            FfiConverterString.write(value.`place`, buf)
-            FfiConverterString.write(value.`purpose`, buf)
-            FfiConverterString.write(value.`status`, buf)
-            FfiConverterTypeOutingStanding.write(value.`standing`, buf)
-            FfiConverterString.write(value.`statusLabel`, buf)
-            FfiConverterSequenceTypeOutingWhen.write(value.`when`, buf)
-            FfiConverterOptionalString.write(value.`highlight`, buf)
-            FfiConverterOptionalString.write(value.`passId`, buf)
-            FfiConverterOptionalString.write(value.`cancelId`, buf)
-    }
-}
-
-
-
-/**
- * What VTOP said to an application or a cancel.
- */
-data class OutingResult (
-    /**
-     * The request is in the list (applied) or gone from it (cancelled).
-     */
-    val `done`: kotlin.Boolean
-    , 
-    val `message`: kotlin.String
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeOutingResult: FfiConverterRustBuffer<OutingResult> {
-    override fun read(buf: ByteBuffer): OutingResult {
-        return OutingResult(
-            FfiConverterBoolean.read(buf),
-            FfiConverterString.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: OutingResult) = (
-            FfiConverterBoolean.allocationSize(value.`done`) +
-            FfiConverterString.allocationSize(value.`message`)
-    )
-
-    override fun write(value: OutingResult, buf: ByteBuffer) {
-            FfiConverterBoolean.write(value.`done`, buf)
-            FfiConverterString.write(value.`message`, buf)
-    }
-}
-
-
-
-/**
- * One line of when a request is: "Sat 10 Oct, 9:00 AM" with an optional
- * label ("Out", "Back", "Away").
- */
-data class OutingWhen (
-    val `label`: kotlin.String?
-    , 
-    val `text`: kotlin.String
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeOutingWhen: FfiConverterRustBuffer<OutingWhen> {
-    override fun read(buf: ByteBuffer): OutingWhen {
-        return OutingWhen(
-            FfiConverterOptionalString.read(buf),
-            FfiConverterString.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: OutingWhen) = (
-            FfiConverterOptionalString.allocationSize(value.`label`) +
-            FfiConverterString.allocationSize(value.`text`)
-    )
-
-    override fun write(value: OutingWhen, buf: ByteBuffer) {
-            FfiConverterOptionalString.write(value.`label`, buf)
-            FfiConverterString.write(value.`text`, buf)
-    }
-}
-
-
-
-/**
  * A page of [`Core::fetch_pages`], and why it was not fetched.
  */
 data class PageFetched (
@@ -26619,70 +21828,6 @@ public object FfiConverterTypePairApp: FfiConverterRustBuffer<PairApp> {
 
 
 
-data class Parent (
-    /**
-     * "Father", "Mother", "Guardian".
-     */
-    val `relation`: kotlin.String
-    , 
-    val `name`: kotlin.String?
-    , 
-    val `initials`: kotlin.String
-    , 
-    val `occupation`: kotlin.String?
-    , 
-    val `contacts`: List<Contact>
-    , 
-    /**
-     * The other fields with a value.
-     */
-    val `more`: List<Field>
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeParent: FfiConverterRustBuffer<Parent> {
-    override fun read(buf: ByteBuffer): Parent {
-        return Parent(
-            FfiConverterString.read(buf),
-            FfiConverterOptionalString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterOptionalString.read(buf),
-            FfiConverterSequenceTypeContact.read(buf),
-            FfiConverterSequenceTypeField.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: Parent) = (
-            FfiConverterString.allocationSize(value.`relation`) +
-            FfiConverterOptionalString.allocationSize(value.`name`) +
-            FfiConverterString.allocationSize(value.`initials`) +
-            FfiConverterOptionalString.allocationSize(value.`occupation`) +
-            FfiConverterSequenceTypeContact.allocationSize(value.`contacts`) +
-            FfiConverterSequenceTypeField.allocationSize(value.`more`)
-    )
-
-    override fun write(value: Parent, buf: ByteBuffer) {
-            FfiConverterString.write(value.`relation`, buf)
-            FfiConverterOptionalString.write(value.`name`, buf)
-            FfiConverterString.write(value.`initials`, buf)
-            FfiConverterOptionalString.write(value.`occupation`, buf)
-            FfiConverterSequenceTypeContact.write(value.`contacts`, buf)
-            FfiConverterSequenceTypeField.write(value.`more`, buf)
-    }
-}
-
-
-
 /**
  * A VTOP download DownloadManager is still fetching, to save as `name` from `source` once done.
  */
@@ -26724,137 +21869,6 @@ public object FfiConverterTypePendingDownload: FfiConverterRustBuffer<PendingDow
             FfiConverterLong.write(value.`id`, buf)
             FfiConverterString.write(value.`source`, buf)
             FfiConverterString.write(value.`name`, buf)
-    }
-}
-
-
-
-/**
- * A course of this semester for the planner: its parts' credits combined.
- */
-data class PlanCourse (
-    val `code`: kotlin.String
-    , 
-    val `name`: kotlin.String
-    , 
-    val `credits`: kotlin.Double
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypePlanCourse: FfiConverterRustBuffer<PlanCourse> {
-    override fun read(buf: ByteBuffer): PlanCourse {
-        return PlanCourse(
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterDouble.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: PlanCourse) = (
-            FfiConverterString.allocationSize(value.`code`) +
-            FfiConverterString.allocationSize(value.`name`) +
-            FfiConverterDouble.allocationSize(value.`credits`)
-    )
-
-    override fun write(value: PlanCourse, buf: ByteBuffer) {
-            FfiConverterString.write(value.`code`, buf)
-            FfiConverterString.write(value.`name`, buf)
-            FfiConverterDouble.write(value.`credits`, buf)
-    }
-}
-
-
-
-/**
- * A day still to come with classes of the course (sessions for labs).
- */
-data class PlanDay (
-    /**
-     * Days since 1970-01-01.
-     */
-    val `day`: kotlin.Int
-    , 
-    val `classes`: kotlin.Int
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypePlanDay: FfiConverterRustBuffer<PlanDay> {
-    override fun read(buf: ByteBuffer): PlanDay {
-        return PlanDay(
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: PlanDay) = (
-            FfiConverterInt.allocationSize(value.`day`) +
-            FfiConverterInt.allocationSize(value.`classes`)
-    )
-
-    override fun write(value: PlanDay, buf: ByteBuffer) {
-            FfiConverterInt.write(value.`day`, buf)
-            FfiConverterInt.write(value.`classes`, buf)
-    }
-}
-
-
-
-data class PlannedCourse (
-    val `credits`: kotlin.Double
-    , 
-    /**
-     * S to F.
-     */
-    val `grade`: kotlin.String
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypePlannedCourse: FfiConverterRustBuffer<PlannedCourse> {
-    override fun read(buf: ByteBuffer): PlannedCourse {
-        return PlannedCourse(
-            FfiConverterDouble.read(buf),
-            FfiConverterString.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: PlannedCourse) = (
-            FfiConverterDouble.allocationSize(value.`credits`) +
-            FfiConverterString.allocationSize(value.`grade`)
-    )
-
-    override fun write(value: PlannedCourse, buf: ByteBuffer) {
-            FfiConverterDouble.write(value.`credits`, buf)
-            FfiConverterString.write(value.`grade`, buf)
     }
 }
 
@@ -26996,117 +22010,6 @@ public object FfiConverterTypeProblem: FfiConverterRustBuffer<Problem> {
 
 
 
-data class Profile (
-    /**
-     * In title case.
-     */
-    val `name`: kotlin.String
-    , 
-    /**
-     * Up to two letters.
-     */
-    val `initials`: kotlin.String
-    , 
-    val `registrationNumber`: kotlin.String
-    , 
-    val `program`: kotlin.String
-    , 
-    val `school`: kotlin.String
-    , 
-    /**
-     * VTOP's photo as base64 JPEG; empty without one.
-     */
-    val `photo`: kotlin.String
-    , 
-    val `hostel`: Hostel?
-    , 
-    /**
-     * VIT email, mobile, parent WhatsApp, personal email.
-     */
-    val `contacts`: List<Contact>
-    , 
-    val `addresses`: List<Address>
-    , 
-    val `parents`: List<Parent>
-    , 
-    /**
-     * Every field the cards above do not show, by VTOP's section.
-     */
-    val `details`: List<DetailSection>
-    , 
-    val `mentor`: Mentor?
-    , 
-    /**
-     * Unix seconds.
-     */
-    val `updatedAt`: kotlin.Long
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeProfile: FfiConverterRustBuffer<Profile> {
-    override fun read(buf: ByteBuffer): Profile {
-        return Profile(
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterOptionalTypeHostel.read(buf),
-            FfiConverterSequenceTypeContact.read(buf),
-            FfiConverterSequenceTypeAddress.read(buf),
-            FfiConverterSequenceTypeParent.read(buf),
-            FfiConverterSequenceTypeDetailSection.read(buf),
-            FfiConverterOptionalTypeMentor.read(buf),
-            FfiConverterLong.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: Profile) = (
-            FfiConverterString.allocationSize(value.`name`) +
-            FfiConverterString.allocationSize(value.`initials`) +
-            FfiConverterString.allocationSize(value.`registrationNumber`) +
-            FfiConverterString.allocationSize(value.`program`) +
-            FfiConverterString.allocationSize(value.`school`) +
-            FfiConverterString.allocationSize(value.`photo`) +
-            FfiConverterOptionalTypeHostel.allocationSize(value.`hostel`) +
-            FfiConverterSequenceTypeContact.allocationSize(value.`contacts`) +
-            FfiConverterSequenceTypeAddress.allocationSize(value.`addresses`) +
-            FfiConverterSequenceTypeParent.allocationSize(value.`parents`) +
-            FfiConverterSequenceTypeDetailSection.allocationSize(value.`details`) +
-            FfiConverterOptionalTypeMentor.allocationSize(value.`mentor`) +
-            FfiConverterLong.allocationSize(value.`updatedAt`)
-    )
-
-    override fun write(value: Profile, buf: ByteBuffer) {
-            FfiConverterString.write(value.`name`, buf)
-            FfiConverterString.write(value.`initials`, buf)
-            FfiConverterString.write(value.`registrationNumber`, buf)
-            FfiConverterString.write(value.`program`, buf)
-            FfiConverterString.write(value.`school`, buf)
-            FfiConverterString.write(value.`photo`, buf)
-            FfiConverterOptionalTypeHostel.write(value.`hostel`, buf)
-            FfiConverterSequenceTypeContact.write(value.`contacts`, buf)
-            FfiConverterSequenceTypeAddress.write(value.`addresses`, buf)
-            FfiConverterSequenceTypeParent.write(value.`parents`, buf)
-            FfiConverterSequenceTypeDetailSection.write(value.`details`, buf)
-            FfiConverterOptionalTypeMentor.write(value.`mentor`, buf)
-            FfiConverterLong.write(value.`updatedAt`, buf)
-    }
-}
-
-
-
 /**
  * Network capabilities read from Android's `ConnectivityManager` so Rust decides whether a
  * background account proof may run.
@@ -27149,71 +22052,6 @@ public object FfiConverterTypeProofConnectivity: FfiConverterRustBuffer<ProofCon
             FfiConverterBoolean.write(value.`unmetered`, buf)
             FfiConverterBoolean.write(value.`validated`, buf)
             FfiConverterBoolean.write(value.`cellular`, buf)
-    }
-}
-
-
-
-data class Punch (
-    /**
-     * Minutes since midnight; none when VTOP's time doesn't read as one.
-     */
-    val `minute`: kotlin.Int?
-    , 
-    /**
-     * VTOP's time ("13:16:05"), for when `minute` is none.
-     */
-    val `time`: kotlin.String
-    , 
-    val `kind`: PunchKind
-    , 
-    /**
-     * "MH2" of "MH2-FACE-IN-5".
-     */
-    val `place`: kotlin.String
-    , 
-    /**
-     * VTOP's venue, as given.
-     */
-    val `venue`: kotlin.String
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypePunch: FfiConverterRustBuffer<Punch> {
-    override fun read(buf: ByteBuffer): Punch {
-        return Punch(
-            FfiConverterOptionalInt.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterTypePunchKind.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: Punch) = (
-            FfiConverterOptionalInt.allocationSize(value.`minute`) +
-            FfiConverterString.allocationSize(value.`time`) +
-            FfiConverterTypePunchKind.allocationSize(value.`kind`) +
-            FfiConverterString.allocationSize(value.`place`) +
-            FfiConverterString.allocationSize(value.`venue`)
-    )
-
-    override fun write(value: Punch, buf: ByteBuffer) {
-            FfiConverterOptionalInt.write(value.`minute`, buf)
-            FfiConverterString.write(value.`time`, buf)
-            FfiConverterTypePunchKind.write(value.`kind`, buf)
-            FfiConverterString.write(value.`place`, buf)
-            FfiConverterString.write(value.`venue`, buf)
     }
 }
 
@@ -27609,295 +22447,6 @@ public object FfiConverterTypeSavedVault: FfiConverterRustBuffer<SavedVault> {
             FfiConverterLong.write(value.`at`, buf)
             FfiConverterOptionalLong.write(value.`expiresAt`, buf)
             FfiConverterBoolean.write(value.`gmail`, buf)
-    }
-}
-
-
-
-data class ScheduledPaper (
-    /**
-     * `<code>.theory` or `<code>.lab` (as `AttendanceCourse::key`), unique
-     * in its group.
-     */
-    val `key`: kotlin.String
-    , 
-    val `code`: kotlin.String
-    , 
-    val `name`: kotlin.String
-    , 
-    val `kind`: ClassKind
-    , 
-    /**
-     * VTOP's "ETH", "TH", "ELA", ...
-     */
-    val `courseType`: kotlin.String
-    , 
-    val `slot`: kotlin.String
-    , 
-    /**
-     * Days since 1970-01-01; none until VTOP dates it.
-     */
-    val `day`: kotlin.Int?
-    , 
-    /**
-     * Minutes since midnight.
-     */
-    val `start`: kotlin.Int?
-    , 
-    val `end`: kotlin.Int?
-    , 
-    val `reporting`: kotlin.Int?
-    , 
-    /**
-     * "FN" / "AN"; none when VTOP gives none (blank or "-"), as for the rest.
-     */
-    val `session`: kotlin.String?
-    , 
-    val `venue`: kotlin.String?
-    , 
-    /**
-     * "R6 · C6" for VTOP's "R6C6", else as given.
-     */
-    val `seat`: kotlin.String?
-    , 
-    val `seatNo`: kotlin.String?
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeScheduledPaper: FfiConverterRustBuffer<ScheduledPaper> {
-    override fun read(buf: ByteBuffer): ScheduledPaper {
-        return ScheduledPaper(
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterTypeClassKind.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterOptionalInt.read(buf),
-            FfiConverterOptionalInt.read(buf),
-            FfiConverterOptionalInt.read(buf),
-            FfiConverterOptionalInt.read(buf),
-            FfiConverterOptionalString.read(buf),
-            FfiConverterOptionalString.read(buf),
-            FfiConverterOptionalString.read(buf),
-            FfiConverterOptionalString.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: ScheduledPaper) = (
-            FfiConverterString.allocationSize(value.`key`) +
-            FfiConverterString.allocationSize(value.`code`) +
-            FfiConverterString.allocationSize(value.`name`) +
-            FfiConverterTypeClassKind.allocationSize(value.`kind`) +
-            FfiConverterString.allocationSize(value.`courseType`) +
-            FfiConverterString.allocationSize(value.`slot`) +
-            FfiConverterOptionalInt.allocationSize(value.`day`) +
-            FfiConverterOptionalInt.allocationSize(value.`start`) +
-            FfiConverterOptionalInt.allocationSize(value.`end`) +
-            FfiConverterOptionalInt.allocationSize(value.`reporting`) +
-            FfiConverterOptionalString.allocationSize(value.`session`) +
-            FfiConverterOptionalString.allocationSize(value.`venue`) +
-            FfiConverterOptionalString.allocationSize(value.`seat`) +
-            FfiConverterOptionalString.allocationSize(value.`seatNo`)
-    )
-
-    override fun write(value: ScheduledPaper, buf: ByteBuffer) {
-            FfiConverterString.write(value.`key`, buf)
-            FfiConverterString.write(value.`code`, buf)
-            FfiConverterString.write(value.`name`, buf)
-            FfiConverterTypeClassKind.write(value.`kind`, buf)
-            FfiConverterString.write(value.`courseType`, buf)
-            FfiConverterString.write(value.`slot`, buf)
-            FfiConverterOptionalInt.write(value.`day`, buf)
-            FfiConverterOptionalInt.write(value.`start`, buf)
-            FfiConverterOptionalInt.write(value.`end`, buf)
-            FfiConverterOptionalInt.write(value.`reporting`, buf)
-            FfiConverterOptionalString.write(value.`session`, buf)
-            FfiConverterOptionalString.write(value.`venue`, buf)
-            FfiConverterOptionalString.write(value.`seat`, buf)
-            FfiConverterOptionalString.write(value.`seatNo`, buf)
-    }
-}
-
-
-
-/**
- * One semester as VTOP names it, with the name split for display:
- * "Winter Semester 2024-25 Freshers" is season "Winter", year "2024-25",
- * note "Freshers". A name that does not follow that shape is all `season`.
- */
-data class Semester (
-    val `id`: kotlin.String
-    , 
-    val `name`: kotlin.String
-    , 
-    val `season`: kotlin.String
-    , 
-    val `year`: kotlin.String
-    , 
-    val `note`: kotlin.String
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeSemester: FfiConverterRustBuffer<Semester> {
-    override fun read(buf: ByteBuffer): Semester {
-        return Semester(
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: Semester) = (
-            FfiConverterString.allocationSize(value.`id`) +
-            FfiConverterString.allocationSize(value.`name`) +
-            FfiConverterString.allocationSize(value.`season`) +
-            FfiConverterString.allocationSize(value.`year`) +
-            FfiConverterString.allocationSize(value.`note`)
-    )
-
-    override fun write(value: Semester, buf: ByteBuffer) {
-            FfiConverterString.write(value.`id`, buf)
-            FfiConverterString.write(value.`name`, buf)
-            FfiConverterString.write(value.`season`, buf)
-            FfiConverterString.write(value.`year`, buf)
-            FfiConverterString.write(value.`note`, buf)
-    }
-}
-
-
-
-/**
- * A semester's GPA from its grades, with credits from the grade history.
- */
-data class SemesterSummary (
-    /**
-     * None without credits for any graded course.
-     */
-    val `gpa`: kotlin.Double?
-    , 
-    /**
-     * The credits the GPA counts.
-     */
-    val `credits`: kotlin.Double
-    , 
-    /**
-     * Each course's credits from the history, in [`Grades::courses`] order.
-     */
-    val `courseCredits`: List<kotlin.Double?>
-    , 
-    /**
-     * S, A, ... F, N, P, then any other grade.
-     */
-    val `counts`: List<GradeCount>
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeSemesterSummary: FfiConverterRustBuffer<SemesterSummary> {
-    override fun read(buf: ByteBuffer): SemesterSummary {
-        return SemesterSummary(
-            FfiConverterOptionalDouble.read(buf),
-            FfiConverterDouble.read(buf),
-            FfiConverterSequenceOptionalDouble.read(buf),
-            FfiConverterSequenceTypeGradeCount.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: SemesterSummary) = (
-            FfiConverterOptionalDouble.allocationSize(value.`gpa`) +
-            FfiConverterDouble.allocationSize(value.`credits`) +
-            FfiConverterSequenceOptionalDouble.allocationSize(value.`courseCredits`) +
-            FfiConverterSequenceTypeGradeCount.allocationSize(value.`counts`)
-    )
-
-    override fun write(value: SemesterSummary, buf: ByteBuffer) {
-            FfiConverterOptionalDouble.write(value.`gpa`, buf)
-            FfiConverterDouble.write(value.`credits`, buf)
-            FfiConverterSequenceOptionalDouble.write(value.`courseCredits`, buf)
-            FfiConverterSequenceTypeGradeCount.write(value.`counts`, buf)
-    }
-}
-
-
-
-/**
- * VTOP's semesters, newest first, and the one pages are shown for: the
- * student's pick, none until they pick one (pages fail with
- * [`crate::CoreError::SemesterNeeded`] meanwhile).
- */
-data class Semesters (
-    val `items`: List<Semester>
-    , 
-    val `selected`: kotlin.String?
-    , 
-    /**
-     * Unix seconds.
-     */
-    val `updatedAt`: kotlin.Long
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeSemesters: FfiConverterRustBuffer<Semesters> {
-    override fun read(buf: ByteBuffer): Semesters {
-        return Semesters(
-            FfiConverterSequenceTypeSemester.read(buf),
-            FfiConverterOptionalString.read(buf),
-            FfiConverterLong.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: Semesters) = (
-            FfiConverterSequenceTypeSemester.allocationSize(value.`items`) +
-            FfiConverterOptionalString.allocationSize(value.`selected`) +
-            FfiConverterLong.allocationSize(value.`updatedAt`)
-    )
-
-    override fun write(value: Semesters, buf: ByteBuffer) {
-            FfiConverterSequenceTypeSemester.write(value.`items`, buf)
-            FfiConverterOptionalString.write(value.`selected`, buf)
-            FfiConverterLong.write(value.`updatedAt`, buf)
     }
 }
 
@@ -28615,266 +23164,6 @@ public object FfiConverterTypeSkippedRoute: FfiConverterRustBuffer<SkippedRoute>
 
 
 /**
- * One saved document.
- */
-data class StoredDoc (
-    val `id`: kotlin.String
-    , 
-    val `name`: kotlin.String
-    , 
-    /**
-     * Its file name in the download folder (the kind and type come from it).
-     */
-    val `file`: kotlin.String
-    , 
-    /**
-     * None only for a document still in app storage from before. Older apps wrote that as "",
-     * and read a missing one as "", so none is left out.
-     */
-    val `uri`: kotlin.String?
-    , 
-    /**
-     * The Kotlin `DocKind` name; empty or unknown, the app takes it from [`StoredDoc::file`].
-     */
-    val `kind`: kotlin.String
-    , 
-    val `size`: kotlin.Long
-    , 
-    val `source`: kotlin.String
-    , 
-    val `addedAt`: kotlin.Long
-    , 
-    val `lastOpenedAt`: kotlin.Long?
-    , 
-    val `asMessMenu`: kotlin.Boolean
-    , 
-    val `page`: kotlin.Int
-    , 
-    val `zoom`: kotlin.Double
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeStoredDoc: FfiConverterRustBuffer<StoredDoc> {
-    override fun read(buf: ByteBuffer): StoredDoc {
-        return StoredDoc(
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterOptionalString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterLong.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterLong.read(buf),
-            FfiConverterOptionalLong.read(buf),
-            FfiConverterBoolean.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterDouble.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: StoredDoc) = (
-            FfiConverterString.allocationSize(value.`id`) +
-            FfiConverterString.allocationSize(value.`name`) +
-            FfiConverterString.allocationSize(value.`file`) +
-            FfiConverterOptionalString.allocationSize(value.`uri`) +
-            FfiConverterString.allocationSize(value.`kind`) +
-            FfiConverterLong.allocationSize(value.`size`) +
-            FfiConverterString.allocationSize(value.`source`) +
-            FfiConverterLong.allocationSize(value.`addedAt`) +
-            FfiConverterOptionalLong.allocationSize(value.`lastOpenedAt`) +
-            FfiConverterBoolean.allocationSize(value.`asMessMenu`) +
-            FfiConverterInt.allocationSize(value.`page`) +
-            FfiConverterDouble.allocationSize(value.`zoom`)
-    )
-
-    override fun write(value: StoredDoc, buf: ByteBuffer) {
-            FfiConverterString.write(value.`id`, buf)
-            FfiConverterString.write(value.`name`, buf)
-            FfiConverterString.write(value.`file`, buf)
-            FfiConverterOptionalString.write(value.`uri`, buf)
-            FfiConverterString.write(value.`kind`, buf)
-            FfiConverterLong.write(value.`size`, buf)
-            FfiConverterString.write(value.`source`, buf)
-            FfiConverterLong.write(value.`addedAt`, buf)
-            FfiConverterOptionalLong.write(value.`lastOpenedAt`, buf)
-            FfiConverterBoolean.write(value.`asMessMenu`, buf)
-            FfiConverterInt.write(value.`page`, buf)
-            FfiConverterDouble.write(value.`zoom`, buf)
-    }
-}
-
-
-
-/**
- * The Docs index: the library's sort and every document, newest last.
- */
-data class StoredDocIndex (
-    /**
-     * The Kotlin `DocSort` name; empty when unknown, and the app uses its default.
-     */
-    val `sort`: kotlin.String
-    , 
-    /**
-     * Read one by one: a document that doesn't read is dropped, not the index.
-     */
-    val `docs`: List<StoredDoc>
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeStoredDocIndex: FfiConverterRustBuffer<StoredDocIndex> {
-    override fun read(buf: ByteBuffer): StoredDocIndex {
-        return StoredDocIndex(
-            FfiConverterString.read(buf),
-            FfiConverterSequenceTypeStoredDoc.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: StoredDocIndex) = (
-            FfiConverterString.allocationSize(value.`sort`) +
-            FfiConverterSequenceTypeStoredDoc.allocationSize(value.`docs`)
-    )
-
-    override fun write(value: StoredDocIndex, buf: ByteBuffer) {
-            FfiConverterString.write(value.`sort`, buf)
-            FfiConverterSequenceTypeStoredDoc.write(value.`docs`, buf)
-    }
-}
-
-
-
-/**
- * A file the app saved in the download folder, so a folder change moves it (and only it).
- */
-data class StoredSavedFile (
-    val `uri`: kotlin.String
-    , 
-    val `name`: kotlin.String
-    , 
-    val `mime`: kotlin.String
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeStoredSavedFile: FfiConverterRustBuffer<StoredSavedFile> {
-    override fun read(buf: ByteBuffer): StoredSavedFile {
-        return StoredSavedFile(
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: StoredSavedFile) = (
-            FfiConverterString.allocationSize(value.`uri`) +
-            FfiConverterString.allocationSize(value.`name`) +
-            FfiConverterString.allocationSize(value.`mime`)
-    )
-
-    override fun write(value: StoredSavedFile, buf: ByteBuffer) {
-            FfiConverterString.write(value.`uri`, buf)
-            FfiConverterString.write(value.`name`, buf)
-            FfiConverterString.write(value.`mime`, buf)
-    }
-}
-
-
-
-/**
- * An event the calendar sync writes; `key` stays the same across syncs. Times are epoch ms.
- */
-data class SyncEvent (
-    val `key`: kotlin.String
-    , 
-    val `title`: kotlin.String
-    , 
-    val `start`: kotlin.Long
-    , 
-    val `end`: kotlin.Long
-    , 
-    val `allDay`: kotlin.Boolean = false 
-    , 
-    val `location`: kotlin.String = "" 
-    , 
-    val `description`: kotlin.String = "" 
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeSyncEvent: FfiConverterRustBuffer<SyncEvent> {
-    override fun read(buf: ByteBuffer): SyncEvent {
-        return SyncEvent(
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterLong.read(buf),
-            FfiConverterLong.read(buf),
-            FfiConverterBoolean.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: SyncEvent) = (
-            FfiConverterString.allocationSize(value.`key`) +
-            FfiConverterString.allocationSize(value.`title`) +
-            FfiConverterLong.allocationSize(value.`start`) +
-            FfiConverterLong.allocationSize(value.`end`) +
-            FfiConverterBoolean.allocationSize(value.`allDay`) +
-            FfiConverterString.allocationSize(value.`location`) +
-            FfiConverterString.allocationSize(value.`description`)
-    )
-
-    override fun write(value: SyncEvent, buf: ByteBuffer) {
-            FfiConverterString.write(value.`key`, buf)
-            FfiConverterString.write(value.`title`, buf)
-            FfiConverterLong.write(value.`start`, buf)
-            FfiConverterLong.write(value.`end`, buf)
-            FfiConverterBoolean.write(value.`allDay`, buf)
-            FfiConverterString.write(value.`location`, buf)
-            FfiConverterString.write(value.`description`, buf)
-    }
-}
-
-
-
-/**
  * One of "How often" checks for changes run.
  */
 data class SyncHoursChoice (
@@ -28953,142 +23242,6 @@ public object FfiConverterTypeSyncResult: FfiConverterRustBuffer<SyncResult> {
             FfiConverterTypeSyncOutcome.write(value.`outcome`, buf)
             FfiConverterUInt.write(value.`fetched`, buf)
             FfiConverterUInt.write(value.`failed`, buf)
-    }
-}
-
-
-
-data class Timetable (
-    val `semesterId`: kotlin.String
-    , 
-    /**
-     * Unix seconds.
-     */
-    val `updatedAt`: kotlin.Long
-    , 
-    /**
-     * By day, then start; back-to-back periods of a lab are one slot.
-     */
-    val `slots`: List<ClassSlot>
-    , 
-    val `courses`: List<Course>
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeTimetable: FfiConverterRustBuffer<Timetable> {
-    override fun read(buf: ByteBuffer): Timetable {
-        return Timetable(
-            FfiConverterString.read(buf),
-            FfiConverterLong.read(buf),
-            FfiConverterSequenceTypeClassSlot.read(buf),
-            FfiConverterSequenceTypeCourse.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: Timetable) = (
-            FfiConverterString.allocationSize(value.`semesterId`) +
-            FfiConverterLong.allocationSize(value.`updatedAt`) +
-            FfiConverterSequenceTypeClassSlot.allocationSize(value.`slots`) +
-            FfiConverterSequenceTypeCourse.allocationSize(value.`courses`)
-    )
-
-    override fun write(value: Timetable, buf: ByteBuffer) {
-            FfiConverterString.write(value.`semesterId`, buf)
-            FfiConverterLong.write(value.`updatedAt`, buf)
-            FfiConverterSequenceTypeClassSlot.write(value.`slots`, buf)
-            FfiConverterSequenceTypeCourse.write(value.`courses`, buf)
-    }
-}
-
-
-
-/**
- * One day of the agenda.
- */
-data class TimetableDay (
-    /**
-     * Days since 1970-01-01, local.
-     */
-    val `day`: kotlin.Int
-    , 
-    val `classes`: List<DayClass>
-    , 
-    val `mark`: CalendarMark?
-    , 
-    /**
-     * The calendar's name for the day ("Deepavali", "CAT - I").
-     */
-    val `title`: kotlin.String?
-    , 
-    val `holdsTheory`: kotlin.Boolean
-    , 
-    val `lastClassDay`: kotlin.Boolean
-    , 
-    val `papers`: List<ExamPaper>
-    , 
-    val `classDaysLeft`: kotlin.Int
-    , 
-    val `upcomingExam`: ExamStart?
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeTimetableDay: FfiConverterRustBuffer<TimetableDay> {
-    override fun read(buf: ByteBuffer): TimetableDay {
-        return TimetableDay(
-            FfiConverterInt.read(buf),
-            FfiConverterSequenceTypeDayClass.read(buf),
-            FfiConverterOptionalTypeCalendarMark.read(buf),
-            FfiConverterOptionalString.read(buf),
-            FfiConverterBoolean.read(buf),
-            FfiConverterBoolean.read(buf),
-            FfiConverterSequenceTypeExamPaper.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterOptionalTypeExamStart.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: TimetableDay) = (
-            FfiConverterInt.allocationSize(value.`day`) +
-            FfiConverterSequenceTypeDayClass.allocationSize(value.`classes`) +
-            FfiConverterOptionalTypeCalendarMark.allocationSize(value.`mark`) +
-            FfiConverterOptionalString.allocationSize(value.`title`) +
-            FfiConverterBoolean.allocationSize(value.`holdsTheory`) +
-            FfiConverterBoolean.allocationSize(value.`lastClassDay`) +
-            FfiConverterSequenceTypeExamPaper.allocationSize(value.`papers`) +
-            FfiConverterInt.allocationSize(value.`classDaysLeft`) +
-            FfiConverterOptionalTypeExamStart.allocationSize(value.`upcomingExam`)
-    )
-
-    override fun write(value: TimetableDay, buf: ByteBuffer) {
-            FfiConverterInt.write(value.`day`, buf)
-            FfiConverterSequenceTypeDayClass.write(value.`classes`, buf)
-            FfiConverterOptionalTypeCalendarMark.write(value.`mark`, buf)
-            FfiConverterOptionalString.write(value.`title`, buf)
-            FfiConverterBoolean.write(value.`holdsTheory`, buf)
-            FfiConverterBoolean.write(value.`lastClassDay`, buf)
-            FfiConverterSequenceTypeExamPaper.write(value.`papers`, buf)
-            FfiConverterInt.write(value.`classDaysLeft`, buf)
-            FfiConverterOptionalTypeExamStart.write(value.`upcomingExam`, buf)
     }
 }
 
@@ -29349,3366 +23502,6 @@ public object FfiConverterTypeWebSession: FfiConverterRustBuffer<WebSession> {
     override fun write(value: WebSession, buf: ByteBuffer) {
             FfiConverterString.write(value.`baseUrl`, buf)
             FfiConverterString.write(value.`startUrl`, buf)
-    }
-}
-
-
-
-data class WeekendOuting (
-    val `updatedAt`: kotlin.Long
-    , 
-    /**
-     * VTOP takes applications and a day is left in the coming week.
-     */
-    val `open`: kotlin.Boolean
-    , 
-    /**
-     * Why not, when not open; may be empty.
-     */
-    val `notice`: kotlin.String
-    , 
-    val `hostel`: kotlin.String?
-    , 
-    /**
-     * The parent number VTOP has on file.
-     */
-    val `parentContact`: kotlin.String?
-    , 
-    val `rules`: WeekendOutingRules
-    , 
-    /**
-     * Outing days, Next, Time slots, Places.
-     */
-    val `facts`: List<OutingFact>
-    , 
-    /**
-     * "Sundays and Mondays".
-     */
-    val `daysLabel`: kotlin.String
-    , 
-    /**
-     * The days one can apply for (epoch days), from tomorrow.
-     */
-    val `dates`: List<kotlin.Int>
-    , 
-    val `places`: List<OutingChoice>
-    , 
-    /**
-     * Labels as "9:30 AM – 3:30 PM".
-     */
-    val `slots`: List<OutingChoice>
-    , 
-    /**
-     * Newest first.
-     */
-    val `requests`: List<OutingRequest>
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeWeekendOuting: FfiConverterRustBuffer<WeekendOuting> {
-    override fun read(buf: ByteBuffer): WeekendOuting {
-        return WeekendOuting(
-            FfiConverterLong.read(buf),
-            FfiConverterBoolean.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterOptionalString.read(buf),
-            FfiConverterOptionalString.read(buf),
-            FfiConverterTypeWeekendOutingRules.read(buf),
-            FfiConverterSequenceTypeOutingFact.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterSequenceInt.read(buf),
-            FfiConverterSequenceTypeOutingChoice.read(buf),
-            FfiConverterSequenceTypeOutingChoice.read(buf),
-            FfiConverterSequenceTypeOutingRequest.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: WeekendOuting) = (
-            FfiConverterLong.allocationSize(value.`updatedAt`) +
-            FfiConverterBoolean.allocationSize(value.`open`) +
-            FfiConverterString.allocationSize(value.`notice`) +
-            FfiConverterOptionalString.allocationSize(value.`hostel`) +
-            FfiConverterOptionalString.allocationSize(value.`parentContact`) +
-            FfiConverterTypeWeekendOutingRules.allocationSize(value.`rules`) +
-            FfiConverterSequenceTypeOutingFact.allocationSize(value.`facts`) +
-            FfiConverterString.allocationSize(value.`daysLabel`) +
-            FfiConverterSequenceInt.allocationSize(value.`dates`) +
-            FfiConverterSequenceTypeOutingChoice.allocationSize(value.`places`) +
-            FfiConverterSequenceTypeOutingChoice.allocationSize(value.`slots`) +
-            FfiConverterSequenceTypeOutingRequest.allocationSize(value.`requests`)
-    )
-
-    override fun write(value: WeekendOuting, buf: ByteBuffer) {
-            FfiConverterLong.write(value.`updatedAt`, buf)
-            FfiConverterBoolean.write(value.`open`, buf)
-            FfiConverterString.write(value.`notice`, buf)
-            FfiConverterOptionalString.write(value.`hostel`, buf)
-            FfiConverterOptionalString.write(value.`parentContact`, buf)
-            FfiConverterTypeWeekendOutingRules.write(value.`rules`, buf)
-            FfiConverterSequenceTypeOutingFact.write(value.`facts`, buf)
-            FfiConverterString.write(value.`daysLabel`, buf)
-            FfiConverterSequenceInt.write(value.`dates`, buf)
-            FfiConverterSequenceTypeOutingChoice.write(value.`places`, buf)
-            FfiConverterSequenceTypeOutingChoice.write(value.`slots`, buf)
-            FfiConverterSequenceTypeOutingRequest.write(value.`requests`, buf)
-    }
-}
-
-
-
-data class WeekendOutingCheck (
-    val `purpose`: kotlin.String?
-    , 
-    val `day`: kotlin.String?
-    , 
-    val `contact`: kotlin.String?
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeWeekendOutingCheck: FfiConverterRustBuffer<WeekendOutingCheck> {
-    override fun read(buf: ByteBuffer): WeekendOutingCheck {
-        return WeekendOutingCheck(
-            FfiConverterOptionalString.read(buf),
-            FfiConverterOptionalString.read(buf),
-            FfiConverterOptionalString.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: WeekendOutingCheck) = (
-            FfiConverterOptionalString.allocationSize(value.`purpose`) +
-            FfiConverterOptionalString.allocationSize(value.`day`) +
-            FfiConverterOptionalString.allocationSize(value.`contact`)
-    )
-
-    override fun write(value: WeekendOutingCheck, buf: ByteBuffer) {
-            FfiConverterOptionalString.write(value.`purpose`, buf)
-            FfiConverterOptionalString.write(value.`day`, buf)
-            FfiConverterOptionalString.write(value.`contact`, buf)
-    }
-}
-
-
-
-/**
- * A weekend outing to apply for; `place` and `slot` are option values.
- */
-data class WeekendOutingForm (
-    val `place`: kotlin.String
-    , 
-    val `purpose`: kotlin.String
-    , 
-    val `day`: kotlin.Int
-    , 
-    val `slot`: kotlin.String
-    , 
-    val `contact`: kotlin.String
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeWeekendOutingForm: FfiConverterRustBuffer<WeekendOutingForm> {
-    override fun read(buf: ByteBuffer): WeekendOutingForm {
-        return WeekendOutingForm(
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: WeekendOutingForm) = (
-            FfiConverterString.allocationSize(value.`place`) +
-            FfiConverterString.allocationSize(value.`purpose`) +
-            FfiConverterInt.allocationSize(value.`day`) +
-            FfiConverterString.allocationSize(value.`slot`) +
-            FfiConverterString.allocationSize(value.`contact`)
-    )
-
-    override fun write(value: WeekendOutingForm, buf: ByteBuffer) {
-            FfiConverterString.write(value.`place`, buf)
-            FfiConverterString.write(value.`purpose`, buf)
-            FfiConverterInt.write(value.`day`, buf)
-            FfiConverterString.write(value.`slot`, buf)
-            FfiConverterString.write(value.`contact`, buf)
-    }
-}
-
-
-
-/**
- * What the weekend outing form allows, from VTOP's page.
- */
-data class WeekendOutingRules (
-    val `purposeMaxLength`: kotlin.UInt
-    , 
-    val `maxDaysAhead`: kotlin.UInt
-    , 
-    /**
-     * 0 = Sunday … 6 = Saturday.
-     */
-    val `weekdays`: kotlin.ByteArray
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeWeekendOutingRules: FfiConverterRustBuffer<WeekendOutingRules> {
-    override fun read(buf: ByteBuffer): WeekendOutingRules {
-        return WeekendOutingRules(
-            FfiConverterUInt.read(buf),
-            FfiConverterUInt.read(buf),
-            FfiConverterByteArray.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: WeekendOutingRules) = (
-            FfiConverterUInt.allocationSize(value.`purposeMaxLength`) +
-            FfiConverterUInt.allocationSize(value.`maxDaysAhead`) +
-            FfiConverterByteArray.allocationSize(value.`weekdays`)
-    )
-
-    override fun write(value: WeekendOutingRules, buf: ByteBuffer) {
-            FfiConverterUInt.write(value.`purposeMaxLength`, buf)
-            FfiConverterUInt.write(value.`maxDaysAhead`, buf)
-            FfiConverterByteArray.write(value.`weekdays`, buf)
-    }
-}
-
-
-
-/**
- * Pooled attendance over the semester, as it ran.
- */
-data class WrappedArc (
-    /**
-     * At the end of each class day from the [`ARC_FROM`]th counted class on, thinned to about
-     * [`ARC_POINTS`], keeping the peak and the low; in day order.
-     */
-    val `points`: List<WrappedPoint>
-    , 
-    /**
-     * The calendar's exams inside the window, by first day.
-     */
-    val `exams`: List<WrappedSpan>
-    , 
-    /**
-     * Between the CATs; empty without one in the calendar.
-     */
-    val `phases`: List<WrappedPhase>
-    , 
-    val `shape`: WrappedArcShape
-    , 
-    /**
-     * The highest and lowest points of the whole line, the earliest of equals.
-     */
-    val `peak`: WrappedPoint
-    , 
-    val `low`: WrappedPoint
-    , 
-    /**
-     * The largest fall from a point to a later one, of [`ARC_DROP`] points or more.
-     */
-    val `drop`: WrappedDrop?
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeWrappedArc: FfiConverterRustBuffer<WrappedArc> {
-    override fun read(buf: ByteBuffer): WrappedArc {
-        return WrappedArc(
-            FfiConverterSequenceTypeWrappedPoint.read(buf),
-            FfiConverterSequenceTypeWrappedSpan.read(buf),
-            FfiConverterSequenceTypeWrappedPhase.read(buf),
-            FfiConverterTypeWrappedArcShape.read(buf),
-            FfiConverterTypeWrappedPoint.read(buf),
-            FfiConverterTypeWrappedPoint.read(buf),
-            FfiConverterOptionalTypeWrappedDrop.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: WrappedArc) = (
-            FfiConverterSequenceTypeWrappedPoint.allocationSize(value.`points`) +
-            FfiConverterSequenceTypeWrappedSpan.allocationSize(value.`exams`) +
-            FfiConverterSequenceTypeWrappedPhase.allocationSize(value.`phases`) +
-            FfiConverterTypeWrappedArcShape.allocationSize(value.`shape`) +
-            FfiConverterTypeWrappedPoint.allocationSize(value.`peak`) +
-            FfiConverterTypeWrappedPoint.allocationSize(value.`low`) +
-            FfiConverterOptionalTypeWrappedDrop.allocationSize(value.`drop`)
-    )
-
-    override fun write(value: WrappedArc, buf: ByteBuffer) {
-            FfiConverterSequenceTypeWrappedPoint.write(value.`points`, buf)
-            FfiConverterSequenceTypeWrappedSpan.write(value.`exams`, buf)
-            FfiConverterSequenceTypeWrappedPhase.write(value.`phases`, buf)
-            FfiConverterTypeWrappedArcShape.write(value.`shape`, buf)
-            FfiConverterTypeWrappedPoint.write(value.`peak`, buf)
-            FfiConverterTypeWrappedPoint.write(value.`low`, buf)
-            FfiConverterOptionalTypeWrappedDrop.write(value.`drop`, buf)
-    }
-}
-
-
-
-/**
- * Posted assessments, re-evaluations left out.
- */
-data class WrappedAssessments (
-    val `total`: kotlin.Int
-    , 
-    /**
-     * Most first, ties in [`KINDS`] order.
-     */
-    val `byKind`: List<WrappedKindCount>
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeWrappedAssessments: FfiConverterRustBuffer<WrappedAssessments> {
-    override fun read(buf: ByteBuffer): WrappedAssessments {
-        return WrappedAssessments(
-            FfiConverterInt.read(buf),
-            FfiConverterSequenceTypeWrappedKindCount.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: WrappedAssessments) = (
-            FfiConverterInt.allocationSize(value.`total`) +
-            FfiConverterSequenceTypeWrappedKindCount.allocationSize(value.`byKind`)
-    )
-
-    override fun write(value: WrappedAssessments, buf: ByteBuffer) {
-            FfiConverterInt.write(value.`total`, buf)
-            FfiConverterSequenceTypeWrappedKindCount.write(value.`byKind`, buf)
-    }
-}
-
-
-
-/**
- * Classes in VTOP's units: a lab session is two.
- */
-data class WrappedAttendance (
-    /**
-     * Attended over counted, summed across courses, rounded up as VTOP does.
-     */
-    val `percent`: kotlin.Int
-    , 
-    val `attended`: kotlin.Int
-    , 
-    val `counted`: kotlin.Int
-    , 
-    val `onDuty`: kotlin.Int
-    , 
-    val `best`: kotlin.String
-    , 
-    val `bestPercent`: kotlin.Int
-    , 
-    val `least`: kotlin.String
-    , 
-    val `leastPercent`: kotlin.Int
-    , 
-    /**
-     * The best-attended courses, up to 3, best first; never the least-attended one.
-     */
-    val `top`: List<WrappedCourse>
-    , 
-    /**
-     * Four ranges for the guess before the reveal, lowest first, one holding `percent`.
-     */
-    val `guesses`: List<WrappedGuess>
-    , 
-    /**
-     * Each course part (theory, lab) with a counted class, in VTOP's order.
-     */
-    val `lines`: List<WrappedCourseLine>
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeWrappedAttendance: FfiConverterRustBuffer<WrappedAttendance> {
-    override fun read(buf: ByteBuffer): WrappedAttendance {
-        return WrappedAttendance(
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterSequenceTypeWrappedCourse.read(buf),
-            FfiConverterSequenceTypeWrappedGuess.read(buf),
-            FfiConverterSequenceTypeWrappedCourseLine.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: WrappedAttendance) = (
-            FfiConverterInt.allocationSize(value.`percent`) +
-            FfiConverterInt.allocationSize(value.`attended`) +
-            FfiConverterInt.allocationSize(value.`counted`) +
-            FfiConverterInt.allocationSize(value.`onDuty`) +
-            FfiConverterString.allocationSize(value.`best`) +
-            FfiConverterInt.allocationSize(value.`bestPercent`) +
-            FfiConverterString.allocationSize(value.`least`) +
-            FfiConverterInt.allocationSize(value.`leastPercent`) +
-            FfiConverterSequenceTypeWrappedCourse.allocationSize(value.`top`) +
-            FfiConverterSequenceTypeWrappedGuess.allocationSize(value.`guesses`) +
-            FfiConverterSequenceTypeWrappedCourseLine.allocationSize(value.`lines`)
-    )
-
-    override fun write(value: WrappedAttendance, buf: ByteBuffer) {
-            FfiConverterInt.write(value.`percent`, buf)
-            FfiConverterInt.write(value.`attended`, buf)
-            FfiConverterInt.write(value.`counted`, buf)
-            FfiConverterInt.write(value.`onDuty`, buf)
-            FfiConverterString.write(value.`best`, buf)
-            FfiConverterInt.write(value.`bestPercent`, buf)
-            FfiConverterString.write(value.`least`, buf)
-            FfiConverterInt.write(value.`leastPercent`, buf)
-            FfiConverterSequenceTypeWrappedCourse.write(value.`top`, buf)
-            FfiConverterSequenceTypeWrappedGuess.write(value.`guesses`, buf)
-            FfiConverterSequenceTypeWrappedCourseLine.write(value.`lines`, buf)
-    }
-}
-
-
-
-data class WrappedBlock (
-    val `block`: kotlin.String
-    , 
-    val `rooms`: kotlin.Int
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeWrappedBlock: FfiConverterRustBuffer<WrappedBlock> {
-    override fun read(buf: ByteBuffer): WrappedBlock {
-        return WrappedBlock(
-            FfiConverterString.read(buf),
-            FfiConverterInt.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: WrappedBlock) = (
-            FfiConverterString.allocationSize(value.`block`) +
-            FfiConverterInt.allocationSize(value.`rooms`)
-    )
-
-    override fun write(value: WrappedBlock, buf: ByteBuffer) {
-            FfiConverterString.write(value.`block`, buf)
-            FfiConverterInt.write(value.`rooms`, buf)
-    }
-}
-
-
-
-/**
- * From the class days with a cached biometric copy.
- */
-data class WrappedCampus (
-    val `daysCached`: kotlin.Int
-    , 
-    val `daysTotal`: kotlin.Int
-    , 
-    /**
-     * "7:12 AM".
-     */
-    val `earliestEntry`: kotlin.String?
-    , 
-    val `latestReturn`: kotlin.String?
-    , 
-    val `daysOnCampus`: kotlin.Int
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeWrappedCampus: FfiConverterRustBuffer<WrappedCampus> {
-    override fun read(buf: ByteBuffer): WrappedCampus {
-        return WrappedCampus(
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterOptionalString.read(buf),
-            FfiConverterOptionalString.read(buf),
-            FfiConverterInt.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: WrappedCampus) = (
-            FfiConverterInt.allocationSize(value.`daysCached`) +
-            FfiConverterInt.allocationSize(value.`daysTotal`) +
-            FfiConverterOptionalString.allocationSize(value.`earliestEntry`) +
-            FfiConverterOptionalString.allocationSize(value.`latestReturn`) +
-            FfiConverterInt.allocationSize(value.`daysOnCampus`)
-    )
-
-    override fun write(value: WrappedCampus, buf: ByteBuffer) {
-            FfiConverterInt.write(value.`daysCached`, buf)
-            FfiConverterInt.write(value.`daysTotal`, buf)
-            FfiConverterOptionalString.write(value.`earliestEntry`, buf)
-            FfiConverterOptionalString.write(value.`latestReturn`, buf)
-            FfiConverterInt.write(value.`daysOnCampus`, buf)
-    }
-}
-
-
-
-data class WrappedCat (
-    val `course`: kotlin.String
-    , 
-    /**
-     * As named: "CAT" (a semester's only one), "CAT-I", "CAT-II".
-     */
-    val `exam`: kotlin.String
-    , 
-    val `percent`: kotlin.Int
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeWrappedCat: FfiConverterRustBuffer<WrappedCat> {
-    override fun read(buf: ByteBuffer): WrappedCat {
-        return WrappedCat(
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterInt.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: WrappedCat) = (
-            FfiConverterString.allocationSize(value.`course`) +
-            FfiConverterString.allocationSize(value.`exam`) +
-            FfiConverterInt.allocationSize(value.`percent`)
-    )
-
-    override fun write(value: WrappedCat, buf: ByteBuffer) {
-            FfiConverterString.write(value.`course`, buf)
-            FfiConverterString.write(value.`exam`, buf)
-            FfiConverterInt.write(value.`percent`, buf)
-    }
-}
-
-
-
-data class WrappedCgpa (
-    val `before`: kotlin.Double?
-    , 
-    val `after`: kotlin.Double
-    , 
-    val `creditsSemester`: kotlin.Double
-    , 
-    val `creditsTotal`: kotlin.Double
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeWrappedCgpa: FfiConverterRustBuffer<WrappedCgpa> {
-    override fun read(buf: ByteBuffer): WrappedCgpa {
-        return WrappedCgpa(
-            FfiConverterOptionalDouble.read(buf),
-            FfiConverterDouble.read(buf),
-            FfiConverterDouble.read(buf),
-            FfiConverterDouble.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: WrappedCgpa) = (
-            FfiConverterOptionalDouble.allocationSize(value.`before`) +
-            FfiConverterDouble.allocationSize(value.`after`) +
-            FfiConverterDouble.allocationSize(value.`creditsSemester`) +
-            FfiConverterDouble.allocationSize(value.`creditsTotal`)
-    )
-
-    override fun write(value: WrappedCgpa, buf: ByteBuffer) {
-            FfiConverterOptionalDouble.write(value.`before`, buf)
-            FfiConverterDouble.write(value.`after`, buf)
-            FfiConverterDouble.write(value.`creditsSemester`, buf)
-            FfiConverterDouble.write(value.`creditsTotal`, buf)
-    }
-}
-
-
-
-/**
- * The moment a course came closest to 75%, in VTOP's units (a lab session is two).
- */
-data class WrappedCloseCall (
-    val `course`: kotlin.String
-    , 
-    /**
-     * The class that set the moment.
-     */
-    val `day`: kotlin.Int
-    , 
-    /**
-     * Further absences that keep the course at 75% or more; none when under 75.
-     */
-    val `spare`: kotlin.Int?
-    , 
-    val `percent`: kotlin.Int
-    , 
-    /**
-     * After the course's last counted class.
-     */
-    val `finalPercent`: kotlin.Int
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeWrappedCloseCall: FfiConverterRustBuffer<WrappedCloseCall> {
-    override fun read(buf: ByteBuffer): WrappedCloseCall {
-        return WrappedCloseCall(
-            FfiConverterString.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterOptionalInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: WrappedCloseCall) = (
-            FfiConverterString.allocationSize(value.`course`) +
-            FfiConverterInt.allocationSize(value.`day`) +
-            FfiConverterOptionalInt.allocationSize(value.`spare`) +
-            FfiConverterInt.allocationSize(value.`percent`) +
-            FfiConverterInt.allocationSize(value.`finalPercent`)
-    )
-
-    override fun write(value: WrappedCloseCall, buf: ByteBuffer) {
-            FfiConverterString.write(value.`course`, buf)
-            FfiConverterInt.write(value.`day`, buf)
-            FfiConverterOptionalInt.write(value.`spare`, buf)
-            FfiConverterInt.write(value.`percent`, buf)
-            FfiConverterInt.write(value.`finalPercent`, buf)
-    }
-}
-
-
-
-data class WrappedComeback (
-    val `lowPercent`: kotlin.Int
-    , 
-    val `lowDay`: kotlin.Int
-    , 
-    val `finalPercent`: kotlin.Int
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeWrappedComeback: FfiConverterRustBuffer<WrappedComeback> {
-    override fun read(buf: ByteBuffer): WrappedComeback {
-        return WrappedComeback(
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: WrappedComeback) = (
-            FfiConverterInt.allocationSize(value.`lowPercent`) +
-            FfiConverterInt.allocationSize(value.`lowDay`) +
-            FfiConverterInt.allocationSize(value.`finalPercent`)
-    )
-
-    override fun write(value: WrappedComeback, buf: ByteBuffer) {
-            FfiConverterInt.write(value.`lowPercent`, buf)
-            FfiConverterInt.write(value.`lowDay`, buf)
-            FfiConverterInt.write(value.`finalPercent`, buf)
-    }
-}
-
-
-
-data class WrappedCourse (
-    val `name`: kotlin.String
-    , 
-    val `percent`: kotlin.Int
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeWrappedCourse: FfiConverterRustBuffer<WrappedCourse> {
-    override fun read(buf: ByteBuffer): WrappedCourse {
-        return WrappedCourse(
-            FfiConverterString.read(buf),
-            FfiConverterInt.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: WrappedCourse) = (
-            FfiConverterString.allocationSize(value.`name`) +
-            FfiConverterInt.allocationSize(value.`percent`)
-    )
-
-    override fun write(value: WrappedCourse, buf: ByteBuffer) {
-            FfiConverterString.write(value.`name`, buf)
-            FfiConverterInt.write(value.`percent`, buf)
-    }
-}
-
-
-
-/**
- * A course part's attendance, in VTOP's units (a lab session is two).
- */
-data class WrappedCourseLine (
-    val `name`: kotlin.String
-    , 
-    val `lab`: kotlin.Boolean
-    , 
-    val `attended`: kotlin.Int
-    , 
-    /**
-     * Rounded up as VTOP does.
-     */
-    val `percent`: kotlin.Int
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeWrappedCourseLine: FfiConverterRustBuffer<WrappedCourseLine> {
-    override fun read(buf: ByteBuffer): WrappedCourseLine {
-        return WrappedCourseLine(
-            FfiConverterString.read(buf),
-            FfiConverterBoolean.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: WrappedCourseLine) = (
-            FfiConverterString.allocationSize(value.`name`) +
-            FfiConverterBoolean.allocationSize(value.`lab`) +
-            FfiConverterInt.allocationSize(value.`attended`) +
-            FfiConverterInt.allocationSize(value.`percent`)
-    )
-
-    override fun write(value: WrappedCourseLine, buf: ByteBuffer) {
-            FfiConverterString.write(value.`name`, buf)
-            FfiConverterBoolean.write(value.`lab`, buf)
-            FfiConverterInt.write(value.`attended`, buf)
-            FfiConverterInt.write(value.`percent`, buf)
-    }
-}
-
-
-
-data class WrappedCredits (
-    /**
-     * "Core" (programme core), "Univ" (university core), "Elect" (electives), else VTOP's code.
-     */
-    val `label`: kotlin.String
-    , 
-    val `credits`: kotlin.Double
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeWrappedCredits: FfiConverterRustBuffer<WrappedCredits> {
-    override fun read(buf: ByteBuffer): WrappedCredits {
-        return WrappedCredits(
-            FfiConverterString.read(buf),
-            FfiConverterDouble.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: WrappedCredits) = (
-            FfiConverterString.allocationSize(value.`label`) +
-            FfiConverterDouble.allocationSize(value.`credits`)
-    )
-
-    override fun write(value: WrappedCredits, buf: ByteBuffer) {
-            FfiConverterString.write(value.`label`, buf)
-            FfiConverterDouble.write(value.`credits`, buf)
-    }
-}
-
-
-
-/**
- * The 7 days from a paper's day with the most papers sat.
- */
-data class WrappedCrunch (
-    val `papers`: kotlin.Int
-    , 
-    val `firstDay`: kotlin.Int
-    , 
-    /**
-     * `first_day` + 6.
-     */
-    val `lastDay`: kotlin.Int
-    , 
-    /**
-     * Papers on each day of the window, `first_day` first; 7 long.
-     */
-    val `byDay`: List<kotlin.Int>
-    , 
-    /**
-     * The most papers sat on one day, and the earliest such day.
-     */
-    val `mostInADay`: kotlin.Int
-    , 
-    val `mostDay`: kotlin.Int
-    , 
-    /**
-     * Days with a paper sat.
-     */
-    val `examDays`: kotlin.Int
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeWrappedCrunch: FfiConverterRustBuffer<WrappedCrunch> {
-    override fun read(buf: ByteBuffer): WrappedCrunch {
-        return WrappedCrunch(
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterSequenceInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: WrappedCrunch) = (
-            FfiConverterInt.allocationSize(value.`papers`) +
-            FfiConverterInt.allocationSize(value.`firstDay`) +
-            FfiConverterInt.allocationSize(value.`lastDay`) +
-            FfiConverterSequenceInt.allocationSize(value.`byDay`) +
-            FfiConverterInt.allocationSize(value.`mostInADay`) +
-            FfiConverterInt.allocationSize(value.`mostDay`) +
-            FfiConverterInt.allocationSize(value.`examDays`)
-    )
-
-    override fun write(value: WrappedCrunch, buf: ByteBuffer) {
-            FfiConverterInt.write(value.`papers`, buf)
-            FfiConverterInt.write(value.`firstDay`, buf)
-            FfiConverterInt.write(value.`lastDay`, buf)
-            FfiConverterSequenceInt.write(value.`byDay`, buf)
-            FfiConverterInt.write(value.`mostInADay`, buf)
-            FfiConverterInt.write(value.`mostDay`, buf)
-            FfiConverterInt.write(value.`examDays`, buf)
-    }
-}
-
-
-
-/**
- * Attended classes with a start time, a lab session once: before noon or from 2 PM.
- */
-data class WrappedDayHalf (
-    /**
-     * Before noon is the side with [`DAY_HALF_PERCENT`]; false: from 2 PM.
-     */
-    val `morning`: kotlin.Boolean
-    , 
-    /**
-     * That side's share, rounded down.
-     */
-    val `percent`: kotlin.Int
-    , 
-    val `classes`: kotlin.Int
-    , 
-    val `total`: kotlin.Int
-    , 
-    /**
-     * Classes starting in each hour from 8 to 18; 11 long.
-     */
-    val `byHour`: List<kotlin.Int>
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeWrappedDayHalf: FfiConverterRustBuffer<WrappedDayHalf> {
-    override fun read(buf: ByteBuffer): WrappedDayHalf {
-        return WrappedDayHalf(
-            FfiConverterBoolean.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterSequenceInt.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: WrappedDayHalf) = (
-            FfiConverterBoolean.allocationSize(value.`morning`) +
-            FfiConverterInt.allocationSize(value.`percent`) +
-            FfiConverterInt.allocationSize(value.`classes`) +
-            FfiConverterInt.allocationSize(value.`total`) +
-            FfiConverterSequenceInt.allocationSize(value.`byHour`)
-    )
-
-    override fun write(value: WrappedDayHalf, buf: ByteBuffer) {
-            FfiConverterBoolean.write(value.`morning`, buf)
-            FfiConverterInt.write(value.`percent`, buf)
-            FfiConverterInt.write(value.`classes`, buf)
-            FfiConverterInt.write(value.`total`, buf)
-            FfiConverterSequenceInt.write(value.`byHour`, buf)
-    }
-}
-
-
-
-/**
- * The grade history up to this semester.
- */
-data class WrappedDegree (
-    /**
-     * Graded semesters, oldest first; this one is `current`.
-     */
-    val `semesters`: List<WrappedSemesterGpa>
-    , 
-    /**
-     * This semester's GPA among them: 1 is the best (ties share it).
-     */
-    val `rank`: kotlin.Int
-    , 
-    /**
-     * Credits earned up to this semester.
-     */
-    val `credits`: kotlin.Double
-    , 
-    /**
-     * Those credits by course distribution, most first, none empty.
-     */
-    val `byDistribution`: List<WrappedCredits>
-    , 
-    /**
-     * The CGPA after this semester.
-     */
-    val `cgpa`: kotlin.Double?
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeWrappedDegree: FfiConverterRustBuffer<WrappedDegree> {
-    override fun read(buf: ByteBuffer): WrappedDegree {
-        return WrappedDegree(
-            FfiConverterSequenceTypeWrappedSemesterGpa.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterDouble.read(buf),
-            FfiConverterSequenceTypeWrappedCredits.read(buf),
-            FfiConverterOptionalDouble.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: WrappedDegree) = (
-            FfiConverterSequenceTypeWrappedSemesterGpa.allocationSize(value.`semesters`) +
-            FfiConverterInt.allocationSize(value.`rank`) +
-            FfiConverterDouble.allocationSize(value.`credits`) +
-            FfiConverterSequenceTypeWrappedCredits.allocationSize(value.`byDistribution`) +
-            FfiConverterOptionalDouble.allocationSize(value.`cgpa`)
-    )
-
-    override fun write(value: WrappedDegree, buf: ByteBuffer) {
-            FfiConverterSequenceTypeWrappedSemesterGpa.write(value.`semesters`, buf)
-            FfiConverterInt.write(value.`rank`, buf)
-            FfiConverterDouble.write(value.`credits`, buf)
-            FfiConverterSequenceTypeWrappedCredits.write(value.`byDistribution`, buf)
-            FfiConverterOptionalDouble.write(value.`cgpa`, buf)
-    }
-}
-
-
-
-data class WrappedDrop (
-    val `from`: WrappedPoint
-    , 
-    val `to`: WrappedPoint
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeWrappedDrop: FfiConverterRustBuffer<WrappedDrop> {
-    override fun read(buf: ByteBuffer): WrappedDrop {
-        return WrappedDrop(
-            FfiConverterTypeWrappedPoint.read(buf),
-            FfiConverterTypeWrappedPoint.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: WrappedDrop) = (
-            FfiConverterTypeWrappedPoint.allocationSize(value.`from`) +
-            FfiConverterTypeWrappedPoint.allocationSize(value.`to`)
-    )
-
-    override fun write(value: WrappedDrop, buf: ByteBuffer) {
-            FfiConverterTypeWrappedPoint.write(value.`from`, buf)
-            FfiConverterTypeWrappedPoint.write(value.`to`, buf)
-    }
-}
-
-
-
-data class WrappedExams (
-    val `cats`: kotlin.Int
-    , 
-    val `fats`: kotlin.Int
-    , 
-    val `topVenue`: kotlin.String?
-    , 
-    /**
-     * Time in exam halls: each paper's start to end, else [`CAT_MINUTES`] or [`FAT_MINUTES`].
-     */
-    val `minutes`: kotlin.Int
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeWrappedExams: FfiConverterRustBuffer<WrappedExams> {
-    override fun read(buf: ByteBuffer): WrappedExams {
-        return WrappedExams(
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterOptionalString.read(buf),
-            FfiConverterInt.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: WrappedExams) = (
-            FfiConverterInt.allocationSize(value.`cats`) +
-            FfiConverterInt.allocationSize(value.`fats`) +
-            FfiConverterOptionalString.allocationSize(value.`topVenue`) +
-            FfiConverterInt.allocationSize(value.`minutes`)
-    )
-
-    override fun write(value: WrappedExams, buf: ByteBuffer) {
-            FfiConverterInt.write(value.`cats`, buf)
-            FfiConverterInt.write(value.`fats`, buf)
-            FfiConverterOptionalString.write(value.`topVenue`, buf)
-            FfiConverterInt.write(value.`minutes`, buf)
-    }
-}
-
-
-
-/**
- * The week's timetable graded: four parts of 25 points, each from one fact.
- */
-data class WrappedFfcs (
-    /**
-     * 0 to 100, the parts' sum.
-     */
-    val `score`: kotlin.Int
-    , 
-    val `grade`: WrappedGrade
-    , 
-    /**
-     * The part with the most points and the one with the fewest (the first of equals).
-     */
-    val `best`: WrappedFfcsPart
-    , 
-    val `worst`: WrappedFfcsPart
-    , 
-    /**
-     * Monday to Saturday without a class, 0 = Monday.
-     */
-    val `freeDays`: List<kotlin.Int>
-    , 
-    /**
-     * Classes starting before 9:00 in a week.
-     */
-    val `early`: kotlin.Int
-    , 
-    /**
-     * Minutes a week waiting between classes, the lunch break left out.
-     */
-    val `gapMinutes`: kotlin.Int
-    , 
-    /**
-     * Class days with nothing from 12:30 to 14:00, of `class_days`.
-     */
-    val `lunchFreeDays`: kotlin.Int
-    , 
-    val `classDays`: kotlin.Int
-    , 
-    /**
-     * Back-to-back classes in different blocks a week, and the pair seen most.
-     */
-    val `sprints`: kotlin.Int
-    , 
-    val `sprintFrom`: kotlin.String?
-    , 
-    val `sprintTo`: kotlin.String?
-    , 
-    /**
-     * The week drawn: each class once (a lab session once), by day then start.
-     */
-    val `week`: List<WrappedWeekSlot>
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeWrappedFfcs: FfiConverterRustBuffer<WrappedFfcs> {
-    override fun read(buf: ByteBuffer): WrappedFfcs {
-        return WrappedFfcs(
-            FfiConverterInt.read(buf),
-            FfiConverterTypeWrappedGrade.read(buf),
-            FfiConverterTypeWrappedFfcsPart.read(buf),
-            FfiConverterTypeWrappedFfcsPart.read(buf),
-            FfiConverterSequenceInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterOptionalString.read(buf),
-            FfiConverterOptionalString.read(buf),
-            FfiConverterSequenceTypeWrappedWeekSlot.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: WrappedFfcs) = (
-            FfiConverterInt.allocationSize(value.`score`) +
-            FfiConverterTypeWrappedGrade.allocationSize(value.`grade`) +
-            FfiConverterTypeWrappedFfcsPart.allocationSize(value.`best`) +
-            FfiConverterTypeWrappedFfcsPart.allocationSize(value.`worst`) +
-            FfiConverterSequenceInt.allocationSize(value.`freeDays`) +
-            FfiConverterInt.allocationSize(value.`early`) +
-            FfiConverterInt.allocationSize(value.`gapMinutes`) +
-            FfiConverterInt.allocationSize(value.`lunchFreeDays`) +
-            FfiConverterInt.allocationSize(value.`classDays`) +
-            FfiConverterInt.allocationSize(value.`sprints`) +
-            FfiConverterOptionalString.allocationSize(value.`sprintFrom`) +
-            FfiConverterOptionalString.allocationSize(value.`sprintTo`) +
-            FfiConverterSequenceTypeWrappedWeekSlot.allocationSize(value.`week`)
-    )
-
-    override fun write(value: WrappedFfcs, buf: ByteBuffer) {
-            FfiConverterInt.write(value.`score`, buf)
-            FfiConverterTypeWrappedGrade.write(value.`grade`, buf)
-            FfiConverterTypeWrappedFfcsPart.write(value.`best`, buf)
-            FfiConverterTypeWrappedFfcsPart.write(value.`worst`, buf)
-            FfiConverterSequenceInt.write(value.`freeDays`, buf)
-            FfiConverterInt.write(value.`early`, buf)
-            FfiConverterInt.write(value.`gapMinutes`, buf)
-            FfiConverterInt.write(value.`lunchFreeDays`, buf)
-            FfiConverterInt.write(value.`classDays`, buf)
-            FfiConverterInt.write(value.`sprints`, buf)
-            FfiConverterOptionalString.write(value.`sprintFrom`, buf)
-            FfiConverterOptionalString.write(value.`sprintTo`, buf)
-            FfiConverterSequenceTypeWrappedWeekSlot.write(value.`week`, buf)
-    }
-}
-
-
-
-/**
- * Posted assessments scored at their max marks, re-evaluations left out.
- */
-data class WrappedFullMarks (
-    val `count`: kotlin.Int
-    , 
-    /**
-     * Posted assessments.
-     */
-    val `of`: kotlin.Int
-    , 
-    /**
-     * Most first.
-     */
-    val `byKind`: List<WrappedKindCount>
-    , 
-    /**
-     * The course with the most; none when that is one.
-     */
-    val `topCourse`: kotlin.String?
-    , 
-    val `topCount`: kotlin.Int
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeWrappedFullMarks: FfiConverterRustBuffer<WrappedFullMarks> {
-    override fun read(buf: ByteBuffer): WrappedFullMarks {
-        return WrappedFullMarks(
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterSequenceTypeWrappedKindCount.read(buf),
-            FfiConverterOptionalString.read(buf),
-            FfiConverterInt.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: WrappedFullMarks) = (
-            FfiConverterInt.allocationSize(value.`count`) +
-            FfiConverterInt.allocationSize(value.`of`) +
-            FfiConverterSequenceTypeWrappedKindCount.allocationSize(value.`byKind`) +
-            FfiConverterOptionalString.allocationSize(value.`topCourse`) +
-            FfiConverterInt.allocationSize(value.`topCount`)
-    )
-
-    override fun write(value: WrappedFullMarks, buf: ByteBuffer) {
-            FfiConverterInt.write(value.`count`, buf)
-            FfiConverterInt.write(value.`of`, buf)
-            FfiConverterSequenceTypeWrappedKindCount.write(value.`byKind`, buf)
-            FfiConverterOptionalString.write(value.`topCourse`, buf)
-            FfiConverterInt.write(value.`topCount`, buf)
-    }
-}
-
-
-
-data class WrappedGrades (
-    val `gpa`: kotlin.Double
-    , 
-    val `mix`: List<GradeCount>
-    , 
-    val `sCount`: kotlin.Int
-    , 
-    /**
-     * More S grades than any earlier semester in the grade history.
-     */
-    val `sRecord`: kotlin.Boolean
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeWrappedGrades: FfiConverterRustBuffer<WrappedGrades> {
-    override fun read(buf: ByteBuffer): WrappedGrades {
-        return WrappedGrades(
-            FfiConverterDouble.read(buf),
-            FfiConverterSequenceTypeGradeCount.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterBoolean.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: WrappedGrades) = (
-            FfiConverterDouble.allocationSize(value.`gpa`) +
-            FfiConverterSequenceTypeGradeCount.allocationSize(value.`mix`) +
-            FfiConverterInt.allocationSize(value.`sCount`) +
-            FfiConverterBoolean.allocationSize(value.`sRecord`)
-    )
-
-    override fun write(value: WrappedGrades, buf: ByteBuffer) {
-            FfiConverterDouble.write(value.`gpa`, buf)
-            FfiConverterSequenceTypeGradeCount.write(value.`mix`, buf)
-            FfiConverterInt.write(value.`sCount`, buf)
-            FfiConverterBoolean.write(value.`sRecord`, buf)
-    }
-}
-
-
-
-/**
- * A guess's range of attendance percent.
- */
-data class WrappedGuess (
-    val `from`: kotlin.Int
-    , 
-    /**
-     * Inclusive; none for the top range ("90%+"), which runs to 100.
-     */
-    val `to`: kotlin.Int?
-    , 
-    /**
-     * Points from the range to the real percent: 0 inside it, more than 0 when the real one is
-     * higher (undersold), less when lower.
-     */
-    val `off`: kotlin.Int
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeWrappedGuess: FfiConverterRustBuffer<WrappedGuess> {
-    override fun read(buf: ByteBuffer): WrappedGuess {
-        return WrappedGuess(
-            FfiConverterInt.read(buf),
-            FfiConverterOptionalInt.read(buf),
-            FfiConverterInt.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: WrappedGuess) = (
-            FfiConverterInt.allocationSize(value.`from`) +
-            FfiConverterOptionalInt.allocationSize(value.`to`) +
-            FfiConverterInt.allocationSize(value.`off`)
-    )
-
-    override fun write(value: WrappedGuess, buf: ByteBuffer) {
-            FfiConverterInt.write(value.`from`, buf)
-            FfiConverterOptionalInt.write(value.`to`, buf)
-            FfiConverterInt.write(value.`off`, buf)
-    }
-}
-
-
-
-data class WrappedHabits (
-    /**
-     * 0 = Monday; none without an absence.
-     */
-    val `worstWeekday`: kotlin.Int?
-    , 
-    val `worstWeekdayMisses`: kotlin.Int
-    , 
-    val `misses`: kotlin.Int
-    , 
-    /**
-     * Over classes starting before 9:00.
-     */
-    val `earlyPercent`: kotlin.Int?
-    , 
-    val `earlyClasses`: kotlin.Int
-    , 
-    /**
-     * Of those, attended.
-     */
-    val `earlyAttended`: kotlin.Int
-    , 
-    val `firstSlotDays`: kotlin.Int
-    , 
-    val `lastSlotDays`: kotlin.Int
-    , 
-    /**
-     * Absences by weekday, Monday first; 7 long.
-     */
-    val `missesByWeekday`: List<kotlin.Int>
-    , 
-    /**
-     * Attended classes (a lab session once) on an average class day of each weekday, in
-     * tenths, Monday first; 7 long, 0 for a weekday without [`QUIET_MIN_DAYS`] class days.
-     */
-    val `classesPerDayTenths`: List<kotlin.Int>
-    , 
-    /**
-     * 0 = Monday: the fewest of those; none with fewer than two such weekdays.
-     */
-    val `quietestWeekday`: kotlin.Int?
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeWrappedHabits: FfiConverterRustBuffer<WrappedHabits> {
-    override fun read(buf: ByteBuffer): WrappedHabits {
-        return WrappedHabits(
-            FfiConverterOptionalInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterOptionalInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterSequenceInt.read(buf),
-            FfiConverterSequenceInt.read(buf),
-            FfiConverterOptionalInt.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: WrappedHabits) = (
-            FfiConverterOptionalInt.allocationSize(value.`worstWeekday`) +
-            FfiConverterInt.allocationSize(value.`worstWeekdayMisses`) +
-            FfiConverterInt.allocationSize(value.`misses`) +
-            FfiConverterOptionalInt.allocationSize(value.`earlyPercent`) +
-            FfiConverterInt.allocationSize(value.`earlyClasses`) +
-            FfiConverterInt.allocationSize(value.`earlyAttended`) +
-            FfiConverterInt.allocationSize(value.`firstSlotDays`) +
-            FfiConverterInt.allocationSize(value.`lastSlotDays`) +
-            FfiConverterSequenceInt.allocationSize(value.`missesByWeekday`) +
-            FfiConverterSequenceInt.allocationSize(value.`classesPerDayTenths`) +
-            FfiConverterOptionalInt.allocationSize(value.`quietestWeekday`)
-    )
-
-    override fun write(value: WrappedHabits, buf: ByteBuffer) {
-            FfiConverterOptionalInt.write(value.`worstWeekday`, buf)
-            FfiConverterInt.write(value.`worstWeekdayMisses`, buf)
-            FfiConverterInt.write(value.`misses`, buf)
-            FfiConverterOptionalInt.write(value.`earlyPercent`, buf)
-            FfiConverterInt.write(value.`earlyClasses`, buf)
-            FfiConverterInt.write(value.`earlyAttended`, buf)
-            FfiConverterInt.write(value.`firstSlotDays`, buf)
-            FfiConverterInt.write(value.`lastSlotDays`, buf)
-            FfiConverterSequenceInt.write(value.`missesByWeekday`, buf)
-            FfiConverterSequenceInt.write(value.`classesPerDayTenths`, buf)
-            FfiConverterOptionalInt.write(value.`quietestWeekday`, buf)
-    }
-}
-
-
-
-/**
- * A hosteller's class days, from hostel gate punches (`MH2-FACE-OUT-3`): out is each OUT to the
- * next IN that day.
- */
-data class WrappedHostel (
-    /**
-     * Class days with an OUT and an IN after it.
-     */
-    val `days`: kotlin.Int
-    , 
-    /**
-     * Hours out on an average one of those days, in tenths (94 is 9.4 hours).
-     */
-    val `outTenths`: kotlin.Int
-    , 
-    /**
-     * Half hours from 6:00 to 24:00, each out on at least half of `days`; 36 long.
-     */
-    val `outByHalfHour`: List<kotlin.Boolean>
-    , 
-    /**
-     * Trips back to the hostel between two class punches.
-     */
-    val `naps`: kotlin.Int
-    , 
-    /**
-     * 0 = Monday, with the most naps; none without a nap.
-     */
-    val `napWeekday`: kotlin.Int?
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeWrappedHostel: FfiConverterRustBuffer<WrappedHostel> {
-    override fun read(buf: ByteBuffer): WrappedHostel {
-        return WrappedHostel(
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterSequenceBoolean.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterOptionalInt.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: WrappedHostel) = (
-            FfiConverterInt.allocationSize(value.`days`) +
-            FfiConverterInt.allocationSize(value.`outTenths`) +
-            FfiConverterSequenceBoolean.allocationSize(value.`outByHalfHour`) +
-            FfiConverterInt.allocationSize(value.`naps`) +
-            FfiConverterOptionalInt.allocationSize(value.`napWeekday`)
-    )
-
-    override fun write(value: WrappedHostel, buf: ByteBuffer) {
-            FfiConverterInt.write(value.`days`, buf)
-            FfiConverterInt.write(value.`outTenths`, buf)
-            FfiConverterSequenceBoolean.write(value.`outByHalfHour`, buf)
-            FfiConverterInt.write(value.`naps`, buf)
-            FfiConverterOptionalInt.write(value.`napWeekday`, buf)
-    }
-}
-
-
-
-/**
- * Assessments of a kind of [`KINDS`] ("quizzes").
- */
-data class WrappedKindCount (
-    val `kind`: kotlin.String
-    , 
-    val `count`: kotlin.Int
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeWrappedKindCount: FfiConverterRustBuffer<WrappedKindCount> {
-    override fun read(buf: ByteBuffer): WrappedKindCount {
-        return WrappedKindCount(
-            FfiConverterString.read(buf),
-            FfiConverterInt.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: WrappedKindCount) = (
-            FfiConverterString.allocationSize(value.`kind`) +
-            FfiConverterInt.allocationSize(value.`count`)
-    )
-
-    override fun write(value: WrappedKindCount, buf: ByteBuffer) {
-            FfiConverterString.write(value.`kind`, buf)
-            FfiConverterInt.write(value.`count`, buf)
-    }
-}
-
-
-
-data class WrappedMarks (
-    val `bestCat`: WrappedCat?
-    , 
-    val `bestCourse`: kotlin.String?
-    , 
-    val `bestCoursePercent`: kotlin.Int
-    , 
-    /**
-     * The average CAT-I to CAT-II change in points.
-     */
-    val `catChange`: kotlin.Int?
-    , 
-    /**
-     * The course that rose the most from CAT-I to CAT-II, whatever the average did.
-     */
-    val `mostImproved`: WrappedRise?
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeWrappedMarks: FfiConverterRustBuffer<WrappedMarks> {
-    override fun read(buf: ByteBuffer): WrappedMarks {
-        return WrappedMarks(
-            FfiConverterOptionalTypeWrappedCat.read(buf),
-            FfiConverterOptionalString.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterOptionalInt.read(buf),
-            FfiConverterOptionalTypeWrappedRise.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: WrappedMarks) = (
-            FfiConverterOptionalTypeWrappedCat.allocationSize(value.`bestCat`) +
-            FfiConverterOptionalString.allocationSize(value.`bestCourse`) +
-            FfiConverterInt.allocationSize(value.`bestCoursePercent`) +
-            FfiConverterOptionalInt.allocationSize(value.`catChange`) +
-            FfiConverterOptionalTypeWrappedRise.allocationSize(value.`mostImproved`)
-    )
-
-    override fun write(value: WrappedMarks, buf: ByteBuffer) {
-            FfiConverterOptionalTypeWrappedCat.write(value.`bestCat`, buf)
-            FfiConverterOptionalString.write(value.`bestCourse`, buf)
-            FfiConverterInt.write(value.`bestCoursePercent`, buf)
-            FfiConverterOptionalInt.write(value.`catChange`, buf)
-            FfiConverterOptionalTypeWrappedRise.write(value.`mostImproved`, buf)
-    }
-}
-
-
-
-/**
- * The semester as a five-track tape, picked by [`mixtape::RULES`].
- */
-data class WrappedMixtape (
-    /**
-     * "The Comeback Cut".
-     */
-    val `albumTitle`: kotlin.String
-    , 
-    /**
-     * "Lab-Coat Ambient".
-     */
-    val `genre`: kotlin.String
-    , 
-    /**
-     * "FALL '26", on the cover.
-     */
-    val `stamp`: kotlin.String
-    , 
-    /**
-     * The tracks' lengths summed, "m:ss".
-     */
-    val `totalDuration`: kotlin.String
-    , 
-    val `totalSecs`: kotlin.Int
-    , 
-    /**
-     * From the student and semester, for the cover's shapes: the same tape every time.
-     */
-    val `coverSeed`: kotlin.ULong
-    , 
-    val `coverTone`: WrappedMixtapeTone
-    , 
-    /**
-     * A run of [`mixtape::NO_SKIPS`] classes or more: "No skips" beside the runtime.
-     */
-    val `noSkips`: kotlin.Boolean
-    , 
-    /**
-     * Five, in play order.
-     */
-    val `tracks`: List<WrappedTrack>
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeWrappedMixtape: FfiConverterRustBuffer<WrappedMixtape> {
-    override fun read(buf: ByteBuffer): WrappedMixtape {
-        return WrappedMixtape(
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterULong.read(buf),
-            FfiConverterTypeWrappedMixtapeTone.read(buf),
-            FfiConverterBoolean.read(buf),
-            FfiConverterSequenceTypeWrappedTrack.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: WrappedMixtape) = (
-            FfiConverterString.allocationSize(value.`albumTitle`) +
-            FfiConverterString.allocationSize(value.`genre`) +
-            FfiConverterString.allocationSize(value.`stamp`) +
-            FfiConverterString.allocationSize(value.`totalDuration`) +
-            FfiConverterInt.allocationSize(value.`totalSecs`) +
-            FfiConverterULong.allocationSize(value.`coverSeed`) +
-            FfiConverterTypeWrappedMixtapeTone.allocationSize(value.`coverTone`) +
-            FfiConverterBoolean.allocationSize(value.`noSkips`) +
-            FfiConverterSequenceTypeWrappedTrack.allocationSize(value.`tracks`)
-    )
-
-    override fun write(value: WrappedMixtape, buf: ByteBuffer) {
-            FfiConverterString.write(value.`albumTitle`, buf)
-            FfiConverterString.write(value.`genre`, buf)
-            FfiConverterString.write(value.`stamp`, buf)
-            FfiConverterString.write(value.`totalDuration`, buf)
-            FfiConverterInt.write(value.`totalSecs`, buf)
-            FfiConverterULong.write(value.`coverSeed`, buf)
-            FfiConverterTypeWrappedMixtapeTone.write(value.`coverTone`, buf)
-            FfiConverterBoolean.write(value.`noSkips`, buf)
-            FfiConverterSequenceTypeWrappedTrack.write(value.`tracks`, buf)
-    }
-}
-
-
-
-data class WrappedMonth (
-    /**
-     * 1 = January.
-     */
-    val `month`: kotlin.Int
-    , 
-    /**
-     * Its first and last day inside the window.
-     */
-    val `firstDay`: kotlin.Int
-    , 
-    val `lastDay`: kotlin.Int
-    , 
-    /**
-     * Classes in VTOP's units (a lab session is two).
-     */
-    val `counted`: kotlin.Int
-    , 
-    /**
-     * Rounded up as VTOP does; none without a counted class.
-     */
-    val `percent`: kotlin.Int?
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeWrappedMonth: FfiConverterRustBuffer<WrappedMonth> {
-    override fun read(buf: ByteBuffer): WrappedMonth {
-        return WrappedMonth(
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterOptionalInt.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: WrappedMonth) = (
-            FfiConverterInt.allocationSize(value.`month`) +
-            FfiConverterInt.allocationSize(value.`firstDay`) +
-            FfiConverterInt.allocationSize(value.`lastDay`) +
-            FfiConverterInt.allocationSize(value.`counted`) +
-            FfiConverterOptionalInt.allocationSize(value.`percent`)
-    )
-
-    override fun write(value: WrappedMonth, buf: ByteBuffer) {
-            FfiConverterInt.write(value.`month`, buf)
-            FfiConverterInt.write(value.`firstDay`, buf)
-            FfiConverterInt.write(value.`lastDay`, buf)
-            FfiConverterInt.write(value.`counted`, buf)
-            FfiConverterOptionalInt.write(value.`percent`, buf)
-    }
-}
-
-
-
-/**
- * The semester a day at a time, Monday to Sunday rows.
- */
-data class WrappedMosaic (
-    /**
-     * The Monday on or before the first class day: `days`' first.
-     */
-    val `firstDay`: kotlin.Int
-    , 
-    /**
-     * To the Sunday on or after the window's end; a multiple of 7 long.
-     */
-    val `days`: List<WrappedDay>
-    , 
-    /**
-     * Calendar months with a day in the window, in order.
-     */
-    val `months`: List<WrappedMonth>
-    , 
-    /**
-     * Indices into `months`, among months with [`MONTH_MIN`] counted classes; none
-     * with fewer than two such months, or when they tie.
-     */
-    val `bestMonth`: kotlin.Int?
-    , 
-    val `worstMonth`: kotlin.Int?
-    , 
-    /**
-     * Days with a counted class.
-     */
-    val `classDays`: kotlin.Int
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeWrappedMosaic: FfiConverterRustBuffer<WrappedMosaic> {
-    override fun read(buf: ByteBuffer): WrappedMosaic {
-        return WrappedMosaic(
-            FfiConverterInt.read(buf),
-            FfiConverterSequenceTypeWrappedDay.read(buf),
-            FfiConverterSequenceTypeWrappedMonth.read(buf),
-            FfiConverterOptionalInt.read(buf),
-            FfiConverterOptionalInt.read(buf),
-            FfiConverterInt.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: WrappedMosaic) = (
-            FfiConverterInt.allocationSize(value.`firstDay`) +
-            FfiConverterSequenceTypeWrappedDay.allocationSize(value.`days`) +
-            FfiConverterSequenceTypeWrappedMonth.allocationSize(value.`months`) +
-            FfiConverterOptionalInt.allocationSize(value.`bestMonth`) +
-            FfiConverterOptionalInt.allocationSize(value.`worstMonth`) +
-            FfiConverterInt.allocationSize(value.`classDays`)
-    )
-
-    override fun write(value: WrappedMosaic, buf: ByteBuffer) {
-            FfiConverterInt.write(value.`firstDay`, buf)
-            FfiConverterSequenceTypeWrappedDay.write(value.`days`, buf)
-            FfiConverterSequenceTypeWrappedMonth.write(value.`months`, buf)
-            FfiConverterOptionalInt.write(value.`bestMonth`, buf)
-            FfiConverterOptionalInt.write(value.`worstMonth`, buf)
-            FfiConverterInt.write(value.`classDays`, buf)
-    }
-}
-
-
-
-/**
- * From class punches (`CB-214-FACE`), in time order each class day.
- */
-data class WrappedMoves (
-    /**
-     * Each day's first floor and every rise after it; a room in another block counts from
-     * that block's ground floor.
-     */
-    val `floors`: kotlin.Int
-    , 
-    /**
-     * Distinct block and room.
-     */
-    val `rooms`: kotlin.Int
-    , 
-    /**
-     * The most block changes in a day, and the earliest such day.
-     */
-    val `mostHops`: kotlin.Int
-    , 
-    val `mostHopsDay`: kotlin.Int
-    , 
-    /**
-     * Up to 3, most rooms first, then by name.
-     */
-    val `blocks`: List<WrappedBlock>
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeWrappedMoves: FfiConverterRustBuffer<WrappedMoves> {
-    override fun read(buf: ByteBuffer): WrappedMoves {
-        return WrappedMoves(
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterSequenceTypeWrappedBlock.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: WrappedMoves) = (
-            FfiConverterInt.allocationSize(value.`floors`) +
-            FfiConverterInt.allocationSize(value.`rooms`) +
-            FfiConverterInt.allocationSize(value.`mostHops`) +
-            FfiConverterInt.allocationSize(value.`mostHopsDay`) +
-            FfiConverterSequenceTypeWrappedBlock.allocationSize(value.`blocks`)
-    )
-
-    override fun write(value: WrappedMoves, buf: ByteBuffer) {
-            FfiConverterInt.write(value.`floors`, buf)
-            FfiConverterInt.write(value.`rooms`, buf)
-            FfiConverterInt.write(value.`mostHops`, buf)
-            FfiConverterInt.write(value.`mostHopsDay`, buf)
-            FfiConverterSequenceTypeWrappedBlock.write(value.`blocks`, buf)
-    }
-}
-
-
-
-/**
- * Classes in VTOP's units (a lab session is two).
- */
-data class WrappedOnDuty (
-    val `classes`: kotlin.Int
-    , 
-    /**
-     * Days with a class on duty.
-     */
-    val `days`: kotlin.Int
-    , 
-    val `present`: kotlin.Int
-    , 
-    val `absent`: kotlin.Int
-    , 
-    /**
-     * The course with the most classes on duty, and one that ties it; `percent` is the count.
-     */
-    val `top`: List<WrappedCourse>
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeWrappedOnDuty: FfiConverterRustBuffer<WrappedOnDuty> {
-    override fun read(buf: ByteBuffer): WrappedOnDuty {
-        return WrappedOnDuty(
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterSequenceTypeWrappedCourse.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: WrappedOnDuty) = (
-            FfiConverterInt.allocationSize(value.`classes`) +
-            FfiConverterInt.allocationSize(value.`days`) +
-            FfiConverterInt.allocationSize(value.`present`) +
-            FfiConverterInt.allocationSize(value.`absent`) +
-            FfiConverterSequenceTypeWrappedCourse.allocationSize(value.`top`)
-    )
-
-    override fun write(value: WrappedOnDuty, buf: ByteBuffer) {
-            FfiConverterInt.write(value.`classes`, buf)
-            FfiConverterInt.write(value.`days`, buf)
-            FfiConverterInt.write(value.`present`, buf)
-            FfiConverterInt.write(value.`absent`, buf)
-            FfiConverterSequenceTypeWrappedCourse.write(value.`top`, buf)
-    }
-}
-
-
-
-/**
- * Approved requests starting inside the window.
- */
-data class WrappedOutings (
-    val `leaves`: kotlin.Int
-    , 
-    val `weekends`: kotlin.Int
-    , 
-    val `topPlace`: kotlin.String?
-    , 
-    val `longestLeaveDays`: kotlin.Int?
-    , 
-    val `daysAway`: kotlin.Int
-    , 
-    val `longestStayDays`: kotlin.Int
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeWrappedOutings: FfiConverterRustBuffer<WrappedOutings> {
-    override fun read(buf: ByteBuffer): WrappedOutings {
-        return WrappedOutings(
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterOptionalString.read(buf),
-            FfiConverterOptionalInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: WrappedOutings) = (
-            FfiConverterInt.allocationSize(value.`leaves`) +
-            FfiConverterInt.allocationSize(value.`weekends`) +
-            FfiConverterOptionalString.allocationSize(value.`topPlace`) +
-            FfiConverterOptionalInt.allocationSize(value.`longestLeaveDays`) +
-            FfiConverterInt.allocationSize(value.`daysAway`) +
-            FfiConverterInt.allocationSize(value.`longestStayDays`)
-    )
-
-    override fun write(value: WrappedOutings, buf: ByteBuffer) {
-            FfiConverterInt.write(value.`leaves`, buf)
-            FfiConverterInt.write(value.`weekends`, buf)
-            FfiConverterOptionalString.write(value.`topPlace`, buf)
-            FfiConverterOptionalInt.write(value.`longestLeaveDays`, buf)
-            FfiConverterInt.write(value.`daysAway`, buf)
-            FfiConverterInt.write(value.`longestStayDays`, buf)
-    }
-}
-
-
-
-data class WrappedPhase (
-    /**
-     * The exam it follows ("CAT-I"); none for the first.
-     */
-    val `after`: kotlin.String?
-    , 
-    /**
-     * The exam it leads to; none for the last.
-     */
-    val `before`: kotlin.String?
-    , 
-    /**
-     * Classes inside it only, rounded up as VTOP does.
-     */
-    val `percent`: kotlin.Int
-    , 
-    /**
-     * Lower than every other phase.
-     */
-    val `lowest`: kotlin.Boolean
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeWrappedPhase: FfiConverterRustBuffer<WrappedPhase> {
-    override fun read(buf: ByteBuffer): WrappedPhase {
-        return WrappedPhase(
-            FfiConverterOptionalString.read(buf),
-            FfiConverterOptionalString.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterBoolean.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: WrappedPhase) = (
-            FfiConverterOptionalString.allocationSize(value.`after`) +
-            FfiConverterOptionalString.allocationSize(value.`before`) +
-            FfiConverterInt.allocationSize(value.`percent`) +
-            FfiConverterBoolean.allocationSize(value.`lowest`)
-    )
-
-    override fun write(value: WrappedPhase, buf: ByteBuffer) {
-            FfiConverterOptionalString.write(value.`after`, buf)
-            FfiConverterOptionalString.write(value.`before`, buf)
-            FfiConverterInt.write(value.`percent`, buf)
-            FfiConverterBoolean.write(value.`lowest`, buf)
-    }
-}
-
-
-
-data class WrappedPlaces (
-    /**
-     * "AB1-205".
-     */
-    val `room`: kotlin.String?
-    , 
-    val `roomMinutes`: kotlin.Int
-    , 
-    val `faculty`: kotlin.String?
-    , 
-    /**
-     * Attended class time with that faculty; a lab session is 100 minutes.
-     */
-    val `facultyMinutes`: kotlin.Int
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeWrappedPlaces: FfiConverterRustBuffer<WrappedPlaces> {
-    override fun read(buf: ByteBuffer): WrappedPlaces {
-        return WrappedPlaces(
-            FfiConverterOptionalString.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterOptionalString.read(buf),
-            FfiConverterInt.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: WrappedPlaces) = (
-            FfiConverterOptionalString.allocationSize(value.`room`) +
-            FfiConverterInt.allocationSize(value.`roomMinutes`) +
-            FfiConverterOptionalString.allocationSize(value.`faculty`) +
-            FfiConverterInt.allocationSize(value.`facultyMinutes`)
-    )
-
-    override fun write(value: WrappedPlaces, buf: ByteBuffer) {
-            FfiConverterOptionalString.write(value.`room`, buf)
-            FfiConverterInt.write(value.`roomMinutes`, buf)
-            FfiConverterOptionalString.write(value.`faculty`, buf)
-            FfiConverterInt.write(value.`facultyMinutes`, buf)
-    }
-}
-
-
-
-data class WrappedPoint (
-    val `day`: kotlin.Int
-    , 
-    /**
-     * Exact, not rounded.
-     */
-    val `percent`: kotlin.Double
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeWrappedPoint: FfiConverterRustBuffer<WrappedPoint> {
-    override fun read(buf: ByteBuffer): WrappedPoint {
-        return WrappedPoint(
-            FfiConverterInt.read(buf),
-            FfiConverterDouble.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: WrappedPoint) = (
-            FfiConverterInt.allocationSize(value.`day`) +
-            FfiConverterDouble.allocationSize(value.`percent`)
-    )
-
-    override fun write(value: WrappedPoint, buf: ByteBuffer) {
-            FfiConverterInt.write(value.`day`, buf)
-            FfiConverterDouble.write(value.`percent`, buf)
-    }
-}
-
-
-
-/**
- * Against the next older semester; only the halves that improved.
- */
-data class WrappedPrevious (
-    val `semesterName`: kotlin.String
-    , 
-    val `attendanceChange`: kotlin.Int?
-    , 
-    val `gpaChange`: kotlin.Double?
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeWrappedPrevious: FfiConverterRustBuffer<WrappedPrevious> {
-    override fun read(buf: ByteBuffer): WrappedPrevious {
-        return WrappedPrevious(
-            FfiConverterString.read(buf),
-            FfiConverterOptionalInt.read(buf),
-            FfiConverterOptionalDouble.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: WrappedPrevious) = (
-            FfiConverterString.allocationSize(value.`semesterName`) +
-            FfiConverterOptionalInt.allocationSize(value.`attendanceChange`) +
-            FfiConverterOptionalDouble.allocationSize(value.`gpaChange`)
-    )
-
-    override fun write(value: WrappedPrevious, buf: ByteBuffer) {
-            FfiConverterString.write(value.`semesterName`, buf)
-            FfiConverterOptionalInt.write(value.`attendanceChange`, buf)
-            FfiConverterOptionalDouble.write(value.`gpaChange`, buf)
-    }
-}
-
-
-
-/**
- * Every fact of the selected semester's story; days are days since 1970-01-01 in India.
- */
-data class WrappedReport (
-    val `semesterId`: kotlin.String
-    , 
-    val `semesterName`: kotlin.String
-    , 
-    val `firstDay`: kotlin.Int
-    , 
-    /**
-     * The last "Instructional Day" in the calendar.
-     */
-    val `lastDay`: kotlin.Int
-    , 
-    /**
-     * The calendar's last entry: the outing window's end.
-     */
-    val `windowEnd`: kotlin.Int
-    , 
-    val `courses`: kotlin.Int
-    , 
-    val `classDayCount`: kotlin.Int
-    , 
-    val `holidays`: kotlin.Int
-    , 
-    /**
-     * Days from `first_day` to `window_end`, both counted.
-     */
-    val `spanDays`: kotlin.Int
-    , 
-    /**
-     * The semester's course codes, sorted, for the opening.
-     */
-    val `courseCodes`: List<kotlin.String>
-    , 
-    val `attendance`: WrappedAttendance?
-    , 
-    val `mosaic`: WrappedMosaic?
-    , 
-    val `arc`: WrappedArc?
-    , 
-    val `onDuty`: WrappedOnDuty?
-    , 
-    val `streak`: WrappedStreak?
-    , 
-    /**
-     * Course names, badged on the Courses slide.
-     */
-    val `neverMissed`: List<kotlin.String>
-    , 
-    val `comeback`: WrappedComeback?
-    , 
-    val `closeCall`: WrappedCloseCall?
-    , 
-    val `traps`: WrappedTraps?
-    , 
-    val `habits`: WrappedHabits?
-    , 
-    val `dayHalf`: WrappedDayHalf?
-    , 
-    val `time`: WrappedTime?
-    , 
-    val `places`: WrappedPlaces?
-    , 
-    /**
-     * None in a first semester (no FFCS yet) or without a timetable.
-     */
-    val `ffcs`: WrappedFfcs?
-    , 
-    val `marks`: WrappedMarks?
-    , 
-    val `fullMarks`: WrappedFullMarks?
-    , 
-    val `assessments`: WrappedAssessments?
-    , 
-    val `exams`: WrappedExams?
-    , 
-    val `crunch`: WrappedCrunch?
-    , 
-    val `grades`: WrappedGrades?
-    , 
-    val `cgpa`: WrappedCgpa?
-    , 
-    val `degree`: WrappedDegree?
-    , 
-    val `roi`: WrappedRoi?
-    , 
-    val `outings`: WrappedOutings?
-    , 
-    val `campus`: WrappedCampus?
-    , 
-    val `hostel`: WrappedHostel?
-    , 
-    val `moves`: WrappedMoves?
-    , 
-    val `previous`: WrappedPrevious?
-    , 
-    /**
-     * Every title the facts earn, the strongest first, ending with The Steady Cruiser; the
-     * title is the first one the share's privacy choices leave.
-     */
-    val `traits`: List<WrappedTrait>
-    , 
-    val `title`: WrappedTitle
-    , 
-    /**
-     * The title when Hide grades is on.
-     */
-    val `titleWithoutGrades`: WrappedTitle
-    , 
-    /**
-     * Picked from the facts above; none skips the slide.
-     */
-    val `mixtape`: WrappedMixtape?
-    , 
-    /**
-     * The mixtape when Hide grades is on.
-     */
-    val `mixtapeWithoutGrades`: WrappedMixtape?
-    , 
-    /**
-     * The mixtape when Hide hostel and outings is on, and when both are.
-     */
-    val `mixtapeWithoutHostel`: WrappedMixtape?
-    , 
-    val `mixtapeWithoutEither`: WrappedMixtape?
-    , 
-    /**
-     * Every instructional day, for the campus fetch.
-     */
-    val `classDays`: List<kotlin.Int>
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeWrappedReport: FfiConverterRustBuffer<WrappedReport> {
-    override fun read(buf: ByteBuffer): WrappedReport {
-        return WrappedReport(
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterSequenceString.read(buf),
-            FfiConverterOptionalTypeWrappedAttendance.read(buf),
-            FfiConverterOptionalTypeWrappedMosaic.read(buf),
-            FfiConverterOptionalTypeWrappedArc.read(buf),
-            FfiConverterOptionalTypeWrappedOnDuty.read(buf),
-            FfiConverterOptionalTypeWrappedStreak.read(buf),
-            FfiConverterSequenceString.read(buf),
-            FfiConverterOptionalTypeWrappedComeback.read(buf),
-            FfiConverterOptionalTypeWrappedCloseCall.read(buf),
-            FfiConverterOptionalTypeWrappedTraps.read(buf),
-            FfiConverterOptionalTypeWrappedHabits.read(buf),
-            FfiConverterOptionalTypeWrappedDayHalf.read(buf),
-            FfiConverterOptionalTypeWrappedTime.read(buf),
-            FfiConverterOptionalTypeWrappedPlaces.read(buf),
-            FfiConverterOptionalTypeWrappedFfcs.read(buf),
-            FfiConverterOptionalTypeWrappedMarks.read(buf),
-            FfiConverterOptionalTypeWrappedFullMarks.read(buf),
-            FfiConverterOptionalTypeWrappedAssessments.read(buf),
-            FfiConverterOptionalTypeWrappedExams.read(buf),
-            FfiConverterOptionalTypeWrappedCrunch.read(buf),
-            FfiConverterOptionalTypeWrappedGrades.read(buf),
-            FfiConverterOptionalTypeWrappedCgpa.read(buf),
-            FfiConverterOptionalTypeWrappedDegree.read(buf),
-            FfiConverterOptionalTypeWrappedRoi.read(buf),
-            FfiConverterOptionalTypeWrappedOutings.read(buf),
-            FfiConverterOptionalTypeWrappedCampus.read(buf),
-            FfiConverterOptionalTypeWrappedHostel.read(buf),
-            FfiConverterOptionalTypeWrappedMoves.read(buf),
-            FfiConverterOptionalTypeWrappedPrevious.read(buf),
-            FfiConverterSequenceTypeWrappedTrait.read(buf),
-            FfiConverterTypeWrappedTitle.read(buf),
-            FfiConverterTypeWrappedTitle.read(buf),
-            FfiConverterOptionalTypeWrappedMixtape.read(buf),
-            FfiConverterOptionalTypeWrappedMixtape.read(buf),
-            FfiConverterOptionalTypeWrappedMixtape.read(buf),
-            FfiConverterOptionalTypeWrappedMixtape.read(buf),
-            FfiConverterSequenceInt.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: WrappedReport) = (
-            FfiConverterString.allocationSize(value.`semesterId`) +
-            FfiConverterString.allocationSize(value.`semesterName`) +
-            FfiConverterInt.allocationSize(value.`firstDay`) +
-            FfiConverterInt.allocationSize(value.`lastDay`) +
-            FfiConverterInt.allocationSize(value.`windowEnd`) +
-            FfiConverterInt.allocationSize(value.`courses`) +
-            FfiConverterInt.allocationSize(value.`classDayCount`) +
-            FfiConverterInt.allocationSize(value.`holidays`) +
-            FfiConverterInt.allocationSize(value.`spanDays`) +
-            FfiConverterSequenceString.allocationSize(value.`courseCodes`) +
-            FfiConverterOptionalTypeWrappedAttendance.allocationSize(value.`attendance`) +
-            FfiConverterOptionalTypeWrappedMosaic.allocationSize(value.`mosaic`) +
-            FfiConverterOptionalTypeWrappedArc.allocationSize(value.`arc`) +
-            FfiConverterOptionalTypeWrappedOnDuty.allocationSize(value.`onDuty`) +
-            FfiConverterOptionalTypeWrappedStreak.allocationSize(value.`streak`) +
-            FfiConverterSequenceString.allocationSize(value.`neverMissed`) +
-            FfiConverterOptionalTypeWrappedComeback.allocationSize(value.`comeback`) +
-            FfiConverterOptionalTypeWrappedCloseCall.allocationSize(value.`closeCall`) +
-            FfiConverterOptionalTypeWrappedTraps.allocationSize(value.`traps`) +
-            FfiConverterOptionalTypeWrappedHabits.allocationSize(value.`habits`) +
-            FfiConverterOptionalTypeWrappedDayHalf.allocationSize(value.`dayHalf`) +
-            FfiConverterOptionalTypeWrappedTime.allocationSize(value.`time`) +
-            FfiConverterOptionalTypeWrappedPlaces.allocationSize(value.`places`) +
-            FfiConverterOptionalTypeWrappedFfcs.allocationSize(value.`ffcs`) +
-            FfiConverterOptionalTypeWrappedMarks.allocationSize(value.`marks`) +
-            FfiConverterOptionalTypeWrappedFullMarks.allocationSize(value.`fullMarks`) +
-            FfiConverterOptionalTypeWrappedAssessments.allocationSize(value.`assessments`) +
-            FfiConverterOptionalTypeWrappedExams.allocationSize(value.`exams`) +
-            FfiConverterOptionalTypeWrappedCrunch.allocationSize(value.`crunch`) +
-            FfiConverterOptionalTypeWrappedGrades.allocationSize(value.`grades`) +
-            FfiConverterOptionalTypeWrappedCgpa.allocationSize(value.`cgpa`) +
-            FfiConverterOptionalTypeWrappedDegree.allocationSize(value.`degree`) +
-            FfiConverterOptionalTypeWrappedRoi.allocationSize(value.`roi`) +
-            FfiConverterOptionalTypeWrappedOutings.allocationSize(value.`outings`) +
-            FfiConverterOptionalTypeWrappedCampus.allocationSize(value.`campus`) +
-            FfiConverterOptionalTypeWrappedHostel.allocationSize(value.`hostel`) +
-            FfiConverterOptionalTypeWrappedMoves.allocationSize(value.`moves`) +
-            FfiConverterOptionalTypeWrappedPrevious.allocationSize(value.`previous`) +
-            FfiConverterSequenceTypeWrappedTrait.allocationSize(value.`traits`) +
-            FfiConverterTypeWrappedTitle.allocationSize(value.`title`) +
-            FfiConverterTypeWrappedTitle.allocationSize(value.`titleWithoutGrades`) +
-            FfiConverterOptionalTypeWrappedMixtape.allocationSize(value.`mixtape`) +
-            FfiConverterOptionalTypeWrappedMixtape.allocationSize(value.`mixtapeWithoutGrades`) +
-            FfiConverterOptionalTypeWrappedMixtape.allocationSize(value.`mixtapeWithoutHostel`) +
-            FfiConverterOptionalTypeWrappedMixtape.allocationSize(value.`mixtapeWithoutEither`) +
-            FfiConverterSequenceInt.allocationSize(value.`classDays`)
-    )
-
-    override fun write(value: WrappedReport, buf: ByteBuffer) {
-            FfiConverterString.write(value.`semesterId`, buf)
-            FfiConverterString.write(value.`semesterName`, buf)
-            FfiConverterInt.write(value.`firstDay`, buf)
-            FfiConverterInt.write(value.`lastDay`, buf)
-            FfiConverterInt.write(value.`windowEnd`, buf)
-            FfiConverterInt.write(value.`courses`, buf)
-            FfiConverterInt.write(value.`classDayCount`, buf)
-            FfiConverterInt.write(value.`holidays`, buf)
-            FfiConverterInt.write(value.`spanDays`, buf)
-            FfiConverterSequenceString.write(value.`courseCodes`, buf)
-            FfiConverterOptionalTypeWrappedAttendance.write(value.`attendance`, buf)
-            FfiConverterOptionalTypeWrappedMosaic.write(value.`mosaic`, buf)
-            FfiConverterOptionalTypeWrappedArc.write(value.`arc`, buf)
-            FfiConverterOptionalTypeWrappedOnDuty.write(value.`onDuty`, buf)
-            FfiConverterOptionalTypeWrappedStreak.write(value.`streak`, buf)
-            FfiConverterSequenceString.write(value.`neverMissed`, buf)
-            FfiConverterOptionalTypeWrappedComeback.write(value.`comeback`, buf)
-            FfiConverterOptionalTypeWrappedCloseCall.write(value.`closeCall`, buf)
-            FfiConverterOptionalTypeWrappedTraps.write(value.`traps`, buf)
-            FfiConverterOptionalTypeWrappedHabits.write(value.`habits`, buf)
-            FfiConverterOptionalTypeWrappedDayHalf.write(value.`dayHalf`, buf)
-            FfiConverterOptionalTypeWrappedTime.write(value.`time`, buf)
-            FfiConverterOptionalTypeWrappedPlaces.write(value.`places`, buf)
-            FfiConverterOptionalTypeWrappedFfcs.write(value.`ffcs`, buf)
-            FfiConverterOptionalTypeWrappedMarks.write(value.`marks`, buf)
-            FfiConverterOptionalTypeWrappedFullMarks.write(value.`fullMarks`, buf)
-            FfiConverterOptionalTypeWrappedAssessments.write(value.`assessments`, buf)
-            FfiConverterOptionalTypeWrappedExams.write(value.`exams`, buf)
-            FfiConverterOptionalTypeWrappedCrunch.write(value.`crunch`, buf)
-            FfiConverterOptionalTypeWrappedGrades.write(value.`grades`, buf)
-            FfiConverterOptionalTypeWrappedCgpa.write(value.`cgpa`, buf)
-            FfiConverterOptionalTypeWrappedDegree.write(value.`degree`, buf)
-            FfiConverterOptionalTypeWrappedRoi.write(value.`roi`, buf)
-            FfiConverterOptionalTypeWrappedOutings.write(value.`outings`, buf)
-            FfiConverterOptionalTypeWrappedCampus.write(value.`campus`, buf)
-            FfiConverterOptionalTypeWrappedHostel.write(value.`hostel`, buf)
-            FfiConverterOptionalTypeWrappedMoves.write(value.`moves`, buf)
-            FfiConverterOptionalTypeWrappedPrevious.write(value.`previous`, buf)
-            FfiConverterSequenceTypeWrappedTrait.write(value.`traits`, buf)
-            FfiConverterTypeWrappedTitle.write(value.`title`, buf)
-            FfiConverterTypeWrappedTitle.write(value.`titleWithoutGrades`, buf)
-            FfiConverterOptionalTypeWrappedMixtape.write(value.`mixtape`, buf)
-            FfiConverterOptionalTypeWrappedMixtape.write(value.`mixtapeWithoutGrades`, buf)
-            FfiConverterOptionalTypeWrappedMixtape.write(value.`mixtapeWithoutHostel`, buf)
-            FfiConverterOptionalTypeWrappedMixtape.write(value.`mixtapeWithoutEither`, buf)
-            FfiConverterSequenceInt.write(value.`classDays`, buf)
-    }
-}
-
-
-
-data class WrappedRise (
-    val `course`: kotlin.String
-    , 
-    /**
-     * Percentage points, more than 0.
-     */
-    val `points`: kotlin.Int
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeWrappedRise: FfiConverterRustBuffer<WrappedRise> {
-    override fun read(buf: ByteBuffer): WrappedRise {
-        return WrappedRise(
-            FfiConverterString.read(buf),
-            FfiConverterInt.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: WrappedRise) = (
-            FfiConverterString.allocationSize(value.`course`) +
-            FfiConverterInt.allocationSize(value.`points`)
-    )
-
-    override fun write(value: WrappedRise, buf: ByteBuffer) {
-            FfiConverterString.write(value.`course`, buf)
-            FfiConverterInt.write(value.`points`, buf)
-    }
-}
-
-
-
-/**
- * Attendance against score per course (theory and lab pooled by code).
- */
-data class WrappedRoi (
-    val `points`: List<WrappedRoiPoint>
-    , 
-    val `source`: WrappedScoreSource
-    , 
-    val `verdict`: WrappedRoiVerdict
-    , 
-    /**
-     * Indices into `points`: the most score over attendance, and the most attendance over
-     * score (another course, at least [`GRIND_GAP`] points apart).
-     */
-    val `best`: kotlin.Int
-    , 
-    val `grind`: kotlin.Int?
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeWrappedRoi: FfiConverterRustBuffer<WrappedRoi> {
-    override fun read(buf: ByteBuffer): WrappedRoi {
-        return WrappedRoi(
-            FfiConverterSequenceTypeWrappedRoiPoint.read(buf),
-            FfiConverterTypeWrappedScoreSource.read(buf),
-            FfiConverterTypeWrappedRoiVerdict.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterOptionalInt.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: WrappedRoi) = (
-            FfiConverterSequenceTypeWrappedRoiPoint.allocationSize(value.`points`) +
-            FfiConverterTypeWrappedScoreSource.allocationSize(value.`source`) +
-            FfiConverterTypeWrappedRoiVerdict.allocationSize(value.`verdict`) +
-            FfiConverterInt.allocationSize(value.`best`) +
-            FfiConverterOptionalInt.allocationSize(value.`grind`)
-    )
-
-    override fun write(value: WrappedRoi, buf: ByteBuffer) {
-            FfiConverterSequenceTypeWrappedRoiPoint.write(value.`points`, buf)
-            FfiConverterTypeWrappedScoreSource.write(value.`source`, buf)
-            FfiConverterTypeWrappedRoiVerdict.write(value.`verdict`, buf)
-            FfiConverterInt.write(value.`best`, buf)
-            FfiConverterOptionalInt.write(value.`grind`, buf)
-    }
-}
-
-
-
-data class WrappedRoiPoint (
-    val `course`: kotlin.String
-    , 
-    /**
-     * Percent, rounded up as VTOP does.
-     */
-    val `attendance`: kotlin.Int
-    , 
-    /**
-     * Out of 100.
-     */
-    val `score`: kotlin.Int
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeWrappedRoiPoint: FfiConverterRustBuffer<WrappedRoiPoint> {
-    override fun read(buf: ByteBuffer): WrappedRoiPoint {
-        return WrappedRoiPoint(
-            FfiConverterString.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: WrappedRoiPoint) = (
-            FfiConverterString.allocationSize(value.`course`) +
-            FfiConverterInt.allocationSize(value.`attendance`) +
-            FfiConverterInt.allocationSize(value.`score`)
-    )
-
-    override fun write(value: WrappedRoiPoint, buf: ByteBuffer) {
-            FfiConverterString.write(value.`course`, buf)
-            FfiConverterInt.write(value.`attendance`, buf)
-            FfiConverterInt.write(value.`score`, buf)
-    }
-}
-
-
-
-data class WrappedSemesterGpa (
-    /**
-     * "Nov '25", as the grade history's trend.
-     */
-    val `short`: kotlin.String
-    , 
-    val `gpa`: kotlin.Double
-    , 
-    val `current`: kotlin.Boolean
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeWrappedSemesterGpa: FfiConverterRustBuffer<WrappedSemesterGpa> {
-    override fun read(buf: ByteBuffer): WrappedSemesterGpa {
-        return WrappedSemesterGpa(
-            FfiConverterString.read(buf),
-            FfiConverterDouble.read(buf),
-            FfiConverterBoolean.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: WrappedSemesterGpa) = (
-            FfiConverterString.allocationSize(value.`short`) +
-            FfiConverterDouble.allocationSize(value.`gpa`) +
-            FfiConverterBoolean.allocationSize(value.`current`)
-    )
-
-    override fun write(value: WrappedSemesterGpa, buf: ByteBuffer) {
-            FfiConverterString.write(value.`short`, buf)
-            FfiConverterDouble.write(value.`gpa`, buf)
-            FfiConverterBoolean.write(value.`current`, buf)
-    }
-}
-
-
-
-data class WrappedSpan (
-    /**
-     * "CAT-I", "CAT-II", "FAT".
-     */
-    val `name`: kotlin.String
-    , 
-    val `firstDay`: kotlin.Int
-    , 
-    val `lastDay`: kotlin.Int
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeWrappedSpan: FfiConverterRustBuffer<WrappedSpan> {
-    override fun read(buf: ByteBuffer): WrappedSpan {
-        return WrappedSpan(
-            FfiConverterString.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: WrappedSpan) = (
-            FfiConverterString.allocationSize(value.`name`) +
-            FfiConverterInt.allocationSize(value.`firstDay`) +
-            FfiConverterInt.allocationSize(value.`lastDay`)
-    )
-
-    override fun write(value: WrappedSpan, buf: ByteBuffer) {
-            FfiConverterString.write(value.`name`, buf)
-            FfiConverterInt.write(value.`firstDay`, buf)
-            FfiConverterInt.write(value.`lastDay`, buf)
-    }
-}
-
-
-
-/**
- * The pages [`Core::wrapped_stale`] says to fetch.
- */
-data class WrappedStale (
-    val `grades`: kotlin.Boolean
-    , 
-    val `gradeHistory`: kotlin.Boolean
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeWrappedStale: FfiConverterRustBuffer<WrappedStale> {
-    override fun read(buf: ByteBuffer): WrappedStale {
-        return WrappedStale(
-            FfiConverterBoolean.read(buf),
-            FfiConverterBoolean.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: WrappedStale) = (
-            FfiConverterBoolean.allocationSize(value.`grades`) +
-            FfiConverterBoolean.allocationSize(value.`gradeHistory`)
-    )
-
-    override fun write(value: WrappedStale, buf: ByteBuffer) {
-            FfiConverterBoolean.write(value.`grades`, buf)
-            FfiConverterBoolean.write(value.`gradeHistory`, buf)
-    }
-}
-
-
-
-data class WrappedStreak (
-    val `length`: kotlin.Int
-    , 
-    val `firstDay`: kotlin.Int
-    , 
-    val `lastDay`: kotlin.Int
-    , 
-    val `perfectWeeks`: kotlin.Int
-    , 
-    /**
-     * Posted classes before the run, in time order: where it starts among [`Self::total`].
-     */
-    val `offset`: kotlin.Int
-    , 
-    /**
-     * Posted classes (present, on duty or absent), the classes the run is counted over.
-     */
-    val `total`: kotlin.Int
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeWrappedStreak: FfiConverterRustBuffer<WrappedStreak> {
-    override fun read(buf: ByteBuffer): WrappedStreak {
-        return WrappedStreak(
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: WrappedStreak) = (
-            FfiConverterInt.allocationSize(value.`length`) +
-            FfiConverterInt.allocationSize(value.`firstDay`) +
-            FfiConverterInt.allocationSize(value.`lastDay`) +
-            FfiConverterInt.allocationSize(value.`perfectWeeks`) +
-            FfiConverterInt.allocationSize(value.`offset`) +
-            FfiConverterInt.allocationSize(value.`total`)
-    )
-
-    override fun write(value: WrappedStreak, buf: ByteBuffer) {
-            FfiConverterInt.write(value.`length`, buf)
-            FfiConverterInt.write(value.`firstDay`, buf)
-            FfiConverterInt.write(value.`lastDay`, buf)
-            FfiConverterInt.write(value.`perfectWeeks`, buf)
-            FfiConverterInt.write(value.`offset`, buf)
-            FfiConverterInt.write(value.`total`, buf)
-    }
-}
-
-
-
-/**
- * Attended classes; a lab session is one class of 100 minutes.
- */
-data class WrappedTime (
-    val `classes`: kotlin.Int
-    , 
-    val `minutes`: kotlin.Int
-    , 
-    val `labMinutes`: kotlin.Int
-    , 
-    /**
-     * 0 = Monday.
-     */
-    val `busiestWeekday`: kotlin.Int
-    , 
-    /**
-     * Attended classes by weekday in VTOP's units (a lab session is two), Monday first; 7 long.
-     */
-    val `classesByWeekday`: List<kotlin.Int>
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeWrappedTime: FfiConverterRustBuffer<WrappedTime> {
-    override fun read(buf: ByteBuffer): WrappedTime {
-        return WrappedTime(
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterSequenceInt.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: WrappedTime) = (
-            FfiConverterInt.allocationSize(value.`classes`) +
-            FfiConverterInt.allocationSize(value.`minutes`) +
-            FfiConverterInt.allocationSize(value.`labMinutes`) +
-            FfiConverterInt.allocationSize(value.`busiestWeekday`) +
-            FfiConverterSequenceInt.allocationSize(value.`classesByWeekday`)
-    )
-
-    override fun write(value: WrappedTime, buf: ByteBuffer) {
-            FfiConverterInt.write(value.`classes`, buf)
-            FfiConverterInt.write(value.`minutes`, buf)
-            FfiConverterInt.write(value.`labMinutes`, buf)
-            FfiConverterInt.write(value.`busiestWeekday`, buf)
-            FfiConverterSequenceInt.write(value.`classesByWeekday`, buf)
-    }
-}
-
-
-
-data class WrappedTrack (
-    /**
-     * 1 to 5.
-     */
-    val `number`: kotlin.Int
-    , 
-    val `slot`: WrappedTrackSlot
-    , 
-    val `title`: kotlin.String
-    , 
-    /**
-     * The fact behind it: "8 AM classes: 64%".
-     */
-    val `statLine`: kotlin.String
-    , 
-    /**
-     * "6:04": `duration_secs` as "m:ss".
-     */
-    val `duration`: kotlin.String
-    , 
-    val `durationSecs`: kotlin.Int
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeWrappedTrack: FfiConverterRustBuffer<WrappedTrack> {
-    override fun read(buf: ByteBuffer): WrappedTrack {
-        return WrappedTrack(
-            FfiConverterInt.read(buf),
-            FfiConverterTypeWrappedTrackSlot.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterInt.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: WrappedTrack) = (
-            FfiConverterInt.allocationSize(value.`number`) +
-            FfiConverterTypeWrappedTrackSlot.allocationSize(value.`slot`) +
-            FfiConverterString.allocationSize(value.`title`) +
-            FfiConverterString.allocationSize(value.`statLine`) +
-            FfiConverterString.allocationSize(value.`duration`) +
-            FfiConverterInt.allocationSize(value.`durationSecs`)
-    )
-
-    override fun write(value: WrappedTrack, buf: ByteBuffer) {
-            FfiConverterInt.write(value.`number`, buf)
-            FfiConverterTypeWrappedTrackSlot.write(value.`slot`, buf)
-            FfiConverterString.write(value.`title`, buf)
-            FfiConverterString.write(value.`statLine`, buf)
-            FfiConverterString.write(value.`duration`, buf)
-            FfiConverterInt.write(value.`durationSecs`, buf)
-    }
-}
-
-
-
-/**
- * A title the facts earn and how strongly, 1 to 100.
- */
-data class WrappedTrait (
-    val `title`: WrappedTitle
-    , 
-    val `score`: kotlin.Int
-    , 
-    /**
-     * Left out with Hide grades, and with Hide hostel and outings.
-     */
-    val `grades`: kotlin.Boolean
-    , 
-    val `hostel`: kotlin.Boolean
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeWrappedTrait: FfiConverterRustBuffer<WrappedTrait> {
-    override fun read(buf: ByteBuffer): WrappedTrait {
-        return WrappedTrait(
-            FfiConverterTypeWrappedTitle.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterBoolean.read(buf),
-            FfiConverterBoolean.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: WrappedTrait) = (
-            FfiConverterTypeWrappedTitle.allocationSize(value.`title`) +
-            FfiConverterInt.allocationSize(value.`score`) +
-            FfiConverterBoolean.allocationSize(value.`grades`) +
-            FfiConverterBoolean.allocationSize(value.`hostel`)
-    )
-
-    override fun write(value: WrappedTrait, buf: ByteBuffer) {
-            FfiConverterTypeWrappedTitle.write(value.`title`, buf)
-            FfiConverterInt.write(value.`score`, buf)
-            FfiConverterBoolean.write(value.`grades`, buf)
-            FfiConverterBoolean.write(value.`hostel`, buf)
-    }
-}
-
-
-
-/**
- * Absences VTOP put down to a missing punch ("No punch found during class hours between faculty
- * punch."); classes counted once, a lab session too.
- */
-data class WrappedTraps (
-    val `trapped`: kotlin.Int
-    , 
-    /**
-     * Every absence.
-     */
-    val `absences`: kotlin.Int
-    , 
-    /**
-     * Of `trapped`, on days with a cached biometric copy, and of those, with a class punch from
-     * [`PUNCH_EARLY`] minutes before the class to its end.
-     */
-    val `checked`: kotlin.Int
-    , 
-    val `punched`: kotlin.Int
-    , 
-    /**
-     * The courses with the most, up to 3, most first; `percent` is the count.
-     */
-    val `byCourse`: List<WrappedCourse>
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeWrappedTraps: FfiConverterRustBuffer<WrappedTraps> {
-    override fun read(buf: ByteBuffer): WrappedTraps {
-        return WrappedTraps(
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterSequenceTypeWrappedCourse.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: WrappedTraps) = (
-            FfiConverterInt.allocationSize(value.`trapped`) +
-            FfiConverterInt.allocationSize(value.`absences`) +
-            FfiConverterInt.allocationSize(value.`checked`) +
-            FfiConverterInt.allocationSize(value.`punched`) +
-            FfiConverterSequenceTypeWrappedCourse.allocationSize(value.`byCourse`)
-    )
-
-    override fun write(value: WrappedTraps, buf: ByteBuffer) {
-            FfiConverterInt.write(value.`trapped`, buf)
-            FfiConverterInt.write(value.`absences`, buf)
-            FfiConverterInt.write(value.`checked`, buf)
-            FfiConverterInt.write(value.`punched`, buf)
-            FfiConverterSequenceTypeWrappedCourse.write(value.`byCourse`, buf)
-    }
-}
-
-
-
-data class WrappedWeekSlot (
-    /**
-     * 0 = Monday.
-     */
-    val `day`: kotlin.Int
-    , 
-    val `start`: kotlin.Int
-    , 
-    val `end`: kotlin.Int
-    , 
-    val `lab`: kotlin.Boolean
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeWrappedWeekSlot: FfiConverterRustBuffer<WrappedWeekSlot> {
-    override fun read(buf: ByteBuffer): WrappedWeekSlot {
-        return WrappedWeekSlot(
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterBoolean.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: WrappedWeekSlot) = (
-            FfiConverterInt.allocationSize(value.`day`) +
-            FfiConverterInt.allocationSize(value.`start`) +
-            FfiConverterInt.allocationSize(value.`end`) +
-            FfiConverterBoolean.allocationSize(value.`lab`)
-    )
-
-    override fun write(value: WrappedWeekSlot, buf: ByteBuffer) {
-            FfiConverterInt.write(value.`day`, buf)
-            FfiConverterInt.write(value.`start`, buf)
-            FfiConverterInt.write(value.`end`, buf)
-            FfiConverterBoolean.write(value.`lab`, buf)
     }
 }
 
@@ -32988,7 +23781,7 @@ sealed class AssistantAsk {
      * picked sheet (else the first), with their mess timings.
      */
     data class MessMenu(
-        val `tables`: List<vitapmate.core.MessTable>, 
+        val `tables`: List<vitapmate.domain.MessTable>, 
         val `name`: kotlin.String, 
         val `daysFromToday`: kotlin.Int) : AssistantAsk()
         
@@ -33468,361 +24261,6 @@ public object FfiConverterTypeCacheScope: FfiConverterRustBuffer<CacheScope> {
 
 
 /**
- * What a calendar day is.
- */
-sealed class CalendarKind {
-    
-    /**
-     * Classes as usual; `title` names any event on the day.
-     */
-    object Instructional : CalendarKind()
-    
-    
-    /**
-     * Classes on a day that is usually off, or on another weekday's
-     * timetable: `follows` is that weekday (0 = Monday) when VTOP names it.
-     */
-    data class WorkingDay(
-        val `follows`: kotlin.Int?) : CalendarKind()
-        
-    {
-        
-
-        companion object
-    }
-    
-    /**
-     * A class day whose labs are the lab exam; theory classes meet.
-     */
-    object LabFat : CalendarKind()
-    
-    
-    object Holiday : CalendarKind()
-    
-    
-    object NoInstructional : CalendarKind()
-    
-    
-    /**
-     * "CAT-I", "CAT-II", "FAT".
-     */
-    data class Exam(
-        val `name`: kotlin.String) : CalendarKind()
-        
-    {
-        
-
-        companion object
-    }
-    
-    /**
-     * Something the app does not know; no classes.
-     */
-    object Other : CalendarKind()
-    
-    
-
-    
-
-    
-    
-
-
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeCalendarKind : FfiConverterRustBuffer<CalendarKind>{
-    override fun read(buf: ByteBuffer): CalendarKind {
-        return when(buf.getInt()) {
-            1 -> CalendarKind.Instructional
-            2 -> CalendarKind.WorkingDay(
-                FfiConverterOptionalInt.read(buf),
-                )
-            3 -> CalendarKind.LabFat
-            4 -> CalendarKind.Holiday
-            5 -> CalendarKind.NoInstructional
-            6 -> CalendarKind.Exam(
-                FfiConverterString.read(buf),
-                )
-            7 -> CalendarKind.Other
-            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
-        }
-    }
-
-    override fun allocationSize(value: CalendarKind): ULong = when(value) {
-        is CalendarKind.Instructional -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-            )
-        }
-        is CalendarKind.WorkingDay -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-                + FfiConverterOptionalInt.allocationSize(value.`follows`)
-            )
-        }
-        is CalendarKind.LabFat -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-            )
-        }
-        is CalendarKind.Holiday -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-            )
-        }
-        is CalendarKind.NoInstructional -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-            )
-        }
-        is CalendarKind.Exam -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-                + FfiConverterString.allocationSize(value.`name`)
-            )
-        }
-        is CalendarKind.Other -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-            )
-        }
-    }
-
-    override fun write(value: CalendarKind, buf: ByteBuffer) {
-        when(value) {
-            is CalendarKind.Instructional -> {
-                buf.putInt(1)
-                Unit
-            }
-            is CalendarKind.WorkingDay -> {
-                buf.putInt(2)
-                FfiConverterOptionalInt.write(value.`follows`, buf)
-                Unit
-            }
-            is CalendarKind.LabFat -> {
-                buf.putInt(3)
-                Unit
-            }
-            is CalendarKind.Holiday -> {
-                buf.putInt(4)
-                Unit
-            }
-            is CalendarKind.NoInstructional -> {
-                buf.putInt(5)
-                Unit
-            }
-            is CalendarKind.Exam -> {
-                buf.putInt(6)
-                FfiConverterString.write(value.`name`, buf)
-                Unit
-            }
-            is CalendarKind.Other -> {
-                buf.putInt(7)
-                Unit
-            }
-        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
-    }
-}
-
-
-
-
-
-
-enum class CalendarMark {
-    
-    EXAM,
-    LAB_FAT,
-    HOLIDAY,
-    NO_CLASSES,
-    SPECIAL,
-    CLASSES;
-
-    
-
-
-    companion object
-}
-
-
-/**
- * @suppress
- */
-public object FfiConverterTypeCalendarMark: FfiConverterRustBuffer<CalendarMark> {
-    override fun read(buf: ByteBuffer) = try {
-        CalendarMark.values()[buf.getInt() - 1]
-    } catch (e: IndexOutOfBoundsException) {
-        throw RuntimeException("invalid enum value, something is very wrong!!", e)
-    }
-
-    override fun allocationSize(value: CalendarMark) = 4UL
-
-    override fun write(value: CalendarMark, buf: ByteBuffer) {
-        buf.putInt(value.ordinal + 1)
-    }
-}
-
-
-
-
-
-
-enum class ChangeKind {
-    
-    ATTENDANCE,
-    MARKS,
-    TIMETABLE,
-    EXAMS,
-    GRADES,
-    OUTING,
-    FILES,
-    CALENDAR;
-
-    
-
-
-    companion object
-}
-
-
-/**
- * @suppress
- */
-public object FfiConverterTypeChangeKind: FfiConverterRustBuffer<ChangeKind> {
-    override fun read(buf: ByteBuffer) = try {
-        ChangeKind.values()[buf.getInt() - 1]
-    } catch (e: IndexOutOfBoundsException) {
-        throw RuntimeException("invalid enum value, something is very wrong!!", e)
-    }
-
-    override fun allocationSize(value: ChangeKind) = 4UL
-
-    override fun write(value: ChangeKind, buf: ByteBuffer) {
-        buf.putInt(value.ordinal + 1)
-    }
-}
-
-
-
-
-
-
-enum class ClassDay {
-    
-    HELD,
-    LAB_FAT,
-    OFF;
-
-    
-
-
-    companion object
-}
-
-
-/**
- * @suppress
- */
-public object FfiConverterTypeClassDay: FfiConverterRustBuffer<ClassDay> {
-    override fun read(buf: ByteBuffer) = try {
-        ClassDay.values()[buf.getInt() - 1]
-    } catch (e: IndexOutOfBoundsException) {
-        throw RuntimeException("invalid enum value, something is very wrong!!", e)
-    }
-
-    override fun allocationSize(value: ClassDay) = 4UL
-
-    override fun write(value: ClassDay, buf: ByteBuffer) {
-        buf.putInt(value.ordinal + 1)
-    }
-}
-
-
-
-
-
-
-enum class ClassKind {
-    
-    THEORY,
-    LAB;
-
-    
-
-
-    companion object
-}
-
-
-/**
- * @suppress
- */
-public object FfiConverterTypeClassKind: FfiConverterRustBuffer<ClassKind> {
-    override fun read(buf: ByteBuffer) = try {
-        ClassKind.values()[buf.getInt() - 1]
-    } catch (e: IndexOutOfBoundsException) {
-        throw RuntimeException("invalid enum value, something is very wrong!!", e)
-    }
-
-    override fun allocationSize(value: ClassKind) = 4UL
-
-    override fun write(value: ClassKind, buf: ByteBuffer) {
-        buf.putInt(value.ordinal + 1)
-    }
-}
-
-
-
-
-
-
-enum class ClassStatus {
-    
-    PRESENT,
-    ON_DUTY,
-    ABSENT,
-    OTHER;
-
-    
-
-
-    companion object
-}
-
-
-/**
- * @suppress
- */
-public object FfiConverterTypeClassStatus: FfiConverterRustBuffer<ClassStatus> {
-    override fun read(buf: ByteBuffer) = try {
-        ClassStatus.values()[buf.getInt() - 1]
-    } catch (e: IndexOutOfBoundsException) {
-        throw RuntimeException("invalid enum value, something is very wrong!!", e)
-    }
-
-    override fun allocationSize(value: ClassStatus) = 4UL
-
-    override fun write(value: ClassStatus, buf: ByteBuffer) {
-        buf.putInt(value.ordinal + 1)
-    }
-}
-
-
-
-
-
-/**
  * The class on now, else the next one within a week.
  */
 sealed class ClassUp {
@@ -33838,9 +24276,9 @@ sealed class ClassUp {
      */
     data class Up(
         val `day`: kotlin.Int, 
-        val `slot`: vitapmate.core.ClassSlot, 
+        val `slot`: vitapmate.domain.ClassSlot, 
         val `onNow`: kotlin.Boolean, 
-        val `classes`: List<vitapmate.core.ClassSlot>) : ClassUp()
+        val `classes`: List<vitapmate.domain.ClassSlot>) : ClassUp()
         
     {
         
@@ -34310,41 +24748,6 @@ public object FfiConverterTypeConsentAsk : FfiConverterRustBuffer<ConsentAsk>{
                 Unit
             }
         }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
-    }
-}
-
-
-
-
-
-
-enum class ContactKind {
-    
-    PHONE,
-    EMAIL,
-    WHATS_APP;
-
-    
-
-
-    companion object
-}
-
-
-/**
- * @suppress
- */
-public object FfiConverterTypeContactKind: FfiConverterRustBuffer<ContactKind> {
-    override fun read(buf: ByteBuffer) = try {
-        ContactKind.values()[buf.getInt() - 1]
-    } catch (e: IndexOutOfBoundsException) {
-        throw RuntimeException("invalid enum value, something is very wrong!!", e)
-    }
-
-    override fun allocationSize(value: ContactKind) = 4UL
-
-    override fun write(value: ContactKind, buf: ByteBuffer) {
-        buf.putInt(value.ordinal + 1)
     }
 }
 
@@ -37137,52 +27540,6 @@ public object FfiConverterTypeLogLevel: FfiConverterRustBuffer<LogLevel> {
 
 
 
-
-enum class Meal {
-    
-    BREAKFAST,
-    LUNCH,
-    SNACKS,
-    DINNER;
-
-     fun `label`(): kotlin.String {
-            return FfiConverterString.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_meal_label(FfiConverterTypeMeal.lower(this),
-        _status)
-}
-    )
-    }
-    
-
-    
-
-
-    companion object
-}
-
-
-/**
- * @suppress
- */
-public object FfiConverterTypeMeal: FfiConverterRustBuffer<Meal> {
-    override fun read(buf: ByteBuffer) = try {
-        Meal.values()[buf.getInt() - 1]
-    } catch (e: IndexOutOfBoundsException) {
-        throw RuntimeException("invalid enum value, something is very wrong!!", e)
-    }
-
-    override fun allocationSize(value: Meal) = 4UL
-
-    override fun write(value: Meal, buf: ByteBuffer) {
-        buf.putInt(value.ordinal + 1)
-    }
-}
-
-
-
-
-
 /**
  * Why a file can't be saved as a table menu, or (OldMonth) what to know before saving it.
  */
@@ -37337,72 +27694,6 @@ public object FfiConverterTypeMessKind: FfiConverterRustBuffer<MessKind> {
 
 
 
-
-
-/**
- * Why a spreadsheet failed to parse as a mess menu. Field is `reason` (not `message`) because
- * Kotlin `Exception` already declares `message`.
- */
-sealed class MessMenuException: kotlin.Exception() {
-    
-    class Format(
-        
-        val `reason`: kotlin.String
-        ) : MessMenuException() {
-        override val message
-            get() = "reason=${ `reason` }"
-    }
-    
-
-    
-
-
-    companion object ErrorHandler : UniffiRustCallStatusErrorHandler<MessMenuException> {
-        override fun lift(error_buf: RustBuffer.ByValue): MessMenuException = FfiConverterTypeMessMenuError.lift(error_buf)
-    }
-
-    
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeMessMenuError : FfiConverterRustBuffer<MessMenuException> {
-    override fun read(buf: ByteBuffer): MessMenuException {
-        
-
-        return when(buf.getInt()) {
-            1 -> MessMenuException.Format(
-                FfiConverterString.read(buf),
-                )
-            else -> throw RuntimeException("invalid error enum value, something is very wrong!!")
-        }
-    }
-
-    override fun allocationSize(value: MessMenuException): ULong {
-        return when(value) {
-            is MessMenuException.Format -> (
-                // Add the size for the Int that specifies the variant plus the size needed for all fields
-                4UL
-                + FfiConverterString.allocationSize(value.`reason`)
-            )
-        }
-    }
-
-    override fun write(value: MessMenuException, buf: ByteBuffer) {
-        when(value) {
-            is MessMenuException.Format -> {
-                buf.putInt(1)
-                FfiConverterString.write(value.`reason`, buf)
-                Unit
-            }
-        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
-    }
-
-}
-
-
-
 /**
  * Where the menu stands against today. Only a dated table menu leaves [`MessPhase::Ready`].
  */
@@ -37553,7 +27844,7 @@ sealed class MessSource {
      * A spreadsheet read as the menu, on the picked sheet (an index into `menu.sheets`).
      */
     data class Table(
-        val `menu`: vitapmate.core.MessMenu, 
+        val `menu`: vitapmate.domain.MessMenu, 
         val `sheet`: kotlin.UInt) : MessSource()
         
     {
@@ -37757,7 +28048,7 @@ sealed class NowTab {
      * From half an hour before a meal until it ends, with a mess menu set.
      */
     data class Meal(
-        val `meal`: vitapmate.core.Meal) : NowTab()
+        val `meal`: vitapmate.domain.Meal) : NowTab()
         
     {
         
@@ -37922,76 +28213,6 @@ public object FfiConverterTypeOtpSource: FfiConverterRustBuffer<OtpSource> {
 
 
 
-
-enum class OutingKind {
-    
-    GENERAL,
-    WEEKEND;
-
-    
-
-
-    companion object
-}
-
-
-/**
- * @suppress
- */
-public object FfiConverterTypeOutingKind: FfiConverterRustBuffer<OutingKind> {
-    override fun read(buf: ByteBuffer) = try {
-        OutingKind.values()[buf.getInt() - 1]
-    } catch (e: IndexOutOfBoundsException) {
-        throw RuntimeException("invalid enum value, something is very wrong!!", e)
-    }
-
-    override fun allocationSize(value: OutingKind) = 4UL
-
-    override fun write(value: OutingKind, buf: ByteBuffer) {
-        buf.putInt(value.ordinal + 1)
-    }
-}
-
-
-
-
-
-
-enum class OutingStanding {
-    
-    PENDING,
-    APPROVED,
-    REJECTED,
-    OTHER;
-
-    
-
-
-    companion object
-}
-
-
-/**
- * @suppress
- */
-public object FfiConverterTypeOutingStanding: FfiConverterRustBuffer<OutingStanding> {
-    override fun read(buf: ByteBuffer) = try {
-        OutingStanding.values()[buf.getInt() - 1]
-    } catch (e: IndexOutOfBoundsException) {
-        throw RuntimeException("invalid enum value, something is very wrong!!", e)
-    }
-
-    override fun allocationSize(value: OutingStanding) = 4UL
-
-    override fun write(value: OutingStanding, buf: ByteBuffer) {
-        buf.putInt(value.ordinal + 1)
-    }
-}
-
-
-
-
-
 /**
  * What the live updates do about an outing request (keyed `<kind>.<key>`).
  */
@@ -37999,7 +28220,7 @@ sealed class OutingUpdate {
     
     data class Show(
         val `key`: kotlin.String, 
-        val `request`: vitapmate.core.OutingRequest) : OutingUpdate()
+        val `request`: vitapmate.domain.OutingRequest) : OutingUpdate()
         
     {
         
@@ -39027,41 +29248,6 @@ public object FfiConverterTypeProofOpened : FfiConverterRustBuffer<ProofOpened>{
 
 
 
-
-enum class PunchKind {
-    
-    ENTRY,
-    EXIT,
-    OTHER;
-
-    
-
-
-    companion object
-}
-
-
-/**
- * @suppress
- */
-public object FfiConverterTypePunchKind: FfiConverterRustBuffer<PunchKind> {
-    override fun read(buf: ByteBuffer) = try {
-        PunchKind.values()[buf.getInt() - 1]
-    } catch (e: IndexOutOfBoundsException) {
-        throw RuntimeException("invalid enum value, something is very wrong!!", e)
-    }
-
-    override fun allocationSize(value: PunchKind) = 4UL
-
-    override fun write(value: PunchKind, buf: ByteBuffer) {
-        buf.putInt(value.ordinal + 1)
-    }
-}
-
-
-
-
-
 /**
  * What the sheet gave.
  */
@@ -39343,55 +29529,6 @@ public object FfiConverterTypeRunTrigger: FfiConverterRustBuffer<RunTrigger> {
 
 
 
-/**
- * How an assessment, or a course so far, went.
- */
-
-enum class ScoreBand {
-    
-    /**
-     * 75% or more.
-     */
-    STRONG,
-    /**
-     * 60% to 75%.
-     */
-    FAIR,
-    /**
-     * Under 60%.
-     */
-    LOW,
-    ABSENT,
-    NOT_POSTED;
-
-    
-
-
-    companion object
-}
-
-
-/**
- * @suppress
- */
-public object FfiConverterTypeScoreBand: FfiConverterRustBuffer<ScoreBand> {
-    override fun read(buf: ByteBuffer) = try {
-        ScoreBand.values()[buf.getInt() - 1]
-    } catch (e: IndexOutOfBoundsException) {
-        throw RuntimeException("invalid enum value, something is very wrong!!", e)
-    }
-
-    override fun allocationSize(value: ScoreBand) = 4UL
-
-    override fun write(value: ScoreBand, buf: ByteBuffer) {
-        buf.putInt(value.ordinal + 1)
-    }
-}
-
-
-
-
-
 
 
 /**
@@ -39597,7 +29734,7 @@ sealed class SemesterState {
      * The list, and what its refresh is doing.
      */
     data class Ready(
-        val `semesters`: vitapmate.core.Semesters, 
+        val `semesters`: vitapmate.domain.Semesters, 
         val `activity`: vitapmate.core.PageActivity) : SemesterState()
         
     {
@@ -40524,7 +30661,7 @@ sealed class SettingChange {
      * None resets to VIT-AP's.
      */
     data class MessTimings(
-        val `windows`: List<vitapmate.core.MealWindow>?) : SettingChange()
+        val `windows`: List<vitapmate.domain.MealWindow>?) : SettingChange()
         
     {
         
@@ -40542,7 +30679,7 @@ sealed class SettingChange {
     }
     
     data class Notifies(
-        val `kind`: vitapmate.core.ChangeKind, 
+        val `kind`: vitapmate.domain.ChangeKind, 
         val `on`: kotlin.Boolean) : SettingChange()
         
     {
@@ -42265,57 +32402,6 @@ public object FfiConverterTypeSyncResume: FfiConverterRustBuffer<SyncResume> {
 
 
 
-/**
- * What the planned semester needs for the target CGPA.
- */
-
-enum class TargetOutlook {
-    
-    /**
-     * Reached whatever the semester's grades.
-     */
-    REACHED,
-    /**
-     * The planned grades get there.
-     */
-    ON_TRACK,
-    /**
-     * Needs [`GpaPlan::needed`].
-     */
-    NEEDS,
-    /**
-     * Needs over 10.
-     */
-    OUT_OF_REACH;
-
-    
-
-
-    companion object
-}
-
-
-/**
- * @suppress
- */
-public object FfiConverterTypeTargetOutlook: FfiConverterRustBuffer<TargetOutlook> {
-    override fun read(buf: ByteBuffer) = try {
-        TargetOutlook.values()[buf.getInt() - 1]
-    } catch (e: IndexOutOfBoundsException) {
-        throw RuntimeException("invalid enum value, something is very wrong!!", e)
-    }
-
-    override fun allocationSize(value: TargetOutlook) = 4UL
-
-    override fun write(value: TargetOutlook, buf: ByteBuffer) {
-        buf.putInt(value.ordinal + 1)
-    }
-}
-
-
-
-
-
 
 enum class ThemeMode {
     
@@ -42664,529 +32750,6 @@ public object FfiConverterTypeTunableKey: FfiConverterRustBuffer<TunableKey> {
 
 
 
-/**
- * What to do with one GET for a VTOP subresource.
- */
-sealed class VtopAssetPlan {
-    
-    /**
-     * Not a static file kept here: the web view loads it itself.
-     */
-    object Pass : VtopAssetPlan()
-    
-    
-    /**
-     * Nothing saved yet: fetch it, then serve it.
-     */
-    object Fetch : VtopAssetPlan()
-    
-    
-    /**
-     * A script: check it first (old JS on a new page can break it); the saved copy when the
-     * check fails.
-     */
-    object CheckFirst : VtopAssetPlan()
-    
-    
-    /**
-     * Serve the saved copy; `recheck`: check it in the background too (a change shows next open).
-     */
-    data class Serve(
-        val `recheck`: kotlin.Boolean) : VtopAssetPlan()
-        
-    {
-        
-
-        companion object
-    }
-    
-
-    
-
-    
-    
-
-
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeVtopAssetPlan : FfiConverterRustBuffer<VtopAssetPlan>{
-    override fun read(buf: ByteBuffer): VtopAssetPlan {
-        return when(buf.getInt()) {
-            1 -> VtopAssetPlan.Pass
-            2 -> VtopAssetPlan.Fetch
-            3 -> VtopAssetPlan.CheckFirst
-            4 -> VtopAssetPlan.Serve(
-                FfiConverterBoolean.read(buf),
-                )
-            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
-        }
-    }
-
-    override fun allocationSize(value: VtopAssetPlan): ULong = when(value) {
-        is VtopAssetPlan.Pass -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-            )
-        }
-        is VtopAssetPlan.Fetch -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-            )
-        }
-        is VtopAssetPlan.CheckFirst -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-            )
-        }
-        is VtopAssetPlan.Serve -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-                + FfiConverterBoolean.allocationSize(value.`recheck`)
-            )
-        }
-    }
-
-    override fun write(value: VtopAssetPlan, buf: ByteBuffer) {
-        when(value) {
-            is VtopAssetPlan.Pass -> {
-                buf.putInt(1)
-                Unit
-            }
-            is VtopAssetPlan.Fetch -> {
-                buf.putInt(2)
-                Unit
-            }
-            is VtopAssetPlan.CheckFirst -> {
-                buf.putInt(3)
-                Unit
-            }
-            is VtopAssetPlan.Serve -> {
-                buf.putInt(4)
-                FfiConverterBoolean.write(value.`recheck`, buf)
-                Unit
-            }
-        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
-    }
-}
-
-
-
-
-
-/**
- * The run of the line, by [`COMEBACK_POINTS`].
- */
-
-enum class WrappedArcShape {
-    
-    /**
-     * Fell, then came back up.
-     */
-    COMEBACK,
-    /**
-     * Ended lower than it started.
-     */
-    SLIDE,
-    /**
-     * Ended higher than it started.
-     */
-    CLIMB,
-    STEADY;
-
-    
-
-
-    companion object
-}
-
-
-/**
- * @suppress
- */
-public object FfiConverterTypeWrappedArcShape: FfiConverterRustBuffer<WrappedArcShape> {
-    override fun read(buf: ByteBuffer) = try {
-        WrappedArcShape.values()[buf.getInt() - 1]
-    } catch (e: IndexOutOfBoundsException) {
-        throw RuntimeException("invalid enum value, something is very wrong!!", e)
-    }
-
-    override fun allocationSize(value: WrappedArcShape) = 4UL
-
-    override fun write(value: WrappedArcShape, buf: ByteBuffer) {
-        buf.putInt(value.ordinal + 1)
-    }
-}
-
-
-
-
-
-
-enum class WrappedDay {
-    
-    /**
-     * Before the first class day or after the window.
-     */
-    OUTSIDE,
-    /**
-     * A named day off (a festival), without a class.
-     */
-    HOLIDAY,
-    /**
-     * An exam day, without a class.
-     */
-    EXAM,
-    /**
-     * Another day without a counted class.
-     */
-    NO_CLASS,
-    ALL_PRESENT,
-    /**
-     * Every class attended, one or more on duty.
-     */
-    ON_DUTY,
-    /**
-     * Some classes missed.
-     */
-    MIXED,
-    ALL_ABSENT;
-
-    
-
-
-    companion object
-}
-
-
-/**
- * @suppress
- */
-public object FfiConverterTypeWrappedDay: FfiConverterRustBuffer<WrappedDay> {
-    override fun read(buf: ByteBuffer) = try {
-        WrappedDay.values()[buf.getInt() - 1]
-    } catch (e: IndexOutOfBoundsException) {
-        throw RuntimeException("invalid enum value, something is very wrong!!", e)
-    }
-
-    override fun allocationSize(value: WrappedDay) = 4UL
-
-    override fun write(value: WrappedDay, buf: ByteBuffer) {
-        buf.putInt(value.ordinal + 1)
-    }
-}
-
-
-
-
-
-
-enum class WrappedFfcsPart {
-    
-    /**
-     * Fewer 8 AMs.
-     */
-    EARLY,
-    /**
-     * Less waiting between classes.
-     */
-    GAPS,
-    /**
-     * Lunch kept free.
-     */
-    LUNCH,
-    /**
-     * Days without a class.
-     */
-    FREE_DAYS;
-
-    
-
-
-    companion object
-}
-
-
-/**
- * @suppress
- */
-public object FfiConverterTypeWrappedFfcsPart: FfiConverterRustBuffer<WrappedFfcsPart> {
-    override fun read(buf: ByteBuffer) = try {
-        WrappedFfcsPart.values()[buf.getInt() - 1]
-    } catch (e: IndexOutOfBoundsException) {
-        throw RuntimeException("invalid enum value, something is very wrong!!", e)
-    }
-
-    override fun allocationSize(value: WrappedFfcsPart) = 4UL
-
-    override fun write(value: WrappedFfcsPart, buf: ByteBuffer) {
-        buf.putInt(value.ordinal + 1)
-    }
-}
-
-
-
-
-
-
-enum class WrappedGrade {
-    
-    S,
-    A,
-    B,
-    C,
-    D,
-    E;
-
-    
-
-
-    companion object
-}
-
-
-/**
- * @suppress
- */
-public object FfiConverterTypeWrappedGrade: FfiConverterRustBuffer<WrappedGrade> {
-    override fun read(buf: ByteBuffer) = try {
-        WrappedGrade.values()[buf.getInt() - 1]
-    } catch (e: IndexOutOfBoundsException) {
-        throw RuntimeException("invalid enum value, something is very wrong!!", e)
-    }
-
-    override fun allocationSize(value: WrappedGrade) = 4UL
-
-    override fun write(value: WrappedGrade, buf: ByteBuffer) {
-        buf.putInt(value.ordinal + 1)
-    }
-}
-
-
-
-
-
-/**
- * The cover's lead colour.
- */
-
-enum class WrappedMixtapeTone {
-    
-    WARNING,
-    ACCENT,
-    SUCCESS,
-    LAB,
-    DANGER;
-
-    
-
-
-    companion object
-}
-
-
-/**
- * @suppress
- */
-public object FfiConverterTypeWrappedMixtapeTone: FfiConverterRustBuffer<WrappedMixtapeTone> {
-    override fun read(buf: ByteBuffer) = try {
-        WrappedMixtapeTone.values()[buf.getInt() - 1]
-    } catch (e: IndexOutOfBoundsException) {
-        throw RuntimeException("invalid enum value, something is very wrong!!", e)
-    }
-
-    override fun allocationSize(value: WrappedMixtapeTone) = 4UL
-
-    override fun write(value: WrappedMixtapeTone, buf: ByteBuffer) {
-        buf.putInt(value.ordinal + 1)
-    }
-}
-
-
-
-
-
-/**
- * From the correlation of attendance and score.
- */
-
-enum class WrappedRoiVerdict {
-    
-    SHOWED_UP_PAID_OFF,
-    BUNKED_AND_ACED,
-    NO_PATTERN;
-
-    
-
-
-    companion object
-}
-
-
-/**
- * @suppress
- */
-public object FfiConverterTypeWrappedRoiVerdict: FfiConverterRustBuffer<WrappedRoiVerdict> {
-    override fun read(buf: ByteBuffer) = try {
-        WrappedRoiVerdict.values()[buf.getInt() - 1]
-    } catch (e: IndexOutOfBoundsException) {
-        throw RuntimeException("invalid enum value, something is very wrong!!", e)
-    }
-
-    override fun allocationSize(value: WrappedRoiVerdict) = 4UL
-
-    override fun write(value: WrappedRoiVerdict, buf: ByteBuffer) {
-        buf.putInt(value.ordinal + 1)
-    }
-}
-
-
-
-
-
-
-enum class WrappedScoreSource {
-    
-    /**
-     * The grand total on the grades page.
-     */
-    TOTAL,
-    /**
-     * Weighted marks so far.
-     */
-    MARKS;
-
-    
-
-
-    companion object
-}
-
-
-/**
- * @suppress
- */
-public object FfiConverterTypeWrappedScoreSource: FfiConverterRustBuffer<WrappedScoreSource> {
-    override fun read(buf: ByteBuffer) = try {
-        WrappedScoreSource.values()[buf.getInt() - 1]
-    } catch (e: IndexOutOfBoundsException) {
-        throw RuntimeException("invalid enum value, something is very wrong!!", e)
-    }
-
-    override fun allocationSize(value: WrappedScoreSource) = 4UL
-
-    override fun write(value: WrappedScoreSource, buf: ByteBuffer) {
-        buf.putInt(value.ordinal + 1)
-    }
-}
-
-
-
-
-
-/**
- * In [`titles::RULES`] order, which breaks ties.
- */
-
-enum class WrappedTitle {
-    
-    TOPPER,
-    GHOST_GENIUS,
-    EXAM_CLUTCH,
-    PERFECTIONIST,
-    COMEBACK,
-    EDGE_WALKER,
-    IRON_STREAK,
-    EARLY_REGULAR,
-    REGULAR,
-    CLUB_CAPTAIN,
-    LAB_RAT,
-    EXPLORER,
-    STAIRMASTER,
-    NIGHT_OWL,
-    /**
-     * Nothing else matched.
-     */
-    STEADY_CRUISER;
-
-    
-
-
-    companion object
-}
-
-
-/**
- * @suppress
- */
-public object FfiConverterTypeWrappedTitle: FfiConverterRustBuffer<WrappedTitle> {
-    override fun read(buf: ByteBuffer) = try {
-        WrappedTitle.values()[buf.getInt() - 1]
-    } catch (e: IndexOutOfBoundsException) {
-        throw RuntimeException("invalid enum value, something is very wrong!!", e)
-    }
-
-    override fun allocationSize(value: WrappedTitle) = 4UL
-
-    override fun write(value: WrappedTitle, buf: ByteBuffer) {
-        buf.putInt(value.ordinal + 1)
-    }
-}
-
-
-
-
-
-/**
- * Where a track's rule belongs on the tape.
- */
-
-enum class WrappedTrackSlot {
-    
-    OPENER,
-    ATTENDANCE,
-    GRIND,
-    CAMPUS,
-    EXAMS,
-    WILDCARD,
-    RESULTS,
-    CLOSER;
-
-    
-
-
-    companion object
-}
-
-
-/**
- * @suppress
- */
-public object FfiConverterTypeWrappedTrackSlot: FfiConverterRustBuffer<WrappedTrackSlot> {
-    override fun read(buf: ByteBuffer) = try {
-        WrappedTrackSlot.values()[buf.getInt() - 1]
-    } catch (e: IndexOutOfBoundsException) {
-        throw RuntimeException("invalid enum value, something is very wrong!!", e)
-    }
-
-    override fun allocationSize(value: WrappedTrackSlot) = 4UL
-
-    override fun write(value: WrappedTrackSlot, buf: ByteBuffer) {
-        buf.putInt(value.ordinal + 1)
-    }
-}
-
-
-
-
-
 
 /**
  * @suppress
@@ -43287,38 +32850,6 @@ public object FfiConverterOptionalLong: FfiConverterRustBuffer<kotlin.Long?> {
 /**
  * @suppress
  */
-public object FfiConverterOptionalDouble: FfiConverterRustBuffer<kotlin.Double?> {
-    override fun read(buf: ByteBuffer): kotlin.Double? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterDouble.read(buf)
-    }
-
-    override fun allocationSize(value: kotlin.Double?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterDouble.allocationSize(value)
-        }
-    }
-
-    override fun write(value: kotlin.Double?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterDouble.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
 public object FfiConverterOptionalString: FfiConverterRustBuffer<kotlin.String?> {
     override fun read(buf: ByteBuffer): kotlin.String? {
         if (buf.get().toInt() == 0) {
@@ -43373,38 +32904,6 @@ public object FfiConverterOptionalTypeAcademicCalendar: FfiConverterRustBuffer<A
         } else {
             buf.put(1)
             FfiConverterTypeAcademicCalendar.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterOptionalTypeAskerIp: FfiConverterRustBuffer<AskerIp?> {
-    override fun read(buf: ByteBuffer): AskerIp? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeAskerIp.read(buf)
-    }
-
-    override fun allocationSize(value: AskerIp?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeAskerIp.allocationSize(value)
-        }
-    }
-
-    override fun write(value: AskerIp?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeAskerIp.write(value, buf)
         }
     }
 }
@@ -43511,70 +33010,6 @@ public object FfiConverterOptionalTypeBiometricDay: FfiConverterRustBuffer<Biome
 /**
  * @suppress
  */
-public object FfiConverterOptionalTypeCalendarDay: FfiConverterRustBuffer<CalendarDay?> {
-    override fun read(buf: ByteBuffer): CalendarDay? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeCalendarDay.read(buf)
-    }
-
-    override fun allocationSize(value: CalendarDay?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeCalendarDay.allocationSize(value)
-        }
-    }
-
-    override fun write(value: CalendarDay?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeCalendarDay.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterOptionalTypeClassAdvice: FfiConverterRustBuffer<ClassAdvice?> {
-    override fun read(buf: ByteBuffer): ClassAdvice? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeClassAdvice.read(buf)
-    }
-
-    override fun allocationSize(value: ClassAdvice?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeClassAdvice.allocationSize(value)
-        }
-    }
-
-    override fun write(value: ClassAdvice?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeClassAdvice.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
 public object FfiConverterOptionalTypeClassSlot: FfiConverterRustBuffer<ClassSlot?> {
     override fun read(buf: ByteBuffer): ClassSlot? {
         if (buf.get().toInt() == 0) {
@@ -43639,38 +33074,6 @@ public object FfiConverterOptionalTypeCoursePage: FfiConverterRustBuffer<CourseP
 /**
  * @suppress
  */
-public object FfiConverterOptionalTypeCoursePlan: FfiConverterRustBuffer<CoursePlan?> {
-    override fun read(buf: ByteBuffer): CoursePlan? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeCoursePlan.read(buf)
-    }
-
-    override fun allocationSize(value: CoursePlan?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeCoursePlan.allocationSize(value)
-        }
-    }
-
-    override fun write(value: CoursePlan?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeCoursePlan.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
 public object FfiConverterOptionalTypeCourseView: FfiConverterRustBuffer<CourseView?> {
     override fun read(buf: ByteBuffer): CourseView? {
         if (buf.get().toInt() == 0) {
@@ -43703,6 +33106,422 @@ public object FfiConverterOptionalTypeCourseView: FfiConverterRustBuffer<CourseV
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypeExams: FfiConverterRustBuffer<Exams?> {
+    override fun read(buf: ByteBuffer): Exams? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeExams.read(buf)
+    }
+
+    override fun allocationSize(value: Exams?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeExams.allocationSize(value)
+        }
+    }
+
+    override fun write(value: Exams?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeExams.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeGeneralOuting: FfiConverterRustBuffer<GeneralOuting?> {
+    override fun read(buf: ByteBuffer): GeneralOuting? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeGeneralOuting.read(buf)
+    }
+
+    override fun allocationSize(value: GeneralOuting?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeGeneralOuting.allocationSize(value)
+        }
+    }
+
+    override fun write(value: GeneralOuting?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeGeneralOuting.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeGradeDetails: FfiConverterRustBuffer<GradeDetails?> {
+    override fun read(buf: ByteBuffer): GradeDetails? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeGradeDetails.read(buf)
+    }
+
+    override fun allocationSize(value: GradeDetails?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeGradeDetails.allocationSize(value)
+        }
+    }
+
+    override fun write(value: GradeDetails?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeGradeDetails.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeGradeHistory: FfiConverterRustBuffer<GradeHistory?> {
+    override fun read(buf: ByteBuffer): GradeHistory? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeGradeHistory.read(buf)
+    }
+
+    override fun allocationSize(value: GradeHistory?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeGradeHistory.allocationSize(value)
+        }
+    }
+
+    override fun write(value: GradeHistory?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeGradeHistory.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeGrades: FfiConverterRustBuffer<Grades?> {
+    override fun read(buf: ByteBuffer): Grades? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeGrades.read(buf)
+    }
+
+    override fun allocationSize(value: Grades?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeGrades.allocationSize(value)
+        }
+    }
+
+    override fun write(value: Grades?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeGrades.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeMarks: FfiConverterRustBuffer<Marks?> {
+    override fun read(buf: ByteBuffer): Marks? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeMarks.read(buf)
+    }
+
+    override fun allocationSize(value: Marks?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeMarks.allocationSize(value)
+        }
+    }
+
+    override fun write(value: Marks?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeMarks.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeProfile: FfiConverterRustBuffer<Profile?> {
+    override fun read(buf: ByteBuffer): Profile? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeProfile.read(buf)
+    }
+
+    override fun allocationSize(value: Profile?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeProfile.allocationSize(value)
+        }
+    }
+
+    override fun write(value: Profile?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeProfile.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeSemesters: FfiConverterRustBuffer<Semesters?> {
+    override fun read(buf: ByteBuffer): Semesters? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeSemesters.read(buf)
+    }
+
+    override fun allocationSize(value: Semesters?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeSemesters.allocationSize(value)
+        }
+    }
+
+    override fun write(value: Semesters?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeSemesters.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeTimetable: FfiConverterRustBuffer<Timetable?> {
+    override fun read(buf: ByteBuffer): Timetable? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeTimetable.read(buf)
+    }
+
+    override fun allocationSize(value: Timetable?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeTimetable.allocationSize(value)
+        }
+    }
+
+    override fun write(value: Timetable?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeTimetable.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeWeekendOuting: FfiConverterRustBuffer<WeekendOuting?> {
+    override fun read(buf: ByteBuffer): WeekendOuting? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeWeekendOuting.read(buf)
+    }
+
+    override fun allocationSize(value: WeekendOuting?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeWeekendOuting.allocationSize(value)
+        }
+    }
+
+    override fun write(value: WeekendOuting?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeWeekendOuting.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeWrappedReport: FfiConverterRustBuffer<WrappedReport?> {
+    override fun read(buf: ByteBuffer): WrappedReport? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeWrappedReport.read(buf)
+    }
+
+    override fun allocationSize(value: WrappedReport?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeWrappedReport.allocationSize(value)
+        }
+    }
+
+    override fun write(value: WrappedReport?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeWrappedReport.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeAskerIp: FfiConverterRustBuffer<AskerIp?> {
+    override fun read(buf: ByteBuffer): AskerIp? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeAskerIp.read(buf)
+    }
+
+    override fun allocationSize(value: AskerIp?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeAskerIp.allocationSize(value)
+        }
+    }
+
+    override fun write(value: AskerIp?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeAskerIp.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeClassAdvice: FfiConverterRustBuffer<ClassAdvice?> {
+    override fun read(buf: ByteBuffer): ClassAdvice? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeClassAdvice.read(buf)
+    }
+
+    override fun allocationSize(value: ClassAdvice?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeClassAdvice.allocationSize(value)
+        }
+    }
+
+    override fun write(value: ClassAdvice?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeClassAdvice.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalTypeDatagram: FfiConverterRustBuffer<Datagram?> {
     override fun read(buf: ByteBuffer): Datagram? {
         if (buf.get().toInt() == 0) {
@@ -43725,38 +33544,6 @@ public object FfiConverterOptionalTypeDatagram: FfiConverterRustBuffer<Datagram?
         } else {
             buf.put(1)
             FfiConverterTypeDatagram.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterOptionalTypeDebar: FfiConverterRustBuffer<Debar?> {
-    override fun read(buf: ByteBuffer): Debar? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeDebar.read(buf)
-    }
-
-    override fun allocationSize(value: Debar?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeDebar.allocationSize(value)
-        }
-    }
-
-    override fun write(value: Debar?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeDebar.write(value, buf)
         }
     }
 }
@@ -43831,70 +33618,6 @@ public object FfiConverterOptionalTypeExamNow: FfiConverterRustBuffer<ExamNow?> 
 /**
  * @suppress
  */
-public object FfiConverterOptionalTypeExamStart: FfiConverterRustBuffer<ExamStart?> {
-    override fun read(buf: ByteBuffer): ExamStart? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeExamStart.read(buf)
-    }
-
-    override fun allocationSize(value: ExamStart?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeExamStart.allocationSize(value)
-        }
-    }
-
-    override fun write(value: ExamStart?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeExamStart.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterOptionalTypeExams: FfiConverterRustBuffer<Exams?> {
-    override fun read(buf: ByteBuffer): Exams? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeExams.read(buf)
-    }
-
-    override fun allocationSize(value: Exams?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeExams.allocationSize(value)
-        }
-    }
-
-    override fun write(value: Exams?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeExams.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
 public object FfiConverterOptionalTypeFlowDetail: FfiConverterRustBuffer<FlowDetail?> {
     override fun read(buf: ByteBuffer): FlowDetail? {
         if (buf.get().toInt() == 0) {
@@ -43917,38 +33640,6 @@ public object FfiConverterOptionalTypeFlowDetail: FfiConverterRustBuffer<FlowDet
         } else {
             buf.put(1)
             FfiConverterTypeFlowDetail.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterOptionalTypeGeneralOuting: FfiConverterRustBuffer<GeneralOuting?> {
-    override fun read(buf: ByteBuffer): GeneralOuting? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeGeneralOuting.read(buf)
-    }
-
-    override fun allocationSize(value: GeneralOuting?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeGeneralOuting.allocationSize(value)
-        }
-    }
-
-    override fun write(value: GeneralOuting?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeGeneralOuting.write(value, buf)
         }
     }
 }
@@ -44087,102 +33778,6 @@ public object FfiConverterOptionalTypeGmailOtp: FfiConverterRustBuffer<GmailOtp?
 /**
  * @suppress
  */
-public object FfiConverterOptionalTypeGradeDetails: FfiConverterRustBuffer<GradeDetails?> {
-    override fun read(buf: ByteBuffer): GradeDetails? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeGradeDetails.read(buf)
-    }
-
-    override fun allocationSize(value: GradeDetails?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeGradeDetails.allocationSize(value)
-        }
-    }
-
-    override fun write(value: GradeDetails?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeGradeDetails.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterOptionalTypeGradeHistory: FfiConverterRustBuffer<GradeHistory?> {
-    override fun read(buf: ByteBuffer): GradeHistory? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeGradeHistory.read(buf)
-    }
-
-    override fun allocationSize(value: GradeHistory?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeGradeHistory.allocationSize(value)
-        }
-    }
-
-    override fun write(value: GradeHistory?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeGradeHistory.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterOptionalTypeGrades: FfiConverterRustBuffer<Grades?> {
-    override fun read(buf: ByteBuffer): Grades? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeGrades.read(buf)
-    }
-
-    override fun allocationSize(value: Grades?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeGrades.allocationSize(value)
-        }
-    }
-
-    override fun write(value: Grades?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeGrades.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
 public object FfiConverterOptionalTypeGuideNote: FfiConverterRustBuffer<GuideNote?> {
     override fun read(buf: ByteBuffer): GuideNote? {
         if (buf.get().toInt() == 0) {
@@ -44247,38 +33842,6 @@ public object FfiConverterOptionalTypeHandoverAsker: FfiConverterRustBuffer<Hand
 /**
  * @suppress
  */
-public object FfiConverterOptionalTypeHostel: FfiConverterRustBuffer<Hostel?> {
-    override fun read(buf: ByteBuffer): Hostel? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeHostel.read(buf)
-    }
-
-    override fun allocationSize(value: Hostel?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeHostel.allocationSize(value)
-        }
-    }
-
-    override fun write(value: Hostel?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeHostel.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
 public object FfiConverterOptionalTypeLastRouteUse: FfiConverterRustBuffer<LastRouteUse?> {
     override fun read(buf: ByteBuffer): LastRouteUse? {
         if (buf.get().toInt() == 0) {
@@ -44333,70 +33896,6 @@ public object FfiConverterOptionalTypeLiveClass: FfiConverterRustBuffer<LiveClas
         } else {
             buf.put(1)
             FfiConverterTypeLiveClass.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterOptionalTypeMarks: FfiConverterRustBuffer<Marks?> {
-    override fun read(buf: ByteBuffer): Marks? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeMarks.read(buf)
-    }
-
-    override fun allocationSize(value: Marks?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeMarks.allocationSize(value)
-        }
-    }
-
-    override fun write(value: Marks?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeMarks.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterOptionalTypeMentor: FfiConverterRustBuffer<Mentor?> {
-    override fun read(buf: ByteBuffer): Mentor? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeMentor.read(buf)
-    }
-
-    override fun allocationSize(value: Mentor?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeMentor.allocationSize(value)
-        }
-    }
-
-    override fun write(value: Mentor?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeMentor.write(value, buf)
         }
     }
 }
@@ -44503,38 +34002,6 @@ public object FfiConverterOptionalTypePairApp: FfiConverterRustBuffer<PairApp?> 
 /**
  * @suppress
  */
-public object FfiConverterOptionalTypeProfile: FfiConverterRustBuffer<Profile?> {
-    override fun read(buf: ByteBuffer): Profile? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeProfile.read(buf)
-    }
-
-    override fun allocationSize(value: Profile?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeProfile.allocationSize(value)
-        }
-    }
-
-    override fun write(value: Profile?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeProfile.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
 public object FfiConverterOptionalTypeSavedAccount: FfiConverterRustBuffer<SavedAccount?> {
     override fun read(buf: ByteBuffer): SavedAccount? {
         if (buf.get().toInt() == 0) {
@@ -44557,38 +34024,6 @@ public object FfiConverterOptionalTypeSavedAccount: FfiConverterRustBuffer<Saved
         } else {
             buf.put(1)
             FfiConverterTypeSavedAccount.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterOptionalTypeSemesters: FfiConverterRustBuffer<Semesters?> {
-    override fun read(buf: ByteBuffer): Semesters? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeSemesters.read(buf)
-    }
-
-    override fun allocationSize(value: Semesters?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeSemesters.allocationSize(value)
-        }
-    }
-
-    override fun write(value: Semesters?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeSemesters.write(value, buf)
         }
     }
 }
@@ -44631,102 +34066,6 @@ public object FfiConverterOptionalTypeSettingConfirm: FfiConverterRustBuffer<Set
 /**
  * @suppress
  */
-public object FfiConverterOptionalTypeStoredDocIndex: FfiConverterRustBuffer<StoredDocIndex?> {
-    override fun read(buf: ByteBuffer): StoredDocIndex? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeStoredDocIndex.read(buf)
-    }
-
-    override fun allocationSize(value: StoredDocIndex?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeStoredDocIndex.allocationSize(value)
-        }
-    }
-
-    override fun write(value: StoredDocIndex?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeStoredDocIndex.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterOptionalTypeSyncEvent: FfiConverterRustBuffer<SyncEvent?> {
-    override fun read(buf: ByteBuffer): SyncEvent? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeSyncEvent.read(buf)
-    }
-
-    override fun allocationSize(value: SyncEvent?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeSyncEvent.allocationSize(value)
-        }
-    }
-
-    override fun write(value: SyncEvent?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeSyncEvent.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterOptionalTypeTimetable: FfiConverterRustBuffer<Timetable?> {
-    override fun read(buf: ByteBuffer): Timetable? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeTimetable.read(buf)
-    }
-
-    override fun allocationSize(value: Timetable?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeTimetable.allocationSize(value)
-        }
-    }
-
-    override fun write(value: Timetable?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeTimetable.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
 public object FfiConverterOptionalTypeUpdatesGuide: FfiConverterRustBuffer<UpdatesGuide?> {
     override fun read(buf: ByteBuffer): UpdatesGuide? {
         if (buf.get().toInt() == 0) {
@@ -44749,1158 +34088,6 @@ public object FfiConverterOptionalTypeUpdatesGuide: FfiConverterRustBuffer<Updat
         } else {
             buf.put(1)
             FfiConverterTypeUpdatesGuide.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterOptionalTypeWeekendOuting: FfiConverterRustBuffer<WeekendOuting?> {
-    override fun read(buf: ByteBuffer): WeekendOuting? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeWeekendOuting.read(buf)
-    }
-
-    override fun allocationSize(value: WeekendOuting?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeWeekendOuting.allocationSize(value)
-        }
-    }
-
-    override fun write(value: WeekendOuting?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeWeekendOuting.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterOptionalTypeWrappedArc: FfiConverterRustBuffer<WrappedArc?> {
-    override fun read(buf: ByteBuffer): WrappedArc? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeWrappedArc.read(buf)
-    }
-
-    override fun allocationSize(value: WrappedArc?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeWrappedArc.allocationSize(value)
-        }
-    }
-
-    override fun write(value: WrappedArc?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeWrappedArc.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterOptionalTypeWrappedAssessments: FfiConverterRustBuffer<WrappedAssessments?> {
-    override fun read(buf: ByteBuffer): WrappedAssessments? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeWrappedAssessments.read(buf)
-    }
-
-    override fun allocationSize(value: WrappedAssessments?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeWrappedAssessments.allocationSize(value)
-        }
-    }
-
-    override fun write(value: WrappedAssessments?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeWrappedAssessments.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterOptionalTypeWrappedAttendance: FfiConverterRustBuffer<WrappedAttendance?> {
-    override fun read(buf: ByteBuffer): WrappedAttendance? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeWrappedAttendance.read(buf)
-    }
-
-    override fun allocationSize(value: WrappedAttendance?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeWrappedAttendance.allocationSize(value)
-        }
-    }
-
-    override fun write(value: WrappedAttendance?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeWrappedAttendance.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterOptionalTypeWrappedCampus: FfiConverterRustBuffer<WrappedCampus?> {
-    override fun read(buf: ByteBuffer): WrappedCampus? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeWrappedCampus.read(buf)
-    }
-
-    override fun allocationSize(value: WrappedCampus?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeWrappedCampus.allocationSize(value)
-        }
-    }
-
-    override fun write(value: WrappedCampus?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeWrappedCampus.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterOptionalTypeWrappedCat: FfiConverterRustBuffer<WrappedCat?> {
-    override fun read(buf: ByteBuffer): WrappedCat? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeWrappedCat.read(buf)
-    }
-
-    override fun allocationSize(value: WrappedCat?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeWrappedCat.allocationSize(value)
-        }
-    }
-
-    override fun write(value: WrappedCat?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeWrappedCat.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterOptionalTypeWrappedCgpa: FfiConverterRustBuffer<WrappedCgpa?> {
-    override fun read(buf: ByteBuffer): WrappedCgpa? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeWrappedCgpa.read(buf)
-    }
-
-    override fun allocationSize(value: WrappedCgpa?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeWrappedCgpa.allocationSize(value)
-        }
-    }
-
-    override fun write(value: WrappedCgpa?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeWrappedCgpa.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterOptionalTypeWrappedCloseCall: FfiConverterRustBuffer<WrappedCloseCall?> {
-    override fun read(buf: ByteBuffer): WrappedCloseCall? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeWrappedCloseCall.read(buf)
-    }
-
-    override fun allocationSize(value: WrappedCloseCall?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeWrappedCloseCall.allocationSize(value)
-        }
-    }
-
-    override fun write(value: WrappedCloseCall?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeWrappedCloseCall.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterOptionalTypeWrappedComeback: FfiConverterRustBuffer<WrappedComeback?> {
-    override fun read(buf: ByteBuffer): WrappedComeback? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeWrappedComeback.read(buf)
-    }
-
-    override fun allocationSize(value: WrappedComeback?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeWrappedComeback.allocationSize(value)
-        }
-    }
-
-    override fun write(value: WrappedComeback?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeWrappedComeback.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterOptionalTypeWrappedCrunch: FfiConverterRustBuffer<WrappedCrunch?> {
-    override fun read(buf: ByteBuffer): WrappedCrunch? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeWrappedCrunch.read(buf)
-    }
-
-    override fun allocationSize(value: WrappedCrunch?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeWrappedCrunch.allocationSize(value)
-        }
-    }
-
-    override fun write(value: WrappedCrunch?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeWrappedCrunch.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterOptionalTypeWrappedDayHalf: FfiConverterRustBuffer<WrappedDayHalf?> {
-    override fun read(buf: ByteBuffer): WrappedDayHalf? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeWrappedDayHalf.read(buf)
-    }
-
-    override fun allocationSize(value: WrappedDayHalf?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeWrappedDayHalf.allocationSize(value)
-        }
-    }
-
-    override fun write(value: WrappedDayHalf?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeWrappedDayHalf.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterOptionalTypeWrappedDegree: FfiConverterRustBuffer<WrappedDegree?> {
-    override fun read(buf: ByteBuffer): WrappedDegree? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeWrappedDegree.read(buf)
-    }
-
-    override fun allocationSize(value: WrappedDegree?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeWrappedDegree.allocationSize(value)
-        }
-    }
-
-    override fun write(value: WrappedDegree?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeWrappedDegree.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterOptionalTypeWrappedDrop: FfiConverterRustBuffer<WrappedDrop?> {
-    override fun read(buf: ByteBuffer): WrappedDrop? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeWrappedDrop.read(buf)
-    }
-
-    override fun allocationSize(value: WrappedDrop?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeWrappedDrop.allocationSize(value)
-        }
-    }
-
-    override fun write(value: WrappedDrop?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeWrappedDrop.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterOptionalTypeWrappedExams: FfiConverterRustBuffer<WrappedExams?> {
-    override fun read(buf: ByteBuffer): WrappedExams? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeWrappedExams.read(buf)
-    }
-
-    override fun allocationSize(value: WrappedExams?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeWrappedExams.allocationSize(value)
-        }
-    }
-
-    override fun write(value: WrappedExams?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeWrappedExams.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterOptionalTypeWrappedFfcs: FfiConverterRustBuffer<WrappedFfcs?> {
-    override fun read(buf: ByteBuffer): WrappedFfcs? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeWrappedFfcs.read(buf)
-    }
-
-    override fun allocationSize(value: WrappedFfcs?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeWrappedFfcs.allocationSize(value)
-        }
-    }
-
-    override fun write(value: WrappedFfcs?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeWrappedFfcs.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterOptionalTypeWrappedFullMarks: FfiConverterRustBuffer<WrappedFullMarks?> {
-    override fun read(buf: ByteBuffer): WrappedFullMarks? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeWrappedFullMarks.read(buf)
-    }
-
-    override fun allocationSize(value: WrappedFullMarks?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeWrappedFullMarks.allocationSize(value)
-        }
-    }
-
-    override fun write(value: WrappedFullMarks?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeWrappedFullMarks.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterOptionalTypeWrappedGrades: FfiConverterRustBuffer<WrappedGrades?> {
-    override fun read(buf: ByteBuffer): WrappedGrades? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeWrappedGrades.read(buf)
-    }
-
-    override fun allocationSize(value: WrappedGrades?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeWrappedGrades.allocationSize(value)
-        }
-    }
-
-    override fun write(value: WrappedGrades?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeWrappedGrades.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterOptionalTypeWrappedHabits: FfiConverterRustBuffer<WrappedHabits?> {
-    override fun read(buf: ByteBuffer): WrappedHabits? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeWrappedHabits.read(buf)
-    }
-
-    override fun allocationSize(value: WrappedHabits?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeWrappedHabits.allocationSize(value)
-        }
-    }
-
-    override fun write(value: WrappedHabits?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeWrappedHabits.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterOptionalTypeWrappedHostel: FfiConverterRustBuffer<WrappedHostel?> {
-    override fun read(buf: ByteBuffer): WrappedHostel? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeWrappedHostel.read(buf)
-    }
-
-    override fun allocationSize(value: WrappedHostel?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeWrappedHostel.allocationSize(value)
-        }
-    }
-
-    override fun write(value: WrappedHostel?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeWrappedHostel.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterOptionalTypeWrappedMarks: FfiConverterRustBuffer<WrappedMarks?> {
-    override fun read(buf: ByteBuffer): WrappedMarks? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeWrappedMarks.read(buf)
-    }
-
-    override fun allocationSize(value: WrappedMarks?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeWrappedMarks.allocationSize(value)
-        }
-    }
-
-    override fun write(value: WrappedMarks?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeWrappedMarks.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterOptionalTypeWrappedMixtape: FfiConverterRustBuffer<WrappedMixtape?> {
-    override fun read(buf: ByteBuffer): WrappedMixtape? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeWrappedMixtape.read(buf)
-    }
-
-    override fun allocationSize(value: WrappedMixtape?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeWrappedMixtape.allocationSize(value)
-        }
-    }
-
-    override fun write(value: WrappedMixtape?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeWrappedMixtape.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterOptionalTypeWrappedMosaic: FfiConverterRustBuffer<WrappedMosaic?> {
-    override fun read(buf: ByteBuffer): WrappedMosaic? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeWrappedMosaic.read(buf)
-    }
-
-    override fun allocationSize(value: WrappedMosaic?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeWrappedMosaic.allocationSize(value)
-        }
-    }
-
-    override fun write(value: WrappedMosaic?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeWrappedMosaic.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterOptionalTypeWrappedMoves: FfiConverterRustBuffer<WrappedMoves?> {
-    override fun read(buf: ByteBuffer): WrappedMoves? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeWrappedMoves.read(buf)
-    }
-
-    override fun allocationSize(value: WrappedMoves?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeWrappedMoves.allocationSize(value)
-        }
-    }
-
-    override fun write(value: WrappedMoves?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeWrappedMoves.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterOptionalTypeWrappedOnDuty: FfiConverterRustBuffer<WrappedOnDuty?> {
-    override fun read(buf: ByteBuffer): WrappedOnDuty? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeWrappedOnDuty.read(buf)
-    }
-
-    override fun allocationSize(value: WrappedOnDuty?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeWrappedOnDuty.allocationSize(value)
-        }
-    }
-
-    override fun write(value: WrappedOnDuty?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeWrappedOnDuty.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterOptionalTypeWrappedOutings: FfiConverterRustBuffer<WrappedOutings?> {
-    override fun read(buf: ByteBuffer): WrappedOutings? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeWrappedOutings.read(buf)
-    }
-
-    override fun allocationSize(value: WrappedOutings?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeWrappedOutings.allocationSize(value)
-        }
-    }
-
-    override fun write(value: WrappedOutings?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeWrappedOutings.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterOptionalTypeWrappedPlaces: FfiConverterRustBuffer<WrappedPlaces?> {
-    override fun read(buf: ByteBuffer): WrappedPlaces? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeWrappedPlaces.read(buf)
-    }
-
-    override fun allocationSize(value: WrappedPlaces?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeWrappedPlaces.allocationSize(value)
-        }
-    }
-
-    override fun write(value: WrappedPlaces?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeWrappedPlaces.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterOptionalTypeWrappedPrevious: FfiConverterRustBuffer<WrappedPrevious?> {
-    override fun read(buf: ByteBuffer): WrappedPrevious? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeWrappedPrevious.read(buf)
-    }
-
-    override fun allocationSize(value: WrappedPrevious?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeWrappedPrevious.allocationSize(value)
-        }
-    }
-
-    override fun write(value: WrappedPrevious?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeWrappedPrevious.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterOptionalTypeWrappedReport: FfiConverterRustBuffer<WrappedReport?> {
-    override fun read(buf: ByteBuffer): WrappedReport? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeWrappedReport.read(buf)
-    }
-
-    override fun allocationSize(value: WrappedReport?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeWrappedReport.allocationSize(value)
-        }
-    }
-
-    override fun write(value: WrappedReport?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeWrappedReport.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterOptionalTypeWrappedRise: FfiConverterRustBuffer<WrappedRise?> {
-    override fun read(buf: ByteBuffer): WrappedRise? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeWrappedRise.read(buf)
-    }
-
-    override fun allocationSize(value: WrappedRise?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeWrappedRise.allocationSize(value)
-        }
-    }
-
-    override fun write(value: WrappedRise?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeWrappedRise.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterOptionalTypeWrappedRoi: FfiConverterRustBuffer<WrappedRoi?> {
-    override fun read(buf: ByteBuffer): WrappedRoi? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeWrappedRoi.read(buf)
-    }
-
-    override fun allocationSize(value: WrappedRoi?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeWrappedRoi.allocationSize(value)
-        }
-    }
-
-    override fun write(value: WrappedRoi?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeWrappedRoi.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterOptionalTypeWrappedStreak: FfiConverterRustBuffer<WrappedStreak?> {
-    override fun read(buf: ByteBuffer): WrappedStreak? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeWrappedStreak.read(buf)
-    }
-
-    override fun allocationSize(value: WrappedStreak?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeWrappedStreak.allocationSize(value)
-        }
-    }
-
-    override fun write(value: WrappedStreak?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeWrappedStreak.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterOptionalTypeWrappedTime: FfiConverterRustBuffer<WrappedTime?> {
-    override fun read(buf: ByteBuffer): WrappedTime? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeWrappedTime.read(buf)
-    }
-
-    override fun allocationSize(value: WrappedTime?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeWrappedTime.allocationSize(value)
-        }
-    }
-
-    override fun write(value: WrappedTime?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeWrappedTime.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterOptionalTypeWrappedTraps: FfiConverterRustBuffer<WrappedTraps?> {
-    override fun read(buf: ByteBuffer): WrappedTraps? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeWrappedTraps.read(buf)
-    }
-
-    override fun allocationSize(value: WrappedTraps?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeWrappedTraps.allocationSize(value)
-        }
-    }
-
-    override fun write(value: WrappedTraps?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeWrappedTraps.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterOptionalTypeCalendarKind: FfiConverterRustBuffer<CalendarKind?> {
-    override fun read(buf: ByteBuffer): CalendarKind? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeCalendarKind.read(buf)
-    }
-
-    override fun allocationSize(value: CalendarKind?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeCalendarKind.allocationSize(value)
-        }
-    }
-
-    override fun write(value: CalendarKind?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeCalendarKind.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterOptionalTypeCalendarMark: FfiConverterRustBuffer<CalendarMark?> {
-    override fun read(buf: ByteBuffer): CalendarMark? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeCalendarMark.read(buf)
-    }
-
-    override fun allocationSize(value: CalendarMark?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeCalendarMark.allocationSize(value)
-        }
-    }
-
-    override fun write(value: CalendarMark?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeCalendarMark.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterOptionalTypeClassStatus: FfiConverterRustBuffer<ClassStatus?> {
-    override fun read(buf: ByteBuffer): ClassStatus? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeClassStatus.read(buf)
-    }
-
-    override fun allocationSize(value: ClassStatus?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeClassStatus.allocationSize(value)
-        }
-    }
-
-    override fun write(value: ClassStatus?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeClassStatus.write(value, buf)
         }
     }
 }
@@ -46135,38 +34322,6 @@ public object FfiConverterOptionalTypeForwardingPhase: FfiConverterRustBuffer<Fo
 /**
  * @suppress
  */
-public object FfiConverterOptionalTypeMeal: FfiConverterRustBuffer<Meal?> {
-    override fun read(buf: ByteBuffer): Meal? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeMeal.read(buf)
-    }
-
-    override fun allocationSize(value: Meal?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeMeal.allocationSize(value)
-        }
-    }
-
-    override fun write(value: Meal?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeMeal.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
 public object FfiConverterOptionalTypeMessIssue: FfiConverterRustBuffer<MessIssue?> {
     override fun read(buf: ByteBuffer): MessIssue? {
         if (buf.get().toInt() == 0) {
@@ -46359,70 +34514,6 @@ public object FfiConverterOptionalTypeSettingIcon: FfiConverterRustBuffer<Settin
 /**
  * @suppress
  */
-public object FfiConverterOptionalTypeTargetOutlook: FfiConverterRustBuffer<TargetOutlook?> {
-    override fun read(buf: ByteBuffer): TargetOutlook? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeTargetOutlook.read(buf)
-    }
-
-    override fun allocationSize(value: TargetOutlook?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeTargetOutlook.allocationSize(value)
-        }
-    }
-
-    override fun write(value: TargetOutlook?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeTargetOutlook.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterOptionalSequenceTypeGuidePage: FfiConverterRustBuffer<List<GuidePage>?> {
-    override fun read(buf: ByteBuffer): List<GuidePage>? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterSequenceTypeGuidePage.read(buf)
-    }
-
-    override fun allocationSize(value: List<GuidePage>?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterSequenceTypeGuidePage.allocationSize(value)
-        }
-    }
-
-    override fun write(value: List<GuidePage>?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterSequenceTypeGuidePage.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
 public object FfiConverterOptionalSequenceTypeMealWindow: FfiConverterRustBuffer<List<MealWindow>?> {
     override fun read(buf: ByteBuffer): List<MealWindow>? {
         if (buf.get().toInt() == 0) {
@@ -46477,6 +34568,38 @@ public object FfiConverterOptionalSequenceTypeMessTable: FfiConverterRustBuffer<
         } else {
             buf.put(1)
             FfiConverterSequenceTypeMessTable.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalSequenceTypeGuidePage: FfiConverterRustBuffer<List<GuidePage>?> {
+    override fun read(buf: ByteBuffer): List<GuidePage>? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterSequenceTypeGuidePage.read(buf)
+    }
+
+    override fun allocationSize(value: List<GuidePage>?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterSequenceTypeGuidePage.allocationSize(value)
+        }
+    }
+
+    override fun write(value: List<GuidePage>?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterSequenceTypeGuidePage.write(value, buf)
         }
     }
 }
@@ -46547,62 +34670,6 @@ public object FfiConverterSequenceInt: FfiConverterRustBuffer<List<kotlin.Int>> 
 /**
  * @suppress
  */
-public object FfiConverterSequenceLong: FfiConverterRustBuffer<List<kotlin.Long>> {
-    override fun read(buf: ByteBuffer): List<kotlin.Long> {
-        val len = buf.getInt()
-        return List<kotlin.Long>(len) {
-            FfiConverterLong.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<kotlin.Long>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterLong.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<kotlin.Long>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterLong.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceBoolean: FfiConverterRustBuffer<List<kotlin.Boolean>> {
-    override fun read(buf: ByteBuffer): List<kotlin.Boolean> {
-        val len = buf.getInt()
-        return List<kotlin.Boolean>(len) {
-            FfiConverterBoolean.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<kotlin.Boolean>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterBoolean.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<kotlin.Boolean>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterBoolean.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
 public object FfiConverterSequenceString: FfiConverterRustBuffer<List<kotlin.String>> {
     override fun read(buf: ByteBuffer): List<kotlin.String> {
         val len = buf.getInt()
@@ -46659,202 +34726,6 @@ public object FfiConverterSequenceByteArray: FfiConverterRustBuffer<List<kotlin.
 /**
  * @suppress
  */
-public object FfiConverterSequenceTypeAccessKey: FfiConverterRustBuffer<List<AccessKey>> {
-    override fun read(buf: ByteBuffer): List<AccessKey> {
-        val len = buf.getInt()
-        return List<AccessKey>(len) {
-            FfiConverterTypeAccessKey.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<AccessKey>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeAccessKey.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<AccessKey>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeAccessKey.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypeActivityEntry: FfiConverterRustBuffer<List<ActivityEntry>> {
-    override fun read(buf: ByteBuffer): List<ActivityEntry> {
-        val len = buf.getInt()
-        return List<ActivityEntry>(len) {
-            FfiConverterTypeActivityEntry.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<ActivityEntry>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeActivityEntry.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<ActivityEntry>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeActivityEntry.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypeAddress: FfiConverterRustBuffer<List<Address>> {
-    override fun read(buf: ByteBuffer): List<Address> {
-        val len = buf.getInt()
-        return List<Address>(len) {
-            FfiConverterTypeAddress.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<Address>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeAddress.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<Address>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeAddress.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypeAssessment: FfiConverterRustBuffer<List<Assessment>> {
-    override fun read(buf: ByteBuffer): List<Assessment> {
-        val len = buf.getInt()
-        return List<Assessment>(len) {
-            FfiConverterTypeAssessment.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<Assessment>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeAssessment.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<Assessment>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeAssessment.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypeAttendanceCourse: FfiConverterRustBuffer<List<AttendanceCourse>> {
-    override fun read(buf: ByteBuffer): List<AttendanceCourse> {
-        val len = buf.getInt()
-        return List<AttendanceCourse>(len) {
-            FfiConverterTypeAttendanceCourse.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<AttendanceCourse>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeAttendanceCourse.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<AttendanceCourse>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeAttendanceCourse.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypeAttendancePlan: FfiConverterRustBuffer<List<AttendancePlan>> {
-    override fun read(buf: ByteBuffer): List<AttendancePlan> {
-        val len = buf.getInt()
-        return List<AttendancePlan>(len) {
-            FfiConverterTypeAttendancePlan.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<AttendancePlan>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeAttendancePlan.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<AttendancePlan>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeAttendancePlan.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypeAttendedClass: FfiConverterRustBuffer<List<AttendedClass>> {
-    override fun read(buf: ByteBuffer): List<AttendedClass> {
-        val len = buf.getInt()
-        return List<AttendedClass>(len) {
-            FfiConverterTypeAttendedClass.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<AttendedClass>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeAttendedClass.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<AttendedClass>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeAttendedClass.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
 public object FfiConverterSequenceTypeBiometricDay: FfiConverterRustBuffer<List<BiometricDay>> {
     override fun read(buf: ByteBuffer): List<BiometricDay> {
         val len = buf.getInt()
@@ -46873,118 +34744,6 @@ public object FfiConverterSequenceTypeBiometricDay: FfiConverterRustBuffer<List<
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeBiometricDay.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypeCalendarDay: FfiConverterRustBuffer<List<CalendarDay>> {
-    override fun read(buf: ByteBuffer): List<CalendarDay> {
-        val len = buf.getInt()
-        return List<CalendarDay>(len) {
-            FfiConverterTypeCalendarDay.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<CalendarDay>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeCalendarDay.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<CalendarDay>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeCalendarDay.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypeCalendarEvent: FfiConverterRustBuffer<List<CalendarEvent>> {
-    override fun read(buf: ByteBuffer): List<CalendarEvent> {
-        val len = buf.getInt()
-        return List<CalendarEvent>(len) {
-            FfiConverterTypeCalendarEvent.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<CalendarEvent>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeCalendarEvent.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<CalendarEvent>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeCalendarEvent.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypeCalendarEventPart: FfiConverterRustBuffer<List<CalendarEventPart>> {
-    override fun read(buf: ByteBuffer): List<CalendarEventPart> {
-        val len = buf.getInt()
-        return List<CalendarEventPart>(len) {
-            FfiConverterTypeCalendarEventPart.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<CalendarEventPart>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeCalendarEventPart.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<CalendarEventPart>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeCalendarEventPart.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypeCalendarMonth: FfiConverterRustBuffer<List<CalendarMonth>> {
-    override fun read(buf: ByteBuffer): List<CalendarMonth> {
-        val len = buf.getInt()
-        return List<CalendarMonth>(len) {
-            FfiConverterTypeCalendarMonth.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<CalendarMonth>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeCalendarMonth.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<CalendarMonth>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeCalendarMonth.write(it, buf)
         }
     }
 }
@@ -47079,90 +34838,6 @@ public object FfiConverterSequenceTypeClassSlot: FfiConverterRustBuffer<List<Cla
 /**
  * @suppress
  */
-public object FfiConverterSequenceTypeContact: FfiConverterRustBuffer<List<Contact>> {
-    override fun read(buf: ByteBuffer): List<Contact> {
-        val len = buf.getInt()
-        return List<Contact>(len) {
-            FfiConverterTypeContact.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<Contact>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeContact.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<Contact>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeContact.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypeCourse: FfiConverterRustBuffer<List<Course>> {
-    override fun read(buf: ByteBuffer): List<Course> {
-        val len = buf.getInt()
-        return List<Course>(len) {
-            FfiConverterTypeCourse.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<Course>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeCourse.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<Course>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeCourse.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypeCourseGroup: FfiConverterRustBuffer<List<CourseGroup>> {
-    override fun read(buf: ByteBuffer): List<CourseGroup> {
-        val len = buf.getInt()
-        return List<CourseGroup>(len) {
-            FfiConverterTypeCourseGroup.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<CourseGroup>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeCourseGroup.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<CourseGroup>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeCourseGroup.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
 public object FfiConverterSequenceTypeCourseOutlook: FfiConverterRustBuffer<List<CourseOutlook>> {
     override fun read(buf: ByteBuffer): List<CourseOutlook> {
         val len = buf.getInt()
@@ -47191,24 +34866,24 @@ public object FfiConverterSequenceTypeCourseOutlook: FfiConverterRustBuffer<List
 /**
  * @suppress
  */
-public object FfiConverterSequenceTypeCoursePart: FfiConverterRustBuffer<List<CoursePart>> {
-    override fun read(buf: ByteBuffer): List<CoursePart> {
+public object FfiConverterSequenceTypeMealWindow: FfiConverterRustBuffer<List<MealWindow>> {
+    override fun read(buf: ByteBuffer): List<MealWindow> {
         val len = buf.getInt()
-        return List<CoursePart>(len) {
-            FfiConverterTypeCoursePart.read(buf)
+        return List<MealWindow>(len) {
+            FfiConverterTypeMealWindow.read(buf)
         }
     }
 
-    override fun allocationSize(value: List<CoursePart>): ULong {
+    override fun allocationSize(value: List<MealWindow>): ULong {
         val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeCoursePart.allocationSize(it) }.sum()
+        val sizeForItems = value.map { FfiConverterTypeMealWindow.allocationSize(it) }.sum()
         return sizeForLength + sizeForItems
     }
 
-    override fun write(value: List<CoursePart>, buf: ByteBuffer) {
+    override fun write(value: List<MealWindow>, buf: ByteBuffer) {
         buf.putInt(value.size)
         value.iterator().forEach {
-            FfiConverterTypeCoursePart.write(it, buf)
+            FfiConverterTypeMealWindow.write(it, buf)
         }
     }
 }
@@ -47219,24 +34894,24 @@ public object FfiConverterSequenceTypeCoursePart: FfiConverterRustBuffer<List<Co
 /**
  * @suppress
  */
-public object FfiConverterSequenceTypeCourseSection: FfiConverterRustBuffer<List<CourseSection>> {
-    override fun read(buf: ByteBuffer): List<CourseSection> {
+public object FfiConverterSequenceTypeMessItem: FfiConverterRustBuffer<List<MessItem>> {
+    override fun read(buf: ByteBuffer): List<MessItem> {
         val len = buf.getInt()
-        return List<CourseSection>(len) {
-            FfiConverterTypeCourseSection.read(buf)
+        return List<MessItem>(len) {
+            FfiConverterTypeMessItem.read(buf)
         }
     }
 
-    override fun allocationSize(value: List<CourseSection>): ULong {
+    override fun allocationSize(value: List<MessItem>): ULong {
         val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeCourseSection.allocationSize(it) }.sum()
+        val sizeForItems = value.map { FfiConverterTypeMessItem.allocationSize(it) }.sum()
         return sizeForLength + sizeForItems
     }
 
-    override fun write(value: List<CourseSection>, buf: ByteBuffer) {
+    override fun write(value: List<MessItem>, buf: ByteBuffer) {
         buf.putInt(value.size)
         value.iterator().forEach {
-            FfiConverterTypeCourseSection.write(it, buf)
+            FfiConverterTypeMessItem.write(it, buf)
         }
     }
 }
@@ -47247,24 +34922,24 @@ public object FfiConverterSequenceTypeCourseSection: FfiConverterRustBuffer<List
 /**
  * @suppress
  */
-public object FfiConverterSequenceTypeDayClass: FfiConverterRustBuffer<List<DayClass>> {
-    override fun read(buf: ByteBuffer): List<DayClass> {
+public object FfiConverterSequenceTypeMessTable: FfiConverterRustBuffer<List<MessTable>> {
+    override fun read(buf: ByteBuffer): List<MessTable> {
         val len = buf.getInt()
-        return List<DayClass>(len) {
-            FfiConverterTypeDayClass.read(buf)
+        return List<MessTable>(len) {
+            FfiConverterTypeMessTable.read(buf)
         }
     }
 
-    override fun allocationSize(value: List<DayClass>): ULong {
+    override fun allocationSize(value: List<MessTable>): ULong {
         val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeDayClass.allocationSize(it) }.sum()
+        val sizeForItems = value.map { FfiConverterTypeMessTable.allocationSize(it) }.sum()
         return sizeForLength + sizeForItems
     }
 
-    override fun write(value: List<DayClass>, buf: ByteBuffer) {
+    override fun write(value: List<MessTable>, buf: ByteBuffer) {
         buf.putInt(value.size)
         value.iterator().forEach {
-            FfiConverterTypeDayClass.write(it, buf)
+            FfiConverterTypeMessTable.write(it, buf)
         }
     }
 }
@@ -47275,24 +34950,164 @@ public object FfiConverterSequenceTypeDayClass: FfiConverterRustBuffer<List<DayC
 /**
  * @suppress
  */
-public object FfiConverterSequenceTypeDetailSection: FfiConverterRustBuffer<List<DetailSection>> {
-    override fun read(buf: ByteBuffer): List<DetailSection> {
+public object FfiConverterSequenceTypeNextClass: FfiConverterRustBuffer<List<NextClass>> {
+    override fun read(buf: ByteBuffer): List<NextClass> {
         val len = buf.getInt()
-        return List<DetailSection>(len) {
-            FfiConverterTypeDetailSection.read(buf)
+        return List<NextClass>(len) {
+            FfiConverterTypeNextClass.read(buf)
         }
     }
 
-    override fun allocationSize(value: List<DetailSection>): ULong {
+    override fun allocationSize(value: List<NextClass>): ULong {
         val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeDetailSection.allocationSize(it) }.sum()
+        val sizeForItems = value.map { FfiConverterTypeNextClass.allocationSize(it) }.sum()
         return sizeForLength + sizeForItems
     }
 
-    override fun write(value: List<DetailSection>, buf: ByteBuffer) {
+    override fun write(value: List<NextClass>, buf: ByteBuffer) {
         buf.putInt(value.size)
         value.iterator().forEach {
-            FfiConverterTypeDetailSection.write(it, buf)
+            FfiConverterTypeNextClass.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypePlanCourse: FfiConverterRustBuffer<List<PlanCourse>> {
+    override fun read(buf: ByteBuffer): List<PlanCourse> {
+        val len = buf.getInt()
+        return List<PlanCourse>(len) {
+            FfiConverterTypePlanCourse.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<PlanCourse>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypePlanCourse.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<PlanCourse>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypePlanCourse.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeStoredSavedFile: FfiConverterRustBuffer<List<StoredSavedFile>> {
+    override fun read(buf: ByteBuffer): List<StoredSavedFile> {
+        val len = buf.getInt()
+        return List<StoredSavedFile>(len) {
+            FfiConverterTypeStoredSavedFile.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<StoredSavedFile>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeStoredSavedFile.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<StoredSavedFile>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeStoredSavedFile.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeTimetableDay: FfiConverterRustBuffer<List<TimetableDay>> {
+    override fun read(buf: ByteBuffer): List<TimetableDay> {
+        val len = buf.getInt()
+        return List<TimetableDay>(len) {
+            FfiConverterTypeTimetableDay.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<TimetableDay>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeTimetableDay.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<TimetableDay>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeTimetableDay.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeAccessKey: FfiConverterRustBuffer<List<AccessKey>> {
+    override fun read(buf: ByteBuffer): List<AccessKey> {
+        val len = buf.getInt()
+        return List<AccessKey>(len) {
+            FfiConverterTypeAccessKey.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<AccessKey>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeAccessKey.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<AccessKey>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeAccessKey.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeActivityEntry: FfiConverterRustBuffer<List<ActivityEntry>> {
+    override fun read(buf: ByteBuffer): List<ActivityEntry> {
+        val len = buf.getInt()
+        return List<ActivityEntry>(len) {
+            FfiConverterTypeActivityEntry.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<ActivityEntry>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeActivityEntry.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<ActivityEntry>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeActivityEntry.write(it, buf)
         }
     }
 }
@@ -47321,118 +35136,6 @@ public object FfiConverterSequenceTypeDoc: FfiConverterRustBuffer<List<Doc>> {
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeDoc.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypeExamGroup: FfiConverterRustBuffer<List<ExamGroup>> {
-    override fun read(buf: ByteBuffer): List<ExamGroup> {
-        val len = buf.getInt()
-        return List<ExamGroup>(len) {
-            FfiConverterTypeExamGroup.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<ExamGroup>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeExamGroup.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<ExamGroup>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeExamGroup.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypeExamPaper: FfiConverterRustBuffer<List<ExamPaper>> {
-    override fun read(buf: ByteBuffer): List<ExamPaper> {
-        val len = buf.getInt()
-        return List<ExamPaper>(len) {
-            FfiConverterTypeExamPaper.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<ExamPaper>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeExamPaper.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<ExamPaper>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeExamPaper.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypeField: FfiConverterRustBuffer<List<Field>> {
-    override fun read(buf: ByteBuffer): List<Field> {
-        val len = buf.getInt()
-        return List<Field>(len) {
-            FfiConverterTypeField.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<Field>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeField.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<Field>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeField.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypeFieldGroup: FfiConverterRustBuffer<List<FieldGroup>> {
-    override fun read(buf: ByteBuffer): List<FieldGroup> {
-        val len = buf.getInt()
-        return List<FieldGroup>(len) {
-            FfiConverterTypeFieldGroup.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<FieldGroup>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeFieldGroup.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<FieldGroup>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeFieldGroup.write(it, buf)
         }
     }
 }
@@ -47489,174 +35192,6 @@ public object FfiConverterSequenceTypeFolderFile: FfiConverterRustBuffer<List<Fo
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeFolderFile.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypeGradeComponent: FfiConverterRustBuffer<List<GradeComponent>> {
-    override fun read(buf: ByteBuffer): List<GradeComponent> {
-        val len = buf.getInt()
-        return List<GradeComponent>(len) {
-            FfiConverterTypeGradeComponent.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<GradeComponent>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeGradeComponent.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<GradeComponent>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeGradeComponent.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypeGradeCount: FfiConverterRustBuffer<List<GradeCount>> {
-    override fun read(buf: ByteBuffer): List<GradeCount> {
-        val len = buf.getInt()
-        return List<GradeCount>(len) {
-            FfiConverterTypeGradeCount.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<GradeCount>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeGradeCount.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<GradeCount>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeGradeCount.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypeGradeCourse: FfiConverterRustBuffer<List<GradeCourse>> {
-    override fun read(buf: ByteBuffer): List<GradeCourse> {
-        val len = buf.getInt()
-        return List<GradeCourse>(len) {
-            FfiConverterTypeGradeCourse.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<GradeCourse>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeGradeCourse.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<GradeCourse>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeGradeCourse.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypeGradeCutoff: FfiConverterRustBuffer<List<GradeCutoff>> {
-    override fun read(buf: ByteBuffer): List<GradeCutoff> {
-        val len = buf.getInt()
-        return List<GradeCutoff>(len) {
-            FfiConverterTypeGradeCutoff.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<GradeCutoff>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeGradeCutoff.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<GradeCutoff>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeGradeCutoff.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypeGradeMark: FfiConverterRustBuffer<List<GradeMark>> {
-    override fun read(buf: ByteBuffer): List<GradeMark> {
-        val len = buf.getInt()
-        return List<GradeMark>(len) {
-            FfiConverterTypeGradeMark.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<GradeMark>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeGradeMark.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<GradeMark>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeGradeMark.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypeGradeSession: FfiConverterRustBuffer<List<GradeSession>> {
-    override fun read(buf: ByteBuffer): List<GradeSession> {
-        val len = buf.getInt()
-        return List<GradeSession>(len) {
-            FfiConverterTypeGradeSession.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<GradeSession>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeGradeSession.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<GradeSession>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeGradeSession.write(it, buf)
         }
     }
 }
@@ -47779,34 +35314,6 @@ public object FfiConverterSequenceTypeHeader: FfiConverterRustBuffer<List<Header
 /**
  * @suppress
  */
-public object FfiConverterSequenceTypeHistoryCourse: FfiConverterRustBuffer<List<HistoryCourse>> {
-    override fun read(buf: ByteBuffer): List<HistoryCourse> {
-        val len = buf.getInt()
-        return List<HistoryCourse>(len) {
-            FfiConverterTypeHistoryCourse.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<HistoryCourse>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeHistoryCourse.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<HistoryCourse>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeHistoryCourse.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
 public object FfiConverterSequenceTypeKeyPhone: FfiConverterRustBuffer<List<KeyPhone>> {
     override fun read(buf: ByteBuffer): List<KeyPhone> {
         val len = buf.getInt()
@@ -47853,34 +35360,6 @@ public object FfiConverterSequenceTypeKeyUse: FfiConverterRustBuffer<List<KeyUse
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeKeyUse.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypeLecture: FfiConverterRustBuffer<List<Lecture>> {
-    override fun read(buf: ByteBuffer): List<Lecture> {
-        val len = buf.getInt()
-        return List<Lecture>(len) {
-            FfiConverterTypeLecture.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<Lecture>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeLecture.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<Lecture>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeLecture.write(it, buf)
         }
     }
 }
@@ -47975,90 +35454,6 @@ public object FfiConverterSequenceTypeMailPhone: FfiConverterRustBuffer<List<Mai
 /**
  * @suppress
  */
-public object FfiConverterSequenceTypeMarkSection: FfiConverterRustBuffer<List<MarkSection>> {
-    override fun read(buf: ByteBuffer): List<MarkSection> {
-        val len = buf.getInt()
-        return List<MarkSection>(len) {
-            FfiConverterTypeMarkSection.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<MarkSection>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeMarkSection.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<MarkSection>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeMarkSection.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypeMarksCourse: FfiConverterRustBuffer<List<MarksCourse>> {
-    override fun read(buf: ByteBuffer): List<MarksCourse> {
-        val len = buf.getInt()
-        return List<MarksCourse>(len) {
-            FfiConverterTypeMarksCourse.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<MarksCourse>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeMarksCourse.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<MarksCourse>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeMarksCourse.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypeMaterial: FfiConverterRustBuffer<List<Material>> {
-    override fun read(buf: ByteBuffer): List<Material> {
-        val len = buf.getInt()
-        return List<Material>(len) {
-            FfiConverterTypeMaterial.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<Material>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeMaterial.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<Material>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeMaterial.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
 public object FfiConverterSequenceTypeMealSample: FfiConverterRustBuffer<List<MealSample>> {
     override fun read(buf: ByteBuffer): List<MealSample> {
         val len = buf.getInt()
@@ -48077,146 +35472,6 @@ public object FfiConverterSequenceTypeMealSample: FfiConverterRustBuffer<List<Me
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeMealSample.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypeMealWindow: FfiConverterRustBuffer<List<MealWindow>> {
-    override fun read(buf: ByteBuffer): List<MealWindow> {
-        val len = buf.getInt()
-        return List<MealWindow>(len) {
-            FfiConverterTypeMealWindow.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<MealWindow>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeMealWindow.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<MealWindow>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeMealWindow.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypeMentorMessage: FfiConverterRustBuffer<List<MentorMessage>> {
-    override fun read(buf: ByteBuffer): List<MentorMessage> {
-        val len = buf.getInt()
-        return List<MentorMessage>(len) {
-            FfiConverterTypeMentorMessage.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<MentorMessage>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeMentorMessage.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<MentorMessage>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeMentorMessage.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypeMessDay: FfiConverterRustBuffer<List<MessDay>> {
-    override fun read(buf: ByteBuffer): List<MessDay> {
-        val len = buf.getInt()
-        return List<MessDay>(len) {
-            FfiConverterTypeMessDay.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<MessDay>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeMessDay.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<MessDay>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeMessDay.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypeMessItem: FfiConverterRustBuffer<List<MessItem>> {
-    override fun read(buf: ByteBuffer): List<MessItem> {
-        val len = buf.getInt()
-        return List<MessItem>(len) {
-            FfiConverterTypeMessItem.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<MessItem>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeMessItem.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<MessItem>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeMessItem.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypeMessSheet: FfiConverterRustBuffer<List<MessSheet>> {
-    override fun read(buf: ByteBuffer): List<MessSheet> {
-        val len = buf.getInt()
-        return List<MessSheet>(len) {
-            FfiConverterTypeMessSheet.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<MessSheet>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeMessSheet.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<MessSheet>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeMessSheet.write(it, buf)
         }
     }
 }
@@ -48255,62 +35510,6 @@ public object FfiConverterSequenceTypeMessSheetPreview: FfiConverterRustBuffer<L
 /**
  * @suppress
  */
-public object FfiConverterSequenceTypeMessTable: FfiConverterRustBuffer<List<MessTable>> {
-    override fun read(buf: ByteBuffer): List<MessTable> {
-        val len = buf.getInt()
-        return List<MessTable>(len) {
-            FfiConverterTypeMessTable.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<MessTable>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeMessTable.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<MessTable>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeMessTable.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypeNextClass: FfiConverterRustBuffer<List<NextClass>> {
-    override fun read(buf: ByteBuffer): List<NextClass> {
-        val len = buf.getInt()
-        return List<NextClass>(len) {
-            FfiConverterTypeNextClass.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<NextClass>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeNextClass.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<NextClass>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeNextClass.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
 public object FfiConverterSequenceTypeNowPaper: FfiConverterRustBuffer<List<NowPaper>> {
     override fun read(buf: ByteBuffer): List<NowPaper> {
         val len = buf.getInt()
@@ -48329,118 +35528,6 @@ public object FfiConverterSequenceTypeNowPaper: FfiConverterRustBuffer<List<NowP
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeNowPaper.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypeOutingChoice: FfiConverterRustBuffer<List<OutingChoice>> {
-    override fun read(buf: ByteBuffer): List<OutingChoice> {
-        val len = buf.getInt()
-        return List<OutingChoice>(len) {
-            FfiConverterTypeOutingChoice.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<OutingChoice>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeOutingChoice.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<OutingChoice>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeOutingChoice.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypeOutingFact: FfiConverterRustBuffer<List<OutingFact>> {
-    override fun read(buf: ByteBuffer): List<OutingFact> {
-        val len = buf.getInt()
-        return List<OutingFact>(len) {
-            FfiConverterTypeOutingFact.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<OutingFact>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeOutingFact.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<OutingFact>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeOutingFact.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypeOutingRequest: FfiConverterRustBuffer<List<OutingRequest>> {
-    override fun read(buf: ByteBuffer): List<OutingRequest> {
-        val len = buf.getInt()
-        return List<OutingRequest>(len) {
-            FfiConverterTypeOutingRequest.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<OutingRequest>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeOutingRequest.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<OutingRequest>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeOutingRequest.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypeOutingWhen: FfiConverterRustBuffer<List<OutingWhen>> {
-    override fun read(buf: ByteBuffer): List<OutingWhen> {
-        val len = buf.getInt()
-        return List<OutingWhen>(len) {
-            FfiConverterTypeOutingWhen.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<OutingWhen>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeOutingWhen.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<OutingWhen>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeOutingWhen.write(it, buf)
         }
     }
 }
@@ -48507,34 +35594,6 @@ public object FfiConverterSequenceTypePageHit: FfiConverterRustBuffer<List<PageH
 /**
  * @suppress
  */
-public object FfiConverterSequenceTypeParent: FfiConverterRustBuffer<List<Parent>> {
-    override fun read(buf: ByteBuffer): List<Parent> {
-        val len = buf.getInt()
-        return List<Parent>(len) {
-            FfiConverterTypeParent.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<Parent>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeParent.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<Parent>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeParent.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
 public object FfiConverterSequenceTypePendingDownload: FfiConverterRustBuffer<List<PendingDownload>> {
     override fun read(buf: ByteBuffer): List<PendingDownload> {
         val len = buf.getInt()
@@ -48553,118 +35612,6 @@ public object FfiConverterSequenceTypePendingDownload: FfiConverterRustBuffer<Li
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypePendingDownload.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypePlanCourse: FfiConverterRustBuffer<List<PlanCourse>> {
-    override fun read(buf: ByteBuffer): List<PlanCourse> {
-        val len = buf.getInt()
-        return List<PlanCourse>(len) {
-            FfiConverterTypePlanCourse.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<PlanCourse>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypePlanCourse.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<PlanCourse>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypePlanCourse.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypePlanDay: FfiConverterRustBuffer<List<PlanDay>> {
-    override fun read(buf: ByteBuffer): List<PlanDay> {
-        val len = buf.getInt()
-        return List<PlanDay>(len) {
-            FfiConverterTypePlanDay.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<PlanDay>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypePlanDay.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<PlanDay>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypePlanDay.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypePlannedCourse: FfiConverterRustBuffer<List<PlannedCourse>> {
-    override fun read(buf: ByteBuffer): List<PlannedCourse> {
-        val len = buf.getInt()
-        return List<PlannedCourse>(len) {
-            FfiConverterTypePlannedCourse.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<PlannedCourse>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypePlannedCourse.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<PlannedCourse>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypePlannedCourse.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypePunch: FfiConverterRustBuffer<List<Punch>> {
-    override fun read(buf: ByteBuffer): List<Punch> {
-        val len = buf.getInt()
-        return List<Punch>(len) {
-            FfiConverterTypePunch.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<Punch>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypePunch.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<Punch>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypePunch.write(it, buf)
         }
     }
 }
@@ -48721,62 +35668,6 @@ public object FfiConverterSequenceTypeRunStep: FfiConverterRustBuffer<List<RunSt
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeRunStep.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypeScheduledPaper: FfiConverterRustBuffer<List<ScheduledPaper>> {
-    override fun read(buf: ByteBuffer): List<ScheduledPaper> {
-        val len = buf.getInt()
-        return List<ScheduledPaper>(len) {
-            FfiConverterTypeScheduledPaper.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<ScheduledPaper>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeScheduledPaper.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<ScheduledPaper>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeScheduledPaper.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypeSemester: FfiConverterRustBuffer<List<Semester>> {
-    override fun read(buf: ByteBuffer): List<Semester> {
-        val len = buf.getInt()
-        return List<Semester>(len) {
-            FfiConverterTypeSemester.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<Semester>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeSemester.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<Semester>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeSemester.write(it, buf)
         }
     }
 }
@@ -48871,90 +35762,6 @@ public object FfiConverterSequenceTypeSkippedRoute: FfiConverterRustBuffer<List<
 /**
  * @suppress
  */
-public object FfiConverterSequenceTypeStoredDoc: FfiConverterRustBuffer<List<StoredDoc>> {
-    override fun read(buf: ByteBuffer): List<StoredDoc> {
-        val len = buf.getInt()
-        return List<StoredDoc>(len) {
-            FfiConverterTypeStoredDoc.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<StoredDoc>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeStoredDoc.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<StoredDoc>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeStoredDoc.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypeStoredSavedFile: FfiConverterRustBuffer<List<StoredSavedFile>> {
-    override fun read(buf: ByteBuffer): List<StoredSavedFile> {
-        val len = buf.getInt()
-        return List<StoredSavedFile>(len) {
-            FfiConverterTypeStoredSavedFile.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<StoredSavedFile>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeStoredSavedFile.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<StoredSavedFile>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeStoredSavedFile.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypeSyncEvent: FfiConverterRustBuffer<List<SyncEvent>> {
-    override fun read(buf: ByteBuffer): List<SyncEvent> {
-        val len = buf.getInt()
-        return List<SyncEvent>(len) {
-            FfiConverterTypeSyncEvent.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<SyncEvent>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeSyncEvent.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<SyncEvent>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeSyncEvent.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
 public object FfiConverterSequenceTypeSyncHoursChoice: FfiConverterRustBuffer<List<SyncHoursChoice>> {
     override fun read(buf: ByteBuffer): List<SyncHoursChoice> {
         val len = buf.getInt()
@@ -48973,34 +35780,6 @@ public object FfiConverterSequenceTypeSyncHoursChoice: FfiConverterRustBuffer<Li
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeSyncHoursChoice.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypeTimetableDay: FfiConverterRustBuffer<List<TimetableDay>> {
-    override fun read(buf: ByteBuffer): List<TimetableDay> {
-        val len = buf.getInt()
-        return List<TimetableDay>(len) {
-            FfiConverterTypeTimetableDay.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<TimetableDay>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeTimetableDay.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<TimetableDay>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeTimetableDay.write(it, buf)
         }
     }
 }
@@ -49057,426 +35836,6 @@ public object FfiConverterSequenceTypeVtopRecentPage: FfiConverterRustBuffer<Lis
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeVtopRecentPage.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypeWrappedBlock: FfiConverterRustBuffer<List<WrappedBlock>> {
-    override fun read(buf: ByteBuffer): List<WrappedBlock> {
-        val len = buf.getInt()
-        return List<WrappedBlock>(len) {
-            FfiConverterTypeWrappedBlock.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<WrappedBlock>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeWrappedBlock.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<WrappedBlock>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeWrappedBlock.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypeWrappedCourse: FfiConverterRustBuffer<List<WrappedCourse>> {
-    override fun read(buf: ByteBuffer): List<WrappedCourse> {
-        val len = buf.getInt()
-        return List<WrappedCourse>(len) {
-            FfiConverterTypeWrappedCourse.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<WrappedCourse>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeWrappedCourse.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<WrappedCourse>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeWrappedCourse.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypeWrappedCourseLine: FfiConverterRustBuffer<List<WrappedCourseLine>> {
-    override fun read(buf: ByteBuffer): List<WrappedCourseLine> {
-        val len = buf.getInt()
-        return List<WrappedCourseLine>(len) {
-            FfiConverterTypeWrappedCourseLine.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<WrappedCourseLine>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeWrappedCourseLine.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<WrappedCourseLine>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeWrappedCourseLine.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypeWrappedCredits: FfiConverterRustBuffer<List<WrappedCredits>> {
-    override fun read(buf: ByteBuffer): List<WrappedCredits> {
-        val len = buf.getInt()
-        return List<WrappedCredits>(len) {
-            FfiConverterTypeWrappedCredits.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<WrappedCredits>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeWrappedCredits.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<WrappedCredits>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeWrappedCredits.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypeWrappedGuess: FfiConverterRustBuffer<List<WrappedGuess>> {
-    override fun read(buf: ByteBuffer): List<WrappedGuess> {
-        val len = buf.getInt()
-        return List<WrappedGuess>(len) {
-            FfiConverterTypeWrappedGuess.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<WrappedGuess>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeWrappedGuess.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<WrappedGuess>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeWrappedGuess.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypeWrappedKindCount: FfiConverterRustBuffer<List<WrappedKindCount>> {
-    override fun read(buf: ByteBuffer): List<WrappedKindCount> {
-        val len = buf.getInt()
-        return List<WrappedKindCount>(len) {
-            FfiConverterTypeWrappedKindCount.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<WrappedKindCount>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeWrappedKindCount.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<WrappedKindCount>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeWrappedKindCount.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypeWrappedMonth: FfiConverterRustBuffer<List<WrappedMonth>> {
-    override fun read(buf: ByteBuffer): List<WrappedMonth> {
-        val len = buf.getInt()
-        return List<WrappedMonth>(len) {
-            FfiConverterTypeWrappedMonth.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<WrappedMonth>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeWrappedMonth.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<WrappedMonth>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeWrappedMonth.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypeWrappedPhase: FfiConverterRustBuffer<List<WrappedPhase>> {
-    override fun read(buf: ByteBuffer): List<WrappedPhase> {
-        val len = buf.getInt()
-        return List<WrappedPhase>(len) {
-            FfiConverterTypeWrappedPhase.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<WrappedPhase>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeWrappedPhase.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<WrappedPhase>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeWrappedPhase.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypeWrappedPoint: FfiConverterRustBuffer<List<WrappedPoint>> {
-    override fun read(buf: ByteBuffer): List<WrappedPoint> {
-        val len = buf.getInt()
-        return List<WrappedPoint>(len) {
-            FfiConverterTypeWrappedPoint.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<WrappedPoint>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeWrappedPoint.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<WrappedPoint>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeWrappedPoint.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypeWrappedRoiPoint: FfiConverterRustBuffer<List<WrappedRoiPoint>> {
-    override fun read(buf: ByteBuffer): List<WrappedRoiPoint> {
-        val len = buf.getInt()
-        return List<WrappedRoiPoint>(len) {
-            FfiConverterTypeWrappedRoiPoint.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<WrappedRoiPoint>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeWrappedRoiPoint.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<WrappedRoiPoint>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeWrappedRoiPoint.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypeWrappedSemesterGpa: FfiConverterRustBuffer<List<WrappedSemesterGpa>> {
-    override fun read(buf: ByteBuffer): List<WrappedSemesterGpa> {
-        val len = buf.getInt()
-        return List<WrappedSemesterGpa>(len) {
-            FfiConverterTypeWrappedSemesterGpa.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<WrappedSemesterGpa>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeWrappedSemesterGpa.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<WrappedSemesterGpa>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeWrappedSemesterGpa.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypeWrappedSpan: FfiConverterRustBuffer<List<WrappedSpan>> {
-    override fun read(buf: ByteBuffer): List<WrappedSpan> {
-        val len = buf.getInt()
-        return List<WrappedSpan>(len) {
-            FfiConverterTypeWrappedSpan.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<WrappedSpan>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeWrappedSpan.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<WrappedSpan>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeWrappedSpan.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypeWrappedTrack: FfiConverterRustBuffer<List<WrappedTrack>> {
-    override fun read(buf: ByteBuffer): List<WrappedTrack> {
-        val len = buf.getInt()
-        return List<WrappedTrack>(len) {
-            FfiConverterTypeWrappedTrack.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<WrappedTrack>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeWrappedTrack.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<WrappedTrack>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeWrappedTrack.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypeWrappedTrait: FfiConverterRustBuffer<List<WrappedTrait>> {
-    override fun read(buf: ByteBuffer): List<WrappedTrait> {
-        val len = buf.getInt()
-        return List<WrappedTrait>(len) {
-            FfiConverterTypeWrappedTrait.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<WrappedTrait>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeWrappedTrait.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<WrappedTrait>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeWrappedTrait.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypeWrappedWeekSlot: FfiConverterRustBuffer<List<WrappedWeekSlot>> {
-    override fun read(buf: ByteBuffer): List<WrappedWeekSlot> {
-        val len = buf.getInt()
-        return List<WrappedWeekSlot>(len) {
-            FfiConverterTypeWrappedWeekSlot.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<WrappedWeekSlot>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeWrappedWeekSlot.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<WrappedWeekSlot>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeWrappedWeekSlot.write(it, buf)
         }
     }
 }
@@ -49627,90 +35986,6 @@ public object FfiConverterSequenceTypeSettingRow: FfiConverterRustBuffer<List<Se
 /**
  * @suppress
  */
-public object FfiConverterSequenceTypeWrappedDay: FfiConverterRustBuffer<List<WrappedDay>> {
-    override fun read(buf: ByteBuffer): List<WrappedDay> {
-        val len = buf.getInt()
-        return List<WrappedDay>(len) {
-            FfiConverterTypeWrappedDay.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<WrappedDay>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeWrappedDay.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<WrappedDay>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeWrappedDay.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceOptionalDouble: FfiConverterRustBuffer<List<kotlin.Double?>> {
-    override fun read(buf: ByteBuffer): List<kotlin.Double?> {
-        val len = buf.getInt()
-        return List<kotlin.Double?>(len) {
-            FfiConverterOptionalDouble.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<kotlin.Double?>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterOptionalDouble.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<kotlin.Double?>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterOptionalDouble.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceSequenceString: FfiConverterRustBuffer<List<List<kotlin.String>>> {
-    override fun read(buf: ByteBuffer): List<List<kotlin.String>> {
-        val len = buf.getInt()
-        return List<List<kotlin.String>>(len) {
-            FfiConverterSequenceString.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<List<kotlin.String>>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterSequenceString.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<List<kotlin.String>>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterSequenceString.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
 public object FfiConverterMapStringInt: FfiConverterRustBuffer<Map<kotlin.String, kotlin.Int>> {
     override fun read(buf: ByteBuffer): Map<kotlin.String, kotlin.Int> {
         val len = buf.getInt()
@@ -49829,73 +36104,87 @@ public object FfiConverterMapStringTypePrefValue: FfiConverterRustBuffer<Map<kot
 
 
 
-        /**
-         * The Docs index in `raw`; None when it doesn't read at all.
-         */ fun `decodeDocIndex`(`raw`: kotlin.String): StoredDocIndex? {
-            return FfiConverterOptionalTypeStoredDocIndex.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_func_decode_doc_index(
-    
-        
-        FfiConverterString.lower(`raw`),_status)
-}
-    )
-    }
-    
 
-        /**
-         * The saved files in `raw`; empty when it doesn't read (older apps did the same).
-         */ fun `decodeSavedFiles`(`raw`: kotlin.String): List<StoredSavedFile> {
-            return FfiConverterSequenceTypeStoredSavedFile.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_func_decode_saved_files(
-    
-        
-        FfiConverterString.lower(`raw`),_status)
-}
-    )
-    }
-    
- fun `encodeDocIndex`(`index`: StoredDocIndex): kotlin.String {
-            return FfiConverterString.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_func_encode_doc_index(
-    
-        
-        FfiConverterTypeStoredDocIndex.lower(`index`),_status)
-}
-    )
-    }
-    
- fun `encodeSavedFiles`(`files`: List<StoredSavedFile>): kotlin.String {
-            return FfiConverterString.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_func_encode_saved_files(
-    
-        
-        FfiConverterSequenceTypeStoredSavedFile.lower(`files`),_status)
-}
-    )
-    }
-    
 
-        /**
-         * From the calendar's `rows` to `wanted`. What ends before `from` is left alone: a past row
-         * stays unless `wanted` moves it later, and a past event isn't written. A row without a key,
-         * or a second row with the same key, goes.
-         */ fun `calendarDiff`(`rows`: List<CalendarRow>, `wanted`: List<SyncEvent>, `from`: kotlin.Long): CalendarDiff {
-            return FfiConverterTypeCalendarDiff.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_func_calendar_diff(
-    
-        
-        FfiConverterSequenceTypeCalendarRow.lower(`rows`),
-        FfiConverterSequenceTypeSyncEvent.lower(`wanted`),
-        FfiConverterLong.lower(`from`),_status)
-}
-    )
-    }
-    
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
         /**
          * The mess menu in use: the one document marked as the menu (the newest, for an index saved
@@ -49975,155 +36264,7 @@ public object FfiConverterMapStringTypePrefValue: FfiConverterRustBuffer<Map<kot
     
 
         /**
-         * The meal being served at `minute` of the day, else the next one; None after dinner.
-         */ fun `currentOrNextMeal`(`minute`: kotlin.Int, `windows`: List<MealWindow>): Meal? {
-            return FfiConverterOptionalTypeMeal.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_func_current_or_next_meal(
-    
-        
-        FfiConverterInt.lower(`minute`),
-        FfiConverterSequenceTypeMealWindow.lower(`windows`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * Falls back to [`default_meal_windows`] for anything missing or malformed.
-         */ fun `decodeMealWindows`(`raw`: kotlin.String?): List<MealWindow> {
-            return FfiConverterSequenceTypeMealWindow.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_func_decode_meal_windows(
-    
-        
-        FfiConverterOptionalString.lower(`raw`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * VIT-AP mess serving hours, Breakfast to Dinner; editable in Settings → Mess Timings.
-         */ fun `defaultMealWindows`(): List<MealWindow> {
-            return FfiConverterSequenceTypeMealWindow.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_func_default_meal_windows(
-    
-        _status)
-}
-    )
-    }
-    
-
-        /**
-         * `"435-540,750-840,990-1095,1155-1260"`, Breakfast to Dinner (the Flutter setting's format).
-         */ fun `encodeMealWindows`(`windows`: List<MealWindow>): kotlin.String {
-            return FfiConverterString.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_func_encode_meal_windows(
-    
-        
-        FfiConverterSequenceTypeMealWindow.lower(`windows`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * Reads decoded sheets as the mess menu of document `name`, its year from the name or the one
-         * nearest to today (`now_year`, `now_month` 1–12).
-         */
-    @Throws(MessMenuException::class) fun `readMessMenu`(`tables`: List<MessTable>, `name`: kotlin.String, `nowYear`: kotlin.Int, `nowMonth`: kotlin.Int): MessMenu {
-            return FfiConverterTypeMessMenu.lift(
-    uniffiRustCallWithError(MessMenuException) { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_func_read_mess_menu(
-    
-        
-        FfiConverterSequenceTypeMessTable.lower(`tables`),
-        FfiConverterString.lower(`name`),
-        FfiConverterInt.lower(`nowYear`),
-        FfiConverterInt.lower(`nowMonth`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * Pins `id` before "more" when "more" is last; unchanged when already pinned or full.
-         */ fun `navTabsAdd`(`tabs`: List<kotlin.String>, `id`: kotlin.String): List<kotlin.String> {
-            return FfiConverterSequenceString.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_func_nav_tabs_add(
-    
-        
-        FfiConverterSequenceString.lower(`tabs`),
-        FfiConverterString.lower(`id`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * The most tabs the bar holds, "more" included.
-         */ fun `navTabsMax`(): kotlin.UInt {
-            return FfiConverterUInt.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_func_nav_tabs_max(
-    
-        _status)
-}
-    )
-    }
-    
-
-        /**
-         * Moves `id` to index `to` (clamped).
-         */ fun `navTabsMove`(`tabs`: List<kotlin.String>, `id`: kotlin.String, `to`: kotlin.Int): List<kotlin.String> {
-            return FfiConverterSequenceString.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_func_nav_tabs_move(
-    
-        
-        FfiConverterSequenceString.lower(`tabs`),
-        FfiConverterString.lower(`id`),
-        FfiConverterInt.lower(`to`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * `ids` cleaned: trimmed, deduped, blanks dropped, "more" kept (added last if missing), at most five.
-         */ fun `navTabsNormalize`(`ids`: List<kotlin.String>): List<kotlin.String> {
-            return FfiConverterSequenceString.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_func_nav_tabs_normalize(
-    
-        
-        FfiConverterSequenceString.lower(`ids`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * Unpins `id`; "more" can't be removed.
-         */ fun `navTabsRemove`(`tabs`: List<kotlin.String>, `id`: kotlin.String): List<kotlin.String> {
-            return FfiConverterSequenceString.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_func_nav_tabs_remove(
-    
-        
-        FfiConverterSequenceString.lower(`tabs`),
-        FfiConverterString.lower(`id`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * Writes one line from Kotlin into the same file and logcat, in order.
+         * Writes one line from Kotlin into the same file and platform sink, in order.
          */ fun `logEvent`(`level`: kotlin.String, `src`: kotlin.String, `flow`: kotlin.String?, `msg`: kotlin.String, `fields`: Map<kotlin.String, kotlin.String>)
         = 
     uniffiRustCall() { _status ->
@@ -50140,9 +36281,8 @@ public object FfiConverterMapStringTypePrefValue: FfiConverterRustBuffer<Map<kot
     
 
         /**
-         * Starts the pipeline, writing to `data_dir/logs/app.jsonl` (the app
-         * passes its cache folder). Safe to call
-         * more than once.
+         * Starts the pipeline, writing to `data_dir/logs/app.jsonl` (the app passes its cache folder).
+         * Safe to call more than once.
          */ fun `obsInit`(`dataDir`: kotlin.String)
         = 
     uniffiRustCall() { _status ->
@@ -50195,21 +36335,6 @@ public object FfiConverterMapStringTypePrefValue: FfiConverterRustBuffer<Map<kot
     
 
         /**
-         * Whether `paper` is written already at unix ms `at_ms` (read in India).
-         */ fun `examPaperDone`(`paper`: ScheduledPaper, `atMs`: kotlin.Long): kotlin.Boolean {
-            return FfiConverterBoolean.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_func_exam_paper_done(
-    
-        
-        FfiConverterTypeScheduledPaper.lower(`paper`),
-        FfiConverterLong.lower(`atMs`),_status)
-}
-    )
-    }
-    
-
-        /**
          * The OTP in a Gmail API message (`users.messages.get`, `format=full`, as
          * JSON) when VTOP sent it at or after `since` (unix seconds); None for an
          * older mail, another sender, no code or JSON that is not a message.
@@ -50221,145 +36346,6 @@ public object FfiConverterMapStringTypePrefValue: FfiConverterRustBuffer<Map<kot
         
         FfiConverterString.lower(`messageJson`),
         FfiConverterLong.lower(`since`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * The planner: the semester GPA of `courses`, the CGPA after it from
-         * `cgpa` over `completed_credits` (as typed), and what `target` (else
-         * the next quarter point) needs.
-         */ fun `planGpa`(`courses`: List<PlannedCourse>, `cgpa`: kotlin.String, `completedCredits`: kotlin.String, `target`: kotlin.Double?): GpaPlan {
-            return FfiConverterTypeGpaPlan.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_func_plan_gpa(
-    
-        
-        FfiConverterSequenceTypePlannedCourse.lower(`courses`),
-        FfiConverterString.lower(`cgpa`),
-        FfiConverterString.lower(`completedCredits`),
-        FfiConverterOptionalDouble.lower(`target`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * `courses`' GPA, with credits looked up by code in `history` (P and other
-         * grades without points, and courses without credits, left out).
-         */ fun `semesterSummary`(`courses`: List<GradeCourse>, `history`: GradeHistory?): SemesterSummary {
-            return FfiConverterTypeSemesterSummary.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_func_semester_summary(
-    
-        
-        FfiConverterSequenceTypeGradeCourse.lower(`courses`),
-        FfiConverterOptionalTypeGradeHistory.lower(`history`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * The problems with a general outing, by field, as of unix ms `at_ms` (read in India).
-         */ fun `checkGeneralOuting`(`rules`: GeneralOutingRules, `place`: kotlin.String, `purpose`: kotlin.String, `leaving`: OutingMoment, `returning`: OutingMoment, `atMs`: kotlin.Long): GeneralOutingCheck {
-            return FfiConverterTypeGeneralOutingCheck.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_func_check_general_outing(
-    
-        
-        FfiConverterTypeGeneralOutingRules.lower(`rules`),
-        FfiConverterString.lower(`place`),
-        FfiConverterString.lower(`purpose`),
-        FfiConverterTypeOutingMoment.lower(`leaving`),
-        FfiConverterTypeOutingMoment.lower(`returning`),
-        FfiConverterLong.lower(`atMs`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * The problems with a weekend outing, by field, as of `at_ms`'s day in India.
-         */ fun `checkWeekendOuting`(`rules`: WeekendOutingRules, `purpose`: kotlin.String, `day`: kotlin.Int?, `contact`: kotlin.String, `atMs`: kotlin.Long): WeekendOutingCheck {
-            return FfiConverterTypeWeekendOutingCheck.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_func_check_weekend_outing(
-    
-        
-        FfiConverterTypeWeekendOutingRules.lower(`rules`),
-        FfiConverterString.lower(`purpose`),
-        FfiConverterOptionalInt.lower(`day`),
-        FfiConverterString.lower(`contact`),
-        FfiConverterLong.lower(`atMs`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * Where the general outing form starts, opened at unix ms `at_ms`.
-         */ fun `generalOutingTimes`(`rules`: GeneralOutingRules, `atMs`: kotlin.Long): GeneralOutingTimes {
-            return FfiConverterTypeGeneralOutingTimes.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_func_general_outing_times(
-    
-        
-        FfiConverterTypeGeneralOutingRules.lower(`rules`),
-        FfiConverterLong.lower(`atMs`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * The last day the return date picker offers for a trip leaving on `day`.
-         */ fun `generalReturnLastDay`(`day`: kotlin.Int): kotlin.Int {
-            return FfiConverterInt.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_func_general_return_last_day(
-    
-        
-        FfiConverterInt.lower(`day`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * To finish at `goal`% with `attended` of `held` and `left` still to come:
-         * how many must be attended (none when attending all still falls short) and
-         * how many can be missed. Strict arithmetic at the chosen goal.
-         */ fun `attendanceGoalSplit`(`goal`: kotlin.Int, `attended`: kotlin.Int, `held`: kotlin.Int, `left`: kotlin.Int): GoalSplit {
-            return FfiConverterTypeGoalSplit.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_func_attendance_goal_split(
-    
-        
-        FfiConverterInt.lower(`goal`),
-        FfiConverterInt.lower(`attended`),
-        FfiConverterInt.lower(`held`),
-        FfiConverterInt.lower(`left`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * Exact attendance percentage (not VTOP's rounded figure) and 75% standing
-         * after attending `attend`, missing `skip`, and turning `od` absences into
-         * present (sessions for labs).
-         */ fun `projectAttendance`(`course`: AttendanceCourse, `attend`: kotlin.Int, `skip`: kotlin.Int, `od`: kotlin.Int): AttendanceProjection {
-            return FfiConverterTypeAttendanceProjection.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_func_project_attendance(
-    
-        
-        FfiConverterTypeAttendanceCourse.lower(`course`),
-        FfiConverterInt.lower(`attend`),
-        FfiConverterInt.lower(`skip`),
-        FfiConverterInt.lower(`od`),_status)
 }
     )
     }
@@ -50542,23 +36528,6 @@ public object FfiConverterMapStringTypePrefValue: FfiConverterRustBuffer<Map<kot
     UniffiLib.uniffi_vtop_ffi_fn_func_vtop_intermediate_ca(
     
         _status)
-}
-    )
-    }
-    
-
-        /**
-         * The plan for `path`, whose saved copy (if any) was last checked at `checked_ms`. Files under
-         * `/vtop/webjars/` have the version in their path, so they are checked at most daily.
-         */ fun `vtopAssetPlan`(`path`: kotlin.String, `checkedMs`: kotlin.Long?, `nowMs`: kotlin.Long): VtopAssetPlan {
-            return FfiConverterTypeVtopAssetPlan.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_func_vtop_asset_plan(
-    
-        
-        FfiConverterString.lower(`path`),
-        FfiConverterOptionalLong.lower(`checkedMs`),
-        FfiConverterLong.lower(`nowMs`),_status)
 }
     )
     }

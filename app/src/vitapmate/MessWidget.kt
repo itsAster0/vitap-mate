@@ -16,8 +16,8 @@ import androidx.glance.layout.width
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
-import vitapmate.core.Meal
-import vitapmate.core.MealWindow
+import vitapmate.domain.Meal
+import vitapmate.domain.MealWindow
 import vitapmate.core.MessPhase
 import vitapmate.core.MessSource
 import vitapmate.core.MessToday

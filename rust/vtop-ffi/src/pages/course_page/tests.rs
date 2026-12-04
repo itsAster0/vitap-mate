@@ -1,4 +1,5 @@
-use vtop_core::types::{CourseLecture, CourseMaterial, TimetableSlot};
+use vmate_domain::pages::records;
+use vtop_core::types::{CourseLecture, CourseMaterial, CoursePageClass, TimetableSlot};
 
 use std::fs;
 use std::path::PathBuf;
@@ -39,77 +40,6 @@ fn timetable(slots: &[(&str, &str, &str)]) -> TimetableData {
         data
     })
     .unwrap()
-}
-
-fn course(id: &str, code: &str, kind: &str) -> CoursePageCourse {
-    CoursePageCourse {
-        id: id.into(),
-        code: code.into(),
-        title: format!("{code} title"),
-        course_type: kind.into(),
-    }
-}
-
-#[test]
-fn courses_group_by_code_in_vtop_order() {
-    let page = CoursePage::from(CoursePageCourses {
-        semester_id: "AP1".into(),
-        courses: vec![
-            course("1", "CSE2001", "ETH"),
-            course("2", "MAT1001", "TH"),
-            course("3", "CSE2001", "ELA"),
-            course("4", "ENG1001", "SS"),
-        ],
-        update_time: 9,
-    });
-    let groups: Vec<_> = page
-        .groups
-        .iter()
-        .map(|g| {
-            (
-                g.code.as_str(),
-                g.parts.iter().map(|p| p.label.as_str()).collect::<Vec<_>>(),
-            )
-        })
-        .collect();
-    assert_eq!(
-        groups,
-        [
-            ("CSE2001", vec!["Theory", "Lab"]),
-            ("MAT1001", vec!["Theory"]),
-            ("ENG1001", vec!["Soft skills"]),
-        ]
-    );
-    assert!(page.groups[0].parts[1].lab && !page.groups[0].parts[0].lab);
-    assert_eq!(page.updated_at, 9);
-}
-
-#[test]
-fn my_class_by_faculty_then_slot() {
-    let classes = vec![
-        class("C1", "Dr. Rao", "A1+TA1"),
-        class("C2", "Dr.  Rao", "B1+TB1"),
-        class("C3", "Dr. Iyer", "A1+TA1"),
-    ];
-    // The faculty teaches two sections: the shared slot settles it.
-    let tt = timetable(&[("CSE2001", "dr. rao - SCOPE", "B1"), ("MAT1001", "X", "A1")]);
-    assert_eq!(
-        my_class(&classes, Some(&tt)).map(|c| c.class_id.as_str()),
-        Some("C2")
-    );
-    // One section by that faculty.
-    let tt = timetable(&[("CSE2001", "Dr. Iyer - SCOPE", "C1")]);
-    assert_eq!(
-        my_class(&classes, Some(&tt)).map(|c| c.class_id.as_str()),
-        Some("C3")
-    );
-    // Unknown faculty, a slot two sections share: unsettled.
-    let tt = timetable(&[("CSE2001", "Dr. Nobody", "A1")]);
-    assert!(my_class(&classes, Some(&tt)).is_none());
-    // Not in the timetable.
-    let tt = timetable(&[("MAT1001", "Dr. Rao", "B1")]);
-    assert!(my_class(&classes, Some(&tt)).is_none());
-    assert!(my_class(&classes, None).is_none());
 }
 
 #[test]
@@ -369,12 +299,8 @@ async fn a_plan_link_needs_a_semester() {
 }
 
 #[test]
-fn names_ids_and_labels() {
+fn ids_and_cache_files() {
     assert!(plain("AP2026A1").is_ok());
     assert!(plain("../etc").is_err() && plain("").is_err());
     assert_eq!(plan_file("a/../b"), "course_page/plan/a____b.json");
-    assert_eq!(material_label("reference  Material II"), "Material II");
-    assert_eq!(material_label("Notes"), "Notes");
-    assert_eq!(type_label("pjt"), "Project");
-    assert!(is_lab("Embedded Lab") && !is_lab("ETH"));
 }

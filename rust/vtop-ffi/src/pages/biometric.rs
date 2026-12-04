@@ -1,57 +1,16 @@
-//! Biometric history: each day's face and fingerprint punches, newest first,
-//! as entries, exits or plain punches with their place. Cached per account
-//! and day (`pages/biometric/<epoch day>.json`; signing out removes
-//! `pages/`), so a range reuses the days it already has. Port of the Flutter
-//! app's `lib/features/biometric/` (`biometric_history_page.dart`).
+//! Biometric history, read and fetched; [`vmate_domain::pages::biometric`] builds the days.
+//! Cached per account and day (`pages/biometric/<epoch day>.json`; signing out removes
+//! `pages/`), so a range reuses the days it already has. Port of the Flutter app's
+//! `lib/features/biometric/` (`biometric_history_page.dart`).
 
 use tracing::info;
-use vtop_core::VtopError;
-use vtop_core::types::{BiometricData, BiometricRecord};
+use vmate_domain::pages::biometric::{BiometricDay, is_complete, validate_range, vtop_date};
+use vtop_core::types::BiometricData;
 
 use crate::page_watch::PageId;
-use crate::pages::records;
 use crate::{Core, CoreError, PAGES, traced, traced_sync};
 
 const DIR: &str = vtop_core::spec::BIOMETRIC.file;
-
-/// The most days a range covers, one VTOP request per day not cached (as
-/// the MCP's get_biometric_range).
-const MAX_RANGE_DAYS: i32 = 14;
-
-#[derive(Debug, Clone, PartialEq, uniffi::Record)]
-pub struct BiometricDay {
-    /// Days since 1970-01-01, in India.
-    pub day: i32,
-    /// Unix seconds.
-    pub updated_at: i64,
-    /// Fetched after the day ended in India: VTOP adds no more punches, so
-    /// a range serves it from the cache.
-    pub complete: bool,
-    /// Newest first.
-    pub punches: Vec<Punch>,
-    pub entries: i32,
-    pub exits: i32,
-}
-
-#[derive(Debug, Clone, PartialEq, uniffi::Record)]
-pub struct Punch {
-    /// Minutes since midnight; none when VTOP's time doesn't read as one.
-    pub minute: Option<i32>,
-    /// VTOP's time ("13:16:05"), for when `minute` is none.
-    pub time: String,
-    pub kind: PunchKind,
-    /// "MH2" of "MH2-FACE-IN-5".
-    pub place: String,
-    /// VTOP's venue, as given.
-    pub venue: String,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum PunchKind {
-    Entry,
-    Exit,
-    Other,
-}
 
 #[uniffi::export]
 impl Core {
@@ -86,7 +45,7 @@ impl Core {
     /// days never fetched are left out.
     pub fn cached_biometric_range(&self, flow: String, from: i32, to: i32) -> Vec<BiometricDay> {
         traced_sync("cached_biometric_range", &flow, || {
-            let days: Vec<_> = range(from, to)?
+            let days: Vec<_> = validate_range(from, to)?
                 .filter_map(|day| {
                     self.cached_day(day)
                         .map(|data| BiometricDay::new(day, &data))
@@ -110,7 +69,7 @@ impl Core {
         traced("fetch_biometric_range", &flow, async {
             let mut days = Vec::new();
             let mut fetched = 0;
-            for day in range(from, to)? {
+            for day in validate_range(from, to)? {
                 let data = match self.cached_day(day).filter(|data| is_complete(day, data)) {
                     Some(data) => data,
                     None => {
@@ -150,17 +109,6 @@ impl Core {
     }
 }
 
-/// `from..=to`, checked.
-fn range(from: i32, to: i32) -> Result<std::ops::RangeInclusive<i32>, CoreError> {
-    if to < from || to - from >= MAX_RANGE_DAYS {
-        return Err(VtopError::ConfigurationError(format!(
-            "a range is 1 to {MAX_RANGE_DAYS} days, from first to last"
-        ))
-        .into());
-    }
-    Ok(from..=to)
-}
-
 /// Counts only: never a time or place.
 fn logged(day: BiometricDay) -> BiometricDay {
     info!(
@@ -171,87 +119,6 @@ fn logged(day: BiometricDay) -> BiometricDay {
         "biometric"
     );
     day
-}
-
-/// Days since 1970-01-01 → VTOP's "DD/MM/YYYY".
-pub(crate) fn vtop_date(day: i32) -> String {
-    let iso = records::civil_date(i64::from(day)); // "YYYY-MM-DD"
-    let mut parts = iso.split('-');
-    let (year, month, date) = (
-        parts.next().unwrap_or_default(),
-        parts.next().unwrap_or_default(),
-        parts.next().unwrap_or_default(),
-    );
-    format!("{date}/{month}/{year}")
-}
-
-/// Fetched once `day` was over in India.
-pub(crate) fn is_complete(day: i32, data: &BiometricData) -> bool {
-    ((data.update_time as i64 + 19_800).div_euclid(86_400)) > i64::from(day)
-}
-
-impl BiometricDay {
-    pub(crate) fn new(day: i32, data: &BiometricData) -> Self {
-        let mut punches: Vec<(i32, Punch)> = data
-            .records
-            .iter()
-            .map(|record| (seconds(&record.punch_time), Punch::from(record)))
-            .collect();
-        punches.sort_by_key(|(seconds, _)| std::cmp::Reverse(*seconds));
-        let punches: Vec<Punch> = punches.into_iter().map(|(_, punch)| punch).collect();
-        let count = |kind| punches.iter().filter(|punch| punch.kind == kind).count() as i32;
-        Self {
-            day,
-            updated_at: data.update_time as i64,
-            complete: is_complete(day, data),
-            entries: count(PunchKind::Entry),
-            exits: count(PunchKind::Exit),
-            punches,
-        }
-    }
-}
-
-impl From<&BiometricRecord> for Punch {
-    fn from(record: &BiometricRecord) -> Self {
-        let venue = record.venue.trim().to_string();
-        let upper = venue.to_uppercase();
-        let kind = if upper.contains("-OUT-") {
-            PunchKind::Exit
-        } else if upper.contains("-IN-") {
-            PunchKind::Entry
-        } else {
-            PunchKind::Other
-        };
-        Self {
-            minute: minute(&record.punch_time),
-            time: record.punch_time.trim().to_string(),
-            kind,
-            place: venue
-                .split('-')
-                .next()
-                .unwrap_or_default()
-                .trim()
-                .to_string(),
-            venue,
-        }
-    }
-}
-
-/// "13:16:05" → 796; VTOP sometimes drops the minute's leading zero ("13:1").
-fn minute(time: &str) -> Option<i32> {
-    let mut parts = time.trim().split(':');
-    let hour: i32 = parts.next()?.trim().parse().ok()?;
-    let minute: i32 = parts.next()?.trim().parse().ok()?;
-    ((0..24).contains(&hour) && (0..60).contains(&minute)).then_some(hour * 60 + minute)
-}
-
-/// Seconds since midnight, for ordering; unreadable parts count as 0.
-fn seconds(time: &str) -> i32 {
-    let mut parts = time
-        .trim()
-        .split(':')
-        .map(|part| part.trim().parse::<i32>().unwrap_or(0));
-    (0..3).fold(0, |total, _| total * 60 + parts.next().unwrap_or(0))
 }
 
 #[cfg(test)]

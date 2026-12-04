@@ -21,8 +21,8 @@ import androidx.graphics.shapes.Morph
 import com.composables.icons.lucide.Ban
 import com.composables.icons.lucide.Info
 import com.composables.icons.lucide.Lucide
-import vitapmate.core.AttendanceCourse
-import vitapmate.core.AttendancePlan
+import vitapmate.domain.AttendanceCourse
+import vitapmate.domain.AttendancePlan
 import vitapmate.ui.AppTheme
 import vitapmate.ui.KindChip
 import vitapmate.ui.RollingText

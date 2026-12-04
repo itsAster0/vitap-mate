@@ -219,6 +219,7 @@ pub struct OutingResult {
 }
 
 /// The problems with a general outing, by field, as of unix ms `at_ms` (read in India).
+#[cfg_attr(feature = "uniffi", uniffi::export)]
 pub fn check_general_outing(
     rules: GeneralOutingRules,
     place: String,
@@ -238,6 +239,7 @@ pub fn check_general_outing(
 }
 
 /// The problems with a weekend outing, by field, as of `at_ms`'s day in India.
+#[cfg_attr(feature = "uniffi", uniffi::export)]
 pub fn check_weekend_outing(
     rules: WeekendOutingRules,
     purpose: String,
@@ -249,6 +251,7 @@ pub fn check_weekend_outing(
 }
 
 /// Where the general outing form starts, opened at unix ms `at_ms`.
+#[cfg_attr(feature = "uniffi", uniffi::export)]
 pub fn general_outing_times(rules: GeneralOutingRules, at_ms: i64) -> GeneralOutingTimes {
     let leaving = earliest_leaving(&rules, records::ist_at(at_ms));
     GeneralOutingTimes {
@@ -258,6 +261,7 @@ pub fn general_outing_times(rules: GeneralOutingRules, at_ms: i64) -> GeneralOut
 }
 
 /// The last day the return date picker offers for a trip leaving on `day`.
+#[cfg_attr(feature = "uniffi", uniffi::export)]
 pub fn general_return_last_day(day: i32) -> i32 {
     day + RETURN_PICKER_DAYS
 }

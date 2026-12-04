@@ -16,8 +16,8 @@ import androidx.compose.ui.unit.*
 import com.composables.icons.lucide.ChevronLeft
 import com.composables.icons.lucide.ChevronRight
 import com.composables.icons.lucide.Lucide
-import vitapmate.core.CalendarDay
-import vitapmate.core.CalendarMonth
+import vitapmate.domain.CalendarDay
+import vitapmate.domain.CalendarMonth
 import vitapmate.ui.Space
 import vitapmate.ui.Surface
 import vitapmate.ui.formatDay

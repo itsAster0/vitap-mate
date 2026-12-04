@@ -11,9 +11,9 @@ import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.School
 import kotlinx.coroutines.launch
-import vitapmate.core.GradeHistory
-import vitapmate.core.Grades
-import vitapmate.core.semesterSummary
+import vitapmate.domain.GradeHistory
+import vitapmate.domain.Grades
+import vitapmate.domain.semesterSummary
 import vitapmate.data.PageState
 import vitapmate.data.Settings
 import vitapmate.data.rememberPage

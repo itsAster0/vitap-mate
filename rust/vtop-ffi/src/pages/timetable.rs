@@ -6,11 +6,16 @@ use tracing::info;
 use vtop_core::spec;
 use vtop_core::types::{AcademicCalendarData, AttendanceData, TimetableData};
 
-use crate::pages::{calendar, exams, records};
-use crate::{
-    ATTENDANCE, Attendance, AttendedClass, CALENDAR, ClassKind, Core, CoreError, NextClass,
-    TIMETABLE, Timetable, TimetableDay, traced, traced_sync,
+use vmate_domain::pages::calendar::SemesterCalendar;
+use vmate_domain::pages::exams::fill_papers;
+use vmate_domain::pages::records;
+
+use crate::pages::exams::EXAMS;
+use vmate_domain::pages::records::{
+    Attendance, AttendedClass, ClassKind, NextClass, Timetable, TimetableDay,
 };
+
+use crate::{ATTENDANCE, CALENDAR, Core, CoreError, TIMETABLE, traced, traced_sync};
 
 #[uniffi::export]
 impl Core {
@@ -38,7 +43,7 @@ impl Core {
                 .map_or_else(Vec::new, |data| Timetable::from(data).slots);
             let calendar = self
                 .read_page::<AcademicCalendarData>(CALENDAR)
-                .map(|data| calendar::SemesterCalendar::of(&data));
+                .map(|data| SemesterCalendar::of(&data));
             Ok(records::next_classes(
                 &slots,
                 now_unix,
@@ -59,7 +64,7 @@ impl Core {
                 .map_or_else(Vec::new, |data| Timetable::from(data).slots);
             let calendar = self
                 .read_page::<AcademicCalendarData>(CALENDAR)
-                .map(|data| calendar::SemesterCalendar::of(&data));
+                .map(|data| SemesterCalendar::of(&data));
             let mut days = records::timetable_days(&slots, from_day, count, calendar.as_ref());
             let histories: HashMap<(String, ClassKind), Vec<AttendedClass>> = self
                 .read_page::<AttendanceData>(ATTENDANCE)
@@ -71,7 +76,7 @@ impl Core {
                 })
                 .collect();
             records::fill_posted(&mut days, &histories);
-            exams::fill_papers(&mut days, self.read_page(exams::EXAMS));
+            fill_papers(&mut days, self.read_page(EXAMS));
             info!(
                 histories = histories.len(),
                 from_day,

@@ -1,7 +1,7 @@
 package vitapmate.features.outing
 
 import androidx.compose.runtime.saveable.Saver
-import vitapmate.core.OutingResult
+import vitapmate.domain.OutingResult
 
 /** Where an apply sheet is: being filled in, the request shown to confirm, or sent to VTOP. */
 internal sealed interface ApplyPhase {

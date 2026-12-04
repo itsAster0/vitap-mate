@@ -19,10 +19,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import com.composables.icons.lucide.Check
 import com.composables.icons.lucide.Lucide
-import vitapmate.core.AttendanceCourse
-import vitapmate.core.ClassKind
-import vitapmate.core.ClassSlot
-import vitapmate.core.ClassStatus
+import vitapmate.domain.AttendanceCourse
+import vitapmate.domain.ClassKind
+import vitapmate.domain.ClassSlot
+import vitapmate.domain.ClassStatus
 import vitapmate.ui.AppTheme
 import vitapmate.ui.StatusChip
 import vitapmate.ui.Tone

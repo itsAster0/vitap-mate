@@ -14,10 +14,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.RefreshCw
-import vitapmate.core.GradeCourse
-import vitapmate.core.GradeCutoff
-import vitapmate.core.GradeDetails
-import vitapmate.core.GradeMark
+import vitapmate.domain.GradeCourse
+import vitapmate.domain.GradeCutoff
+import vitapmate.domain.GradeDetails
+import vitapmate.domain.GradeMark
 import vitapmate.data.Settings
 import vitapmate.ui.ProgressBar
 import vitapmate.ui.Skeleton

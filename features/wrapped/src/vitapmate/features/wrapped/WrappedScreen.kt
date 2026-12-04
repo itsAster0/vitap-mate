@@ -37,7 +37,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import vitapmate.core.Core
-import vitapmate.core.WrappedReport
+import vitapmate.domain.WrappedReport
 import vitapmate.data.AppCore
 import vitapmate.data.BiometricFetch
 import vitapmate.data.BiometricFetchWorker

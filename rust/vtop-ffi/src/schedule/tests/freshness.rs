@@ -323,7 +323,7 @@ fn exam_day_only_with_paper_today_and_auto_refresh() {
     let fake = Arc::new(lab.fake.clone());
     // Set clock to an exact IST day.
     lab.clock.advance(20_000 * 86_400_000);
-    let today = crate::pages::records::ist_day(lab.clock.now_ms());
+    let today = vmate_domain::pages::records::ist_day(lab.clock.now_ms());
 
     // No paper today -> no fetch.
     lab.fake.set_exam_days(vec![today + 1]);

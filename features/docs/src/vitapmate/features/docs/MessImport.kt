@@ -31,11 +31,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import vitapmate.core.Doc
 import vitapmate.core.DocKind
-import vitapmate.core.Meal
+import vitapmate.domain.Meal
 import vitapmate.core.MessIssue
 import vitapmate.core.MessKind
 import vitapmate.core.MessPreview
-import vitapmate.core.MessTable
+import vitapmate.domain.MessTable
 import vitapmate.data.AppCore
 import vitapmate.data.Docs
 import vitapmate.data.MessTimings

@@ -14,11 +14,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import vitapmate.core.CoreException
-import vitapmate.core.OutingFact
-import vitapmate.core.OutingKind
-import vitapmate.core.OutingRequest
-import vitapmate.core.OutingResult
-import vitapmate.core.OutingStanding
+import vitapmate.domain.OutingFact
+import vitapmate.domain.OutingKind
+import vitapmate.domain.OutingRequest
+import vitapmate.domain.OutingResult
+import vitapmate.domain.OutingStanding
 import vitapmate.core.PageId
 import vitapmate.data.AppCore
 import vitapmate.data.AppScope

@@ -12,7 +12,7 @@ import com.composables.icons.lucide.CalendarX
 import com.composables.icons.lucide.Lucide
 import kotlinx.coroutines.launch
 import vitapmate.core.PageId
-import vitapmate.core.examPaperDone
+import vitapmate.domain.examPaperDone
 import vitapmate.data.Settings
 import vitapmate.data.clockMs
 import vitapmate.data.istDay

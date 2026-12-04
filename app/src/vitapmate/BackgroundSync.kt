@@ -27,8 +27,8 @@ import vitapmate.data.offMain
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
-import vitapmate.core.Change
-import vitapmate.core.ChangeKind
+import vitapmate.domain.Change
+import vitapmate.domain.ChangeKind
 import vitapmate.core.Core
 import vitapmate.core.PauseReason
 import vitapmate.core.SyncHealth

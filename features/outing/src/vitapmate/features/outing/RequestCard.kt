@@ -18,8 +18,8 @@ import com.composables.icons.lucide.Hourglass
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Trash2
 import com.composables.icons.lucide.X
-import vitapmate.core.OutingRequest
-import vitapmate.core.OutingStanding
+import vitapmate.domain.OutingRequest
+import vitapmate.domain.OutingStanding
 import vitapmate.data.Settings
 import vitapmate.ui.AppTheme
 import vitapmate.ui.Button

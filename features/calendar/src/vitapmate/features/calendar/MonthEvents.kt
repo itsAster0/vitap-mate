@@ -11,9 +11,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.*
 import androidx.compose.ui.unit.*
-import vitapmate.core.CalendarEvent
-import vitapmate.core.CalendarEventPart
-import vitapmate.core.CalendarMonth
+import vitapmate.domain.CalendarEvent
+import vitapmate.domain.CalendarEventPart
+import vitapmate.domain.CalendarMonth
 import vitapmate.ui.AppTheme
 import vitapmate.ui.Dot
 import vitapmate.ui.Space

@@ -12,7 +12,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.FileX
 import com.composables.icons.lucide.Lucide
-import vitapmate.core.GradeHistory
+import vitapmate.domain.GradeHistory
 import vitapmate.data.PageHandle
 import vitapmate.data.Settings
 import vitapmate.ui.EmptyView

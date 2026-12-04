@@ -14,12 +14,12 @@ use futures::FutureExt;
 use futures::future::BoxFuture;
 
 use crate::page_watch::PageId;
-use crate::pages::outing::OutingStanding;
 use crate::runtime::TimedOut;
 use crate::schedule::{FlightError, RunKey, RunOpts, RunSource};
 use crate::settings::SettingChange;
 use crate::sync_health::{PauseReason, SyncHealth};
 use crate::{Core, CoreError};
+use vmate_domain::pages::outing::OutingStanding;
 
 /// Which run: background sync leaves out the profile, the course page and (unless a trip is
 /// pending) outings, and checks one course's files a run instead.
@@ -422,7 +422,8 @@ impl Run {
         pages.extend(selected.map(|semester| SyncPage::Page(PageId::Grades, semester)));
         pages.push(SyncPage::of(PageId::GradeHistory));
         // Recent biometric days not final yet, so campus times build up over the semester.
-        let today = crate::pages::records::ist_day(self.core.schedule.runtime.clock().now_ms());
+        let today =
+            vmate_domain::pages::records::ist_day(self.core.schedule.runtime.clock().now_ms());
         let complete = self.source.complete_days(flow, today - 13, today);
         let days = self
             .core

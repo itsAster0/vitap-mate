@@ -26,9 +26,7 @@
 mod macros;
 
 mod android_log;
-mod app_files;
 mod assistant;
-mod calendar_diff;
 mod convex;
 mod demo;
 mod dev;
@@ -40,7 +38,6 @@ mod guides;
 mod host;
 mod inspector;
 mod mess_menu;
-mod nav_tabs;
 mod now;
 mod obs;
 mod otp;
@@ -63,7 +60,6 @@ mod test_edge;
 #[cfg(test)]
 mod test_vtop;
 mod transport;
-mod vtop_assets;
 mod vtop_recent;
 mod web;
 
@@ -75,6 +71,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use tracing::field::Empty;
 use tracing::{Instrument, Span, info, info_span, warn};
+use vmate_domain::pages::records::{Semester, Semesters};
 use vtop_core::inputs::{Password, Username};
 use vtop_core::spec::{self, PageSpec, Query};
 use vtop_core::sync::RwLock;
@@ -90,23 +87,12 @@ pub use host::{
     CookiePort, FlowCtx, Host, NetPort, PlatformCleanup, SecretOpen, SecretPort, SystemPort,
 };
 pub use mess_menu::{
-    Meal, MealSample, MealWindow, MessDay, MessIssue, MessItem, MessKind, MessMenu, MessMenuError,
-    MessPhase, MessPreview, MessReplaces, MessSheet, MessSheetPreview, MessSource, MessTable,
-    MessToday, current_or_next_meal, decode_meal_windows, default_meal_windows,
-    detect_mess_menu_month, encode_meal_windows, mess_menu_year, parse_mess_menu,
-    resolve_mess_item,
+    MealSample, MessIssue, MessKind, MessPhase, MessPreview, MessReplaces, MessSheetPreview,
+    MessSource, MessToday,
 };
 pub use obs::log_event;
 pub use page_watch::{PageActivity, PageId, PageListener, PageStatus, PageWatch, page_id_name};
 pub use pages::biometric_job::{BiometricStallNext, BiometricStep, biometric_after_stall};
-pub use pages::calendar::CalendarKind;
-pub use pages::changes::NotificationBatch;
-pub use pages::records::{
-    Attendance, AttendanceCourse, AttendanceDetail, AttendancePlan, AttendanceProjection,
-    AttendedClass, ClassDay, ClassKind, ClassSlot, ClassStatus, CourseOutlook, GoalSplit,
-    NextClass, Semester, Semesters, Timetable, TimetableDay, attendance_goal_split,
-    project_attendance,
-};
 pub use problem::{Problem, ProblemKind, problem_of, problem_toasts};
 pub use remote::backend::ProofConnectivity;
 pub use remote::consent::{ConsentAnswer, ConsentAsk, HandoverSheetPhase};

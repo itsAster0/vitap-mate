@@ -15,8 +15,8 @@ import com.composables.icons.lucide.Inbox
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.MapPin
 import com.composables.icons.lucide.UserX
-import vitapmate.core.Mentor
-import vitapmate.core.MentorMessage
+import vitapmate.domain.Mentor
+import vitapmate.domain.MentorMessage
 import vitapmate.ui.AppTheme
 import vitapmate.ui.LocalContentPadding
 import vitapmate.ui.Space

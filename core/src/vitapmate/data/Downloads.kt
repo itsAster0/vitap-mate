@@ -24,7 +24,7 @@ import kotlinx.coroutines.withContext
 import vitapmate.core.Core
 import vitapmate.core.DownloadFolder
 import vitapmate.core.SettingChange
-import vitapmate.core.decodeSavedFiles
+import vitapmate.domain.decodeSavedFiles
 import vitapmate.observability.Log
 import vitapmate.observability.flow
 

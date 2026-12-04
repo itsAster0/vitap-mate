@@ -13,7 +13,7 @@ import androidx.compose.ui.platform.testTag
 import com.composables.icons.lucide.ClipboardList
 import com.composables.icons.lucide.Lucide
 import kotlinx.coroutines.launch
-import vitapmate.core.MarksCourse
+import vitapmate.domain.MarksCourse
 import vitapmate.core.PageId
 import vitapmate.data.Settings
 import vitapmate.data.rememberPage

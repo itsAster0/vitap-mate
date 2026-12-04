@@ -15,9 +15,9 @@ use serde::{Deserialize, Serialize};
 use tracing::warn;
 
 use crate::CoreError;
-use crate::mess_menu::{MealWindow, default_meal_windows};
-use crate::pages::changes::ChangeKind;
 use crate::store::write_atomic;
+use vmate_domain::pages::changes_diff::ChangeKind;
+use vmate_domain::pages::mess_menu::{MealWindow, default_meal_windows};
 
 mod rows;
 use rows::SwitchKey;

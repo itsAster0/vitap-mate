@@ -1,9 +1,8 @@
-use vtop_core::types::{
+use vtop_proto::types::{
     GradeCourseRecord, GradeHistoryAttempt, GradeHistoryCgpa, GradeHistoryStudentInfo, GradeRange,
     TimetableCourse,
 };
 
-use super::plan::{parse_credits, plan_courses};
 use super::*;
 
 fn record(code: &str, kind: &str, credits: &str, grade: &str, month: &str) -> GradeHistoryRecord {

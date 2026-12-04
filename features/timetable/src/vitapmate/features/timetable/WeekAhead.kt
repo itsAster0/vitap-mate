@@ -8,10 +8,10 @@ import androidx.compose.ui.*
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import vitapmate.core.CalendarMark
-import vitapmate.core.ClassDay
-import vitapmate.core.ClassSlot
-import vitapmate.core.TimetableDay
+import vitapmate.domain.CalendarMark
+import vitapmate.domain.ClassDay
+import vitapmate.domain.ClassSlot
+import vitapmate.domain.TimetableDay
 import vitapmate.ui.AppTheme
 import vitapmate.ui.Tone
 import vitapmate.ui.clock

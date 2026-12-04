@@ -24,11 +24,11 @@ import com.composables.icons.lucide.Minus
 import com.composables.icons.lucide.Plus
 import kotlinx.coroutines.launch
 import vitapmate.core.Core
-import vitapmate.core.GpaPlan
-import vitapmate.core.GradeHistory
-import vitapmate.core.PlannedCourse
-import vitapmate.core.TargetOutlook
-import vitapmate.core.planGpa
+import vitapmate.domain.GpaPlan
+import vitapmate.domain.GradeHistory
+import vitapmate.domain.PlannedCourse
+import vitapmate.domain.TargetOutlook
+import vitapmate.domain.planGpa
 import vitapmate.data.SemesterChoice
 import vitapmate.data.coreFlow
 import vitapmate.observability.Log

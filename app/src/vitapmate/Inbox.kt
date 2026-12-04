@@ -29,8 +29,8 @@ import com.composables.icons.lucide.Lucide
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import vitapmate.core.Change
-import vitapmate.core.ChangeKind
+import vitapmate.domain.Change
+import vitapmate.domain.ChangeKind
 import vitapmate.core.Core
 import vitapmate.data.UnseenChanges
 import vitapmate.data.AppCore

@@ -8,8 +8,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import vitapmate.core.ExamGroup
-import vitapmate.core.ScheduledPaper
+import vitapmate.domain.ExamGroup
+import vitapmate.domain.ScheduledPaper
 import vitapmate.ui.LocalContentPadding
 import vitapmate.ui.SectionCard
 import vitapmate.ui.SectionHeader

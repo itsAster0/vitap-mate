@@ -10,8 +10,8 @@ import androidx.compose.ui.text.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.*
 import androidx.compose.ui.unit.dp
-import vitapmate.core.Assessment
-import vitapmate.core.ScoreBand
+import vitapmate.domain.Assessment
+import vitapmate.domain.ScoreBand
 import vitapmate.ui.AppTheme
 import vitapmate.ui.ProgressBar
 import vitapmate.ui.Space

@@ -938,7 +938,10 @@ fn a_tap_overtakes_the_biometric_jobs_waiting_days() {
     let first = job(20_000);
     assert_eq!(
         entered(&vtop),
-        format!("biometric:{}", crate::pages::biometric::vtop_date(20_000))
+        format!(
+            "biometric:{}",
+            vmate_domain::pages::biometric::vtop_date(20_000)
+        )
     );
     let second = job(20_001);
     while !day_queued(&core, 20_001) {
@@ -957,7 +960,12 @@ fn a_tap_overtakes_the_biometric_jobs_waiting_days() {
         block_on(run).unwrap();
     }
     let days: Vec<String> = [20_000, 20_002, 20_001]
-        .map(|day| format!("biometric:{}", crate::pages::biometric::vtop_date(day)))
+        .map(|day| {
+            format!(
+                "biometric:{}",
+                vmate_domain::pages::biometric::vtop_date(day)
+            )
+        })
         .into();
     assert_eq!(vtop.asked(), days);
 }

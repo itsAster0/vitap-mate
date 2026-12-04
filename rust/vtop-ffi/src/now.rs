@@ -11,12 +11,21 @@ use std::collections::{BTreeMap, HashMap};
 use serde::{Deserialize, Serialize};
 use tracing::info;
 
-use crate::calendar_diff::{CalendarDiff, CalendarRow, SyncEvent, calendar_diff};
-use crate::mess_menu::{Meal, MealWindow, current_or_next_meal, window_at as window};
-use crate::pages::exams::{ExamGroup, ScheduledPaper};
-use crate::pages::outing::{OutingRequest, OutingStanding};
-use crate::pages::records::{AttendanceCourse, CalendarMark, ClassDay, ClassKind, ClassSlot};
 use crate::{Core, Settings, traced_sync};
+use vmate_domain::pages::calendar_diff::{CalendarDiff, CalendarRow, SyncEvent, calendar_diff};
+use vmate_domain::pages::exams::{ExamGroup, ScheduledPaper};
+use vmate_domain::pages::mess_menu::{Meal, MealWindow, current_or_next_meal, window_at as window};
+use vmate_domain::pages::outing::{OutingRequest, OutingStanding};
+use vmate_domain::pages::records::{
+    AttendanceCourse, CalendarMark, ClassDay, ClassKind, ClassSlot,
+};
+
+impl Core {
+    /// [`ist_at`](vmate_domain::pages::records::ist_at) now, by the runtime's clock.
+    pub(crate) fn ist_now(&self) -> (i32, i32) {
+        vmate_domain::pages::records::ist_at(self.shared.runtime.clock().now_ms())
+    }
+}
 
 const DAY: i32 = 1440;
 const DAY_MS: i64 = 86_400_000;

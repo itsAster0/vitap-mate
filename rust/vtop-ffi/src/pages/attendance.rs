@@ -6,11 +6,15 @@ use vtop_core::spec;
 use vtop_core::types::{AcademicCalendarData, AttendanceData, FullAttendanceData, TimetableData};
 
 use crate::page_watch::PageId;
-use crate::pages::{calendar, records};
+use vmate_domain::pages::calendar::SemesterCalendar;
+use vmate_domain::pages::records;
+use vmate_domain::pages::records::{
+    Attendance, AttendanceCourse, AttendanceDetail, AttendancePlan, AttendedClass, ClassDay,
+    ClassKind, ClassSlot, CourseOutlook, Timetable,
+};
+
 use crate::{
-    ATTENDANCE, ATTENDANCE_DETAIL, Attendance, AttendanceCourse, AttendanceDetail, AttendancePlan,
-    AttendedClass, CALENDAR, ClassDay, ClassKind, ClassSlot, Core, CoreError, CourseOutlook,
-    TIMETABLE, Timetable, traced, traced_sync,
+    ATTENDANCE, ATTENDANCE_DETAIL, CALENDAR, Core, CoreError, TIMETABLE, traced, traced_sync,
 };
 
 #[uniffi::export]
@@ -167,7 +171,7 @@ impl Core {
                 .map_or_else(Vec::new, |data| Timetable::from(data).slots);
             let calendar = self
                 .read_page::<AcademicCalendarData>(CALENDAR)
-                .map(|data| calendar::SemesterCalendar::of(&data));
+                .map(|data| SemesterCalendar::of(&data));
             let (today, _) = self.ist_now();
             let held: Vec<(String, ClassKind)> =
                 records::timetable_days(&slots, from_day, count, calendar.as_ref())
@@ -214,10 +218,10 @@ impl Core {
     }
 
     /// The saved academic calendar and timetable slots plans count from.
-    pub(crate) fn plan_inputs(&self) -> Option<(calendar::SemesterCalendar, Vec<ClassSlot>)> {
+    pub(crate) fn plan_inputs(&self) -> Option<(SemesterCalendar, Vec<ClassSlot>)> {
         let Some(calendar) = self
             .read_page::<AcademicCalendarData>(CALENDAR)
-            .map(|data| calendar::SemesterCalendar::of(&data))
+            .map(|data| SemesterCalendar::of(&data))
         else {
             info!("no calendar: no plan");
             return None;

@@ -8,7 +8,7 @@ import androidx.compose.ui.*
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import vitapmate.core.CalendarDay
+import vitapmate.domain.CalendarDay
 import vitapmate.ui.AppTheme
 import vitapmate.ui.Dot
 import vitapmate.ui.StatusChip

@@ -20,7 +20,7 @@ import com.composables.icons.lucide.Check
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.RefreshCw
 import kotlinx.coroutines.launch
-import vitapmate.core.ChangeKind
+import vitapmate.domain.ChangeKind
 import vitapmate.core.syncHourChoices
 import vitapmate.data.Settings
 import vitapmate.core.SyncHealth

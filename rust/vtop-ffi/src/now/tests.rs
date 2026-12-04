@@ -1,5 +1,5 @@
 use super::*;
-use crate::pages::outing::{OutingKind, OutingWhen};
+use vmate_domain::pages::outing::{OutingKind, OutingWhen};
 
 /// 2026-10-01, a Thursday.
 const D: i32 = 20_727;

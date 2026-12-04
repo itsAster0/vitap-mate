@@ -13,7 +13,7 @@ import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.ArrowLeftRight
 import com.composables.icons.lucide.Clock
 import com.composables.icons.lucide.Lucide
-import vitapmate.core.CourseView
+import vitapmate.domain.CourseView
 import vitapmate.data.Settings
 import vitapmate.ui.AppTheme
 import vitapmate.ui.Button

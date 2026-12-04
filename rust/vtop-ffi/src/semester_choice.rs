@@ -6,9 +6,9 @@ use std::collections::HashMap;
 use std::sync::{Mutex, PoisonError};
 
 use crate::page_watch::PageActivity;
-use crate::pages::records::Semesters;
 use crate::problem::Problem;
 use crate::{Core, CoreError};
+use vmate_domain::pages::records::Semesters;
 
 /// The semester list as the picker and Settings show it.
 #[derive(Debug, Clone, PartialEq, uniffi::Enum)]

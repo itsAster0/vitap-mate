@@ -12,141 +12,25 @@
 //! semester pick changes (that copy may be months old). Opening a page counts its kind as seen
 //! ([`Core::mark_page_seen`]). Logs carry counts and kinds only.
 
+use std::any::Any;
 use std::collections::BTreeMap;
 use std::fs;
+use std::sync::PoisonError;
 
-use serde::{Deserialize, Serialize};
+use serde::de::DeserializeOwned;
 use tracing::info;
+use vmate_domain::pages::changes_diff::{
+    Change, ChangeKind, ChangeStore, Context, NotificationBatch, Version, add, compared, detect,
+    kind_name, prime, trim, upgraded,
+};
+use vmate_domain::pages::records::Attendance;
+use vtop_core::types::{AttendanceData, TimetableData};
 
-use crate::{Core, traced_sync};
-
-mod diff;
-mod store;
-
-use store::{FIRST_NOTIFY_WINDOW_MS, trim};
+use crate::pages::grades::GRADES;
+use crate::pages::outing::{GENERAL, WEEKEND};
+use crate::{ATTENDANCE, Core, PAGES, SELECTED, TIMETABLE, traced_sync};
 
 pub(crate) const FILE: &str = "changes.json";
-const EXAMS: &str = crate::pages::exams::EXAMS;
-/// A course's lecture plans (`<class>.json`), where its files are listed.
-const PLANS: &str = vtop_core::spec::COURSE_PAGE_DETAIL.file;
-/// The semester as `changes.json` spells it for pages kept outside one (outings).
-const NO_SEMESTER: &str = "-";
-
-#[derive(
-    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, uniffi::Enum,
-)]
-pub enum ChangeKind {
-    Attendance,
-    Marks,
-    Timetable,
-    Exams,
-    Grades,
-    Outing,
-    Files,
-    Calendar,
-}
-
-/// One change, for the inbox and notifications.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, uniffi::Record)]
-pub struct Change {
-    pub id: String,
-    pub kind: ChangeKind,
-    /// When it was found (ms since 1970).
-    pub at_ms: i64,
-    /// What it is about: "Digital Image Processing (Theory)", "General outing".
-    pub title: String,
-    /// What happened: "Attendance posted · 2 classes present, now 84%".
-    pub body: String,
-    /// The attendance course it is about ("CSE4007.theory"), for opening it.
-    pub course_key: Option<String>,
-    /// The semester its page is kept under; none for outings, kept outside any.
-    #[serde(with = "stored_semester")]
-    pub semester: Option<String>,
-    /// Bad news the student should act on (below 75%, an outing rejected).
-    #[serde(default)]
-    pub urgent: bool,
-}
-
-/// How [`Change::semester`] is kept: older apps read a string, [`NO_SEMESTER`] for none.
-mod stored_semester {
-    use serde::{Deserialize, Deserializer, Serializer};
-
-    use super::NO_SEMESTER;
-
-    pub(super) fn serialize<S: Serializer>(
-        semester: &Option<String>,
-        s: S,
-    ) -> Result<S::Ok, S::Error> {
-        s.serialize_str(semester.as_deref().unwrap_or(NO_SEMESTER))
-    }
-
-    pub(super) fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
-        let semester = String::deserialize(d)?;
-        Ok(Some(semester).filter(|s| !s.is_empty() && s != NO_SEMESTER))
-    }
-}
-
-/// A change before it has an id and a time.
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) struct Draft {
-    pub kind: ChangeKind,
-    pub title: String,
-    pub body: String,
-    pub course_key: Option<String>,
-    pub urgent: bool,
-}
-
-/// `subject` as the title; `what` and `detail` joined as the body.
-fn draft(
-    kind: ChangeKind,
-    subject: &str,
-    what: &str,
-    detail: &str,
-    course_key: Option<String>,
-) -> Draft {
-    let body = if detail.is_empty() {
-        what.to_string()
-    } else {
-        format!("{what} · {detail}")
-    };
-    Draft {
-        kind,
-        title: subject.trim().to_string(),
-        body,
-        course_key,
-        urgent: false,
-    }
-}
-
-/// What [`diff::detect`] needs besides the two copies.
-#[derive(Debug, Default)]
-pub(crate) struct Context {
-    /// Course code → name, from the semester's attendance and timetable.
-    pub names: BTreeMap<String, String>,
-    /// Today in India, days since 1970-01-01.
-    pub today: i32,
-}
-
-impl Context {
-    /// `name` when VTOP gave one, else the course's name from another page, else `code`.
-    fn name(&self, name: &str, code: &str) -> String {
-        let (name, code) = (name.trim(), code.trim());
-        if !name.is_empty() {
-            return name.to_string();
-        }
-        self.names
-            .get(code)
-            .cloned()
-            .unwrap_or_else(|| code.to_string())
-    }
-}
-
-/// Changes selected for background notification and the watermark to persist once posted.
-#[derive(Debug, Clone, PartialEq, uniffi::Record)]
-pub struct NotificationBatch {
-    pub changes: Vec<Change>,
-    pub watermark_ms: i64,
-}
 
 #[uniffi::export]
 impl Core {
@@ -161,20 +45,9 @@ impl Core {
     pub fn changes_to_notify(&self, flow: String) -> NotificationBatch {
         traced_sync("changes_to_notify", &flow, || {
             let now_ms = self.schedule.runtime.clock().now_ms();
-            let store = self.store();
-            let since = store
-                .notified_ms
-                .unwrap_or(now_ms.saturating_sub(FIRST_NOTIFY_WINDOW_MS));
-            let notify_off = self.settings().notify_off;
-            let changes = store
-                .changes
-                .into_iter()
-                .filter(|c| c.at_ms > since && !notify_off.contains(&c.kind))
-                .collect();
-            Ok(NotificationBatch {
-                changes,
-                watermark_ms: now_ms,
-            })
+            Ok(self
+                .store()
+                .select_notifications(now_ms, &self.settings().notify_off))
         })
         .unwrap_or_else(|_| NotificationBatch {
             changes: Vec::new(),
@@ -281,6 +154,148 @@ impl Core {
                 "changes trimmed"
             );
         });
+    }
+}
+
+impl Core {
+    /// Before `file` (a path under the cache dir) is replaced by `new`: the changes against the
+    /// copy there, recorded. Only the pages compared here are read; any other write costs nothing.
+    pub(crate) fn record_changes(&self, file: &str, value: &dyn Any, new: &[u8]) {
+        let Some(rest) = file.strip_prefix(&format!("{PAGES}/")) else {
+            return;
+        };
+        let (semester, page) = match rest.split_once('/') {
+            Some((semester, page)) => (Some(semester), page),
+            // Outings are kept outside a semester; nothing else there is compared.
+            None if rest == GENERAL || rest == WEEKEND => (None, rest),
+            None => return,
+        };
+        if !compared(page) {
+            return;
+        }
+        let picked = self.read_kept::<String>(SELECTED);
+        // Grades may come from the semester before the pick (no grades yet in the picked one).
+        if page != GRADES && semester.is_some() && picked.as_deref() != semester {
+            return;
+        }
+        if !self.at(file).is_file() {
+            // A first copy: nothing to compare, but it is primed now.
+            self.update_store(|store| {
+                prime(store, picked.as_deref(), semester, page);
+            });
+            return;
+        }
+        let context = Context {
+            names: self.course_names(semester),
+            today: self.ist_now().0,
+        };
+        let old = Saved { core: self, file };
+        let drafts = detect(page, &old, &Written { value, json: new }, &context);
+        self.update_store(|store| {
+            if !prime(store, picked.as_deref(), semester, page) {
+                return; // First write since the pick changed: the old copy may be stale.
+            }
+            if drafts.is_empty() {
+                return;
+            }
+            let at_ms = self.shared.runtime.clock().now_ms();
+            let added = add(store, drafts, semester, at_ms);
+            let mut kinds: BTreeMap<&str, usize> = BTreeMap::new();
+            for change in store.changes.iter().take(added) {
+                *kinds.entry(kind_name(change.kind)).or_default() += 1;
+            }
+            for (kind, n) in kinds {
+                info!(kind, n, "changes recorded");
+            }
+        });
+    }
+
+    /// Course code → name, from `semester`'s saved attendance, then its timetable.
+    fn course_names(&self, semester: Option<&str>) -> BTreeMap<String, String> {
+        let mut names = BTreeMap::new();
+        let Some(semester) = semester else {
+            return names;
+        };
+        if let Some(data) =
+            self.read_kept::<AttendanceData>(&format!("{PAGES}/{semester}/{ATTENDANCE}"))
+        {
+            for course in Attendance::from(data).courses {
+                if !course.name.trim().is_empty() {
+                    names.insert(course.code, course.name);
+                }
+            }
+        }
+        if let Some(data) =
+            self.read_kept::<TimetableData>(&format!("{PAGES}/{semester}/{TIMETABLE}"))
+        {
+            for slot in data.slots {
+                if !slot.name.trim().is_empty() {
+                    names
+                        .entry(slot.course_code.trim().to_string())
+                        .or_insert_with(|| slot.name.trim().to_string());
+                }
+            }
+        }
+        names
+    }
+
+    pub(super) fn store(&self) -> ChangeStore {
+        let _one = self
+            .shared
+            .locks
+            .changes
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        upgraded(self.read::<ChangeStore>(FILE).unwrap_or_default())
+    }
+
+    pub(super) fn update_store(&self, change: impl FnOnce(&mut ChangeStore)) {
+        let _one = self
+            .shared
+            .locks
+            .changes
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let mut store = upgraded(self.read::<ChangeStore>(FILE).unwrap_or_default());
+        change(&mut store);
+        self.write_plain(FILE, &store);
+        let unseen = store.unseen_count();
+        self.events
+            .tell("unseen", |listener| listener.on_unseen_changes(unseen));
+    }
+
+    /// Tells the app the inbox's unseen count ([`crate::events::AppEvents::on_unseen_changes`]).
+    pub(crate) fn push_unseen(&self) {
+        let unseen = self.store().unseen_count();
+        self.events
+            .tell("unseen", |listener| listener.on_unseen_changes(unseen));
+    }
+}
+
+/// The copy on disk, through the decoded-page cache (a screen likely read it already).
+struct Saved<'a> {
+    core: &'a Core,
+    file: &'a str,
+}
+
+impl Version for Saved<'_> {
+    fn decode<T: DeserializeOwned + Clone + Send + Sync + 'static>(&self) -> Option<T> {
+        self.core.read_kept(self.file)
+    }
+}
+
+/// The copy being written: the value itself when it is the page's type, else its JSON.
+struct Written<'a> {
+    value: &'a dyn Any,
+    json: &'a [u8],
+}
+
+impl Version for Written<'_> {
+    fn decode<T: DeserializeOwned + Clone + Send + Sync + 'static>(&self) -> Option<T> {
+        match self.value.downcast_ref::<T>() {
+            Some(value) => Some(value.clone()),
+            None => self.json.decode(),
+        }
     }
 }
 

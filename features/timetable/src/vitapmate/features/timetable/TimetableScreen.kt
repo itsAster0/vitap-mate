@@ -14,12 +14,12 @@ import com.composables.icons.lucide.Lucide
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import vitapmate.core.AttendanceCourse
-import vitapmate.core.ClassDay
-import vitapmate.core.DayClass
+import vitapmate.domain.AttendanceCourse
+import vitapmate.domain.ClassDay
+import vitapmate.domain.DayClass
 import vitapmate.core.PageId
-import vitapmate.core.Timetable
-import vitapmate.core.TimetableDay
+import vitapmate.domain.Timetable
+import vitapmate.domain.TimetableDay
 import vitapmate.data.Histories
 import vitapmate.data.AppCore
 import vitapmate.data.SemesterChoice

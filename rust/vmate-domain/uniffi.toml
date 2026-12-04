@@ -3,3 +3,7 @@ package_name = "vitapmate.domain"
 cdylib_name = "vtop_ffi"
 android = true
 generate_immutable_records = true
+
+# contract.rs's ChangesResult::List would shadow Kotlin's List in the generated file.
+[bindings.kotlin.rename]
+"ChangesResult.List" = "Items"

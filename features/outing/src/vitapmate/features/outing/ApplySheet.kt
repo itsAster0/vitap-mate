@@ -8,7 +8,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import vitapmate.ui.AppTheme
 import vitapmate.ui.Motion
-import vitapmate.core.OutingResult
+import vitapmate.domain.OutingResult
 import kotlinx.coroutines.delay
 import vitapmate.ui.LocalContentPadding
 import vitapmate.ui.AppSheet

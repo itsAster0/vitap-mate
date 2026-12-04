@@ -15,7 +15,7 @@ import com.composables.icons.lucide.Calendar
 import com.composables.icons.lucide.ChevronDown
 import com.composables.icons.lucide.CircleCheck
 import com.composables.icons.lucide.Lucide
-import vitapmate.core.ScheduledPaper
+import vitapmate.domain.ScheduledPaper
 import vitapmate.ui.AppTheme
 import vitapmate.ui.Space
 import vitapmate.ui.StatusChip

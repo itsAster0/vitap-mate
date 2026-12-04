@@ -23,10 +23,10 @@ import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Sheet
 import kotlinx.coroutines.launch
 import vitapmate.core.Core
-import vitapmate.core.CoursePlan
-import vitapmate.core.CourseView
-import vitapmate.core.Lecture
-import vitapmate.core.FileLink
+import vitapmate.domain.CoursePlan
+import vitapmate.domain.CourseView
+import vitapmate.domain.Lecture
+import vitapmate.domain.FileLink
 import vitapmate.core.PageId
 import vitapmate.data.Settings
 import vitapmate.data.epochDayOf

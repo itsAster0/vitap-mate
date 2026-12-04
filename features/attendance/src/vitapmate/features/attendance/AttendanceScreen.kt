@@ -12,8 +12,8 @@ import androidx.compose.ui.platform.testTag
 import com.composables.icons.lucide.ClipboardList
 import com.composables.icons.lucide.Lucide
 import kotlinx.coroutines.launch
-import vitapmate.core.AttendanceCourse
-import vitapmate.core.AttendancePlan
+import vitapmate.domain.AttendanceCourse
+import vitapmate.domain.AttendancePlan
 import vitapmate.core.PageId
 import vitapmate.data.Histories
 import vitapmate.data.PageActivity

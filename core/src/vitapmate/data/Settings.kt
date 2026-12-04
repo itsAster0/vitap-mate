@@ -5,7 +5,7 @@ import android.os.Handler
 import android.os.Looper
 import androidx.compose.runtime.mutableStateOf
 import androidx.core.content.edit
-import vitapmate.core.ChangeKind
+import vitapmate.domain.ChangeKind
 import vitapmate.core.OtpSource
 import vitapmate.core.PrefValue
 import vitapmate.core.SettingChange
@@ -16,7 +16,7 @@ import vitapmate.core.TimetableViewMode
 import vitapmate.core.TunableKey
 import vitapmate.core.defaultSettings
 import vitapmate.core.legacyPrefKeys
-import vitapmate.core.navTabsNormalize
+import vitapmate.domain.navTabsNormalize
 import vitapmate.core.settingsPrefKeys
 import vitapmate.core.tunables
 import vitapmate.observability.Log

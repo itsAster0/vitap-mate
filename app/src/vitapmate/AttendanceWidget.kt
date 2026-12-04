@@ -16,7 +16,7 @@ import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import kotlin.math.roundToInt
-import vitapmate.core.ClassKind
+import vitapmate.domain.ClassKind
 import vitapmate.data.Settings
 import vitapmate.observability.Log
 

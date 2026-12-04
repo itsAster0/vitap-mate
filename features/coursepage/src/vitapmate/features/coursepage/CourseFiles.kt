@@ -9,7 +9,7 @@ import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import vitapmate.core.Core
-import vitapmate.core.FileLink
+import vitapmate.domain.FileLink
 import vitapmate.data.AppCore
 import vitapmate.core.DocKind
 import vitapmate.data.Docs

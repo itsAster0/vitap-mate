@@ -9,7 +9,10 @@ use serde_json::Value;
 use vtop_core::types::AttendanceData;
 
 use super::*;
-use crate::pages::{changes, records};
+use vmate_domain::pages::calendar::CalendarKind;
+use vmate_domain::pages::records::{self, ClassDay, ClassStatus};
+
+use crate::pages::changes;
 use crate::remote::handover::HandoverAsk;
 use crate::remote::{consent, edge, forwarding, route};
 use crate::store::cookies;

@@ -2,8 +2,8 @@ package vitapmate.features.attendance
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import vitapmate.core.AttendanceCourse
-import vitapmate.core.ClassKind
+import vitapmate.domain.AttendanceCourse
+import vitapmate.domain.ClassKind
 
 private fun course(attended: Int, total: Int, safe: Boolean = true, canSkip: Int = 0, debarred: Boolean = false) =
     AttendanceCourse(

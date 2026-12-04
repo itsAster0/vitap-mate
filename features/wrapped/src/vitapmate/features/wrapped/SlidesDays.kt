@@ -16,11 +16,11 @@ import androidx.compose.ui.unit.*
 import java.time.LocalDate
 import kotlin.math.ceil
 import kotlin.math.roundToInt
-import vitapmate.core.WrappedArcShape
-import vitapmate.core.WrappedDay
-import vitapmate.core.WrappedPhase
-import vitapmate.core.WrappedReport
-import vitapmate.core.WrappedTitle
+import vitapmate.domain.WrappedArcShape
+import vitapmate.domain.WrappedDay
+import vitapmate.domain.WrappedPhase
+import vitapmate.domain.WrappedReport
+import vitapmate.domain.WrappedTitle
 import vitapmate.ui.Corners
 
 // The semester day by day: the attendance mosaic and the attendance arc.

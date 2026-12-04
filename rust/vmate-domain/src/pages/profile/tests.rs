@@ -15,7 +15,7 @@ fn group(title: &str, fields: Vec<ProfileField>) -> ProfileGroup {
 }
 
 fn profile() -> StudentProfile {
-    use vtop_core::types::ProfileSection;
+    use vtop_proto::types::ProfileSection;
     StudentProfile {
         name: "PRIYA SHARMA".into(),
         registration_number: "22BCE0001".into(),
@@ -142,7 +142,7 @@ fn mentor_and_messages() {
             field("Faculty Email", "ab@vitap.ac.in"),
             field("Faculty Intercom", "1234"),
         ],
-        messages: vec![vtop_core::types::MentorMessage {
+        messages: vec![vtop_proto::types::MentorMessage {
             fields: vec![
                 field("Sl.No.", "1"),
                 field("Date", "01-Nov-2026"),

@@ -13,7 +13,7 @@ import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.PartyPopper
 import com.composables.icons.lucide.PenLine
 import com.composables.icons.lucide.SunMedium
-import vitapmate.core.CalendarMark
+import vitapmate.domain.CalendarMark
 import vitapmate.ui.AppTheme
 import vitapmate.ui.StatusChip
 import vitapmate.ui.clock

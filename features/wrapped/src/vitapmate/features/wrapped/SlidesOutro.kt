@@ -17,7 +17,7 @@ import com.composables.icons.lucide.Download
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.RefreshCw
 import com.composables.icons.lucide.Share
-import vitapmate.core.WrappedReport
+import vitapmate.domain.WrappedReport
 import vitapmate.ui.Corners
 
 // The last screen: what to do with the story now.

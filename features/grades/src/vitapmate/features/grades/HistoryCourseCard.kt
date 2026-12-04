@@ -14,7 +14,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.ChevronDown
 import com.composables.icons.lucide.Lucide
-import vitapmate.core.HistoryCourse
+import vitapmate.domain.HistoryCourse
 import vitapmate.ui.SectionCard
 import vitapmate.ui.Space
 import vitapmate.ui.nums

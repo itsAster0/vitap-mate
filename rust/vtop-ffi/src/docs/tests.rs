@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use super::*;
 use crate::Core;
-use crate::app_files::{StoredSavedFile, decode_doc_index};
+use vmate_domain::pages::app_files::{StoredSavedFile, decode_doc_index};
 
 fn scratch(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("vtop-ffi-docs-{name}-{}", std::process::id()));

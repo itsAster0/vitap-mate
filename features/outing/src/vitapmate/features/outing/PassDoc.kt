@@ -3,7 +3,7 @@ package vitapmate.features.outing
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import vitapmate.core.OutingKind
+import vitapmate.domain.OutingKind
 import vitapmate.data.AppCore
 import vitapmate.core.Doc
 import vitapmate.data.Docs

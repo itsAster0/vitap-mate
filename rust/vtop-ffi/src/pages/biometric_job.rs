@@ -10,13 +10,13 @@ use futures::future::join_all;
 use tracing::{info, warn};
 use vtop_core::types::AcademicCalendarData;
 
-use crate::pages::biometric::is_complete;
-use crate::pages::calendar::SemesterCalendar;
-use crate::pages::records;
 use crate::problem::{Problem, ProblemKind};
 use crate::schedule::{RunOpts, RunSource, asking};
 use crate::settings::TunableKey;
 use crate::{CALENDAR, Core, CoreError, PAGES, traced};
+use vmate_domain::pages::biometric::is_complete;
+use vmate_domain::pages::calendar::SemesterCalendar;
+use vmate_domain::pages::records;
 
 /// Maximum inclusive days per cached biometric range window (matches `biometric::MAX_RANGE_DAYS`).
 #[cfg(test)]

@@ -11,8 +11,10 @@ use vtop_shared::{device_sig, mail_seal};
 
 use crate::docs::{DocKind, DocSort};
 use crate::inspector::LogView;
-use crate::mess_menu::MealWindow;
-use crate::pages::changes::{ChangeKind, FILE as CHANGES_FILE};
+use vmate_domain::pages::changes_diff::ChangeKind;
+use vmate_domain::pages::mess_menu::MealWindow;
+
+use crate::pages::changes::FILE as CHANGES_FILE;
 use crate::remote::consent::{CookieKind, FILE as CONSENT_FILE};
 use crate::remote::forwarding::{
     ConfirmBy, FILE as FORWARDING_FILE, Forwarding, ForwardingReadiness, SetupStep,

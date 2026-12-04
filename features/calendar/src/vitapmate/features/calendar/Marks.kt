@@ -1,7 +1,7 @@
 package vitapmate.features.calendar
 
 import androidx.compose.runtime.Composable
-import vitapmate.core.CalendarMark
+import vitapmate.domain.CalendarMark
 import vitapmate.ui.AppTheme
 import vitapmate.ui.Tone
 import vitapmate.ui.neutralTone

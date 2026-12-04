@@ -14,8 +14,8 @@ import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.Info
 import com.composables.icons.lucide.Lucide
 import java.util.Locale
-import vitapmate.core.WrappedCampus
-import vitapmate.core.WrappedReport
+import vitapmate.domain.WrappedCampus
+import vitapmate.domain.WrappedReport
 import vitapmate.ui.Corners
 
 // Outings, campus times, the hostel and moves.

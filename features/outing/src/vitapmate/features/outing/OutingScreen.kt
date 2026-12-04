@@ -10,7 +10,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import kotlinx.coroutines.launch
-import vitapmate.core.OutingKind
+import vitapmate.domain.OutingKind
 import vitapmate.observability.Log
 import vitapmate.observability.logAction
 import vitapmate.ui.ConnectedChoice

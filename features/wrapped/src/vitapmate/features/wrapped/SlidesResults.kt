@@ -11,7 +11,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import java.time.LocalDate
-import vitapmate.core.WrappedReport
+import vitapmate.domain.WrappedReport
 import vitapmate.ui.Corners
 
 // Marks, exams, grades and the last semester.

@@ -13,6 +13,5 @@ pub(crate) mod grades;
 pub(crate) mod marks;
 pub(crate) mod outing;
 pub(crate) mod profile;
-pub(crate) mod records;
 pub(crate) mod timetable;
 pub(crate) mod wrapped;

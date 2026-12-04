@@ -3,7 +3,7 @@ package vitapmate.features.timetable
 import android.content.Context
 import android.text.format.DateFormat
 import java.io.File
-import vitapmate.core.ClassKind
+import vitapmate.domain.ClassKind
 import vitapmate.data.AppCore
 import vitapmate.data.PdfExport
 import vitapmate.data.PdfTable

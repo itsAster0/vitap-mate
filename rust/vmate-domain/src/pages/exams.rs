@@ -164,6 +164,7 @@ impl ScheduledPaper {
 }
 
 /// Whether `paper` is written already at unix ms `at_ms` (read in India).
+#[cfg_attr(feature = "uniffi", uniffi::export)]
 pub fn exam_paper_done(paper: ScheduledPaper, at_ms: i64) -> bool {
     paper.done(records::ist_at(at_ms))
 }
@@ -376,6 +377,7 @@ mod tests {
         }
     }
 
+    /// Fall 2024-25 (freshers'): one CAT, which VTOP lists after the FAT.
     #[test]
     fn exams_in_date_order() {
         let exams = Exams::new(

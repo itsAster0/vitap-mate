@@ -18,7 +18,7 @@ import com.composables.icons.lucide.Lucide
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import vitapmate.core.OutingKind
+import vitapmate.domain.OutingKind
 import vitapmate.data.Docs
 import vitapmate.data.askedOtp
 import vitapmate.observability.Log

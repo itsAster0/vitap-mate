@@ -263,13 +263,13 @@ fn course_view(item: &str) -> (String, Option<String>, bool) {
     )
 }
 
-fn view_rows(view: &crate::pages::course_page::CourseView) -> usize {
+fn view_rows(view: &vmate_domain::pages::course_page::CourseView) -> usize {
     view.plan
         .as_ref()
         .map_or(view.sections.len(), |plan| plan.lectures.len())
 }
 
-fn exam_rows(exams: &crate::pages::exams::Exams) -> usize {
+fn exam_rows(exams: &vmate_domain::pages::exams::Exams) -> usize {
     exams.groups.iter().map(|group| group.papers.len()).sum()
 }
 

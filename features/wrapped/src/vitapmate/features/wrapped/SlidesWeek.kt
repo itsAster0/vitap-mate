@@ -14,10 +14,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.ScanFace
-import vitapmate.core.WrappedFfcs
-import vitapmate.core.WrappedFfcsPart
-import vitapmate.core.WrappedGrade
-import vitapmate.core.WrappedReport
+import vitapmate.domain.WrappedFfcs
+import vitapmate.domain.WrappedFfcsPart
+import vitapmate.domain.WrappedGrade
+import vitapmate.domain.WrappedReport
 import vitapmate.ui.Corners
 
 // The week's timetable graded, and the absences VTOP put down to a missing punch.

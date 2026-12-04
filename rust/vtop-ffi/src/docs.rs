@@ -11,9 +11,9 @@ use std::sync::PoisonError;
 
 use tracing::warn;
 
-use crate::app_files::{StoredDoc, StoredDocIndex, StoredSavedFile};
 use crate::store::write_atomic;
 use crate::{Core, CoreError, traced_sync};
+use vmate_domain::pages::app_files::{StoredDoc, StoredDocIndex, StoredSavedFile};
 
 const INDEX_FILE: &str = "docs/index.json";
 const DOWNLOADS_FILE: &str = "docs/downloads.json";

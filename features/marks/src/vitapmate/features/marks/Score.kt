@@ -4,10 +4,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import java.math.BigDecimal
 import java.math.RoundingMode
-import vitapmate.core.Assessment
-import vitapmate.core.ClassKind
-import vitapmate.core.MarksCourse
-import vitapmate.core.ScoreBand
+import vitapmate.domain.Assessment
+import vitapmate.domain.ClassKind
+import vitapmate.domain.MarksCourse
+import vitapmate.domain.ScoreBand
 import vitapmate.ui.AppTheme
 import vitapmate.ui.Tone
 

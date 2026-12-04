@@ -8,7 +8,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
-import vitapmate.core.GradeHistory
+import vitapmate.domain.GradeHistory
 import vitapmate.ui.AppTheme
 import vitapmate.ui.Space
 import vitapmate.ui.nums

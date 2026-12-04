@@ -11,8 +11,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import vitapmate.core.AttendanceCourse
-import vitapmate.core.DayClass
+import vitapmate.domain.AttendanceCourse
+import vitapmate.domain.DayClass
 import vitapmate.data.istSecond
 import vitapmate.ui.AppTheme
 import vitapmate.ui.StatusChip

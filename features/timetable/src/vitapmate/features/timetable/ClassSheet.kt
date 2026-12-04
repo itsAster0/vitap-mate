@@ -16,9 +16,9 @@ import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.MapPin
 import com.composables.icons.lucide.User
 import kotlin.math.roundToInt
-import vitapmate.core.AttendanceCourse
-import vitapmate.core.ClassKind
-import vitapmate.core.ClassSlot
+import vitapmate.domain.AttendanceCourse
+import vitapmate.domain.ClassKind
+import vitapmate.domain.ClassSlot
 import vitapmate.data.Settings
 import vitapmate.ui.AppTheme
 import vitapmate.ui.clock

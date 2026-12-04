@@ -11,7 +11,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.*
 import androidx.compose.ui.unit.dp
-import vitapmate.core.GradeCount
+import vitapmate.domain.GradeCount
 import vitapmate.ui.AppTheme
 import vitapmate.ui.Space
 

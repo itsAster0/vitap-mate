@@ -1,7 +1,7 @@
 package vitapmate.features.grades
 
 import androidx.compose.runtime.*
-import vitapmate.core.PlanCourse
+import vitapmate.domain.PlanCourse
 
 /** A planned course: credits and the grade hoped for; code and name when it came from the timetable. */
 internal data class PlanRow(val id: Int, val credits: Double = 4.0, val grade: String = "A", val code: String = "", val name: String = "")

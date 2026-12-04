@@ -5,7 +5,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import com.composables.icons.lucide.Ban
 import com.composables.icons.lucide.Lucide
-import vitapmate.core.OutingRequest
+import vitapmate.domain.OutingRequest
 import vitapmate.ui.AppDialog
 import vitapmate.ui.DialogRows
 

@@ -12,7 +12,7 @@ import com.composables.icons.lucide.GraduationCap
 import com.composables.icons.lucide.History
 import com.composables.icons.lucide.Lucide
 import kotlinx.coroutines.launch
-import vitapmate.core.Grades
+import vitapmate.domain.Grades
 import vitapmate.core.PageId
 import vitapmate.data.PageState
 import vitapmate.data.SemesterChoice

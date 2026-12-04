@@ -4,7 +4,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import vitapmate.core.Core
-import vitapmate.core.OutingResult
+import vitapmate.domain.OutingResult
 import vitapmate.data.AppCore
 import vitapmate.data.AppScope
 import vitapmate.data.askedOtp

@@ -1,5 +1,5 @@
 use super::*;
-use crate::pages::records::Semester;
+use vmate_domain::pages::records::Semester;
 
 fn offline() -> Problem {
     Problem::of(&CoreError::Offline, "f1", false)

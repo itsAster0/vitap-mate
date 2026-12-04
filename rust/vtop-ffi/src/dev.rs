@@ -19,13 +19,13 @@ use vtop_core::types::{
     TimetableData,
 };
 
-use crate::pages::records;
 use crate::remote::edge;
 use crate::store;
 use crate::{
     ATTENDANCE, ATTENDANCE_DETAIL, Account, Core, CoreError, PAGES, SELECTED, SESSION, Session,
     Shared, TIMETABLE, traced, traced_sync,
 };
+use vmate_domain::pages::records;
 
 /// The Flutter app's Cookie-Editor domain.
 pub(crate) const COOKIE_DOMAIN: &str = "vtop.vitap.ac.in";

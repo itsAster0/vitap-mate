@@ -14,7 +14,7 @@ import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.Check
 import com.composables.icons.lucide.ChevronRight
 import com.composables.icons.lucide.Lucide
-import vitapmate.core.CourseSection
+import vitapmate.domain.CourseSection
 import vitapmate.data.Settings
 import vitapmate.ui.AppTheme
 import vitapmate.ui.Space

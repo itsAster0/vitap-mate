@@ -18,17 +18,17 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import vitapmate.core.ClassAdvice
-import vitapmate.core.ClassKind
-import vitapmate.core.ClassSlot
+import vitapmate.domain.ClassKind
+import vitapmate.domain.ClassSlot
 import vitapmate.core.Core
 import vitapmate.core.ExamNow
 import vitapmate.core.LiveClass
 import vitapmate.core.Now
 import vitapmate.core.NowPaper
-import vitapmate.core.OutingRequest
-import vitapmate.core.OutingStanding
+import vitapmate.domain.OutingRequest
+import vitapmate.domain.OutingStanding
 import vitapmate.core.OutingUpdate
-import vitapmate.core.ScheduledPaper
+import vitapmate.domain.ScheduledPaper
 import vitapmate.data.AppCore
 import vitapmate.data.offMain
 import vitapmate.data.AppScope
@@ -113,7 +113,7 @@ object LiveUpdates {
         post(app, manager, LiveClass(slot(600, "Data Structures", "AB1", "204", "A1"), true, slot(660, "Operating Systems", "CB", "312", "B1"), at - 25 * min, at + 25 * min, ClassAdvice("Attend 3", true)), at)
         val paper = ScheduledPaper("B1.theory", "B1", "Operating Systems", ClassKind.THEORY, "ETH", "B1", null, 600, 690, 585, "FN", "AB1-204", "R6 · C6", "36")
         postExam(app, manager, ExamNow(NowPaper("CAT-II", paper, 0, 690, at + 20 * min, at + 110 * min), at - 40 * min), at)
-        postOuting(app, manager, "preview", OutingRequest("preview", vitapmate.core.OutingKind.GENERAL, "Vijayawada", "Shopping", "Approved", OutingStanding.APPROVED, "APPROVED", listOf(vitapmate.core.OutingWhen("Out", "Sat 14 Nov, 9:00 AM")), "IN 4 DAYS", null, null))
+        postOuting(app, manager, "preview", OutingRequest("preview", vitapmate.domain.OutingKind.GENERAL, "Vijayawada", "Shopping", "Approved", OutingStanding.APPROVED, "APPROVED", listOf(vitapmate.domain.OutingWhen("Out", "Sat 14 Nov, 9:00 AM")), "IN 4 DAYS", null, null))
     }
 
     private fun channel(manager: NotificationManager) {
@@ -250,7 +250,7 @@ object LiveUpdates {
             OutingStanding.PENDING -> Notification.SEMANTIC_STYLE_CAUTION
             OutingStanding.OTHER -> Notification.SEMANTIC_STYLE_UNSPECIFIED
         } else null
-        val kind = if (r.kind == vitapmate.core.OutingKind.WEEKEND) "Weekend outing" else "Outing"
+        val kind = if (r.kind == vitapmate.domain.OutingKind.WEEKEND) "Weekend outing" else "Outing"
         val title = SpannableString("$kind $word")
         if (semantic != null && Build.VERSION.SDK_INT >= 37) title.setSpan(Notification.createSemanticStyleAnnotation(semantic), kind.length + 1, title.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         val decided = Notification.ProgressStyle.Segment(1)

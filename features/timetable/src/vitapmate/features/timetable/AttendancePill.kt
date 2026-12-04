@@ -7,7 +7,7 @@ import androidx.compose.ui.*
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
-import vitapmate.core.AttendanceCourse
+import vitapmate.domain.AttendanceCourse
 import vitapmate.data.Settings
 import vitapmate.ui.AppTheme
 import vitapmate.ui.Tone

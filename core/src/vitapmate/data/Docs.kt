@@ -29,10 +29,10 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import vitapmate.core.Doc
 import vitapmate.core.DocSort
-import vitapmate.core.FileLink
+import vitapmate.domain.FileLink
 import vitapmate.core.FolderFile
 import vitapmate.core.docKindOf
-import vitapmate.core.MessTable
+import vitapmate.domain.MessTable
 import vitapmate.core.activeMessMenu
 import vitapmate.observability.Log
 import vitapmate.observability.flow

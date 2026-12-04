@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use super::*;
-use crate::pages::changes::ChangeKind;
+use vmate_domain::pages::changes_diff::ChangeKind;
 
 fn scratch(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("vtop-ffi-settings-{name}-{}", std::process::id()));

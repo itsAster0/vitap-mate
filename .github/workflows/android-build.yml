@@ -72,7 +72,7 @@ jobs:
         run: |
           curl -fLo detekt.jar "https://github.com/detekt/detekt/releases/download/v$DETEKT/detekt-cli-$DETEKT-all.jar"
           java -jar detekt.jar --input app/src,core/src,design/src,features \
-            --excludes '**/vtop_ffi.kt' --config detekt.yml --build-upon-default-config
+            --excludes '**/vtop_ffi.kt,**/vmate_domain.kt' --config detekt.yml --build-upon-default-config
   build-apk:
     name: Build APK
     runs-on: ubuntu-latest
@@ -120,7 +120,7 @@ jobs:
       # The committed bindings must match the Rust API the build just generated them from.
       - name: Check Kotlin bindings are committed
         run: |
-          git diff --exit-code -- core/src/vitapmate/core/vtop_ffi.kt || {
+          git diff --exit-code -- core/src/vitapmate/core/vtop_ffi.kt core/src/vitapmate/domain/vmate_domain.kt || {
             echo "::error file=core/src/vitapmate/core/vtop_ffi.kt::The Kotlin bindings are out of date. Run \`mise run rust-android\` and commit core/src/vitapmate/core/vtop_ffi.kt."
             exit 1
           }
