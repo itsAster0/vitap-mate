@@ -5212,6 +5212,7 @@ dependencies = [
  "tracing-log",
  "tracing-subscriber",
  "uniffi",
+ "vmate-domain",
  "vtop-core",
  "vtop-shared",
  "vtop-tlsn",

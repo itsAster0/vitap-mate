@@ -24,6 +24,7 @@ udp = ["dep:vtop-wire"]
 cli = ["uniffi/cli", "uniffi/cargo-metadata"]
 
 [dependencies]
+vmate-domain = { path = "../vmate-domain", features = ["uniffi"] }
 vtop-core = { path = "../vtop-core" }
 vtop-shared = { path = "../vtop-shared" }
 # The UDP route; its client runs on the app's sockets (`udp::UdpNetwork`), not tokio's.
