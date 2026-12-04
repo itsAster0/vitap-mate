@@ -206,7 +206,7 @@ pub enum PromptKind {
     Otp,
 }
 
-/// The single active interactive prompt surfaced in `ShellView::prompt`.
+/// The single active interactive prompt.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 pub enum Prompt {
