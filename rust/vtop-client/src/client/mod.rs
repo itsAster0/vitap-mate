@@ -40,6 +40,10 @@ pub use hostel::{
 pub use http::VITAP_INTERMEDIATE_CA_PEM;
 #[cfg(feature = "reqwest")]
 pub use http::https_client;
+#[cfg(feature = "reqwest")]
+pub(crate) fn reqwest_transport(client: reqwest::Client) -> Arc<dyn Transport> {
+    Arc::new(transport::Reqwest(client))
+}
 pub use transport::{Hop, HopFuture, HopResponse, Transport, TransportError};
 
 const AUTH: &str = "rust.auth";

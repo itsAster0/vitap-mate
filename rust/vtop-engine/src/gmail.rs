@@ -2,20 +2,19 @@
 //! without a forwarding address. The phone hands over its Gmail refresh
 //! token with the OAuth client it was issued to (the app's own on phones,
 //! the student's own on desktop), sealed with the saved credentials; each
-//! sign-in turns it into a short-lived access token here.
+//! sign-in turns it into a short-lived access token via [`vtop_client::gmail`].
 
 use std::collections::HashSet;
 use std::sync::Mutex;
 use std::time::Duration;
 
 use async_trait::async_trait;
-use serde_json::Value;
 pub use vmate_shared::engine::GmailGrant;
-use vtop_client::gmail::{self, GmailAccess};
+use vtop_client::gmail::{self, GmailAccess, GmailApiError, GmailClient};
 
 use crate::login::OtpCodes;
 
-pub const DEFAULT_TOKEN_URL: &str = "https://oauth2.googleapis.com/token";
+pub const DEFAULT_TOKEN_URL: &str = gmail::TOKEN_URL;
 const REFRESH_TIMEOUT: Duration = Duration::from_secs(15);
 
 /// No `Debug`: it holds the access token.
@@ -38,61 +37,37 @@ pub trait GmailRefresher: Send + Sync {
 }
 
 pub struct GoogleOAuthRefresher {
-    http: reqwest::Client,
-    token_url: String,
+    client: GmailClient,
 }
 
 impl GoogleOAuthRefresher {
     pub fn new(http: reqwest::Client, token_url: String) -> Self {
-        Self { http, token_url }
+        Self {
+            client: GmailClient::from_reqwest(http)
+                .with_token_url(token_url)
+                .with_timeout(REFRESH_TIMEOUT),
+        }
     }
 }
 
 #[async_trait]
 impl GmailRefresher for GoogleOAuthRefresher {
     async fn refresh(&self, grant: &GmailGrant) -> Result<FreshToken, RefreshError> {
-        let mut form = vec![
-            ("grant_type", "refresh_token"),
-            ("refresh_token", grant.refresh_token.as_str()),
-            ("client_id", grant.client_id.as_str()),
-        ];
-        if let Some(secret) = grant.client_secret.as_deref() {
-            form.push(("client_secret", secret));
-        }
-        let unavailable =
-            |reason: &str| RefreshError::Unavailable(format!("gmail refresh: {reason}"));
-        let response = self
-            .http
-            .post(&self.token_url)
-            .form(&form)
-            .timeout(REFRESH_TIMEOUT)
-            .send()
+        let token = self
+            .client
+            .refresh_token(
+                &grant.refresh_token,
+                &grant.client_id,
+                grant.client_secret.as_deref(),
+            )
             .await
-            .map_err(|error| unavailable(&error.without_url().to_string()))?;
-        let status = response.status();
-        let body: Value = response.json().await.unwrap_or(Value::Null);
-        if !status.is_success() {
-            if body.get("error").and_then(Value::as_str) == Some("invalid_grant") {
-                return Err(RefreshError::InvalidGrant);
-            }
-            let error = body
-                .get("error")
-                .and_then(Value::as_str)
-                .unwrap_or("no error code");
-            return Err(unavailable(&format!("HTTP {status}, {error}")));
-        }
-        let access_token = body
-            .get("access_token")
-            .and_then(Value::as_str)
-            .filter(|token| !token.is_empty())
-            .ok_or_else(|| unavailable("no access_token in reply"))?;
-        let expires_in = body
-            .get("expires_in")
-            .and_then(Value::as_u64)
-            .unwrap_or(3600);
+            .map_err(|error| match error {
+                GmailApiError::InvalidGrant => RefreshError::InvalidGrant,
+                other => RefreshError::Unavailable(format!("gmail refresh: {other}")),
+            })?;
         Ok(FreshToken {
-            access_token: access_token.to_string(),
-            expires_at: vtop_client::now_unix() + expires_in,
+            access_token: token.access_token,
+            expires_at: vtop_client::now_unix() + token.expires_in_secs,
         })
     }
 }

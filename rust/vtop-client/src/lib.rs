@@ -20,11 +20,7 @@
 
 pub mod client;
 pub mod config;
-#[cfg(feature = "reqwest")]
 pub mod gmail;
-/// The OTP mail parser alone; the `reqwest` feature adds the Gmail client.
-#[cfg(not(feature = "reqwest"))]
-pub use vtop_proto::gmail;
 pub mod session;
 pub mod sync;
 

@@ -212,8 +212,12 @@ async fn refreshes_when_expired_and_resaves() {
 
     let seen = http.seen.lock().unwrap();
     assert_eq!(seen.len(), 2);
-    assert_eq!(seen[0].url, TOKEN);
-    assert!(seen[1].url.starts_with(&format!("{API}/messages?")));
+    assert_eq!(seen[0].url, gmail_api::TOKEN_URL);
+    assert!(
+        seen[1]
+            .url
+            .starts_with(&format!("{}/messages?", gmail_api::API_BASE))
+    );
     assert!(
         seen[1]
             .headers
@@ -526,13 +530,19 @@ fn unreachable_exchange_retries_until_reachable() {
     http.push_err(TransportError::Connect {
         reason: "dns".into(),
     });
-    http.push_json(200, json!({ "ok": true }));
+    http.push_json(
+        200,
+        json!({ "access_token": "ya29.ok", "refresh_token": "1//r" }),
+    );
 
-    let mut fut = Box::pin(core.gmail_until_reachable("f", || {
-        core.gmail_post(TOKEN, "f", &[("grant_type", Some("authorization_code"))])
+    let api = core.gmail_client().unwrap();
+    let mut fut = Box::pin(core.gmail_until_reachable(|| async {
+        api.exchange_code("code", "cid", None, "http://127.0.0.1:1", "v")
+            .await
+            .map_err(map_api_error)
     }));
     assert!(smol::future::block_on(smol::future::poll_once(&mut fut)).is_none());
     clock.advance(RETRY_BASE_MS);
     let res = smol::future::block_on(fut).unwrap();
-    assert_eq!(res["ok"], true);
+    assert_eq!(res.access_token, "ya29.ok");
 }

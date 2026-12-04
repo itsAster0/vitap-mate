@@ -1,10 +1,11 @@
 //! VTOP's sign-in OTP read from the student's Gmail with their own Google OAuth client (BYOK):
 //! import a Desktop-app client JSON, sign in in the browser (loopback redirect with PKCE S256),
-//! find the newest mail from [`SENDER`], fill in its 6-digit code and trash it (or mark it read).
+//! seal the account in [`crate::SecretBox`], and delegate all Google OAuth2 / Gmail REST calls
+//! to [`vtop_client::gmail::GmailClient`] over the app's HTTP transport.
 //!
-//! The account (refresh token, client secret) is sealed through [`crate::SecretBox`] under the
-//! exact name (`"gmail"`) and JSON format Kotlin's `Gmail.kt` used, so existing linked accounts
-//! survive the update. Tokens, codes, mail contents and the email address are never logged.
+//! The account (refresh token, client secret) is sealed under the exact name (`"gmail"`) and JSON
+//! format Kotlin's `Gmail.kt` used, so existing linked accounts survive updates. Tokens, codes,
+//! mail contents and the email address are never logged.
 
 use std::collections::HashSet;
 use std::fs;
@@ -19,8 +20,8 @@ use serde_json::Value;
 use tracing::{info, warn};
 use vmate_shared::base64::Engine as _;
 use vmate_shared::base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use vtop_client::client::{Hop, Transport, TransportError};
-use vtop_client::gmail as proto_gmail;
+use vtop_client::client::Transport;
+use vtop_client::gmail::{self as gmail_api, GmailApiError};
 
 use crate::{Core, Shared, traced, traced_sync};
 use vmate_domain::contract::GmailAccount;
@@ -29,19 +30,13 @@ use vmate_domain::contract::GmailError;
 use vmate_domain::contract::GmailOtp;
 use vmate_domain::policy::settings_rows::{OtpSource, SettingChange};
 
-const SENDER: &str = vtop_client::VTOP_OTP_SENDER;
 pub(crate) const SECRET_NAME: &str = "gmail";
 const SECRET_FILE: &str = "gmail.sealed";
 const SCOPE: &str = "https://www.googleapis.com/auth/gmail.modify";
 const AUTH: &str = "https://accounts.google.com/o/oauth2/v2/auth";
-const TOKEN: &str = "https://oauth2.googleapis.com/token";
-const REVOKE: &str = "https://oauth2.googleapis.com/revoke";
-const API: &str = "https://gmail.googleapis.com/gmail/v1/users/me";
 const CLIENT_SUFFIX: &str = ".apps.googleusercontent.com";
 const MAX_CLIENT_BYTES: usize = 64 * 1024;
 
-/// VTOP's, Gmail's and the phone's clocks differ a little.
-const CLOCK_SLACK_S: i64 = 30;
 /// How long the browser sign-in may take.
 const SIGN_IN_MS: u64 = 10 * 60_000;
 const REACHABLE_WINDOW_MS: i64 = 3 * 60_000;
@@ -199,10 +194,7 @@ impl Core {
         let span = crate::span("gmail_connect", &flow);
         let result = crate::transport::with_flow(
             flow.clone(),
-            tracing::Instrument::instrument(
-                self.gmail_sign_in(&flow, client, &regno),
-                span.clone(),
-            ),
+            tracing::Instrument::instrument(self.gmail_sign_in(client, &regno), span.clone()),
         )
         .await;
         match &result {
@@ -246,7 +238,7 @@ impl Core {
                 existing
             };
             if let Some(account) = old {
-                self.gmail_revoke(&account.refresh_token, &flow).await;
+                self.gmail_revoke(&account.refresh_token).await;
             }
             info!("disconnected");
             Ok(())
@@ -286,7 +278,7 @@ impl Core {
         let result = crate::transport::with_flow(
             flow.clone(),
             tracing::Instrument::instrument(
-                self.gmail_find_otp_inner(&flow, since_ms, &tried),
+                self.gmail_find_otp_inner(since_ms, &tried),
                 span.clone(),
             ),
         )
@@ -312,30 +304,24 @@ impl Core {
             let Some(account) = self.gmail_load() else {
                 return Ok(());
             };
-            let token = match self.gmail_token(&flow, false).await {
+            let token = match self.gmail_token(false).await {
                 Ok(token) => token,
                 Err(error) => {
                     warn!(error = error.id(), "tidy up failed");
                     return Ok(());
                 }
             };
-            let (path, body) = if account.delete_after_reading {
-                (format!("/messages/{}/trash", otp.message_id), "")
-            } else {
-                (
-                    format!("/messages/{}/modify", otp.message_id),
-                    r#"{"removeLabelIds":["UNREAD"]}"#,
-                )
+            let client = match self.gmail_client() {
+                Ok(client) => client,
+                Err(error) => {
+                    warn!(error = error.id(), "tidy up failed");
+                    return Ok(());
+                }
             };
-            if let Err(error) = self
-                .gmail_send(
-                    &format!("{API}{path}"),
-                    &flow,
-                    Some(&token),
-                    Some(body),
-                    None,
-                )
+            if let Err(error) = client
+                .tidy_up(&token, &otp.message_id, account.delete_after_reading)
                 .await
+                .map_err(map_api_error)
             {
                 warn!(error = error.id(), "tidy up failed");
             }
@@ -352,6 +338,12 @@ impl Shared {
 }
 
 impl Core {
+    fn gmail_client(&self) -> Result<gmail_api::GmailClient, GmailError> {
+        let transport: Arc<dyn Transport> =
+            self.shared.http.clone().ok_or_else(GmailError::offline)?;
+        Ok(gmail_api::GmailClient::new(transport).with_timeout(HTTP_TIMEOUT))
+    }
+
     fn gmail_load(&self) -> Option<StoredGmailAccount> {
         {
             let state = self.shared.gmail();
@@ -402,7 +394,6 @@ impl Core {
 
     async fn gmail_sign_in(
         &self,
-        flow: &str,
         client: GmailClient,
         regno: &str,
     ) -> Result<GmailAccount, GmailError> {
@@ -419,7 +410,7 @@ impl Core {
         let scope_param = format!("openid email {SCOPE}");
         let url = format!(
             "{AUTH}?{}",
-            encode_query(&[
+            gmail_api::encode_query(&[
                 ("client_id", &client.id),
                 ("redirect_uri", &redirect),
                 ("response_type", "code"),
@@ -451,67 +442,59 @@ impl Core {
         };
         let code = await_redirect(listener, port, oauth_state, sign_in_ms, &self.shared).await?;
 
-        let token_fields = [
-            ("code", Some(code.as_str())),
-            ("client_id", Some(client.id.as_str())),
-            ("client_secret", client.secret.as_deref()),
-            ("redirect_uri", Some(redirect.as_str())),
-            ("grant_type", Some("authorization_code")),
-            ("code_verifier", Some(verifier.as_str())),
-        ];
+        let api = self.gmail_client()?;
         let tokens = self
-            .gmail_until_reachable(flow, || self.gmail_post(TOKEN, flow, &token_fields))
+            .gmail_until_reachable(|| async {
+                api.exchange_code(
+                    &code,
+                    &client.id,
+                    client.secret.as_deref(),
+                    &redirect,
+                    &verifier,
+                )
+                .await
+                .map_err(map_api_error)
+            })
             .await?;
 
-        let access = tokens
-            .get("access_token")
-            .and_then(Value::as_str)
-            .unwrap_or_default()
-            .to_owned();
-        let refresh = tokens
-            .get("refresh_token")
-            .and_then(Value::as_str)
-            .unwrap_or_default()
-            .to_owned();
-        let revoke_token = if refresh.is_empty() {
-            access.clone()
+        let revoke_token = if tokens.refresh_token.is_empty() {
+            tokens.access_token.clone()
         } else {
-            refresh.clone()
+            tokens.refresh_token.clone()
         };
 
         let finish: Result<GmailAccount, GmailError> = async {
-            if access.is_empty() || refresh.is_empty() {
+            if tokens.access_token.is_empty() || tokens.refresh_token.is_empty() {
                 return Err(GmailError::NoTokens {
                     reason: "Google didn't send the tokens. Try again.".into(),
                 });
             }
-            let scope = tokens
-                .get("scope")
-                .and_then(Value::as_str)
-                .unwrap_or_default();
-            if !scope.split(' ').any(|s| s == SCOPE) {
+            if !tokens.scope.split(' ').any(|s| s == SCOPE) {
                 return Err(GmailError::NoScope {
                     reason: "Tick the Gmail permission on Google's screen, then try again.".into(),
                 });
             }
-            let id_token = tokens
-                .get("id_token")
-                .and_then(Value::as_str)
-                .unwrap_or_default();
-            let email = email_from_id_token(id_token).ok_or_else(|| GmailError::NoEmail {
-                reason: "Couldn't read your Google account's email.".into(),
-            })?;
+            let email = email_from_id_token(tokens.id_token.as_deref().unwrap_or_default())
+                .ok_or_else(|| GmailError::NoEmail {
+                    reason: "Couldn't read your Google account's email.".into(),
+                })?;
             if let Some(problem) = college_account_problem(&email, regno) {
                 return Err(GmailError::WrongAccount { reason: problem });
             }
-            self.gmail_verify(&access, flow).await?;
+            match api.profile_email(&tokens.access_token).await {
+                Ok(_) => {}
+                Err(GmailApiError::Forbidden { .. }) => {
+                    return Err(GmailError::GmailOff {
+                        reason: "Gmail didn't let the app in. Turn on the Gmail API in your project (step 2), wait a minute and connect again.".into(),
+                    });
+                }
+                Err(error) => return Err(map_api_error(error)),
+            }
             let now_ms = self.shared.runtime.clock().now_ms();
             let ends = tokens
-                .get("refresh_token_expires_in")
-                .and_then(Value::as_i64)
-                .filter(|&secs| secs > 0)
-                .map_or(0, |secs| now_ms + secs * 1000);
-            let expires_at_ms = token_expiry(&tokens, now_ms);
+                .refresh_token_expires_in_secs
+                .map_or(0, |secs| expires_at_ms(now_ms, secs));
+            let expires_ms = expires_at_ms(now_ms, tokens.expires_in_secs);
             let saved = {
                 let _op = self.shared.gmail_lock.lock().await;
                 let delete_after = self
@@ -522,9 +505,9 @@ impl Core {
                     client_id: client.id,
                     client_secret: client.secret,
                     project: client.project,
-                    refresh_token: refresh,
-                    access_token: access,
-                    expires_at_ms,
+                    refresh_token: tokens.refresh_token,
+                    access_token: tokens.access_token,
+                    expires_at_ms: expires_ms,
                     delete_after_reading: delete_after,
                     grant_ends_at_ms: ends,
                     ended: false,
@@ -544,14 +527,13 @@ impl Core {
         .await;
 
         if finish.is_err() {
-            self.gmail_revoke(&revoke_token, flow).await;
+            self.gmail_revoke(&revoke_token).await;
         }
         finish
     }
 
     async fn gmail_find_otp_inner(
         &self,
-        flow: &str,
         since_ms: i64,
         tried: &[String],
     ) -> Result<Option<GmailOtp>, GmailError> {
@@ -562,74 +544,30 @@ impl Core {
         if account.needs_reconnect(now_ms) {
             return Err(GmailError::ended());
         }
-        let since_s = (since_ms / 1000) - CLOCK_SLACK_S;
-        let tried_set: HashSet<&str> = tried.iter().map(String::as_str).collect();
-        let token = self.gmail_token(flow, false).await?;
-        match self.gmail_newest(&token, since_s, &tried_set, flow).await {
-            Err(GmailError::Unauthorized { .. }) => {
-                let refreshed = self.gmail_token(flow, true).await?;
-                self.gmail_newest(&refreshed, since_s, &tried_set, flow)
-                    .await
-            }
-            other => other,
-        }
-    }
-
-    async fn gmail_newest(
-        &self,
-        token: &str,
-        since_s: i64,
-        tried: &HashSet<&str>,
-        flow: &str,
-    ) -> Result<Option<GmailOtp>, GmailError> {
-        let q = format!("from:{SENDER} after:{since_s}");
-        let url = format!(
-            "{API}/messages?{}",
-            encode_query(&[("maxResults", "3"), ("q", &q)])
-        );
-        let list = self.gmail_send(&url, flow, Some(token), None, None).await?;
-        let ids: Vec<String> = list
-            .get("messages")
-            .and_then(Value::as_array)
-            .map_or_default(|arr| {
-                arr.iter()
-                    .filter_map(|item| item.get("id").and_then(Value::as_str))
-                    .filter(|id| !id.is_empty() && !tried.contains(*id))
-                    .map(str::to_owned)
-                    .collect()
-            });
-        let since_u64 = u64::try_from(since_s).unwrap_or(0);
-        for id in ids {
-            let msg_url = format!("{API}/messages/{id}?format=full");
-            let raw = self
-                .gmail_send(&msg_url, flow, Some(token), None, None)
-                .await?;
-            if let Ok(message) = serde_json::from_value::<proto_gmail::Message>(raw)
-                && let Some(code) = proto_gmail::otp(&message, since_u64)
-            {
-                return Ok(Some(GmailOtp {
-                    code,
-                    message_id: id,
-                }));
-            }
-        }
-        Ok(None)
-    }
-
-    async fn gmail_verify(&self, token: &str, flow: &str) -> Result<(), GmailError> {
-        match self
-            .gmail_send(&format!("{API}/profile"), flow, Some(token), None, None)
+        let issued_at_secs = u64::try_from(since_ms / 1000).unwrap_or(0);
+        let tried_set: HashSet<String> = tried.iter().cloned().collect();
+        let api = self.gmail_client()?;
+        let token = self.gmail_token(false).await?;
+        let found = match api
+            .find_otp(&token, issued_at_secs, &tried_set)
             .await
+            .map_err(map_api_error)
         {
-            Ok(_) => Ok(()),
-            Err(GmailError::Forbidden { .. }) => Err(GmailError::GmailOff {
-                reason: "Gmail didn't let the app in. Turn on the Gmail API in your project (step 2), wait a minute and connect again.".into(),
-            }),
-            Err(error) => Err(error),
-        }
+            Err(GmailError::Unauthorized { .. }) => {
+                let refreshed = self.gmail_token(true).await?;
+                api.find_otp(&refreshed, issued_at_secs, &tried_set)
+                    .await
+                    .map_err(map_api_error)?
+            }
+            other => other?,
+        };
+        Ok(found.map(|otp| GmailOtp {
+            code: otp.code,
+            message_id: otp.message_id,
+        }))
     }
 
-    async fn gmail_token(&self, flow: &str, force: bool) -> Result<String, GmailError> {
+    async fn gmail_token(&self, force: bool) -> Result<String, GmailError> {
         let _op = self.shared.gmail_lock.lock().await;
         let account = self.gmail_load().ok_or_else(|| GmailError::NotConnected {
             reason: "Gmail isn't connected.".into(),
@@ -638,48 +576,39 @@ impl Core {
         if !force && account.expires_at_ms > now_ms + 60_000 {
             return Ok(account.access_token);
         }
-        let tokens = match self
-            .gmail_post(
-                TOKEN,
-                flow,
-                &[
-                    ("refresh_token", Some(account.refresh_token.as_str())),
-                    ("client_id", Some(account.client_id.as_str())),
-                    ("client_secret", account.client_secret.as_deref()),
-                    ("grant_type", Some("refresh_token")),
-                ],
+        let api = self.gmail_client()?;
+        let refreshed = match api
+            .refresh_token(
+                &account.refresh_token,
+                &account.client_id,
+                account.client_secret.as_deref(),
             )
             .await
         {
             Ok(tokens) => tokens,
-            Err(GmailError::InvalidGrant { .. }) => {
+            Err(GmailApiError::InvalidGrant) => {
                 let mut ended = account;
                 ended.ended = true;
                 self.gmail_save(&ended);
                 info!("grant ended");
                 return Err(GmailError::ended());
             }
-            Err(error) => return Err(error),
+            Err(error) => return Err(map_api_error(error)),
         };
         let mut fresh = account;
-        fresh.access_token = tokens
-            .get("access_token")
-            .and_then(Value::as_str)
-            .unwrap_or_default()
-            .to_owned();
-        fresh.expires_at_ms = token_expiry(&tokens, self.shared.runtime.clock().now_ms());
+        fresh.access_token = refreshed.access_token;
+        fresh.expires_at_ms = expires_at_ms(
+            self.shared.runtime.clock().now_ms(),
+            refreshed.expires_in_secs,
+        );
         self.gmail_save(&fresh);
         Ok(fresh.access_token)
     }
 
-    async fn gmail_until_reachable<F, Fut>(
-        &self,
-        _flow: &str,
-        mut call: F,
-    ) -> Result<Value, GmailError>
+    async fn gmail_until_reachable<T, F, Fut>(&self, mut call: F) -> Result<T, GmailError>
     where
         F: FnMut() -> Fut,
-        Fut: Future<Output = Result<Value, GmailError>>,
+        Fut: Future<Output = Result<T, GmailError>>,
     {
         let window_ms = {
             #[cfg(test)]
@@ -721,128 +650,46 @@ impl Core {
         }
     }
 
-    async fn gmail_post(
-        &self,
-        url: &str,
-        flow: &str,
-        fields: &[(&str, Option<&str>)],
-    ) -> Result<Value, GmailError> {
-        let mut form = String::new();
-        for (k, v) in fields {
-            let Some(value) = v else { continue };
-            if !form.is_empty() {
-                form.push('&');
-            }
-            form.push_str(&form_encode(k));
-            form.push('=');
-            form.push_str(&form_encode(value));
-        }
-        self.gmail_send(url, flow, None, None, Some(&form)).await
-    }
-
-    async fn gmail_revoke(&self, token: &str, flow: &str) {
-        if token.is_empty() {
-            return;
-        }
-        #[expect(
-            clippy::let_underscore_must_use,
-            reason = "revoking a Gmail token on error or disconnect is best effort"
-        )]
-        let _ = self
-            .gmail_post(REVOKE, flow, &[("token", Some(token))])
-            .await;
-    }
-
-    async fn gmail_send(
-        &self,
-        url: &str,
-        flow: &str,
-        token: Option<&str>,
-        json_body: Option<&str>,
-        form_body: Option<&str>,
-    ) -> Result<Value, GmailError> {
-        let transport: Arc<dyn Transport> =
-            self.shared.http.clone().ok_or_else(GmailError::offline)?;
-        let body_str = json_body.or(form_body);
-        let method = if body_str.is_some() { "POST" } else { "GET" };
-        let path = url_path(url);
-        let started = self.shared.runtime.clock().now_ms();
-
-        let mut headers = vec![("x-request-id".to_owned(), flow.to_owned())];
-        if let Some(bearer) = token {
-            headers.push(("Authorization".to_owned(), format!("Bearer {bearer}")));
-        }
-        let body = if let Some(b) = body_str {
-            let content_type = if json_body.is_some() {
-                "application/json"
-            } else {
-                "application/x-www-form-urlencoded"
-            };
-            headers.push(("Content-Type".to_owned(), content_type.to_owned()));
-            b.as_bytes().to_vec()
-        } else {
-            Vec::new()
-        };
-        let hop = Hop {
-            method: method.to_owned(),
-            url: url.to_owned(),
-            headers,
-            body,
-            timeout: HTTP_TIMEOUT,
-            connect_timeout: HTTP_TIMEOUT,
-            download_to: None,
-        };
-        let response = match transport.send(hop).await {
-            Ok(response) => response,
-            Err(TransportError::Connect(_)) => {
-                warn!(method, path, "request failed: connect");
-                return Err(GmailError::unreachable());
-            }
-            Err(_) => {
-                warn!(method, path, "request failed: offline");
-                return Err(GmailError::offline());
-            }
-        };
-        let status = response.status;
-        let bytes = response.bytes().await.map_err(|_| GmailError::offline())?;
-        let ms = (self.shared.runtime.clock().now_ms() - started).max(0);
-        info!(method, path, status, ms, "gmail http");
-
-        let parsed =
-            serde_json::from_slice::<Value>(&bytes).unwrap_or_else(|_| serde_json::json!({}));
-        if (200..300).contains(&status) {
-            return Ok(parsed);
-        }
-        if status == 401 {
-            return Err(GmailError::Unauthorized {
-                reason: "Gmail turned down the sign-in. Connect Gmail again.".into(),
-            });
-        }
-        if status == 403 {
-            let err_status = parsed
-                .get("error")
-                .and_then(|e| e.get("status"))
-                .and_then(Value::as_str)
-                .unwrap_or("403")
-                .to_owned();
-            return Err(GmailError::Forbidden {
-                reason: format!("Gmail refused access ({err_status})."),
-                status: err_status,
-            });
-        }
-        match parsed.get("error").and_then(Value::as_str) {
-            Some("invalid_grant") => Err(GmailError::InvalidGrant {
-                reason: "Google ended the connection.".into(),
-            }),
-            Some("invalid_client") => Err(GmailError::InvalidClient {
-                reason: "Google doesn't know this client. Import a new client JSON.".into(),
-            }),
-            _ => Err(GmailError::Http {
-                status,
-                reason: format!("Google answered HTTP {status}."),
-            }),
+    async fn gmail_revoke(&self, token: &str) {
+        if let Ok(api) = self.gmail_client() {
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "revoking a Gmail token on error or disconnect is best effort"
+            )]
+            let _ = api.revoke_token(token).await;
         }
     }
+}
+
+fn map_api_error(error: GmailApiError) -> GmailError {
+    match error {
+        GmailApiError::Unreachable(_) => GmailError::unreachable(),
+        GmailApiError::Transport(_) | GmailApiError::Malformed(_) => GmailError::offline(),
+        GmailApiError::Unauthorized => GmailError::Unauthorized {
+            reason: "Gmail turned down the sign-in. Connect Gmail again.".into(),
+        },
+        GmailApiError::Forbidden { status } => GmailError::Forbidden {
+            reason: format!("Gmail refused access ({status})."),
+            status,
+        },
+        GmailApiError::InvalidGrant => GmailError::InvalidGrant {
+            reason: "Google ended the connection.".into(),
+        },
+        GmailApiError::InvalidClient => GmailError::InvalidClient {
+            reason: "Google doesn't know this client. Import a new client JSON.".into(),
+        },
+        GmailApiError::Http { status, .. } => GmailError::Http {
+            status,
+            reason: format!("Google answered HTTP {status}."),
+        },
+    }
+}
+
+fn expires_at_ms(now_ms: i64, expires_in_secs: u64) -> i64 {
+    let delta = i64::try_from(expires_in_secs)
+        .unwrap_or(i64::MAX / 1000)
+        .saturating_mul(1000);
+    now_ms.saturating_add(delta)
 }
 
 /// Wakes a blocking loopback `TcpListener::accept` if the sign-in future is cancelled or times out.
@@ -983,14 +830,6 @@ fn reply_http(stream: &mut TcpStream, status: u16, text: &str) {
     let _ = stream.flush();
 }
 
-fn token_expiry(tokens: &Value, now_ms: i64) -> i64 {
-    let expires_in = tokens
-        .get("expires_in")
-        .and_then(Value::as_i64)
-        .unwrap_or(3600);
-    now_ms + expires_in * 1000
-}
-
 /// Validates a VIT-AP college Gmail address holding `regno`.
 fn college_account_problem(email: &str, regno: &str) -> Option<String> {
     if !email.to_ascii_lowercase().ends_with("@vitapstudent.ac.in") {
@@ -1063,55 +902,6 @@ fn hex_nibble(b: u8) -> Option<u8> {
         b'A'..=b'F' => Some(b - b'A' + 10),
         _ => None,
     }
-}
-
-fn url_path(url: &str) -> &str {
-    let without_query = url.split('?').next().unwrap_or(url);
-    let after_scheme = without_query
-        .split_once("://")
-        .map_or(without_query, |(_, rest)| rest);
-    after_scheme
-        .find('/')
-        .and_then(|idx| after_scheme.get(idx..))
-        .unwrap_or("/")
-}
-
-fn encode_query(pairs: &[(&str, &str)]) -> String {
-    let mut out = String::new();
-    for (k, v) in pairs {
-        if !out.is_empty() {
-            out.push('&');
-        }
-        out.push_str(k);
-        out.push('=');
-        out.push_str(&percent_encode(v, false));
-    }
-    out
-}
-
-fn form_encode(value: &str) -> String {
-    percent_encode(value, true)
-}
-
-fn percent_encode(input: &str, space_as_plus: bool) -> String {
-    let mut out = String::with_capacity(input.len());
-    for &b in input.as_bytes() {
-        match b {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'*' => {
-                out.push(b as char);
-            }
-            b' ' if space_as_plus => out.push('+'),
-            _ => {
-                use std::fmt::Write as _;
-                #[expect(
-                    clippy::let_underscore_must_use,
-                    reason = "writing to a String never fails"
-                )]
-                let _ = write!(out, "%{b:02X}");
-            }
-        }
-    }
-    out
 }
 
 fn percent_decode(input: &str) -> String {

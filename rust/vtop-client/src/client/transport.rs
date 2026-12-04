@@ -214,7 +214,7 @@ impl From<reqwest::Error> for TransportError {
 /// streams.
 #[cfg(feature = "reqwest")]
 #[derive(Debug)]
-pub(super) struct Reqwest(pub(super) reqwest::Client);
+pub(crate) struct Reqwest(pub(crate) reqwest::Client);
 
 #[cfg(feature = "reqwest")]
 impl Transport for Reqwest {
