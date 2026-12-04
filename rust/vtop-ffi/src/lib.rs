@@ -1,5 +1,4 @@
-//! The app's core: one signed-in VTOP client, its session and
-//! a JSON cache in the app's data directory, and ready-to-draw records.
+//! Thin UniFFI shell over `vmate-core` and `vmate-domain`.
 
 // The uniffi::export futures (fetch_pages through traced and with_flow) nest
 // deeper than the default 128 when the compiler proves them Send.
@@ -14,472 +13,82 @@
         clippy::panic
     )
 )]
-#![cfg_attr(
-    test,
-    allow(
-        clippy::let_underscore_must_use,
-        reason = "test setup and cleanup ignore results on purpose"
-    )
-)]
-
-#[macro_use]
-mod macros;
 
 mod android_log;
-mod assistant;
-mod convex;
-mod demo;
-mod dev;
-mod device;
-mod docs;
-mod events;
-mod gmail;
-mod guides;
 mod host;
-mod inspector;
-mod mess_menu;
-mod now;
-mod obs;
-mod otp;
-mod otp_autofill;
-mod otp_entry;
-mod page_watch;
-mod pages;
-mod remote;
-mod runtime;
-mod schedule;
-mod semester_choice;
-mod session;
-mod settings;
-mod shell;
-mod store;
-mod sync;
-mod sync_health;
-mod teardown;
-#[cfg(test)]
-mod test_edge;
-#[cfg(test)]
-mod test_vtop;
-mod transport;
-mod vtop_recent;
-mod web;
 
-use std::fs;
-use std::path::PathBuf;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::collections::HashMap;
+use std::sync::Arc;
 
-use serde::Serialize;
-use serde::de::DeserializeOwned;
-use tracing::field::Empty;
-use tracing::{Instrument, Span, info, info_span, warn};
-use vmate_domain::pages::records::{Semester, Semesters};
+use vmate_domain::contract::{
+    AssistantAsk, BiometricRunEnd, BiometricStep, CacheScope, ConnectedApps, Forwarding,
+    GmailAccount, GmailClient, GmailError, GmailGrant, GmailOtp, GuideError, GuidePage, LiveTopic,
+    MailPhone, MessPreview, MessToday, NewKey, Now, NowTab, OtpEntryView, OutingUpdate,
+    PageFetched, PairApp, PlatformConfig, ProofConnectivity, SavedAccount, SemesterState,
+    ServerAccount, ServerDevice, ServerSignIn, SessionRequest, SignIn, SyncKind, SyncResult,
+    TrackEnd, UpdatesGuide, VaultOptions, VtopRecentPage, WebSession,
+};
+use vmate_domain::foundations::docs::{
+    Doc, DocKind, DocReconcile, DocSort, FolderFile, PendingDownload, StoredSavedFile,
+};
+use vmate_domain::pages::biometric::BiometricDay;
+use vmate_domain::pages::calendar::AcademicCalendar;
+use vmate_domain::pages::calendar_diff::{CalendarDiff, CalendarRow};
+use vmate_domain::pages::changes_diff::{Change, NotificationBatch};
+use vmate_domain::pages::course_page::{CoursePage, CourseView, FileLink};
+use vmate_domain::pages::exams::Exams;
+use vmate_domain::pages::grades_plan::{GradeDetails, GradeHistory, Grades, PlanCourse};
+use vmate_domain::pages::marks::Marks;
+use vmate_domain::pages::mess_menu::MessTable;
+use vmate_domain::pages::outing::{
+    GeneralOuting, GeneralOutingForm, OutingKind, OutingResult, WeekendOuting, WeekendOutingForm,
+};
+use vmate_domain::pages::profile::Profile;
+use vmate_domain::pages::records::{
+    Attendance, AttendanceDetail, CourseOutlook, NextClass, Semesters, Timetable, TimetableDay,
+};
+use vmate_domain::pages::wrapped::{WrappedReport, WrappedStale};
+use vmate_domain::policy::consent::{
+    ConsentAnswer, CookieKind, RegnoAnswer, RegnoAsk, RegnoSharing,
+};
+use vmate_domain::policy::handover_board::{HandoverEffect, HandoverEvent};
+use vmate_domain::policy::inspector_runs::{FlowDetail, FlowSummary, LogLevel, Run};
 use vmate_domain::policy::page_state::PageId;
 use vmate_domain::policy::problem::CoreError;
-use vmate_domain::policy::queue::RunKey;
-use vmate_domain::policy::settings_rows::Settings;
-use vtop_core::inputs::{Password, Username};
-use vtop_core::spec::{self, PageSpec, Query};
-use vtop_core::sync::RwLock;
-use vtop_core::types::{PersistedVtopSession, SemesterData};
-use vtop_core::{VtopClient, VtopError};
+use vmate_domain::policy::route_plan::{Route, RouteStatus};
+use vmate_domain::policy::settings_rows::{ChangeKind, PrefValue, SettingChange, Settings};
+use vmate_domain::policy::sync_health::{SyncHealth, SyncResume};
 
-pub use events::{AppEvents, SecretBox, SecretError, UrlOpener};
-pub use gmail::gmail_parse_client;
 pub use host::{
-    CookiePort, NetPort, PlatformCleanup, PlatformConfig, SecretOpen, SecretPort, SystemPort,
+    AppEvents, BiometricProgress, CookiePort, LiveListener, NetPort, OtpEntryListener,
+    PageListener, SecretPort, ShellListener, SystemPort,
 };
-pub use obs::log_event;
-pub use page_watch::{PageListener, PageWatch};
-pub use pages::biometric_job::{BiometricStallNext, biometric_after_stall};
-pub use remote::consent::{ConsentAnswer, ConsentAsk};
-pub use settings::SettingsStore;
-pub use shell::{ShellListener, ShellView, ShellWatch, shell_boot};
-pub use store::account::{Opening, PasswordCipher, Sealing};
-pub use store::cookies::SharedCookies;
 
 uniffi::setup_scaffolding!();
 
-const ACCOUNT: &str = "account.json";
-const SESSION: &str = "session.json";
-const SEMESTERS: &str = spec::SEMESTERS.file;
-/// The semester the student picked; pages wait for it, as in the Flutter app.
-const SELECTED: &str = "semester.json";
-/// Pages are cached per semester: `pages/<semester id>/<page>.json`.
-const PAGES: &str = "pages";
-/// The signed-in student's own files, forgotten (with every cached page) on sign-out and when
-/// another account signs in over the saved one.
-const STUDENT_FILES: [&str; 8] = [
-    SEMESTERS,
-    SELECTED,
-    remote::forwarding::FILE,
-    remote::forwarding::PROGRESS_FILE,
-    pages::changes::FILE,
-    remote::consent::FILE,
-    demo::FILE,
-    vtop_recent::FILE,
-];
-const ATTENDANCE: &str = spec::ATTENDANCE.file;
-const TIMETABLE: &str = spec::TIMETABLE.file;
-const CALENDAR: &str = spec::ACADEMIC_CALENDAR.file;
-/// One course's class-by-class history: `attendance_detail/<course key>.json`.
-const ATTENDANCE_DETAIL: &str = spec::FULL_ATTENDANCE.file;
-
-/// Saved sign-in; on disk its password is sealed and whether VTOP rejected it is kept beside it
-/// ([`store::account`]). In memory a rejected password is the session's
-/// [`SessionPhase::PasswordRejected`].
-#[derive(Clone)]
-struct Account {
-    username: String,
-    /// Always there: a saved account without one (another phone's) is a
-    /// [`store::account::Saved`], never an `Account`.
-    password: String,
-    /// VTOP's registration number, saved at the first sign-in (the college email ends with it).
-    registration_number: Option<String>,
-}
-
-/// Where an active security OTP challenge started.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum OtpVia {
-    Phone,
-    Server,
-}
-
-/// Lifecycle of an installed VTOP session slot.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum SessionPhase {
-    /// Normal session (signed in or restored cookies ready to validate/relogin).
-    Active,
-    /// VTOP accepted the password and is waiting for the emailed security OTP.
-    AwaitingOtp {
-        via: OtpVia,
-        message: String,
-        challenge_id: u64,
-        /// When the current code was mailed (unix seconds): VTOP's time for it, else when the
-        /// challenge began or the code was resent.
-        sent_at: u64,
-    },
-    /// VTOP rejected the saved password; no automatic sign-in is tried again (repeated failures
-    /// can lock the VTOP account) until the student signs in with a new one.
-    PasswordRejected,
-}
-
-struct Session {
-    client: VtopClient,
-    /// The client's cookies: the shared store's (the web view's) once this session is installed.
-    cookies: Arc<store::cookies::SessionCookies>,
-    account: Account,
-    /// Bumped on every sign-in, so concurrent fetches re-login once.
-    logins: u64,
-    phase: SessionPhase,
-    /// Monotonic id for OTP challenges on this slot so stale submissions are rejected.
-    next_challenge: u64,
-    /// The OTP prompt every session shares ([`Shared::otp`]) and this session's id on it.
-    otp: Arc<otp::Board>,
-    otp_session: u64,
-}
-
-impl Session {
-    /// A client for `account` whose hops go through `shared`'s routes.
-    fn new(account: Account, shared: &Arc<Shared>) -> Result<Self, CoreError> {
-        let username =
-            Username::parse(&account.username).map_err(|_| CoreError::InvalidCredentials)?;
-        let password =
-            Password::parse(&account.password).map_err(|_| CoreError::InvalidCredentials)?;
-        let cookies = store::cookies::SessionCookies::new();
-        let client = VtopClient::builder()
-            .config(dev::vtop_config(shared))
-            .transport(transport::current(shared)?)
-            .cookie_store(cookies.clone());
-        Ok(Self {
-            client: client.with_credentials(username, password)?,
-            cookies,
-            account,
-            logins: 0,
-            phase: SessionPhase::Active,
-            next_challenge: 0,
-            otp: shared.otp.clone(),
-            otp_session: shared.otp.session(),
-        })
-    }
-
-    #[cfg(test)]
-    pub(crate) fn for_test(client: VtopClient, account: Account) -> Self {
-        let otp = Arc::new(otp::Board::default());
-        Self {
-            client,
-            cookies: store::cookies::SessionCookies::new(),
-            account,
-            logins: 0,
-            phase: SessionPhase::Active,
-            next_challenge: 0,
-            otp_session: otp.session(),
-            otp,
-        }
-    }
-
-    /// The session as saved: `rejected` when VTOP had rejected its password.
-    fn rejected(mut self, rejected: bool) -> Self {
-        if rejected {
-            self.phase = SessionPhase::PasswordRejected;
-        }
-        self
-    }
-
-    pub(crate) fn is_awaiting_otp(&self) -> bool {
-        matches!(self.phase, SessionPhase::AwaitingOtp { .. })
-    }
-
-    pub(crate) fn otp_message(&self) -> Option<&str> {
-        match &self.phase {
-            SessionPhase::AwaitingOtp { message, .. } => Some(message.as_str()),
-            _ => None,
-        }
-    }
-
-    pub(crate) fn server_otp_challenge(&self) -> Option<u64> {
-        match self.phase {
-            SessionPhase::AwaitingOtp {
-                via: OtpVia::Server,
-                challenge_id,
-                ..
-            } => Some(challenge_id),
-            _ => None,
-        }
-    }
-
-    pub(crate) fn is_password_rejected(&self) -> bool {
-        matches!(self.phase, SessionPhase::PasswordRejected)
-    }
-
-    /// VTOP wants the code it mailed at `sent_at` (unix seconds).
-    pub(crate) fn begin_otp(&mut self, via: OtpVia, message: String, sent_at: u64) -> u64 {
-        self.next_challenge = self.next_challenge.saturating_add(1);
-        let challenge_id = self.next_challenge;
-        self.otp.challenged(self.otp_session, &message, sent_at);
-        self.phase = SessionPhase::AwaitingOtp {
-            via,
-            message,
-            challenge_id,
-            sent_at,
-        };
-        challenge_id
-    }
-
-    /// VTOP mailed a new code for the same challenge at `at` (unix seconds): an open prompt
-    /// shows when, so auto-fill waits for that mail.
-    pub(crate) fn otp_resent(&mut self, at: u64) {
-        if let SessionPhase::AwaitingOtp {
-            message, sent_at, ..
-        } = &mut self.phase
-        {
-            *sent_at = at;
-            self.otp.challenged(self.otp_session, message, at);
-        }
-    }
-
-    /// When the pending challenge's code was mailed (unix seconds); None with none pending.
-    pub(crate) fn otp_sent_at(&self) -> Option<u64> {
-        match self.phase {
-            SessionPhase::AwaitingOtp { sent_at, .. } => Some(sent_at),
-            _ => None,
-        }
-    }
-
-    /// The pending challenge's text and when its code was mailed.
-    pub(crate) fn otp_challenge(&self) -> Option<(&str, u64)> {
-        match &self.phase {
-            SessionPhase::AwaitingOtp {
-                message, sent_at, ..
-            } => Some((message.as_str(), *sent_at)),
-            _ => None,
-        }
-    }
-
-    pub(crate) fn mark_signed_in(&mut self) {
-        self.phase = SessionPhase::Active;
-        self.logins = self.logins.saturating_add(1);
-        self.otp.close(self.otp_session);
-    }
-
-    pub(crate) fn mark_password_rejected(&mut self) {
-        vtop_core::session::CookieStore::clear(self.cookies.as_ref());
-        self.phase = SessionPhase::PasswordRejected;
-        self.otp.close(self.otp_session);
-    }
-
-    /// Starts over on a fresh client with no cookies (the shared store's go too): no
-    /// half-finished login, cookies, CSRF token or OTP wait. A rejected password stays rejected.
-    fn restart(&mut self, shared: &Arc<Shared>) -> Result<(), CoreError> {
-        let fresh = Self::new(self.account.clone(), shared)?.rejected(self.is_password_rejected());
-        fresh.cookies.activate(&shared.cookies, true);
-        self.client = fresh.client;
-        self.cookies = fresh.cookies;
-        self.phase = fresh.phase;
-        // An open prompt stays: a fresh sign-in under it follows, or the caller closes it.
-        self.otp.touch();
-        Ok(())
-    }
-}
-
-type Slot = RwLock<Session>;
-
-/// Who [`Core`] is signed in as. `username` is the session's account's (fixed for a slot but
-/// for Developer's in-place change, [`Core::rename_student`]), so the [`AccountStatus`] names
-/// the installed student without asking the session's lock.
-enum Signed {
-    Out,
-    /// An account is saved but the Keystore didn't open its password when the core opened:
-    /// [`Core::current`] opens it again, so a Keystore hiccup doesn't sign the student out.
-    Locked {
-        username: String,
-    },
-    In {
-        slot: Arc<Slot>,
-        username: String,
-    },
-}
-
-/// The core's state that every VTOP client shares: the route plan, cookie consent, the
-/// Developer config and what the app handed over in [`Core::new`]. Each client's transport
-/// ([`remote::route::Routed`]) holds the same `Arc`. The platform's pieces are optional only so
-/// host tests can leave out what they don't use; the app always sets every one.
-#[derive(Default)]
-struct Shared {
-    route: Mutex<remote::route::State>,
-    /// The server's client and its JWT.
-    backend: Mutex<remote::backend::State>,
-    /// One identity fetch at a time ([`remote::backend`]): a refresh token works once.
-    identity_turn: futures::lock::Mutex<()>,
-    consent: Mutex<remote::consent::State>,
-    /// Connected apps' session requests and how far each got ([`remote::handover`]).
-    handover: Mutex<vmate_domain::policy::handover_board::Board>,
-    /// One registration-number sheet at a time, and the flow that last said "Not now"
-    /// ([`remote::regno`]).
-    regno_ask: futures::lock::Mutex<Option<String>>,
-    dev: Option<vmate_domain::contract::DevConfig>,
-    /// Without one (host tests), vtop-core's own.
-    http: Option<Arc<dyn vtop_core::client::Transport>>,
-    /// The shared cookie store and which session's cookies it holds.
-    cookies: store::cookies::Shared,
-    /// Without one, the UDP route fails and falls back to HTTPS.
-    udp: Option<Arc<dyn remote::udp::UdpNetwork>>,
-    convex: Option<Arc<dyn convex::ConvexNetwork>>,
-    /// Routes handle-ID Convex WebSocket callbacks from [`Core::ws_on_open`]/`ws_on_text`/`ws_on_closed`.
-    ws: Arc<host::WsHub>,
-    proof: Option<Arc<dyn remote::account_proof::ProofNetwork>>,
-    /// This phone's name on the server; `vitapmate` when none was given.
-    label: Option<String>,
-    /// Without one (host tests), the password is saved as it is.
-    cipher: Option<Arc<dyn PasswordCipher>>,
-    /// The OTP prompt and the calls waiting on it.
-    otp: Arc<otp::Board>,
-    secrets: Option<Arc<dyn SecretBox>>,
-    urls: Option<Arc<dyn UrlOpener>>,
-    system: Option<Arc<dyn SystemPort>>,
-    /// Gmail BYOK account cache and operation serializer (`gmail.rs`).
-    gmail: Mutex<gmail::State>,
-    gmail_lock: futures::lock::Mutex<()>,
-    /// Skipped biometric days per `(student, semester)` (`pages/biometric_job.rs`).
-    biometric_skipped: Mutex<pages::biometric_job::Skipped>,
-    /// This core's file locks and its copy of `device.json`.
-    locks: store::Locks,
-    /// A hash of the JWT last sent to the UDP gateway (0: none), which it signs in with when the
-    /// session it holds expires. Each new JWT goes once, whatever its lifetime.
-    udp_jwt_sent: std::sync::atomic::AtomicU64,
-    /// The semester list, the pick and pages, kept decoded ([`store::decoded`]).
-    decoded: store::decoded::Decoded,
-    /// The password last sealed or opened ([`store::account`]).
-    sealed: store::account::Sealed,
-    /// Who hears [`AccountStatus`] changes, and what it heard last.
-    account_watch: Mutex<store::account::Watch>,
-    /// The Docs index and download folder bookkeeping (`docs/`).
-    docs: Mutex<docs::State>,
-    /// App-wide event pushes and `app_shown` state (same `Arc` as `Core::events`).
-    events: Arc<events::Events>,
-    /// The core's executor and clock (same `Arc` as `Core::schedule.runtime`).
-    runtime: Arc<runtime::Runtime>,
-    /// Current app settings (same `Arc` as `Core::settings`), for consent timeouts and tunables.
-    settings: Option<Arc<SettingsStore>>,
-    /// The server account proofs are held to, and its roots, in place of VTOP's.
-    #[cfg(all(test, feature = "proof"))]
-    proof_target: Mutex<Option<(String, vtop_tlsn::RootCertStore)>>,
-    /// Answers [`Core::page`] in place of VTOP: spec name and argument values to its JSON.
-    #[cfg(test)]
-    test_pages: Option<TestPages>,
-}
-
-#[cfg(test)]
-type TestPages = Arc<
-    dyn Fn(
-            &'static str,
-            Vec<String>,
-        ) -> futures::future::BoxFuture<'static, Result<serde_json::Value, CoreError>>
-        + Send
-        + Sync,
->;
-
-impl Shared {
-    fn from_platform(
-        config: PlatformConfig,
-        net: Arc<dyn NetPort>,
-        cookies: Arc<dyn CookiePort>,
-        secrets: Arc<dyn SecretPort>,
-        system: Arc<dyn SystemPort>,
-        data_dir: PathBuf,
-    ) -> Self {
-        let dev = &config.dev;
-        info!(
-            session_reuse_minutes = dev.session_reuse_minutes,
-            request_timeout_s = dev.request_timeout_s,
-            debuggable = dev.debuggable,
-            clock_shift_min = dev.clock_shift_min,
-            "platform: foreign"
-        );
-        let ws = Arc::new(host::WsHub::default());
-        Self {
-            dev: Some(config.dev),
-            http: Some(Arc::new(transport::Foreign(host::http_transport(
-                net.clone(),
-            )))),
-            cookies: store::cookies::Shared::new(host::shared_cookies(cookies)),
-            udp: Some(host::udp_network(net.clone())),
-            convex: Some(host::convex_network(net.clone(), ws.clone())),
-            ws,
-            proof: Some(host::proof_network(net, system.clone())),
-            label: Some(config.device_label.trim().chars().take(64).collect()),
-            cipher: Some(host::password_cipher(secrets.clone())),
-            secrets: Some(host::secret_box(secrets, data_dir)),
-            urls: Some(host::url_opener(system.clone())),
-            system: Some(system),
-            ..Self::default()
-        }
-    }
-}
+#[derive(uniffi::Object)]
+pub struct Core(Arc<vmate_core::Core>);
 
 #[derive(uniffi::Object)]
-pub struct Core {
-    dir: PathBuf,
-    /// The change inbox, which Android may clear (see [`Core::at`]).
-    cache: PathBuf,
-    slot: Mutex<Signed>,
-    shared: Arc<Shared>,
-    schedule: schedule::Schedule,
-    events: Arc<events::Events>,
-    settings: Arc<SettingsStore>,
-    /// The semester choice, sync health and class histories.
-    sync: sync::SyncState,
-    /// This core, for VTOP requests that outlive their caller in the fetch queue ([`Core::page`]);
-    /// unset on a host test's core that isn't [`Core::into_arc`]'s, which then asks VTOP inline.
-    me: std::sync::OnceLock<std::sync::Weak<Core>>,
-    phase: teardown::Phase,
-}
+pub struct SettingsStore(Arc<vmate_core::SettingsStore>);
 
-/// Every call takes the caller's flow id first; its span logs `ms` and
-/// `outcome` on close.
+#[derive(uniffi::Object)]
+pub struct ShellWatch(Arc<vmate_core::ShellWatch>);
+
+#[derive(uniffi::Object)]
+pub struct PageWatch(Arc<vmate_core::PageWatch>);
+
+#[derive(uniffi::Object)]
+pub struct LiveWatch(Arc<vmate_core::LiveWatch>);
+
+#[derive(uniffi::Object)]
+pub struct LogView(Arc<vmate_core::LogView>);
+
+#[derive(uniffi::Object)]
+pub struct OtpEntry(Arc<vmate_core::OtpEntry>);
+
 #[uniffi::export]
 impl Core {
-    /// Opens the cache in `data_dir`, the change inbox in `cache_dir`, and
-    /// restores the saved session, reaching the world through the 4 platform ports.
     #[uniffi::constructor]
     #[expect(
         clippy::too_many_arguments,
@@ -495,631 +104,1386 @@ impl Core {
         secrets: Arc<dyn SecretPort>,
         system: Arc<dyn SystemPort>,
     ) -> Result<Arc<Self>, CoreError> {
-        let shared = Shared::from_platform(
+        vmate_core::obs::set_sink(android_log::platform_sink());
+        let core = vmate_core::Core::new(
+            flow,
+            data_dir,
+            cache_dir,
             config,
-            net,
-            cookies,
-            secrets,
-            system,
-            PathBuf::from(&data_dir),
-        );
-        Self::open(flow, data_dir, cache_dir, shared)
+            host::net_port(net),
+            host::cookie_port(cookies),
+            host::secret_port(secrets),
+            host::system_port(system),
+        )?;
+        Ok(Arc::new(Self(core)))
     }
 
-    /// The cached semester list with the selected one, if a list was fetched.
+    // --- Semesters ---
+
     pub fn cached_semesters(&self, flow: String) -> Option<Semesters> {
-        traced_sync("cached_semesters", &flow, || {
-            Ok(self
-                .read_kept::<SemesterData>(SEMESTERS)
-                .map(|list| self.semesters(list)))
-        })
-        .ok()
-        .flatten()
+        self.0.cached_semesters(flow)
     }
 
-    /// Fetches the semester list from VTOP (newest first) and caches it.
     pub async fn fetch_semesters(&self, flow: String) -> Result<Semesters, CoreError> {
-        traced("fetch_semesters", &flow, async {
-            let list: SemesterData = self.page(&spec::SEMESTERS, None, &[]).await?;
-            if list.semesters.is_empty() {
-                return Err(VtopError::ParseError("VTOP lists no semesters".into()).into());
-            }
-            self.write(SEMESTERS, &list);
-            info!(semesters = list.semesters.len(), "semesters");
-            Ok(self.semesters(list))
-        })
-        .await
+        self.0.fetch_semesters(flow).await
     }
 
-    /// Picks the semester every page is fetched and cached for, until the
-    /// student picks another. It must be in the cached list.
     pub fn select_semester(&self, flow: String, id: String) -> Result<(), CoreError> {
-        traced_sync("select_semester", &flow, || {
-            if !self
-                .read_kept::<SemesterData>(SEMESTERS)
-                .is_some_and(|list| list.semesters.iter().any(|semester| semester.id == id))
-            {
-                return Err(CoreError::Other {
-                    reason: format!("unknown semester {id}"),
-                });
-            }
-            self.write(SELECTED, &id);
-            info!(semester = %id, "semester selected");
-            Ok(())
-        })
+        self.0.select_semester(flow, id)
     }
-}
 
-impl Core {
-    /// [`Core::new`] on `shared` (host tests leave the platform out).
-    fn open(
+    pub fn semester_read_cache(&self, flow: String) -> SemesterState {
+        self.0.semester_read_cache(flow)
+    }
+
+    pub async fn semester_refresh(&self, flow: String, trigger: String) {
+        self.0.semester_refresh(flow, trigger).await;
+    }
+
+    pub fn semester_pick(&self, flow: String, id: String) -> Result<bool, CoreError> {
+        self.0.semester_pick(flow, id)
+    }
+
+    // --- Session & Account ---
+
+    pub fn signed_in_user(&self, flow: String) -> Option<String> {
+        self.0.signed_in_user(flow)
+    }
+
+    pub fn saved_account(&self, flow: String) -> Option<SavedAccount> {
+        self.0.saved_account(flow)
+    }
+
+    pub fn saved_password(&self, flow: String) -> Option<String> {
+        self.0.saved_password(flow)
+    }
+
+    pub async fn sign_in(
+        &self,
         flow: String,
-        data_dir: String,
-        cache_dir: String,
-        mut shared: Shared,
-    ) -> Result<Arc<Self>, CoreError> {
-        obs::obs_init(cache_dir.clone());
-        let settings = SettingsStore::open(data_dir.clone());
-        let shift_ms = shared
-            .dev
-            .as_ref()
-            .map_or(0, |dev| dev.clock_shift_min * 60_000);
-        let runtime = Arc::new(runtime::Runtime::new(Arc::new(runtime::SystemClock(
-            shift_ms,
-        ))));
-        let (events, schedule) = events::wired_on(runtime.clone(), settings.clone());
-        shared.events = events.clone();
-        shared.otp.set_listener(events.shell.otp_listener());
-        shared.runtime = runtime;
-        shared.settings = Some(settings.clone());
-        let core = Self {
-            dir: PathBuf::from(data_dir),
-            cache: PathBuf::from(cache_dir),
-            slot: Mutex::new(Signed::Out),
-            shared: Arc::new(shared),
-            schedule,
-            events,
-            settings,
-            sync: sync::SyncState::default(),
-            me: std::sync::OnceLock::new(),
-            phase: teardown::Phase::default(),
-        };
-        traced_sync("new", &flow, || {
-            fs::create_dir_all(&core.dir)?;
-            fs::create_dir_all(&core.cache)?;
-            core.sweep_temporary();
-            remote::route::load(&core);
-            remote::consent::load(&core);
-            core.upgrade_account();
-            let signed = core.restore_saved()?;
-            *core.slot.lock().unwrap_or_else(PoisonError::into_inner) = signed;
-            core.watch_account();
-            core.push_unseen();
-            Ok(())
-        })?;
-        Ok(core.into_arc())
+        username: String,
+        password: String,
+    ) -> Result<SignIn, CoreError> {
+        self.0.sign_in(flow, username, password).await
     }
 
-    /// This core in an `Arc` that its queued VTOP requests hold on to.
-    fn into_arc(self) -> Arc<Self> {
-        let core = Arc::new(self);
-        #[expect(clippy::let_underscore_must_use, reason = "a new core's cell is empty")]
-        let _ = core.me.set(Arc::downgrade(&core));
-        core
+    pub async fn submit_otp(&self, flow: String, code: String) -> Result<(), CoreError> {
+        self.0.submit_otp(flow, code).await
     }
 
-    /// The saved account's session, restored; no password (another phone's, or the key is
-    /// gone): signed out.
-    fn restore_saved(&self) -> Result<Signed, CoreError> {
-        let Some(saved) = self.read_account() else {
-            return Ok(Signed::Out);
-        };
-        let rejected = saved.rejected;
-        let account = match saved.password {
-            store::account::SavedPassword::Locked => {
-                return Ok(Signed::Locked {
-                    username: saved.username,
-                });
-            }
-            store::account::SavedPassword::Gone => return Ok(Signed::Out),
-            store::account::SavedPassword::Open(_) => saved.usable(),
-        };
-        let Some(mut account) = account else {
-            return Ok(Signed::Out);
-        };
-        // An account saved before it kept the regno: this student's saved session has the one
-        // VTOP gave. Only in memory here, as this may run under the slot's lock;
-        // `Core::keep_regno` saves it after the next VTOP call.
-        if account.registration_number.is_none() {
-            account.registration_number = self
-                .read::<PersistedVtopSession>(SESSION)
-                .filter(|saved| saved.username.eq_ignore_ascii_case(&account.username))
-                .and_then(|saved| saved.registration_number);
-        }
-        let session = Session::new(account, &self.shared)?.rejected(rejected);
-        let saved = self
-            .read::<PersistedVtopSession>(SESSION)
-            .filter(|saved| dev::reusable(&self.shared, saved));
-        self.restore(&session, saved);
-        Ok(Signed::In {
-            username: session.account.username.clone(),
-            slot: Arc::new(RwLock::new(session)),
-        })
+    pub async fn resend_otp(&self, flow: String) -> Result<Option<u64>, CoreError> {
+        self.0.resend_otp(flow).await
     }
 
-    /// A core on `dir` (its cache folder too), signed out, with no platform.
-    #[cfg(test)]
-    fn for_test(dir: impl Into<PathBuf>) -> Self {
-        Self::for_test_on(dir, Shared::default())
+    pub async fn cancel_otp(&self, flow: String) -> Result<(), CoreError> {
+        self.0.cancel_otp(flow).await
     }
 
-    /// [`Core::for_test`] with the platform pieces set in `shared`.
-    #[cfg(test)]
-    fn for_test_on(dir: impl Into<PathBuf>, mut shared: Shared) -> Self {
-        let dir = dir.into();
-        let settings = SettingsStore::open(dir.to_string_lossy().into_owned());
-        let (events, schedule) = events::wired(settings.clone());
-        shared.events = events.clone();
-        shared.otp.set_listener(events.shell.otp_listener());
-        shared.runtime = schedule.runtime.clone();
-        shared.settings = Some(settings.clone());
-        Self {
-            cache: dir.clone(),
-            dir,
-            slot: Mutex::new(Signed::Out),
-            shared: Arc::new(shared),
-            schedule,
-            events,
-            settings,
-            sync: sync::SyncState::default(),
-            me: std::sync::OnceLock::new(),
-            phase: teardown::Phase::default(),
-        }
+    pub async fn await_otp(&self, flow: String) -> Result<(), CoreError> {
+        self.0.await_otp(flow).await
     }
 
-    /// [`Core::for_test_on`] with a test [`runtime::Clock`] on `schedule` and `shared.runtime`.
-    #[cfg(test)]
-    fn for_test_with_clock(
-        dir: impl Into<PathBuf>,
-        mut shared: Shared,
-        clock: Arc<dyn runtime::Clock>,
-    ) -> Self {
-        let dir = dir.into();
-        let settings = SettingsStore::open(dir.to_string_lossy().into_owned());
-        let runtime = Arc::new(runtime::Runtime::new(clock));
-        let (events, schedule) = events::wired_on(runtime.clone(), settings.clone());
-        shared.events = events.clone();
-        shared.otp.set_listener(events.shell.otp_listener());
-        shared.runtime = runtime;
-        shared.settings = Some(settings.clone());
-        Self {
-            cache: dir.clone(),
-            dir,
-            slot: Mutex::new(Signed::Out),
-            shared: Arc::new(shared),
-            schedule,
-            events,
-            settings,
-            sync: sync::SyncState::default(),
-            me: std::sync::OnceLock::new(),
-            phase: teardown::Phase::default(),
-        }
-    }
-
-    /// Current app settings from [`SettingsStore`].
-    pub(crate) fn settings(&self) -> Settings {
-        self.settings.get()
-    }
-
-    /// Makes `session` the signed-in one, in its own slot.
-    fn install(&self, session: Session) -> Arc<Slot> {
-        let username = session.account.username.clone();
-        let slot = Arc::new(RwLock::new(session));
-        self.put(Signed::In {
-            slot: slot.clone(),
-            username,
-        });
-        slot
-    }
-
-    /// Drops the signed-in session (a sign-out).
-    fn uninstall(&self) {
-        self.put(Signed::Out);
-    }
-
-    fn put(&self, signed: Signed) {
-        *self.slot.lock().unwrap_or_else(PoisonError::into_inner) = signed;
-        // The last session's prompt (and the calls waiting on it) end with it.
-        self.shared.otp.close_all();
-        self.shared.identity_may_have_changed();
-        self.account_changed();
-    }
-
-    /// Whether an account is signed in (its password perhaps not opened yet).
-    fn has_account(&self) -> bool {
-        !matches!(
-            *self.slot.lock().unwrap_or_else(PoisonError::into_inner),
-            Signed::Out
-        )
-    }
-
-    /// The signed-in session. A password the Keystore didn't open at start is opened again here;
-    /// when it turns out gone, the student hears they are signed out.
-    fn current(&self) -> Result<Arc<Slot>, CoreError> {
-        let (current, reopened) = {
-            let mut signed = self.slot.lock().unwrap_or_else(PoisonError::into_inner);
-            let reopened = matches!(*signed, Signed::Locked { .. });
-            if reopened {
-                *signed = self.restore_saved().unwrap_or_else(|error| {
-                    warn!(%error, "saved account not restored");
-                    Signed::Out
-                });
-                if let Signed::In { .. } = *signed {
-                    info!("saved password opened on a later try");
-                }
-            }
-            let current = match &*signed {
-                Signed::In { slot, .. } => Ok(slot.clone()),
-                Signed::Locked { .. } => Err(CoreError::PasswordLocked),
-                Signed::Out => Err(CoreError::NotSignedIn),
-            };
-            (current, reopened)
-        };
-        // Outside the slot's lock: the status reads it.
-        if reopened {
-            self.account_changed();
-        }
-        current
-    }
-
-    /// The signed-in student's username (their password perhaps not opened yet); None signed out.
-    fn student(&self) -> Option<String> {
-        match &*self.slot.lock().unwrap_or_else(PoisonError::into_inner) {
-            Signed::Out => None,
-            Signed::Locked { username } | Signed::In { username, .. } => Some(username.clone()),
-        }
-    }
-
-    /// `slot`'s account took `username` in place (Developer → Set credentials).
-    fn rename_student(&self, slot: &Arc<Slot>, username: &str) {
-        if let Signed::In {
-            slot: current,
-            username: named,
-        } = &mut *self.slot.lock().unwrap_or_else(PoisonError::into_inner)
-            && Arc::ptr_eq(current, slot)
-        {
-            username.clone_into(named);
-        }
-    }
-
-    /// Whether `slot` is still the signed-in one (not signed out meanwhile).
-    fn is_current(&self, slot: &Arc<Slot>) -> bool {
-        self.current()
-            .is_ok_and(|current| Arc::ptr_eq(&current, slot))
-    }
-
-    /// Page `spec` of the selected semester, fetched and cached at `file` (by default the
-    /// spec's) under that semester.
-    async fn fetch<T: Serialize + DeserializeOwned + Clone + Send + Sync + 'static>(
+    pub async fn ensure_fresh_session(
         &self,
-        spec: &'static PageSpec<T>,
-        file: Option<&str>,
-        args: &[(&str, &str)],
-    ) -> Result<T, CoreError> {
-        self.fetch_as(None, spec, file, args).await
+        flow: String,
+        max_age_secs: u64,
+    ) -> Result<(), CoreError> {
+        self.0.ensure_fresh_session(flow, max_age_secs).await
     }
 
-    /// [`Core::fetch`] queued under `key` (a page's own [`RunKey`]) when given, else under
-    /// [`Core::request_key`].
-    async fn fetch_as<T: Serialize + DeserializeOwned + Clone + Send + Sync + 'static>(
-        &self,
-        key: Option<RunKey>,
-        spec: &'static PageSpec<T>,
-        file: Option<&str>,
-        args: &[(&str, &str)],
-    ) -> Result<T, CoreError> {
-        self.current()?; // Signed out wins over no pick.
-        let semester = self.semester_of("")?;
-        let path = format!("{PAGES}/{semester}/{}", file.unwrap_or(spec.file));
-        self.saved_as(key, spec, Some(&semester), args, Some(path))
-            .await
+    pub async fn sign_out(&self, flow: String, everywhere: bool) {
+        self.0.sign_out(flow, everywhere).await;
     }
 
-    /// Page `spec` of `semester` (empty: the selected one), fetched and cached under it. One
-    /// not selected queues under `page`'s key for it, the key its page watch waits on.
-    async fn fetch_in<T: Serialize + DeserializeOwned + Clone + Send + Sync + 'static>(
-        &self,
+    pub fn password_rejected_on_server(&self, flow: String) {
+        self.0.password_rejected_on_server(flow);
+    }
+
+    pub fn follow_account(self: Arc<Self>, flow: String) {
+        self.0.clone().follow_account(flow);
+    }
+
+    pub fn onboarding_done(&self, flow: String) {
+        self.0.onboarding_done(flow);
+    }
+
+    // --- Events, Shell & WebSocket ---
+
+    pub fn set_events(&self, events: Arc<dyn AppEvents>) {
+        self.0.set_events(host::app_events(events));
+    }
+
+    pub fn app_shown(&self, flow: String, shown: bool) {
+        self.0.app_shown(flow, shown);
+    }
+
+    pub fn is_shown(&self) -> bool {
+        self.0.is_shown()
+    }
+
+    pub fn resumes(&self) -> u32 {
+        self.0.resumes()
+    }
+
+    pub fn watch_shell(&self, listener: Arc<dyn ShellListener>) -> Arc<ShellWatch> {
+        Arc::new(ShellWatch(
+            self.0.watch_shell(host::shell_listener(listener)),
+        ))
+    }
+
+    pub fn ws_on_open(&self, id: u64) {
+        self.0.ws_on_open(id);
+    }
+
+    pub fn ws_on_text(&self, id: u64, text: String) {
+        self.0.ws_on_text(id, text);
+    }
+
+    pub fn ws_on_closed(&self, id: u64, reason: String) {
+        self.0.ws_on_closed(id, reason);
+    }
+
+    // --- Page Watch, Sync & Schedule ---
+
+    pub fn page_watch(
+        self: Arc<Self>,
+        flow: String,
         page: PageId,
-        spec: &'static PageSpec<T>,
-        semester: &str,
-    ) -> Result<T, CoreError> {
-        if semester.is_empty() {
-            return self.fetch(spec, None, &[]).await;
-        }
-        self.current()?;
-        let semester = self.semester_of(semester)?;
-        let path = format!("{PAGES}/{semester}/{}", spec.file);
-        let key = self.run_key(page, semester.as_str());
-        self.saved_as(Some(key), spec, Some(&semester), &[], Some(path))
+        item: String,
+        listener: Arc<dyn PageListener>,
+    ) -> Arc<PageWatch> {
+        Arc::new(PageWatch(self.0.clone().page_watch(
+            flow,
+            page,
+            item,
+            host::page_listener(listener),
+        )))
+    }
+
+    pub fn cancel_fetches(&self, flow: String) {
+        self.0.cancel_fetches(flow);
+    }
+
+    pub fn track_start(&self, flow: String, label: String) -> u64 {
+        self.0.track_start(flow, label)
+    }
+
+    pub fn track_end(&self, flow: String, id: u64, how: TrackEnd) {
+        self.0.track_end(flow, id, how);
+    }
+
+    pub async fn timetable_calendar_if_old(self: Arc<Self>, semester: String) -> bool {
+        self.0.clone().timetable_calendar_if_old(semester).await
+    }
+
+    pub async fn timetable_exams_if_exam_today(self: Arc<Self>, semester: String) -> bool {
+        self.0.clone().timetable_exams_if_exam_today(semester).await
+    }
+
+    pub async fn sync(
+        self: Arc<Self>,
+        flow: String,
+        kind: SyncKind,
+        page_timeout_ms: Option<u64>,
+    ) -> SyncResult {
+        self.0.clone().sync(flow, kind, page_timeout_ms).await
+    }
+
+    pub async fn histories_refresh(
+        self: Arc<Self>,
+        flow: String,
+        src: String,
+        semester: Option<String>,
+        keys: Vec<String>,
+    ) -> Vec<String> {
+        self.0
+            .clone()
+            .histories_refresh(flow, src, semester, keys)
             .await
     }
 
-    /// `requested` when VTOP lists it, else (when empty) the selected semester.
-    fn semester_of(&self, requested: &str) -> Result<String, CoreError> {
-        let list = self
-            .read_kept::<SemesterData>(SEMESTERS)
-            .ok_or(CoreError::SemesterNeeded)?;
-        if requested.is_empty() {
-            return self.pick(&list).ok_or(CoreError::SemesterNeeded);
-        }
-        if list
-            .semesters
-            .iter()
-            .any(|semester| semester.id == requested)
-        {
-            Ok(requested.to_owned())
-        } else {
-            Err(CoreError::Other {
-                reason: format!("unknown semester {requested}"),
-            })
-        }
+    pub fn sync_health(&self) -> SyncHealth {
+        self.0.sync_health()
     }
 
-    /// Page `spec` from the server when the route says so (`Core::server_page`), else from
-    /// VTOP here; not cached.
-    async fn page<T: Serialize + DeserializeOwned + Clone + Send + Sync + 'static>(
-        &self,
-        spec: &'static PageSpec<T>,
-        semester: Option<&str>,
-        args: &[(&str, &str)],
-    ) -> Result<T, CoreError> {
-        self.saved(spec, semester, args, None).await
+    pub fn set_sync_health(&self, flow: String, health: SyncHealth) -> SyncHealth {
+        self.0.set_sync_health(flow, health)
     }
 
-    /// [`Core::page`], then saved at `save` (under the data folder). Every VTOP read goes through
-    /// here and the fetch queue ([`schedule::Flight::request`]) under [`Core::request_key`], so
-    /// callers that ask for the same page at once share one request, and one save.
-    async fn saved<T: Serialize + DeserializeOwned + Clone + Send + Sync + 'static>(
-        &self,
-        spec: &'static PageSpec<T>,
-        semester: Option<&str>,
-        args: &[(&str, &str)],
-        save: Option<String>,
-    ) -> Result<T, CoreError> {
-        self.saved_as(None, spec, semester, args, save).await
+    pub fn sync_health_resume_if(&self, flow: String, cleared: SyncResume) -> SyncHealth {
+        self.0.sync_health_resume_if(flow, cleared)
     }
 
-    /// [`Core::saved`] queued under `key` when given: a page fetched with arguments (a course's
-    /// history, a semester's grades, a biometric day) names its page's key, so a direct fetch
-    /// and that page's watch or sync share one request.
-    async fn saved_as<T: Serialize + DeserializeOwned + Clone + Send + Sync + 'static>(
-        &self,
-        key: Option<RunKey>,
-        spec: &'static PageSpec<T>,
-        semester: Option<&str>,
-        args: &[(&str, &str)],
-        save: Option<String>,
-    ) -> Result<T, CoreError> {
-        let Some(core) = self.me.get().and_then(std::sync::Weak::upgrade) else {
-            return Box::pin(self.page_now(spec, semester, args, save.as_deref())).await;
-        };
-        let key = key.unwrap_or_else(|| self.request_key(spec.name, semester, args));
-        let flow = transport::flow();
-        let span = Span::current();
-        let semester = semester.map(str::to_owned);
-        let args: Vec<(String, String)> = args
-            .iter()
-            .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
-            .collect();
-        let make = || {
-            let (core, flow, semester, args, save) = (
-                core.clone(),
-                flow.clone(),
-                semester.clone(),
-                args.clone(),
-                save.clone(),
-            );
-            let work = async move {
-                let args: Vec<(&str, &str)> = args
-                    .iter()
-                    .map(|(name, value)| (name.as_str(), value.as_str()))
-                    .collect();
-                core.page_now(spec, semester.as_deref(), &args, save.as_deref())
-                    .await
-            };
-            transport::with_flow(flow, work.instrument(span.clone()))
-        };
-        // Boxed: page futures nest deep, and debug builds keep each on the stack.
-        Box::pin(self.schedule.flight.request(key, &flow, make)).await
+    pub fn enforce_store_cap(&self, flow: String) {
+        self.0.enforce_store_cap(flow);
     }
 
-    /// The queue key of a request: its page's when it has a [`PageId`] (the key a page watch
-    /// or sync fetches it under), else the spec's own.
-    fn request_key(
+    // --- VTOP Pages ---
+
+    pub fn cached_attendance(&self, flow: String) -> Option<Attendance> {
+        self.0.cached_attendance(flow)
+    }
+
+    pub async fn fetch_attendance(&self, flow: String) -> Result<Attendance, CoreError> {
+        self.0.fetch_attendance(flow).await
+    }
+
+    pub fn cached_attendance_detail(
         &self,
-        name: &'static str,
-        semester: Option<&str>,
-        args: &[(&str, &str)],
-    ) -> RunKey {
-        let semester = semester
-            .map(str::to_owned)
-            .or_else(|| self.selected_semester());
-        if name == spec::SEMESTERS.name {
-            return RunKey::Semesters { semester };
-        }
-        match page_watch::of_spec(name) {
-            Some((page, item)) if args.is_empty() => RunKey::Page {
-                page,
-                item: item.to_owned(),
+        flow: String,
+        course_key: String,
+    ) -> Option<AttendanceDetail> {
+        self.0.cached_attendance_detail(flow, course_key)
+    }
+
+    pub async fn fetch_attendance_detail(
+        &self,
+        flow: String,
+        course_key: String,
+    ) -> Result<AttendanceDetail, CoreError> {
+        self.0.fetch_attendance_detail(flow, course_key).await
+    }
+
+    pub fn mismatched_attendance_details(&self, flow: String) -> Vec<String> {
+        self.0.mismatched_attendance_details(flow)
+    }
+
+    pub fn attendance_outlook(&self, flow: String) -> Vec<CourseOutlook> {
+        self.0.attendance_outlook(flow)
+    }
+
+    pub fn stale_attendance_details(&self, flow: String, from_day: i32, count: i32) -> Vec<String> {
+        self.0.stale_attendance_details(flow, from_day, count)
+    }
+
+    pub fn cached_timetable(&self, flow: String) -> Option<Timetable> {
+        self.0.cached_timetable(flow)
+    }
+
+    pub fn next_classes(
+        &self,
+        flow: String,
+        now_unix: i64,
+        utc_offset_minutes: i32,
+    ) -> Vec<NextClass> {
+        self.0.next_classes(flow, now_unix, utc_offset_minutes)
+    }
+
+    pub fn timetable_days(&self, flow: String, from_day: i32, count: i32) -> Vec<TimetableDay> {
+        self.0.timetable_days(flow, from_day, count)
+    }
+
+    pub async fn fetch_timetable(&self, flow: String) -> Result<Timetable, CoreError> {
+        self.0.fetch_timetable(flow).await
+    }
+
+    pub fn cached_calendar(&self, flow: String, semester_id: String) -> Option<AcademicCalendar> {
+        self.0.cached_calendar(flow, semester_id)
+    }
+
+    pub async fn fetch_calendar(
+        &self,
+        flow: String,
+        semester_id: String,
+    ) -> Result<AcademicCalendar, CoreError> {
+        self.0.fetch_calendar(flow, semester_id).await
+    }
+
+    pub fn cached_marks(&self, flow: String, semester_id: String) -> Option<Marks> {
+        self.0.cached_marks(flow, semester_id)
+    }
+
+    pub async fn fetch_marks(&self, flow: String, semester_id: String) -> Result<Marks, CoreError> {
+        self.0.fetch_marks(flow, semester_id).await
+    }
+
+    pub fn cached_exams(&self, flow: String, semester_id: String) -> Option<Exams> {
+        self.0.cached_exams(flow, semester_id)
+    }
+
+    pub async fn fetch_exams(&self, flow: String, semester_id: String) -> Result<Exams, CoreError> {
+        self.0.fetch_exams(flow, semester_id).await
+    }
+
+    pub fn cached_grades(&self, flow: String, semester_id: String) -> Option<Grades> {
+        self.0.cached_grades(flow, semester_id)
+    }
+
+    pub async fn fetch_grades(
+        &self,
+        flow: String,
+        semester_id: String,
+    ) -> Result<Grades, CoreError> {
+        self.0.fetch_grades(flow, semester_id).await
+    }
+
+    pub fn cached_grade_details(
+        &self,
+        flow: String,
+        semester_id: String,
+        course_id: String,
+    ) -> Option<GradeDetails> {
+        self.0.cached_grade_details(flow, semester_id, course_id)
+    }
+
+    pub async fn fetch_grade_details(
+        &self,
+        flow: String,
+        semester_id: String,
+        course_id: String,
+    ) -> Result<GradeDetails, CoreError> {
+        self.0
+            .fetch_grade_details(flow, semester_id, course_id)
+            .await
+    }
+
+    pub fn cached_grade_history(&self, flow: String) -> Option<GradeHistory> {
+        self.0.cached_grade_history(flow)
+    }
+
+    pub async fn fetch_grade_history(&self, flow: String) -> Result<GradeHistory, CoreError> {
+        self.0.fetch_grade_history(flow).await
+    }
+
+    pub fn planner_courses(&self, flow: String) -> Vec<PlanCourse> {
+        self.0.planner_courses(flow)
+    }
+
+    pub fn cached_profile(&self, flow: String) -> Option<Profile> {
+        self.0.cached_profile(flow)
+    }
+
+    pub async fn fetch_profile(&self, flow: String) -> Result<Profile, CoreError> {
+        self.0.fetch_profile(flow).await
+    }
+
+    pub fn cached_course_page(&self, flow: String) -> Option<CoursePage> {
+        self.0.cached_course_page(flow)
+    }
+
+    pub async fn fetch_course_page(&self, flow: String) -> Result<CoursePage, CoreError> {
+        self.0.fetch_course_page(flow).await
+    }
+
+    pub fn cached_course_view(
+        &self,
+        flow: String,
+        course_id: String,
+        class_id: Option<String>,
+        match_timetable: bool,
+    ) -> Option<CourseView> {
+        self.0
+            .cached_course_view(flow, course_id, class_id, match_timetable)
+    }
+
+    pub async fn fetch_course_view(
+        &self,
+        flow: String,
+        course_id: String,
+        class_id: Option<String>,
+        match_timetable: bool,
+    ) -> Result<CourseView, CoreError> {
+        self.0
+            .fetch_course_view(flow, course_id, class_id, match_timetable)
+            .await
+    }
+
+    pub async fn course_file_link(
+        &self,
+        flow: String,
+        path: String,
+    ) -> Result<FileLink, CoreError> {
+        self.0.course_file_link(flow, path).await
+    }
+
+    pub async fn course_plan_link(
+        &self,
+        flow: String,
+        class_id: String,
+    ) -> Result<FileLink, CoreError> {
+        self.0.course_plan_link(flow, class_id).await
+    }
+
+    pub fn cached_general_outing(&self, flow: String) -> Option<GeneralOuting> {
+        self.0.cached_general_outing(flow)
+    }
+
+    pub async fn fetch_general_outing(&self, flow: String) -> Result<GeneralOuting, CoreError> {
+        self.0.fetch_general_outing(flow).await
+    }
+
+    pub fn cached_weekend_outing(&self, flow: String) -> Option<WeekendOuting> {
+        self.0.cached_weekend_outing(flow)
+    }
+
+    pub async fn fetch_weekend_outing(&self, flow: String) -> Result<WeekendOuting, CoreError> {
+        self.0.fetch_weekend_outing(flow).await
+    }
+
+    pub async fn apply_general_outing(
+        &self,
+        flow: String,
+        form: GeneralOutingForm,
+    ) -> Result<OutingResult, CoreError> {
+        self.0.apply_general_outing(flow, form).await
+    }
+
+    pub async fn apply_weekend_outing(
+        &self,
+        flow: String,
+        form: WeekendOutingForm,
+    ) -> Result<OutingResult, CoreError> {
+        self.0.apply_weekend_outing(flow, form).await
+    }
+
+    pub async fn cancel_outing(
+        &self,
+        flow: String,
+        kind: OutingKind,
+        cancel_id: String,
+    ) -> Result<OutingResult, CoreError> {
+        self.0.cancel_outing(flow, kind, cancel_id).await
+    }
+
+    pub async fn outing_pass_link(
+        &self,
+        flow: String,
+        kind: OutingKind,
+        pass_id: String,
+    ) -> Result<FileLink, CoreError> {
+        self.0.outing_pass_link(flow, kind, pass_id).await
+    }
+
+    pub fn cached_biometric(&self, flow: String, day: i32) -> Option<BiometricDay> {
+        self.0.cached_biometric(flow, day)
+    }
+
+    pub fn biometric_refetch(&self, flow: String, day: i32) -> bool {
+        self.0.biometric_refetch(flow, day)
+    }
+
+    pub async fn fetch_biometric(&self, flow: String, day: i32) -> Result<BiometricDay, CoreError> {
+        self.0.fetch_biometric(flow, day).await
+    }
+
+    pub fn cached_biometric_range(&self, flow: String, from: i32, to: i32) -> Vec<BiometricDay> {
+        self.0.cached_biometric_range(flow, from, to)
+    }
+
+    pub async fn fetch_biometric_range(
+        &self,
+        flow: String,
+        from: i32,
+        to: i32,
+    ) -> Result<Vec<BiometricDay>, CoreError> {
+        self.0.fetch_biometric_range(flow, from, to).await
+    }
+
+    pub async fn biometric_step(
+        &self,
+        flow: String,
+        semester: String,
+        budget_ms: u64,
+    ) -> BiometricStep {
+        self.0.biometric_step(flow, semester, budget_ms).await
+    }
+
+    pub async fn biometric_run(
+        &self,
+        flow: String,
+        semester: String,
+        total: u32,
+        attempt: u32,
+        progress: Arc<dyn BiometricProgress>,
+    ) -> BiometricRunEnd {
+        self.0
+            .biometric_run(
+                flow,
                 semester,
-            },
-            _ => RunKey::Spec {
-                name,
-                args: args
-                    .iter()
-                    .map(|(_, value)| *value)
-                    .collect::<Vec<_>>()
-                    .join(","),
-                semester,
-            },
-        }
+                total,
+                attempt,
+                host::biometric_progress(progress),
+            )
+            .await
     }
 
-    /// One VTOP read now, saved at `save`; a quick one widens the fetch queue's lanes, a slow
-    /// one narrows them ([`schedule::Flight::fetched`]).
-    async fn page_now<T: Serialize + DeserializeOwned + Send + Sync + Clone + 'static>(
+    pub fn cached_wrapped(&self, flow: String) -> Option<WrappedReport> {
+        self.0.cached_wrapped(flow)
+    }
+
+    pub fn wrapped_stale(&self, flow: String, semester_id: String) -> WrappedStale {
+        self.0.wrapped_stale(flow, semester_id)
+    }
+
+    pub fn wrapped_missing_days(&self, flow: String) -> Vec<i32> {
+        self.0.wrapped_missing_days(flow)
+    }
+
+    pub async fn fetch_wrapped_previous(&self, flow: String) -> Result<(), CoreError> {
+        self.0.fetch_wrapped_previous(flow).await
+    }
+
+    // --- Changes & Now ---
+
+    pub fn changes(&self, flow: String) -> Vec<Change> {
+        self.0.changes(flow)
+    }
+
+    pub fn changes_to_notify(&self, flow: String) -> NotificationBatch {
+        self.0.changes_to_notify(flow)
+    }
+
+    pub fn mark_changes_notified(&self, flow: String, at_ms: i64) {
+        self.0.mark_changes_notified(flow, at_ms);
+    }
+
+    pub fn unseen_changes(&self, flow: String) -> u32 {
+        self.0.unseen_changes(flow)
+    }
+
+    pub fn unseen_change_ids(&self, flow: String) -> Vec<String> {
+        self.0.unseen_change_ids(flow)
+    }
+
+    pub fn mark_changes_seen(&self, flow: String) {
+        self.0.mark_changes_seen(flow);
+    }
+
+    pub fn mark_page_seen(&self, flow: String, kind: ChangeKind) {
+        self.0.mark_page_seen(flow, kind);
+    }
+
+    pub fn clear_changes(&self, flow: String) {
+        self.0.clear_changes(flow);
+    }
+
+    pub fn now(&self, flow: String, at_ms: i64) -> Now {
+        self.0.now(flow, at_ms)
+    }
+
+    pub fn now_tab(&self, flow: String, at_ms: i64) -> NowTab {
+        self.0.now_tab(flow, at_ms)
+    }
+
+    pub fn calendar_plan(&self, flow: String, at_ms: i64, rows: Vec<CalendarRow>) -> CalendarDiff {
+        self.0.calendar_plan(flow, at_ms, rows)
+    }
+
+    pub fn outing_updates(&self, flow: String) -> Vec<OutingUpdate> {
+        self.0.outing_updates(flow)
+    }
+
+    pub fn assistant(&self, flow: String, ask: AssistantAsk) -> String {
+        self.0.assistant(flow, ask)
+    }
+
+    // --- Docs & Mess Menu ---
+
+    pub fn docs(&self, flow: String) -> Vec<Doc> {
+        self.0.docs(flow)
+    }
+
+    pub fn docs_sort(&self, flow: String) -> DocSort {
+        self.0.docs_sort(flow)
+    }
+
+    pub fn docs_sort_set(&self, flow: String, sort: DocSort) {
+        self.0.docs_sort_set(flow, sort);
+    }
+
+    pub fn docs_query(
         &self,
-        spec: &PageSpec<T>,
-        semester: Option<&str>,
-        args: &[(&str, &str)],
-        save: Option<&str>,
-    ) -> Result<T, CoreError> {
-        let clock = self.schedule.runtime.clock().clone();
-        let start = clock.now_ms();
-        let prompts = self.shared.otp.mark();
-        let data = self.page_here(spec, semester, args).await?;
-        // A fetch that waited for the student's code says nothing about the link.
-        if !self.shared.otp.opened_since(prompts) {
-            let flow = transport::flow();
-            let udp = self.shared.last_over_udp();
-            self.schedule
-                .flight
-                .fetched(&flow, clock.now_ms() - start, udp);
-        }
-        if let Some(path) = save {
-            if let Some(parent) = self.at(path).parent() {
-                #[expect(
-                    clippy::let_underscore_must_use,
-                    reason = "a failed mkdir shows up in the write that follows"
-                )]
-                let _ = fs::create_dir_all(parent);
-            }
-            self.write(path, &data);
-        }
-        Ok(data)
+        flow: String,
+        sort: DocSort,
+        query: String,
+        kind: Option<DocKind>,
+    ) -> Vec<Doc> {
+        self.0.docs_query(flow, sort, query, kind)
     }
 
-    async fn page_here<T: Serialize + DeserializeOwned + Send>(
+    pub fn doc_add(&self, flow: String, doc: Doc) -> Vec<Doc> {
+        self.0.doc_add(flow, doc)
+    }
+
+    pub fn doc_rename(&self, flow: String, id: String, name: String) -> Vec<Doc> {
+        self.0.doc_rename(flow, id, name)
+    }
+
+    pub fn doc_set_mess_menu(&self, flow: String, id: String, on: bool) -> Vec<Doc> {
+        self.0.doc_set_mess_menu(flow, id, on)
+    }
+
+    pub fn doc_opened(&self, flow: String, id: String, now_ms: i64) -> Vec<Doc> {
+        self.0.doc_opened(flow, id, now_ms)
+    }
+
+    pub fn doc_save_view(&self, flow: String, id: String, page: i32, zoom: f64) -> Vec<Doc> {
+        self.0.doc_save_view(flow, id, page, zoom)
+    }
+
+    pub fn doc_remove(&self, flow: String, id: String) -> Option<Doc> {
+        self.0.doc_remove(flow, id)
+    }
+
+    pub fn docs_active_mess_menu(&self, flow: String) -> Option<Doc> {
+        self.0.docs_active_mess_menu(flow)
+    }
+
+    pub fn docs_remap(&self, flow: String, moves: HashMap<String, String>) -> Vec<Doc> {
+        self.0.docs_remap(flow, moves)
+    }
+
+    pub fn docs_replace_all(&self, flow: String, docs: Vec<Doc>) -> Vec<Doc> {
+        self.0.docs_replace_all(flow, docs)
+    }
+
+    pub fn docs_reconcile(
         &self,
-        spec: &PageSpec<T>,
-        semester: Option<&str>,
-        args: &[(&str, &str)],
-    ) -> Result<T, CoreError> {
-        #[cfg(test)]
-        if let Some(pages) = &self.shared.test_pages {
-            let values = args.iter().map(|(_, value)| (*value).to_owned()).collect();
-            let json = pages(spec.name, values).await?;
-            return serde_json::from_value(json).map_err(|error| CoreError::Other {
-                reason: error.to_string(),
-            });
-        }
-        let data = match self.server_page(spec.name, semester, args).await {
-            Some(result) => result?,
-            None => signed_in!(self, |client| client.fetch(spec, &Query { semester, args }))?,
-        };
-        self.record_demo(spec.name, semester, args, &data);
-        Ok(data)
+        flow: String,
+        files: Vec<FolderFile>,
+        now_ms: i64,
+    ) -> DocReconcile {
+        self.0.docs_reconcile(flow, files, now_ms)
     }
 
-    /// The student's pick, if `list` still has it.
-    fn pick(&self, list: &SemesterData) -> Option<String> {
-        let selected = self.read_kept::<String>(SELECTED)?;
-        list.semesters
-            .iter()
-            .any(|semester| semester.id == selected)
-            .then_some(selected)
+    pub fn docs_download_started(&self, flow: String, id: i64, source: String, name: String) {
+        self.0.docs_download_started(flow, id, source, name);
     }
 
-    fn semesters(&self, list: SemesterData) -> Semesters {
-        Semesters {
-            selected: self.pick(&list),
-            updated_at: list.update_time as i64,
-            items: list
-                .semesters
-                .into_iter()
-                .map(|semester| Semester::new(semester.id, semester.name))
-                .collect(),
-        }
+    pub fn docs_download_finished(&self, flow: String, id: i64) {
+        self.0.docs_download_finished(flow, id);
     }
 
-    /// A cached page of the selected semester.
-    fn read_page<T: DeserializeOwned + Clone + Send + Sync + 'static>(
+    pub fn docs_downloads_pending(
         &self,
-        file: &str,
-    ) -> Option<T> {
-        self.read_page_in("", file)
+        flow: String,
+        legacy: HashMap<String, String>,
+    ) -> Vec<PendingDownload> {
+        self.0.docs_downloads_pending(flow, legacy)
     }
 
-    /// A cached page of `semester` (empty: the selected one); none for one VTOP doesn't list.
-    fn read_page_in<T: DeserializeOwned + Clone + Send + Sync + 'static>(
+    pub fn downloads_needs_import(&self, flow: String) -> bool {
+        self.0.downloads_needs_import(flow)
+    }
+
+    pub fn downloads_import(
         &self,
-        semester: &str,
-        file: &str,
-    ) -> Option<T> {
-        let semester = self.semester_of(semester).ok()?;
-        self.read_kept(&format!("{PAGES}/{semester}/{file}"))
+        flow: String,
+        files: Vec<StoredSavedFile>,
+    ) -> Result<(), CoreError> {
+        self.0.downloads_import(flow, files)
+    }
+
+    pub fn downloads_saved(&self, flow: String, name: String, uri: String, mime: String) {
+        self.0.downloads_saved(flow, name, uri, mime);
+    }
+
+    pub fn downloads_moved(&self, flow: String, old_uri: String, new_uri: String) {
+        self.0.downloads_moved(flow, old_uri, new_uri);
+    }
+
+    pub fn downloads_forget(&self, flow: String, uri: String) {
+        self.0.downloads_forget(flow, uri);
+    }
+
+    pub fn downloads_saved_list(&self, flow: String) -> Vec<StoredSavedFile> {
+        self.0.downloads_saved_list(flow)
+    }
+
+    pub fn downloads_saved_by_name(&self, flow: String) -> HashMap<String, String> {
+        self.0.downloads_saved_by_name(flow)
+    }
+
+    pub fn preview_mess_menu(
+        &self,
+        flow: String,
+        tables: Option<Vec<MessTable>>,
+        file_name: String,
+        now_ms: i64,
+    ) -> MessPreview {
+        self.0.preview_mess_menu(flow, tables, file_name, now_ms)
+    }
+
+    pub fn mess_menu_use(
+        &self,
+        flow: String,
+        doc_id: String,
+        tables: Option<Vec<MessTable>>,
+        sheet: Option<String>,
+    ) -> Vec<Doc> {
+        self.0.mess_menu_use(flow, doc_id, tables, sheet)
+    }
+
+    pub fn mess_today(&self, flow: String, at_ms: i64) -> MessToday {
+        self.0.mess_today(flow, at_ms)
+    }
+
+    pub fn mess_snooze(&self, flow: String, at_ms: i64) {
+        self.0.mess_snooze(flow, at_ms);
+    }
+
+    // --- Guides, Web & VTOP Recent ---
+
+    pub fn cached_updates_guide(&self, code: i64) -> Option<UpdatesGuide> {
+        self.0.cached_updates_guide(code)
+    }
+
+    pub async fn fetch_updates_guide(
+        &self,
+        flow: String,
+        code: i64,
+    ) -> Result<UpdatesGuide, GuideError> {
+        self.0.fetch_updates_guide(flow, code).await
+    }
+
+    pub fn cached_forwarding_guide(&self, sender: String, step: i32) -> Option<Vec<GuidePage>> {
+        self.0.cached_forwarding_guide(sender, step)
+    }
+
+    pub async fn fetch_forwarding_guide(
+        &self,
+        flow: String,
+        sender: String,
+        step: i32,
+    ) -> Result<Vec<GuidePage>, GuideError> {
+        self.0.fetch_forwarding_guide(flow, sender, step).await
+    }
+
+    pub fn cached_guide_image(&self, path: String) -> Option<String> {
+        self.0.cached_guide_image(path)
+    }
+
+    pub async fn fetch_guide_image(
+        &self,
+        flow: String,
+        path: String,
+    ) -> Result<String, GuideError> {
+        self.0.fetch_guide_image(flow, path).await
+    }
+
+    pub fn vtop_recent(&self, flow: String, legacy: Option<String>) -> Vec<VtopRecentPage> {
+        self.0.vtop_recent(flow, legacy)
+    }
+
+    pub fn vtop_visited(&self, flow: String, page: VtopRecentPage) -> Vec<VtopRecentPage> {
+        self.0.vtop_visited(flow, page)
+    }
+
+    pub async fn web_session(&self, flow: String, force: bool) -> Result<WebSession, CoreError> {
+        self.0.web_session(flow, force).await
+    }
+
+    // --- Gmail ---
+
+    pub fn gmail_account(&self, flow: String) -> Option<GmailAccount> {
+        self.0.gmail_account(flow)
+    }
+
+    pub async fn gmail_connect(
+        &self,
+        flow: String,
+        client: GmailClient,
+        regno: String,
+    ) -> Result<GmailAccount, GmailError> {
+        self.0.gmail_connect(flow, client, regno).await
+    }
+
+    pub async fn gmail_disconnect(&self, flow: String) {
+        self.0.gmail_disconnect(flow).await;
+    }
+
+    pub async fn gmail_set_delete_after_reading(
+        &self,
+        flow: String,
+        on: bool,
+    ) -> Option<GmailAccount> {
+        self.0.gmail_set_delete_after_reading(flow, on).await
+    }
+
+    pub async fn gmail_find_otp(
+        &self,
+        flow: String,
+        since_ms: i64,
+        tried: Vec<String>,
+    ) -> Result<Option<GmailOtp>, GmailError> {
+        self.0.gmail_find_otp(flow, since_ms, tried).await
+    }
+
+    pub async fn gmail_tidy_up(&self, flow: String, otp: GmailOtp) {
+        self.0.gmail_tidy_up(flow, otp).await;
+    }
+
+    // --- Remote, Routes, Consent, Server, Forwarding, Handover & Keys ---
+
+    pub async fn set_push_token(&self, flow: String, token: String) -> Result<(), CoreError> {
+        self.0.set_push_token(flow, token).await
+    }
+
+    pub async fn has_server_identity(&self, flow: String) -> bool {
+        self.0.has_server_identity(flow).await
+    }
+
+    pub async fn wait_server_identity(&self, flow: String) {
+        self.0.wait_server_identity(flow).await;
+    }
+
+    pub async fn live_watch(
+        self: Arc<Self>,
+        flow: String,
+        topic: LiveTopic,
+        listener: Arc<dyn LiveListener>,
+    ) -> Result<Arc<LiveWatch>, CoreError> {
+        let watch = self
+            .0
+            .clone()
+            .live_watch(flow, topic, host::live_listener(listener))
+            .await?;
+        Ok(Arc::new(LiveWatch(watch)))
+    }
+
+    pub fn live_changes(&self, flow: String, topic: LiveTopic) -> u32 {
+        self.0.live_changes(flow, topic)
+    }
+
+    pub async fn prove_in_background(
+        self: Arc<Self>,
+        flow: String,
+        network: ProofConnectivity,
+    ) -> Result<bool, CoreError> {
+        self.0.clone().prove_in_background(flow, network).await
+    }
+
+    pub fn consent_answer(&self, flow: String, id: u64, answer: ConsentAnswer) {
+        self.0.consent_answer(flow, id, answer);
+    }
+
+    pub fn cookie_consent_remembered(&self, flow: String) -> Vec<CookieKind> {
+        self.0.cookie_consent_remembered(flow)
+    }
+
+    pub fn remember_cookie_consent(&self, flow: String, kind: CookieKind) -> Result<(), CoreError> {
+        self.0.remember_cookie_consent(flow, kind)
+    }
+
+    pub fn forget_cookie_consent(&self, flow: String, kind: CookieKind) -> Result<(), CoreError> {
+        self.0.forget_cookie_consent(flow, kind)
+    }
+
+    pub fn reset_cookie_consent(&self, flow: String) -> Result<(), CoreError> {
+        self.0.reset_cookie_consent(flow)
+    }
+
+    pub fn route_status(&self, flow: String) -> RouteStatus {
+        self.0.route_status(flow)
+    }
+
+    pub fn set_route(&self, flow: String, route: Route) -> Result<(), CoreError> {
+        self.0.set_route(flow, route)
+    }
+
+    pub async fn fetch_pages(
+        &self,
+        flow: String,
+        names: Vec<String>,
+    ) -> Result<Vec<PageFetched>, CoreError> {
+        self.0.fetch_pages(flow, names).await
+    }
+
+    pub fn forwarding_status(&self, flow: String) -> Forwarding {
+        self.0.forwarding_status(flow)
+    }
+
+    pub async fn set_up_forwarding(&self, flow: String) -> Result<Forwarding, CoreError> {
+        self.0.set_up_forwarding(flow).await
+    }
+
+    pub async fn check_forwarding(&self, flow: String) -> Result<Forwarding, CoreError> {
+        self.0.check_forwarding(flow).await
+    }
+
+    pub fn mark_forwarding_done(&self, flow: String) -> Forwarding {
+        self.0.mark_forwarding_done(flow)
+    }
+
+    pub fn opened_forwarding_confirm(&self, flow: String) -> Forwarding {
+        self.0.opened_forwarding_confirm(flow)
+    }
+
+    pub fn ignore_forwarding_confirm(&self, flow: String) -> Forwarding {
+        self.0.ignore_forwarding_confirm(flow)
+    }
+
+    pub fn note_typed_otp(&self, flow: String, at: i64) -> Forwarding {
+        self.0.note_typed_otp(flow, at)
+    }
+
+    pub fn dismiss_forwarding_hint(&self, flow: String) -> Forwarding {
+        self.0.dismiss_forwarding_hint(flow)
+    }
+
+    pub async fn fetch_forwarded_otp(
+        &self,
+        flow: String,
+        since: i64,
+    ) -> Result<Option<String>, CoreError> {
+        self.0.fetch_forwarded_otp(flow, since).await
+    }
+
+    pub async fn turn_off_forwarding(&self, flow: String) -> Result<(), CoreError> {
+        self.0.turn_off_forwarding(flow).await
+    }
+
+    pub async fn keep_forwarding(&self, flow: String) -> Result<(), CoreError> {
+        self.0.keep_forwarding(flow).await
+    }
+
+    pub async fn leave_old_forwarding(&self, flow: String) -> Result<(), CoreError> {
+        self.0.leave_old_forwarding(flow).await
+    }
+
+    pub fn handover(&self, flow: String, event: HandoverEvent) -> Vec<HandoverEffect> {
+        self.0.handover(flow, event)
+    }
+
+    pub async fn answer_handover(
+        &self,
+        flow: String,
+        request_id: String,
+        attempt: u64,
+        limit_secs: u32,
+    ) -> Result<(), CoreError> {
+        self.0
+            .answer_handover(flow, request_id, attempt, limit_secs)
+            .await
+    }
+
+    pub async fn connected_apps(&self, flow: String) -> Result<ConnectedApps, CoreError> {
+        self.0.connected_apps(flow).await
+    }
+
+    pub async fn link_phone(&self, flow: String) -> Result<(), CoreError> {
+        self.0.link_phone(flow).await
+    }
+
+    pub async fn create_key(
+        &self,
+        flow: String,
+        outings: bool,
+        pair_code: Option<String>,
+        name: Option<String>,
+    ) -> Result<NewKey, CoreError> {
+        self.0.create_key(flow, outings, pair_code, name).await
+    }
+
+    pub async fn rename_key(
+        &self,
+        flow: String,
+        id: String,
+        name: String,
+    ) -> Result<(), CoreError> {
+        self.0.rename_key(flow, id, name).await
+    }
+
+    pub async fn pair_app(&self, flow: String, code: String) -> Result<Option<PairApp>, CoreError> {
+        self.0.pair_app(flow, code).await
+    }
+
+    pub async fn revoke_key(&self, flow: String, id: String) -> Result<(), CoreError> {
+        self.0.revoke_key(flow, id).await
+    }
+
+    pub async fn move_keys(&self, flow: String, from: Option<String>) -> Result<u32, CoreError> {
+        self.0.move_keys(flow, from).await
+    }
+
+    pub async fn set_key_outings(
+        &self,
+        flow: String,
+        id: String,
+        outings: bool,
+    ) -> Result<(), CoreError> {
+        self.0.set_key_outings(flow, id, outings).await
+    }
+
+    pub async fn set_key_session(
+        &self,
+        flow: String,
+        id: String,
+        session: bool,
+    ) -> Result<(), CoreError> {
+        self.0.set_key_session(flow, id, session).await
+    }
+
+    pub async fn pending_session_requests(
+        &self,
+        flow: String,
+    ) -> Result<Vec<SessionRequest>, CoreError> {
+        self.0.pending_session_requests(flow).await
+    }
+
+    pub async fn regno_sharing(&self, flow: String) -> RegnoSharing {
+        self.0.regno_sharing(flow).await
+    }
+
+    pub async fn ask_regno_sharing(
+        &self,
+        flow: String,
+        ask: RegnoAsk,
+    ) -> Result<RegnoSharing, CoreError> {
+        self.0.ask_regno_sharing(flow, ask).await
+    }
+
+    pub async fn set_regno_sharing(
+        &self,
+        flow: String,
+        answer: RegnoAnswer,
+    ) -> Result<RegnoSharing, CoreError> {
+        self.0.set_regno_sharing(flow, answer).await
+    }
+
+    pub async fn server_account(&self, flow: String) -> Result<ServerAccount, CoreError> {
+        self.0.server_account(flow).await
+    }
+
+    pub async fn server_sign_ins(&self, flow: String) -> Result<Vec<ServerSignIn>, CoreError> {
+        self.0.server_sign_ins(flow).await
+    }
+
+    pub async fn server_device(&self, flow: String) -> Result<ServerDevice, CoreError> {
+        self.0.server_device(flow).await
+    }
+
+    pub async fn forwarding_phones(&self, flow: String) -> Result<Vec<MailPhone>, CoreError> {
+        self.0.forwarding_phones(flow).await
+    }
+
+    pub async fn remove_phone(&self, flow: String, id: String) -> Result<(), CoreError> {
+        self.0.remove_phone(flow, id).await
+    }
+
+    pub async fn send_server_semester(&self, flow: String) -> Result<(), CoreError> {
+        self.0.send_server_semester(flow).await
+    }
+
+    pub async fn set_server_storage(&self, flow: String, enabled: bool) -> Result<(), CoreError> {
+        self.0.set_server_storage(flow, enabled).await
+    }
+
+    pub async fn set_vault_options(
+        &self,
+        flow: String,
+        options: VaultOptions,
+    ) -> Result<(), CoreError> {
+        self.0.set_vault_options(flow, options).await
+    }
+
+    pub async fn save_server_password(
+        &self,
+        flow: String,
+        gmail: Option<GmailGrant>,
+    ) -> Result<(), CoreError> {
+        self.0.save_server_password(flow, gmail).await
+    }
+
+    pub async fn resend_server_password(
+        &self,
+        flow: String,
+        gmail: Option<GmailGrant>,
+    ) -> Result<bool, CoreError> {
+        self.0.resend_server_password(flow, gmail).await
+    }
+
+    pub async fn forget_server_password(&self, flow: String) -> Result<(), CoreError> {
+        self.0.forget_server_password(flow).await
+    }
+
+    pub async fn sign_out_of_server(
+        &self,
+        flow: String,
+        everywhere: bool,
+    ) -> Result<(), CoreError> {
+        self.0.sign_out_of_server(flow, everywhere).await
+    }
+
+    pub async fn delete_server_account(&self, flow: String) -> Result<(), CoreError> {
+        self.0.delete_server_account(flow).await
+    }
+
+    pub async fn clear_server_sign_ins(&self, flow: String) -> Result<bool, CoreError> {
+        self.0.clear_server_sign_ins(flow).await
+    }
+
+    pub async fn clear_server_session(&self, flow: String) -> Result<(), CoreError> {
+        self.0.clear_server_session(flow).await
+    }
+
+    pub async fn remove_forwarding_phone(&self, flow: String, id: String) -> Result<(), CoreError> {
+        self.0.remove_forwarding_phone(flow, id).await
+    }
+
+    pub async fn delete_forwarding_everywhere(&self, flow: String) -> Result<(), CoreError> {
+        self.0.delete_forwarding_everywhere(flow).await
+    }
+
+    pub async fn delete_server_device(&self, flow: String) -> Result<bool, CoreError> {
+        self.0.delete_server_device(flow).await
+    }
+
+    // --- Developer Tools ---
+
+    pub async fn dev_clear_session(&self, flow: String) -> Result<(), CoreError> {
+        self.0.dev_clear_session(flow).await
+    }
+
+    pub async fn dev_set_account(
+        &self,
+        flow: String,
+        username: String,
+        password: String,
+    ) -> Result<(), CoreError> {
+        self.0.dev_set_account(flow, username, password).await
+    }
+
+    pub fn dev_clear_cache(&self, flow: String, scope: CacheScope) -> Result<(), CoreError> {
+        self.0.dev_clear_cache(flow, scope)
+    }
+
+    pub fn dev_reset_semester(&self, flow: String) -> Result<(), CoreError> {
+        self.0.dev_reset_semester(flow)
+    }
+
+    pub fn dev_clear_attendance(&self, flow: String) -> Result<bool, CoreError> {
+        self.0.dev_clear_attendance(flow)
+    }
+
+    pub fn dev_drop_latest_history(&self, flow: String) -> Result<u32, CoreError> {
+        self.0.dev_drop_latest_history(flow)
+    }
+
+    pub fn dev_simulate_changes(&self, flow: String) -> Result<u32, CoreError> {
+        self.0.dev_simulate_changes(flow)
+    }
+
+    pub async fn dev_cookie_editor_json(&self, flow: String) -> Result<Option<String>, CoreError> {
+        self.0.dev_cookie_editor_json(flow).await
+    }
+
+    pub fn dev_forwarding_server(&self, flow: String) -> String {
+        self.0.dev_forwarding_server(flow)
+    }
+
+    pub fn dev_set_forwarding_server(
+        &self,
+        flow: String,
+        url: Option<String>,
+    ) -> Result<(), CoreError> {
+        self.0.dev_set_forwarding_server(flow, url)
     }
 }
 
-impl Shared {
-    /// Unix seconds on the runtime's clock, so tests drive it by hand.
-    fn unix_now(&self) -> i64 {
-        self.runtime.clock().now_ms().div_euclid(1000)
+#[uniffi::export]
+impl SettingsStore {
+    #[uniffi::constructor]
+    pub fn open(dir: String) -> Arc<Self> {
+        Arc::new(Self(vmate_core::SettingsStore::open(dir)))
+    }
+
+    pub fn get(&self) -> Settings {
+        self.0.get()
+    }
+
+    pub fn needs_import(&self) -> bool {
+        self.0.needs_import()
+    }
+
+    pub fn set(&self, change: SettingChange) -> Settings {
+        self.0.set(change)
+    }
+
+    pub fn import(&self, prefs: HashMap<String, PrefValue>) -> Result<Settings, CoreError> {
+        self.0.import(prefs)
+    }
+
+    pub fn import_legacy(&self, prefs: HashMap<String, PrefValue>) -> Result<Settings, CoreError> {
+        self.0.import_legacy(prefs)
     }
 }
 
-fn span(call: &str, flow: &str) -> Span {
-    info_span!("core", src = %format_args!("core.{call}"), flow, outcome = Empty, error = Empty)
-}
-
-/// Puts how a call ended on its span, for the close line.
-fn close<T>(span: &Span, result: &Result<T, CoreError>) {
-    match result {
-        Ok(_) => span.record("outcome", "ok"),
-        Err(error) => span
-            .record("outcome", error.kind())
-            .record("error", tracing::field::display(error)),
-    };
-}
-
-async fn traced<T>(
-    call: &str,
-    flow: &str,
-    work: impl Future<Output = Result<T, CoreError>>,
-) -> Result<T, CoreError> {
-    let span = span(call, flow);
-    // A Server or UDP call logs nothing until its answer is back: this line shows it in flight
-    // (Activity). The OTP prompt's forwarded-mail poll stays quiet.
-    if (call.starts_with("fetch_") || call.starts_with("download_") || call == "sign_in")
-        && !call.contains("forward")
-    {
-        span.in_scope(|| info!("start"));
-    }
-    let result = transport::with_flow(flow.to_string(), work.instrument(span.clone())).await;
-    close(&span, &result);
-    result
-}
-
-fn traced_sync<T>(
-    call: &str,
-    flow: &str,
-    work: impl FnOnce() -> Result<T, CoreError>,
-) -> Result<T, CoreError> {
-    let span = span(call, flow);
-    let result = span.in_scope(work);
-    close(&span, &result);
-    result
-}
-
-/// `value[key] = item`, without the panic `IndexMut` has when `value` is not an object.
-pub(crate) fn json_set(value: &mut serde_json::Value, key: &str, item: serde_json::Value) {
-    if value.is_null() {
-        *value = serde_json::Value::Object(serde_json::Map::new());
-    }
-    if let Some(map) = value.as_object_mut() {
-        map.insert(key.to_owned(), item);
+#[uniffi::export]
+impl ShellWatch {
+    pub fn stop(&self) {
+        self.0.stop();
     }
 }
 
-#[cfg(test)]
-mod tests;
+#[uniffi::export]
+impl PageWatch {
+    pub async fn refresh(
+        self: Arc<Self>,
+        flow: String,
+        trigger: String,
+        user: bool,
+    ) -> Result<(), CoreError> {
+        self.0.clone().refresh(flow, trigger, user).await
+    }
+
+    pub fn reload_cache(&self, flow: String) {
+        self.0.reload_cache(flow);
+    }
+
+    pub fn shown(&self, on: bool) {
+        self.0.shown(on);
+    }
+
+    pub fn stop(&self) {
+        self.0.stop();
+    }
+
+    pub fn key(&self) -> String {
+        self.0.key()
+    }
+}
+
+#[uniffi::export]
+impl LiveWatch {
+    pub fn stop(&self) {
+        self.0.stop();
+    }
+}
+
+#[uniffi::export]
+impl LogView {
+    #[uniffi::constructor]
+    pub fn new(cache_dir: String, max: u32) -> Arc<Self> {
+        Arc::new(Self(vmate_core::LogView::new(cache_dir, max)))
+    }
+
+    pub fn poll(&self) -> bool {
+        self.0.poll()
+    }
+
+    pub fn has_flows(&self) -> bool {
+        self.0.has_flows()
+    }
+
+    pub fn flows(&self, min: LogLevel, text: String) -> Vec<FlowSummary> {
+        self.0.flows(min, text)
+    }
+
+    pub fn flow(&self, id: String, min: LogLevel) -> Option<FlowDetail> {
+        self.0.flow(id, min)
+    }
+
+    pub fn runs(&self, since: i64, otp_pending: bool, older: bool) -> Vec<Run> {
+        self.0.runs(since, otp_pending, older)
+    }
+}
+
+#[uniffi::export]
+impl OtpEntry {
+    #[uniffi::constructor]
+    pub fn new(message: String, issued_at: u64, listener: Arc<dyn OtpEntryListener>) -> Arc<Self> {
+        Arc::new(Self(vmate_core::OtpEntry::new(
+            message,
+            issued_at,
+            host::otp_entry_listener(listener),
+        )))
+    }
+
+    pub fn view(&self) -> OtpEntryView {
+        self.0.view()
+    }
+
+    pub fn start(self: Arc<Self>, core: Arc<Core>, flow: String) {
+        self.0.clone().start(core.0.clone(), flow);
+    }
+
+    pub fn stop(&self) {
+        self.0.stop();
+    }
+
+    pub async fn submit(
+        &self,
+        core: Arc<Core>,
+        flow: String,
+        code: String,
+    ) -> Result<bool, CoreError> {
+        self.0.submit(core.0.clone(), flow, code).await
+    }
+
+    pub async fn resend(&self, core: Arc<Core>, flow: String) -> bool {
+        self.0.resend(core.0.clone(), flow).await
+    }
+
+    pub fn autofill(self: Arc<Self>, core: Arc<Core>, src: String) {
+        self.0.clone().autofill(core.0.clone(), src);
+    }
+
+    pub fn reissued(&self, issued_at: u64) {
+        self.0.reissued(issued_at);
+    }
+}
+
+// --- Exported free functions ---
+
+#[uniffi::export]
+pub fn obs_init(data_dir: String) {
+    vmate_core::obs::init(data_dir, android_log::platform_sink());
+}
+
+#[uniffi::export]
+pub fn log_event(
+    level: String,
+    src: String,
+    flow: Option<String>,
+    msg: String,
+    fields: HashMap<String, String>,
+) {
+    vmate_core::obs::set_sink(android_log::platform_sink());
+    vmate_core::log_event(level, src, flow, msg, fields);
+}
+
+#[uniffi::export]
+pub fn activity_save(cache_dir: String, since: i64) {
+    vmate_core::activity_save(cache_dir, since);
+}
+
+#[uniffi::export]
+pub fn gmail_parse_client(bytes: Vec<u8>) -> Result<GmailClient, GmailError> {
+    vmate_core::gmail_parse_client(bytes)
+}
+
+#[uniffi::export]
+pub fn gmail_otp(message_json: String, since: i64) -> Option<String> {
+    vmate_core::gmail_otp(message_json, since)
+}
+
+#[uniffi::export]
+pub fn otp_lifetime_secs() -> u32 {
+    vmate_core::otp_lifetime_secs()
+}
+
+#[uniffi::export]
+pub fn biometric_backoff_secs() -> u64 {
+    vmate_core::biometric_backoff_secs()
+}
+
+#[uniffi::export]
+pub fn default_server() -> String {
+    vmate_core::default_server()
+}
+
+#[uniffi::export]
+pub fn pair_code(text: String) -> Option<String> {
+    vmate_core::pair_code(text)
+}
+
+#[uniffi::export]
+pub fn batched_pages() -> Vec<String> {
+    vmate_core::batched_pages()
+}
+
+#[uniffi::export]
+pub fn vtop_intermediate_ca() -> String {
+    vmate_core::vtop_intermediate_ca()
+}

@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use crate::obs::LogSink;
+use vmate_core::obs::LogSink;
 
 #[cfg(target_os = "android")]
 mod android {
@@ -10,7 +10,7 @@ mod android {
 
     use android_log_sys::{__android_log_write, LogPriority};
 
-    use crate::obs::LogSink;
+    use vmate_core::obs::LogSink;
 
     #[link(name = "android")]
     unsafe extern "C" {

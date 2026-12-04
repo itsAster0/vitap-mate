@@ -1004,6 +1004,9 @@ internal interface UniffiCallbackInterfaceAppEventsMethod1 : com.sun.jna.Callbac
 internal interface UniffiCallbackInterfaceAppEventsMethod2 : com.sun.jna.Callback {
     fun callback(`uniffiHandle`: Long,`flow`: RustBuffer.ByValue,`uniffiOutReturn`: ByteByReference,uniffiCallStatus: UniffiRustCallStatus,)
 }
+internal interface UniffiCallbackInterfaceBiometricProgressMethod0 : com.sun.jna.Callback {
+    fun callback(`uniffiHandle`: Long,`done`: Int,`total`: Int,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
+}
 internal interface UniffiCallbackInterfaceCookiePortMethod0 : com.sun.jna.Callback {
     fun callback(`uniffiHandle`: Long,`url`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
 }
@@ -1015,6 +1018,12 @@ internal interface UniffiCallbackInterfaceCookiePortMethod2 : com.sun.jna.Callba
 }
 internal interface UniffiCallbackInterfaceCookiePortMethod3 : com.sun.jna.Callback {
     fun callback(`uniffiHandle`: Long,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
+}
+internal interface UniffiCallbackInterfaceLiveListenerMethod0 : com.sun.jna.Callback {
+    fun callback(`uniffiHandle`: Long,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
+}
+internal interface UniffiCallbackInterfaceLiveListenerMethod1 : com.sun.jna.Callback {
+    fun callback(`uniffiHandle`: Long,`error`: RustBufferLiveError.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceNetPortMethod0 : com.sun.jna.Callback {
     fun callback(`uniffiHandle`: Long,`request`: RustBufferHttpRequest.ByValue,`uniffiFutureCallback`: UniffiForeignFutureCompleteRustBuffer,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,)
@@ -1055,11 +1064,23 @@ internal interface UniffiCallbackInterfaceNetPortMethod11 : com.sun.jna.Callback
 internal interface UniffiCallbackInterfaceNetPortMethod12 : com.sun.jna.Callback {
     fun callback(`uniffiHandle`: Long,`host`: RustBuffer.ByValue,`timeoutMs`: Int,`uniffiFutureCallback`: UniffiForeignFutureCompleteRustBuffer,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,)
 }
+internal interface UniffiCallbackInterfaceOtpEntryListenerMethod0 : com.sun.jna.Callback {
+    fun callback(`uniffiHandle`: Long,`view`: RustBufferOtpEntryView.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
+}
+internal interface UniffiCallbackInterfaceOtpEntryListenerMethod1 : com.sun.jna.Callback {
+    fun callback(`uniffiHandle`: Long,`step`: RustBufferAutofillStep.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
+}
+internal interface UniffiCallbackInterfacePageListenerMethod0 : com.sun.jna.Callback {
+    fun callback(`uniffiHandle`: Long,`status`: RustBufferPageStatus.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
+}
 internal interface UniffiCallbackInterfaceSecretPortMethod0 : com.sun.jna.Callback {
     fun callback(`uniffiHandle`: Long,`alias`: RustBuffer.ByValue,`plain`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceSecretPortMethod1 : com.sun.jna.Callback {
     fun callback(`uniffiHandle`: Long,`alias`: RustBuffer.ByValue,`sealed`: RustBuffer.ByValue,`uniffiOutReturn`: RustBufferSecretOpen,uniffiCallStatus: UniffiRustCallStatus,)
+}
+internal interface UniffiCallbackInterfaceShellListenerMethod0 : com.sun.jna.Callback {
+    fun callback(`uniffiHandle`: Long,`view`: RustBufferShellView.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceSystemPortMethod0 : com.sun.jna.Callback {
     fun callback(`uniffiHandle`: Long,`url`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
@@ -1072,27 +1093,6 @@ internal interface UniffiCallbackInterfaceSystemPortMethod2 : com.sun.jna.Callba
 }
 internal interface UniffiCallbackInterfaceSystemPortMethod3 : com.sun.jna.Callback {
     fun callback(`uniffiHandle`: Long,`kind`: RustBufferPlatformCleanup.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
-}
-internal interface UniffiCallbackInterfaceOtpEntryListenerMethod0 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`view`: RustBufferOtpEntryView.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
-}
-internal interface UniffiCallbackInterfaceOtpEntryListenerMethod1 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`step`: RustBufferAutofillStep.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
-}
-internal interface UniffiCallbackInterfacePageListenerMethod0 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`status`: RustBufferPageStatus.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
-}
-internal interface UniffiCallbackInterfaceBiometricProgressMethod0 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`done`: Int,`total`: Int,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
-}
-internal interface UniffiCallbackInterfaceLiveListenerMethod0 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
-}
-internal interface UniffiCallbackInterfaceLiveListenerMethod1 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`error`: RustBufferLiveError.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
-}
-internal interface UniffiCallbackInterfaceShellListenerMethod0 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`view`: RustBufferShellView.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 @Structure.FieldOrder("uniffiFree", "uniffiClone", "onBackgroundProblem", "onHandoverStatus", "isFlowUnattended")
 internal open class UniffiVTableCallbackInterfaceAppEvents(
@@ -1116,6 +1116,25 @@ internal open class UniffiVTableCallbackInterfaceAppEvents(
         `onBackgroundProblem` = other.`onBackgroundProblem`
         `onHandoverStatus` = other.`onHandoverStatus`
         `isFlowUnattended` = other.`isFlowUnattended`
+    }
+
+}
+@Structure.FieldOrder("uniffiFree", "uniffiClone", "onProgress")
+internal open class UniffiVTableCallbackInterfaceBiometricProgress(
+    @JvmField internal var `uniffiFree`: UniffiCallbackInterfaceFree? = null,
+    @JvmField internal var `uniffiClone`: UniffiCallbackInterfaceClone? = null,
+    @JvmField internal var `onProgress`: UniffiCallbackInterfaceBiometricProgressMethod0? = null,
+) : Structure() {
+    class UniffiByValue(
+        `uniffiFree`: UniffiCallbackInterfaceFree? = null,
+        `uniffiClone`: UniffiCallbackInterfaceClone? = null,
+        `onProgress`: UniffiCallbackInterfaceBiometricProgressMethod0? = null,
+    ): UniffiVTableCallbackInterfaceBiometricProgress(`uniffiFree`,`uniffiClone`,`onProgress`,), Structure.ByValue
+
+   internal fun uniffiSetValue(other: UniffiVTableCallbackInterfaceBiometricProgress) {
+        `uniffiFree` = other.`uniffiFree`
+        `uniffiClone` = other.`uniffiClone`
+        `onProgress` = other.`onProgress`
     }
 
 }
@@ -1144,6 +1163,28 @@ internal open class UniffiVTableCallbackInterfaceCookiePort(
         `setCookies` = other.`setCookies`
         `clear` = other.`clear`
         `flush` = other.`flush`
+    }
+
+}
+@Structure.FieldOrder("uniffiFree", "uniffiClone", "onChange", "onError")
+internal open class UniffiVTableCallbackInterfaceLiveListener(
+    @JvmField internal var `uniffiFree`: UniffiCallbackInterfaceFree? = null,
+    @JvmField internal var `uniffiClone`: UniffiCallbackInterfaceClone? = null,
+    @JvmField internal var `onChange`: UniffiCallbackInterfaceLiveListenerMethod0? = null,
+    @JvmField internal var `onError`: UniffiCallbackInterfaceLiveListenerMethod1? = null,
+) : Structure() {
+    class UniffiByValue(
+        `uniffiFree`: UniffiCallbackInterfaceFree? = null,
+        `uniffiClone`: UniffiCallbackInterfaceClone? = null,
+        `onChange`: UniffiCallbackInterfaceLiveListenerMethod0? = null,
+        `onError`: UniffiCallbackInterfaceLiveListenerMethod1? = null,
+    ): UniffiVTableCallbackInterfaceLiveListener(`uniffiFree`,`uniffiClone`,`onChange`,`onError`,), Structure.ByValue
+
+   internal fun uniffiSetValue(other: UniffiVTableCallbackInterfaceLiveListener) {
+        `uniffiFree` = other.`uniffiFree`
+        `uniffiClone` = other.`uniffiClone`
+        `onChange` = other.`onChange`
+        `onError` = other.`onError`
     }
 
 }
@@ -1202,56 +1243,6 @@ internal open class UniffiVTableCallbackInterfaceNetPort(
     }
 
 }
-@Structure.FieldOrder("uniffiFree", "uniffiClone", "seal", "open")
-internal open class UniffiVTableCallbackInterfaceSecretPort(
-    @JvmField internal var `uniffiFree`: UniffiCallbackInterfaceFree? = null,
-    @JvmField internal var `uniffiClone`: UniffiCallbackInterfaceClone? = null,
-    @JvmField internal var `seal`: UniffiCallbackInterfaceSecretPortMethod0? = null,
-    @JvmField internal var `open`: UniffiCallbackInterfaceSecretPortMethod1? = null,
-) : Structure() {
-    class UniffiByValue(
-        `uniffiFree`: UniffiCallbackInterfaceFree? = null,
-        `uniffiClone`: UniffiCallbackInterfaceClone? = null,
-        `seal`: UniffiCallbackInterfaceSecretPortMethod0? = null,
-        `open`: UniffiCallbackInterfaceSecretPortMethod1? = null,
-    ): UniffiVTableCallbackInterfaceSecretPort(`uniffiFree`,`uniffiClone`,`seal`,`open`,), Structure.ByValue
-
-   internal fun uniffiSetValue(other: UniffiVTableCallbackInterfaceSecretPort) {
-        `uniffiFree` = other.`uniffiFree`
-        `uniffiClone` = other.`uniffiClone`
-        `seal` = other.`seal`
-        `open` = other.`open`
-    }
-
-}
-@Structure.FieldOrder("uniffiFree", "uniffiClone", "openUrl", "connectivity", "trustRoots", "onPlatformCleanup")
-internal open class UniffiVTableCallbackInterfaceSystemPort(
-    @JvmField internal var `uniffiFree`: UniffiCallbackInterfaceFree? = null,
-    @JvmField internal var `uniffiClone`: UniffiCallbackInterfaceClone? = null,
-    @JvmField internal var `openUrl`: UniffiCallbackInterfaceSystemPortMethod0? = null,
-    @JvmField internal var `connectivity`: UniffiCallbackInterfaceSystemPortMethod1? = null,
-    @JvmField internal var `trustRoots`: UniffiCallbackInterfaceSystemPortMethod2? = null,
-    @JvmField internal var `onPlatformCleanup`: UniffiCallbackInterfaceSystemPortMethod3? = null,
-) : Structure() {
-    class UniffiByValue(
-        `uniffiFree`: UniffiCallbackInterfaceFree? = null,
-        `uniffiClone`: UniffiCallbackInterfaceClone? = null,
-        `openUrl`: UniffiCallbackInterfaceSystemPortMethod0? = null,
-        `connectivity`: UniffiCallbackInterfaceSystemPortMethod1? = null,
-        `trustRoots`: UniffiCallbackInterfaceSystemPortMethod2? = null,
-        `onPlatformCleanup`: UniffiCallbackInterfaceSystemPortMethod3? = null,
-    ): UniffiVTableCallbackInterfaceSystemPort(`uniffiFree`,`uniffiClone`,`openUrl`,`connectivity`,`trustRoots`,`onPlatformCleanup`,), Structure.ByValue
-
-   internal fun uniffiSetValue(other: UniffiVTableCallbackInterfaceSystemPort) {
-        `uniffiFree` = other.`uniffiFree`
-        `uniffiClone` = other.`uniffiClone`
-        `openUrl` = other.`openUrl`
-        `connectivity` = other.`connectivity`
-        `trustRoots` = other.`trustRoots`
-        `onPlatformCleanup` = other.`onPlatformCleanup`
-    }
-
-}
 @Structure.FieldOrder("uniffiFree", "uniffiClone", "onEntry", "onAutofill")
 internal open class UniffiVTableCallbackInterfaceOtpEntryListener(
     @JvmField internal var `uniffiFree`: UniffiCallbackInterfaceFree? = null,
@@ -1293,44 +1284,25 @@ internal open class UniffiVTableCallbackInterfacePageListener(
     }
 
 }
-@Structure.FieldOrder("uniffiFree", "uniffiClone", "onProgress")
-internal open class UniffiVTableCallbackInterfaceBiometricProgress(
+@Structure.FieldOrder("uniffiFree", "uniffiClone", "seal", "open")
+internal open class UniffiVTableCallbackInterfaceSecretPort(
     @JvmField internal var `uniffiFree`: UniffiCallbackInterfaceFree? = null,
     @JvmField internal var `uniffiClone`: UniffiCallbackInterfaceClone? = null,
-    @JvmField internal var `onProgress`: UniffiCallbackInterfaceBiometricProgressMethod0? = null,
+    @JvmField internal var `seal`: UniffiCallbackInterfaceSecretPortMethod0? = null,
+    @JvmField internal var `open`: UniffiCallbackInterfaceSecretPortMethod1? = null,
 ) : Structure() {
     class UniffiByValue(
         `uniffiFree`: UniffiCallbackInterfaceFree? = null,
         `uniffiClone`: UniffiCallbackInterfaceClone? = null,
-        `onProgress`: UniffiCallbackInterfaceBiometricProgressMethod0? = null,
-    ): UniffiVTableCallbackInterfaceBiometricProgress(`uniffiFree`,`uniffiClone`,`onProgress`,), Structure.ByValue
+        `seal`: UniffiCallbackInterfaceSecretPortMethod0? = null,
+        `open`: UniffiCallbackInterfaceSecretPortMethod1? = null,
+    ): UniffiVTableCallbackInterfaceSecretPort(`uniffiFree`,`uniffiClone`,`seal`,`open`,), Structure.ByValue
 
-   internal fun uniffiSetValue(other: UniffiVTableCallbackInterfaceBiometricProgress) {
+   internal fun uniffiSetValue(other: UniffiVTableCallbackInterfaceSecretPort) {
         `uniffiFree` = other.`uniffiFree`
         `uniffiClone` = other.`uniffiClone`
-        `onProgress` = other.`onProgress`
-    }
-
-}
-@Structure.FieldOrder("uniffiFree", "uniffiClone", "onChange", "onError")
-internal open class UniffiVTableCallbackInterfaceLiveListener(
-    @JvmField internal var `uniffiFree`: UniffiCallbackInterfaceFree? = null,
-    @JvmField internal var `uniffiClone`: UniffiCallbackInterfaceClone? = null,
-    @JvmField internal var `onChange`: UniffiCallbackInterfaceLiveListenerMethod0? = null,
-    @JvmField internal var `onError`: UniffiCallbackInterfaceLiveListenerMethod1? = null,
-) : Structure() {
-    class UniffiByValue(
-        `uniffiFree`: UniffiCallbackInterfaceFree? = null,
-        `uniffiClone`: UniffiCallbackInterfaceClone? = null,
-        `onChange`: UniffiCallbackInterfaceLiveListenerMethod0? = null,
-        `onError`: UniffiCallbackInterfaceLiveListenerMethod1? = null,
-    ): UniffiVTableCallbackInterfaceLiveListener(`uniffiFree`,`uniffiClone`,`onChange`,`onError`,), Structure.ByValue
-
-   internal fun uniffiSetValue(other: UniffiVTableCallbackInterfaceLiveListener) {
-        `uniffiFree` = other.`uniffiFree`
-        `uniffiClone` = other.`uniffiClone`
-        `onChange` = other.`onChange`
-        `onError` = other.`onError`
+        `seal` = other.`seal`
+        `open` = other.`open`
     }
 
 }
@@ -1350,6 +1322,34 @@ internal open class UniffiVTableCallbackInterfaceShellListener(
         `uniffiFree` = other.`uniffiFree`
         `uniffiClone` = other.`uniffiClone`
         `onShell` = other.`onShell`
+    }
+
+}
+@Structure.FieldOrder("uniffiFree", "uniffiClone", "openUrl", "connectivity", "trustRoots", "onPlatformCleanup")
+internal open class UniffiVTableCallbackInterfaceSystemPort(
+    @JvmField internal var `uniffiFree`: UniffiCallbackInterfaceFree? = null,
+    @JvmField internal var `uniffiClone`: UniffiCallbackInterfaceClone? = null,
+    @JvmField internal var `openUrl`: UniffiCallbackInterfaceSystemPortMethod0? = null,
+    @JvmField internal var `connectivity`: UniffiCallbackInterfaceSystemPortMethod1? = null,
+    @JvmField internal var `trustRoots`: UniffiCallbackInterfaceSystemPortMethod2? = null,
+    @JvmField internal var `onPlatformCleanup`: UniffiCallbackInterfaceSystemPortMethod3? = null,
+) : Structure() {
+    class UniffiByValue(
+        `uniffiFree`: UniffiCallbackInterfaceFree? = null,
+        `uniffiClone`: UniffiCallbackInterfaceClone? = null,
+        `openUrl`: UniffiCallbackInterfaceSystemPortMethod0? = null,
+        `connectivity`: UniffiCallbackInterfaceSystemPortMethod1? = null,
+        `trustRoots`: UniffiCallbackInterfaceSystemPortMethod2? = null,
+        `onPlatformCleanup`: UniffiCallbackInterfaceSystemPortMethod3? = null,
+    ): UniffiVTableCallbackInterfaceSystemPort(`uniffiFree`,`uniffiClone`,`openUrl`,`connectivity`,`trustRoots`,`onPlatformCleanup`,), Structure.ByValue
+
+   internal fun uniffiSetValue(other: UniffiVTableCallbackInterfaceSystemPort) {
+        `uniffiFree` = other.`uniffiFree`
+        `uniffiClone` = other.`uniffiClone`
+        `openUrl` = other.`openUrl`
+        `connectivity` = other.`connectivity`
+        `trustRoots` = other.`trustRoots`
+        `onPlatformCleanup` = other.`onPlatformCleanup`
     }
 
 }
@@ -1378,9 +1378,17 @@ internal object IntegrityCheckingUniffiLib {
     }
 
     internal fun ensureInitialized() = Unit
-    external fun uniffi_vtop_ffi_checksum_func_gmail_parse_client(
-    ): Int
     external fun uniffi_vtop_ffi_checksum_func_activity_save(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_func_batched_pages(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_func_biometric_backoff_secs(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_func_default_server(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_func_gmail_otp(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_func_gmail_parse_client(
     ): Int
     external fun uniffi_vtop_ffi_checksum_func_log_event(
     ): Int
@@ -1388,25 +1396,111 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_vtop_ffi_checksum_func_otp_lifetime_secs(
     ): Int
-    external fun uniffi_vtop_ffi_checksum_func_biometric_backoff_secs(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_func_gmail_otp(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_func_default_server(
-    ): Int
     external fun uniffi_vtop_ffi_checksum_func_pair_code(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_func_batched_pages(
     ): Int
     external fun uniffi_vtop_ffi_checksum_func_vtop_intermediate_ca(
     ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_cached_semesters(
+    external fun uniffi_vtop_ffi_checksum_method_core_answer_handover(
     ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_fetch_semesters(
+    external fun uniffi_vtop_ffi_checksum_method_core_app_shown(
     ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_select_semester(
+    external fun uniffi_vtop_ffi_checksum_method_core_apply_general_outing(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_apply_weekend_outing(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_ask_regno_sharing(
     ): Int
     external fun uniffi_vtop_ffi_checksum_method_core_assistant(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_attendance_outlook(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_await_otp(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_biometric_refetch(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_biometric_run(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_biometric_step(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_cached_attendance(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_cached_attendance_detail(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_cached_biometric(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_cached_biometric_range(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_cached_calendar(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_cached_course_page(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_cached_course_view(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_cached_exams(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_cached_forwarding_guide(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_cached_general_outing(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_cached_grade_details(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_cached_grade_history(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_cached_grades(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_cached_guide_image(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_cached_marks(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_cached_profile(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_cached_semesters(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_cached_timetable(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_cached_updates_guide(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_cached_weekend_outing(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_cached_wrapped(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_calendar_plan(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_cancel_fetches(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_cancel_otp(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_cancel_outing(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_changes(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_changes_to_notify(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_check_forwarding(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_clear_changes(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_clear_server_session(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_clear_server_sign_ins(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_connected_apps(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_consent_answer(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_cookie_consent_remembered(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_course_file_link(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_course_plan_link(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_create_key(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_delete_forwarding_everywhere(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_delete_server_account(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_delete_server_device(
     ): Int
     external fun uniffi_vtop_ffi_checksum_method_core_dev_clear_attendance(
     ): Int
@@ -1428,7 +1522,7 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_vtop_ffi_checksum_method_core_dev_simulate_changes(
     ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_set_push_token(
+    external fun uniffi_vtop_ffi_checksum_method_core_dismiss_forwarding_hint(
     ): Int
     external fun uniffi_vtop_ffi_checksum_method_core_doc_add(
     ): Int
@@ -1478,13 +1572,65 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_vtop_ffi_checksum_method_core_downloads_saved_list(
     ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_app_shown(
+    external fun uniffi_vtop_ffi_checksum_method_core_enforce_store_cap(
     ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_is_shown(
+    external fun uniffi_vtop_ffi_checksum_method_core_ensure_fresh_session(
     ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_resumes(
+    external fun uniffi_vtop_ffi_checksum_method_core_fetch_attendance(
     ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_set_events(
+    external fun uniffi_vtop_ffi_checksum_method_core_fetch_attendance_detail(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_fetch_biometric(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_fetch_biometric_range(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_fetch_calendar(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_fetch_course_page(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_fetch_course_view(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_fetch_exams(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_fetch_forwarded_otp(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_fetch_forwarding_guide(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_fetch_general_outing(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_fetch_grade_details(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_fetch_grade_history(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_fetch_grades(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_fetch_guide_image(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_fetch_marks(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_fetch_pages(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_fetch_profile(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_fetch_semesters(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_fetch_timetable(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_fetch_updates_guide(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_fetch_weekend_outing(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_fetch_wrapped_previous(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_follow_account(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_forget_cookie_consent(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_forget_server_password(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_forwarding_phones(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_forwarding_status(
     ): Int
     external fun uniffi_vtop_ffi_checksum_method_core_gmail_account(
     ): Int
@@ -1498,23 +1644,33 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_vtop_ffi_checksum_method_core_gmail_tidy_up(
     ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_cached_forwarding_guide(
+    external fun uniffi_vtop_ffi_checksum_method_core_handover(
     ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_cached_guide_image(
+    external fun uniffi_vtop_ffi_checksum_method_core_has_server_identity(
     ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_cached_updates_guide(
+    external fun uniffi_vtop_ffi_checksum_method_core_histories_refresh(
     ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_fetch_forwarding_guide(
+    external fun uniffi_vtop_ffi_checksum_method_core_ignore_forwarding_confirm(
     ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_fetch_guide_image(
+    external fun uniffi_vtop_ffi_checksum_method_core_is_shown(
     ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_fetch_updates_guide(
+    external fun uniffi_vtop_ffi_checksum_method_core_keep_forwarding(
     ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_ws_on_closed(
+    external fun uniffi_vtop_ffi_checksum_method_core_leave_old_forwarding(
     ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_ws_on_open(
+    external fun uniffi_vtop_ffi_checksum_method_core_link_phone(
     ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_ws_on_text(
+    external fun uniffi_vtop_ffi_checksum_method_core_live_changes(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_live_watch(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_mark_changes_notified(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_mark_changes_seen(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_mark_forwarding_done(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_mark_page_seen(
     ): Int
     external fun uniffi_vtop_ffi_checksum_method_core_mess_menu_use(
     ): Int
@@ -1522,239 +1678,75 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_vtop_ffi_checksum_method_core_mess_today(
     ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_preview_mess_menu(
+    external fun uniffi_vtop_ffi_checksum_method_core_mismatched_attendance_details(
     ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_calendar_plan(
+    external fun uniffi_vtop_ffi_checksum_method_core_move_keys(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_next_classes(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_note_typed_otp(
     ): Int
     external fun uniffi_vtop_ffi_checksum_method_core_now(
     ): Int
     external fun uniffi_vtop_ffi_checksum_method_core_now_tab(
     ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_outing_updates(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_await_otp(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_page_watch(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_attendance_outlook(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_cached_attendance(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_cached_attendance_detail(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_fetch_attendance(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_fetch_attendance_detail(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_mismatched_attendance_details(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_stale_attendance_details(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_biometric_refetch(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_cached_biometric(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_cached_biometric_range(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_fetch_biometric(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_fetch_biometric_range(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_biometric_run(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_biometric_step(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_cached_calendar(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_fetch_calendar(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_changes(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_changes_to_notify(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_clear_changes(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_mark_changes_notified(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_mark_changes_seen(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_mark_page_seen(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_unseen_change_ids(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_unseen_changes(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_cached_course_page(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_cached_course_view(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_course_file_link(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_course_plan_link(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_fetch_course_page(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_fetch_course_view(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_cached_exams(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_fetch_exams(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_cached_grade_details(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_cached_grade_history(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_cached_grades(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_fetch_grade_details(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_fetch_grade_history(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_fetch_grades(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_planner_courses(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_cached_marks(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_fetch_marks(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_apply_general_outing(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_apply_weekend_outing(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_cached_general_outing(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_cached_weekend_outing(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_cancel_outing(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_fetch_general_outing(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_fetch_weekend_outing(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_outing_pass_link(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_cached_profile(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_fetch_profile(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_cached_timetable(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_fetch_timetable(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_next_classes(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_timetable_days(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_cached_wrapped(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_fetch_wrapped_previous(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_wrapped_missing_days(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_wrapped_stale(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_has_server_identity(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_live_changes(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_live_watch(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_prove_in_background(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_wait_server_identity(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_consent_answer(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_cookie_consent_remembered(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_forget_cookie_consent(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_remember_cookie_consent(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_reset_cookie_consent(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_check_forwarding(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_dismiss_forwarding_hint(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_fetch_forwarded_otp(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_forwarding_status(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_ignore_forwarding_confirm(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_keep_forwarding(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_leave_old_forwarding(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_mark_forwarding_done(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_note_typed_otp(
+    external fun uniffi_vtop_ffi_checksum_method_core_onboarding_done(
     ): Int
     external fun uniffi_vtop_ffi_checksum_method_core_opened_forwarding_confirm(
     ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_set_up_forwarding(
+    external fun uniffi_vtop_ffi_checksum_method_core_outing_pass_link(
     ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_turn_off_forwarding(
+    external fun uniffi_vtop_ffi_checksum_method_core_outing_updates(
     ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_answer_handover(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_handover(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_connected_apps(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_create_key(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_link_phone(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_move_keys(
+    external fun uniffi_vtop_ffi_checksum_method_core_page_watch(
     ): Int
     external fun uniffi_vtop_ffi_checksum_method_core_pair_app(
     ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_password_rejected_on_server(
+    ): Int
     external fun uniffi_vtop_ffi_checksum_method_core_pending_session_requests(
     ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_rename_key(
+    external fun uniffi_vtop_ffi_checksum_method_core_planner_courses(
     ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_revoke_key(
+    external fun uniffi_vtop_ffi_checksum_method_core_preview_mess_menu(
     ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_set_key_outings(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_set_key_session(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_ask_regno_sharing(
+    external fun uniffi_vtop_ffi_checksum_method_core_prove_in_background(
     ): Int
     external fun uniffi_vtop_ffi_checksum_method_core_regno_sharing(
     ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_set_regno_sharing(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_route_status(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_set_route(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_fetch_pages(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_clear_server_session(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_clear_server_sign_ins(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_delete_forwarding_everywhere(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_delete_server_account(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_delete_server_device(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_forget_server_password(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_forwarding_phones(
+    external fun uniffi_vtop_ffi_checksum_method_core_remember_cookie_consent(
     ): Int
     external fun uniffi_vtop_ffi_checksum_method_core_remove_forwarding_phone(
     ): Int
     external fun uniffi_vtop_ffi_checksum_method_core_remove_phone(
     ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_rename_key(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_resend_otp(
+    ): Int
     external fun uniffi_vtop_ffi_checksum_method_core_resend_server_password(
     ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_reset_cookie_consent(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_resumes(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_revoke_key(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_route_status(
+    ): Int
     external fun uniffi_vtop_ffi_checksum_method_core_save_server_password(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_saved_account(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_saved_password(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_select_semester(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_semester_pick(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_semester_read_cache(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_semester_refresh(
     ): Int
     external fun uniffi_vtop_ffi_checksum_method_core_send_server_semester(
     ): Int
@@ -1764,77 +1756,135 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_vtop_ffi_checksum_method_core_server_sign_ins(
     ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_set_events(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_set_key_outings(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_set_key_session(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_set_push_token(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_set_regno_sharing(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_set_route(
+    ): Int
     external fun uniffi_vtop_ffi_checksum_method_core_set_server_storage(
     ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_set_sync_health(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_set_up_forwarding(
+    ): Int
     external fun uniffi_vtop_ffi_checksum_method_core_set_vault_options(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_sign_out_of_server(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_cancel_fetches(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_track_end(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_track_start(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_timetable_calendar_if_old(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_timetable_exams_if_exam_today(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_semester_pick(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_semester_read_cache(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_semester_refresh(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_cancel_otp(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_ensure_fresh_session(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_resend_otp(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_saved_account(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_saved_password(
     ): Int
     external fun uniffi_vtop_ffi_checksum_method_core_sign_in(
     ): Int
     external fun uniffi_vtop_ffi_checksum_method_core_sign_out(
     ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_sign_out_of_server(
+    ): Int
     external fun uniffi_vtop_ffi_checksum_method_core_signed_in_user(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_stale_attendance_details(
     ): Int
     external fun uniffi_vtop_ffi_checksum_method_core_submit_otp(
     ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_watch_shell(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_enforce_store_cap(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_password_rejected_on_server(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_histories_refresh(
-    ): Int
     external fun uniffi_vtop_ffi_checksum_method_core_sync(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_set_sync_health(
     ): Int
     external fun uniffi_vtop_ffi_checksum_method_core_sync_health(
     ): Int
     external fun uniffi_vtop_ffi_checksum_method_core_sync_health_resume_if(
     ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_follow_account(
+    external fun uniffi_vtop_ffi_checksum_method_core_timetable_calendar_if_old(
     ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_onboarding_done(
+    external fun uniffi_vtop_ffi_checksum_method_core_timetable_days(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_timetable_exams_if_exam_today(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_track_end(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_track_start(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_turn_off_forwarding(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_unseen_change_ids(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_unseen_changes(
     ): Int
     external fun uniffi_vtop_ffi_checksum_method_core_vtop_recent(
     ): Int
     external fun uniffi_vtop_ffi_checksum_method_core_vtop_visited(
     ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_wait_server_identity(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_watch_shell(
+    ): Int
     external fun uniffi_vtop_ffi_checksum_method_core_web_session(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_wrapped_missing_days(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_wrapped_stale(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_ws_on_closed(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_ws_on_open(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_core_ws_on_text(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_livewatch_stop(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_logview_flow(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_logview_flows(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_logview_has_flows(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_logview_poll(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_logview_runs(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_otpentry_autofill(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_otpentry_reissued(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_otpentry_resend(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_otpentry_start(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_otpentry_stop(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_otpentry_submit(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_otpentry_view(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_pagewatch_key(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_pagewatch_refresh(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_pagewatch_reload_cache(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_pagewatch_shown(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_pagewatch_stop(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_settingsstore_get(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_settingsstore_import(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_settingsstore_import_legacy(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_settingsstore_needs_import(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_settingsstore_set(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_shellwatch_stop(
     ): Int
     external fun uniffi_vtop_ffi_checksum_method_appevents_on_background_problem(
     ): Int
     external fun uniffi_vtop_ffi_checksum_method_appevents_on_handover_status(
     ): Int
     external fun uniffi_vtop_ffi_checksum_method_appevents_is_flow_unattended(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_biometricprogress_on_progress(
     ): Int
     external fun uniffi_vtop_ffi_checksum_method_cookieport_cookie(
     ): Int
@@ -1843,6 +1893,10 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_vtop_ffi_checksum_method_cookieport_clear(
     ): Int
     external fun uniffi_vtop_ffi_checksum_method_cookieport_flush(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_livelistener_on_change(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_livelistener_on_error(
     ): Int
     external fun uniffi_vtop_ffi_checksum_method_netport_http_send(
     ): Int
@@ -1870,9 +1924,17 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_vtop_ffi_checksum_method_netport_udp_resolve(
     ): Int
+    external fun uniffi_vtop_ffi_checksum_method_otpentrylistener_on_entry(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_otpentrylistener_on_autofill(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_pagelistener_on_status(
+    ): Int
     external fun uniffi_vtop_ffi_checksum_method_secretport_seal(
     ): Int
     external fun uniffi_vtop_ffi_checksum_method_secretport_open(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_shelllistener_on_shell(
     ): Int
     external fun uniffi_vtop_ffi_checksum_method_systemport_open_url(
     ): Int
@@ -1881,68 +1943,6 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_vtop_ffi_checksum_method_systemport_trust_roots(
     ): Int
     external fun uniffi_vtop_ffi_checksum_method_systemport_on_platform_cleanup(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_logview_flow(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_logview_flows(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_logview_has_flows(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_logview_poll(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_logview_runs(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_otpentry_autofill(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_otpentry_reissued(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_otpentry_resend(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_otpentry_start(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_otpentry_stop(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_otpentry_submit(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_otpentry_view(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_otpentrylistener_on_entry(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_otpentrylistener_on_autofill(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_pagelistener_on_status(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_pagewatch_key(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_pagewatch_refresh(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_pagewatch_reload_cache(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_pagewatch_shown(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_pagewatch_stop(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_biometricprogress_on_progress(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_livelistener_on_change(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_livelistener_on_error(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_livewatch_stop(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_settingsstore_get(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_settingsstore_import(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_settingsstore_import_legacy(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_settingsstore_needs_import(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_settingsstore_set(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_shelllistener_on_shell(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_shellwatch_stop(
     ): Int
     external fun uniffi_vtop_ffi_checksum_constructor_core_new(
     ): Int
@@ -1989,14 +1989,108 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_vtop_ffi_fn_constructor_core_new(`flow`: RustBuffer.ByValue,`dataDir`: RustBuffer.ByValue,`cacheDir`: RustBuffer.ByValue,`config`: RustBufferPlatformConfig.ByValue,`net`: Long,`cookies`: Long,`secrets`: Long,`system`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Long
-    external fun uniffi_vtop_ffi_fn_method_core_cached_semesters(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_vtop_ffi_fn_method_core_fetch_semesters(`ptr`: Long,`flow`: RustBuffer.ByValue,
+    external fun uniffi_vtop_ffi_fn_method_core_answer_handover(`ptr`: Long,`flow`: RustBuffer.ByValue,`requestId`: RustBuffer.ByValue,`attempt`: Long,`limitSecs`: Int,
     ): Long
-    external fun uniffi_vtop_ffi_fn_method_core_select_semester(`ptr`: Long,`flow`: RustBuffer.ByValue,`id`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_vtop_ffi_fn_method_core_app_shown(`ptr`: Long,`flow`: RustBuffer.ByValue,`shown`: Byte,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
+    external fun uniffi_vtop_ffi_fn_method_core_apply_general_outing(`ptr`: Long,`flow`: RustBuffer.ByValue,`form`: RustBufferGeneralOutingForm.ByValue,
+    ): Long
+    external fun uniffi_vtop_ffi_fn_method_core_apply_weekend_outing(`ptr`: Long,`flow`: RustBuffer.ByValue,`form`: RustBufferWeekendOutingForm.ByValue,
+    ): Long
+    external fun uniffi_vtop_ffi_fn_method_core_ask_regno_sharing(`ptr`: Long,`flow`: RustBuffer.ByValue,`ask`: RustBufferRegnoAsk.ByValue,
+    ): Long
     external fun uniffi_vtop_ffi_fn_method_core_assistant(`ptr`: Long,`flow`: RustBuffer.ByValue,`ask`: RustBufferAssistantAsk.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    external fun uniffi_vtop_ffi_fn_method_core_attendance_outlook(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_vtop_ffi_fn_method_core_await_otp(`ptr`: Long,`flow`: RustBuffer.ByValue,
+    ): Long
+    external fun uniffi_vtop_ffi_fn_method_core_biometric_refetch(`ptr`: Long,`flow`: RustBuffer.ByValue,`day`: Int,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
+    external fun uniffi_vtop_ffi_fn_method_core_biometric_run(`ptr`: Long,`flow`: RustBuffer.ByValue,`semester`: RustBuffer.ByValue,`total`: Int,`attempt`: Int,`progress`: Long,
+    ): Long
+    external fun uniffi_vtop_ffi_fn_method_core_biometric_step(`ptr`: Long,`flow`: RustBuffer.ByValue,`semester`: RustBuffer.ByValue,`budgetMs`: Long,
+    ): Long
+    external fun uniffi_vtop_ffi_fn_method_core_cached_attendance(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_vtop_ffi_fn_method_core_cached_attendance_detail(`ptr`: Long,`flow`: RustBuffer.ByValue,`courseKey`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_vtop_ffi_fn_method_core_cached_biometric(`ptr`: Long,`flow`: RustBuffer.ByValue,`day`: Int,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_vtop_ffi_fn_method_core_cached_biometric_range(`ptr`: Long,`flow`: RustBuffer.ByValue,`from`: Int,`to`: Int,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_vtop_ffi_fn_method_core_cached_calendar(`ptr`: Long,`flow`: RustBuffer.ByValue,`semesterId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_vtop_ffi_fn_method_core_cached_course_page(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_vtop_ffi_fn_method_core_cached_course_view(`ptr`: Long,`flow`: RustBuffer.ByValue,`courseId`: RustBuffer.ByValue,`classId`: RustBuffer.ByValue,`matchTimetable`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_vtop_ffi_fn_method_core_cached_exams(`ptr`: Long,`flow`: RustBuffer.ByValue,`semesterId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_vtop_ffi_fn_method_core_cached_forwarding_guide(`ptr`: Long,`sender`: RustBuffer.ByValue,`step`: Int,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_vtop_ffi_fn_method_core_cached_general_outing(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_vtop_ffi_fn_method_core_cached_grade_details(`ptr`: Long,`flow`: RustBuffer.ByValue,`semesterId`: RustBuffer.ByValue,`courseId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_vtop_ffi_fn_method_core_cached_grade_history(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_vtop_ffi_fn_method_core_cached_grades(`ptr`: Long,`flow`: RustBuffer.ByValue,`semesterId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_vtop_ffi_fn_method_core_cached_guide_image(`ptr`: Long,`path`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_vtop_ffi_fn_method_core_cached_marks(`ptr`: Long,`flow`: RustBuffer.ByValue,`semesterId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_vtop_ffi_fn_method_core_cached_profile(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_vtop_ffi_fn_method_core_cached_semesters(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_vtop_ffi_fn_method_core_cached_timetable(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_vtop_ffi_fn_method_core_cached_updates_guide(`ptr`: Long,`code`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_vtop_ffi_fn_method_core_cached_weekend_outing(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_vtop_ffi_fn_method_core_cached_wrapped(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_vtop_ffi_fn_method_core_calendar_plan(`ptr`: Long,`flow`: RustBuffer.ByValue,`atMs`: Long,`rows`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBufferCalendarDiff.ByValue
+    external fun uniffi_vtop_ffi_fn_method_core_cancel_fetches(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_vtop_ffi_fn_method_core_cancel_otp(`ptr`: Long,`flow`: RustBuffer.ByValue,
+    ): Long
+    external fun uniffi_vtop_ffi_fn_method_core_cancel_outing(`ptr`: Long,`flow`: RustBuffer.ByValue,`kind`: RustBufferOutingKind.ByValue,`cancelId`: RustBuffer.ByValue,
+    ): Long
+    external fun uniffi_vtop_ffi_fn_method_core_changes(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_vtop_ffi_fn_method_core_changes_to_notify(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBufferNotificationBatch.ByValue
+    external fun uniffi_vtop_ffi_fn_method_core_check_forwarding(`ptr`: Long,`flow`: RustBuffer.ByValue,
+    ): Long
+    external fun uniffi_vtop_ffi_fn_method_core_clear_changes(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_vtop_ffi_fn_method_core_clear_server_session(`ptr`: Long,`flow`: RustBuffer.ByValue,
+    ): Long
+    external fun uniffi_vtop_ffi_fn_method_core_clear_server_sign_ins(`ptr`: Long,`flow`: RustBuffer.ByValue,
+    ): Long
+    external fun uniffi_vtop_ffi_fn_method_core_connected_apps(`ptr`: Long,`flow`: RustBuffer.ByValue,
+    ): Long
+    external fun uniffi_vtop_ffi_fn_method_core_consent_answer(`ptr`: Long,`flow`: RustBuffer.ByValue,`id`: Long,`answer`: RustBufferConsentAnswer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_vtop_ffi_fn_method_core_cookie_consent_remembered(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_vtop_ffi_fn_method_core_course_file_link(`ptr`: Long,`flow`: RustBuffer.ByValue,`path`: RustBuffer.ByValue,
+    ): Long
+    external fun uniffi_vtop_ffi_fn_method_core_course_plan_link(`ptr`: Long,`flow`: RustBuffer.ByValue,`classId`: RustBuffer.ByValue,
+    ): Long
+    external fun uniffi_vtop_ffi_fn_method_core_create_key(`ptr`: Long,`flow`: RustBuffer.ByValue,`outings`: Byte,`pairCode`: RustBuffer.ByValue,`name`: RustBuffer.ByValue,
+    ): Long
+    external fun uniffi_vtop_ffi_fn_method_core_delete_forwarding_everywhere(`ptr`: Long,`flow`: RustBuffer.ByValue,
+    ): Long
+    external fun uniffi_vtop_ffi_fn_method_core_delete_server_account(`ptr`: Long,`flow`: RustBuffer.ByValue,
+    ): Long
+    external fun uniffi_vtop_ffi_fn_method_core_delete_server_device(`ptr`: Long,`flow`: RustBuffer.ByValue,
+    ): Long
     external fun uniffi_vtop_ffi_fn_method_core_dev_clear_attendance(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Byte
     external fun uniffi_vtop_ffi_fn_method_core_dev_clear_cache(`ptr`: Long,`flow`: RustBuffer.ByValue,`scope`: RustBufferCacheScope.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -2017,8 +2111,8 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_vtop_ffi_fn_method_core_dev_simulate_changes(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Int
-    external fun uniffi_vtop_ffi_fn_method_core_set_push_token(`ptr`: Long,`flow`: RustBuffer.ByValue,`token`: RustBuffer.ByValue,
-    ): Long
+    external fun uniffi_vtop_ffi_fn_method_core_dismiss_forwarding_hint(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBufferForwarding.ByValue
     external fun uniffi_vtop_ffi_fn_method_core_doc_add(`ptr`: Long,`flow`: RustBuffer.ByValue,`doc`: RustBufferDoc.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_vtop_ffi_fn_method_core_doc_opened(`ptr`: Long,`flow`: RustBuffer.ByValue,`id`: RustBuffer.ByValue,`nowMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
@@ -2067,14 +2161,66 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_vtop_ffi_fn_method_core_downloads_saved_list(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_vtop_ffi_fn_method_core_app_shown(`ptr`: Long,`flow`: RustBuffer.ByValue,`shown`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_vtop_ffi_fn_method_core_enforce_store_cap(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
-    external fun uniffi_vtop_ffi_fn_method_core_is_shown(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Byte
-    external fun uniffi_vtop_ffi_fn_method_core_resumes(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Int
-    external fun uniffi_vtop_ffi_fn_method_core_set_events(`ptr`: Long,`events`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_vtop_ffi_fn_method_core_ensure_fresh_session(`ptr`: Long,`flow`: RustBuffer.ByValue,`maxAgeSecs`: Long,
+    ): Long
+    external fun uniffi_vtop_ffi_fn_method_core_fetch_attendance(`ptr`: Long,`flow`: RustBuffer.ByValue,
+    ): Long
+    external fun uniffi_vtop_ffi_fn_method_core_fetch_attendance_detail(`ptr`: Long,`flow`: RustBuffer.ByValue,`courseKey`: RustBuffer.ByValue,
+    ): Long
+    external fun uniffi_vtop_ffi_fn_method_core_fetch_biometric(`ptr`: Long,`flow`: RustBuffer.ByValue,`day`: Int,
+    ): Long
+    external fun uniffi_vtop_ffi_fn_method_core_fetch_biometric_range(`ptr`: Long,`flow`: RustBuffer.ByValue,`from`: Int,`to`: Int,
+    ): Long
+    external fun uniffi_vtop_ffi_fn_method_core_fetch_calendar(`ptr`: Long,`flow`: RustBuffer.ByValue,`semesterId`: RustBuffer.ByValue,
+    ): Long
+    external fun uniffi_vtop_ffi_fn_method_core_fetch_course_page(`ptr`: Long,`flow`: RustBuffer.ByValue,
+    ): Long
+    external fun uniffi_vtop_ffi_fn_method_core_fetch_course_view(`ptr`: Long,`flow`: RustBuffer.ByValue,`courseId`: RustBuffer.ByValue,`classId`: RustBuffer.ByValue,`matchTimetable`: Byte,
+    ): Long
+    external fun uniffi_vtop_ffi_fn_method_core_fetch_exams(`ptr`: Long,`flow`: RustBuffer.ByValue,`semesterId`: RustBuffer.ByValue,
+    ): Long
+    external fun uniffi_vtop_ffi_fn_method_core_fetch_forwarded_otp(`ptr`: Long,`flow`: RustBuffer.ByValue,`since`: Long,
+    ): Long
+    external fun uniffi_vtop_ffi_fn_method_core_fetch_forwarding_guide(`ptr`: Long,`flow`: RustBuffer.ByValue,`sender`: RustBuffer.ByValue,`step`: Int,
+    ): Long
+    external fun uniffi_vtop_ffi_fn_method_core_fetch_general_outing(`ptr`: Long,`flow`: RustBuffer.ByValue,
+    ): Long
+    external fun uniffi_vtop_ffi_fn_method_core_fetch_grade_details(`ptr`: Long,`flow`: RustBuffer.ByValue,`semesterId`: RustBuffer.ByValue,`courseId`: RustBuffer.ByValue,
+    ): Long
+    external fun uniffi_vtop_ffi_fn_method_core_fetch_grade_history(`ptr`: Long,`flow`: RustBuffer.ByValue,
+    ): Long
+    external fun uniffi_vtop_ffi_fn_method_core_fetch_grades(`ptr`: Long,`flow`: RustBuffer.ByValue,`semesterId`: RustBuffer.ByValue,
+    ): Long
+    external fun uniffi_vtop_ffi_fn_method_core_fetch_guide_image(`ptr`: Long,`flow`: RustBuffer.ByValue,`path`: RustBuffer.ByValue,
+    ): Long
+    external fun uniffi_vtop_ffi_fn_method_core_fetch_marks(`ptr`: Long,`flow`: RustBuffer.ByValue,`semesterId`: RustBuffer.ByValue,
+    ): Long
+    external fun uniffi_vtop_ffi_fn_method_core_fetch_pages(`ptr`: Long,`flow`: RustBuffer.ByValue,`names`: RustBuffer.ByValue,
+    ): Long
+    external fun uniffi_vtop_ffi_fn_method_core_fetch_profile(`ptr`: Long,`flow`: RustBuffer.ByValue,
+    ): Long
+    external fun uniffi_vtop_ffi_fn_method_core_fetch_semesters(`ptr`: Long,`flow`: RustBuffer.ByValue,
+    ): Long
+    external fun uniffi_vtop_ffi_fn_method_core_fetch_timetable(`ptr`: Long,`flow`: RustBuffer.ByValue,
+    ): Long
+    external fun uniffi_vtop_ffi_fn_method_core_fetch_updates_guide(`ptr`: Long,`flow`: RustBuffer.ByValue,`code`: Long,
+    ): Long
+    external fun uniffi_vtop_ffi_fn_method_core_fetch_weekend_outing(`ptr`: Long,`flow`: RustBuffer.ByValue,
+    ): Long
+    external fun uniffi_vtop_ffi_fn_method_core_fetch_wrapped_previous(`ptr`: Long,`flow`: RustBuffer.ByValue,
+    ): Long
+    external fun uniffi_vtop_ffi_fn_method_core_follow_account(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
+    external fun uniffi_vtop_ffi_fn_method_core_forget_cookie_consent(`ptr`: Long,`flow`: RustBuffer.ByValue,`kind`: RustBufferCookieKind.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_vtop_ffi_fn_method_core_forget_server_password(`ptr`: Long,`flow`: RustBuffer.ByValue,
+    ): Long
+    external fun uniffi_vtop_ffi_fn_method_core_forwarding_phones(`ptr`: Long,`flow`: RustBuffer.ByValue,
+    ): Long
+    external fun uniffi_vtop_ffi_fn_method_core_forwarding_status(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBufferForwarding.ByValue
     external fun uniffi_vtop_ffi_fn_method_core_gmail_account(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_vtop_ffi_fn_method_core_gmail_connect(`ptr`: Long,`flow`: RustBuffer.ByValue,`client`: RustBufferGmailClient.ByValue,`regno`: RustBuffer.ByValue,
@@ -2087,23 +2233,33 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_vtop_ffi_fn_method_core_gmail_tidy_up(`ptr`: Long,`flow`: RustBuffer.ByValue,`otp`: RustBufferGmailOtp.ByValue,
     ): Long
-    external fun uniffi_vtop_ffi_fn_method_core_cached_forwarding_guide(`ptr`: Long,`sender`: RustBuffer.ByValue,`step`: Int,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_vtop_ffi_fn_method_core_handover(`ptr`: Long,`flow`: RustBuffer.ByValue,`event`: RustBufferHandoverEvent.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_vtop_ffi_fn_method_core_cached_guide_image(`ptr`: Long,`path`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_vtop_ffi_fn_method_core_cached_updates_guide(`ptr`: Long,`code`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_vtop_ffi_fn_method_core_fetch_forwarding_guide(`ptr`: Long,`flow`: RustBuffer.ByValue,`sender`: RustBuffer.ByValue,`step`: Int,
+    external fun uniffi_vtop_ffi_fn_method_core_has_server_identity(`ptr`: Long,`flow`: RustBuffer.ByValue,
     ): Long
-    external fun uniffi_vtop_ffi_fn_method_core_fetch_guide_image(`ptr`: Long,`flow`: RustBuffer.ByValue,`path`: RustBuffer.ByValue,
+    external fun uniffi_vtop_ffi_fn_method_core_histories_refresh(`ptr`: Long,`flow`: RustBuffer.ByValue,`src`: RustBuffer.ByValue,`semester`: RustBuffer.ByValue,`keys`: RustBuffer.ByValue,
     ): Long
-    external fun uniffi_vtop_ffi_fn_method_core_fetch_updates_guide(`ptr`: Long,`flow`: RustBuffer.ByValue,`code`: Long,
+    external fun uniffi_vtop_ffi_fn_method_core_ignore_forwarding_confirm(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBufferForwarding.ByValue
+    external fun uniffi_vtop_ffi_fn_method_core_is_shown(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
+    external fun uniffi_vtop_ffi_fn_method_core_keep_forwarding(`ptr`: Long,`flow`: RustBuffer.ByValue,
     ): Long
-    external fun uniffi_vtop_ffi_fn_method_core_ws_on_closed(`ptr`: Long,`id`: Long,`reason`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_vtop_ffi_fn_method_core_leave_old_forwarding(`ptr`: Long,`flow`: RustBuffer.ByValue,
+    ): Long
+    external fun uniffi_vtop_ffi_fn_method_core_link_phone(`ptr`: Long,`flow`: RustBuffer.ByValue,
+    ): Long
+    external fun uniffi_vtop_ffi_fn_method_core_live_changes(`ptr`: Long,`flow`: RustBuffer.ByValue,`topic`: RustBufferLiveTopic.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Int
+    external fun uniffi_vtop_ffi_fn_method_core_live_watch(`ptr`: Long,`flow`: RustBuffer.ByValue,`topic`: RustBufferLiveTopic.ByValue,`listener`: Long,
+    ): Long
+    external fun uniffi_vtop_ffi_fn_method_core_mark_changes_notified(`ptr`: Long,`flow`: RustBuffer.ByValue,`atMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
-    external fun uniffi_vtop_ffi_fn_method_core_ws_on_open(`ptr`: Long,`id`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_vtop_ffi_fn_method_core_mark_changes_seen(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
-    external fun uniffi_vtop_ffi_fn_method_core_ws_on_text(`ptr`: Long,`id`: Long,`text`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_vtop_ffi_fn_method_core_mark_forwarding_done(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBufferForwarding.ByValue
+    external fun uniffi_vtop_ffi_fn_method_core_mark_page_seen(`ptr`: Long,`flow`: RustBuffer.ByValue,`kind`: RustBufferChangeKind.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     external fun uniffi_vtop_ffi_fn_method_core_mess_menu_use(`ptr`: Long,`flow`: RustBuffer.ByValue,`docId`: RustBuffer.ByValue,`tables`: RustBuffer.ByValue,`sheet`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -2111,239 +2267,75 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_vtop_ffi_fn_method_core_mess_today(`ptr`: Long,`flow`: RustBuffer.ByValue,`atMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBufferMessToday.ByValue
-    external fun uniffi_vtop_ffi_fn_method_core_preview_mess_menu(`ptr`: Long,`flow`: RustBuffer.ByValue,`tables`: RustBuffer.ByValue,`fileName`: RustBuffer.ByValue,`nowMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBufferMessPreview.ByValue
-    external fun uniffi_vtop_ffi_fn_method_core_calendar_plan(`ptr`: Long,`flow`: RustBuffer.ByValue,`atMs`: Long,`rows`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBufferCalendarDiff.ByValue
+    external fun uniffi_vtop_ffi_fn_method_core_mismatched_attendance_details(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_vtop_ffi_fn_method_core_move_keys(`ptr`: Long,`flow`: RustBuffer.ByValue,`from`: RustBuffer.ByValue,
+    ): Long
+    external fun uniffi_vtop_ffi_fn_method_core_next_classes(`ptr`: Long,`flow`: RustBuffer.ByValue,`nowUnix`: Long,`utcOffsetMinutes`: Int,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_vtop_ffi_fn_method_core_note_typed_otp(`ptr`: Long,`flow`: RustBuffer.ByValue,`at`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBufferForwarding.ByValue
     external fun uniffi_vtop_ffi_fn_method_core_now(`ptr`: Long,`flow`: RustBuffer.ByValue,`atMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBufferNow.ByValue
     external fun uniffi_vtop_ffi_fn_method_core_now_tab(`ptr`: Long,`flow`: RustBuffer.ByValue,`atMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBufferNowTab.ByValue
-    external fun uniffi_vtop_ffi_fn_method_core_outing_updates(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_vtop_ffi_fn_method_core_await_otp(`ptr`: Long,`flow`: RustBuffer.ByValue,
-    ): Long
-    external fun uniffi_vtop_ffi_fn_method_core_page_watch(`ptr`: Long,`flow`: RustBuffer.ByValue,`page`: RustBufferPageId.ByValue,`item`: RustBuffer.ByValue,`listener`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Long
-    external fun uniffi_vtop_ffi_fn_method_core_attendance_outlook(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_vtop_ffi_fn_method_core_cached_attendance(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_vtop_ffi_fn_method_core_cached_attendance_detail(`ptr`: Long,`flow`: RustBuffer.ByValue,`courseKey`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_vtop_ffi_fn_method_core_fetch_attendance(`ptr`: Long,`flow`: RustBuffer.ByValue,
-    ): Long
-    external fun uniffi_vtop_ffi_fn_method_core_fetch_attendance_detail(`ptr`: Long,`flow`: RustBuffer.ByValue,`courseKey`: RustBuffer.ByValue,
-    ): Long
-    external fun uniffi_vtop_ffi_fn_method_core_mismatched_attendance_details(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_vtop_ffi_fn_method_core_stale_attendance_details(`ptr`: Long,`flow`: RustBuffer.ByValue,`fromDay`: Int,`count`: Int,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_vtop_ffi_fn_method_core_biometric_refetch(`ptr`: Long,`flow`: RustBuffer.ByValue,`day`: Int,uniffi_out_err: UniffiRustCallStatus, 
-    ): Byte
-    external fun uniffi_vtop_ffi_fn_method_core_cached_biometric(`ptr`: Long,`flow`: RustBuffer.ByValue,`day`: Int,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_vtop_ffi_fn_method_core_cached_biometric_range(`ptr`: Long,`flow`: RustBuffer.ByValue,`from`: Int,`to`: Int,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_vtop_ffi_fn_method_core_fetch_biometric(`ptr`: Long,`flow`: RustBuffer.ByValue,`day`: Int,
-    ): Long
-    external fun uniffi_vtop_ffi_fn_method_core_fetch_biometric_range(`ptr`: Long,`flow`: RustBuffer.ByValue,`from`: Int,`to`: Int,
-    ): Long
-    external fun uniffi_vtop_ffi_fn_method_core_biometric_run(`ptr`: Long,`flow`: RustBuffer.ByValue,`semester`: RustBuffer.ByValue,`total`: Int,`attempt`: Int,`progress`: Long,
-    ): Long
-    external fun uniffi_vtop_ffi_fn_method_core_biometric_step(`ptr`: Long,`flow`: RustBuffer.ByValue,`semester`: RustBuffer.ByValue,`budgetMs`: Long,
-    ): Long
-    external fun uniffi_vtop_ffi_fn_method_core_cached_calendar(`ptr`: Long,`flow`: RustBuffer.ByValue,`semesterId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_vtop_ffi_fn_method_core_fetch_calendar(`ptr`: Long,`flow`: RustBuffer.ByValue,`semesterId`: RustBuffer.ByValue,
-    ): Long
-    external fun uniffi_vtop_ffi_fn_method_core_changes(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_vtop_ffi_fn_method_core_changes_to_notify(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBufferNotificationBatch.ByValue
-    external fun uniffi_vtop_ffi_fn_method_core_clear_changes(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_vtop_ffi_fn_method_core_onboarding_done(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
-    external fun uniffi_vtop_ffi_fn_method_core_mark_changes_notified(`ptr`: Long,`flow`: RustBuffer.ByValue,`atMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    external fun uniffi_vtop_ffi_fn_method_core_mark_changes_seen(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    external fun uniffi_vtop_ffi_fn_method_core_mark_page_seen(`ptr`: Long,`flow`: RustBuffer.ByValue,`kind`: RustBufferChangeKind.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    external fun uniffi_vtop_ffi_fn_method_core_unseen_change_ids(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_vtop_ffi_fn_method_core_unseen_changes(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Int
-    external fun uniffi_vtop_ffi_fn_method_core_cached_course_page(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_vtop_ffi_fn_method_core_cached_course_view(`ptr`: Long,`flow`: RustBuffer.ByValue,`courseId`: RustBuffer.ByValue,`classId`: RustBuffer.ByValue,`matchTimetable`: Byte,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_vtop_ffi_fn_method_core_course_file_link(`ptr`: Long,`flow`: RustBuffer.ByValue,`path`: RustBuffer.ByValue,
-    ): Long
-    external fun uniffi_vtop_ffi_fn_method_core_course_plan_link(`ptr`: Long,`flow`: RustBuffer.ByValue,`classId`: RustBuffer.ByValue,
-    ): Long
-    external fun uniffi_vtop_ffi_fn_method_core_fetch_course_page(`ptr`: Long,`flow`: RustBuffer.ByValue,
-    ): Long
-    external fun uniffi_vtop_ffi_fn_method_core_fetch_course_view(`ptr`: Long,`flow`: RustBuffer.ByValue,`courseId`: RustBuffer.ByValue,`classId`: RustBuffer.ByValue,`matchTimetable`: Byte,
-    ): Long
-    external fun uniffi_vtop_ffi_fn_method_core_cached_exams(`ptr`: Long,`flow`: RustBuffer.ByValue,`semesterId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_vtop_ffi_fn_method_core_fetch_exams(`ptr`: Long,`flow`: RustBuffer.ByValue,`semesterId`: RustBuffer.ByValue,
-    ): Long
-    external fun uniffi_vtop_ffi_fn_method_core_cached_grade_details(`ptr`: Long,`flow`: RustBuffer.ByValue,`semesterId`: RustBuffer.ByValue,`courseId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_vtop_ffi_fn_method_core_cached_grade_history(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_vtop_ffi_fn_method_core_cached_grades(`ptr`: Long,`flow`: RustBuffer.ByValue,`semesterId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_vtop_ffi_fn_method_core_fetch_grade_details(`ptr`: Long,`flow`: RustBuffer.ByValue,`semesterId`: RustBuffer.ByValue,`courseId`: RustBuffer.ByValue,
-    ): Long
-    external fun uniffi_vtop_ffi_fn_method_core_fetch_grade_history(`ptr`: Long,`flow`: RustBuffer.ByValue,
-    ): Long
-    external fun uniffi_vtop_ffi_fn_method_core_fetch_grades(`ptr`: Long,`flow`: RustBuffer.ByValue,`semesterId`: RustBuffer.ByValue,
-    ): Long
-    external fun uniffi_vtop_ffi_fn_method_core_planner_courses(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_vtop_ffi_fn_method_core_cached_marks(`ptr`: Long,`flow`: RustBuffer.ByValue,`semesterId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_vtop_ffi_fn_method_core_fetch_marks(`ptr`: Long,`flow`: RustBuffer.ByValue,`semesterId`: RustBuffer.ByValue,
-    ): Long
-    external fun uniffi_vtop_ffi_fn_method_core_apply_general_outing(`ptr`: Long,`flow`: RustBuffer.ByValue,`form`: RustBufferGeneralOutingForm.ByValue,
-    ): Long
-    external fun uniffi_vtop_ffi_fn_method_core_apply_weekend_outing(`ptr`: Long,`flow`: RustBuffer.ByValue,`form`: RustBufferWeekendOutingForm.ByValue,
-    ): Long
-    external fun uniffi_vtop_ffi_fn_method_core_cached_general_outing(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_vtop_ffi_fn_method_core_cached_weekend_outing(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_vtop_ffi_fn_method_core_cancel_outing(`ptr`: Long,`flow`: RustBuffer.ByValue,`kind`: RustBufferOutingKind.ByValue,`cancelId`: RustBuffer.ByValue,
-    ): Long
-    external fun uniffi_vtop_ffi_fn_method_core_fetch_general_outing(`ptr`: Long,`flow`: RustBuffer.ByValue,
-    ): Long
-    external fun uniffi_vtop_ffi_fn_method_core_fetch_weekend_outing(`ptr`: Long,`flow`: RustBuffer.ByValue,
-    ): Long
-    external fun uniffi_vtop_ffi_fn_method_core_outing_pass_link(`ptr`: Long,`flow`: RustBuffer.ByValue,`kind`: RustBufferOutingKind.ByValue,`passId`: RustBuffer.ByValue,
-    ): Long
-    external fun uniffi_vtop_ffi_fn_method_core_cached_profile(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_vtop_ffi_fn_method_core_fetch_profile(`ptr`: Long,`flow`: RustBuffer.ByValue,
-    ): Long
-    external fun uniffi_vtop_ffi_fn_method_core_cached_timetable(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_vtop_ffi_fn_method_core_fetch_timetable(`ptr`: Long,`flow`: RustBuffer.ByValue,
-    ): Long
-    external fun uniffi_vtop_ffi_fn_method_core_next_classes(`ptr`: Long,`flow`: RustBuffer.ByValue,`nowUnix`: Long,`utcOffsetMinutes`: Int,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_vtop_ffi_fn_method_core_timetable_days(`ptr`: Long,`flow`: RustBuffer.ByValue,`fromDay`: Int,`count`: Int,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_vtop_ffi_fn_method_core_cached_wrapped(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_vtop_ffi_fn_method_core_fetch_wrapped_previous(`ptr`: Long,`flow`: RustBuffer.ByValue,
-    ): Long
-    external fun uniffi_vtop_ffi_fn_method_core_wrapped_missing_days(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_vtop_ffi_fn_method_core_wrapped_stale(`ptr`: Long,`flow`: RustBuffer.ByValue,`semesterId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBufferWrappedStale.ByValue
-    external fun uniffi_vtop_ffi_fn_method_core_has_server_identity(`ptr`: Long,`flow`: RustBuffer.ByValue,
-    ): Long
-    external fun uniffi_vtop_ffi_fn_method_core_live_changes(`ptr`: Long,`flow`: RustBuffer.ByValue,`topic`: RustBufferLiveTopic.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Int
-    external fun uniffi_vtop_ffi_fn_method_core_live_watch(`ptr`: Long,`flow`: RustBuffer.ByValue,`topic`: RustBufferLiveTopic.ByValue,`listener`: Long,
-    ): Long
-    external fun uniffi_vtop_ffi_fn_method_core_prove_in_background(`ptr`: Long,`flow`: RustBuffer.ByValue,`network`: RustBufferProofConnectivity.ByValue,
-    ): Long
-    external fun uniffi_vtop_ffi_fn_method_core_wait_server_identity(`ptr`: Long,`flow`: RustBuffer.ByValue,
-    ): Long
-    external fun uniffi_vtop_ffi_fn_method_core_consent_answer(`ptr`: Long,`flow`: RustBuffer.ByValue,`id`: Long,`answer`: RustBufferConsentAnswer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    external fun uniffi_vtop_ffi_fn_method_core_cookie_consent_remembered(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_vtop_ffi_fn_method_core_forget_cookie_consent(`ptr`: Long,`flow`: RustBuffer.ByValue,`kind`: RustBufferCookieKind.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    external fun uniffi_vtop_ffi_fn_method_core_remember_cookie_consent(`ptr`: Long,`flow`: RustBuffer.ByValue,`kind`: RustBufferCookieKind.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    external fun uniffi_vtop_ffi_fn_method_core_reset_cookie_consent(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    external fun uniffi_vtop_ffi_fn_method_core_check_forwarding(`ptr`: Long,`flow`: RustBuffer.ByValue,
-    ): Long
-    external fun uniffi_vtop_ffi_fn_method_core_dismiss_forwarding_hint(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBufferForwarding.ByValue
-    external fun uniffi_vtop_ffi_fn_method_core_fetch_forwarded_otp(`ptr`: Long,`flow`: RustBuffer.ByValue,`since`: Long,
-    ): Long
-    external fun uniffi_vtop_ffi_fn_method_core_forwarding_status(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBufferForwarding.ByValue
-    external fun uniffi_vtop_ffi_fn_method_core_ignore_forwarding_confirm(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBufferForwarding.ByValue
-    external fun uniffi_vtop_ffi_fn_method_core_keep_forwarding(`ptr`: Long,`flow`: RustBuffer.ByValue,
-    ): Long
-    external fun uniffi_vtop_ffi_fn_method_core_leave_old_forwarding(`ptr`: Long,`flow`: RustBuffer.ByValue,
-    ): Long
-    external fun uniffi_vtop_ffi_fn_method_core_mark_forwarding_done(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBufferForwarding.ByValue
-    external fun uniffi_vtop_ffi_fn_method_core_note_typed_otp(`ptr`: Long,`flow`: RustBuffer.ByValue,`at`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBufferForwarding.ByValue
     external fun uniffi_vtop_ffi_fn_method_core_opened_forwarding_confirm(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBufferForwarding.ByValue
-    external fun uniffi_vtop_ffi_fn_method_core_set_up_forwarding(`ptr`: Long,`flow`: RustBuffer.ByValue,
+    external fun uniffi_vtop_ffi_fn_method_core_outing_pass_link(`ptr`: Long,`flow`: RustBuffer.ByValue,`kind`: RustBufferOutingKind.ByValue,`passId`: RustBuffer.ByValue,
     ): Long
-    external fun uniffi_vtop_ffi_fn_method_core_turn_off_forwarding(`ptr`: Long,`flow`: RustBuffer.ByValue,
-    ): Long
-    external fun uniffi_vtop_ffi_fn_method_core_answer_handover(`ptr`: Long,`flow`: RustBuffer.ByValue,`requestId`: RustBuffer.ByValue,`attempt`: Long,`limitSecs`: Int,
-    ): Long
-    external fun uniffi_vtop_ffi_fn_method_core_handover(`ptr`: Long,`flow`: RustBuffer.ByValue,`event`: RustBufferHandoverEvent.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_vtop_ffi_fn_method_core_outing_updates(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_vtop_ffi_fn_method_core_connected_apps(`ptr`: Long,`flow`: RustBuffer.ByValue,
-    ): Long
-    external fun uniffi_vtop_ffi_fn_method_core_create_key(`ptr`: Long,`flow`: RustBuffer.ByValue,`outings`: Byte,`pairCode`: RustBuffer.ByValue,`name`: RustBuffer.ByValue,
-    ): Long
-    external fun uniffi_vtop_ffi_fn_method_core_link_phone(`ptr`: Long,`flow`: RustBuffer.ByValue,
-    ): Long
-    external fun uniffi_vtop_ffi_fn_method_core_move_keys(`ptr`: Long,`flow`: RustBuffer.ByValue,`from`: RustBuffer.ByValue,
+    external fun uniffi_vtop_ffi_fn_method_core_page_watch(`ptr`: Long,`flow`: RustBuffer.ByValue,`page`: RustBufferPageId.ByValue,`item`: RustBuffer.ByValue,`listener`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Long
     external fun uniffi_vtop_ffi_fn_method_core_pair_app(`ptr`: Long,`flow`: RustBuffer.ByValue,`code`: RustBuffer.ByValue,
     ): Long
+    external fun uniffi_vtop_ffi_fn_method_core_password_rejected_on_server(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
     external fun uniffi_vtop_ffi_fn_method_core_pending_session_requests(`ptr`: Long,`flow`: RustBuffer.ByValue,
     ): Long
-    external fun uniffi_vtop_ffi_fn_method_core_rename_key(`ptr`: Long,`flow`: RustBuffer.ByValue,`id`: RustBuffer.ByValue,`name`: RustBuffer.ByValue,
-    ): Long
-    external fun uniffi_vtop_ffi_fn_method_core_revoke_key(`ptr`: Long,`flow`: RustBuffer.ByValue,`id`: RustBuffer.ByValue,
-    ): Long
-    external fun uniffi_vtop_ffi_fn_method_core_set_key_outings(`ptr`: Long,`flow`: RustBuffer.ByValue,`id`: RustBuffer.ByValue,`outings`: Byte,
-    ): Long
-    external fun uniffi_vtop_ffi_fn_method_core_set_key_session(`ptr`: Long,`flow`: RustBuffer.ByValue,`id`: RustBuffer.ByValue,`session`: Byte,
-    ): Long
-    external fun uniffi_vtop_ffi_fn_method_core_ask_regno_sharing(`ptr`: Long,`flow`: RustBuffer.ByValue,`ask`: RustBufferRegnoAsk.ByValue,
+    external fun uniffi_vtop_ffi_fn_method_core_planner_courses(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_vtop_ffi_fn_method_core_preview_mess_menu(`ptr`: Long,`flow`: RustBuffer.ByValue,`tables`: RustBuffer.ByValue,`fileName`: RustBuffer.ByValue,`nowMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBufferMessPreview.ByValue
+    external fun uniffi_vtop_ffi_fn_method_core_prove_in_background(`ptr`: Long,`flow`: RustBuffer.ByValue,`network`: RustBufferProofConnectivity.ByValue,
     ): Long
     external fun uniffi_vtop_ffi_fn_method_core_regno_sharing(`ptr`: Long,`flow`: RustBuffer.ByValue,
     ): Long
-    external fun uniffi_vtop_ffi_fn_method_core_set_regno_sharing(`ptr`: Long,`flow`: RustBuffer.ByValue,`answer`: RustBufferRegnoAnswer.ByValue,
-    ): Long
-    external fun uniffi_vtop_ffi_fn_method_core_route_status(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBufferRouteStatus.ByValue
-    external fun uniffi_vtop_ffi_fn_method_core_set_route(`ptr`: Long,`flow`: RustBuffer.ByValue,`route`: RustBufferRoute.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_vtop_ffi_fn_method_core_remember_cookie_consent(`ptr`: Long,`flow`: RustBuffer.ByValue,`kind`: RustBufferCookieKind.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
-    external fun uniffi_vtop_ffi_fn_method_core_fetch_pages(`ptr`: Long,`flow`: RustBuffer.ByValue,`names`: RustBuffer.ByValue,
-    ): Long
-    external fun uniffi_vtop_ffi_fn_method_core_clear_server_session(`ptr`: Long,`flow`: RustBuffer.ByValue,
-    ): Long
-    external fun uniffi_vtop_ffi_fn_method_core_clear_server_sign_ins(`ptr`: Long,`flow`: RustBuffer.ByValue,
-    ): Long
-    external fun uniffi_vtop_ffi_fn_method_core_delete_forwarding_everywhere(`ptr`: Long,`flow`: RustBuffer.ByValue,
-    ): Long
-    external fun uniffi_vtop_ffi_fn_method_core_delete_server_account(`ptr`: Long,`flow`: RustBuffer.ByValue,
-    ): Long
-    external fun uniffi_vtop_ffi_fn_method_core_delete_server_device(`ptr`: Long,`flow`: RustBuffer.ByValue,
-    ): Long
-    external fun uniffi_vtop_ffi_fn_method_core_forget_server_password(`ptr`: Long,`flow`: RustBuffer.ByValue,
-    ): Long
-    external fun uniffi_vtop_ffi_fn_method_core_forwarding_phones(`ptr`: Long,`flow`: RustBuffer.ByValue,
-    ): Long
     external fun uniffi_vtop_ffi_fn_method_core_remove_forwarding_phone(`ptr`: Long,`flow`: RustBuffer.ByValue,`id`: RustBuffer.ByValue,
     ): Long
     external fun uniffi_vtop_ffi_fn_method_core_remove_phone(`ptr`: Long,`flow`: RustBuffer.ByValue,`id`: RustBuffer.ByValue,
     ): Long
+    external fun uniffi_vtop_ffi_fn_method_core_rename_key(`ptr`: Long,`flow`: RustBuffer.ByValue,`id`: RustBuffer.ByValue,`name`: RustBuffer.ByValue,
+    ): Long
+    external fun uniffi_vtop_ffi_fn_method_core_resend_otp(`ptr`: Long,`flow`: RustBuffer.ByValue,
+    ): Long
     external fun uniffi_vtop_ffi_fn_method_core_resend_server_password(`ptr`: Long,`flow`: RustBuffer.ByValue,`gmail`: RustBuffer.ByValue,
     ): Long
+    external fun uniffi_vtop_ffi_fn_method_core_reset_cookie_consent(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_vtop_ffi_fn_method_core_resumes(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Int
+    external fun uniffi_vtop_ffi_fn_method_core_revoke_key(`ptr`: Long,`flow`: RustBuffer.ByValue,`id`: RustBuffer.ByValue,
+    ): Long
+    external fun uniffi_vtop_ffi_fn_method_core_route_status(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBufferRouteStatus.ByValue
     external fun uniffi_vtop_ffi_fn_method_core_save_server_password(`ptr`: Long,`flow`: RustBuffer.ByValue,`gmail`: RustBuffer.ByValue,
+    ): Long
+    external fun uniffi_vtop_ffi_fn_method_core_saved_account(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_vtop_ffi_fn_method_core_saved_password(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_vtop_ffi_fn_method_core_select_semester(`ptr`: Long,`flow`: RustBuffer.ByValue,`id`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_vtop_ffi_fn_method_core_semester_pick(`ptr`: Long,`flow`: RustBuffer.ByValue,`id`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
+    external fun uniffi_vtop_ffi_fn_method_core_semester_read_cache(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBufferSemesterState.ByValue
+    external fun uniffi_vtop_ffi_fn_method_core_semester_refresh(`ptr`: Long,`flow`: RustBuffer.ByValue,`trigger`: RustBuffer.ByValue,
     ): Long
     external fun uniffi_vtop_ffi_fn_method_core_send_server_semester(`ptr`: Long,`flow`: RustBuffer.ByValue,
     ): Long
@@ -2353,153 +2345,85 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_vtop_ffi_fn_method_core_server_sign_ins(`ptr`: Long,`flow`: RustBuffer.ByValue,
     ): Long
+    external fun uniffi_vtop_ffi_fn_method_core_set_events(`ptr`: Long,`events`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_vtop_ffi_fn_method_core_set_key_outings(`ptr`: Long,`flow`: RustBuffer.ByValue,`id`: RustBuffer.ByValue,`outings`: Byte,
+    ): Long
+    external fun uniffi_vtop_ffi_fn_method_core_set_key_session(`ptr`: Long,`flow`: RustBuffer.ByValue,`id`: RustBuffer.ByValue,`session`: Byte,
+    ): Long
+    external fun uniffi_vtop_ffi_fn_method_core_set_push_token(`ptr`: Long,`flow`: RustBuffer.ByValue,`token`: RustBuffer.ByValue,
+    ): Long
+    external fun uniffi_vtop_ffi_fn_method_core_set_regno_sharing(`ptr`: Long,`flow`: RustBuffer.ByValue,`answer`: RustBufferRegnoAnswer.ByValue,
+    ): Long
+    external fun uniffi_vtop_ffi_fn_method_core_set_route(`ptr`: Long,`flow`: RustBuffer.ByValue,`route`: RustBufferRoute.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
     external fun uniffi_vtop_ffi_fn_method_core_set_server_storage(`ptr`: Long,`flow`: RustBuffer.ByValue,`enabled`: Byte,
+    ): Long
+    external fun uniffi_vtop_ffi_fn_method_core_set_sync_health(`ptr`: Long,`flow`: RustBuffer.ByValue,`health`: RustBufferSyncHealth.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBufferSyncHealth.ByValue
+    external fun uniffi_vtop_ffi_fn_method_core_set_up_forwarding(`ptr`: Long,`flow`: RustBuffer.ByValue,
     ): Long
     external fun uniffi_vtop_ffi_fn_method_core_set_vault_options(`ptr`: Long,`flow`: RustBuffer.ByValue,`options`: RustBufferVaultOptions.ByValue,
     ): Long
-    external fun uniffi_vtop_ffi_fn_method_core_sign_out_of_server(`ptr`: Long,`flow`: RustBuffer.ByValue,`everywhere`: Byte,
-    ): Long
-    external fun uniffi_vtop_ffi_fn_method_core_cancel_fetches(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    external fun uniffi_vtop_ffi_fn_method_core_track_end(`ptr`: Long,`flow`: RustBuffer.ByValue,`id`: Long,`how`: RustBufferTrackEnd.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    external fun uniffi_vtop_ffi_fn_method_core_track_start(`ptr`: Long,`flow`: RustBuffer.ByValue,`label`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Long
-    external fun uniffi_vtop_ffi_fn_method_core_timetable_calendar_if_old(`ptr`: Long,`semester`: RustBuffer.ByValue,
-    ): Long
-    external fun uniffi_vtop_ffi_fn_method_core_timetable_exams_if_exam_today(`ptr`: Long,`semester`: RustBuffer.ByValue,
-    ): Long
-    external fun uniffi_vtop_ffi_fn_method_core_semester_pick(`ptr`: Long,`flow`: RustBuffer.ByValue,`id`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Byte
-    external fun uniffi_vtop_ffi_fn_method_core_semester_read_cache(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBufferSemesterState.ByValue
-    external fun uniffi_vtop_ffi_fn_method_core_semester_refresh(`ptr`: Long,`flow`: RustBuffer.ByValue,`trigger`: RustBuffer.ByValue,
-    ): Long
-    external fun uniffi_vtop_ffi_fn_method_core_cancel_otp(`ptr`: Long,`flow`: RustBuffer.ByValue,
-    ): Long
-    external fun uniffi_vtop_ffi_fn_method_core_ensure_fresh_session(`ptr`: Long,`flow`: RustBuffer.ByValue,`maxAgeSecs`: Long,
-    ): Long
-    external fun uniffi_vtop_ffi_fn_method_core_resend_otp(`ptr`: Long,`flow`: RustBuffer.ByValue,
-    ): Long
-    external fun uniffi_vtop_ffi_fn_method_core_saved_account(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_vtop_ffi_fn_method_core_saved_password(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
     external fun uniffi_vtop_ffi_fn_method_core_sign_in(`ptr`: Long,`flow`: RustBuffer.ByValue,`username`: RustBuffer.ByValue,`password`: RustBuffer.ByValue,
     ): Long
     external fun uniffi_vtop_ffi_fn_method_core_sign_out(`ptr`: Long,`flow`: RustBuffer.ByValue,`everywhere`: Byte,
     ): Long
+    external fun uniffi_vtop_ffi_fn_method_core_sign_out_of_server(`ptr`: Long,`flow`: RustBuffer.ByValue,`everywhere`: Byte,
+    ): Long
     external fun uniffi_vtop_ffi_fn_method_core_signed_in_user(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_vtop_ffi_fn_method_core_stale_attendance_details(`ptr`: Long,`flow`: RustBuffer.ByValue,`fromDay`: Int,`count`: Int,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_vtop_ffi_fn_method_core_submit_otp(`ptr`: Long,`flow`: RustBuffer.ByValue,`code`: RustBuffer.ByValue,
     ): Long
-    external fun uniffi_vtop_ffi_fn_method_core_watch_shell(`ptr`: Long,`listener`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Long
-    external fun uniffi_vtop_ffi_fn_method_core_enforce_store_cap(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    external fun uniffi_vtop_ffi_fn_method_core_password_rejected_on_server(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    external fun uniffi_vtop_ffi_fn_method_core_histories_refresh(`ptr`: Long,`flow`: RustBuffer.ByValue,`src`: RustBuffer.ByValue,`semester`: RustBuffer.ByValue,`keys`: RustBuffer.ByValue,
-    ): Long
     external fun uniffi_vtop_ffi_fn_method_core_sync(`ptr`: Long,`flow`: RustBuffer.ByValue,`kind`: RustBufferSyncKind.ByValue,`pageTimeoutMs`: RustBuffer.ByValue,
     ): Long
-    external fun uniffi_vtop_ffi_fn_method_core_set_sync_health(`ptr`: Long,`flow`: RustBuffer.ByValue,`health`: RustBufferSyncHealth.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBufferSyncHealth.ByValue
     external fun uniffi_vtop_ffi_fn_method_core_sync_health(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBufferSyncHealth.ByValue
     external fun uniffi_vtop_ffi_fn_method_core_sync_health_resume_if(`ptr`: Long,`flow`: RustBuffer.ByValue,`cleared`: RustBufferSyncResume.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBufferSyncHealth.ByValue
-    external fun uniffi_vtop_ffi_fn_method_core_follow_account(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_vtop_ffi_fn_method_core_timetable_calendar_if_old(`ptr`: Long,`semester`: RustBuffer.ByValue,
+    ): Long
+    external fun uniffi_vtop_ffi_fn_method_core_timetable_days(`ptr`: Long,`flow`: RustBuffer.ByValue,`fromDay`: Int,`count`: Int,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_vtop_ffi_fn_method_core_timetable_exams_if_exam_today(`ptr`: Long,`semester`: RustBuffer.ByValue,
+    ): Long
+    external fun uniffi_vtop_ffi_fn_method_core_track_end(`ptr`: Long,`flow`: RustBuffer.ByValue,`id`: Long,`how`: RustBufferTrackEnd.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
-    external fun uniffi_vtop_ffi_fn_method_core_onboarding_done(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
+    external fun uniffi_vtop_ffi_fn_method_core_track_start(`ptr`: Long,`flow`: RustBuffer.ByValue,`label`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Long
+    external fun uniffi_vtop_ffi_fn_method_core_turn_off_forwarding(`ptr`: Long,`flow`: RustBuffer.ByValue,
+    ): Long
+    external fun uniffi_vtop_ffi_fn_method_core_unseen_change_ids(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_vtop_ffi_fn_method_core_unseen_changes(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Int
     external fun uniffi_vtop_ffi_fn_method_core_vtop_recent(`ptr`: Long,`flow`: RustBuffer.ByValue,`legacy`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_vtop_ffi_fn_method_core_vtop_visited(`ptr`: Long,`flow`: RustBuffer.ByValue,`page`: RustBufferVtopRecentPage.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    external fun uniffi_vtop_ffi_fn_method_core_wait_server_identity(`ptr`: Long,`flow`: RustBuffer.ByValue,
+    ): Long
+    external fun uniffi_vtop_ffi_fn_method_core_watch_shell(`ptr`: Long,`listener`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Long
     external fun uniffi_vtop_ffi_fn_method_core_web_session(`ptr`: Long,`flow`: RustBuffer.ByValue,`force`: Byte,
     ): Long
-    external fun uniffi_vtop_ffi_fn_clone_appevents(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Long
-    external fun uniffi_vtop_ffi_fn_free_appevents(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    external fun uniffi_vtop_ffi_fn_init_callback_vtable_appevents(`vtable`: UniffiVTableCallbackInterfaceAppEvents,
-    ): Unit
-    external fun uniffi_vtop_ffi_fn_method_appevents_on_background_problem(`ptr`: Long,`problem`: RustBufferProblem.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    external fun uniffi_vtop_ffi_fn_method_appevents_on_handover_status(`ptr`: Long,`flow`: RustBuffer.ByValue,`requestId`: RustBuffer.ByValue,`status`: RustBufferHandoverStatus.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    external fun uniffi_vtop_ffi_fn_method_appevents_is_flow_unattended(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Byte
-    external fun uniffi_vtop_ffi_fn_clone_cookieport(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Long
-    external fun uniffi_vtop_ffi_fn_free_cookieport(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    external fun uniffi_vtop_ffi_fn_init_callback_vtable_cookieport(`vtable`: UniffiVTableCallbackInterfaceCookiePort,
-    ): Unit
-    external fun uniffi_vtop_ffi_fn_method_cookieport_cookie(`ptr`: Long,`url`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_vtop_ffi_fn_method_core_wrapped_missing_days(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_vtop_ffi_fn_method_cookieport_set_cookies(`ptr`: Long,`url`: RustBuffer.ByValue,`cookies`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_vtop_ffi_fn_method_core_wrapped_stale(`ptr`: Long,`flow`: RustBuffer.ByValue,`semesterId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBufferWrappedStale.ByValue
+    external fun uniffi_vtop_ffi_fn_method_core_ws_on_closed(`ptr`: Long,`id`: Long,`reason`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
-    external fun uniffi_vtop_ffi_fn_method_cookieport_clear(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_vtop_ffi_fn_method_core_ws_on_open(`ptr`: Long,`id`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
-    external fun uniffi_vtop_ffi_fn_method_cookieport_flush(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_vtop_ffi_fn_method_core_ws_on_text(`ptr`: Long,`id`: Long,`text`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
-    external fun uniffi_vtop_ffi_fn_clone_netport(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_vtop_ffi_fn_clone_livewatch(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Long
-    external fun uniffi_vtop_ffi_fn_free_netport(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_vtop_ffi_fn_free_livewatch(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
-    external fun uniffi_vtop_ffi_fn_init_callback_vtable_netport(`vtable`: UniffiVTableCallbackInterfaceNetPort,
-    ): Unit
-    external fun uniffi_vtop_ffi_fn_method_netport_http_send(`ptr`: Long,`request`: RustBufferHttpRequest.ByValue,
-    ): Long
-    external fun uniffi_vtop_ffi_fn_method_netport_ws_open(`ptr`: Long,`id`: Long,`url`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    external fun uniffi_vtop_ffi_fn_method_netport_ws_send(`ptr`: Long,`id`: Long,`text`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Byte
-    external fun uniffi_vtop_ffi_fn_method_netport_ws_disconnect(`ptr`: Long,`id`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    external fun uniffi_vtop_ffi_fn_method_netport_proof_ws_open(`ptr`: Long,`url`: RustBuffer.ByValue,`headers`: RustBuffer.ByValue,`timeoutMs`: Int,
-    ): Long
-    external fun uniffi_vtop_ffi_fn_method_netport_proof_ws_send(`ptr`: Long,`id`: Long,`data`: RustBuffer.ByValue,
-    ): Long
-    external fun uniffi_vtop_ffi_fn_method_netport_proof_ws_receive(`ptr`: Long,`id`: Long,
-    ): Long
-    external fun uniffi_vtop_ffi_fn_method_netport_proof_ws_shutdown(`ptr`: Long,`id`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    external fun uniffi_vtop_ffi_fn_method_netport_udp_open(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Long
-    external fun uniffi_vtop_ffi_fn_method_netport_udp_send(`ptr`: Long,`id`: Long,`ip`: RustBuffer.ByValue,`port`: Short,`data`: RustBuffer.ByValue,
-    ): Long
-    external fun uniffi_vtop_ffi_fn_method_netport_udp_receive(`ptr`: Long,`id`: Long,`timeoutMs`: Int,
-    ): Long
-    external fun uniffi_vtop_ffi_fn_method_netport_udp_shutdown(`ptr`: Long,`id`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    external fun uniffi_vtop_ffi_fn_method_netport_udp_resolve(`ptr`: Long,`host`: RustBuffer.ByValue,`timeoutMs`: Int,
-    ): Long
-    external fun uniffi_vtop_ffi_fn_clone_secretport(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Long
-    external fun uniffi_vtop_ffi_fn_free_secretport(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    external fun uniffi_vtop_ffi_fn_init_callback_vtable_secretport(`vtable`: UniffiVTableCallbackInterfaceSecretPort,
-    ): Unit
-    external fun uniffi_vtop_ffi_fn_method_secretport_seal(`ptr`: Long,`alias`: RustBuffer.ByValue,`plain`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_vtop_ffi_fn_method_secretport_open(`ptr`: Long,`alias`: RustBuffer.ByValue,`sealed`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBufferSecretOpen.ByValue
-    external fun uniffi_vtop_ffi_fn_clone_systemport(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Long
-    external fun uniffi_vtop_ffi_fn_free_systemport(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    external fun uniffi_vtop_ffi_fn_init_callback_vtable_systemport(`vtable`: UniffiVTableCallbackInterfaceSystemPort,
-    ): Unit
-    external fun uniffi_vtop_ffi_fn_method_systemport_open_url(`ptr`: Long,`url`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    external fun uniffi_vtop_ffi_fn_method_systemport_connectivity(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBufferProofConnectivity.ByValue
-    external fun uniffi_vtop_ffi_fn_method_systemport_trust_roots(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_vtop_ffi_fn_method_systemport_on_platform_cleanup(`ptr`: Long,`kind`: RustBufferPlatformCleanup.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_vtop_ffi_fn_method_livewatch_stop(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     external fun uniffi_vtop_ffi_fn_clone_logview(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Long
@@ -2537,6 +2461,118 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_vtop_ffi_fn_method_otpentry_view(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBufferOtpEntryView.ByValue
+    external fun uniffi_vtop_ffi_fn_clone_pagewatch(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Long
+    external fun uniffi_vtop_ffi_fn_free_pagewatch(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_vtop_ffi_fn_method_pagewatch_key(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_vtop_ffi_fn_method_pagewatch_refresh(`ptr`: Long,`flow`: RustBuffer.ByValue,`trigger`: RustBuffer.ByValue,`user`: Byte,
+    ): Long
+    external fun uniffi_vtop_ffi_fn_method_pagewatch_reload_cache(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_vtop_ffi_fn_method_pagewatch_shown(`ptr`: Long,`on`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_vtop_ffi_fn_method_pagewatch_stop(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_vtop_ffi_fn_clone_settingsstore(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Long
+    external fun uniffi_vtop_ffi_fn_free_settingsstore(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_vtop_ffi_fn_constructor_settingsstore_open(`dir`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Long
+    external fun uniffi_vtop_ffi_fn_method_settingsstore_get(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBufferSettings.ByValue
+    external fun uniffi_vtop_ffi_fn_method_settingsstore_import(`ptr`: Long,`prefs`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBufferSettings.ByValue
+    external fun uniffi_vtop_ffi_fn_method_settingsstore_import_legacy(`ptr`: Long,`prefs`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBufferSettings.ByValue
+    external fun uniffi_vtop_ffi_fn_method_settingsstore_needs_import(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
+    external fun uniffi_vtop_ffi_fn_method_settingsstore_set(`ptr`: Long,`change`: RustBufferSettingChange.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBufferSettings.ByValue
+    external fun uniffi_vtop_ffi_fn_clone_shellwatch(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Long
+    external fun uniffi_vtop_ffi_fn_free_shellwatch(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_vtop_ffi_fn_method_shellwatch_stop(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_vtop_ffi_fn_clone_appevents(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Long
+    external fun uniffi_vtop_ffi_fn_free_appevents(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_vtop_ffi_fn_init_callback_vtable_appevents(`vtable`: UniffiVTableCallbackInterfaceAppEvents,
+    ): Unit
+    external fun uniffi_vtop_ffi_fn_method_appevents_on_background_problem(`ptr`: Long,`problem`: RustBufferProblem.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_vtop_ffi_fn_method_appevents_on_handover_status(`ptr`: Long,`flow`: RustBuffer.ByValue,`requestId`: RustBuffer.ByValue,`status`: RustBufferHandoverStatus.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_vtop_ffi_fn_method_appevents_is_flow_unattended(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
+    external fun uniffi_vtop_ffi_fn_clone_biometricprogress(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Long
+    external fun uniffi_vtop_ffi_fn_free_biometricprogress(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_vtop_ffi_fn_init_callback_vtable_biometricprogress(`vtable`: UniffiVTableCallbackInterfaceBiometricProgress,
+    ): Unit
+    external fun uniffi_vtop_ffi_fn_method_biometricprogress_on_progress(`ptr`: Long,`done`: Int,`total`: Int,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_vtop_ffi_fn_clone_cookieport(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Long
+    external fun uniffi_vtop_ffi_fn_free_cookieport(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_vtop_ffi_fn_init_callback_vtable_cookieport(`vtable`: UniffiVTableCallbackInterfaceCookiePort,
+    ): Unit
+    external fun uniffi_vtop_ffi_fn_method_cookieport_cookie(`ptr`: Long,`url`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_vtop_ffi_fn_method_cookieport_set_cookies(`ptr`: Long,`url`: RustBuffer.ByValue,`cookies`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_vtop_ffi_fn_method_cookieport_clear(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_vtop_ffi_fn_method_cookieport_flush(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_vtop_ffi_fn_clone_livelistener(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Long
+    external fun uniffi_vtop_ffi_fn_free_livelistener(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_vtop_ffi_fn_init_callback_vtable_livelistener(`vtable`: UniffiVTableCallbackInterfaceLiveListener,
+    ): Unit
+    external fun uniffi_vtop_ffi_fn_method_livelistener_on_change(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_vtop_ffi_fn_method_livelistener_on_error(`ptr`: Long,`error`: RustBufferLiveError.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_vtop_ffi_fn_clone_netport(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Long
+    external fun uniffi_vtop_ffi_fn_free_netport(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_vtop_ffi_fn_init_callback_vtable_netport(`vtable`: UniffiVTableCallbackInterfaceNetPort,
+    ): Unit
+    external fun uniffi_vtop_ffi_fn_method_netport_http_send(`ptr`: Long,`request`: RustBufferHttpRequest.ByValue,
+    ): Long
+    external fun uniffi_vtop_ffi_fn_method_netport_ws_open(`ptr`: Long,`id`: Long,`url`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_vtop_ffi_fn_method_netport_ws_send(`ptr`: Long,`id`: Long,`text`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
+    external fun uniffi_vtop_ffi_fn_method_netport_ws_disconnect(`ptr`: Long,`id`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_vtop_ffi_fn_method_netport_proof_ws_open(`ptr`: Long,`url`: RustBuffer.ByValue,`headers`: RustBuffer.ByValue,`timeoutMs`: Int,
+    ): Long
+    external fun uniffi_vtop_ffi_fn_method_netport_proof_ws_send(`ptr`: Long,`id`: Long,`data`: RustBuffer.ByValue,
+    ): Long
+    external fun uniffi_vtop_ffi_fn_method_netport_proof_ws_receive(`ptr`: Long,`id`: Long,
+    ): Long
+    external fun uniffi_vtop_ffi_fn_method_netport_proof_ws_shutdown(`ptr`: Long,`id`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_vtop_ffi_fn_method_netport_udp_open(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Long
+    external fun uniffi_vtop_ffi_fn_method_netport_udp_send(`ptr`: Long,`id`: Long,`ip`: RustBuffer.ByValue,`port`: Short,`data`: RustBuffer.ByValue,
+    ): Long
+    external fun uniffi_vtop_ffi_fn_method_netport_udp_receive(`ptr`: Long,`id`: Long,`timeoutMs`: Int,
+    ): Long
+    external fun uniffi_vtop_ffi_fn_method_netport_udp_shutdown(`ptr`: Long,`id`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_vtop_ffi_fn_method_netport_udp_resolve(`ptr`: Long,`host`: RustBuffer.ByValue,`timeoutMs`: Int,
+    ): Long
     external fun uniffi_vtop_ffi_fn_clone_otpentrylistener(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Long
     external fun uniffi_vtop_ffi_fn_free_otpentrylistener(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
@@ -2555,60 +2591,16 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_vtop_ffi_fn_method_pagelistener_on_status(`ptr`: Long,`status`: RustBufferPageStatus.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
-    external fun uniffi_vtop_ffi_fn_clone_pagewatch(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_vtop_ffi_fn_clone_secretport(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Long
-    external fun uniffi_vtop_ffi_fn_free_pagewatch(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_vtop_ffi_fn_free_secretport(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
-    external fun uniffi_vtop_ffi_fn_method_pagewatch_key(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_vtop_ffi_fn_init_callback_vtable_secretport(`vtable`: UniffiVTableCallbackInterfaceSecretPort,
+    ): Unit
+    external fun uniffi_vtop_ffi_fn_method_secretport_seal(`ptr`: Long,`alias`: RustBuffer.ByValue,`plain`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_vtop_ffi_fn_method_pagewatch_refresh(`ptr`: Long,`flow`: RustBuffer.ByValue,`trigger`: RustBuffer.ByValue,`user`: Byte,
-    ): Long
-    external fun uniffi_vtop_ffi_fn_method_pagewatch_reload_cache(`ptr`: Long,`flow`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    external fun uniffi_vtop_ffi_fn_method_pagewatch_shown(`ptr`: Long,`on`: Byte,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    external fun uniffi_vtop_ffi_fn_method_pagewatch_stop(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    external fun uniffi_vtop_ffi_fn_clone_biometricprogress(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Long
-    external fun uniffi_vtop_ffi_fn_free_biometricprogress(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    external fun uniffi_vtop_ffi_fn_init_callback_vtable_biometricprogress(`vtable`: UniffiVTableCallbackInterfaceBiometricProgress,
-    ): Unit
-    external fun uniffi_vtop_ffi_fn_method_biometricprogress_on_progress(`ptr`: Long,`done`: Int,`total`: Int,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    external fun uniffi_vtop_ffi_fn_clone_livelistener(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Long
-    external fun uniffi_vtop_ffi_fn_free_livelistener(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    external fun uniffi_vtop_ffi_fn_init_callback_vtable_livelistener(`vtable`: UniffiVTableCallbackInterfaceLiveListener,
-    ): Unit
-    external fun uniffi_vtop_ffi_fn_method_livelistener_on_change(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    external fun uniffi_vtop_ffi_fn_method_livelistener_on_error(`ptr`: Long,`error`: RustBufferLiveError.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    external fun uniffi_vtop_ffi_fn_clone_livewatch(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Long
-    external fun uniffi_vtop_ffi_fn_free_livewatch(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    external fun uniffi_vtop_ffi_fn_method_livewatch_stop(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    external fun uniffi_vtop_ffi_fn_clone_settingsstore(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Long
-    external fun uniffi_vtop_ffi_fn_free_settingsstore(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    external fun uniffi_vtop_ffi_fn_constructor_settingsstore_open(`dir`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Long
-    external fun uniffi_vtop_ffi_fn_method_settingsstore_get(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBufferSettings.ByValue
-    external fun uniffi_vtop_ffi_fn_method_settingsstore_import(`ptr`: Long,`prefs`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBufferSettings.ByValue
-    external fun uniffi_vtop_ffi_fn_method_settingsstore_import_legacy(`ptr`: Long,`prefs`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBufferSettings.ByValue
-    external fun uniffi_vtop_ffi_fn_method_settingsstore_needs_import(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Byte
-    external fun uniffi_vtop_ffi_fn_method_settingsstore_set(`ptr`: Long,`change`: RustBufferSettingChange.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBufferSettings.ByValue
+    external fun uniffi_vtop_ffi_fn_method_secretport_open(`ptr`: Long,`alias`: RustBuffer.ByValue,`sealed`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBufferSecretOpen.ByValue
     external fun uniffi_vtop_ffi_fn_clone_shelllistener(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Long
     external fun uniffi_vtop_ffi_fn_free_shelllistener(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
@@ -2617,31 +2609,39 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_vtop_ffi_fn_method_shelllistener_on_shell(`ptr`: Long,`view`: RustBufferShellView.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
-    external fun uniffi_vtop_ffi_fn_clone_shellwatch(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_vtop_ffi_fn_clone_systemport(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Long
-    external fun uniffi_vtop_ffi_fn_free_shellwatch(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_vtop_ffi_fn_free_systemport(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
-    external fun uniffi_vtop_ffi_fn_method_shellwatch_stop(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_vtop_ffi_fn_init_callback_vtable_systemport(`vtable`: UniffiVTableCallbackInterfaceSystemPort,
     ): Unit
-    external fun uniffi_vtop_ffi_fn_func_gmail_parse_client(`bytes`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBufferGmailClient.ByValue
+    external fun uniffi_vtop_ffi_fn_method_systemport_open_url(`ptr`: Long,`url`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_vtop_ffi_fn_method_systemport_connectivity(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBufferProofConnectivity.ByValue
+    external fun uniffi_vtop_ffi_fn_method_systemport_trust_roots(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_vtop_ffi_fn_method_systemport_on_platform_cleanup(`ptr`: Long,`kind`: RustBufferPlatformCleanup.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
     external fun uniffi_vtop_ffi_fn_func_activity_save(`cacheDir`: RustBuffer.ByValue,`since`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
+    external fun uniffi_vtop_ffi_fn_func_batched_pages(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_vtop_ffi_fn_func_biometric_backoff_secs(uniffi_out_err: UniffiRustCallStatus, 
+    ): Long
+    external fun uniffi_vtop_ffi_fn_func_default_server(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_vtop_ffi_fn_func_gmail_otp(`messageJson`: RustBuffer.ByValue,`since`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_vtop_ffi_fn_func_gmail_parse_client(`bytes`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBufferGmailClient.ByValue
     external fun uniffi_vtop_ffi_fn_func_log_event(`level`: RustBuffer.ByValue,`src`: RustBuffer.ByValue,`flow`: RustBuffer.ByValue,`msg`: RustBuffer.ByValue,`fields`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     external fun uniffi_vtop_ffi_fn_func_obs_init(`dataDir`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     external fun uniffi_vtop_ffi_fn_func_otp_lifetime_secs(uniffi_out_err: UniffiRustCallStatus, 
     ): Int
-    external fun uniffi_vtop_ffi_fn_func_biometric_backoff_secs(uniffi_out_err: UniffiRustCallStatus, 
-    ): Long
-    external fun uniffi_vtop_ffi_fn_func_gmail_otp(`messageJson`: RustBuffer.ByValue,`since`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_vtop_ffi_fn_func_default_server(uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
     external fun uniffi_vtop_ffi_fn_func_pair_code(`text`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_vtop_ffi_fn_func_batched_pages(uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_vtop_ffi_fn_func_vtop_intermediate_ca(uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -2764,691 +2764,766 @@ private fun uniffiCheckContractApiVersion(lib: IntegrityCheckingUniffiLib) {
 }
 @Suppress("UNUSED_PARAMETER")
 private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
-    if ((lib.uniffi_vtop_ffi_checksum_func_gmail_parse_client() and 0xFFFF) != 12481) {
+    if ((lib.uniffi_vtop_ffi_checksum_func_activity_save() and 0xFFFF) != 57136) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_func_activity_save() and 0xFFFF) != 47303) {
+    if ((lib.uniffi_vtop_ffi_checksum_func_batched_pages() and 0xFFFF) != 22118) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_func_log_event() and 0xFFFF) != 55439) {
+    if ((lib.uniffi_vtop_ffi_checksum_func_biometric_backoff_secs() and 0xFFFF) != 38983) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_func_obs_init() and 0xFFFF) != 61953) {
+    if ((lib.uniffi_vtop_ffi_checksum_func_default_server() and 0xFFFF) != 23175) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_func_otp_lifetime_secs() and 0xFFFF) != 49892) {
+    if ((lib.uniffi_vtop_ffi_checksum_func_gmail_otp() and 0xFFFF) != 30235) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_func_biometric_backoff_secs() and 0xFFFF) != 32703) {
+    if ((lib.uniffi_vtop_ffi_checksum_func_gmail_parse_client() and 0xFFFF) != 12411) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_func_gmail_otp() and 0xFFFF) != 37942) {
+    if ((lib.uniffi_vtop_ffi_checksum_func_log_event() and 0xFFFF) != 37319) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_func_default_server() and 0xFFFF) != 56080) {
+    if ((lib.uniffi_vtop_ffi_checksum_func_obs_init() and 0xFFFF) != 39164) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_func_pair_code() and 0xFFFF) != 62867) {
+    if ((lib.uniffi_vtop_ffi_checksum_func_otp_lifetime_secs() and 0xFFFF) != 56554) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_func_batched_pages() and 0xFFFF) != 25254) {
+    if ((lib.uniffi_vtop_ffi_checksum_func_pair_code() and 0xFFFF) != 12303) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_func_vtop_intermediate_ca() and 0xFFFF) != 39519) {
+    if ((lib.uniffi_vtop_ffi_checksum_func_vtop_intermediate_ca() and 0xFFFF) != 5743) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_cached_semesters() and 0xFFFF) != 44291) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_answer_handover() and 0xFFFF) != 36478) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_semesters() and 0xFFFF) != 31894) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_app_shown() and 0xFFFF) != 14117) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_select_semester() and 0xFFFF) != 9844) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_apply_general_outing() and 0xFFFF) != 39590) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_assistant() and 0xFFFF) != 30964) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_apply_weekend_outing() and 0xFFFF) != 33313) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_dev_clear_attendance() and 0xFFFF) != 19857) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_ask_regno_sharing() and 0xFFFF) != 58770) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_dev_clear_cache() and 0xFFFF) != 38603) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_assistant() and 0xFFFF) != 22076) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_dev_clear_session() and 0xFFFF) != 54586) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_attendance_outlook() and 0xFFFF) != 14739) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_dev_cookie_editor_json() and 0xFFFF) != 13113) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_await_otp() and 0xFFFF) != 11260) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_dev_drop_latest_history() and 0xFFFF) != 20130) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_biometric_refetch() and 0xFFFF) != 23893) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_dev_forwarding_server() and 0xFFFF) != 41813) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_biometric_run() and 0xFFFF) != 7516) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_dev_reset_semester() and 0xFFFF) != 61900) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_biometric_step() and 0xFFFF) != 11025) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_dev_set_account() and 0xFFFF) != 13603) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_cached_attendance() and 0xFFFF) != 43652) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_dev_set_forwarding_server() and 0xFFFF) != 64921) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_cached_attendance_detail() and 0xFFFF) != 10747) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_dev_simulate_changes() and 0xFFFF) != 8987) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_cached_biometric() and 0xFFFF) != 4814) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_set_push_token() and 0xFFFF) != 38052) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_cached_biometric_range() and 0xFFFF) != 18548) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_doc_add() and 0xFFFF) != 36467) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_cached_calendar() and 0xFFFF) != 2564) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_doc_opened() and 0xFFFF) != 4106) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_cached_course_page() and 0xFFFF) != 53396) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_doc_remove() and 0xFFFF) != 37805) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_cached_course_view() and 0xFFFF) != 57409) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_doc_rename() and 0xFFFF) != 14682) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_cached_exams() and 0xFFFF) != 38685) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_doc_save_view() and 0xFFFF) != 52348) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_cached_forwarding_guide() and 0xFFFF) != 39503) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_doc_set_mess_menu() and 0xFFFF) != 25783) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_cached_general_outing() and 0xFFFF) != 21601) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_docs() and 0xFFFF) != 15916) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_cached_grade_details() and 0xFFFF) != 32460) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_docs_active_mess_menu() and 0xFFFF) != 55324) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_cached_grade_history() and 0xFFFF) != 15112) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_docs_download_finished() and 0xFFFF) != 25386) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_cached_grades() and 0xFFFF) != 13407) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_docs_download_started() and 0xFFFF) != 1640) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_cached_guide_image() and 0xFFFF) != 10949) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_docs_downloads_pending() and 0xFFFF) != 36622) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_cached_marks() and 0xFFFF) != 16923) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_docs_query() and 0xFFFF) != 62836) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_cached_profile() and 0xFFFF) != 29342) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_docs_reconcile() and 0xFFFF) != 7559) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_cached_semesters() and 0xFFFF) != 27520) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_docs_remap() and 0xFFFF) != 31707) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_cached_timetable() and 0xFFFF) != 7974) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_docs_replace_all() and 0xFFFF) != 53701) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_cached_updates_guide() and 0xFFFF) != 35018) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_docs_sort() and 0xFFFF) != 12519) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_cached_weekend_outing() and 0xFFFF) != 19764) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_docs_sort_set() and 0xFFFF) != 61098) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_cached_wrapped() and 0xFFFF) != 29284) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_downloads_forget() and 0xFFFF) != 12244) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_calendar_plan() and 0xFFFF) != 39796) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_downloads_import() and 0xFFFF) != 13850) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_cancel_fetches() and 0xFFFF) != 55927) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_downloads_moved() and 0xFFFF) != 43182) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_cancel_otp() and 0xFFFF) != 33997) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_downloads_needs_import() and 0xFFFF) != 28289) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_cancel_outing() and 0xFFFF) != 8495) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_downloads_saved() and 0xFFFF) != 59280) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_changes() and 0xFFFF) != 19363) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_downloads_saved_by_name() and 0xFFFF) != 27192) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_changes_to_notify() and 0xFFFF) != 22708) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_downloads_saved_list() and 0xFFFF) != 29901) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_check_forwarding() and 0xFFFF) != 56537) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_app_shown() and 0xFFFF) != 11863) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_clear_changes() and 0xFFFF) != 62782) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_is_shown() and 0xFFFF) != 49585) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_clear_server_session() and 0xFFFF) != 63573) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_resumes() and 0xFFFF) != 40439) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_clear_server_sign_ins() and 0xFFFF) != 58867) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_set_events() and 0xFFFF) != 30209) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_connected_apps() and 0xFFFF) != 43716) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_gmail_account() and 0xFFFF) != 14684) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_consent_answer() and 0xFFFF) != 24681) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_gmail_connect() and 0xFFFF) != 34502) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_cookie_consent_remembered() and 0xFFFF) != 46187) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_gmail_disconnect() and 0xFFFF) != 54280) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_course_file_link() and 0xFFFF) != 26267) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_gmail_find_otp() and 0xFFFF) != 40587) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_course_plan_link() and 0xFFFF) != 32761) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_gmail_set_delete_after_reading() and 0xFFFF) != 11205) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_create_key() and 0xFFFF) != 4480) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_gmail_tidy_up() and 0xFFFF) != 22695) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_delete_forwarding_everywhere() and 0xFFFF) != 58820) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_cached_forwarding_guide() and 0xFFFF) != 4642) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_delete_server_account() and 0xFFFF) != 101) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_cached_guide_image() and 0xFFFF) != 18932) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_delete_server_device() and 0xFFFF) != 2853) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_cached_updates_guide() and 0xFFFF) != 54342) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_dev_clear_attendance() and 0xFFFF) != 48325) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_forwarding_guide() and 0xFFFF) != 12540) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_dev_clear_cache() and 0xFFFF) != 32128) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_guide_image() and 0xFFFF) != 4835) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_dev_clear_session() and 0xFFFF) != 63502) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_updates_guide() and 0xFFFF) != 64995) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_dev_cookie_editor_json() and 0xFFFF) != 61520) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_ws_on_closed() and 0xFFFF) != 12015) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_dev_drop_latest_history() and 0xFFFF) != 28652) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_ws_on_open() and 0xFFFF) != 49203) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_dev_forwarding_server() and 0xFFFF) != 33101) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_ws_on_text() and 0xFFFF) != 39681) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_dev_reset_semester() and 0xFFFF) != 36153) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_mess_menu_use() and 0xFFFF) != 51026) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_dev_set_account() and 0xFFFF) != 48350) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_mess_snooze() and 0xFFFF) != 63130) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_dev_set_forwarding_server() and 0xFFFF) != 43081) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_mess_today() and 0xFFFF) != 20091) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_dev_simulate_changes() and 0xFFFF) != 54536) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_preview_mess_menu() and 0xFFFF) != 55014) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_dismiss_forwarding_hint() and 0xFFFF) != 44962) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_calendar_plan() and 0xFFFF) != 46457) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_doc_add() and 0xFFFF) != 41976) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_now() and 0xFFFF) != 19917) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_doc_opened() and 0xFFFF) != 61691) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_now_tab() and 0xFFFF) != 8854) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_doc_remove() and 0xFFFF) != 61243) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_outing_updates() and 0xFFFF) != 39575) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_doc_rename() and 0xFFFF) != 48777) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_await_otp() and 0xFFFF) != 21039) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_doc_save_view() and 0xFFFF) != 976) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_page_watch() and 0xFFFF) != 23155) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_doc_set_mess_menu() and 0xFFFF) != 58864) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_attendance_outlook() and 0xFFFF) != 51270) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_docs() and 0xFFFF) != 58665) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_cached_attendance() and 0xFFFF) != 22998) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_docs_active_mess_menu() and 0xFFFF) != 64153) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_cached_attendance_detail() and 0xFFFF) != 22333) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_docs_download_finished() and 0xFFFF) != 12291) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_attendance() and 0xFFFF) != 50722) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_docs_download_started() and 0xFFFF) != 606) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_attendance_detail() and 0xFFFF) != 31763) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_docs_downloads_pending() and 0xFFFF) != 54178) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_mismatched_attendance_details() and 0xFFFF) != 51993) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_docs_query() and 0xFFFF) != 51798) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_stale_attendance_details() and 0xFFFF) != 42879) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_docs_reconcile() and 0xFFFF) != 55185) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_biometric_refetch() and 0xFFFF) != 37393) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_docs_remap() and 0xFFFF) != 43515) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_cached_biometric() and 0xFFFF) != 60025) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_docs_replace_all() and 0xFFFF) != 31410) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_cached_biometric_range() and 0xFFFF) != 45791) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_docs_sort() and 0xFFFF) != 27271) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_biometric() and 0xFFFF) != 26747) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_docs_sort_set() and 0xFFFF) != 24168) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_biometric_range() and 0xFFFF) != 11140) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_downloads_forget() and 0xFFFF) != 49953) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_biometric_run() and 0xFFFF) != 65037) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_downloads_import() and 0xFFFF) != 41499) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_biometric_step() and 0xFFFF) != 15165) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_downloads_moved() and 0xFFFF) != 9916) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_cached_calendar() and 0xFFFF) != 29738) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_downloads_needs_import() and 0xFFFF) != 38183) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_calendar() and 0xFFFF) != 56614) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_downloads_saved() and 0xFFFF) != 19778) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_changes() and 0xFFFF) != 61377) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_downloads_saved_by_name() and 0xFFFF) != 50923) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_changes_to_notify() and 0xFFFF) != 39094) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_downloads_saved_list() and 0xFFFF) != 31003) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_clear_changes() and 0xFFFF) != 48990) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_enforce_store_cap() and 0xFFFF) != 13302) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_mark_changes_notified() and 0xFFFF) != 13759) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_ensure_fresh_session() and 0xFFFF) != 11320) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_mark_changes_seen() and 0xFFFF) != 40073) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_attendance() and 0xFFFF) != 54860) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_mark_page_seen() and 0xFFFF) != 17776) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_attendance_detail() and 0xFFFF) != 39378) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_unseen_change_ids() and 0xFFFF) != 14555) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_biometric() and 0xFFFF) != 59270) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_unseen_changes() and 0xFFFF) != 26768) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_biometric_range() and 0xFFFF) != 47059) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_cached_course_page() and 0xFFFF) != 45547) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_calendar() and 0xFFFF) != 23453) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_cached_course_view() and 0xFFFF) != 46187) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_course_page() and 0xFFFF) != 5966) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_course_file_link() and 0xFFFF) != 57740) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_course_view() and 0xFFFF) != 4996) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_course_plan_link() and 0xFFFF) != 7260) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_exams() and 0xFFFF) != 16611) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_course_page() and 0xFFFF) != 3434) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_forwarded_otp() and 0xFFFF) != 63956) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_course_view() and 0xFFFF) != 22631) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_forwarding_guide() and 0xFFFF) != 6594) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_cached_exams() and 0xFFFF) != 41870) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_general_outing() and 0xFFFF) != 56885) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_exams() and 0xFFFF) != 7764) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_grade_details() and 0xFFFF) != 16748) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_cached_grade_details() and 0xFFFF) != 39765) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_grade_history() and 0xFFFF) != 22497) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_cached_grade_history() and 0xFFFF) != 27912) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_grades() and 0xFFFF) != 62697) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_cached_grades() and 0xFFFF) != 25018) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_guide_image() and 0xFFFF) != 13983) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_grade_details() and 0xFFFF) != 47160) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_marks() and 0xFFFF) != 44458) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_grade_history() and 0xFFFF) != 60116) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_pages() and 0xFFFF) != 61714) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_grades() and 0xFFFF) != 100) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_profile() and 0xFFFF) != 57526) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_planner_courses() and 0xFFFF) != 37524) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_semesters() and 0xFFFF) != 51470) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_cached_marks() and 0xFFFF) != 9261) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_timetable() and 0xFFFF) != 13559) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_marks() and 0xFFFF) != 10724) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_updates_guide() and 0xFFFF) != 45489) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_apply_general_outing() and 0xFFFF) != 38673) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_weekend_outing() and 0xFFFF) != 35282) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_apply_weekend_outing() and 0xFFFF) != 29260) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_wrapped_previous() and 0xFFFF) != 34166) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_cached_general_outing() and 0xFFFF) != 36513) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_follow_account() and 0xFFFF) != 44389) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_cached_weekend_outing() and 0xFFFF) != 50947) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_forget_cookie_consent() and 0xFFFF) != 36724) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_cancel_outing() and 0xFFFF) != 5514) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_forget_server_password() and 0xFFFF) != 14697) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_general_outing() and 0xFFFF) != 29682) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_forwarding_phones() and 0xFFFF) != 44610) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_weekend_outing() and 0xFFFF) != 18182) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_forwarding_status() and 0xFFFF) != 3825) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_outing_pass_link() and 0xFFFF) != 13647) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_gmail_account() and 0xFFFF) != 19543) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_cached_profile() and 0xFFFF) != 20067) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_gmail_connect() and 0xFFFF) != 20330) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_profile() and 0xFFFF) != 4886) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_gmail_disconnect() and 0xFFFF) != 36857) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_cached_timetable() and 0xFFFF) != 12230) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_gmail_find_otp() and 0xFFFF) != 47071) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_timetable() and 0xFFFF) != 5311) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_gmail_set_delete_after_reading() and 0xFFFF) != 61507) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_next_classes() and 0xFFFF) != 34243) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_gmail_tidy_up() and 0xFFFF) != 2605) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_timetable_days() and 0xFFFF) != 50603) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_handover() and 0xFFFF) != 31801) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_cached_wrapped() and 0xFFFF) != 6450) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_has_server_identity() and 0xFFFF) != 2704) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_wrapped_previous() and 0xFFFF) != 12269) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_histories_refresh() and 0xFFFF) != 60858) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_wrapped_missing_days() and 0xFFFF) != 15264) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_ignore_forwarding_confirm() and 0xFFFF) != 40906) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_wrapped_stale() and 0xFFFF) != 24666) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_is_shown() and 0xFFFF) != 63170) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_has_server_identity() and 0xFFFF) != 19095) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_keep_forwarding() and 0xFFFF) != 60) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_live_changes() and 0xFFFF) != 34925) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_leave_old_forwarding() and 0xFFFF) != 42347) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_live_watch() and 0xFFFF) != 3821) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_link_phone() and 0xFFFF) != 22774) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_prove_in_background() and 0xFFFF) != 55877) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_live_changes() and 0xFFFF) != 46274) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_wait_server_identity() and 0xFFFF) != 22010) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_live_watch() and 0xFFFF) != 20750) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_consent_answer() and 0xFFFF) != 60142) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_mark_changes_notified() and 0xFFFF) != 63084) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_cookie_consent_remembered() and 0xFFFF) != 3337) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_mark_changes_seen() and 0xFFFF) != 58247) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_forget_cookie_consent() and 0xFFFF) != 38938) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_mark_forwarding_done() and 0xFFFF) != 22259) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_remember_cookie_consent() and 0xFFFF) != 64971) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_mark_page_seen() and 0xFFFF) != 7888) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_reset_cookie_consent() and 0xFFFF) != 46681) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_mess_menu_use() and 0xFFFF) != 58065) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_check_forwarding() and 0xFFFF) != 25929) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_mess_snooze() and 0xFFFF) != 28479) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_dismiss_forwarding_hint() and 0xFFFF) != 62395) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_mess_today() and 0xFFFF) != 4092) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_forwarded_otp() and 0xFFFF) != 26432) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_mismatched_attendance_details() and 0xFFFF) != 9622) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_forwarding_status() and 0xFFFF) != 9431) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_move_keys() and 0xFFFF) != 44258) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_ignore_forwarding_confirm() and 0xFFFF) != 53592) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_next_classes() and 0xFFFF) != 35849) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_keep_forwarding() and 0xFFFF) != 65497) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_note_typed_otp() and 0xFFFF) != 46883) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_leave_old_forwarding() and 0xFFFF) != 9634) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_now() and 0xFFFF) != 49383) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_mark_forwarding_done() and 0xFFFF) != 28035) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_now_tab() and 0xFFFF) != 43756) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_note_typed_otp() and 0xFFFF) != 26633) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_onboarding_done() and 0xFFFF) != 21973) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_opened_forwarding_confirm() and 0xFFFF) != 63277) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_opened_forwarding_confirm() and 0xFFFF) != 63136) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_set_up_forwarding() and 0xFFFF) != 20977) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_outing_pass_link() and 0xFFFF) != 47300) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_turn_off_forwarding() and 0xFFFF) != 3317) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_outing_updates() and 0xFFFF) != 29131) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_answer_handover() and 0xFFFF) != 61692) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_page_watch() and 0xFFFF) != 22296) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_handover() and 0xFFFF) != 65487) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_pair_app() and 0xFFFF) != 34931) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_connected_apps() and 0xFFFF) != 63746) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_password_rejected_on_server() and 0xFFFF) != 33686) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_create_key() and 0xFFFF) != 26415) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_pending_session_requests() and 0xFFFF) != 64462) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_link_phone() and 0xFFFF) != 36899) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_planner_courses() and 0xFFFF) != 61237) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_move_keys() and 0xFFFF) != 24097) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_preview_mess_menu() and 0xFFFF) != 31877) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_pair_app() and 0xFFFF) != 50565) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_prove_in_background() and 0xFFFF) != 21552) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_pending_session_requests() and 0xFFFF) != 4601) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_regno_sharing() and 0xFFFF) != 54873) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_rename_key() and 0xFFFF) != 25920) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_remember_cookie_consent() and 0xFFFF) != 16946) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_revoke_key() and 0xFFFF) != 33315) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_remove_forwarding_phone() and 0xFFFF) != 25217) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_set_key_outings() and 0xFFFF) != 55832) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_remove_phone() and 0xFFFF) != 41479) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_set_key_session() and 0xFFFF) != 17291) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_rename_key() and 0xFFFF) != 59357) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_ask_regno_sharing() and 0xFFFF) != 12206) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_resend_otp() and 0xFFFF) != 8104) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_regno_sharing() and 0xFFFF) != 27834) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_resend_server_password() and 0xFFFF) != 9915) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_set_regno_sharing() and 0xFFFF) != 21030) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_reset_cookie_consent() and 0xFFFF) != 16462) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_route_status() and 0xFFFF) != 50513) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_resumes() and 0xFFFF) != 5) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_set_route() and 0xFFFF) != 49024) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_revoke_key() and 0xFFFF) != 17027) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_fetch_pages() and 0xFFFF) != 941) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_route_status() and 0xFFFF) != 9408) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_clear_server_session() and 0xFFFF) != 64302) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_save_server_password() and 0xFFFF) != 4414) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_clear_server_sign_ins() and 0xFFFF) != 45734) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_saved_account() and 0xFFFF) != 16302) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_delete_forwarding_everywhere() and 0xFFFF) != 33343) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_saved_password() and 0xFFFF) != 57754) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_delete_server_account() and 0xFFFF) != 20726) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_select_semester() and 0xFFFF) != 49973) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_delete_server_device() and 0xFFFF) != 11409) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_semester_pick() and 0xFFFF) != 64297) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_forget_server_password() and 0xFFFF) != 40418) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_semester_read_cache() and 0xFFFF) != 64184) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_forwarding_phones() and 0xFFFF) != 31797) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_semester_refresh() and 0xFFFF) != 7474) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_remove_forwarding_phone() and 0xFFFF) != 13322) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_send_server_semester() and 0xFFFF) != 2855) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_remove_phone() and 0xFFFF) != 23978) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_server_account() and 0xFFFF) != 55867) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_resend_server_password() and 0xFFFF) != 49526) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_server_device() and 0xFFFF) != 32415) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_save_server_password() and 0xFFFF) != 9145) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_server_sign_ins() and 0xFFFF) != 60809) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_send_server_semester() and 0xFFFF) != 36712) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_set_events() and 0xFFFF) != 10939) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_server_account() and 0xFFFF) != 26294) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_set_key_outings() and 0xFFFF) != 53255) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_server_device() and 0xFFFF) != 58794) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_set_key_session() and 0xFFFF) != 10090) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_server_sign_ins() and 0xFFFF) != 24966) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_set_push_token() and 0xFFFF) != 64016) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_set_server_storage() and 0xFFFF) != 57407) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_set_regno_sharing() and 0xFFFF) != 30501) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_set_vault_options() and 0xFFFF) != 20880) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_set_route() and 0xFFFF) != 55479) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_sign_out_of_server() and 0xFFFF) != 20006) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_set_server_storage() and 0xFFFF) != 64002) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_cancel_fetches() and 0xFFFF) != 7179) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_set_sync_health() and 0xFFFF) != 53458) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_track_end() and 0xFFFF) != 11137) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_set_up_forwarding() and 0xFFFF) != 23286) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_track_start() and 0xFFFF) != 42128) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_set_vault_options() and 0xFFFF) != 48133) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_timetable_calendar_if_old() and 0xFFFF) != 28514) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_sign_in() and 0xFFFF) != 18671) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_timetable_exams_if_exam_today() and 0xFFFF) != 2370) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_sign_out() and 0xFFFF) != 25264) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_semester_pick() and 0xFFFF) != 16071) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_sign_out_of_server() and 0xFFFF) != 42760) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_semester_read_cache() and 0xFFFF) != 6355) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_signed_in_user() and 0xFFFF) != 805) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_semester_refresh() and 0xFFFF) != 28793) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_stale_attendance_details() and 0xFFFF) != 11036) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_cancel_otp() and 0xFFFF) != 4182) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_submit_otp() and 0xFFFF) != 54559) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_ensure_fresh_session() and 0xFFFF) != 32154) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_sync() and 0xFFFF) != 38144) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_resend_otp() and 0xFFFF) != 42180) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_sync_health() and 0xFFFF) != 2333) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_saved_account() and 0xFFFF) != 65210) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_sync_health_resume_if() and 0xFFFF) != 50348) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_saved_password() and 0xFFFF) != 34201) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_timetable_calendar_if_old() and 0xFFFF) != 57653) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_sign_in() and 0xFFFF) != 46329) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_timetable_days() and 0xFFFF) != 18426) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_sign_out() and 0xFFFF) != 39227) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_timetable_exams_if_exam_today() and 0xFFFF) != 5085) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_signed_in_user() and 0xFFFF) != 46790) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_track_end() and 0xFFFF) != 60387) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_submit_otp() and 0xFFFF) != 8857) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_track_start() and 0xFFFF) != 52527) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_watch_shell() and 0xFFFF) != 1893) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_turn_off_forwarding() and 0xFFFF) != 57542) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_enforce_store_cap() and 0xFFFF) != 39266) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_unseen_change_ids() and 0xFFFF) != 12953) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_password_rejected_on_server() and 0xFFFF) != 43802) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_unseen_changes() and 0xFFFF) != 60565) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_histories_refresh() and 0xFFFF) != 46597) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_vtop_recent() and 0xFFFF) != 52907) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_sync() and 0xFFFF) != 20181) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_vtop_visited() and 0xFFFF) != 38148) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_set_sync_health() and 0xFFFF) != 41398) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_wait_server_identity() and 0xFFFF) != 34626) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_sync_health() and 0xFFFF) != 63503) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_watch_shell() and 0xFFFF) != 16340) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_sync_health_resume_if() and 0xFFFF) != 11322) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_web_session() and 0xFFFF) != 822) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_follow_account() and 0xFFFF) != 43973) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_wrapped_missing_days() and 0xFFFF) != 28426) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_onboarding_done() and 0xFFFF) != 52228) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_wrapped_stale() and 0xFFFF) != 16252) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_vtop_recent() and 0xFFFF) != 31653) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_ws_on_closed() and 0xFFFF) != 11864) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_vtop_visited() and 0xFFFF) != 33433) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_ws_on_open() and 0xFFFF) != 42689) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_web_session() and 0xFFFF) != 23072) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_ws_on_text() and 0xFFFF) != 54278) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_appevents_on_background_problem() and 0xFFFF) != 62605) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_livewatch_stop() and 0xFFFF) != 3045) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_appevents_on_handover_status() and 0xFFFF) != 46364) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_logview_flow() and 0xFFFF) != 46738) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_appevents_is_flow_unattended() and 0xFFFF) != 31494) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_logview_flows() and 0xFFFF) != 39409) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_vtop_ffi_checksum_method_logview_has_flows() and 0xFFFF) != 62997) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_vtop_ffi_checksum_method_logview_poll() and 0xFFFF) != 35915) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_vtop_ffi_checksum_method_logview_runs() and 0xFFFF) != 49155) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_vtop_ffi_checksum_method_otpentry_autofill() and 0xFFFF) != 58768) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_vtop_ffi_checksum_method_otpentry_reissued() and 0xFFFF) != 50773) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_vtop_ffi_checksum_method_otpentry_resend() and 0xFFFF) != 15911) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_vtop_ffi_checksum_method_otpentry_start() and 0xFFFF) != 12900) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_vtop_ffi_checksum_method_otpentry_stop() and 0xFFFF) != 10266) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_vtop_ffi_checksum_method_otpentry_submit() and 0xFFFF) != 60158) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_vtop_ffi_checksum_method_otpentry_view() and 0xFFFF) != 53735) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_vtop_ffi_checksum_method_pagewatch_key() and 0xFFFF) != 1102) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_vtop_ffi_checksum_method_pagewatch_refresh() and 0xFFFF) != 32313) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_vtop_ffi_checksum_method_pagewatch_reload_cache() and 0xFFFF) != 32106) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_vtop_ffi_checksum_method_pagewatch_shown() and 0xFFFF) != 60327) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_vtop_ffi_checksum_method_pagewatch_stop() and 0xFFFF) != 17828) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_vtop_ffi_checksum_method_settingsstore_get() and 0xFFFF) != 35416) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_vtop_ffi_checksum_method_settingsstore_import() and 0xFFFF) != 38244) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_vtop_ffi_checksum_method_settingsstore_import_legacy() and 0xFFFF) != 9130) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_vtop_ffi_checksum_method_settingsstore_needs_import() and 0xFFFF) != 45643) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_vtop_ffi_checksum_method_settingsstore_set() and 0xFFFF) != 39610) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_vtop_ffi_checksum_method_shellwatch_stop() and 0xFFFF) != 24006) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_vtop_ffi_checksum_method_appevents_on_background_problem() and 0xFFFF) != 7798) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_vtop_ffi_checksum_method_appevents_on_handover_status() and 0xFFFF) != 58119) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_vtop_ffi_checksum_method_appevents_is_flow_unattended() and 0xFFFF) != 59263) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_vtop_ffi_checksum_method_biometricprogress_on_progress() and 0xFFFF) != 50906) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_method_cookieport_cookie() and 0xFFFF) != 17859) {
@@ -3461,6 +3536,12 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_method_cookieport_flush() and 0xFFFF) != 60644) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_vtop_ffi_checksum_method_livelistener_on_change() and 0xFFFF) != 20850) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_vtop_ffi_checksum_method_livelistener_on_error() and 0xFFFF) != 18258) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_method_netport_http_send() and 0xFFFF) != 10074) {
@@ -3502,10 +3583,22 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_vtop_ffi_checksum_method_netport_udp_resolve() and 0xFFFF) != 29663) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_vtop_ffi_checksum_method_otpentrylistener_on_entry() and 0xFFFF) != 59184) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_vtop_ffi_checksum_method_otpentrylistener_on_autofill() and 0xFFFF) != 46275) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_vtop_ffi_checksum_method_pagelistener_on_status() and 0xFFFF) != 60462) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_vtop_ffi_checksum_method_secretport_seal() and 0xFFFF) != 25024) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_method_secretport_open() and 0xFFFF) != 37114) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_vtop_ffi_checksum_method_shelllistener_on_shell() and 0xFFFF) != 18862) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_method_systemport_open_url() and 0xFFFF) != 45404) {
@@ -3520,109 +3613,16 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_vtop_ffi_checksum_method_systemport_on_platform_cleanup() and 0xFFFF) != 28979) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_logview_flow() and 0xFFFF) != 28039) {
+    if ((lib.uniffi_vtop_ffi_checksum_constructor_core_new() and 0xFFFF) != 45873) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_logview_flows() and 0xFFFF) != 22469) {
+    if ((lib.uniffi_vtop_ffi_checksum_constructor_logview_new() and 0xFFFF) != 2679) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_logview_has_flows() and 0xFFFF) != 19545) {
+    if ((lib.uniffi_vtop_ffi_checksum_constructor_otpentry_new() and 0xFFFF) != 46702) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_logview_poll() and 0xFFFF) != 25962) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_vtop_ffi_checksum_method_logview_runs() and 0xFFFF) != 48286) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_vtop_ffi_checksum_method_otpentry_autofill() and 0xFFFF) != 39114) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_vtop_ffi_checksum_method_otpentry_reissued() and 0xFFFF) != 33904) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_vtop_ffi_checksum_method_otpentry_resend() and 0xFFFF) != 25647) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_vtop_ffi_checksum_method_otpentry_start() and 0xFFFF) != 57146) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_vtop_ffi_checksum_method_otpentry_stop() and 0xFFFF) != 65017) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_vtop_ffi_checksum_method_otpentry_submit() and 0xFFFF) != 33169) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_vtop_ffi_checksum_method_otpentry_view() and 0xFFFF) != 34857) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_vtop_ffi_checksum_method_otpentrylistener_on_entry() and 0xFFFF) != 51470) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_vtop_ffi_checksum_method_otpentrylistener_on_autofill() and 0xFFFF) != 58959) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_vtop_ffi_checksum_method_pagelistener_on_status() and 0xFFFF) != 26848) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_vtop_ffi_checksum_method_pagewatch_key() and 0xFFFF) != 6559) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_vtop_ffi_checksum_method_pagewatch_refresh() and 0xFFFF) != 13257) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_vtop_ffi_checksum_method_pagewatch_reload_cache() and 0xFFFF) != 64281) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_vtop_ffi_checksum_method_pagewatch_shown() and 0xFFFF) != 11381) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_vtop_ffi_checksum_method_pagewatch_stop() and 0xFFFF) != 42769) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_vtop_ffi_checksum_method_biometricprogress_on_progress() and 0xFFFF) != 62669) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_vtop_ffi_checksum_method_livelistener_on_change() and 0xFFFF) != 27609) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_vtop_ffi_checksum_method_livelistener_on_error() and 0xFFFF) != 7584) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_vtop_ffi_checksum_method_livewatch_stop() and 0xFFFF) != 6120) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_vtop_ffi_checksum_method_settingsstore_get() and 0xFFFF) != 10677) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_vtop_ffi_checksum_method_settingsstore_import() and 0xFFFF) != 65521) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_vtop_ffi_checksum_method_settingsstore_import_legacy() and 0xFFFF) != 55857) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_vtop_ffi_checksum_method_settingsstore_needs_import() and 0xFFFF) != 62694) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_vtop_ffi_checksum_method_settingsstore_set() and 0xFFFF) != 56988) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_vtop_ffi_checksum_method_shelllistener_on_shell() and 0xFFFF) != 49083) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_vtop_ffi_checksum_method_shellwatch_stop() and 0xFFFF) != 56245) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_vtop_ffi_checksum_constructor_core_new() and 0xFFFF) != 39598) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_vtop_ffi_checksum_constructor_logview_new() and 0xFFFF) != 55589) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_vtop_ffi_checksum_constructor_otpentry_new() and 0xFFFF) != 53151) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_vtop_ffi_checksum_constructor_settingsstore_open() and 0xFFFF) != 46237) {
+    if ((lib.uniffi_vtop_ffi_checksum_constructor_settingsstore_open() and 0xFFFF) != 40596) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
 }
@@ -4279,39 +4279,17 @@ public object FfiConverterByteArray: FfiConverterRustBuffer<ByteArray> {
 //
 
 
-/**
- * Events the shell hears one by one, where coalescing state would drop some (a toast, a
- * notification's steps); the state itself is the [`crate::shell::ShellView`]. Kotlin implements
- * it. Called on the core's threads, never the main one. A call that panics or throws is logged
- * and dropped ([`Events::tell`]).
- */
 public interface AppEvents {
     
-    /**
-     * A failure of automatic work with no screen of its own (the sweep, the calendar and
-     * exam-day refreshes).
-     */
     fun `onBackgroundProblem`(`problem`: Problem)
     
-    /**
-     * How an approved connected-app handover is going, for its notification.
-     */
     fun `onHandoverStatus`(`flow`: kotlin.String, `requestId`: kotlin.String, `status`: HandoverStatus)
     
-    /**
-     * Whether `flow` is a background (unattended) flow started in Kotlin (`flow(..., unattended = true)`).
-     */
     fun `isFlowUnattended`(`flow`: kotlin.String): kotlin.Boolean
     
     companion object
 }
 
-/**
- * Events the shell hears one by one, where coalescing state would drop some (a toast, a
- * notification's steps); the state itself is the [`crate::shell::ShellView`]. Kotlin implements
- * it. Called on the core's threads, never the main one. A call that panics or throws is logged
- * and dropped ([`Events::tell`]).
- */
 open class AppEventsImpl: Disposable, AutoCloseable, AppEvents
 {
 
@@ -4413,11 +4391,7 @@ open class AppEventsImpl: Disposable, AutoCloseable, AppEvents
         }
     }
 
-    
-    /**
-     * A failure of automatic work with no screen of its own (the sweep, the calendar and
-     * exam-day refreshes).
-     */override fun `onBackgroundProblem`(`problem`: Problem)
+    override fun `onBackgroundProblem`(`problem`: Problem)
         = 
     callWithHandle {
     uniffiRustCall() { _status ->
@@ -4430,10 +4404,7 @@ open class AppEventsImpl: Disposable, AutoCloseable, AppEvents
     
     
 
-    
-    /**
-     * How an approved connected-app handover is going, for its notification.
-     */override fun `onHandoverStatus`(`flow`: kotlin.String, `requestId`: kotlin.String, `status`: HandoverStatus)
+    override fun `onHandoverStatus`(`flow`: kotlin.String, `requestId`: kotlin.String, `status`: HandoverStatus)
         = 
     callWithHandle {
     uniffiRustCall() { _status ->
@@ -4448,10 +4419,7 @@ open class AppEventsImpl: Disposable, AutoCloseable, AppEvents
     
     
 
-    
-    /**
-     * Whether `flow` is a background (unattended) flow started in Kotlin (`flow(..., unattended = true)`).
-     */override fun `isFlowUnattended`(`flow`: kotlin.String): kotlin.Boolean {
+    override fun `isFlowUnattended`(`flow`: kotlin.String): kotlin.Boolean {
             return FfiConverterBoolean.lift(
     callWithHandle {
     uniffiRustCall() { _status ->
@@ -4683,9 +4651,6 @@ public object FfiConverterTypeAppEvents: FfiConverter<AppEvents, Long> {
 //
 
 
-/**
- * Told `done` of `total` days as they come in, for the worker's progress and notification.
- */
 public interface BiometricProgress {
     
     fun `onProgress`(`done`: kotlin.UInt, `total`: kotlin.UInt)
@@ -4693,9 +4658,6 @@ public interface BiometricProgress {
     companion object
 }
 
-/**
- * Told `done` of `total` days as they come in, for the worker's progress and notification.
- */
 open class BiometricProgressImpl: Disposable, AutoCloseable, BiometricProgress
 {
 
@@ -5404,1240 +5366,435 @@ public object FfiConverterTypeCookiePort: FfiConverter<CookiePort, Long> {
 
 public interface CoreInterface {
     
-    /**
-     * The cached semester list with the selected one, if a list was fetched.
-     */
-    fun `cachedSemesters`(`flow`: kotlin.String): Semesters?
+    suspend fun `answerHandover`(`flow`: kotlin.String, `requestId`: kotlin.String, `attempt`: kotlin.ULong, `limitSecs`: kotlin.UInt)
     
-    /**
-     * Fetches the semester list from VTOP (newest first) and caches it.
-     */
-    suspend fun `fetchSemesters`(`flow`: kotlin.String): Semesters
-    
-    /**
-     * Picks the semester every page is fetched and cached for, until the
-     * student picks another. It must be in the cached list.
-     */
-    fun `selectSemester`(`flow`: kotlin.String, `id`: kotlin.String)
-    
-    /**
-     * `ask`'s answer as JSON; `null` when nothing is saved for it.
-     */
-    fun `assistant`(`flow`: kotlin.String, `ask`: AssistantAsk): kotlin.String
-    
-    /**
-     * Saves the selected semester's attendance with no courses, as before VTOP posts any (the
-     * Flutter app's Clear Attendance); a refresh restores it. False when none is saved.
-     */
-    fun `devClearAttendance`(`flow`: kotlin.String): kotlin.Boolean
-    
-    /**
-     * Removes cached pages (see [`CacheScope`]); the account, session, semester list and pick
-     * stay, so open pages fetch again.
-     */
-    fun `devClearCache`(`flow`: kotlin.String, `scope`: CacheScope)
-    
-    /**
-     * Drops the VTOP session (`session.json` and the cookies, the web view's too) but keeps
-     * the account: the next fetch signs in again with the saved password. A pending OTP prompt
-     * goes too.
-     */
-    suspend fun `devClearSession`(`flow`: kotlin.String)
-    
-    /**
-     * The client's VTOP cookies as Cookie-Editor JSON (the Flutter app's Copy Saved Cookies),
-     * for a browser; None without cookies. Only how many is logged.
-     */
-    suspend fun `devCookieEditorJson`(`flow`: kotlin.String): kotlin.String?
-    
-    /**
-     * Removes the newest class from every saved course history of the selected semester, so
-     * it disagrees with the summary (the Flutter app's Drop Latest History Entry); a refresh
-     * restores it. Returns how many histories changed.
-     */
-    fun `devDropLatestHistory`(`flow`: kotlin.String): kotlin.UInt
-    
-    /**
-     * The edge new mail-forwarding addresses are made on (`forwarding_server`, else the
-     * default).
-     */
-    fun `devForwardingServer`(`flow`: kotlin.String): kotlin.String
-    
-    /**
-     * Forgets the semester pick (pages stay cached per semester): the app asks for one again.
-     */
-    fun `devResetSemester`(`flow`: kotlin.String)
-    
-    /**
-     * Replaces the saved username and password in place, without asking VTOP (Developer → Set
-     * credentials without checking), and clears `rejected` so the next re-login tries them.
-     * Everything else stays: the session's cookies and reg no, the semester, every cached page.
-     * With no account yet, one is made with just these.
-     */
-    suspend fun `devSetAccount`(`flow`: kotlin.String, `username`: kotlin.String, `password`: kotlin.String)
-    
-    /**
-     * Points new forwarding setups at `url` (e.g. `http://127.0.0.1:8787`); None or blank
-     * goes back to the default. An existing address keeps its server.
-     */
-    fun `devSetForwardingServer`(`flow`: kotlin.String, `url`: kotlin.String?)
-    
-    /**
-     * Rolls the selected semester's saved pages back by one change each, without recording
-     * it, so the next fetch finds real differences for the change inbox and its
-     * notifications: a course's last class unposted (attendance), its newest score blanked
-     * (marks), one slot removed (timetable), one exam removed (exams). Returns how many pages
-     * changed; a refresh restores them all.
-     */
-    fun `devSimulateChanges`(`flow`: kotlin.String): kotlin.UInt
-    
-    /**
-     * Saves the FCM token and sends it to the server once this install has an identity there.
-     */
-    suspend fun `setPushToken`(`flow`: kotlin.String, `token`: kotlin.String)
-    
-    /**
-     * Adds or replaces `doc` (matching by id or non-empty uri) and persists `index.json`.
-     */
-    fun `docAdd`(`flow`: kotlin.String, `doc`: Doc): List<Doc>
-    
-    /**
-     * Records `now_ms` as when `id` was last opened.
-     */
-    fun `docOpened`(`flow`: kotlin.String, `id`: kotlin.String, `nowMs`: kotlin.Long): List<Doc>
-    
-    /**
-     * Removes `id` from the index, persists `index.json`, and returns the removed [`Doc`].
-     */
-    fun `docRemove`(`flow`: kotlin.String, `id`: kotlin.String): Doc?
-    
-    /**
-     * Renames `id` to trimmed `name` (blank keeps the old name).
-     */
-    fun `docRename`(`flow`: kotlin.String, `id`: kotlin.String, `name`: kotlin.String): List<Doc>
-    
-    /**
-     * Saves viewer `page` and `zoom` for `id`.
-     */
-    fun `docSaveView`(`flow`: kotlin.String, `id`: kotlin.String, `page`: kotlin.Int, `zoom`: kotlin.Double): List<Doc>
-    
-    /**
-     * Marks `id` as the mess menu, the only one (the others stay plain files), or unmarks it.
-     */
-    fun `docSetMessMenu`(`flow`: kotlin.String, `id`: kotlin.String, `on`: kotlin.Boolean): List<Doc>
-    
-    /**
-     * Every document in the Docs index, in saved order.
-     */
-    fun `docs`(`flow`: kotlin.String): List<Doc>
-    
-    /**
-     * The mess menu in use ([`active_mess_menu`]).
-     */
-    fun `docsActiveMessMenu`(`flow`: kotlin.String): Doc?
-    
-    /**
-     * Download `id` was saved or failed: it is not resumed again.
-     */
-    fun `docsDownloadFinished`(`flow`: kotlin.String, `id`: kotlin.Long)
-    
-    /**
-     * DownloadManager download `id` started; [`Self::docs_downloads_pending`] lists it until
-     * [`Self::docs_download_finished`].
-     */
-    fun `docsDownloadStarted`(`flow`: kotlin.String, `id`: kotlin.Long, `source`: kotlin.String, `name`: kotlin.String)
-    
-    /**
-     * Downloads to resume at launch. `legacy` is older versions' `"docs_downloads"` prefs (the
-     * id → `"<source>/<name>"`), taken in once.
-     */
-    fun `docsDownloadsPending`(`flow`: kotlin.String, `legacy`: Map<kotlin.String, kotlin.String>): List<PendingDownload>
-    
-    /**
-     * Filters and sorts the Docs index.
-     */
-    fun `docsQuery`(`flow`: kotlin.String, `sort`: DocSort, `query`: kotlin.String, `kind`: DocKind?): List<Doc>
-    
-    /**
-     * Catches up with external edits in the download folder: removes deleted files, matches
-     * renames by size and kind, and adds newly appearing files with source `"folder"`.
-     */
-    fun `docsReconcile`(`flow`: kotlin.String, `files`: List<FolderFile>, `nowMs`: kotlin.Long): DocReconcile
-    
-    /**
-     * Remaps document URIs after a download-folder move (`old_uri -> new_uri`).
-     */
-    fun `docsRemap`(`flow`: kotlin.String, `moves`: Map<kotlin.String, kotlin.String>): List<Doc>
-    
-    /**
-     * Replaces the entire list (used after one-time migration out of app storage).
-     */
-    fun `docsReplaceAll`(`flow`: kotlin.String, `docs`: List<Doc>): List<Doc>
-    
-    /**
-     * The library's saved sort option.
-     */
-    fun `docsSort`(`flow`: kotlin.String): DocSort
-    
-    /**
-     * Saves the library's sort option in `index.json`.
-     */
-    fun `docsSortSet`(`flow`: kotlin.String, `sort`: DocSort)
-    
-    /**
-     * Forgets a tracked download (after deletion or when its old URI is gone).
-     */
-    fun `downloadsForget`(`flow`: kotlin.String, `uri`: kotlin.String)
-    
-    /**
-     * Imports legacy `"downloads"` SharedPreferences `saved` list into `docs/downloads.json`.
-     */
-    fun `downloadsImport`(`flow`: kotlin.String, `files`: List<StoredSavedFile>)
-    
-    /**
-     * Updates a tracked download's URI after a folder move.
-     */
-    fun `downloadsMoved`(`flow`: kotlin.String, `oldUri`: kotlin.String, `newUri`: kotlin.String)
-    
-    /**
-     * True while `docs/downloads.json` has not been created yet (one-time import from
-     * `"downloads"` SharedPreferences needed).
-     */
-    fun `downloadsNeedsImport`(`flow`: kotlin.String): kotlin.Boolean
-    
-    /**
-     * Records a file this app saved into the download folder.
-     */
-    fun `downloadsSaved`(`flow`: kotlin.String, `name`: kotlin.String, `uri`: kotlin.String, `mime`: kotlin.String)
-    
-    /**
-     * What the app saved, by file name → URI (the newest when a name repeats).
-     */
-    fun `downloadsSavedByName`(`flow`: kotlin.String): Map<kotlin.String, kotlin.String>
-    
-    /**
-     * All tracked saved files, in saved order, for folder moves.
-     */
-    fun `downloadsSavedList`(`flow`: kotlin.String): List<StoredSavedFile>
-    
-    /**
-     * An activity started (`shown`) or stopped.
-     */
     fun `appShown`(`flow`: kotlin.String, `shown`: kotlin.Boolean)
     
-    /**
-     * Whether any activity is currently on screen.
-     */
-    fun `isShown`(): kotlin.Boolean
+    suspend fun `applyGeneralOuting`(`flow`: kotlin.String, `form`: GeneralOutingForm): OutingResult
     
-    /**
-     * How often the app came back on screen since it started.
-     */
-    fun `resumes`(): kotlin.UInt
+    suspend fun `applyWeekendOuting`(`flow`: kotlin.String, `form`: WeekendOutingForm): OutingResult
     
-    /**
-     * Who hears the [`AppEvents`]; one listener, the last one given.
-     */
-    fun `setEvents`(`events`: AppEvents)
+    suspend fun `askRegnoSharing`(`flow`: kotlin.String, `ask`: RegnoAsk): RegnoSharing
     
-    /**
-     * The connected Gmail account, if any; reads the sealed file on first call.
-     */
-    fun `gmailAccount`(`flow`: kotlin.String): GmailAccount?
+    fun `assistant`(`flow`: kotlin.String, `ask`: AssistantAsk): kotlin.String
     
-    /**
-     * Signs in with `client` in the browser (loopback redirect + PKCE S256), verifies the
-     * `@vitapstudent.ac.in` account matches `regno`, checks Gmail API access, seals the account,
-     * and selects Gmail as the OTP source.
-     */
-    suspend fun `gmailConnect`(`flow`: kotlin.String, `client`: GmailClient, `regno`: kotlin.String): GmailAccount
+    fun `attendanceOutlook`(`flow`: kotlin.String): List<CourseOutlook>
     
-    /**
-     * Forgets the saved Gmail account and revokes its refresh token (best effort).
-     */
-    suspend fun `gmailDisconnect`(`flow`: kotlin.String)
-    
-    /**
-     * Looks in the mailbox for VTOP's OTP sent at or after `since_ms` (unix ms), skipping message
-     * ids in `tried`. Refreshes an expired or rejected access token once and saves it.
-     */
-    suspend fun `gmailFindOtp`(`flow`: kotlin.String, `sinceMs`: kotlin.Long, `tried`: List<kotlin.String>): GmailOtp?
-    
-    /**
-     * Updates `delete_after_reading` on the connected account and re-seals it.
-     */
-    suspend fun `gmailSetDeleteAfterReading`(`flow`: kotlin.String, `on`: kotlin.Boolean): GmailAccount?
-    
-    /**
-     * Trashes the OTP mail, or marks it read when `delete_after_reading` is off; best effort.
-     */
-    suspend fun `gmailTidyUp`(`flow`: kotlin.String, `otp`: GmailOtp)
-    
-    /**
-     * The kept forwarding guide's screens for `step`, or None.
-     */
-    fun `cachedForwardingGuide`(`sender`: kotlin.String, `step`: kotlin.Int): List<GuidePage>?
-    
-    /**
-     * Where the kept image at `path` (beside a guide) is, or None.
-     */
-    fun `cachedGuideImage`(`path`: kotlin.String): kotlin.String?
-    
-    /**
-     * The kept `updates.json` for app version `code`, or None.
-     */
-    fun `cachedUpdatesGuide`(`code`: kotlin.Long): UpdatesGuide?
-    
-    /**
-     * The server's forwarding guide's screens for `step`.
-     */
-    suspend fun `fetchForwardingGuide`(`flow`: kotlin.String, `sender`: kotlin.String, `step`: kotlin.Int): List<GuidePage>
-    
-    /**
-     * Where the image at `path` is once fetched (or found unchanged).
-     */
-    suspend fun `fetchGuideImage`(`flow`: kotlin.String, `path`: kotlin.String): kotlin.String
-    
-    /**
-     * The server's `updates.json` for app version `code`.
-     */
-    suspend fun `fetchUpdatesGuide`(`flow`: kotlin.String, `code`: kotlin.Long): UpdatesGuide
-    
-    /**
-     * Delivers the final close event for handle `id` opened via [`NetPort::ws_open`].
-     */
-    fun `wsOnClosed`(`id`: kotlin.ULong, `reason`: kotlin.String)
-    
-    /**
-     * Delivers a WebSocket open event for handle `id` opened via [`NetPort::ws_open`].
-     */
-    fun `wsOnOpen`(`id`: kotlin.ULong)
-    
-    /**
-     * Delivers an incoming text frame for handle `id` opened via [`NetPort::ws_open`].
-     */
-    fun `wsOnText`(`id`: kotlin.ULong, `text`: kotlin.String)
-    
-    /**
-     * Makes document `doc_id` the mess menu, the only one, with its decoded `tables` (None for
-     * a PDF or photo) and the picked `sheet` (None keeps the saved choice).
-     */
-    fun `messMenuUse`(`flow`: kotlin.String, `docId`: kotlin.String, `tables`: List<MessTable>?, `sheet`: kotlin.String?): List<Doc>
-    
-    /**
-     * "Later" on the month's end, tapped at `at_ms`: hidden for the rest of that day.
-     */
-    fun `messSnooze`(`flow`: kotlin.String, `atMs`: kotlin.Long)
-    
-    /**
-     * The mess menu at `at_ms` (unix ms).
-     */
-    fun `messToday`(`flow`: kotlin.String, `atMs`: kotlin.Long): MessToday
-    
-    /**
-     * What file `file_name` would be as the mess menu at `now_ms`, from its decoded `tables`
-     * (None when it has no readable sheets). Nothing is saved.
-     */
-    fun `previewMessMenu`(`flow`: kotlin.String, `tables`: List<MessTable>?, `fileName`: kotlin.String, `nowMs`: kotlin.Long): MessPreview
-    
-    /**
-     * What the phone calendar sync writes over `rows` at `at_ms`: the next two weeks of
-     * classes, the dated papers and the academic calendar's holidays, exam and no-class days.
-     */
-    fun `calendarPlan`(`flow`: kotlin.String, `atMs`: kotlin.Long, `rows`: List<CalendarRow>): CalendarDiff
-    
-    /**
-     * What's on at `at_ms` (unix ms).
-     */
-    fun `now`(`flow`: kotlin.String, `atMs`: kotlin.Long): Now
-    
-    /**
-     * The Mess or exams tab at `at_ms` (unix ms): reads only the exam schedule.
-     */
-    fun `nowTab`(`flow`: kotlin.String, `atMs`: kotlin.Long): NowTab
-    
-    /**
-     * The cached outing requests against the last look: one pending for a trip still ahead
-     * (VTOP keeps old ones pending) shows, one that went from pending to decided shows its
-     * outcome, one gone (cancelled) or pending without a trip ahead goes.
-     */
-    fun `outingUpdates`(`flow`: kotlin.String): List<OutingUpdate>
-    
-    /**
-     * Waits for the OTP of the sign-in just started (`sign_in` said `NeedsOtp`) or of the
-     * prompt open now: opens the prompt, then Ok once the session is signed in.
-     * `OtpRequired` when nothing waits for a code (the student closed the prompt), it stayed
-     * open over ten minutes or nobody watches `flow`; `InvalidCredentials` or `NotSignedIn` as
-     * for a fetch.
-     */
     suspend fun `awaitOtp`(`flow`: kotlin.String)
     
-    /**
-     * Watches `page` (with `item`, see [`PageId`]) for a screen: reads the cache now in
-     * `flow` (`<id>.open`), then fetches as the open rules say and follows the app coming
-     * back. Stop it when the screen goes.
-     */
-    fun `pageWatch`(`flow`: kotlin.String, `page`: PageId, `item`: kotlin.String, `listener`: PageListener): PageWatch
+    fun `biometricRefetch`(`flow`: kotlin.String, `day`: kotlin.Int): kotlin.Boolean
     
-    /**
-     * Each saved course's plan, until the next exam when one comes before
-     * the last class day, else until the semester's end; from the saved
-     * attendance, timetable and academic calendar (empty without a
-     * calendar). No network.
-     */
-    fun `attendanceOutlook`(`flow`: kotlin.String): List<CourseOutlook>
+    suspend fun `biometricRun`(`flow`: kotlin.String, `semester`: kotlin.String, `total`: kotlin.UInt, `attempt`: kotlin.UInt, `progress`: BiometricProgress): BiometricRunEnd
+    
+    suspend fun `biometricStep`(`flow`: kotlin.String, `semester`: kotlin.String, `budgetMs`: kotlin.ULong): BiometricStep
     
     fun `cachedAttendance`(`flow`: kotlin.String): Attendance?
     
-    /**
-     * The saved class-by-class history of `course_key` (an
-     * [`AttendanceCourse::key`] in the saved attendance).
-     */
     fun `cachedAttendanceDetail`(`flow`: kotlin.String, `courseKey`: kotlin.String): AttendanceDetail?
     
-    suspend fun `fetchAttendance`(`flow`: kotlin.String): Attendance
-    
-    /**
-     * Fetches `course_key`'s class-by-class history and saves it. The course
-     * comes from the saved attendance, fetched first when it lacks the course.
-     */
-    suspend fun `fetchAttendanceDetail`(`flow`: kotlin.String, `courseKey`: kotlin.String): AttendanceDetail
-    
-    /**
-     * Keys of the courses whose saved history is missing or no longer
-     * matches the summary (VTOP says 10/11, the history 9/10), for the list
-     * to fetch after each refresh (like Flutter's `pullMismatchedHistory`,
-     * which skips missing ones; here they are fetched too). Courses without
-     * classes yet are left out. No network.
-     */
-    fun `mismatchedAttendanceDetails`(`flow`: kotlin.String): List<kotlin.String>
-    
-    /**
-     * Keys of the saved courses with a class held in `count` days from
-     * `from_day` (up to today) whose saved history is missing or behind
-     * the summary, for the timetable to fetch in the background. No network.
-     */
-    fun `staleAttendanceDetails`(`flow`: kotlin.String, `fromDay`: kotlin.Int, `count`: kotlin.Int): List<kotlin.String>
-    
-    /**
-     * Whether a picked `day` is worth fetching again: its saved copy was fetched before the day
-     * ended (VTOP may add punches) and not within the last minute.
-     */
-    fun `biometricRefetch`(`flow`: kotlin.String, `day`: kotlin.Int): kotlin.Boolean
-    
-    /**
-     * `day`'s cached punches (days since 1970-01-01, in India).
-     */
     fun `cachedBiometric`(`flow`: kotlin.String, `day`: kotlin.Int): BiometricDay?
     
-    /**
-     * The cached days from `from` to `to` (both included), oldest first;
-     * days never fetched are left out.
-     */
     fun `cachedBiometricRange`(`flow`: kotlin.String, `from`: kotlin.Int, `to`: kotlin.Int): List<BiometricDay>
     
-    /**
-     * Fetches `day`'s punches and caches them.
-     */
-    suspend fun `fetchBiometric`(`flow`: kotlin.String, `day`: kotlin.Int): BiometricDay
-    
-    /**
-     * Every day from `from` to `to` (both included, at most 14), oldest
-     * first: complete days from the cache, the others fetched one at a
-     * time and cached.
-     */
-    suspend fun `fetchBiometricRange`(`flow`: kotlin.String, `from`: kotlin.Int, `to`: kotlin.Int): List<BiometricDay>
-    
-    /**
-     * One WorkManager run of the job for `semester`: steps until every day is in or the run's
-     * time is up, telling `progress` as days come in. `total` is the job's first day count (0:
-     * count now); `attempt` is WorkManager's for this run.
-     */
-    suspend fun `biometricRun`(`flow`: kotlin.String, `semester`: kotlin.String, `total`: kotlin.UInt, `attempt`: kotlin.UInt, `progress`: BiometricProgress): BiometricRunEnd
-    
-    /**
-     * Fetches missing biometric days for `semester` in parallel chunks within `budget_ms`.
-     * Returns [`BiometricStep::More`] when the budget runs out or VTOP drops after partial
-     * progress, [`BiometricStep::Failed`] on sign-in errors or when VTOP is unreachable before
-     * any day succeeded, and [`BiometricStep::Done`] once no missing days remain.
-     */
-    suspend fun `biometricStep`(`flow`: kotlin.String, `semester`: kotlin.String, `budgetMs`: kotlin.ULong): BiometricStep
-    
-    /**
-     * `semester_id`'s cached academic calendar (empty: the selected
-     * semester's) as months, as of today in India.
-     */
     fun `cachedCalendar`(`flow`: kotlin.String, `semesterId`: kotlin.String): AcademicCalendar?
     
-    /**
-     * Fetches `semester_id`'s academic calendar (empty: the selected
-     * semester's; one request for the month list, then one per month) and
-     * caches it.
-     */
-    suspend fun `fetchCalendar`(`flow`: kotlin.String, `semesterId`: kotlin.String): AcademicCalendar
-    
-    /**
-     * The recorded changes, newest first.
-     */
-    fun `changes`(`flow`: kotlin.String): List<Change>
-    
-    /**
-     * Changes since the last notification watermark (defaulting to 24 h on first run) whose kind
-     * is enabled in settings. Does not advance the watermark until [`Self::mark_changes_notified`]
-     * is called after Kotlin posts them.
-     */
-    fun `changesToNotify`(`flow`: kotlin.String): NotificationBatch
-    
-    /**
-     * Empties the inbox (what is compared stays primed).
-     */
-    fun `clearChanges`(`flow`: kotlin.String)
-    
-    /**
-     * Advances the persisted notification watermark once Kotlin has posted the batch.
-     */
-    fun `markChangesNotified`(`flow`: kotlin.String, `atMs`: kotlin.Long)
-    
-    /**
-     * Every change so far counts as seen.
-     */
-    fun `markChangesSeen`(`flow`: kotlin.String)
-    
-    /**
-     * The student opened the page that shows `kind`: its changes so far count as seen.
-     */
-    fun `markPageSeen`(`flow`: kotlin.String, `kind`: ChangeKind)
-    
-    /**
-     * The ids of the changes [`Self::unseen_changes`] counts.
-     */
-    fun `unseenChangeIds`(`flow`: kotlin.String): List<kotlin.String>
-    
-    /**
-     * How many changes came after the inbox (or their page) was last seen.
-     */
-    fun `unseenChanges`(`flow`: kotlin.String): kotlin.UInt
-    
-    /**
-     * The selected semester's cached course list.
-     */
     fun `cachedCoursePage`(`flow`: kotlin.String): CoursePage?
     
-    /**
-     * `course_id`'s saved sections and the shown one's plan ([`CourseView::selected`]);
-     * none until both are saved. When `match_timetable` is false, the student's section is
-     * not inferred from the timetable.
-     */
     fun `cachedCourseView`(`flow`: kotlin.String, `courseId`: kotlin.String, `classId`: kotlin.String?, `matchTimetable`: kotlin.Boolean): CourseView?
     
-    /**
-     * A course page file (a lecture's material, the syllabus, a material bundle; a `path` from
-     * [`CoursePlan`]) as a [`FileLink`], signing in first if needed.
-     */
-    suspend fun `courseFileLink`(`flow`: kotlin.String, `path`: kotlin.String): FileLink
-    
-    /**
-     * `class_id`'s course plan (an Excel sheet) as [`Self::course_file_link`].
-     */
-    suspend fun `coursePlanLink`(`flow`: kotlin.String, `classId`: kotlin.String): FileLink
-    
-    /**
-     * Fetches the selected semester's course list and caches it.
-     */
-    suspend fun `fetchCoursePage`(`flow`: kotlin.String): CoursePage
-    
-    /**
-     * Fetches `course_id`'s sections, then the plan of `class_id` (else the
-     * student's section when `match_timetable` is true, else the only one), and caches both.
-     */
-    suspend fun `fetchCourseView`(`flow`: kotlin.String, `courseId`: kotlin.String, `classId`: kotlin.String?, `matchTimetable`: kotlin.Boolean): CourseView
-    
-    /**
-     * `semester_id`'s cached exam schedule (empty: the selected semester's).
-     */
     fun `cachedExams`(`flow`: kotlin.String, `semesterId`: kotlin.String): Exams?
     
-    /**
-     * Fetches `semester_id`'s exam schedule (empty: the selected
-     * semester's) and caches it; the timetable's days read their papers
-     * from the selected one's copy.
-     */
-    suspend fun `fetchExams`(`flow`: kotlin.String, `semesterId`: kotlin.String): Exams
-    
-    /**
-     * The cached breakdown of `course_id` in `semester_id`'s grades.
-     */
-    fun `cachedGradeDetails`(`flow`: kotlin.String, `semesterId`: kotlin.String, `courseId`: kotlin.String): GradeDetails?
-    
-    /**
-     * The cached grade history (not per semester).
-     */
-    fun `cachedGradeHistory`(`flow`: kotlin.String): GradeHistory?
-    
-    /**
-     * `semester_id`'s cached grades. With an empty id the picked semester's,
-     * or, while it has none (grades come once a semester ends), the one
-     * before it, as the Flutter app opens the page.
-     */
-    fun `cachedGrades`(`flow`: kotlin.String, `semesterId`: kotlin.String): Grades?
-    
-    /**
-     * Fetches the breakdown of `course_id` (in `semester_id`'s cached
-     * grades) and caches it.
-     */
-    suspend fun `fetchGradeDetails`(`flow`: kotlin.String, `semesterId`: kotlin.String, `courseId`: kotlin.String): GradeDetails
-    
-    /**
-     * Fetches the grade history and caches it.
-     */
-    suspend fun `fetchGradeHistory`(`flow`: kotlin.String): GradeHistory
-    
-    /**
-     * Fetches `semester_id`'s grades and caches them. With an empty id the
-     * picked semester's, and the one before it while the picked one has
-     * none (that one's cached copy when its fetch fails).
-     */
-    suspend fun `fetchGrades`(`flow`: kotlin.String, `semesterId`: kotlin.String): Grades
-    
-    /**
-     * The picked semester's courses from the cached timetable, for the
-     * planner; empty without one. No network.
-     */
-    fun `plannerCourses`(`flow`: kotlin.String): List<PlanCourse>
-    
-    /**
-     * `semester_id`'s cached marks (empty: the selected semester's).
-     */
-    fun `cachedMarks`(`flow`: kotlin.String, `semesterId`: kotlin.String): Marks?
-    
-    /**
-     * Fetches `semester_id`'s marks (empty: the selected semester's) and
-     * caches them, noting when each assessment first showed up.
-     */
-    suspend fun `fetchMarks`(`flow`: kotlin.String, `semesterId`: kotlin.String): Marks
-    
-    /**
-     * Sends a general outing application once. Checked first against the
-     * saved form as the app's sheet checks it, then by vtop-core against a
-     * fresh copy of VTOP's form; nothing is sent when either says no.
-     */
-    suspend fun `applyGeneralOuting`(`flow`: kotlin.String, `form`: GeneralOutingForm): OutingResult
-    
-    /**
-     * [`Self::apply_general_outing`] for a weekend outing.
-     */
-    suspend fun `applyWeekendOuting`(`flow`: kotlin.String, `form`: WeekendOutingForm): OutingResult
+    fun `cachedForwardingGuide`(`sender`: kotlin.String, `step`: kotlin.Int): List<GuidePage>?
     
     fun `cachedGeneralOuting`(`flow`: kotlin.String): GeneralOuting?
     
-    fun `cachedWeekendOuting`(`flow`: kotlin.String): WeekendOuting?
+    fun `cachedGradeDetails`(`flow`: kotlin.String, `semesterId`: kotlin.String, `courseId`: kotlin.String): GradeDetails?
     
-    /**
-     * Cancels a request VTOP still lets the student delete (`cancel_id`
-     * from its list). vtop-core checks a fresh copy of the list first, so an
-     * approved request is never touched.
-     */
-    suspend fun `cancelOuting`(`flow`: kotlin.String, `kind`: OutingKind, `cancelId`: kotlin.String): OutingResult
+    fun `cachedGradeHistory`(`flow`: kotlin.String): GradeHistory?
     
-    /**
-     * Fetches the general outing page (form and requests) and caches it.
-     */
-    suspend fun `fetchGeneralOuting`(`flow`: kotlin.String): GeneralOuting
+    fun `cachedGrades`(`flow`: kotlin.String, `semesterId`: kotlin.String): Grades?
     
-    /**
-     * Fetches the weekend outing page (form and requests) and caches it.
-     */
-    suspend fun `fetchWeekendOuting`(`flow`: kotlin.String): WeekendOuting
+    fun `cachedGuideImage`(`path`: kotlin.String): kotlin.String?
     
-    /**
-     * An accepted request's PDF pass as a [`FileLink`] for Android's
-     * DownloadManager, named "Outing pass <id>.pdf"; signs in first if
-     * needed.
-     */
-    suspend fun `outingPassLink`(`flow`: kotlin.String, `kind`: OutingKind, `passId`: kotlin.String): FileLink
+    fun `cachedMarks`(`flow`: kotlin.String, `semesterId`: kotlin.String): Marks?
     
-    /**
-     * The signed-in account's cached profile and mentor.
-     */
     fun `cachedProfile`(`flow`: kotlin.String): Profile?
     
-    /**
-     * Fetches the profile, then the mentor (kept from the cache when that
-     * fails), and caches both.
-     */
-    suspend fun `fetchProfile`(`flow`: kotlin.String): Profile
+    fun `cachedSemesters`(`flow`: kotlin.String): Semesters?
     
     fun `cachedTimetable`(`flow`: kotlin.String): Timetable?
     
-    suspend fun `fetchTimetable`(`flow`: kotlin.String): Timetable
+    fun `cachedUpdatesGuide`(`code`: kotlin.Long): UpdatesGuide?
     
-    /**
-     * The next class of each course in the cached timetable, within a week
-     * of `now_unix` at the device's `utc_offset_minutes`.
-     */
-    fun `nextClasses`(`flow`: kotlin.String, `nowUnix`: kotlin.Long, `utcOffsetMinutes`: kotlin.Int): List<NextClass>
+    fun `cachedWeekendOuting`(`flow`: kotlin.String): WeekendOuting?
     
-    /**
-     * `count` agenda days from epoch day `from_day` (local), from the
-     * cached timetable and academic calendar (without a calendar every
-     * class is held).
-     */
-    fun `timetableDays`(`flow`: kotlin.String, `fromDay`: kotlin.Int, `count`: kotlin.Int): List<TimetableDay>
-    
-    /**
-     * The selected semester's story; none until its classes are over (today after the last
-     * instructional day) or without a calendar. No network.
-     */
     fun `cachedWrapped`(`flow`: kotlin.String): WrappedReport?
     
-    /**
-     * Fetches the next older semester's attendance into its own pages folder when it isn't
-     * cached: one VTOP request, none without an older semester.
-     */
-    suspend fun `fetchWrappedPrevious`(`flow`: kotlin.String)
+    fun `calendarPlan`(`flow`: kotlin.String, `atMs`: kotlin.Long, `rows`: List<CalendarRow>): CalendarDiff
     
-    /**
-     * The selected semester's class days up to today without a complete cached biometric
-     * copy. No network.
-     */
-    fun `wrappedMissingDays`(`flow`: kotlin.String): List<kotlin.Int>
+    fun `cancelFetches`(`flow`: kotlin.String)
     
-    /**
-     * Which of the grades of `semester_id` and the grade history to fetch for the story: not
-     * saved, or saved while the story lacks them (no grade posted, no CGPA) and older than
-     * [`TunableKey::WrappedRefetch`].
-     */
-    fun `wrappedStale`(`flow`: kotlin.String, `semesterId`: kotlin.String): WrappedStale
+    suspend fun `cancelOtp`(`flow`: kotlin.String)
     
-    /**
-     * Whether this install holds a server identity it may use unasked for the signed-in
-     * student (a JWT or a refresh token) and they shared their
-     * registration number, so a live watch can follow; read on the phone alone.
-     */
-    suspend fun `hasServerIdentity`(`flow`: kotlin.String): kotlin.Boolean
+    suspend fun `cancelOuting`(`flow`: kotlin.String, `kind`: OutingKind, `cancelId`: kotlin.String): OutingResult
     
-    /**
-     * How many live changes `topic` has received since the core started.
-     */
-    fun `liveChanges`(`flow`: kotlin.String, `topic`: LiveTopic): kotlin.UInt
+    fun `changes`(`flow`: kotlin.String): List<Change>
     
-    /**
-     * Follows `topic` as the student this install proved to be while the app is on screen
-     * (`Core::app_shown`): `listener` hears each change as soon as the server has it. Without an
-     * identity (it never proves) or a forwarding address for [`LiveTopic::MailInbox`], an error,
-     * and the caller reads once instead.
-     */
-    suspend fun `liveWatch`(`flow`: kotlin.String, `topic`: LiveTopic, `listener`: LiveListener): LiveWatch
+    fun `changesToNotify`(`flow`: kotlin.String): NotificationBatch
     
-    /**
-     * Proves who the student is in the background, so the refresh token is there before
-     * Connected apps, forwarding or a server route needs it: right after a sign-in, and again
-     * at each app open until it worked. One at a time through [`crate::schedule::Flight`]
-     * (`RunKey::Proof`): a concurrent caller joins the running proof. Asks the first-time
-     * registration-number sharing sheet while unasked, checks `network` against
-     * [`vmate_domain::policy::settings_rows::TunableKey::ProofOnCellular`], and proves within
-     * [`vmate_domain::policy::settings_rows::TunableKey::ProofTimeout`] only when this install has no identity yet.
-     * True when it proved.
-     */
-    suspend fun `proveInBackground`(`flow`: kotlin.String, `network`: ProofConnectivity): kotlin.Boolean
-    
-    /**
-     * Returns once [`Core::has_server_identity`] holds: at once, or when a proof, the student's
-     * Share or a sign-in brings an identity. The app's watch of session requests waits here.
-     */
-    suspend fun `waitServerIdentity`(`flow`: kotlin.String)
-    
-    /**
-     * Delivers the student's answer to consent prompt `id` (or closes a finished handover sheet).
-     */
-    fun `consentAnswer`(`flow`: kotlin.String, `id`: kotlin.ULong, `answer`: ConsentAnswer)
-    
-    /**
-     * The kinds the student ticked "don't ask again" for.
-     */
-    fun `cookieConsentRemembered`(`flow`: kotlin.String): List<CookieKind>
-    
-    /**
-     * Asks every time again for `kind` only (the other kinds' ticks stay).
-     */
-    fun `forgetCookieConsent`(`flow`: kotlin.String, `kind`: CookieKind)
-    
-    /**
-     * Remembers a yes for `kind` given in the app's own words, as "Don't ask again" in the
-     * dialog would (choosing Server fetch already says the cookie goes to the server).
-     */
-    fun `rememberCookieConsent`(`flow`: kotlin.String, `kind`: CookieKind)
-    
-    /**
-     * Asks every time again.
-     */
-    fun `resetCookieConsent`(`flow`: kotlin.String)
-    
-    /**
-     * Pulls the latest forwarded mail (the server keeps it 5 minutes): Gmail's confirmation while
-     * setting up, or an OTP.
-     */
     suspend fun `checkForwarding`(`flow`: kotlin.String): Forwarding
     
-    /**
-     * Hides the typed-OTP hint until the student types another OTP. No network.
-     */
-    fun `dismissForwardingHint`(`flow`: kotlin.String): Forwarding
+    fun `clearChanges`(`flow`: kotlin.String)
     
-    /**
-     * The forwarded OTP for the pending challenge (sent after VTOP's time for it), else one
-     * sent since `since` (unix seconds, the phone's clock), if one is in the inbox; for the OTP
-     * prompt, which calls it every few seconds. Never logs the code.
-     */
-    suspend fun `fetchForwardedOtp`(`flow`: kotlin.String, `since`: kotlin.Long): kotlin.String?
+    suspend fun `clearServerSession`(`flow`: kotlin.String)
     
-    /**
-     * This phone's forwarding address and how far its setup got. No network.
-     */
-    fun `forwardingStatus`(`flow`: kotlin.String): Forwarding
+    suspend fun `clearServerSignIns`(`flow`: kotlin.String): kotlin.Boolean
     
-    /**
-     * Sets the shown Gmail confirmation aside (another Gmail asked, say), so it stops holding
-     * the sheet at Confirm; a later one shows again. No network.
-     */
-    fun `ignoreForwardingConfirm`(`flow`: kotlin.String): Forwarding
-    
-    /**
-     * Rejoins an address kept from the v2 edge, proving who the student is once (the proof sends
-     * no cookie): the backfill kept the address, but mail is sealed only to the installs on it,
-     * so without this the OTPs stop after the update. Does nothing once joined, without an
-     * address, or for one on another server. Call it with a live session: after a sign-in, or
-     * when the app opens signed in.
-     */
-    suspend fun `keepForwarding`(`flow`: kotlin.String)
-    
-    /**
-     * Takes this phone off the addresses a sign-out (or another student signing in) left
-     * behind. The edge keeps a student's address with no phone on it, for their next sign-in to
-     * join. Best effort: an address not left yet stays queued for the next call.
-     */
-    suspend fun `leaveOldForwarding`(`flow`: kotlin.String)
-    
-    /**
-     * Marks forwarding set up once Gmail's confirmation has reached the address: VTOP doesn't
-     * send an OTP on every sign-in, so the app can't verify the Gmail filter right away. Does
-     * nothing before confirmation (or without an address). No network.
-     */
-    fun `markForwardingDone`(`flow`: kotlin.String): Forwarding
-    
-    /**
-     * VTOP took an OTP the student typed for the round VTOP issued at `at` (unix seconds,
-     * VTOP's clock) while forwarding was on: the sheet suggests a look at the filter until an
-     * OTP of that round or a later one is forwarded. Changes nothing else. No network.
-     */
-    fun `noteTypedOtp`(`flow`: kotlin.String, `at`: kotlin.Long): Forwarding
-    
-    /**
-     * The student opened Gmail's confirm link (from the sheet or the notification): Gmail
-     * sends nothing after the click, so this moves the sheet on to the filter. No network.
-     */
-    fun `openedForwardingConfirm`(`flow`: kotlin.String): Forwarding
-    
-    /**
-     * Gives this phone a forwarding address. A student who already has one (made on another
-     * phone) joins it, so their Gmail filter keeps working; otherwise a new address is made for
-     * them. Does nothing when this phone already has one.
-     */
-    suspend fun `setUpForwarding`(`flow`: kotlin.String): Forwarding
-    
-    /**
-     * Takes this phone off its address and forgets it. The edge deletes the address when no
-     * other phone uses it; mail forwarded to it is rejected from then on.
-     */
-    suspend fun `turnOffForwarding`(`flow`: kotlin.String)
-    
-    /**
-     * Answers request `request_id` for `attempt` (a [`HandoverEffect::Answer`]): this phone's
-     * VTOP session with the student saying yes, or why not. Past `limit_secs` the answer is
-     * dropped and the timeout sent instead, so the server gets one answer. A request expired
-     * or answered meanwhile sends nothing. A failure is sent too, then returned.
-     */
-    suspend fun `answerHandover`(`flow`: kotlin.String, `requestId`: kotlin.String, `attempt`: kotlin.ULong, `limitSecs`: kotlin.UInt)
-    
-    /**
-     * What to do about `event`: notify while the app is away, answer once on screen or on a
-     * tap, drop expired requests and duplicates. No I/O.
-     */
-    fun `handover`(`flow`: kotlin.String, `event`: HandoverEvent): List<HandoverEffect>
-    
-    /**
-     * The account's access keys, whether this phone is linked to it, what the server stores
-     * for connected apps and whether it can wake this phone.
-     */
     suspend fun `connectedApps`(`flow`: kotlin.String): ConnectedApps
     
-    /**
-     * Makes a key: for the extension that shows `pair_code` (it collects the key from the server),
-     * else for an MCP client. `name` is what the student calls it; without one the server names
-     * it (an AI app's own name, else "Browser" or "MCP").
-     */
+    fun `consentAnswer`(`flow`: kotlin.String, `id`: kotlin.ULong, `answer`: ConsentAnswer)
+    
+    fun `cookieConsentRemembered`(`flow`: kotlin.String): List<CookieKind>
+    
+    suspend fun `courseFileLink`(`flow`: kotlin.String, `path`: kotlin.String): FileLink
+    
+    suspend fun `coursePlanLink`(`flow`: kotlin.String, `classId`: kotlin.String): FileLink
+    
     suspend fun `createKey`(`flow`: kotlin.String, `outings`: kotlin.Boolean, `pairCode`: kotlin.String?, `name`: kotlin.String?): NewKey
     
-    /**
-     * Links this phone to the account without making a key (after a reinstall, so the keys
-     * made before show again).
-     */
+    suspend fun `deleteForwardingEverywhere`(`flow`: kotlin.String)
+    
+    suspend fun `deleteServerAccount`(`flow`: kotlin.String)
+    
+    suspend fun `deleteServerDevice`(`flow`: kotlin.String): kotlin.Boolean
+    
+    fun `devClearAttendance`(`flow`: kotlin.String): kotlin.Boolean
+    
+    fun `devClearCache`(`flow`: kotlin.String, `scope`: CacheScope)
+    
+    suspend fun `devClearSession`(`flow`: kotlin.String)
+    
+    suspend fun `devCookieEditorJson`(`flow`: kotlin.String): kotlin.String?
+    
+    fun `devDropLatestHistory`(`flow`: kotlin.String): kotlin.UInt
+    
+    fun `devForwardingServer`(`flow`: kotlin.String): kotlin.String
+    
+    fun `devResetSemester`(`flow`: kotlin.String)
+    
+    suspend fun `devSetAccount`(`flow`: kotlin.String, `username`: kotlin.String, `password`: kotlin.String)
+    
+    fun `devSetForwardingServer`(`flow`: kotlin.String, `url`: kotlin.String?)
+    
+    fun `devSimulateChanges`(`flow`: kotlin.String): kotlin.UInt
+    
+    fun `dismissForwardingHint`(`flow`: kotlin.String): Forwarding
+    
+    fun `docAdd`(`flow`: kotlin.String, `doc`: Doc): List<Doc>
+    
+    fun `docOpened`(`flow`: kotlin.String, `id`: kotlin.String, `nowMs`: kotlin.Long): List<Doc>
+    
+    fun `docRemove`(`flow`: kotlin.String, `id`: kotlin.String): Doc?
+    
+    fun `docRename`(`flow`: kotlin.String, `id`: kotlin.String, `name`: kotlin.String): List<Doc>
+    
+    fun `docSaveView`(`flow`: kotlin.String, `id`: kotlin.String, `page`: kotlin.Int, `zoom`: kotlin.Double): List<Doc>
+    
+    fun `docSetMessMenu`(`flow`: kotlin.String, `id`: kotlin.String, `on`: kotlin.Boolean): List<Doc>
+    
+    fun `docs`(`flow`: kotlin.String): List<Doc>
+    
+    fun `docsActiveMessMenu`(`flow`: kotlin.String): Doc?
+    
+    fun `docsDownloadFinished`(`flow`: kotlin.String, `id`: kotlin.Long)
+    
+    fun `docsDownloadStarted`(`flow`: kotlin.String, `id`: kotlin.Long, `source`: kotlin.String, `name`: kotlin.String)
+    
+    fun `docsDownloadsPending`(`flow`: kotlin.String, `legacy`: Map<kotlin.String, kotlin.String>): List<PendingDownload>
+    
+    fun `docsQuery`(`flow`: kotlin.String, `sort`: DocSort, `query`: kotlin.String, `kind`: DocKind?): List<Doc>
+    
+    fun `docsReconcile`(`flow`: kotlin.String, `files`: List<FolderFile>, `nowMs`: kotlin.Long): DocReconcile
+    
+    fun `docsRemap`(`flow`: kotlin.String, `moves`: Map<kotlin.String, kotlin.String>): List<Doc>
+    
+    fun `docsReplaceAll`(`flow`: kotlin.String, `docs`: List<Doc>): List<Doc>
+    
+    fun `docsSort`(`flow`: kotlin.String): DocSort
+    
+    fun `docsSortSet`(`flow`: kotlin.String, `sort`: DocSort)
+    
+    fun `downloadsForget`(`flow`: kotlin.String, `uri`: kotlin.String)
+    
+    fun `downloadsImport`(`flow`: kotlin.String, `files`: List<StoredSavedFile>)
+    
+    fun `downloadsMoved`(`flow`: kotlin.String, `oldUri`: kotlin.String, `newUri`: kotlin.String)
+    
+    fun `downloadsNeedsImport`(`flow`: kotlin.String): kotlin.Boolean
+    
+    fun `downloadsSaved`(`flow`: kotlin.String, `name`: kotlin.String, `uri`: kotlin.String, `mime`: kotlin.String)
+    
+    fun `downloadsSavedByName`(`flow`: kotlin.String): Map<kotlin.String, kotlin.String>
+    
+    fun `downloadsSavedList`(`flow`: kotlin.String): List<StoredSavedFile>
+    
+    fun `enforceStoreCap`(`flow`: kotlin.String)
+    
+    suspend fun `ensureFreshSession`(`flow`: kotlin.String, `maxAgeSecs`: kotlin.ULong)
+    
+    suspend fun `fetchAttendance`(`flow`: kotlin.String): Attendance
+    
+    suspend fun `fetchAttendanceDetail`(`flow`: kotlin.String, `courseKey`: kotlin.String): AttendanceDetail
+    
+    suspend fun `fetchBiometric`(`flow`: kotlin.String, `day`: kotlin.Int): BiometricDay
+    
+    suspend fun `fetchBiometricRange`(`flow`: kotlin.String, `from`: kotlin.Int, `to`: kotlin.Int): List<BiometricDay>
+    
+    suspend fun `fetchCalendar`(`flow`: kotlin.String, `semesterId`: kotlin.String): AcademicCalendar
+    
+    suspend fun `fetchCoursePage`(`flow`: kotlin.String): CoursePage
+    
+    suspend fun `fetchCourseView`(`flow`: kotlin.String, `courseId`: kotlin.String, `classId`: kotlin.String?, `matchTimetable`: kotlin.Boolean): CourseView
+    
+    suspend fun `fetchExams`(`flow`: kotlin.String, `semesterId`: kotlin.String): Exams
+    
+    suspend fun `fetchForwardedOtp`(`flow`: kotlin.String, `since`: kotlin.Long): kotlin.String?
+    
+    suspend fun `fetchForwardingGuide`(`flow`: kotlin.String, `sender`: kotlin.String, `step`: kotlin.Int): List<GuidePage>
+    
+    suspend fun `fetchGeneralOuting`(`flow`: kotlin.String): GeneralOuting
+    
+    suspend fun `fetchGradeDetails`(`flow`: kotlin.String, `semesterId`: kotlin.String, `courseId`: kotlin.String): GradeDetails
+    
+    suspend fun `fetchGradeHistory`(`flow`: kotlin.String): GradeHistory
+    
+    suspend fun `fetchGrades`(`flow`: kotlin.String, `semesterId`: kotlin.String): Grades
+    
+    suspend fun `fetchGuideImage`(`flow`: kotlin.String, `path`: kotlin.String): kotlin.String
+    
+    suspend fun `fetchMarks`(`flow`: kotlin.String, `semesterId`: kotlin.String): Marks
+    
+    suspend fun `fetchPages`(`flow`: kotlin.String, `names`: List<kotlin.String>): List<PageFetched>
+    
+    suspend fun `fetchProfile`(`flow`: kotlin.String): Profile
+    
+    suspend fun `fetchSemesters`(`flow`: kotlin.String): Semesters
+    
+    suspend fun `fetchTimetable`(`flow`: kotlin.String): Timetable
+    
+    suspend fun `fetchUpdatesGuide`(`flow`: kotlin.String, `code`: kotlin.Long): UpdatesGuide
+    
+    suspend fun `fetchWeekendOuting`(`flow`: kotlin.String): WeekendOuting
+    
+    suspend fun `fetchWrappedPrevious`(`flow`: kotlin.String)
+    
+    fun `followAccount`(`flow`: kotlin.String)
+    
+    fun `forgetCookieConsent`(`flow`: kotlin.String, `kind`: CookieKind)
+    
+    suspend fun `forgetServerPassword`(`flow`: kotlin.String)
+    
+    suspend fun `forwardingPhones`(`flow`: kotlin.String): List<MailPhone>
+    
+    fun `forwardingStatus`(`flow`: kotlin.String): Forwarding
+    
+    fun `gmailAccount`(`flow`: kotlin.String): GmailAccount?
+    
+    suspend fun `gmailConnect`(`flow`: kotlin.String, `client`: GmailClient, `regno`: kotlin.String): GmailAccount
+    
+    suspend fun `gmailDisconnect`(`flow`: kotlin.String)
+    
+    suspend fun `gmailFindOtp`(`flow`: kotlin.String, `sinceMs`: kotlin.Long, `tried`: List<kotlin.String>): GmailOtp?
+    
+    suspend fun `gmailSetDeleteAfterReading`(`flow`: kotlin.String, `on`: kotlin.Boolean): GmailAccount?
+    
+    suspend fun `gmailTidyUp`(`flow`: kotlin.String, `otp`: GmailOtp)
+    
+    fun `handover`(`flow`: kotlin.String, `event`: HandoverEvent): List<HandoverEffect>
+    
+    suspend fun `hasServerIdentity`(`flow`: kotlin.String): kotlin.Boolean
+    
+    suspend fun `historiesRefresh`(`flow`: kotlin.String, `src`: kotlin.String, `semester`: kotlin.String?, `keys`: List<kotlin.String>): List<kotlin.String>
+    
+    fun `ignoreForwardingConfirm`(`flow`: kotlin.String): Forwarding
+    
+    fun `isShown`(): kotlin.Boolean
+    
+    suspend fun `keepForwarding`(`flow`: kotlin.String)
+    
+    suspend fun `leaveOldForwarding`(`flow`: kotlin.String)
+    
     suspend fun `linkPhone`(`flow`: kotlin.String)
     
-    /**
-     * Makes this phone answer for the keys of the phone `from` (which is unlinked) and of
-     * phones no longer linked; without `from`, only the latter. The number of keys moved.
-     */
+    fun `liveChanges`(`flow`: kotlin.String, `topic`: LiveTopic): kotlin.UInt
+    
+    suspend fun `liveWatch`(`flow`: kotlin.String, `topic`: LiveTopic, `listener`: LiveListener): LiveWatch
+    
+    fun `markChangesNotified`(`flow`: kotlin.String, `atMs`: kotlin.Long)
+    
+    fun `markChangesSeen`(`flow`: kotlin.String)
+    
+    fun `markForwardingDone`(`flow`: kotlin.String): Forwarding
+    
+    fun `markPageSeen`(`flow`: kotlin.String, `kind`: ChangeKind)
+    
+    fun `messMenuUse`(`flow`: kotlin.String, `docId`: kotlin.String, `tables`: List<MessTable>?, `sheet`: kotlin.String?): List<Doc>
+    
+    fun `messSnooze`(`flow`: kotlin.String, `atMs`: kotlin.Long)
+    
+    fun `messToday`(`flow`: kotlin.String, `atMs`: kotlin.Long): MessToday
+    
+    fun `mismatchedAttendanceDetails`(`flow`: kotlin.String): List<kotlin.String>
+    
     suspend fun `moveKeys`(`flow`: kotlin.String, `from`: kotlin.String?): kotlin.UInt
     
-    /**
-     * The MCP client behind a pairing code from its sign-in page; None for the extension's codes.
-     */
+    fun `nextClasses`(`flow`: kotlin.String, `nowUnix`: kotlin.Long, `utcOffsetMinutes`: kotlin.Int): List<NextClass>
+    
+    fun `noteTypedOtp`(`flow`: kotlin.String, `at`: kotlin.Long): Forwarding
+    
+    fun `now`(`flow`: kotlin.String, `atMs`: kotlin.Long): Now
+    
+    fun `nowTab`(`flow`: kotlin.String, `atMs`: kotlin.Long): NowTab
+    
+    fun `onboardingDone`(`flow`: kotlin.String)
+    
+    fun `openedForwardingConfirm`(`flow`: kotlin.String): Forwarding
+    
+    suspend fun `outingPassLink`(`flow`: kotlin.String, `kind`: OutingKind, `passId`: kotlin.String): FileLink
+    
+    fun `outingUpdates`(`flow`: kotlin.String): List<OutingUpdate>
+    
+    fun `pageWatch`(`flow`: kotlin.String, `page`: PageId, `item`: kotlin.String, `listener`: PageListener): PageWatch
+    
     suspend fun `pairApp`(`flow`: kotlin.String, `code`: kotlin.String): PairApp?
     
-    /**
-     * The connected apps' session requests waiting on this phone (`sessions:pending`, which
-     * [`LiveTopic::SessionRequests`](crate::remote::backend::LiveTopic) follows); none without
-     * an identity.
-     */
+    fun `passwordRejectedOnServer`(`flow`: kotlin.String)
+    
     suspend fun `pendingSessionRequests`(`flow`: kotlin.String): List<SessionRequest>
     
-    /**
-     * Names key `id` as the student calls it.
-     */
+    fun `plannerCourses`(`flow`: kotlin.String): List<PlanCourse>
+    
+    fun `previewMessMenu`(`flow`: kotlin.String, `tables`: List<MessTable>?, `fileName`: kotlin.String, `nowMs`: kotlin.Long): MessPreview
+    
+    suspend fun `proveInBackground`(`flow`: kotlin.String, `network`: ProofConnectivity): kotlin.Boolean
+    
+    suspend fun `regnoSharing`(`flow`: kotlin.String): RegnoSharing
+    
+    fun `rememberCookieConsent`(`flow`: kotlin.String, `kind`: CookieKind)
+    
+    suspend fun `removeForwardingPhone`(`flow`: kotlin.String, `id`: kotlin.String)
+    
+    suspend fun `removePhone`(`flow`: kotlin.String, `id`: kotlin.String)
+    
     suspend fun `renameKey`(`flow`: kotlin.String, `id`: kotlin.String, `name`: kotlin.String)
+    
+    suspend fun `resendOtp`(`flow`: kotlin.String): kotlin.ULong?
+    
+    suspend fun `resendServerPassword`(`flow`: kotlin.String, `gmail`: GmailGrant?): kotlin.Boolean
+    
+    fun `resetCookieConsent`(`flow`: kotlin.String)
+    
+    fun `resumes`(): kotlin.UInt
     
     suspend fun `revokeKey`(`flow`: kotlin.String, `id`: kotlin.String)
     
-    suspend fun `setKeyOutings`(`flow`: kotlin.String, `id`: kotlin.String, `outings`: kotlin.Boolean)
-    
-    /**
-     * Lets an AI app's key take the student's live VTOP session (`get_session`), or not.
-     */
-    suspend fun `setKeySession`(`flow`: kotlin.String, `id`: kotlin.String, `session`: kotlin.Boolean)
-    
-    /**
-     * Asks the signed-in student when `ask` calls for it (with them on screen), and gives the
-     * answer after. A sign-in asks [`RegnoAsk::FirstTime`] before the background proof; a
-     * server route picked asks [`RegnoAsk::ForFeature`] and is chosen only on Shared.
-     */
-    suspend fun `askRegnoSharing`(`flow`: kotlin.String, `ask`: RegnoAsk): RegnoSharing
-    
-    /**
-     * The signed-in student's answer (Settings → Account & semester → Your account); Unasked signed out.
-     */
-    suspend fun `regnoSharing`(`flow`: kotlin.String): RegnoSharing
-    
-    /**
-     * Settings' switch: Share, or NotNow to stop. Stopping drops this install's JWT and
-     * refresh token, so nothing goes as the student from then on, and signs this install out
-     * of the server with the refresh token (`auth:signOut`): at once, or kept for the next
-     * call that reaches the server. The account, its address and keys stay until the student
-     * deletes them on the Server page. A server route chosen goes back to Direct.
-     */
-    suspend fun `setRegnoSharing`(`flow`: kotlin.String, `answer`: RegnoAnswer): RegnoSharing
-    
     fun `routeStatus`(`flow`: kotlin.String): RouteStatus
     
-    /**
-     * Saves the choice; earlier failures are forgotten so it is tried straight away.
-     */
-    fun `setRoute`(`flow`: kotlin.String, `route`: Route)
-    
-    /**
-     * Fetches and caches `names` (of [`BATCHED`]) as their own fetches do, in one round trip
-     * on the Server and UDP routes; one page failing leaves the others fetched.
-     */
-    suspend fun `fetchPages`(`flow`: kotlin.String, `names`: List<kotlin.String>): List<PageFetched>
-    
-    /**
-     * Drops the sealed VTOP session the server keeps for the extension and MCP.
-     */
-    suspend fun `clearServerSession`(`flow`: kotlin.String)
-    
-    /**
-     * Drops the sign-in history; false when the server doesn't offer it yet.
-     */
-    suspend fun `clearServerSignIns`(`flow`: kotlin.String): kotlin.Boolean
-    
-    /**
-     * Deletes this phone's forwarding address for every phone on it.
-     */
-    suspend fun `deleteForwardingEverywhere`(`flow`: kotlin.String)
-    
-    /**
-     * Deletes the account on the server: phones, keys, saved session and password, options,
-     * sign-ins and the forwarding address (it belongs to the account). Not this phone's
-     * registration. Sharing the registration number stops and a server route goes back to
-     * Direct, so the next call doesn't make a new account unasked.
-     */
-    suspend fun `deleteServerAccount`(`flow`: kotlin.String)
-    
-    /**
-     * Deletes this install on the server (keys, push token), unlinks it from the account
-     * and takes it off its forwarding address there, then forgets its identity, so the next call
-     * proves afresh. False when the server doesn't offer it yet.
-     */
-    suspend fun `deleteServerDevice`(`flow`: kotlin.String): kotlin.Boolean
-    
-    /**
-     * Drops the sealed password; the server can then no longer sign in by itself.
-     */
-    suspend fun `forgetServerPassword`(`flow`: kotlin.String)
-    
-    /**
-     * The phones on this phone's forwarding address (at most 5). An address the server no
-     * longer has is forgotten here and answers `ForwardingOff`.
-     */
-    suspend fun `forwardingPhones`(`flow`: kotlin.String): List<MailPhone>
-    
-    /**
-     * Takes another phone (a [`MailPhone::id`]) off this phone's forwarding address.
-     */
-    suspend fun `removeForwardingPhone`(`flow`: kotlin.String, `id`: kotlin.String)
-    
-    /**
-     * Removes a linked phone (an id from [`ServerLink::Linked`]).
-     */
-    suspend fun `removePhone`(`flow`: kotlin.String, `id`: kotlin.String)
-    
-    /**
-     * Sends the password again with the OTP auto-fill now in use ([`GmailGrant`] for Gmail,
-     * none for forwarding), only when the server already keeps one: the student agreed to that
-     * when saving it, so it isn't asked again. False when it keeps none, or there's no identity
-     * to send it with (no proof is started for it).
-     */
-    suspend fun `resendServerPassword`(`flow`: kotlin.String, `gmail`: GmailGrant?): kotlin.Boolean
-    
-    /**
-     * Hands the server this phone's VTOP password, sealed, so it signs in for connected apps
-     * while no phone answers (it turns storage on). It needs the sign-in code too: the server
-     * keeps the password only with a forwarding address or [`GmailGrant`], and says so
-     * otherwise.
-     */
     suspend fun `saveServerPassword`(`flow`: kotlin.String, `gmail`: GmailGrant?)
     
-    /**
-     * Tells the server the semester picked here, so connected apps read the same one. Does
-     * nothing while no semester is picked, or (it runs unasked, never proving) before this
-     * install has a server identity; the identity sends it once it comes
-     * ([`Core::semester_to_server`]). The demo account has no semester there to set.
-     */
-    suspend fun `sendServerSemester`(`flow`: kotlin.String)
-    
-    /**
-     * The student's account on the server: whether this phone is linked and the other phones,
-     * and what the server stores for connected apps. Proves first when there is no identity.
-     */
-    suspend fun `serverAccount`(`flow`: kotlin.String): ServerAccount
-    
-    /**
-     * This install as the server knows it (Developer). Never proves: with no identity it is
-     * [`ServerDevice::Unregistered`] and nothing is sent.
-     */
-    suspend fun `serverDevice`(`flow`: kotlin.String): ServerDevice
-    
-    /**
-     * The account's last VTOP sign-ins (phones and the server), newest first, at most 10;
-     * none from a server that doesn't list them yet.
-     */
-    suspend fun `serverSignIns`(`flow`: kotlin.String): List<ServerSignIn>
-    
-    /**
-     * Turns the server's storage for connected apps on or off (`settings.cacheSession`). Off
-     * deletes on the server what it keeps (the session, the password and its sign-in logins)
-     * and its MCP copies; on keeps the sessions phones hand over from then on.
-     */
-    suspend fun `setServerStorage`(`flow`: kotlin.String, `enabled`: kotlin.Boolean)
-    
-    /**
-     * Sets how the server uses the saved password (see [`VaultOptions`]); storage stays as it is.
-     */
-    suspend fun `setVaultOptions`(`flow`: kotlin.String, `options`: VaultOptions)
-    
-    /**
-     * Signs this install out of the server, before [`Core::sign_out`]: stops its live watches,
-     * takes it off its forwarding address and the ones queued to be left (leaving needs the identity), then `auth:signOut`
-     * (for every phone on the account with `everywhere`), then forgets the identity here. Best
-     * effort: offline, an address stays queued and the sign-out (with `everywhere`) is kept for
-     * later, the install listed on the account until it goes.
-     */
-    suspend fun `signOutOfServer`(`flow`: kotlin.String, `everywhere`: kotlin.Boolean)
-    
-    /**
-     * Cancels every queued and running fetch (Developer, the account teardown).
-     */
-    fun `cancelFetches`(`flow`: kotlin.String)
-    
-    /**
-     * The entry already names its flow; `_flow` keeps the flow-first call shape.
-     */
-    fun `trackEnd`(`flow`: kotlin.String, `id`: kotlin.ULong, `how`: TrackEnd)
-    
-    /**
-     * `label` ("Refreshing calendar") starts in `flow`; give the id to [`Core::track_end`].
-     */
-    fun `trackStart`(`flow`: kotlin.String, `label`: kotlin.String): kotlin.ULong
-    
-    /**
-     * The semester's calendar fetched again when old; true when a fresh one arrived.
-     */
-    suspend fun `timetableCalendarIfOld`(`semester`: kotlin.String): kotlin.Boolean
-    
-    /**
-     * The exam schedule fetched again on a day with a paper; true when a fresh one arrived.
-     */
-    suspend fun `timetableExamsIfExamToday`(`semester`: kotlin.String): kotlin.Boolean
-    
-    /**
-     * Shows `id`'s pages from now on; false when it was the pick already.
-     */
-    fun `semesterPick`(`flow`: kotlin.String, `id`: kotlin.String): kotlin.Boolean
-    
-    /**
-     * The cached list and pick (a page fetch caches the list too), without the network; the
-     * state after it (the app has been told it already).
-     */
-    fun `semesterReadCache`(`flow`: kotlin.String): SemesterState
-    
-    /**
-     * Fetches the list from VTOP; a failure is kept in the state.
-     */
-    suspend fun `semesterRefresh`(`flow`: kotlin.String, `trigger`: kotlin.String)
-    
-    /**
-     * Drops a re-login's pending OTP challenge (the student cancelled the prompt), so the next
-     * fetch that needs a session signs in afresh and VTOP mails a new code, instead of reopening
-     * a challenge VTOP may have dropped meanwhile. The prompt closes, and the calls waiting on
-     * it fail with `OtpRequired`. Nothing pending: the session stays as it is.
-     */
-    suspend fun `cancelOtp`(`flow`: kotlin.String)
-    
-    /**
-     * Signs in again when the session signed in over `max_age_secs` ago (or when that is
-     * unknown), so a long fetch starts on a fresh one; a newer session asks VTOP nothing.
-     * `OtpRequired` when VTOP wants the emailed code.
-     */
-    suspend fun `ensureFreshSession`(`flow`: kotlin.String, `maxAgeSecs`: kotlin.ULong)
-    
-    /**
-     * Has VTOP mail a new code: when it was mailed (unix seconds), which an open prompt shows
-     * too; None when signing in afresh needed no code.
-     */
-    suspend fun `resendOtp`(`flow`: kotlin.String): kotlin.ULong?
-    
-    /**
-     * The saved username and the registration number VTOP gave (the Gmail sign-in checks the
-     * college account against it). The password is [`Core::saved_password`]'s, and whether
-     * VTOP rejected it the [`vmate_domain::contract::AccountStatus`].
-     */
     fun `savedAccount`(`flow`: kotlin.String): SavedAccount?
     
-    /**
-     * The saved password, for the Account page only (it opens behind the phone's screen
-     * lock, and fills it in); None when absent. Never logged.
-     */
     fun `savedPassword`(`flow`: kotlin.String): kotlin.String?
+    
+    fun `selectSemester`(`flow`: kotlin.String, `id`: kotlin.String)
+    
+    fun `semesterPick`(`flow`: kotlin.String, `id`: kotlin.String): kotlin.Boolean
+    
+    fun `semesterReadCache`(`flow`: kotlin.String): SemesterState
+    
+    suspend fun `semesterRefresh`(`flow`: kotlin.String, `trigger`: kotlin.String)
+    
+    suspend fun `sendServerSemester`(`flow`: kotlin.String)
+    
+    suspend fun `serverAccount`(`flow`: kotlin.String): ServerAccount
+    
+    suspend fun `serverDevice`(`flow`: kotlin.String): ServerDevice
+    
+    suspend fun `serverSignIns`(`flow`: kotlin.String): List<ServerSignIn>
+    
+    fun `setEvents`(`events`: AppEvents)
+    
+    suspend fun `setKeyOutings`(`flow`: kotlin.String, `id`: kotlin.String, `outings`: kotlin.Boolean)
+    
+    suspend fun `setKeySession`(`flow`: kotlin.String, `id`: kotlin.String, `session`: kotlin.Boolean)
+    
+    suspend fun `setPushToken`(`flow`: kotlin.String, `token`: kotlin.String)
+    
+    suspend fun `setRegnoSharing`(`flow`: kotlin.String, `answer`: RegnoAnswer): RegnoSharing
+    
+    fun `setRoute`(`flow`: kotlin.String, `route`: Route)
+    
+    suspend fun `setServerStorage`(`flow`: kotlin.String, `enabled`: kotlin.Boolean)
+    
+    fun `setSyncHealth`(`flow`: kotlin.String, `health`: SyncHealth): SyncHealth
+    
+    suspend fun `setUpForwarding`(`flow`: kotlin.String): Forwarding
+    
+    suspend fun `setVaultOptions`(`flow`: kotlin.String, `options`: VaultOptions)
     
     suspend fun `signIn`(`flow`: kotlin.String, `username`: kotlin.String, `password`: kotlin.String): SignIn
     
-    /**
-     * Signs out, in the one order that leaves nothing behind: off the server while the identity
-     * lasts ([`Core::sign_out_of_server`], for every phone on the account with `everywhere`),
-     * then everything on this phone ([`Core::sign_out_here`]), then off the forwarding
-     * addresses left behind ([`Core::leave_old_forwarding`]), then what was kept for the student
-     * ([`Core::forget_student`]) and the web view's cookies. Each server step is best effort
-     * and queued for later when offline, so this always ends signed out here.
-     */
     suspend fun `signOut`(`flow`: kotlin.String, `everywhere`: kotlin.Boolean)
     
-    /**
-     * The saved account's username; None without a saved password (one restored from
-     * another phone, which the student types again). A password the Keystore didn't open just
-     * now still counts: it is there, and opens on a later try.
-     */
+    suspend fun `signOutOfServer`(`flow`: kotlin.String, `everywhere`: kotlin.Boolean)
+    
     fun `signedInUser`(`flow`: kotlin.String): kotlin.String?
+    
+    fun `staleAttendanceDetails`(`flow`: kotlin.String, `fromDay`: kotlin.Int, `count`: kotlin.Int): List<kotlin.String>
     
     suspend fun `submitOtp`(`flow`: kotlin.String, `code`: kotlin.String)
     
-    /**
-     * Pushes the [`ShellView`] to `listener` now and after every change, until the returned
-     * watch stops or goes.
-     */
-    fun `watchShell`(`listener`: ShellListener): ShellWatch
-    
-    /**
-     * Keeps the app's history small: past [`STORE_MAX_BYTES`] together, each store is cut to
-     * its share of [`STORE_TARGET_BYTES`], oldest first. Runs at start and after each sync.
-     * Blocking.
-     */
-    fun `enforceStoreCap`(`flow`: kotlin.String)
-    
-    /**
-     * VTOP rejected the password the server keeps (its `credentials_rejected` push): kept with
-     * the account, so Settings flags it after a restart too, until the student signs in again.
-     */
-    fun `passwordRejectedOnServer`(`flow`: kotlin.String)
-    
-    /**
-     * Fetches the class histories of `keys` in `flow` (`<src>.histories`, log src `ui.<src>`);
-     * with `semester`, each course at most once per 15 minutes in it. The keys that arrived.
-     */
-    suspend fun `historiesRefresh`(`flow`: kotlin.String, `src`: kotlin.String, `semester`: kotlin.String?, `keys`: List<kotlin.String>): List<kotlin.String>
-    
-    /**
-     * Fetches VTOP's pages in `flow`: semesters and attendance first, then the rest through
-     * the queue. Each page gets `page_timeout_ms` once it has a lane (None: the transports'
-     * own timeouts). A background run is unattended and fills in the OTP by itself; Fetch all
-     * waits for the prompt.
-     */
     suspend fun `sync`(`flow`: kotlin.String, `kind`: SyncKind, `pageTimeoutMs`: kotlin.ULong?): SyncResult
     
-    /**
-     * Sets it (sync turned on, or auto-fill not set up).
-     */
-    fun `setSyncHealth`(`flow`: kotlin.String, `health`: SyncHealth): SyncHealth
-    
-    /**
-     * How background sync stands now.
-     */
     fun `syncHealth`(): SyncHealth
     
-    /**
-     * Active again when paused for what the student just fixed.
-     */
     fun `syncHealthResumeIf`(`flow`: kotlin.String, `cleared`: SyncResume): SyncHealth
     
-    /**
-     * Follows who is signed in for the life of the core, from the app's screens (another
-     * student signs in only there), starting with the status now: the phase moves, and
-     * [`Core::on_account`] runs for each status in order. Later calls do nothing.
-     */
-    fun `followAccount`(`flow`: kotlin.String)
+    suspend fun `timetableCalendarIfOld`(`semester`: kotlin.String): kotlin.Boolean
     
-    /**
-     * The student finished the setup page: it won't open again, and the shell follows.
-     */
-    fun `onboardingDone`(`flow`: kotlin.String)
+    fun `timetableDays`(`flow`: kotlin.String, `fromDay`: kotlin.Int, `count`: kotlin.Int): List<TimetableDay>
     
-    /**
-     * The signed-in student's recent VTOP pages. `legacy` is the list older versions kept in
-     * SharedPreferences, taken over once while there is no file yet.
-     */
+    suspend fun `timetableExamsIfExamToday`(`semester`: kotlin.String): kotlin.Boolean
+    
+    fun `trackEnd`(`flow`: kotlin.String, `id`: kotlin.ULong, `how`: TrackEnd)
+    
+    fun `trackStart`(`flow`: kotlin.String, `label`: kotlin.String): kotlin.ULong
+    
+    suspend fun `turnOffForwarding`(`flow`: kotlin.String)
+    
+    fun `unseenChangeIds`(`flow`: kotlin.String): List<kotlin.String>
+    
+    fun `unseenChanges`(`flow`: kotlin.String): kotlin.UInt
+    
     fun `vtopRecent`(`flow`: kotlin.String, `legacy`: kotlin.String?): List<VtopRecentPage>
     
-    /**
-     * Puts `page` first in the signed-in student's list; returns the new list.
-     */
     fun `vtopVisited`(`flow`: kotlin.String, `page`: VtopRecentPage): List<VtopRecentPage>
     
-    /**
-     * The signed-in session for the web view, after VTOP confirmed it (signing in again with
-     * the saved password when it had expired). With `force`, signs in again first (the web
-     * view landed on VTOP's login page, or the student asked). Fails like a fetch: OTP
-     * pending, password rejected, offline.
-     */
+    suspend fun `waitServerIdentity`(`flow`: kotlin.String)
+    
+    fun `watchShell`(`listener`: ShellListener): ShellWatch
+    
     suspend fun `webSession`(`flow`: kotlin.String, `force`: kotlin.Boolean): WebSession
+    
+    fun `wrappedMissingDays`(`flow`: kotlin.String): List<kotlin.Int>
+    
+    fun `wrappedStale`(`flow`: kotlin.String, `semesterId`: kotlin.String): WrappedStale
+    
+    fun `wsOnClosed`(`id`: kotlin.ULong, `reason`: kotlin.String)
+    
+    fun `wsOnOpen`(`id`: kotlin.ULong)
+    
+    fun `wsOnText`(`id`: kotlin.ULong, `text`: kotlin.String)
     
     companion object
 }
@@ -6666,10 +5823,6 @@ open class Core: Disposable, AutoCloseable, CoreInterface
         this.handle = 0
         this.cleanable = null
     }
-    /**
-     * Opens the cache in `data_dir`, the change inbox in `cache_dir`, and
-     * restores the saved session, reaching the world through the 4 platform ports.
-     */
     constructor(`flow`: kotlin.String, `dataDir`: kotlin.String, `cacheDir`: kotlin.String, `config`: PlatformConfig, `net`: NetPort, `cookies`: CookiePort, `secrets`: SecretPort, `system`: SystemPort) :
         this(UniffiWithHandle, 
     uniffiRustCallWithError(CoreExceptionExternalErrorHandler) { _status ->
@@ -6764,3154 +5917,6 @@ open class Core: Disposable, AutoCloseable, CoreInterface
     }
 
     
-    /**
-     * The cached semester list with the selected one, if a list was fetched.
-     */override fun `cachedSemesters`(`flow`: kotlin.String): Semesters? {
-            return FfiConverterOptionalTypeSemesters.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_cached_semesters(
-        it,
-        
-        FfiConverterString.lower(`flow`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Fetches the semester list from VTOP (newest first) and caches it.
-     */
-    @Throws(CoreException::class)
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `fetchSemesters`(`flow`: kotlin.String) : Semesters {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_vtop_ffi_fn_method_core_fetch_semesters(
-                uniffiHandle,
-                
-        FfiConverterString.lower(`flow`),
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferSemesters.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
-        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
-        // lift function
-        { FfiConverterTypeSemesters.lift(it) },
-        // Error FFI converter
-        CoreExceptionExternalErrorHandler,
-    )
-    }
-
-    
-    /**
-     * Picks the semester every page is fetched and cached for, until the
-     * student picks another. It must be in the cached list.
-     */
-    @Throws(CoreException::class)override fun `selectSemester`(`flow`: kotlin.String, `id`: kotlin.String)
-        = 
-    callWithHandle {
-    uniffiRustCallWithError(CoreExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_select_semester(
-        it,
-        
-        FfiConverterString.lower(`flow`),
-        FfiConverterString.lower(`id`),_status)
-}
-    }
-    
-    
-
-    
-    /**
-     * `ask`'s answer as JSON; `null` when nothing is saved for it.
-     */override fun `assistant`(`flow`: kotlin.String, `ask`: AssistantAsk): kotlin.String {
-            return FfiConverterString.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_assistant(
-        it,
-        
-        FfiConverterString.lower(`flow`),
-        FfiConverterTypeAssistantAsk.lower(`ask`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Saves the selected semester's attendance with no courses, as before VTOP posts any (the
-     * Flutter app's Clear Attendance); a refresh restores it. False when none is saved.
-     */
-    @Throws(CoreException::class)override fun `devClearAttendance`(`flow`: kotlin.String): kotlin.Boolean {
-            return FfiConverterBoolean.lift(
-    callWithHandle {
-    uniffiRustCallWithError(CoreExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_dev_clear_attendance(
-        it,
-        
-        FfiConverterString.lower(`flow`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Removes cached pages (see [`CacheScope`]); the account, session, semester list and pick
-     * stay, so open pages fetch again.
-     */
-    @Throws(CoreException::class)override fun `devClearCache`(`flow`: kotlin.String, `scope`: CacheScope)
-        = 
-    callWithHandle {
-    uniffiRustCallWithError(CoreExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_dev_clear_cache(
-        it,
-        
-        FfiConverterString.lower(`flow`),
-        FfiConverterTypeCacheScope.lower(`scope`),_status)
-}
-    }
-    
-    
-
-    
-    /**
-     * Drops the VTOP session (`session.json` and the cookies, the web view's too) but keeps
-     * the account: the next fetch signs in again with the saved password. A pending OTP prompt
-     * goes too.
-     */
-    @Throws(CoreException::class)
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `devClearSession`(`flow`: kotlin.String) {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_vtop_ffi_fn_method_core_dev_clear_session(
-                uniffiHandle,
-                
-        FfiConverterString.lower(`flow`),
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_void(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_void(future, continuation) },
-        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_void(future) },
-        // lift function
-        { },
-        
-        // Error FFI converter
-        CoreExceptionExternalErrorHandler,
-    )
-    }
-
-    
-    /**
-     * The client's VTOP cookies as Cookie-Editor JSON (the Flutter app's Copy Saved Cookies),
-     * for a browser; None without cookies. Only how many is logged.
-     */
-    @Throws(CoreException::class)
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `devCookieEditorJson`(`flow`: kotlin.String) : kotlin.String? {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_vtop_ffi_fn_method_core_dev_cookie_editor_json(
-                uniffiHandle,
-                
-        FfiConverterString.lower(`flow`),
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation) },
-        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
-        // lift function
-        { FfiConverterOptionalString.lift(it) },
-        // Error FFI converter
-        CoreExceptionExternalErrorHandler,
-    )
-    }
-
-    
-    /**
-     * Removes the newest class from every saved course history of the selected semester, so
-     * it disagrees with the summary (the Flutter app's Drop Latest History Entry); a refresh
-     * restores it. Returns how many histories changed.
-     */
-    @Throws(CoreException::class)override fun `devDropLatestHistory`(`flow`: kotlin.String): kotlin.UInt {
-            return FfiConverterUInt.lift(
-    callWithHandle {
-    uniffiRustCallWithError(CoreExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_dev_drop_latest_history(
-        it,
-        
-        FfiConverterString.lower(`flow`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * The edge new mail-forwarding addresses are made on (`forwarding_server`, else the
-     * default).
-     */override fun `devForwardingServer`(`flow`: kotlin.String): kotlin.String {
-            return FfiConverterString.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_dev_forwarding_server(
-        it,
-        
-        FfiConverterString.lower(`flow`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Forgets the semester pick (pages stay cached per semester): the app asks for one again.
-     */
-    @Throws(CoreException::class)override fun `devResetSemester`(`flow`: kotlin.String)
-        = 
-    callWithHandle {
-    uniffiRustCallWithError(CoreExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_dev_reset_semester(
-        it,
-        
-        FfiConverterString.lower(`flow`),_status)
-}
-    }
-    
-    
-
-    
-    /**
-     * Replaces the saved username and password in place, without asking VTOP (Developer → Set
-     * credentials without checking), and clears `rejected` so the next re-login tries them.
-     * Everything else stays: the session's cookies and reg no, the semester, every cached page.
-     * With no account yet, one is made with just these.
-     */
-    @Throws(CoreException::class)
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `devSetAccount`(`flow`: kotlin.String, `username`: kotlin.String, `password`: kotlin.String) {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_vtop_ffi_fn_method_core_dev_set_account(
-                uniffiHandle,
-                
-        FfiConverterString.lower(`flow`),
-        FfiConverterString.lower(`username`),
-        FfiConverterString.lower(`password`),
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_void(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_void(future, continuation) },
-        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_void(future) },
-        // lift function
-        { },
-        
-        // Error FFI converter
-        CoreExceptionExternalErrorHandler,
-    )
-    }
-
-    
-    /**
-     * Points new forwarding setups at `url` (e.g. `http://127.0.0.1:8787`); None or blank
-     * goes back to the default. An existing address keeps its server.
-     */
-    @Throws(CoreException::class)override fun `devSetForwardingServer`(`flow`: kotlin.String, `url`: kotlin.String?)
-        = 
-    callWithHandle {
-    uniffiRustCallWithError(CoreExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_dev_set_forwarding_server(
-        it,
-        
-        FfiConverterString.lower(`flow`),
-        FfiConverterOptionalString.lower(`url`),_status)
-}
-    }
-    
-    
-
-    
-    /**
-     * Rolls the selected semester's saved pages back by one change each, without recording
-     * it, so the next fetch finds real differences for the change inbox and its
-     * notifications: a course's last class unposted (attendance), its newest score blanked
-     * (marks), one slot removed (timetable), one exam removed (exams). Returns how many pages
-     * changed; a refresh restores them all.
-     */
-    @Throws(CoreException::class)override fun `devSimulateChanges`(`flow`: kotlin.String): kotlin.UInt {
-            return FfiConverterUInt.lift(
-    callWithHandle {
-    uniffiRustCallWithError(CoreExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_dev_simulate_changes(
-        it,
-        
-        FfiConverterString.lower(`flow`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Saves the FCM token and sends it to the server once this install has an identity there.
-     */
-    @Throws(CoreException::class)
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `setPushToken`(`flow`: kotlin.String, `token`: kotlin.String) {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_vtop_ffi_fn_method_core_set_push_token(
-                uniffiHandle,
-                
-        FfiConverterString.lower(`flow`),
-        FfiConverterString.lower(`token`),
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_void(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_void(future, continuation) },
-        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_void(future) },
-        // lift function
-        { },
-        
-        // Error FFI converter
-        CoreExceptionExternalErrorHandler,
-    )
-    }
-
-    
-    /**
-     * Adds or replaces `doc` (matching by id or non-empty uri) and persists `index.json`.
-     */override fun `docAdd`(`flow`: kotlin.String, `doc`: Doc): List<Doc> {
-            return FfiConverterSequenceTypeDoc.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_doc_add(
-        it,
-        
-        FfiConverterString.lower(`flow`),
-        FfiConverterTypeDoc.lower(`doc`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Records `now_ms` as when `id` was last opened.
-     */override fun `docOpened`(`flow`: kotlin.String, `id`: kotlin.String, `nowMs`: kotlin.Long): List<Doc> {
-            return FfiConverterSequenceTypeDoc.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_doc_opened(
-        it,
-        
-        FfiConverterString.lower(`flow`),
-        FfiConverterString.lower(`id`),
-        FfiConverterLong.lower(`nowMs`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Removes `id` from the index, persists `index.json`, and returns the removed [`Doc`].
-     */override fun `docRemove`(`flow`: kotlin.String, `id`: kotlin.String): Doc? {
-            return FfiConverterOptionalTypeDoc.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_doc_remove(
-        it,
-        
-        FfiConverterString.lower(`flow`),
-        FfiConverterString.lower(`id`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Renames `id` to trimmed `name` (blank keeps the old name).
-     */override fun `docRename`(`flow`: kotlin.String, `id`: kotlin.String, `name`: kotlin.String): List<Doc> {
-            return FfiConverterSequenceTypeDoc.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_doc_rename(
-        it,
-        
-        FfiConverterString.lower(`flow`),
-        FfiConverterString.lower(`id`),
-        FfiConverterString.lower(`name`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Saves viewer `page` and `zoom` for `id`.
-     */override fun `docSaveView`(`flow`: kotlin.String, `id`: kotlin.String, `page`: kotlin.Int, `zoom`: kotlin.Double): List<Doc> {
-            return FfiConverterSequenceTypeDoc.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_doc_save_view(
-        it,
-        
-        FfiConverterString.lower(`flow`),
-        FfiConverterString.lower(`id`),
-        FfiConverterInt.lower(`page`),
-        FfiConverterDouble.lower(`zoom`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Marks `id` as the mess menu, the only one (the others stay plain files), or unmarks it.
-     */override fun `docSetMessMenu`(`flow`: kotlin.String, `id`: kotlin.String, `on`: kotlin.Boolean): List<Doc> {
-            return FfiConverterSequenceTypeDoc.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_doc_set_mess_menu(
-        it,
-        
-        FfiConverterString.lower(`flow`),
-        FfiConverterString.lower(`id`),
-        FfiConverterBoolean.lower(`on`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Every document in the Docs index, in saved order.
-     */override fun `docs`(`flow`: kotlin.String): List<Doc> {
-            return FfiConverterSequenceTypeDoc.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_docs(
-        it,
-        
-        FfiConverterString.lower(`flow`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * The mess menu in use ([`active_mess_menu`]).
-     */override fun `docsActiveMessMenu`(`flow`: kotlin.String): Doc? {
-            return FfiConverterOptionalTypeDoc.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_docs_active_mess_menu(
-        it,
-        
-        FfiConverterString.lower(`flow`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Download `id` was saved or failed: it is not resumed again.
-     */override fun `docsDownloadFinished`(`flow`: kotlin.String, `id`: kotlin.Long)
-        = 
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_docs_download_finished(
-        it,
-        
-        FfiConverterString.lower(`flow`),
-        FfiConverterLong.lower(`id`),_status)
-}
-    }
-    
-    
-
-    
-    /**
-     * DownloadManager download `id` started; [`Self::docs_downloads_pending`] lists it until
-     * [`Self::docs_download_finished`].
-     */override fun `docsDownloadStarted`(`flow`: kotlin.String, `id`: kotlin.Long, `source`: kotlin.String, `name`: kotlin.String)
-        = 
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_docs_download_started(
-        it,
-        
-        FfiConverterString.lower(`flow`),
-        FfiConverterLong.lower(`id`),
-        FfiConverterString.lower(`source`),
-        FfiConverterString.lower(`name`),_status)
-}
-    }
-    
-    
-
-    
-    /**
-     * Downloads to resume at launch. `legacy` is older versions' `"docs_downloads"` prefs (the
-     * id → `"<source>/<name>"`), taken in once.
-     */override fun `docsDownloadsPending`(`flow`: kotlin.String, `legacy`: Map<kotlin.String, kotlin.String>): List<PendingDownload> {
-            return FfiConverterSequenceTypePendingDownload.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_docs_downloads_pending(
-        it,
-        
-        FfiConverterString.lower(`flow`),
-        FfiConverterMapStringString.lower(`legacy`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Filters and sorts the Docs index.
-     */override fun `docsQuery`(`flow`: kotlin.String, `sort`: DocSort, `query`: kotlin.String, `kind`: DocKind?): List<Doc> {
-            return FfiConverterSequenceTypeDoc.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_docs_query(
-        it,
-        
-        FfiConverterString.lower(`flow`),
-        FfiConverterTypeDocSort.lower(`sort`),
-        FfiConverterString.lower(`query`),
-        FfiConverterOptionalTypeDocKind.lower(`kind`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Catches up with external edits in the download folder: removes deleted files, matches
-     * renames by size and kind, and adds newly appearing files with source `"folder"`.
-     */override fun `docsReconcile`(`flow`: kotlin.String, `files`: List<FolderFile>, `nowMs`: kotlin.Long): DocReconcile {
-            return FfiConverterTypeDocReconcile.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_docs_reconcile(
-        it,
-        
-        FfiConverterString.lower(`flow`),
-        FfiConverterSequenceTypeFolderFile.lower(`files`),
-        FfiConverterLong.lower(`nowMs`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Remaps document URIs after a download-folder move (`old_uri -> new_uri`).
-     */override fun `docsRemap`(`flow`: kotlin.String, `moves`: Map<kotlin.String, kotlin.String>): List<Doc> {
-            return FfiConverterSequenceTypeDoc.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_docs_remap(
-        it,
-        
-        FfiConverterString.lower(`flow`),
-        FfiConverterMapStringString.lower(`moves`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Replaces the entire list (used after one-time migration out of app storage).
-     */override fun `docsReplaceAll`(`flow`: kotlin.String, `docs`: List<Doc>): List<Doc> {
-            return FfiConverterSequenceTypeDoc.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_docs_replace_all(
-        it,
-        
-        FfiConverterString.lower(`flow`),
-        FfiConverterSequenceTypeDoc.lower(`docs`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * The library's saved sort option.
-     */override fun `docsSort`(`flow`: kotlin.String): DocSort {
-            return FfiConverterTypeDocSort.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_docs_sort(
-        it,
-        
-        FfiConverterString.lower(`flow`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Saves the library's sort option in `index.json`.
-     */override fun `docsSortSet`(`flow`: kotlin.String, `sort`: DocSort)
-        = 
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_docs_sort_set(
-        it,
-        
-        FfiConverterString.lower(`flow`),
-        FfiConverterTypeDocSort.lower(`sort`),_status)
-}
-    }
-    
-    
-
-    
-    /**
-     * Forgets a tracked download (after deletion or when its old URI is gone).
-     */override fun `downloadsForget`(`flow`: kotlin.String, `uri`: kotlin.String)
-        = 
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_downloads_forget(
-        it,
-        
-        FfiConverterString.lower(`flow`),
-        FfiConverterString.lower(`uri`),_status)
-}
-    }
-    
-    
-
-    
-    /**
-     * Imports legacy `"downloads"` SharedPreferences `saved` list into `docs/downloads.json`.
-     */
-    @Throws(CoreException::class)override fun `downloadsImport`(`flow`: kotlin.String, `files`: List<StoredSavedFile>)
-        = 
-    callWithHandle {
-    uniffiRustCallWithError(CoreExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_downloads_import(
-        it,
-        
-        FfiConverterString.lower(`flow`),
-        FfiConverterSequenceTypeStoredSavedFile.lower(`files`),_status)
-}
-    }
-    
-    
-
-    
-    /**
-     * Updates a tracked download's URI after a folder move.
-     */override fun `downloadsMoved`(`flow`: kotlin.String, `oldUri`: kotlin.String, `newUri`: kotlin.String)
-        = 
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_downloads_moved(
-        it,
-        
-        FfiConverterString.lower(`flow`),
-        FfiConverterString.lower(`oldUri`),
-        FfiConverterString.lower(`newUri`),_status)
-}
-    }
-    
-    
-
-    
-    /**
-     * True while `docs/downloads.json` has not been created yet (one-time import from
-     * `"downloads"` SharedPreferences needed).
-     */override fun `downloadsNeedsImport`(`flow`: kotlin.String): kotlin.Boolean {
-            return FfiConverterBoolean.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_downloads_needs_import(
-        it,
-        
-        FfiConverterString.lower(`flow`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Records a file this app saved into the download folder.
-     */override fun `downloadsSaved`(`flow`: kotlin.String, `name`: kotlin.String, `uri`: kotlin.String, `mime`: kotlin.String)
-        = 
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_downloads_saved(
-        it,
-        
-        FfiConverterString.lower(`flow`),
-        FfiConverterString.lower(`name`),
-        FfiConverterString.lower(`uri`),
-        FfiConverterString.lower(`mime`),_status)
-}
-    }
-    
-    
-
-    
-    /**
-     * What the app saved, by file name → URI (the newest when a name repeats).
-     */override fun `downloadsSavedByName`(`flow`: kotlin.String): Map<kotlin.String, kotlin.String> {
-            return FfiConverterMapStringString.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_downloads_saved_by_name(
-        it,
-        
-        FfiConverterString.lower(`flow`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * All tracked saved files, in saved order, for folder moves.
-     */override fun `downloadsSavedList`(`flow`: kotlin.String): List<StoredSavedFile> {
-            return FfiConverterSequenceTypeStoredSavedFile.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_downloads_saved_list(
-        it,
-        
-        FfiConverterString.lower(`flow`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * An activity started (`shown`) or stopped.
-     */override fun `appShown`(`flow`: kotlin.String, `shown`: kotlin.Boolean)
-        = 
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_app_shown(
-        it,
-        
-        FfiConverterString.lower(`flow`),
-        FfiConverterBoolean.lower(`shown`),_status)
-}
-    }
-    
-    
-
-    
-    /**
-     * Whether any activity is currently on screen.
-     */override fun `isShown`(): kotlin.Boolean {
-            return FfiConverterBoolean.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_is_shown(
-        it,
-        _status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * How often the app came back on screen since it started.
-     */override fun `resumes`(): kotlin.UInt {
-            return FfiConverterUInt.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_resumes(
-        it,
-        _status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Who hears the [`AppEvents`]; one listener, the last one given.
-     */override fun `setEvents`(`events`: AppEvents)
-        = 
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_set_events(
-        it,
-        
-        FfiConverterTypeAppEvents.lower(`events`),_status)
-}
-    }
-    
-    
-
-    
-    /**
-     * The connected Gmail account, if any; reads the sealed file on first call.
-     */override fun `gmailAccount`(`flow`: kotlin.String): GmailAccount? {
-            return FfiConverterOptionalTypeGmailAccount.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_gmail_account(
-        it,
-        
-        FfiConverterString.lower(`flow`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Signs in with `client` in the browser (loopback redirect + PKCE S256), verifies the
-     * `@vitapstudent.ac.in` account matches `regno`, checks Gmail API access, seals the account,
-     * and selects Gmail as the OTP source.
-     */
-    @Throws(GmailException::class)
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `gmailConnect`(`flow`: kotlin.String, `client`: GmailClient, `regno`: kotlin.String) : GmailAccount {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_vtop_ffi_fn_method_core_gmail_connect(
-                uniffiHandle,
-                
-        FfiConverterString.lower(`flow`),
-        FfiConverterTypeGmailClient.lower(`client`),
-        FfiConverterString.lower(`regno`),
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferGmailAccount.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
-        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
-        // lift function
-        { FfiConverterTypeGmailAccount.lift(it) },
-        // Error FFI converter
-        GmailExceptionExternalErrorHandler,
-    )
-    }
-
-    
-    /**
-     * Forgets the saved Gmail account and revokes its refresh token (best effort).
-     */
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `gmailDisconnect`(`flow`: kotlin.String) {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_vtop_ffi_fn_method_core_gmail_disconnect(
-                uniffiHandle,
-                
-        FfiConverterString.lower(`flow`),
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_void(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_void(future, continuation) },
-        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_void(future) },
-        // lift function
-        { },
-        
-        // Error FFI converter
-        UniffiNullRustCallStatusErrorHandler,
-    )
-    }
-
-    
-    /**
-     * Looks in the mailbox for VTOP's OTP sent at or after `since_ms` (unix ms), skipping message
-     * ids in `tried`. Refreshes an expired or rejected access token once and saves it.
-     */
-    @Throws(GmailException::class)
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `gmailFindOtp`(`flow`: kotlin.String, `sinceMs`: kotlin.Long, `tried`: List<kotlin.String>) : GmailOtp? {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_vtop_ffi_fn_method_core_gmail_find_otp(
-                uniffiHandle,
-                
-        FfiConverterString.lower(`flow`),
-        FfiConverterLong.lower(`sinceMs`),
-        FfiConverterSequenceString.lower(`tried`),
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation) },
-        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
-        // lift function
-        { FfiConverterOptionalTypeGmailOtp.lift(it) },
-        // Error FFI converter
-        GmailExceptionExternalErrorHandler,
-    )
-    }
-
-    
-    /**
-     * Updates `delete_after_reading` on the connected account and re-seals it.
-     */
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `gmailSetDeleteAfterReading`(`flow`: kotlin.String, `on`: kotlin.Boolean) : GmailAccount? {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_vtop_ffi_fn_method_core_gmail_set_delete_after_reading(
-                uniffiHandle,
-                
-        FfiConverterString.lower(`flow`),
-        FfiConverterBoolean.lower(`on`),
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation) },
-        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
-        // lift function
-        { FfiConverterOptionalTypeGmailAccount.lift(it) },
-        // Error FFI converter
-        UniffiNullRustCallStatusErrorHandler,
-    )
-    }
-
-    
-    /**
-     * Trashes the OTP mail, or marks it read when `delete_after_reading` is off; best effort.
-     */
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `gmailTidyUp`(`flow`: kotlin.String, `otp`: GmailOtp) {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_vtop_ffi_fn_method_core_gmail_tidy_up(
-                uniffiHandle,
-                
-        FfiConverterString.lower(`flow`),
-        FfiConverterTypeGmailOtp.lower(`otp`),
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_void(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_void(future, continuation) },
-        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_void(future) },
-        // lift function
-        { },
-        
-        // Error FFI converter
-        UniffiNullRustCallStatusErrorHandler,
-    )
-    }
-
-    
-    /**
-     * The kept forwarding guide's screens for `step`, or None.
-     */override fun `cachedForwardingGuide`(`sender`: kotlin.String, `step`: kotlin.Int): List<GuidePage>? {
-            return FfiConverterOptionalSequenceTypeGuidePage.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_cached_forwarding_guide(
-        it,
-        
-        FfiConverterString.lower(`sender`),
-        FfiConverterInt.lower(`step`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Where the kept image at `path` (beside a guide) is, or None.
-     */override fun `cachedGuideImage`(`path`: kotlin.String): kotlin.String? {
-            return FfiConverterOptionalString.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_cached_guide_image(
-        it,
-        
-        FfiConverterString.lower(`path`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * The kept `updates.json` for app version `code`, or None.
-     */override fun `cachedUpdatesGuide`(`code`: kotlin.Long): UpdatesGuide? {
-            return FfiConverterOptionalTypeUpdatesGuide.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_cached_updates_guide(
-        it,
-        
-        FfiConverterLong.lower(`code`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * The server's forwarding guide's screens for `step`.
-     */
-    @Throws(GuideException::class)
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `fetchForwardingGuide`(`flow`: kotlin.String, `sender`: kotlin.String, `step`: kotlin.Int) : List<GuidePage> {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_vtop_ffi_fn_method_core_fetch_forwarding_guide(
-                uniffiHandle,
-                
-        FfiConverterString.lower(`flow`),
-        FfiConverterString.lower(`sender`),
-        FfiConverterInt.lower(`step`),
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation) },
-        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
-        // lift function
-        { FfiConverterSequenceTypeGuidePage.lift(it) },
-        // Error FFI converter
-        GuideExceptionExternalErrorHandler,
-    )
-    }
-
-    
-    /**
-     * Where the image at `path` is once fetched (or found unchanged).
-     */
-    @Throws(GuideException::class)
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `fetchGuideImage`(`flow`: kotlin.String, `path`: kotlin.String) : kotlin.String {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_vtop_ffi_fn_method_core_fetch_guide_image(
-                uniffiHandle,
-                
-        FfiConverterString.lower(`flow`),
-        FfiConverterString.lower(`path`),
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation) },
-        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
-        // lift function
-        { FfiConverterString.lift(it) },
-        // Error FFI converter
-        GuideExceptionExternalErrorHandler,
-    )
-    }
-
-    
-    /**
-     * The server's `updates.json` for app version `code`.
-     */
-    @Throws(GuideException::class)
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `fetchUpdatesGuide`(`flow`: kotlin.String, `code`: kotlin.Long) : UpdatesGuide {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_vtop_ffi_fn_method_core_fetch_updates_guide(
-                uniffiHandle,
-                
-        FfiConverterString.lower(`flow`),
-        FfiConverterLong.lower(`code`),
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferUpdatesGuide.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
-        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
-        // lift function
-        { FfiConverterTypeUpdatesGuide.lift(it) },
-        // Error FFI converter
-        GuideExceptionExternalErrorHandler,
-    )
-    }
-
-    
-    /**
-     * Delivers the final close event for handle `id` opened via [`NetPort::ws_open`].
-     */override fun `wsOnClosed`(`id`: kotlin.ULong, `reason`: kotlin.String)
-        = 
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_ws_on_closed(
-        it,
-        
-        FfiConverterULong.lower(`id`),
-        FfiConverterString.lower(`reason`),_status)
-}
-    }
-    
-    
-
-    
-    /**
-     * Delivers a WebSocket open event for handle `id` opened via [`NetPort::ws_open`].
-     */override fun `wsOnOpen`(`id`: kotlin.ULong)
-        = 
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_ws_on_open(
-        it,
-        
-        FfiConverterULong.lower(`id`),_status)
-}
-    }
-    
-    
-
-    
-    /**
-     * Delivers an incoming text frame for handle `id` opened via [`NetPort::ws_open`].
-     */override fun `wsOnText`(`id`: kotlin.ULong, `text`: kotlin.String)
-        = 
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_ws_on_text(
-        it,
-        
-        FfiConverterULong.lower(`id`),
-        FfiConverterString.lower(`text`),_status)
-}
-    }
-    
-    
-
-    
-    /**
-     * Makes document `doc_id` the mess menu, the only one, with its decoded `tables` (None for
-     * a PDF or photo) and the picked `sheet` (None keeps the saved choice).
-     */override fun `messMenuUse`(`flow`: kotlin.String, `docId`: kotlin.String, `tables`: List<MessTable>?, `sheet`: kotlin.String?): List<Doc> {
-            return FfiConverterSequenceTypeDoc.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_mess_menu_use(
-        it,
-        
-        FfiConverterString.lower(`flow`),
-        FfiConverterString.lower(`docId`),
-        FfiConverterOptionalSequenceTypeMessTable.lower(`tables`),
-        FfiConverterOptionalString.lower(`sheet`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * "Later" on the month's end, tapped at `at_ms`: hidden for the rest of that day.
-     */override fun `messSnooze`(`flow`: kotlin.String, `atMs`: kotlin.Long)
-        = 
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_mess_snooze(
-        it,
-        
-        FfiConverterString.lower(`flow`),
-        FfiConverterLong.lower(`atMs`),_status)
-}
-    }
-    
-    
-
-    
-    /**
-     * The mess menu at `at_ms` (unix ms).
-     */override fun `messToday`(`flow`: kotlin.String, `atMs`: kotlin.Long): MessToday {
-            return FfiConverterTypeMessToday.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_mess_today(
-        it,
-        
-        FfiConverterString.lower(`flow`),
-        FfiConverterLong.lower(`atMs`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * What file `file_name` would be as the mess menu at `now_ms`, from its decoded `tables`
-     * (None when it has no readable sheets). Nothing is saved.
-     */override fun `previewMessMenu`(`flow`: kotlin.String, `tables`: List<MessTable>?, `fileName`: kotlin.String, `nowMs`: kotlin.Long): MessPreview {
-            return FfiConverterTypeMessPreview.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_preview_mess_menu(
-        it,
-        
-        FfiConverterString.lower(`flow`),
-        FfiConverterOptionalSequenceTypeMessTable.lower(`tables`),
-        FfiConverterString.lower(`fileName`),
-        FfiConverterLong.lower(`nowMs`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * What the phone calendar sync writes over `rows` at `at_ms`: the next two weeks of
-     * classes, the dated papers and the academic calendar's holidays, exam and no-class days.
-     */override fun `calendarPlan`(`flow`: kotlin.String, `atMs`: kotlin.Long, `rows`: List<CalendarRow>): CalendarDiff {
-            return FfiConverterTypeCalendarDiff.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_calendar_plan(
-        it,
-        
-        FfiConverterString.lower(`flow`),
-        FfiConverterLong.lower(`atMs`),
-        FfiConverterSequenceTypeCalendarRow.lower(`rows`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * What's on at `at_ms` (unix ms).
-     */override fun `now`(`flow`: kotlin.String, `atMs`: kotlin.Long): Now {
-            return FfiConverterTypeNow.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_now(
-        it,
-        
-        FfiConverterString.lower(`flow`),
-        FfiConverterLong.lower(`atMs`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * The Mess or exams tab at `at_ms` (unix ms): reads only the exam schedule.
-     */override fun `nowTab`(`flow`: kotlin.String, `atMs`: kotlin.Long): NowTab {
-            return FfiConverterTypeNowTab.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_now_tab(
-        it,
-        
-        FfiConverterString.lower(`flow`),
-        FfiConverterLong.lower(`atMs`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * The cached outing requests against the last look: one pending for a trip still ahead
-     * (VTOP keeps old ones pending) shows, one that went from pending to decided shows its
-     * outcome, one gone (cancelled) or pending without a trip ahead goes.
-     */override fun `outingUpdates`(`flow`: kotlin.String): List<OutingUpdate> {
-            return FfiConverterSequenceTypeOutingUpdate.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_outing_updates(
-        it,
-        
-        FfiConverterString.lower(`flow`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Waits for the OTP of the sign-in just started (`sign_in` said `NeedsOtp`) or of the
-     * prompt open now: opens the prompt, then Ok once the session is signed in.
-     * `OtpRequired` when nothing waits for a code (the student closed the prompt), it stayed
-     * open over ten minutes or nobody watches `flow`; `InvalidCredentials` or `NotSignedIn` as
-     * for a fetch.
-     */
-    @Throws(CoreException::class)
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `awaitOtp`(`flow`: kotlin.String) {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_vtop_ffi_fn_method_core_await_otp(
-                uniffiHandle,
-                
-        FfiConverterString.lower(`flow`),
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_void(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_void(future, continuation) },
-        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_void(future) },
-        // lift function
-        { },
-        
-        // Error FFI converter
-        CoreExceptionExternalErrorHandler,
-    )
-    }
-
-    
-    /**
-     * Watches `page` (with `item`, see [`PageId`]) for a screen: reads the cache now in
-     * `flow` (`<id>.open`), then fetches as the open rules say and follows the app coming
-     * back. Stop it when the screen goes.
-     */override fun `pageWatch`(`flow`: kotlin.String, `page`: PageId, `item`: kotlin.String, `listener`: PageListener): PageWatch {
-            return FfiConverterTypePageWatch.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_page_watch(
-        it,
-        
-        FfiConverterString.lower(`flow`),
-        FfiConverterTypePageId.lower(`page`),
-        FfiConverterString.lower(`item`),
-        FfiConverterTypePageListener.lower(`listener`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Each saved course's plan, until the next exam when one comes before
-     * the last class day, else until the semester's end; from the saved
-     * attendance, timetable and academic calendar (empty without a
-     * calendar). No network.
-     */override fun `attendanceOutlook`(`flow`: kotlin.String): List<CourseOutlook> {
-            return FfiConverterSequenceTypeCourseOutlook.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_attendance_outlook(
-        it,
-        
-        FfiConverterString.lower(`flow`),_status)
-}
-    }
-    )
-    }
-    
-
-    override fun `cachedAttendance`(`flow`: kotlin.String): Attendance? {
-            return FfiConverterOptionalTypeAttendance.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_cached_attendance(
-        it,
-        
-        FfiConverterString.lower(`flow`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * The saved class-by-class history of `course_key` (an
-     * [`AttendanceCourse::key`] in the saved attendance).
-     */override fun `cachedAttendanceDetail`(`flow`: kotlin.String, `courseKey`: kotlin.String): AttendanceDetail? {
-            return FfiConverterOptionalTypeAttendanceDetail.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_cached_attendance_detail(
-        it,
-        
-        FfiConverterString.lower(`flow`),
-        FfiConverterString.lower(`courseKey`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    @Throws(CoreException::class)
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `fetchAttendance`(`flow`: kotlin.String) : Attendance {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_vtop_ffi_fn_method_core_fetch_attendance(
-                uniffiHandle,
-                
-        FfiConverterString.lower(`flow`),
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferAttendance.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
-        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
-        // lift function
-        { FfiConverterTypeAttendance.lift(it) },
-        // Error FFI converter
-        CoreExceptionExternalErrorHandler,
-    )
-    }
-
-    
-    /**
-     * Fetches `course_key`'s class-by-class history and saves it. The course
-     * comes from the saved attendance, fetched first when it lacks the course.
-     */
-    @Throws(CoreException::class)
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `fetchAttendanceDetail`(`flow`: kotlin.String, `courseKey`: kotlin.String) : AttendanceDetail {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_vtop_ffi_fn_method_core_fetch_attendance_detail(
-                uniffiHandle,
-                
-        FfiConverterString.lower(`flow`),
-        FfiConverterString.lower(`courseKey`),
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferAttendanceDetail.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
-        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
-        // lift function
-        { FfiConverterTypeAttendanceDetail.lift(it) },
-        // Error FFI converter
-        CoreExceptionExternalErrorHandler,
-    )
-    }
-
-    
-    /**
-     * Keys of the courses whose saved history is missing or no longer
-     * matches the summary (VTOP says 10/11, the history 9/10), for the list
-     * to fetch after each refresh (like Flutter's `pullMismatchedHistory`,
-     * which skips missing ones; here they are fetched too). Courses without
-     * classes yet are left out. No network.
-     */override fun `mismatchedAttendanceDetails`(`flow`: kotlin.String): List<kotlin.String> {
-            return FfiConverterSequenceString.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_mismatched_attendance_details(
-        it,
-        
-        FfiConverterString.lower(`flow`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Keys of the saved courses with a class held in `count` days from
-     * `from_day` (up to today) whose saved history is missing or behind
-     * the summary, for the timetable to fetch in the background. No network.
-     */override fun `staleAttendanceDetails`(`flow`: kotlin.String, `fromDay`: kotlin.Int, `count`: kotlin.Int): List<kotlin.String> {
-            return FfiConverterSequenceString.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_stale_attendance_details(
-        it,
-        
-        FfiConverterString.lower(`flow`),
-        FfiConverterInt.lower(`fromDay`),
-        FfiConverterInt.lower(`count`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Whether a picked `day` is worth fetching again: its saved copy was fetched before the day
-     * ended (VTOP may add punches) and not within the last minute.
-     */override fun `biometricRefetch`(`flow`: kotlin.String, `day`: kotlin.Int): kotlin.Boolean {
-            return FfiConverterBoolean.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_biometric_refetch(
-        it,
-        
-        FfiConverterString.lower(`flow`),
-        FfiConverterInt.lower(`day`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * `day`'s cached punches (days since 1970-01-01, in India).
-     */override fun `cachedBiometric`(`flow`: kotlin.String, `day`: kotlin.Int): BiometricDay? {
-            return FfiConverterOptionalTypeBiometricDay.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_cached_biometric(
-        it,
-        
-        FfiConverterString.lower(`flow`),
-        FfiConverterInt.lower(`day`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * The cached days from `from` to `to` (both included), oldest first;
-     * days never fetched are left out.
-     */override fun `cachedBiometricRange`(`flow`: kotlin.String, `from`: kotlin.Int, `to`: kotlin.Int): List<BiometricDay> {
-            return FfiConverterSequenceTypeBiometricDay.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_cached_biometric_range(
-        it,
-        
-        FfiConverterString.lower(`flow`),
-        FfiConverterInt.lower(`from`),
-        FfiConverterInt.lower(`to`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Fetches `day`'s punches and caches them.
-     */
-    @Throws(CoreException::class)
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `fetchBiometric`(`flow`: kotlin.String, `day`: kotlin.Int) : BiometricDay {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_vtop_ffi_fn_method_core_fetch_biometric(
-                uniffiHandle,
-                
-        FfiConverterString.lower(`flow`),
-        FfiConverterInt.lower(`day`),
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferBiometricDay.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
-        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
-        // lift function
-        { FfiConverterTypeBiometricDay.lift(it) },
-        // Error FFI converter
-        CoreExceptionExternalErrorHandler,
-    )
-    }
-
-    
-    /**
-     * Every day from `from` to `to` (both included, at most 14), oldest
-     * first: complete days from the cache, the others fetched one at a
-     * time and cached.
-     */
-    @Throws(CoreException::class)
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `fetchBiometricRange`(`flow`: kotlin.String, `from`: kotlin.Int, `to`: kotlin.Int) : List<BiometricDay> {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_vtop_ffi_fn_method_core_fetch_biometric_range(
-                uniffiHandle,
-                
-        FfiConverterString.lower(`flow`),
-        FfiConverterInt.lower(`from`),
-        FfiConverterInt.lower(`to`),
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation) },
-        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
-        // lift function
-        { FfiConverterSequenceTypeBiometricDay.lift(it) },
-        // Error FFI converter
-        CoreExceptionExternalErrorHandler,
-    )
-    }
-
-    
-    /**
-     * One WorkManager run of the job for `semester`: steps until every day is in or the run's
-     * time is up, telling `progress` as days come in. `total` is the job's first day count (0:
-     * count now); `attempt` is WorkManager's for this run.
-     */
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `biometricRun`(`flow`: kotlin.String, `semester`: kotlin.String, `total`: kotlin.UInt, `attempt`: kotlin.UInt, `progress`: BiometricProgress) : BiometricRunEnd {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_vtop_ffi_fn_method_core_biometric_run(
-                uniffiHandle,
-                
-        FfiConverterString.lower(`flow`),
-        FfiConverterString.lower(`semester`),
-        FfiConverterUInt.lower(`total`),
-        FfiConverterUInt.lower(`attempt`),
-        FfiConverterTypeBiometricProgress.lower(`progress`),
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferBiometricRunEnd.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
-        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
-        // lift function
-        { FfiConverterTypeBiometricRunEnd.lift(it) },
-        // Error FFI converter
-        UniffiNullRustCallStatusErrorHandler,
-    )
-    }
-
-    
-    /**
-     * Fetches missing biometric days for `semester` in parallel chunks within `budget_ms`.
-     * Returns [`BiometricStep::More`] when the budget runs out or VTOP drops after partial
-     * progress, [`BiometricStep::Failed`] on sign-in errors or when VTOP is unreachable before
-     * any day succeeded, and [`BiometricStep::Done`] once no missing days remain.
-     */
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `biometricStep`(`flow`: kotlin.String, `semester`: kotlin.String, `budgetMs`: kotlin.ULong) : BiometricStep {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_vtop_ffi_fn_method_core_biometric_step(
-                uniffiHandle,
-                
-        FfiConverterString.lower(`flow`),
-        FfiConverterString.lower(`semester`),
-        FfiConverterULong.lower(`budgetMs`),
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferBiometricStep.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
-        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
-        // lift function
-        { FfiConverterTypeBiometricStep.lift(it) },
-        // Error FFI converter
-        UniffiNullRustCallStatusErrorHandler,
-    )
-    }
-
-    
-    /**
-     * `semester_id`'s cached academic calendar (empty: the selected
-     * semester's) as months, as of today in India.
-     */override fun `cachedCalendar`(`flow`: kotlin.String, `semesterId`: kotlin.String): AcademicCalendar? {
-            return FfiConverterOptionalTypeAcademicCalendar.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_cached_calendar(
-        it,
-        
-        FfiConverterString.lower(`flow`),
-        FfiConverterString.lower(`semesterId`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Fetches `semester_id`'s academic calendar (empty: the selected
-     * semester's; one request for the month list, then one per month) and
-     * caches it.
-     */
-    @Throws(CoreException::class)
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `fetchCalendar`(`flow`: kotlin.String, `semesterId`: kotlin.String) : AcademicCalendar {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_vtop_ffi_fn_method_core_fetch_calendar(
-                uniffiHandle,
-                
-        FfiConverterString.lower(`flow`),
-        FfiConverterString.lower(`semesterId`),
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferAcademicCalendar.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
-        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
-        // lift function
-        { FfiConverterTypeAcademicCalendar.lift(it) },
-        // Error FFI converter
-        CoreExceptionExternalErrorHandler,
-    )
-    }
-
-    
-    /**
-     * The recorded changes, newest first.
-     */override fun `changes`(`flow`: kotlin.String): List<Change> {
-            return FfiConverterSequenceTypeChange.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_changes(
-        it,
-        
-        FfiConverterString.lower(`flow`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Changes since the last notification watermark (defaulting to 24 h on first run) whose kind
-     * is enabled in settings. Does not advance the watermark until [`Self::mark_changes_notified`]
-     * is called after Kotlin posts them.
-     */override fun `changesToNotify`(`flow`: kotlin.String): NotificationBatch {
-            return FfiConverterTypeNotificationBatch.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_changes_to_notify(
-        it,
-        
-        FfiConverterString.lower(`flow`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Empties the inbox (what is compared stays primed).
-     */override fun `clearChanges`(`flow`: kotlin.String)
-        = 
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_clear_changes(
-        it,
-        
-        FfiConverterString.lower(`flow`),_status)
-}
-    }
-    
-    
-
-    
-    /**
-     * Advances the persisted notification watermark once Kotlin has posted the batch.
-     */override fun `markChangesNotified`(`flow`: kotlin.String, `atMs`: kotlin.Long)
-        = 
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_mark_changes_notified(
-        it,
-        
-        FfiConverterString.lower(`flow`),
-        FfiConverterLong.lower(`atMs`),_status)
-}
-    }
-    
-    
-
-    
-    /**
-     * Every change so far counts as seen.
-     */override fun `markChangesSeen`(`flow`: kotlin.String)
-        = 
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_mark_changes_seen(
-        it,
-        
-        FfiConverterString.lower(`flow`),_status)
-}
-    }
-    
-    
-
-    
-    /**
-     * The student opened the page that shows `kind`: its changes so far count as seen.
-     */override fun `markPageSeen`(`flow`: kotlin.String, `kind`: ChangeKind)
-        = 
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_mark_page_seen(
-        it,
-        
-        FfiConverterString.lower(`flow`),
-        FfiConverterTypeChangeKind.lower(`kind`),_status)
-}
-    }
-    
-    
-
-    
-    /**
-     * The ids of the changes [`Self::unseen_changes`] counts.
-     */override fun `unseenChangeIds`(`flow`: kotlin.String): List<kotlin.String> {
-            return FfiConverterSequenceString.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_unseen_change_ids(
-        it,
-        
-        FfiConverterString.lower(`flow`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * How many changes came after the inbox (or their page) was last seen.
-     */override fun `unseenChanges`(`flow`: kotlin.String): kotlin.UInt {
-            return FfiConverterUInt.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_unseen_changes(
-        it,
-        
-        FfiConverterString.lower(`flow`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * The selected semester's cached course list.
-     */override fun `cachedCoursePage`(`flow`: kotlin.String): CoursePage? {
-            return FfiConverterOptionalTypeCoursePage.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_cached_course_page(
-        it,
-        
-        FfiConverterString.lower(`flow`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * `course_id`'s saved sections and the shown one's plan ([`CourseView::selected`]);
-     * none until both are saved. When `match_timetable` is false, the student's section is
-     * not inferred from the timetable.
-     */override fun `cachedCourseView`(`flow`: kotlin.String, `courseId`: kotlin.String, `classId`: kotlin.String?, `matchTimetable`: kotlin.Boolean): CourseView? {
-            return FfiConverterOptionalTypeCourseView.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_cached_course_view(
-        it,
-        
-        FfiConverterString.lower(`flow`),
-        FfiConverterString.lower(`courseId`),
-        FfiConverterOptionalString.lower(`classId`),
-        FfiConverterBoolean.lower(`matchTimetable`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * A course page file (a lecture's material, the syllabus, a material bundle; a `path` from
-     * [`CoursePlan`]) as a [`FileLink`], signing in first if needed.
-     */
-    @Throws(CoreException::class)
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `courseFileLink`(`flow`: kotlin.String, `path`: kotlin.String) : FileLink {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_vtop_ffi_fn_method_core_course_file_link(
-                uniffiHandle,
-                
-        FfiConverterString.lower(`flow`),
-        FfiConverterString.lower(`path`),
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferFileLink.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
-        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
-        // lift function
-        { FfiConverterTypeFileLink.lift(it) },
-        // Error FFI converter
-        CoreExceptionExternalErrorHandler,
-    )
-    }
-
-    
-    /**
-     * `class_id`'s course plan (an Excel sheet) as [`Self::course_file_link`].
-     */
-    @Throws(CoreException::class)
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `coursePlanLink`(`flow`: kotlin.String, `classId`: kotlin.String) : FileLink {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_vtop_ffi_fn_method_core_course_plan_link(
-                uniffiHandle,
-                
-        FfiConverterString.lower(`flow`),
-        FfiConverterString.lower(`classId`),
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferFileLink.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
-        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
-        // lift function
-        { FfiConverterTypeFileLink.lift(it) },
-        // Error FFI converter
-        CoreExceptionExternalErrorHandler,
-    )
-    }
-
-    
-    /**
-     * Fetches the selected semester's course list and caches it.
-     */
-    @Throws(CoreException::class)
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `fetchCoursePage`(`flow`: kotlin.String) : CoursePage {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_vtop_ffi_fn_method_core_fetch_course_page(
-                uniffiHandle,
-                
-        FfiConverterString.lower(`flow`),
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferCoursePage.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
-        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
-        // lift function
-        { FfiConverterTypeCoursePage.lift(it) },
-        // Error FFI converter
-        CoreExceptionExternalErrorHandler,
-    )
-    }
-
-    
-    /**
-     * Fetches `course_id`'s sections, then the plan of `class_id` (else the
-     * student's section when `match_timetable` is true, else the only one), and caches both.
-     */
-    @Throws(CoreException::class)
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `fetchCourseView`(`flow`: kotlin.String, `courseId`: kotlin.String, `classId`: kotlin.String?, `matchTimetable`: kotlin.Boolean) : CourseView {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_vtop_ffi_fn_method_core_fetch_course_view(
-                uniffiHandle,
-                
-        FfiConverterString.lower(`flow`),
-        FfiConverterString.lower(`courseId`),
-        FfiConverterOptionalString.lower(`classId`),
-        FfiConverterBoolean.lower(`matchTimetable`),
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferCourseView.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
-        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
-        // lift function
-        { FfiConverterTypeCourseView.lift(it) },
-        // Error FFI converter
-        CoreExceptionExternalErrorHandler,
-    )
-    }
-
-    
-    /**
-     * `semester_id`'s cached exam schedule (empty: the selected semester's).
-     */override fun `cachedExams`(`flow`: kotlin.String, `semesterId`: kotlin.String): Exams? {
-            return FfiConverterOptionalTypeExams.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_cached_exams(
-        it,
-        
-        FfiConverterString.lower(`flow`),
-        FfiConverterString.lower(`semesterId`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Fetches `semester_id`'s exam schedule (empty: the selected
-     * semester's) and caches it; the timetable's days read their papers
-     * from the selected one's copy.
-     */
-    @Throws(CoreException::class)
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `fetchExams`(`flow`: kotlin.String, `semesterId`: kotlin.String) : Exams {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_vtop_ffi_fn_method_core_fetch_exams(
-                uniffiHandle,
-                
-        FfiConverterString.lower(`flow`),
-        FfiConverterString.lower(`semesterId`),
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferExams.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
-        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
-        // lift function
-        { FfiConverterTypeExams.lift(it) },
-        // Error FFI converter
-        CoreExceptionExternalErrorHandler,
-    )
-    }
-
-    
-    /**
-     * The cached breakdown of `course_id` in `semester_id`'s grades.
-     */override fun `cachedGradeDetails`(`flow`: kotlin.String, `semesterId`: kotlin.String, `courseId`: kotlin.String): GradeDetails? {
-            return FfiConverterOptionalTypeGradeDetails.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_cached_grade_details(
-        it,
-        
-        FfiConverterString.lower(`flow`),
-        FfiConverterString.lower(`semesterId`),
-        FfiConverterString.lower(`courseId`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * The cached grade history (not per semester).
-     */override fun `cachedGradeHistory`(`flow`: kotlin.String): GradeHistory? {
-            return FfiConverterOptionalTypeGradeHistory.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_cached_grade_history(
-        it,
-        
-        FfiConverterString.lower(`flow`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * `semester_id`'s cached grades. With an empty id the picked semester's,
-     * or, while it has none (grades come once a semester ends), the one
-     * before it, as the Flutter app opens the page.
-     */override fun `cachedGrades`(`flow`: kotlin.String, `semesterId`: kotlin.String): Grades? {
-            return FfiConverterOptionalTypeGrades.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_cached_grades(
-        it,
-        
-        FfiConverterString.lower(`flow`),
-        FfiConverterString.lower(`semesterId`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Fetches the breakdown of `course_id` (in `semester_id`'s cached
-     * grades) and caches it.
-     */
-    @Throws(CoreException::class)
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `fetchGradeDetails`(`flow`: kotlin.String, `semesterId`: kotlin.String, `courseId`: kotlin.String) : GradeDetails {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_vtop_ffi_fn_method_core_fetch_grade_details(
-                uniffiHandle,
-                
-        FfiConverterString.lower(`flow`),
-        FfiConverterString.lower(`semesterId`),
-        FfiConverterString.lower(`courseId`),
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferGradeDetails.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
-        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
-        // lift function
-        { FfiConverterTypeGradeDetails.lift(it) },
-        // Error FFI converter
-        CoreExceptionExternalErrorHandler,
-    )
-    }
-
-    
-    /**
-     * Fetches the grade history and caches it.
-     */
-    @Throws(CoreException::class)
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `fetchGradeHistory`(`flow`: kotlin.String) : GradeHistory {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_vtop_ffi_fn_method_core_fetch_grade_history(
-                uniffiHandle,
-                
-        FfiConverterString.lower(`flow`),
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferGradeHistory.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
-        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
-        // lift function
-        { FfiConverterTypeGradeHistory.lift(it) },
-        // Error FFI converter
-        CoreExceptionExternalErrorHandler,
-    )
-    }
-
-    
-    /**
-     * Fetches `semester_id`'s grades and caches them. With an empty id the
-     * picked semester's, and the one before it while the picked one has
-     * none (that one's cached copy when its fetch fails).
-     */
-    @Throws(CoreException::class)
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `fetchGrades`(`flow`: kotlin.String, `semesterId`: kotlin.String) : Grades {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_vtop_ffi_fn_method_core_fetch_grades(
-                uniffiHandle,
-                
-        FfiConverterString.lower(`flow`),
-        FfiConverterString.lower(`semesterId`),
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferGrades.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
-        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
-        // lift function
-        { FfiConverterTypeGrades.lift(it) },
-        // Error FFI converter
-        CoreExceptionExternalErrorHandler,
-    )
-    }
-
-    
-    /**
-     * The picked semester's courses from the cached timetable, for the
-     * planner; empty without one. No network.
-     */override fun `plannerCourses`(`flow`: kotlin.String): List<PlanCourse> {
-            return FfiConverterSequenceTypePlanCourse.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_planner_courses(
-        it,
-        
-        FfiConverterString.lower(`flow`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * `semester_id`'s cached marks (empty: the selected semester's).
-     */override fun `cachedMarks`(`flow`: kotlin.String, `semesterId`: kotlin.String): Marks? {
-            return FfiConverterOptionalTypeMarks.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_cached_marks(
-        it,
-        
-        FfiConverterString.lower(`flow`),
-        FfiConverterString.lower(`semesterId`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Fetches `semester_id`'s marks (empty: the selected semester's) and
-     * caches them, noting when each assessment first showed up.
-     */
-    @Throws(CoreException::class)
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `fetchMarks`(`flow`: kotlin.String, `semesterId`: kotlin.String) : Marks {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_vtop_ffi_fn_method_core_fetch_marks(
-                uniffiHandle,
-                
-        FfiConverterString.lower(`flow`),
-        FfiConverterString.lower(`semesterId`),
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferMarks.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
-        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
-        // lift function
-        { FfiConverterTypeMarks.lift(it) },
-        // Error FFI converter
-        CoreExceptionExternalErrorHandler,
-    )
-    }
-
-    
-    /**
-     * Sends a general outing application once. Checked first against the
-     * saved form as the app's sheet checks it, then by vtop-core against a
-     * fresh copy of VTOP's form; nothing is sent when either says no.
-     */
-    @Throws(CoreException::class)
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `applyGeneralOuting`(`flow`: kotlin.String, `form`: GeneralOutingForm) : OutingResult {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_vtop_ffi_fn_method_core_apply_general_outing(
-                uniffiHandle,
-                
-        FfiConverterString.lower(`flow`),
-        FfiConverterTypeGeneralOutingForm.lower(`form`),
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferOutingResult.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
-        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
-        // lift function
-        { FfiConverterTypeOutingResult.lift(it) },
-        // Error FFI converter
-        CoreExceptionExternalErrorHandler,
-    )
-    }
-
-    
-    /**
-     * [`Self::apply_general_outing`] for a weekend outing.
-     */
-    @Throws(CoreException::class)
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `applyWeekendOuting`(`flow`: kotlin.String, `form`: WeekendOutingForm) : OutingResult {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_vtop_ffi_fn_method_core_apply_weekend_outing(
-                uniffiHandle,
-                
-        FfiConverterString.lower(`flow`),
-        FfiConverterTypeWeekendOutingForm.lower(`form`),
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferOutingResult.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
-        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
-        // lift function
-        { FfiConverterTypeOutingResult.lift(it) },
-        // Error FFI converter
-        CoreExceptionExternalErrorHandler,
-    )
-    }
-
-    override fun `cachedGeneralOuting`(`flow`: kotlin.String): GeneralOuting? {
-            return FfiConverterOptionalTypeGeneralOuting.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_cached_general_outing(
-        it,
-        
-        FfiConverterString.lower(`flow`),_status)
-}
-    }
-    )
-    }
-    
-
-    override fun `cachedWeekendOuting`(`flow`: kotlin.String): WeekendOuting? {
-            return FfiConverterOptionalTypeWeekendOuting.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_cached_weekend_outing(
-        it,
-        
-        FfiConverterString.lower(`flow`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Cancels a request VTOP still lets the student delete (`cancel_id`
-     * from its list). vtop-core checks a fresh copy of the list first, so an
-     * approved request is never touched.
-     */
-    @Throws(CoreException::class)
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `cancelOuting`(`flow`: kotlin.String, `kind`: OutingKind, `cancelId`: kotlin.String) : OutingResult {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_vtop_ffi_fn_method_core_cancel_outing(
-                uniffiHandle,
-                
-        FfiConverterString.lower(`flow`),
-        FfiConverterTypeOutingKind.lower(`kind`),
-        FfiConverterString.lower(`cancelId`),
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferOutingResult.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
-        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
-        // lift function
-        { FfiConverterTypeOutingResult.lift(it) },
-        // Error FFI converter
-        CoreExceptionExternalErrorHandler,
-    )
-    }
-
-    
-    /**
-     * Fetches the general outing page (form and requests) and caches it.
-     */
-    @Throws(CoreException::class)
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `fetchGeneralOuting`(`flow`: kotlin.String) : GeneralOuting {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_vtop_ffi_fn_method_core_fetch_general_outing(
-                uniffiHandle,
-                
-        FfiConverterString.lower(`flow`),
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferGeneralOuting.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
-        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
-        // lift function
-        { FfiConverterTypeGeneralOuting.lift(it) },
-        // Error FFI converter
-        CoreExceptionExternalErrorHandler,
-    )
-    }
-
-    
-    /**
-     * Fetches the weekend outing page (form and requests) and caches it.
-     */
-    @Throws(CoreException::class)
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `fetchWeekendOuting`(`flow`: kotlin.String) : WeekendOuting {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_vtop_ffi_fn_method_core_fetch_weekend_outing(
-                uniffiHandle,
-                
-        FfiConverterString.lower(`flow`),
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferWeekendOuting.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
-        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
-        // lift function
-        { FfiConverterTypeWeekendOuting.lift(it) },
-        // Error FFI converter
-        CoreExceptionExternalErrorHandler,
-    )
-    }
-
-    
-    /**
-     * An accepted request's PDF pass as a [`FileLink`] for Android's
-     * DownloadManager, named "Outing pass <id>.pdf"; signs in first if
-     * needed.
-     */
-    @Throws(CoreException::class)
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `outingPassLink`(`flow`: kotlin.String, `kind`: OutingKind, `passId`: kotlin.String) : FileLink {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_vtop_ffi_fn_method_core_outing_pass_link(
-                uniffiHandle,
-                
-        FfiConverterString.lower(`flow`),
-        FfiConverterTypeOutingKind.lower(`kind`),
-        FfiConverterString.lower(`passId`),
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferFileLink.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
-        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
-        // lift function
-        { FfiConverterTypeFileLink.lift(it) },
-        // Error FFI converter
-        CoreExceptionExternalErrorHandler,
-    )
-    }
-
-    
-    /**
-     * The signed-in account's cached profile and mentor.
-     */override fun `cachedProfile`(`flow`: kotlin.String): Profile? {
-            return FfiConverterOptionalTypeProfile.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_cached_profile(
-        it,
-        
-        FfiConverterString.lower(`flow`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Fetches the profile, then the mentor (kept from the cache when that
-     * fails), and caches both.
-     */
-    @Throws(CoreException::class)
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `fetchProfile`(`flow`: kotlin.String) : Profile {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_vtop_ffi_fn_method_core_fetch_profile(
-                uniffiHandle,
-                
-        FfiConverterString.lower(`flow`),
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferProfile.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
-        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
-        // lift function
-        { FfiConverterTypeProfile.lift(it) },
-        // Error FFI converter
-        CoreExceptionExternalErrorHandler,
-    )
-    }
-
-    override fun `cachedTimetable`(`flow`: kotlin.String): Timetable? {
-            return FfiConverterOptionalTypeTimetable.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_cached_timetable(
-        it,
-        
-        FfiConverterString.lower(`flow`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    @Throws(CoreException::class)
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `fetchTimetable`(`flow`: kotlin.String) : Timetable {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_vtop_ffi_fn_method_core_fetch_timetable(
-                uniffiHandle,
-                
-        FfiConverterString.lower(`flow`),
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferTimetable.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
-        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
-        // lift function
-        { FfiConverterTypeTimetable.lift(it) },
-        // Error FFI converter
-        CoreExceptionExternalErrorHandler,
-    )
-    }
-
-    
-    /**
-     * The next class of each course in the cached timetable, within a week
-     * of `now_unix` at the device's `utc_offset_minutes`.
-     */override fun `nextClasses`(`flow`: kotlin.String, `nowUnix`: kotlin.Long, `utcOffsetMinutes`: kotlin.Int): List<NextClass> {
-            return FfiConverterSequenceTypeNextClass.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_next_classes(
-        it,
-        
-        FfiConverterString.lower(`flow`),
-        FfiConverterLong.lower(`nowUnix`),
-        FfiConverterInt.lower(`utcOffsetMinutes`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * `count` agenda days from epoch day `from_day` (local), from the
-     * cached timetable and academic calendar (without a calendar every
-     * class is held).
-     */override fun `timetableDays`(`flow`: kotlin.String, `fromDay`: kotlin.Int, `count`: kotlin.Int): List<TimetableDay> {
-            return FfiConverterSequenceTypeTimetableDay.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_timetable_days(
-        it,
-        
-        FfiConverterString.lower(`flow`),
-        FfiConverterInt.lower(`fromDay`),
-        FfiConverterInt.lower(`count`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * The selected semester's story; none until its classes are over (today after the last
-     * instructional day) or without a calendar. No network.
-     */override fun `cachedWrapped`(`flow`: kotlin.String): WrappedReport? {
-            return FfiConverterOptionalTypeWrappedReport.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_cached_wrapped(
-        it,
-        
-        FfiConverterString.lower(`flow`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Fetches the next older semester's attendance into its own pages folder when it isn't
-     * cached: one VTOP request, none without an older semester.
-     */
-    @Throws(CoreException::class)
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `fetchWrappedPrevious`(`flow`: kotlin.String) {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_vtop_ffi_fn_method_core_fetch_wrapped_previous(
-                uniffiHandle,
-                
-        FfiConverterString.lower(`flow`),
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_void(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_void(future, continuation) },
-        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_void(future) },
-        // lift function
-        { },
-        
-        // Error FFI converter
-        CoreExceptionExternalErrorHandler,
-    )
-    }
-
-    
-    /**
-     * The selected semester's class days up to today without a complete cached biometric
-     * copy. No network.
-     */override fun `wrappedMissingDays`(`flow`: kotlin.String): List<kotlin.Int> {
-            return FfiConverterSequenceInt.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_wrapped_missing_days(
-        it,
-        
-        FfiConverterString.lower(`flow`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Which of the grades of `semester_id` and the grade history to fetch for the story: not
-     * saved, or saved while the story lacks them (no grade posted, no CGPA) and older than
-     * [`TunableKey::WrappedRefetch`].
-     */override fun `wrappedStale`(`flow`: kotlin.String, `semesterId`: kotlin.String): WrappedStale {
-            return FfiConverterTypeWrappedStale.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_wrapped_stale(
-        it,
-        
-        FfiConverterString.lower(`flow`),
-        FfiConverterString.lower(`semesterId`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Whether this install holds a server identity it may use unasked for the signed-in
-     * student (a JWT or a refresh token) and they shared their
-     * registration number, so a live watch can follow; read on the phone alone.
-     */
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `hasServerIdentity`(`flow`: kotlin.String) : kotlin.Boolean {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_vtop_ffi_fn_method_core_has_server_identity(
-                uniffiHandle,
-                
-        FfiConverterString.lower(`flow`),
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_i8(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_i8(future, continuation) },
-        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_i8(future) },
-        // lift function
-        { FfiConverterBoolean.lift(it) },
-        // Error FFI converter
-        UniffiNullRustCallStatusErrorHandler,
-    )
-    }
-
-    
-    /**
-     * How many live changes `topic` has received since the core started.
-     */override fun `liveChanges`(`flow`: kotlin.String, `topic`: LiveTopic): kotlin.UInt {
-            return FfiConverterUInt.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_live_changes(
-        it,
-        
-        FfiConverterString.lower(`flow`),
-        FfiConverterTypeLiveTopic.lower(`topic`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Follows `topic` as the student this install proved to be while the app is on screen
-     * (`Core::app_shown`): `listener` hears each change as soon as the server has it. Without an
-     * identity (it never proves) or a forwarding address for [`LiveTopic::MailInbox`], an error,
-     * and the caller reads once instead.
-     */
-    @Throws(CoreException::class)
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `liveWatch`(`flow`: kotlin.String, `topic`: LiveTopic, `listener`: LiveListener) : LiveWatch {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_vtop_ffi_fn_method_core_live_watch(
-                uniffiHandle,
-                
-        FfiConverterString.lower(`flow`),
-        FfiConverterTypeLiveTopic.lower(`topic`),
-        FfiConverterTypeLiveListener.lower(`listener`),
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_u64(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_u64(future, continuation) },
-        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_u64(future) },
-        // lift function
-        { FfiConverterTypeLiveWatch.lift(it) },
-        // Error FFI converter
-        CoreExceptionExternalErrorHandler,
-    )
-    }
-
-    
-    /**
-     * Proves who the student is in the background, so the refresh token is there before
-     * Connected apps, forwarding or a server route needs it: right after a sign-in, and again
-     * at each app open until it worked. One at a time through [`crate::schedule::Flight`]
-     * (`RunKey::Proof`): a concurrent caller joins the running proof. Asks the first-time
-     * registration-number sharing sheet while unasked, checks `network` against
-     * [`vmate_domain::policy::settings_rows::TunableKey::ProofOnCellular`], and proves within
-     * [`vmate_domain::policy::settings_rows::TunableKey::ProofTimeout`] only when this install has no identity yet.
-     * True when it proved.
-     */
-    @Throws(CoreException::class)
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `proveInBackground`(`flow`: kotlin.String, `network`: ProofConnectivity) : kotlin.Boolean {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_vtop_ffi_fn_method_core_prove_in_background(
-                uniffiHandle,
-                
-        FfiConverterString.lower(`flow`),
-        FfiConverterTypeProofConnectivity.lower(`network`),
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_i8(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_i8(future, continuation) },
-        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_i8(future) },
-        // lift function
-        { FfiConverterBoolean.lift(it) },
-        // Error FFI converter
-        CoreExceptionExternalErrorHandler,
-    )
-    }
-
-    
-    /**
-     * Returns once [`Core::has_server_identity`] holds: at once, or when a proof, the student's
-     * Share or a sign-in brings an identity. The app's watch of session requests waits here.
-     */
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `waitServerIdentity`(`flow`: kotlin.String) {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_vtop_ffi_fn_method_core_wait_server_identity(
-                uniffiHandle,
-                
-        FfiConverterString.lower(`flow`),
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_void(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_void(future, continuation) },
-        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_void(future) },
-        // lift function
-        { },
-        
-        // Error FFI converter
-        UniffiNullRustCallStatusErrorHandler,
-    )
-    }
-
-    
-    /**
-     * Delivers the student's answer to consent prompt `id` (or closes a finished handover sheet).
-     */override fun `consentAnswer`(`flow`: kotlin.String, `id`: kotlin.ULong, `answer`: ConsentAnswer)
-        = 
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_consent_answer(
-        it,
-        
-        FfiConverterString.lower(`flow`),
-        FfiConverterULong.lower(`id`),
-        FfiConverterTypeConsentAnswer.lower(`answer`),_status)
-}
-    }
-    
-    
-
-    
-    /**
-     * The kinds the student ticked "don't ask again" for.
-     */override fun `cookieConsentRemembered`(`flow`: kotlin.String): List<CookieKind> {
-            return FfiConverterSequenceTypeCookieKind.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_cookie_consent_remembered(
-        it,
-        
-        FfiConverterString.lower(`flow`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Asks every time again for `kind` only (the other kinds' ticks stay).
-     */
-    @Throws(CoreException::class)override fun `forgetCookieConsent`(`flow`: kotlin.String, `kind`: CookieKind)
-        = 
-    callWithHandle {
-    uniffiRustCallWithError(CoreExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_forget_cookie_consent(
-        it,
-        
-        FfiConverterString.lower(`flow`),
-        FfiConverterTypeCookieKind.lower(`kind`),_status)
-}
-    }
-    
-    
-
-    
-    /**
-     * Remembers a yes for `kind` given in the app's own words, as "Don't ask again" in the
-     * dialog would (choosing Server fetch already says the cookie goes to the server).
-     */
-    @Throws(CoreException::class)override fun `rememberCookieConsent`(`flow`: kotlin.String, `kind`: CookieKind)
-        = 
-    callWithHandle {
-    uniffiRustCallWithError(CoreExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_remember_cookie_consent(
-        it,
-        
-        FfiConverterString.lower(`flow`),
-        FfiConverterTypeCookieKind.lower(`kind`),_status)
-}
-    }
-    
-    
-
-    
-    /**
-     * Asks every time again.
-     */
-    @Throws(CoreException::class)override fun `resetCookieConsent`(`flow`: kotlin.String)
-        = 
-    callWithHandle {
-    uniffiRustCallWithError(CoreExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_reset_cookie_consent(
-        it,
-        
-        FfiConverterString.lower(`flow`),_status)
-}
-    }
-    
-    
-
-    
-    /**
-     * Pulls the latest forwarded mail (the server keeps it 5 minutes): Gmail's confirmation while
-     * setting up, or an OTP.
-     */
-    @Throws(CoreException::class)
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `checkForwarding`(`flow`: kotlin.String) : Forwarding {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_vtop_ffi_fn_method_core_check_forwarding(
-                uniffiHandle,
-                
-        FfiConverterString.lower(`flow`),
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferForwarding.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
-        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
-        // lift function
-        { FfiConverterTypeForwarding.lift(it) },
-        // Error FFI converter
-        CoreExceptionExternalErrorHandler,
-    )
-    }
-
-    
-    /**
-     * Hides the typed-OTP hint until the student types another OTP. No network.
-     */override fun `dismissForwardingHint`(`flow`: kotlin.String): Forwarding {
-            return FfiConverterTypeForwarding.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_dismiss_forwarding_hint(
-        it,
-        
-        FfiConverterString.lower(`flow`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * The forwarded OTP for the pending challenge (sent after VTOP's time for it), else one
-     * sent since `since` (unix seconds, the phone's clock), if one is in the inbox; for the OTP
-     * prompt, which calls it every few seconds. Never logs the code.
-     */
-    @Throws(CoreException::class)
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `fetchForwardedOtp`(`flow`: kotlin.String, `since`: kotlin.Long) : kotlin.String? {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_vtop_ffi_fn_method_core_fetch_forwarded_otp(
-                uniffiHandle,
-                
-        FfiConverterString.lower(`flow`),
-        FfiConverterLong.lower(`since`),
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation) },
-        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
-        // lift function
-        { FfiConverterOptionalString.lift(it) },
-        // Error FFI converter
-        CoreExceptionExternalErrorHandler,
-    )
-    }
-
-    
-    /**
-     * This phone's forwarding address and how far its setup got. No network.
-     */override fun `forwardingStatus`(`flow`: kotlin.String): Forwarding {
-            return FfiConverterTypeForwarding.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_forwarding_status(
-        it,
-        
-        FfiConverterString.lower(`flow`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Sets the shown Gmail confirmation aside (another Gmail asked, say), so it stops holding
-     * the sheet at Confirm; a later one shows again. No network.
-     */override fun `ignoreForwardingConfirm`(`flow`: kotlin.String): Forwarding {
-            return FfiConverterTypeForwarding.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_ignore_forwarding_confirm(
-        it,
-        
-        FfiConverterString.lower(`flow`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Rejoins an address kept from the v2 edge, proving who the student is once (the proof sends
-     * no cookie): the backfill kept the address, but mail is sealed only to the installs on it,
-     * so without this the OTPs stop after the update. Does nothing once joined, without an
-     * address, or for one on another server. Call it with a live session: after a sign-in, or
-     * when the app opens signed in.
-     */
-    @Throws(CoreException::class)
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `keepForwarding`(`flow`: kotlin.String) {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_vtop_ffi_fn_method_core_keep_forwarding(
-                uniffiHandle,
-                
-        FfiConverterString.lower(`flow`),
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_void(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_void(future, continuation) },
-        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_void(future) },
-        // lift function
-        { },
-        
-        // Error FFI converter
-        CoreExceptionExternalErrorHandler,
-    )
-    }
-
-    
-    /**
-     * Takes this phone off the addresses a sign-out (or another student signing in) left
-     * behind. The edge keeps a student's address with no phone on it, for their next sign-in to
-     * join. Best effort: an address not left yet stays queued for the next call.
-     */
-    @Throws(CoreException::class)
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `leaveOldForwarding`(`flow`: kotlin.String) {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_vtop_ffi_fn_method_core_leave_old_forwarding(
-                uniffiHandle,
-                
-        FfiConverterString.lower(`flow`),
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_void(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_void(future, continuation) },
-        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_void(future) },
-        // lift function
-        { },
-        
-        // Error FFI converter
-        CoreExceptionExternalErrorHandler,
-    )
-    }
-
-    
-    /**
-     * Marks forwarding set up once Gmail's confirmation has reached the address: VTOP doesn't
-     * send an OTP on every sign-in, so the app can't verify the Gmail filter right away. Does
-     * nothing before confirmation (or without an address). No network.
-     */override fun `markForwardingDone`(`flow`: kotlin.String): Forwarding {
-            return FfiConverterTypeForwarding.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_mark_forwarding_done(
-        it,
-        
-        FfiConverterString.lower(`flow`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * VTOP took an OTP the student typed for the round VTOP issued at `at` (unix seconds,
-     * VTOP's clock) while forwarding was on: the sheet suggests a look at the filter until an
-     * OTP of that round or a later one is forwarded. Changes nothing else. No network.
-     */override fun `noteTypedOtp`(`flow`: kotlin.String, `at`: kotlin.Long): Forwarding {
-            return FfiConverterTypeForwarding.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_note_typed_otp(
-        it,
-        
-        FfiConverterString.lower(`flow`),
-        FfiConverterLong.lower(`at`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * The student opened Gmail's confirm link (from the sheet or the notification): Gmail
-     * sends nothing after the click, so this moves the sheet on to the filter. No network.
-     */override fun `openedForwardingConfirm`(`flow`: kotlin.String): Forwarding {
-            return FfiConverterTypeForwarding.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_opened_forwarding_confirm(
-        it,
-        
-        FfiConverterString.lower(`flow`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Gives this phone a forwarding address. A student who already has one (made on another
-     * phone) joins it, so their Gmail filter keeps working; otherwise a new address is made for
-     * them. Does nothing when this phone already has one.
-     */
-    @Throws(CoreException::class)
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `setUpForwarding`(`flow`: kotlin.String) : Forwarding {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_vtop_ffi_fn_method_core_set_up_forwarding(
-                uniffiHandle,
-                
-        FfiConverterString.lower(`flow`),
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferForwarding.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
-        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
-        // lift function
-        { FfiConverterTypeForwarding.lift(it) },
-        // Error FFI converter
-        CoreExceptionExternalErrorHandler,
-    )
-    }
-
-    
-    /**
-     * Takes this phone off its address and forgets it. The edge deletes the address when no
-     * other phone uses it; mail forwarded to it is rejected from then on.
-     */
-    @Throws(CoreException::class)
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `turnOffForwarding`(`flow`: kotlin.String) {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_vtop_ffi_fn_method_core_turn_off_forwarding(
-                uniffiHandle,
-                
-        FfiConverterString.lower(`flow`),
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_void(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_void(future, continuation) },
-        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_void(future) },
-        // lift function
-        { },
-        
-        // Error FFI converter
-        CoreExceptionExternalErrorHandler,
-    )
-    }
-
-    
-    /**
-     * Answers request `request_id` for `attempt` (a [`HandoverEffect::Answer`]): this phone's
-     * VTOP session with the student saying yes, or why not. Past `limit_secs` the answer is
-     * dropped and the timeout sent instead, so the server gets one answer. A request expired
-     * or answered meanwhile sends nothing. A failure is sent too, then returned.
-     */
     @Throws(CoreException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
     override suspend fun `answerHandover`(`flow`: kotlin.String, `requestId`: kotlin.String, `attempt`: kotlin.ULong, `limitSecs`: kotlin.UInt) {
@@ -9937,19 +5942,112 @@ open class Core: Disposable, AutoCloseable, CoreInterface
     )
     }
 
-    
-    /**
-     * What to do about `event`: notify while the app is away, answer once on screen or on a
-     * tap, drop expired requests and duplicates. No I/O.
-     */override fun `handover`(`flow`: kotlin.String, `event`: HandoverEvent): List<HandoverEffect> {
-            return FfiConverterSequenceTypeHandoverEffect.lift(
+    override fun `appShown`(`flow`: kotlin.String, `shown`: kotlin.Boolean)
+        = 
     callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_handover(
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_app_shown(
         it,
         
         FfiConverterString.lower(`flow`),
-        FfiConverterTypeHandoverEvent.lower(`event`),_status)
+        FfiConverterBoolean.lower(`shown`),_status)
+}
+    }
+    
+    
+
+    
+    @Throws(CoreException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `applyGeneralOuting`(`flow`: kotlin.String, `form`: GeneralOutingForm) : OutingResult {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_vtop_ffi_fn_method_core_apply_general_outing(
+                uniffiHandle,
+                
+        FfiConverterString.lower(`flow`),
+        FfiConverterTypeGeneralOutingForm.lower(`form`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferOutingResult.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
+        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypeOutingResult.lift(it) },
+        // Error FFI converter
+        CoreExceptionExternalErrorHandler,
+    )
+    }
+
+    
+    @Throws(CoreException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `applyWeekendOuting`(`flow`: kotlin.String, `form`: WeekendOutingForm) : OutingResult {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_vtop_ffi_fn_method_core_apply_weekend_outing(
+                uniffiHandle,
+                
+        FfiConverterString.lower(`flow`),
+        FfiConverterTypeWeekendOutingForm.lower(`form`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferOutingResult.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
+        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypeOutingResult.lift(it) },
+        // Error FFI converter
+        CoreExceptionExternalErrorHandler,
+    )
+    }
+
+    
+    @Throws(CoreException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `askRegnoSharing`(`flow`: kotlin.String, `ask`: RegnoAsk) : RegnoSharing {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_vtop_ffi_fn_method_core_ask_regno_sharing(
+                uniffiHandle,
+                
+        FfiConverterString.lower(`flow`),
+        FfiConverterTypeRegnoAsk.lower(`ask`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferRegnoSharing.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
+        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypeRegnoSharing.lift(it) },
+        // Error FFI converter
+        CoreExceptionExternalErrorHandler,
+    )
+    }
+
+    override fun `assistant`(`flow`: kotlin.String, `ask`: AssistantAsk): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_assistant(
+        it,
+        
+        FfiConverterString.lower(`flow`),
+        FfiConverterTypeAssistantAsk.lower(`ask`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `attendanceOutlook`(`flow`: kotlin.String): List<CourseOutlook> {
+            return FfiConverterSequenceTypeCourseOutlook.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_attendance_outlook(
+        it,
+        
+        FfiConverterString.lower(`flow`),_status)
 }
     }
     )
@@ -9957,10 +6055,584 @@ open class Core: Disposable, AutoCloseable, CoreInterface
     
 
     
-    /**
-     * The account's access keys, whether this phone is linked to it, what the server stores
-     * for connected apps and whether it can wake this phone.
-     */
+    @Throws(CoreException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `awaitOtp`(`flow`: kotlin.String) {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_vtop_ffi_fn_method_core_await_otp(
+                uniffiHandle,
+                
+        FfiConverterString.lower(`flow`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_void(future) },
+        // lift function
+        { },
+        
+        // Error FFI converter
+        CoreExceptionExternalErrorHandler,
+    )
+    }
+
+    override fun `biometricRefetch`(`flow`: kotlin.String, `day`: kotlin.Int): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_biometric_refetch(
+        it,
+        
+        FfiConverterString.lower(`flow`),
+        FfiConverterInt.lower(`day`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `biometricRun`(`flow`: kotlin.String, `semester`: kotlin.String, `total`: kotlin.UInt, `attempt`: kotlin.UInt, `progress`: BiometricProgress) : BiometricRunEnd {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_vtop_ffi_fn_method_core_biometric_run(
+                uniffiHandle,
+                
+        FfiConverterString.lower(`flow`),
+        FfiConverterString.lower(`semester`),
+        FfiConverterUInt.lower(`total`),
+        FfiConverterUInt.lower(`attempt`),
+        FfiConverterTypeBiometricProgress.lower(`progress`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferBiometricRunEnd.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
+        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypeBiometricRunEnd.lift(it) },
+        // Error FFI converter
+        UniffiNullRustCallStatusErrorHandler,
+    )
+    }
+
+    
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `biometricStep`(`flow`: kotlin.String, `semester`: kotlin.String, `budgetMs`: kotlin.ULong) : BiometricStep {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_vtop_ffi_fn_method_core_biometric_step(
+                uniffiHandle,
+                
+        FfiConverterString.lower(`flow`),
+        FfiConverterString.lower(`semester`),
+        FfiConverterULong.lower(`budgetMs`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferBiometricStep.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
+        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypeBiometricStep.lift(it) },
+        // Error FFI converter
+        UniffiNullRustCallStatusErrorHandler,
+    )
+    }
+
+    override fun `cachedAttendance`(`flow`: kotlin.String): Attendance? {
+            return FfiConverterOptionalTypeAttendance.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_cached_attendance(
+        it,
+        
+        FfiConverterString.lower(`flow`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `cachedAttendanceDetail`(`flow`: kotlin.String, `courseKey`: kotlin.String): AttendanceDetail? {
+            return FfiConverterOptionalTypeAttendanceDetail.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_cached_attendance_detail(
+        it,
+        
+        FfiConverterString.lower(`flow`),
+        FfiConverterString.lower(`courseKey`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `cachedBiometric`(`flow`: kotlin.String, `day`: kotlin.Int): BiometricDay? {
+            return FfiConverterOptionalTypeBiometricDay.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_cached_biometric(
+        it,
+        
+        FfiConverterString.lower(`flow`),
+        FfiConverterInt.lower(`day`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `cachedBiometricRange`(`flow`: kotlin.String, `from`: kotlin.Int, `to`: kotlin.Int): List<BiometricDay> {
+            return FfiConverterSequenceTypeBiometricDay.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_cached_biometric_range(
+        it,
+        
+        FfiConverterString.lower(`flow`),
+        FfiConverterInt.lower(`from`),
+        FfiConverterInt.lower(`to`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `cachedCalendar`(`flow`: kotlin.String, `semesterId`: kotlin.String): AcademicCalendar? {
+            return FfiConverterOptionalTypeAcademicCalendar.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_cached_calendar(
+        it,
+        
+        FfiConverterString.lower(`flow`),
+        FfiConverterString.lower(`semesterId`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `cachedCoursePage`(`flow`: kotlin.String): CoursePage? {
+            return FfiConverterOptionalTypeCoursePage.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_cached_course_page(
+        it,
+        
+        FfiConverterString.lower(`flow`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `cachedCourseView`(`flow`: kotlin.String, `courseId`: kotlin.String, `classId`: kotlin.String?, `matchTimetable`: kotlin.Boolean): CourseView? {
+            return FfiConverterOptionalTypeCourseView.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_cached_course_view(
+        it,
+        
+        FfiConverterString.lower(`flow`),
+        FfiConverterString.lower(`courseId`),
+        FfiConverterOptionalString.lower(`classId`),
+        FfiConverterBoolean.lower(`matchTimetable`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `cachedExams`(`flow`: kotlin.String, `semesterId`: kotlin.String): Exams? {
+            return FfiConverterOptionalTypeExams.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_cached_exams(
+        it,
+        
+        FfiConverterString.lower(`flow`),
+        FfiConverterString.lower(`semesterId`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `cachedForwardingGuide`(`sender`: kotlin.String, `step`: kotlin.Int): List<GuidePage>? {
+            return FfiConverterOptionalSequenceTypeGuidePage.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_cached_forwarding_guide(
+        it,
+        
+        FfiConverterString.lower(`sender`),
+        FfiConverterInt.lower(`step`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `cachedGeneralOuting`(`flow`: kotlin.String): GeneralOuting? {
+            return FfiConverterOptionalTypeGeneralOuting.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_cached_general_outing(
+        it,
+        
+        FfiConverterString.lower(`flow`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `cachedGradeDetails`(`flow`: kotlin.String, `semesterId`: kotlin.String, `courseId`: kotlin.String): GradeDetails? {
+            return FfiConverterOptionalTypeGradeDetails.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_cached_grade_details(
+        it,
+        
+        FfiConverterString.lower(`flow`),
+        FfiConverterString.lower(`semesterId`),
+        FfiConverterString.lower(`courseId`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `cachedGradeHistory`(`flow`: kotlin.String): GradeHistory? {
+            return FfiConverterOptionalTypeGradeHistory.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_cached_grade_history(
+        it,
+        
+        FfiConverterString.lower(`flow`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `cachedGrades`(`flow`: kotlin.String, `semesterId`: kotlin.String): Grades? {
+            return FfiConverterOptionalTypeGrades.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_cached_grades(
+        it,
+        
+        FfiConverterString.lower(`flow`),
+        FfiConverterString.lower(`semesterId`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `cachedGuideImage`(`path`: kotlin.String): kotlin.String? {
+            return FfiConverterOptionalString.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_cached_guide_image(
+        it,
+        
+        FfiConverterString.lower(`path`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `cachedMarks`(`flow`: kotlin.String, `semesterId`: kotlin.String): Marks? {
+            return FfiConverterOptionalTypeMarks.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_cached_marks(
+        it,
+        
+        FfiConverterString.lower(`flow`),
+        FfiConverterString.lower(`semesterId`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `cachedProfile`(`flow`: kotlin.String): Profile? {
+            return FfiConverterOptionalTypeProfile.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_cached_profile(
+        it,
+        
+        FfiConverterString.lower(`flow`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `cachedSemesters`(`flow`: kotlin.String): Semesters? {
+            return FfiConverterOptionalTypeSemesters.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_cached_semesters(
+        it,
+        
+        FfiConverterString.lower(`flow`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `cachedTimetable`(`flow`: kotlin.String): Timetable? {
+            return FfiConverterOptionalTypeTimetable.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_cached_timetable(
+        it,
+        
+        FfiConverterString.lower(`flow`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `cachedUpdatesGuide`(`code`: kotlin.Long): UpdatesGuide? {
+            return FfiConverterOptionalTypeUpdatesGuide.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_cached_updates_guide(
+        it,
+        
+        FfiConverterLong.lower(`code`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `cachedWeekendOuting`(`flow`: kotlin.String): WeekendOuting? {
+            return FfiConverterOptionalTypeWeekendOuting.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_cached_weekend_outing(
+        it,
+        
+        FfiConverterString.lower(`flow`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `cachedWrapped`(`flow`: kotlin.String): WrappedReport? {
+            return FfiConverterOptionalTypeWrappedReport.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_cached_wrapped(
+        it,
+        
+        FfiConverterString.lower(`flow`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `calendarPlan`(`flow`: kotlin.String, `atMs`: kotlin.Long, `rows`: List<CalendarRow>): CalendarDiff {
+            return FfiConverterTypeCalendarDiff.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_calendar_plan(
+        it,
+        
+        FfiConverterString.lower(`flow`),
+        FfiConverterLong.lower(`atMs`),
+        FfiConverterSequenceTypeCalendarRow.lower(`rows`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `cancelFetches`(`flow`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_cancel_fetches(
+        it,
+        
+        FfiConverterString.lower(`flow`),_status)
+}
+    }
+    
+    
+
+    
+    @Throws(CoreException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `cancelOtp`(`flow`: kotlin.String) {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_vtop_ffi_fn_method_core_cancel_otp(
+                uniffiHandle,
+                
+        FfiConverterString.lower(`flow`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_void(future) },
+        // lift function
+        { },
+        
+        // Error FFI converter
+        CoreExceptionExternalErrorHandler,
+    )
+    }
+
+    
+    @Throws(CoreException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `cancelOuting`(`flow`: kotlin.String, `kind`: OutingKind, `cancelId`: kotlin.String) : OutingResult {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_vtop_ffi_fn_method_core_cancel_outing(
+                uniffiHandle,
+                
+        FfiConverterString.lower(`flow`),
+        FfiConverterTypeOutingKind.lower(`kind`),
+        FfiConverterString.lower(`cancelId`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferOutingResult.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
+        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypeOutingResult.lift(it) },
+        // Error FFI converter
+        CoreExceptionExternalErrorHandler,
+    )
+    }
+
+    override fun `changes`(`flow`: kotlin.String): List<Change> {
+            return FfiConverterSequenceTypeChange.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_changes(
+        it,
+        
+        FfiConverterString.lower(`flow`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `changesToNotify`(`flow`: kotlin.String): NotificationBatch {
+            return FfiConverterTypeNotificationBatch.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_changes_to_notify(
+        it,
+        
+        FfiConverterString.lower(`flow`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(CoreException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `checkForwarding`(`flow`: kotlin.String) : Forwarding {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_vtop_ffi_fn_method_core_check_forwarding(
+                uniffiHandle,
+                
+        FfiConverterString.lower(`flow`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferForwarding.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
+        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypeForwarding.lift(it) },
+        // Error FFI converter
+        CoreExceptionExternalErrorHandler,
+    )
+    }
+
+    override fun `clearChanges`(`flow`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_clear_changes(
+        it,
+        
+        FfiConverterString.lower(`flow`),_status)
+}
+    }
+    
+    
+
+    
+    @Throws(CoreException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `clearServerSession`(`flow`: kotlin.String) {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_vtop_ffi_fn_method_core_clear_server_session(
+                uniffiHandle,
+                
+        FfiConverterString.lower(`flow`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_void(future) },
+        // lift function
+        { },
+        
+        // Error FFI converter
+        CoreExceptionExternalErrorHandler,
+    )
+    }
+
+    
+    @Throws(CoreException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `clearServerSignIns`(`flow`: kotlin.String) : kotlin.Boolean {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_vtop_ffi_fn_method_core_clear_server_sign_ins(
+                uniffiHandle,
+                
+        FfiConverterString.lower(`flow`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_i8(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_i8(future, continuation) },
+        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_i8(future) },
+        // lift function
+        { FfiConverterBoolean.lift(it) },
+        // Error FFI converter
+        CoreExceptionExternalErrorHandler,
+    )
+    }
+
+    
     @Throws(CoreException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
     override suspend fun `connectedApps`(`flow`: kotlin.String) : ConnectedApps {
@@ -9982,12 +6654,82 @@ open class Core: Disposable, AutoCloseable, CoreInterface
     )
     }
 
+    override fun `consentAnswer`(`flow`: kotlin.String, `id`: kotlin.ULong, `answer`: ConsentAnswer)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_consent_answer(
+        it,
+        
+        FfiConverterString.lower(`flow`),
+        FfiConverterULong.lower(`id`),
+        FfiConverterTypeConsentAnswer.lower(`answer`),_status)
+}
+    }
     
-    /**
-     * Makes a key: for the extension that shows `pair_code` (it collects the key from the server),
-     * else for an MCP client. `name` is what the student calls it; without one the server names
-     * it (an AI app's own name, else "Browser" or "MCP").
-     */
+    
+
+    override fun `cookieConsentRemembered`(`flow`: kotlin.String): List<CookieKind> {
+            return FfiConverterSequenceTypeCookieKind.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_cookie_consent_remembered(
+        it,
+        
+        FfiConverterString.lower(`flow`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(CoreException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `courseFileLink`(`flow`: kotlin.String, `path`: kotlin.String) : FileLink {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_vtop_ffi_fn_method_core_course_file_link(
+                uniffiHandle,
+                
+        FfiConverterString.lower(`flow`),
+        FfiConverterString.lower(`path`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferFileLink.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
+        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypeFileLink.lift(it) },
+        // Error FFI converter
+        CoreExceptionExternalErrorHandler,
+    )
+    }
+
+    
+    @Throws(CoreException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `coursePlanLink`(`flow`: kotlin.String, `classId`: kotlin.String) : FileLink {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_vtop_ffi_fn_method_core_course_plan_link(
+                uniffiHandle,
+                
+        FfiConverterString.lower(`flow`),
+        FfiConverterString.lower(`classId`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferFileLink.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
+        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypeFileLink.lift(it) },
+        // Error FFI converter
+        CoreExceptionExternalErrorHandler,
+    )
+    }
+
+    
     @Throws(CoreException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
     override suspend fun `createKey`(`flow`: kotlin.String, `outings`: kotlin.Boolean, `pairCode`: kotlin.String?, `name`: kotlin.String?) : NewKey {
@@ -10013,10 +6755,1534 @@ open class Core: Disposable, AutoCloseable, CoreInterface
     }
 
     
-    /**
-     * Links this phone to the account without making a key (after a reinstall, so the keys
-     * made before show again).
-     */
+    @Throws(CoreException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `deleteForwardingEverywhere`(`flow`: kotlin.String) {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_vtop_ffi_fn_method_core_delete_forwarding_everywhere(
+                uniffiHandle,
+                
+        FfiConverterString.lower(`flow`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_void(future) },
+        // lift function
+        { },
+        
+        // Error FFI converter
+        CoreExceptionExternalErrorHandler,
+    )
+    }
+
+    
+    @Throws(CoreException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `deleteServerAccount`(`flow`: kotlin.String) {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_vtop_ffi_fn_method_core_delete_server_account(
+                uniffiHandle,
+                
+        FfiConverterString.lower(`flow`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_void(future) },
+        // lift function
+        { },
+        
+        // Error FFI converter
+        CoreExceptionExternalErrorHandler,
+    )
+    }
+
+    
+    @Throws(CoreException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `deleteServerDevice`(`flow`: kotlin.String) : kotlin.Boolean {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_vtop_ffi_fn_method_core_delete_server_device(
+                uniffiHandle,
+                
+        FfiConverterString.lower(`flow`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_i8(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_i8(future, continuation) },
+        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_i8(future) },
+        // lift function
+        { FfiConverterBoolean.lift(it) },
+        // Error FFI converter
+        CoreExceptionExternalErrorHandler,
+    )
+    }
+
+    
+    @Throws(CoreException::class)override fun `devClearAttendance`(`flow`: kotlin.String): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCallWithError(CoreExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_dev_clear_attendance(
+        it,
+        
+        FfiConverterString.lower(`flow`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(CoreException::class)override fun `devClearCache`(`flow`: kotlin.String, `scope`: CacheScope)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(CoreExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_dev_clear_cache(
+        it,
+        
+        FfiConverterString.lower(`flow`),
+        FfiConverterTypeCacheScope.lower(`scope`),_status)
+}
+    }
+    
+    
+
+    
+    @Throws(CoreException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `devClearSession`(`flow`: kotlin.String) {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_vtop_ffi_fn_method_core_dev_clear_session(
+                uniffiHandle,
+                
+        FfiConverterString.lower(`flow`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_void(future) },
+        // lift function
+        { },
+        
+        // Error FFI converter
+        CoreExceptionExternalErrorHandler,
+    )
+    }
+
+    
+    @Throws(CoreException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `devCookieEditorJson`(`flow`: kotlin.String) : kotlin.String? {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_vtop_ffi_fn_method_core_dev_cookie_editor_json(
+                uniffiHandle,
+                
+        FfiConverterString.lower(`flow`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterOptionalString.lift(it) },
+        // Error FFI converter
+        CoreExceptionExternalErrorHandler,
+    )
+    }
+
+    
+    @Throws(CoreException::class)override fun `devDropLatestHistory`(`flow`: kotlin.String): kotlin.UInt {
+            return FfiConverterUInt.lift(
+    callWithHandle {
+    uniffiRustCallWithError(CoreExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_dev_drop_latest_history(
+        it,
+        
+        FfiConverterString.lower(`flow`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `devForwardingServer`(`flow`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_dev_forwarding_server(
+        it,
+        
+        FfiConverterString.lower(`flow`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(CoreException::class)override fun `devResetSemester`(`flow`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(CoreExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_dev_reset_semester(
+        it,
+        
+        FfiConverterString.lower(`flow`),_status)
+}
+    }
+    
+    
+
+    
+    @Throws(CoreException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `devSetAccount`(`flow`: kotlin.String, `username`: kotlin.String, `password`: kotlin.String) {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_vtop_ffi_fn_method_core_dev_set_account(
+                uniffiHandle,
+                
+        FfiConverterString.lower(`flow`),
+        FfiConverterString.lower(`username`),
+        FfiConverterString.lower(`password`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_void(future) },
+        // lift function
+        { },
+        
+        // Error FFI converter
+        CoreExceptionExternalErrorHandler,
+    )
+    }
+
+    
+    @Throws(CoreException::class)override fun `devSetForwardingServer`(`flow`: kotlin.String, `url`: kotlin.String?)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(CoreExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_dev_set_forwarding_server(
+        it,
+        
+        FfiConverterString.lower(`flow`),
+        FfiConverterOptionalString.lower(`url`),_status)
+}
+    }
+    
+    
+
+    
+    @Throws(CoreException::class)override fun `devSimulateChanges`(`flow`: kotlin.String): kotlin.UInt {
+            return FfiConverterUInt.lift(
+    callWithHandle {
+    uniffiRustCallWithError(CoreExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_dev_simulate_changes(
+        it,
+        
+        FfiConverterString.lower(`flow`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `dismissForwardingHint`(`flow`: kotlin.String): Forwarding {
+            return FfiConverterTypeForwarding.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_dismiss_forwarding_hint(
+        it,
+        
+        FfiConverterString.lower(`flow`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `docAdd`(`flow`: kotlin.String, `doc`: Doc): List<Doc> {
+            return FfiConverterSequenceTypeDoc.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_doc_add(
+        it,
+        
+        FfiConverterString.lower(`flow`),
+        FfiConverterTypeDoc.lower(`doc`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `docOpened`(`flow`: kotlin.String, `id`: kotlin.String, `nowMs`: kotlin.Long): List<Doc> {
+            return FfiConverterSequenceTypeDoc.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_doc_opened(
+        it,
+        
+        FfiConverterString.lower(`flow`),
+        FfiConverterString.lower(`id`),
+        FfiConverterLong.lower(`nowMs`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `docRemove`(`flow`: kotlin.String, `id`: kotlin.String): Doc? {
+            return FfiConverterOptionalTypeDoc.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_doc_remove(
+        it,
+        
+        FfiConverterString.lower(`flow`),
+        FfiConverterString.lower(`id`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `docRename`(`flow`: kotlin.String, `id`: kotlin.String, `name`: kotlin.String): List<Doc> {
+            return FfiConverterSequenceTypeDoc.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_doc_rename(
+        it,
+        
+        FfiConverterString.lower(`flow`),
+        FfiConverterString.lower(`id`),
+        FfiConverterString.lower(`name`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `docSaveView`(`flow`: kotlin.String, `id`: kotlin.String, `page`: kotlin.Int, `zoom`: kotlin.Double): List<Doc> {
+            return FfiConverterSequenceTypeDoc.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_doc_save_view(
+        it,
+        
+        FfiConverterString.lower(`flow`),
+        FfiConverterString.lower(`id`),
+        FfiConverterInt.lower(`page`),
+        FfiConverterDouble.lower(`zoom`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `docSetMessMenu`(`flow`: kotlin.String, `id`: kotlin.String, `on`: kotlin.Boolean): List<Doc> {
+            return FfiConverterSequenceTypeDoc.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_doc_set_mess_menu(
+        it,
+        
+        FfiConverterString.lower(`flow`),
+        FfiConverterString.lower(`id`),
+        FfiConverterBoolean.lower(`on`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `docs`(`flow`: kotlin.String): List<Doc> {
+            return FfiConverterSequenceTypeDoc.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_docs(
+        it,
+        
+        FfiConverterString.lower(`flow`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `docsActiveMessMenu`(`flow`: kotlin.String): Doc? {
+            return FfiConverterOptionalTypeDoc.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_docs_active_mess_menu(
+        it,
+        
+        FfiConverterString.lower(`flow`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `docsDownloadFinished`(`flow`: kotlin.String, `id`: kotlin.Long)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_docs_download_finished(
+        it,
+        
+        FfiConverterString.lower(`flow`),
+        FfiConverterLong.lower(`id`),_status)
+}
+    }
+    
+    
+
+    override fun `docsDownloadStarted`(`flow`: kotlin.String, `id`: kotlin.Long, `source`: kotlin.String, `name`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_docs_download_started(
+        it,
+        
+        FfiConverterString.lower(`flow`),
+        FfiConverterLong.lower(`id`),
+        FfiConverterString.lower(`source`),
+        FfiConverterString.lower(`name`),_status)
+}
+    }
+    
+    
+
+    override fun `docsDownloadsPending`(`flow`: kotlin.String, `legacy`: Map<kotlin.String, kotlin.String>): List<PendingDownload> {
+            return FfiConverterSequenceTypePendingDownload.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_docs_downloads_pending(
+        it,
+        
+        FfiConverterString.lower(`flow`),
+        FfiConverterMapStringString.lower(`legacy`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `docsQuery`(`flow`: kotlin.String, `sort`: DocSort, `query`: kotlin.String, `kind`: DocKind?): List<Doc> {
+            return FfiConverterSequenceTypeDoc.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_docs_query(
+        it,
+        
+        FfiConverterString.lower(`flow`),
+        FfiConverterTypeDocSort.lower(`sort`),
+        FfiConverterString.lower(`query`),
+        FfiConverterOptionalTypeDocKind.lower(`kind`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `docsReconcile`(`flow`: kotlin.String, `files`: List<FolderFile>, `nowMs`: kotlin.Long): DocReconcile {
+            return FfiConverterTypeDocReconcile.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_docs_reconcile(
+        it,
+        
+        FfiConverterString.lower(`flow`),
+        FfiConverterSequenceTypeFolderFile.lower(`files`),
+        FfiConverterLong.lower(`nowMs`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `docsRemap`(`flow`: kotlin.String, `moves`: Map<kotlin.String, kotlin.String>): List<Doc> {
+            return FfiConverterSequenceTypeDoc.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_docs_remap(
+        it,
+        
+        FfiConverterString.lower(`flow`),
+        FfiConverterMapStringString.lower(`moves`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `docsReplaceAll`(`flow`: kotlin.String, `docs`: List<Doc>): List<Doc> {
+            return FfiConverterSequenceTypeDoc.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_docs_replace_all(
+        it,
+        
+        FfiConverterString.lower(`flow`),
+        FfiConverterSequenceTypeDoc.lower(`docs`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `docsSort`(`flow`: kotlin.String): DocSort {
+            return FfiConverterTypeDocSort.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_docs_sort(
+        it,
+        
+        FfiConverterString.lower(`flow`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `docsSortSet`(`flow`: kotlin.String, `sort`: DocSort)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_docs_sort_set(
+        it,
+        
+        FfiConverterString.lower(`flow`),
+        FfiConverterTypeDocSort.lower(`sort`),_status)
+}
+    }
+    
+    
+
+    override fun `downloadsForget`(`flow`: kotlin.String, `uri`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_downloads_forget(
+        it,
+        
+        FfiConverterString.lower(`flow`),
+        FfiConverterString.lower(`uri`),_status)
+}
+    }
+    
+    
+
+    
+    @Throws(CoreException::class)override fun `downloadsImport`(`flow`: kotlin.String, `files`: List<StoredSavedFile>)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(CoreExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_downloads_import(
+        it,
+        
+        FfiConverterString.lower(`flow`),
+        FfiConverterSequenceTypeStoredSavedFile.lower(`files`),_status)
+}
+    }
+    
+    
+
+    override fun `downloadsMoved`(`flow`: kotlin.String, `oldUri`: kotlin.String, `newUri`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_downloads_moved(
+        it,
+        
+        FfiConverterString.lower(`flow`),
+        FfiConverterString.lower(`oldUri`),
+        FfiConverterString.lower(`newUri`),_status)
+}
+    }
+    
+    
+
+    override fun `downloadsNeedsImport`(`flow`: kotlin.String): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_downloads_needs_import(
+        it,
+        
+        FfiConverterString.lower(`flow`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `downloadsSaved`(`flow`: kotlin.String, `name`: kotlin.String, `uri`: kotlin.String, `mime`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_downloads_saved(
+        it,
+        
+        FfiConverterString.lower(`flow`),
+        FfiConverterString.lower(`name`),
+        FfiConverterString.lower(`uri`),
+        FfiConverterString.lower(`mime`),_status)
+}
+    }
+    
+    
+
+    override fun `downloadsSavedByName`(`flow`: kotlin.String): Map<kotlin.String, kotlin.String> {
+            return FfiConverterMapStringString.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_downloads_saved_by_name(
+        it,
+        
+        FfiConverterString.lower(`flow`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `downloadsSavedList`(`flow`: kotlin.String): List<StoredSavedFile> {
+            return FfiConverterSequenceTypeStoredSavedFile.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_downloads_saved_list(
+        it,
+        
+        FfiConverterString.lower(`flow`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `enforceStoreCap`(`flow`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_enforce_store_cap(
+        it,
+        
+        FfiConverterString.lower(`flow`),_status)
+}
+    }
+    
+    
+
+    
+    @Throws(CoreException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `ensureFreshSession`(`flow`: kotlin.String, `maxAgeSecs`: kotlin.ULong) {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_vtop_ffi_fn_method_core_ensure_fresh_session(
+                uniffiHandle,
+                
+        FfiConverterString.lower(`flow`),
+        FfiConverterULong.lower(`maxAgeSecs`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_void(future) },
+        // lift function
+        { },
+        
+        // Error FFI converter
+        CoreExceptionExternalErrorHandler,
+    )
+    }
+
+    
+    @Throws(CoreException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `fetchAttendance`(`flow`: kotlin.String) : Attendance {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_vtop_ffi_fn_method_core_fetch_attendance(
+                uniffiHandle,
+                
+        FfiConverterString.lower(`flow`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferAttendance.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
+        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypeAttendance.lift(it) },
+        // Error FFI converter
+        CoreExceptionExternalErrorHandler,
+    )
+    }
+
+    
+    @Throws(CoreException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `fetchAttendanceDetail`(`flow`: kotlin.String, `courseKey`: kotlin.String) : AttendanceDetail {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_vtop_ffi_fn_method_core_fetch_attendance_detail(
+                uniffiHandle,
+                
+        FfiConverterString.lower(`flow`),
+        FfiConverterString.lower(`courseKey`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferAttendanceDetail.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
+        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypeAttendanceDetail.lift(it) },
+        // Error FFI converter
+        CoreExceptionExternalErrorHandler,
+    )
+    }
+
+    
+    @Throws(CoreException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `fetchBiometric`(`flow`: kotlin.String, `day`: kotlin.Int) : BiometricDay {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_vtop_ffi_fn_method_core_fetch_biometric(
+                uniffiHandle,
+                
+        FfiConverterString.lower(`flow`),
+        FfiConverterInt.lower(`day`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferBiometricDay.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
+        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypeBiometricDay.lift(it) },
+        // Error FFI converter
+        CoreExceptionExternalErrorHandler,
+    )
+    }
+
+    
+    @Throws(CoreException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `fetchBiometricRange`(`flow`: kotlin.String, `from`: kotlin.Int, `to`: kotlin.Int) : List<BiometricDay> {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_vtop_ffi_fn_method_core_fetch_biometric_range(
+                uniffiHandle,
+                
+        FfiConverterString.lower(`flow`),
+        FfiConverterInt.lower(`from`),
+        FfiConverterInt.lower(`to`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterSequenceTypeBiometricDay.lift(it) },
+        // Error FFI converter
+        CoreExceptionExternalErrorHandler,
+    )
+    }
+
+    
+    @Throws(CoreException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `fetchCalendar`(`flow`: kotlin.String, `semesterId`: kotlin.String) : AcademicCalendar {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_vtop_ffi_fn_method_core_fetch_calendar(
+                uniffiHandle,
+                
+        FfiConverterString.lower(`flow`),
+        FfiConverterString.lower(`semesterId`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferAcademicCalendar.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
+        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypeAcademicCalendar.lift(it) },
+        // Error FFI converter
+        CoreExceptionExternalErrorHandler,
+    )
+    }
+
+    
+    @Throws(CoreException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `fetchCoursePage`(`flow`: kotlin.String) : CoursePage {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_vtop_ffi_fn_method_core_fetch_course_page(
+                uniffiHandle,
+                
+        FfiConverterString.lower(`flow`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferCoursePage.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
+        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypeCoursePage.lift(it) },
+        // Error FFI converter
+        CoreExceptionExternalErrorHandler,
+    )
+    }
+
+    
+    @Throws(CoreException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `fetchCourseView`(`flow`: kotlin.String, `courseId`: kotlin.String, `classId`: kotlin.String?, `matchTimetable`: kotlin.Boolean) : CourseView {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_vtop_ffi_fn_method_core_fetch_course_view(
+                uniffiHandle,
+                
+        FfiConverterString.lower(`flow`),
+        FfiConverterString.lower(`courseId`),
+        FfiConverterOptionalString.lower(`classId`),
+        FfiConverterBoolean.lower(`matchTimetable`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferCourseView.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
+        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypeCourseView.lift(it) },
+        // Error FFI converter
+        CoreExceptionExternalErrorHandler,
+    )
+    }
+
+    
+    @Throws(CoreException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `fetchExams`(`flow`: kotlin.String, `semesterId`: kotlin.String) : Exams {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_vtop_ffi_fn_method_core_fetch_exams(
+                uniffiHandle,
+                
+        FfiConverterString.lower(`flow`),
+        FfiConverterString.lower(`semesterId`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferExams.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
+        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypeExams.lift(it) },
+        // Error FFI converter
+        CoreExceptionExternalErrorHandler,
+    )
+    }
+
+    
+    @Throws(CoreException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `fetchForwardedOtp`(`flow`: kotlin.String, `since`: kotlin.Long) : kotlin.String? {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_vtop_ffi_fn_method_core_fetch_forwarded_otp(
+                uniffiHandle,
+                
+        FfiConverterString.lower(`flow`),
+        FfiConverterLong.lower(`since`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterOptionalString.lift(it) },
+        // Error FFI converter
+        CoreExceptionExternalErrorHandler,
+    )
+    }
+
+    
+    @Throws(GuideException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `fetchForwardingGuide`(`flow`: kotlin.String, `sender`: kotlin.String, `step`: kotlin.Int) : List<GuidePage> {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_vtop_ffi_fn_method_core_fetch_forwarding_guide(
+                uniffiHandle,
+                
+        FfiConverterString.lower(`flow`),
+        FfiConverterString.lower(`sender`),
+        FfiConverterInt.lower(`step`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterSequenceTypeGuidePage.lift(it) },
+        // Error FFI converter
+        GuideExceptionExternalErrorHandler,
+    )
+    }
+
+    
+    @Throws(CoreException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `fetchGeneralOuting`(`flow`: kotlin.String) : GeneralOuting {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_vtop_ffi_fn_method_core_fetch_general_outing(
+                uniffiHandle,
+                
+        FfiConverterString.lower(`flow`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferGeneralOuting.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
+        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypeGeneralOuting.lift(it) },
+        // Error FFI converter
+        CoreExceptionExternalErrorHandler,
+    )
+    }
+
+    
+    @Throws(CoreException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `fetchGradeDetails`(`flow`: kotlin.String, `semesterId`: kotlin.String, `courseId`: kotlin.String) : GradeDetails {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_vtop_ffi_fn_method_core_fetch_grade_details(
+                uniffiHandle,
+                
+        FfiConverterString.lower(`flow`),
+        FfiConverterString.lower(`semesterId`),
+        FfiConverterString.lower(`courseId`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferGradeDetails.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
+        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypeGradeDetails.lift(it) },
+        // Error FFI converter
+        CoreExceptionExternalErrorHandler,
+    )
+    }
+
+    
+    @Throws(CoreException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `fetchGradeHistory`(`flow`: kotlin.String) : GradeHistory {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_vtop_ffi_fn_method_core_fetch_grade_history(
+                uniffiHandle,
+                
+        FfiConverterString.lower(`flow`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferGradeHistory.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
+        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypeGradeHistory.lift(it) },
+        // Error FFI converter
+        CoreExceptionExternalErrorHandler,
+    )
+    }
+
+    
+    @Throws(CoreException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `fetchGrades`(`flow`: kotlin.String, `semesterId`: kotlin.String) : Grades {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_vtop_ffi_fn_method_core_fetch_grades(
+                uniffiHandle,
+                
+        FfiConverterString.lower(`flow`),
+        FfiConverterString.lower(`semesterId`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferGrades.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
+        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypeGrades.lift(it) },
+        // Error FFI converter
+        CoreExceptionExternalErrorHandler,
+    )
+    }
+
+    
+    @Throws(GuideException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `fetchGuideImage`(`flow`: kotlin.String, `path`: kotlin.String) : kotlin.String {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_vtop_ffi_fn_method_core_fetch_guide_image(
+                uniffiHandle,
+                
+        FfiConverterString.lower(`flow`),
+        FfiConverterString.lower(`path`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterString.lift(it) },
+        // Error FFI converter
+        GuideExceptionExternalErrorHandler,
+    )
+    }
+
+    
+    @Throws(CoreException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `fetchMarks`(`flow`: kotlin.String, `semesterId`: kotlin.String) : Marks {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_vtop_ffi_fn_method_core_fetch_marks(
+                uniffiHandle,
+                
+        FfiConverterString.lower(`flow`),
+        FfiConverterString.lower(`semesterId`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferMarks.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
+        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypeMarks.lift(it) },
+        // Error FFI converter
+        CoreExceptionExternalErrorHandler,
+    )
+    }
+
+    
+    @Throws(CoreException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `fetchPages`(`flow`: kotlin.String, `names`: List<kotlin.String>) : List<PageFetched> {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_vtop_ffi_fn_method_core_fetch_pages(
+                uniffiHandle,
+                
+        FfiConverterString.lower(`flow`),
+        FfiConverterSequenceString.lower(`names`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterSequenceTypePageFetched.lift(it) },
+        // Error FFI converter
+        CoreExceptionExternalErrorHandler,
+    )
+    }
+
+    
+    @Throws(CoreException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `fetchProfile`(`flow`: kotlin.String) : Profile {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_vtop_ffi_fn_method_core_fetch_profile(
+                uniffiHandle,
+                
+        FfiConverterString.lower(`flow`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferProfile.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
+        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypeProfile.lift(it) },
+        // Error FFI converter
+        CoreExceptionExternalErrorHandler,
+    )
+    }
+
+    
+    @Throws(CoreException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `fetchSemesters`(`flow`: kotlin.String) : Semesters {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_vtop_ffi_fn_method_core_fetch_semesters(
+                uniffiHandle,
+                
+        FfiConverterString.lower(`flow`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferSemesters.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
+        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypeSemesters.lift(it) },
+        // Error FFI converter
+        CoreExceptionExternalErrorHandler,
+    )
+    }
+
+    
+    @Throws(CoreException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `fetchTimetable`(`flow`: kotlin.String) : Timetable {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_vtop_ffi_fn_method_core_fetch_timetable(
+                uniffiHandle,
+                
+        FfiConverterString.lower(`flow`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferTimetable.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
+        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypeTimetable.lift(it) },
+        // Error FFI converter
+        CoreExceptionExternalErrorHandler,
+    )
+    }
+
+    
+    @Throws(GuideException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `fetchUpdatesGuide`(`flow`: kotlin.String, `code`: kotlin.Long) : UpdatesGuide {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_vtop_ffi_fn_method_core_fetch_updates_guide(
+                uniffiHandle,
+                
+        FfiConverterString.lower(`flow`),
+        FfiConverterLong.lower(`code`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferUpdatesGuide.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
+        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypeUpdatesGuide.lift(it) },
+        // Error FFI converter
+        GuideExceptionExternalErrorHandler,
+    )
+    }
+
+    
+    @Throws(CoreException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `fetchWeekendOuting`(`flow`: kotlin.String) : WeekendOuting {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_vtop_ffi_fn_method_core_fetch_weekend_outing(
+                uniffiHandle,
+                
+        FfiConverterString.lower(`flow`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferWeekendOuting.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
+        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypeWeekendOuting.lift(it) },
+        // Error FFI converter
+        CoreExceptionExternalErrorHandler,
+    )
+    }
+
+    
+    @Throws(CoreException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `fetchWrappedPrevious`(`flow`: kotlin.String) {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_vtop_ffi_fn_method_core_fetch_wrapped_previous(
+                uniffiHandle,
+                
+        FfiConverterString.lower(`flow`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_void(future) },
+        // lift function
+        { },
+        
+        // Error FFI converter
+        CoreExceptionExternalErrorHandler,
+    )
+    }
+
+    override fun `followAccount`(`flow`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_follow_account(
+        it,
+        
+        FfiConverterString.lower(`flow`),_status)
+}
+    }
+    
+    
+
+    
+    @Throws(CoreException::class)override fun `forgetCookieConsent`(`flow`: kotlin.String, `kind`: CookieKind)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(CoreExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_forget_cookie_consent(
+        it,
+        
+        FfiConverterString.lower(`flow`),
+        FfiConverterTypeCookieKind.lower(`kind`),_status)
+}
+    }
+    
+    
+
+    
+    @Throws(CoreException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `forgetServerPassword`(`flow`: kotlin.String) {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_vtop_ffi_fn_method_core_forget_server_password(
+                uniffiHandle,
+                
+        FfiConverterString.lower(`flow`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_void(future) },
+        // lift function
+        { },
+        
+        // Error FFI converter
+        CoreExceptionExternalErrorHandler,
+    )
+    }
+
+    
+    @Throws(CoreException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `forwardingPhones`(`flow`: kotlin.String) : List<MailPhone> {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_vtop_ffi_fn_method_core_forwarding_phones(
+                uniffiHandle,
+                
+        FfiConverterString.lower(`flow`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterSequenceTypeMailPhone.lift(it) },
+        // Error FFI converter
+        CoreExceptionExternalErrorHandler,
+    )
+    }
+
+    override fun `forwardingStatus`(`flow`: kotlin.String): Forwarding {
+            return FfiConverterTypeForwarding.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_forwarding_status(
+        it,
+        
+        FfiConverterString.lower(`flow`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `gmailAccount`(`flow`: kotlin.String): GmailAccount? {
+            return FfiConverterOptionalTypeGmailAccount.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_gmail_account(
+        it,
+        
+        FfiConverterString.lower(`flow`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(GmailException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `gmailConnect`(`flow`: kotlin.String, `client`: GmailClient, `regno`: kotlin.String) : GmailAccount {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_vtop_ffi_fn_method_core_gmail_connect(
+                uniffiHandle,
+                
+        FfiConverterString.lower(`flow`),
+        FfiConverterTypeGmailClient.lower(`client`),
+        FfiConverterString.lower(`regno`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferGmailAccount.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
+        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypeGmailAccount.lift(it) },
+        // Error FFI converter
+        GmailExceptionExternalErrorHandler,
+    )
+    }
+
+    
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `gmailDisconnect`(`flow`: kotlin.String) {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_vtop_ffi_fn_method_core_gmail_disconnect(
+                uniffiHandle,
+                
+        FfiConverterString.lower(`flow`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_void(future) },
+        // lift function
+        { },
+        
+        // Error FFI converter
+        UniffiNullRustCallStatusErrorHandler,
+    )
+    }
+
+    
+    @Throws(GmailException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `gmailFindOtp`(`flow`: kotlin.String, `sinceMs`: kotlin.Long, `tried`: List<kotlin.String>) : GmailOtp? {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_vtop_ffi_fn_method_core_gmail_find_otp(
+                uniffiHandle,
+                
+        FfiConverterString.lower(`flow`),
+        FfiConverterLong.lower(`sinceMs`),
+        FfiConverterSequenceString.lower(`tried`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterOptionalTypeGmailOtp.lift(it) },
+        // Error FFI converter
+        GmailExceptionExternalErrorHandler,
+    )
+    }
+
+    
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `gmailSetDeleteAfterReading`(`flow`: kotlin.String, `on`: kotlin.Boolean) : GmailAccount? {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_vtop_ffi_fn_method_core_gmail_set_delete_after_reading(
+                uniffiHandle,
+                
+        FfiConverterString.lower(`flow`),
+        FfiConverterBoolean.lower(`on`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterOptionalTypeGmailAccount.lift(it) },
+        // Error FFI converter
+        UniffiNullRustCallStatusErrorHandler,
+    )
+    }
+
+    
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `gmailTidyUp`(`flow`: kotlin.String, `otp`: GmailOtp) {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_vtop_ffi_fn_method_core_gmail_tidy_up(
+                uniffiHandle,
+                
+        FfiConverterString.lower(`flow`),
+        FfiConverterTypeGmailOtp.lower(`otp`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_void(future) },
+        // lift function
+        { },
+        
+        // Error FFI converter
+        UniffiNullRustCallStatusErrorHandler,
+    )
+    }
+
+    override fun `handover`(`flow`: kotlin.String, `event`: HandoverEvent): List<HandoverEffect> {
+            return FfiConverterSequenceTypeHandoverEffect.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_handover(
+        it,
+        
+        FfiConverterString.lower(`flow`),
+        FfiConverterTypeHandoverEvent.lower(`event`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `hasServerIdentity`(`flow`: kotlin.String) : kotlin.Boolean {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_vtop_ffi_fn_method_core_has_server_identity(
+                uniffiHandle,
+                
+        FfiConverterString.lower(`flow`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_i8(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_i8(future, continuation) },
+        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_i8(future) },
+        // lift function
+        { FfiConverterBoolean.lift(it) },
+        // Error FFI converter
+        UniffiNullRustCallStatusErrorHandler,
+    )
+    }
+
+    
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `historiesRefresh`(`flow`: kotlin.String, `src`: kotlin.String, `semester`: kotlin.String?, `keys`: List<kotlin.String>) : List<kotlin.String> {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_vtop_ffi_fn_method_core_histories_refresh(
+                uniffiHandle,
+                
+        FfiConverterString.lower(`flow`),
+        FfiConverterString.lower(`src`),
+        FfiConverterOptionalString.lower(`semester`),
+        FfiConverterSequenceString.lower(`keys`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterSequenceString.lift(it) },
+        // Error FFI converter
+        UniffiNullRustCallStatusErrorHandler,
+    )
+    }
+
+    override fun `ignoreForwardingConfirm`(`flow`: kotlin.String): Forwarding {
+            return FfiConverterTypeForwarding.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_ignore_forwarding_confirm(
+        it,
+        
+        FfiConverterString.lower(`flow`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `isShown`(): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_is_shown(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(CoreException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `keepForwarding`(`flow`: kotlin.String) {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_vtop_ffi_fn_method_core_keep_forwarding(
+                uniffiHandle,
+                
+        FfiConverterString.lower(`flow`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_void(future) },
+        // lift function
+        { },
+        
+        // Error FFI converter
+        CoreExceptionExternalErrorHandler,
+    )
+    }
+
+    
+    @Throws(CoreException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `leaveOldForwarding`(`flow`: kotlin.String) {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_vtop_ffi_fn_method_core_leave_old_forwarding(
+                uniffiHandle,
+                
+        FfiConverterString.lower(`flow`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_void(future) },
+        // lift function
+        { },
+        
+        // Error FFI converter
+        CoreExceptionExternalErrorHandler,
+    )
+    }
+
+    
     @Throws(CoreException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
     override suspend fun `linkPhone`(`flow`: kotlin.String) {
@@ -10039,11 +8305,161 @@ open class Core: Disposable, AutoCloseable, CoreInterface
     )
     }
 
+    override fun `liveChanges`(`flow`: kotlin.String, `topic`: LiveTopic): kotlin.UInt {
+            return FfiConverterUInt.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_live_changes(
+        it,
+        
+        FfiConverterString.lower(`flow`),
+        FfiConverterTypeLiveTopic.lower(`topic`),_status)
+}
+    }
+    )
+    }
     
-    /**
-     * Makes this phone answer for the keys of the phone `from` (which is unlinked) and of
-     * phones no longer linked; without `from`, only the latter. The number of keys moved.
-     */
+
+    
+    @Throws(CoreException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `liveWatch`(`flow`: kotlin.String, `topic`: LiveTopic, `listener`: LiveListener) : LiveWatch {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_vtop_ffi_fn_method_core_live_watch(
+                uniffiHandle,
+                
+        FfiConverterString.lower(`flow`),
+        FfiConverterTypeLiveTopic.lower(`topic`),
+        FfiConverterTypeLiveListener.lower(`listener`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_u64(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_u64(future, continuation) },
+        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_u64(future) },
+        // lift function
+        { FfiConverterTypeLiveWatch.lift(it) },
+        // Error FFI converter
+        CoreExceptionExternalErrorHandler,
+    )
+    }
+
+    override fun `markChangesNotified`(`flow`: kotlin.String, `atMs`: kotlin.Long)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_mark_changes_notified(
+        it,
+        
+        FfiConverterString.lower(`flow`),
+        FfiConverterLong.lower(`atMs`),_status)
+}
+    }
+    
+    
+
+    override fun `markChangesSeen`(`flow`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_mark_changes_seen(
+        it,
+        
+        FfiConverterString.lower(`flow`),_status)
+}
+    }
+    
+    
+
+    override fun `markForwardingDone`(`flow`: kotlin.String): Forwarding {
+            return FfiConverterTypeForwarding.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_mark_forwarding_done(
+        it,
+        
+        FfiConverterString.lower(`flow`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `markPageSeen`(`flow`: kotlin.String, `kind`: ChangeKind)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_mark_page_seen(
+        it,
+        
+        FfiConverterString.lower(`flow`),
+        FfiConverterTypeChangeKind.lower(`kind`),_status)
+}
+    }
+    
+    
+
+    override fun `messMenuUse`(`flow`: kotlin.String, `docId`: kotlin.String, `tables`: List<MessTable>?, `sheet`: kotlin.String?): List<Doc> {
+            return FfiConverterSequenceTypeDoc.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_mess_menu_use(
+        it,
+        
+        FfiConverterString.lower(`flow`),
+        FfiConverterString.lower(`docId`),
+        FfiConverterOptionalSequenceTypeMessTable.lower(`tables`),
+        FfiConverterOptionalString.lower(`sheet`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `messSnooze`(`flow`: kotlin.String, `atMs`: kotlin.Long)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_mess_snooze(
+        it,
+        
+        FfiConverterString.lower(`flow`),
+        FfiConverterLong.lower(`atMs`),_status)
+}
+    }
+    
+    
+
+    override fun `messToday`(`flow`: kotlin.String, `atMs`: kotlin.Long): MessToday {
+            return FfiConverterTypeMessToday.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_mess_today(
+        it,
+        
+        FfiConverterString.lower(`flow`),
+        FfiConverterLong.lower(`atMs`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `mismatchedAttendanceDetails`(`flow`: kotlin.String): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_mismatched_attendance_details(
+        it,
+        
+        FfiConverterString.lower(`flow`),_status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(CoreException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
     override suspend fun `moveKeys`(`flow`: kotlin.String, `from`: kotlin.String?) : kotlin.UInt {
@@ -10066,10 +8482,150 @@ open class Core: Disposable, AutoCloseable, CoreInterface
     )
     }
 
+    override fun `nextClasses`(`flow`: kotlin.String, `nowUnix`: kotlin.Long, `utcOffsetMinutes`: kotlin.Int): List<NextClass> {
+            return FfiConverterSequenceTypeNextClass.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_next_classes(
+        it,
+        
+        FfiConverterString.lower(`flow`),
+        FfiConverterLong.lower(`nowUnix`),
+        FfiConverterInt.lower(`utcOffsetMinutes`),_status)
+}
+    }
+    )
+    }
     
-    /**
-     * The MCP client behind a pairing code from its sign-in page; None for the extension's codes.
-     */
+
+    override fun `noteTypedOtp`(`flow`: kotlin.String, `at`: kotlin.Long): Forwarding {
+            return FfiConverterTypeForwarding.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_note_typed_otp(
+        it,
+        
+        FfiConverterString.lower(`flow`),
+        FfiConverterLong.lower(`at`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `now`(`flow`: kotlin.String, `atMs`: kotlin.Long): Now {
+            return FfiConverterTypeNow.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_now(
+        it,
+        
+        FfiConverterString.lower(`flow`),
+        FfiConverterLong.lower(`atMs`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `nowTab`(`flow`: kotlin.String, `atMs`: kotlin.Long): NowTab {
+            return FfiConverterTypeNowTab.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_now_tab(
+        it,
+        
+        FfiConverterString.lower(`flow`),
+        FfiConverterLong.lower(`atMs`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `onboardingDone`(`flow`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_onboarding_done(
+        it,
+        
+        FfiConverterString.lower(`flow`),_status)
+}
+    }
+    
+    
+
+    override fun `openedForwardingConfirm`(`flow`: kotlin.String): Forwarding {
+            return FfiConverterTypeForwarding.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_opened_forwarding_confirm(
+        it,
+        
+        FfiConverterString.lower(`flow`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(CoreException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `outingPassLink`(`flow`: kotlin.String, `kind`: OutingKind, `passId`: kotlin.String) : FileLink {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_vtop_ffi_fn_method_core_outing_pass_link(
+                uniffiHandle,
+                
+        FfiConverterString.lower(`flow`),
+        FfiConverterTypeOutingKind.lower(`kind`),
+        FfiConverterString.lower(`passId`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferFileLink.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
+        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypeFileLink.lift(it) },
+        // Error FFI converter
+        CoreExceptionExternalErrorHandler,
+    )
+    }
+
+    override fun `outingUpdates`(`flow`: kotlin.String): List<OutingUpdate> {
+            return FfiConverterSequenceTypeOutingUpdate.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_outing_updates(
+        it,
+        
+        FfiConverterString.lower(`flow`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `pageWatch`(`flow`: kotlin.String, `page`: PageId, `item`: kotlin.String, `listener`: PageListener): PageWatch {
+            return FfiConverterTypePageWatch.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_page_watch(
+        it,
+        
+        FfiConverterString.lower(`flow`),
+        FfiConverterTypePageId.lower(`page`),
+        FfiConverterString.lower(`item`),
+        FfiConverterTypePageListener.lower(`listener`),_status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(CoreException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
     override suspend fun `pairApp`(`flow`: kotlin.String, `code`: kotlin.String) : PairApp? {
@@ -10092,12 +8648,20 @@ open class Core: Disposable, AutoCloseable, CoreInterface
     )
     }
 
+    override fun `passwordRejectedOnServer`(`flow`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_password_rejected_on_server(
+        it,
+        
+        FfiConverterString.lower(`flow`),_status)
+}
+    }
     
-    /**
-     * The connected apps' session requests waiting on this phone (`sessions:pending`, which
-     * [`LiveTopic::SessionRequests`](crate::remote::backend::LiveTopic) follows); none without
-     * an identity.
-     */
+    
+
+    
     @Throws(CoreException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
     override suspend fun `pendingSessionRequests`(`flow`: kotlin.String) : List<SessionRequest> {
@@ -10119,10 +8683,145 @@ open class Core: Disposable, AutoCloseable, CoreInterface
     )
     }
 
+    override fun `plannerCourses`(`flow`: kotlin.String): List<PlanCourse> {
+            return FfiConverterSequenceTypePlanCourse.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_planner_courses(
+        it,
+        
+        FfiConverterString.lower(`flow`),_status)
+}
+    }
+    )
+    }
     
-    /**
-     * Names key `id` as the student calls it.
-     */
+
+    override fun `previewMessMenu`(`flow`: kotlin.String, `tables`: List<MessTable>?, `fileName`: kotlin.String, `nowMs`: kotlin.Long): MessPreview {
+            return FfiConverterTypeMessPreview.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_preview_mess_menu(
+        it,
+        
+        FfiConverterString.lower(`flow`),
+        FfiConverterOptionalSequenceTypeMessTable.lower(`tables`),
+        FfiConverterString.lower(`fileName`),
+        FfiConverterLong.lower(`nowMs`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(CoreException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `proveInBackground`(`flow`: kotlin.String, `network`: ProofConnectivity) : kotlin.Boolean {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_vtop_ffi_fn_method_core_prove_in_background(
+                uniffiHandle,
+                
+        FfiConverterString.lower(`flow`),
+        FfiConverterTypeProofConnectivity.lower(`network`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_i8(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_i8(future, continuation) },
+        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_i8(future) },
+        // lift function
+        { FfiConverterBoolean.lift(it) },
+        // Error FFI converter
+        CoreExceptionExternalErrorHandler,
+    )
+    }
+
+    
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `regnoSharing`(`flow`: kotlin.String) : RegnoSharing {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_vtop_ffi_fn_method_core_regno_sharing(
+                uniffiHandle,
+                
+        FfiConverterString.lower(`flow`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferRegnoSharing.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
+        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypeRegnoSharing.lift(it) },
+        // Error FFI converter
+        UniffiNullRustCallStatusErrorHandler,
+    )
+    }
+
+    
+    @Throws(CoreException::class)override fun `rememberCookieConsent`(`flow`: kotlin.String, `kind`: CookieKind)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(CoreExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_remember_cookie_consent(
+        it,
+        
+        FfiConverterString.lower(`flow`),
+        FfiConverterTypeCookieKind.lower(`kind`),_status)
+}
+    }
+    
+    
+
+    
+    @Throws(CoreException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `removeForwardingPhone`(`flow`: kotlin.String, `id`: kotlin.String) {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_vtop_ffi_fn_method_core_remove_forwarding_phone(
+                uniffiHandle,
+                
+        FfiConverterString.lower(`flow`),
+        FfiConverterString.lower(`id`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_void(future) },
+        // lift function
+        { },
+        
+        // Error FFI converter
+        CoreExceptionExternalErrorHandler,
+    )
+    }
+
+    
+    @Throws(CoreException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `removePhone`(`flow`: kotlin.String, `id`: kotlin.String) {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_vtop_ffi_fn_method_core_remove_phone(
+                uniffiHandle,
+                
+        FfiConverterString.lower(`flow`),
+        FfiConverterString.lower(`id`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_void(future) },
+        // lift function
+        { },
+        
+        // Error FFI converter
+        CoreExceptionExternalErrorHandler,
+    )
+    }
+
+    
     @Throws(CoreException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
     override suspend fun `renameKey`(`flow`: kotlin.String, `id`: kotlin.String, `name`: kotlin.String) {
@@ -10150,6 +8849,78 @@ open class Core: Disposable, AutoCloseable, CoreInterface
     
     @Throws(CoreException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `resendOtp`(`flow`: kotlin.String) : kotlin.ULong? {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_vtop_ffi_fn_method_core_resend_otp(
+                uniffiHandle,
+                
+        FfiConverterString.lower(`flow`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterOptionalULong.lift(it) },
+        // Error FFI converter
+        CoreExceptionExternalErrorHandler,
+    )
+    }
+
+    
+    @Throws(CoreException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `resendServerPassword`(`flow`: kotlin.String, `gmail`: GmailGrant?) : kotlin.Boolean {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_vtop_ffi_fn_method_core_resend_server_password(
+                uniffiHandle,
+                
+        FfiConverterString.lower(`flow`),
+        FfiConverterOptionalTypeGmailGrant.lower(`gmail`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_i8(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_i8(future, continuation) },
+        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_i8(future) },
+        // lift function
+        { FfiConverterBoolean.lift(it) },
+        // Error FFI converter
+        CoreExceptionExternalErrorHandler,
+    )
+    }
+
+    
+    @Throws(CoreException::class)override fun `resetCookieConsent`(`flow`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(CoreExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_reset_cookie_consent(
+        it,
+        
+        FfiConverterString.lower(`flow`),_status)
+}
+    }
+    
+    
+
+    override fun `resumes`(): kotlin.UInt {
+            return FfiConverterUInt.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_resumes(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(CoreException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
     override suspend fun `revokeKey`(`flow`: kotlin.String, `id`: kotlin.String) {
         return uniffiRustCallAsync(
         callWithHandle { uniffiHandle ->
@@ -10170,6 +8941,242 @@ open class Core: Disposable, AutoCloseable, CoreInterface
         CoreExceptionExternalErrorHandler,
     )
     }
+
+    override fun `routeStatus`(`flow`: kotlin.String): RouteStatus {
+            return FfiConverterTypeRouteStatus.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_route_status(
+        it,
+        
+        FfiConverterString.lower(`flow`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(CoreException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `saveServerPassword`(`flow`: kotlin.String, `gmail`: GmailGrant?) {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_vtop_ffi_fn_method_core_save_server_password(
+                uniffiHandle,
+                
+        FfiConverterString.lower(`flow`),
+        FfiConverterOptionalTypeGmailGrant.lower(`gmail`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_void(future) },
+        // lift function
+        { },
+        
+        // Error FFI converter
+        CoreExceptionExternalErrorHandler,
+    )
+    }
+
+    override fun `savedAccount`(`flow`: kotlin.String): SavedAccount? {
+            return FfiConverterOptionalTypeSavedAccount.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_saved_account(
+        it,
+        
+        FfiConverterString.lower(`flow`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `savedPassword`(`flow`: kotlin.String): kotlin.String? {
+            return FfiConverterOptionalString.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_saved_password(
+        it,
+        
+        FfiConverterString.lower(`flow`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(CoreException::class)override fun `selectSemester`(`flow`: kotlin.String, `id`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(CoreExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_select_semester(
+        it,
+        
+        FfiConverterString.lower(`flow`),
+        FfiConverterString.lower(`id`),_status)
+}
+    }
+    
+    
+
+    
+    @Throws(CoreException::class)override fun `semesterPick`(`flow`: kotlin.String, `id`: kotlin.String): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCallWithError(CoreExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_semester_pick(
+        it,
+        
+        FfiConverterString.lower(`flow`),
+        FfiConverterString.lower(`id`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `semesterReadCache`(`flow`: kotlin.String): SemesterState {
+            return FfiConverterTypeSemesterState.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_semester_read_cache(
+        it,
+        
+        FfiConverterString.lower(`flow`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `semesterRefresh`(`flow`: kotlin.String, `trigger`: kotlin.String) {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_vtop_ffi_fn_method_core_semester_refresh(
+                uniffiHandle,
+                
+        FfiConverterString.lower(`flow`),
+        FfiConverterString.lower(`trigger`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_void(future) },
+        // lift function
+        { },
+        
+        // Error FFI converter
+        UniffiNullRustCallStatusErrorHandler,
+    )
+    }
+
+    
+    @Throws(CoreException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `sendServerSemester`(`flow`: kotlin.String) {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_vtop_ffi_fn_method_core_send_server_semester(
+                uniffiHandle,
+                
+        FfiConverterString.lower(`flow`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_void(future) },
+        // lift function
+        { },
+        
+        // Error FFI converter
+        CoreExceptionExternalErrorHandler,
+    )
+    }
+
+    
+    @Throws(CoreException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `serverAccount`(`flow`: kotlin.String) : ServerAccount {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_vtop_ffi_fn_method_core_server_account(
+                uniffiHandle,
+                
+        FfiConverterString.lower(`flow`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferServerAccount.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
+        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypeServerAccount.lift(it) },
+        // Error FFI converter
+        CoreExceptionExternalErrorHandler,
+    )
+    }
+
+    
+    @Throws(CoreException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `serverDevice`(`flow`: kotlin.String) : ServerDevice {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_vtop_ffi_fn_method_core_server_device(
+                uniffiHandle,
+                
+        FfiConverterString.lower(`flow`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferServerDevice.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
+        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypeServerDevice.lift(it) },
+        // Error FFI converter
+        CoreExceptionExternalErrorHandler,
+    )
+    }
+
+    
+    @Throws(CoreException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `serverSignIns`(`flow`: kotlin.String) : List<ServerSignIn> {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_vtop_ffi_fn_method_core_server_sign_ins(
+                uniffiHandle,
+                
+        FfiConverterString.lower(`flow`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterSequenceTypeServerSignIn.lift(it) },
+        // Error FFI converter
+        CoreExceptionExternalErrorHandler,
+    )
+    }
+
+    override fun `setEvents`(`events`: AppEvents)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_set_events(
+        it,
+        
+        FfiConverterTypeAppEvents.lower(`events`),_status)
+}
+    }
+    
+    
 
     
     @Throws(CoreException::class)
@@ -10197,9 +9204,6 @@ open class Core: Disposable, AutoCloseable, CoreInterface
     }
 
     
-    /**
-     * Lets an AI app's key take the student's live VTOP session (`get_session`), or not.
-     */
     @Throws(CoreException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
     override suspend fun `setKeySession`(`flow`: kotlin.String, `id`: kotlin.String, `session`: kotlin.Boolean) {
@@ -10225,65 +9229,30 @@ open class Core: Disposable, AutoCloseable, CoreInterface
     }
 
     
-    /**
-     * Asks the signed-in student when `ask` calls for it (with them on screen), and gives the
-     * answer after. A sign-in asks [`RegnoAsk::FirstTime`] before the background proof; a
-     * server route picked asks [`RegnoAsk::ForFeature`] and is chosen only on Shared.
-     */
     @Throws(CoreException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `askRegnoSharing`(`flow`: kotlin.String, `ask`: RegnoAsk) : RegnoSharing {
+    override suspend fun `setPushToken`(`flow`: kotlin.String, `token`: kotlin.String) {
         return uniffiRustCallAsync(
         callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_vtop_ffi_fn_method_core_ask_regno_sharing(
+            UniffiLib.uniffi_vtop_ffi_fn_method_core_set_push_token(
                 uniffiHandle,
                 
         FfiConverterString.lower(`flow`),
-        FfiConverterTypeRegnoAsk.lower(`ask`),
+        FfiConverterString.lower(`token`),
             )
         },
-        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferRegnoSharing.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
-        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
+        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_void(future) },
         // lift function
-        { FfiConverterTypeRegnoSharing.lift(it) },
+        { },
+        
         // Error FFI converter
         CoreExceptionExternalErrorHandler,
     )
     }
 
     
-    /**
-     * The signed-in student's answer (Settings → Account & semester → Your account); Unasked signed out.
-     */
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `regnoSharing`(`flow`: kotlin.String) : RegnoSharing {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_vtop_ffi_fn_method_core_regno_sharing(
-                uniffiHandle,
-                
-        FfiConverterString.lower(`flow`),
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferRegnoSharing.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
-        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
-        // lift function
-        { FfiConverterTypeRegnoSharing.lift(it) },
-        // Error FFI converter
-        UniffiNullRustCallStatusErrorHandler,
-    )
-    }
-
-    
-    /**
-     * Settings' switch: Share, or NotNow to stop. Stopping drops this install's JWT and
-     * refresh token, so nothing goes as the student from then on, and signs this install out
-     * of the server with the refresh token (`auth:signOut`): at once, or kept for the next
-     * call that reaches the server. The account, its address and keys stay until the student
-     * deletes them on the Server page. A server route chosen goes back to Direct.
-     */
     @Throws(CoreException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
     override suspend fun `setRegnoSharing`(`flow`: kotlin.String, `answer`: RegnoAnswer) : RegnoSharing {
@@ -10306,24 +9275,7 @@ open class Core: Disposable, AutoCloseable, CoreInterface
     )
     }
 
-    override fun `routeStatus`(`flow`: kotlin.String): RouteStatus {
-            return FfiConverterTypeRouteStatus.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_route_status(
-        it,
-        
-        FfiConverterString.lower(`flow`),_status)
-}
-    }
-    )
-    }
     
-
-    
-    /**
-     * Saves the choice; earlier failures are forgotten so it is tried straight away.
-     */
     @Throws(CoreException::class)override fun `setRoute`(`flow`: kotlin.String, `route`: Route)
         = 
     callWithHandle {
@@ -10339,443 +9291,6 @@ open class Core: Disposable, AutoCloseable, CoreInterface
     
 
     
-    /**
-     * Fetches and caches `names` (of [`BATCHED`]) as their own fetches do, in one round trip
-     * on the Server and UDP routes; one page failing leaves the others fetched.
-     */
-    @Throws(CoreException::class)
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `fetchPages`(`flow`: kotlin.String, `names`: List<kotlin.String>) : List<PageFetched> {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_vtop_ffi_fn_method_core_fetch_pages(
-                uniffiHandle,
-                
-        FfiConverterString.lower(`flow`),
-        FfiConverterSequenceString.lower(`names`),
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation) },
-        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
-        // lift function
-        { FfiConverterSequenceTypePageFetched.lift(it) },
-        // Error FFI converter
-        CoreExceptionExternalErrorHandler,
-    )
-    }
-
-    
-    /**
-     * Drops the sealed VTOP session the server keeps for the extension and MCP.
-     */
-    @Throws(CoreException::class)
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `clearServerSession`(`flow`: kotlin.String) {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_vtop_ffi_fn_method_core_clear_server_session(
-                uniffiHandle,
-                
-        FfiConverterString.lower(`flow`),
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_void(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_void(future, continuation) },
-        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_void(future) },
-        // lift function
-        { },
-        
-        // Error FFI converter
-        CoreExceptionExternalErrorHandler,
-    )
-    }
-
-    
-    /**
-     * Drops the sign-in history; false when the server doesn't offer it yet.
-     */
-    @Throws(CoreException::class)
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `clearServerSignIns`(`flow`: kotlin.String) : kotlin.Boolean {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_vtop_ffi_fn_method_core_clear_server_sign_ins(
-                uniffiHandle,
-                
-        FfiConverterString.lower(`flow`),
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_i8(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_i8(future, continuation) },
-        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_i8(future) },
-        // lift function
-        { FfiConverterBoolean.lift(it) },
-        // Error FFI converter
-        CoreExceptionExternalErrorHandler,
-    )
-    }
-
-    
-    /**
-     * Deletes this phone's forwarding address for every phone on it.
-     */
-    @Throws(CoreException::class)
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `deleteForwardingEverywhere`(`flow`: kotlin.String) {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_vtop_ffi_fn_method_core_delete_forwarding_everywhere(
-                uniffiHandle,
-                
-        FfiConverterString.lower(`flow`),
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_void(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_void(future, continuation) },
-        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_void(future) },
-        // lift function
-        { },
-        
-        // Error FFI converter
-        CoreExceptionExternalErrorHandler,
-    )
-    }
-
-    
-    /**
-     * Deletes the account on the server: phones, keys, saved session and password, options,
-     * sign-ins and the forwarding address (it belongs to the account). Not this phone's
-     * registration. Sharing the registration number stops and a server route goes back to
-     * Direct, so the next call doesn't make a new account unasked.
-     */
-    @Throws(CoreException::class)
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `deleteServerAccount`(`flow`: kotlin.String) {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_vtop_ffi_fn_method_core_delete_server_account(
-                uniffiHandle,
-                
-        FfiConverterString.lower(`flow`),
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_void(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_void(future, continuation) },
-        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_void(future) },
-        // lift function
-        { },
-        
-        // Error FFI converter
-        CoreExceptionExternalErrorHandler,
-    )
-    }
-
-    
-    /**
-     * Deletes this install on the server (keys, push token), unlinks it from the account
-     * and takes it off its forwarding address there, then forgets its identity, so the next call
-     * proves afresh. False when the server doesn't offer it yet.
-     */
-    @Throws(CoreException::class)
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `deleteServerDevice`(`flow`: kotlin.String) : kotlin.Boolean {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_vtop_ffi_fn_method_core_delete_server_device(
-                uniffiHandle,
-                
-        FfiConverterString.lower(`flow`),
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_i8(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_i8(future, continuation) },
-        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_i8(future) },
-        // lift function
-        { FfiConverterBoolean.lift(it) },
-        // Error FFI converter
-        CoreExceptionExternalErrorHandler,
-    )
-    }
-
-    
-    /**
-     * Drops the sealed password; the server can then no longer sign in by itself.
-     */
-    @Throws(CoreException::class)
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `forgetServerPassword`(`flow`: kotlin.String) {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_vtop_ffi_fn_method_core_forget_server_password(
-                uniffiHandle,
-                
-        FfiConverterString.lower(`flow`),
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_void(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_void(future, continuation) },
-        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_void(future) },
-        // lift function
-        { },
-        
-        // Error FFI converter
-        CoreExceptionExternalErrorHandler,
-    )
-    }
-
-    
-    /**
-     * The phones on this phone's forwarding address (at most 5). An address the server no
-     * longer has is forgotten here and answers `ForwardingOff`.
-     */
-    @Throws(CoreException::class)
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `forwardingPhones`(`flow`: kotlin.String) : List<MailPhone> {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_vtop_ffi_fn_method_core_forwarding_phones(
-                uniffiHandle,
-                
-        FfiConverterString.lower(`flow`),
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation) },
-        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
-        // lift function
-        { FfiConverterSequenceTypeMailPhone.lift(it) },
-        // Error FFI converter
-        CoreExceptionExternalErrorHandler,
-    )
-    }
-
-    
-    /**
-     * Takes another phone (a [`MailPhone::id`]) off this phone's forwarding address.
-     */
-    @Throws(CoreException::class)
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `removeForwardingPhone`(`flow`: kotlin.String, `id`: kotlin.String) {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_vtop_ffi_fn_method_core_remove_forwarding_phone(
-                uniffiHandle,
-                
-        FfiConverterString.lower(`flow`),
-        FfiConverterString.lower(`id`),
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_void(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_void(future, continuation) },
-        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_void(future) },
-        // lift function
-        { },
-        
-        // Error FFI converter
-        CoreExceptionExternalErrorHandler,
-    )
-    }
-
-    
-    /**
-     * Removes a linked phone (an id from [`ServerLink::Linked`]).
-     */
-    @Throws(CoreException::class)
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `removePhone`(`flow`: kotlin.String, `id`: kotlin.String) {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_vtop_ffi_fn_method_core_remove_phone(
-                uniffiHandle,
-                
-        FfiConverterString.lower(`flow`),
-        FfiConverterString.lower(`id`),
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_void(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_void(future, continuation) },
-        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_void(future) },
-        // lift function
-        { },
-        
-        // Error FFI converter
-        CoreExceptionExternalErrorHandler,
-    )
-    }
-
-    
-    /**
-     * Sends the password again with the OTP auto-fill now in use ([`GmailGrant`] for Gmail,
-     * none for forwarding), only when the server already keeps one: the student agreed to that
-     * when saving it, so it isn't asked again. False when it keeps none, or there's no identity
-     * to send it with (no proof is started for it).
-     */
-    @Throws(CoreException::class)
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `resendServerPassword`(`flow`: kotlin.String, `gmail`: GmailGrant?) : kotlin.Boolean {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_vtop_ffi_fn_method_core_resend_server_password(
-                uniffiHandle,
-                
-        FfiConverterString.lower(`flow`),
-        FfiConverterOptionalTypeGmailGrant.lower(`gmail`),
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_i8(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_i8(future, continuation) },
-        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_i8(future) },
-        // lift function
-        { FfiConverterBoolean.lift(it) },
-        // Error FFI converter
-        CoreExceptionExternalErrorHandler,
-    )
-    }
-
-    
-    /**
-     * Hands the server this phone's VTOP password, sealed, so it signs in for connected apps
-     * while no phone answers (it turns storage on). It needs the sign-in code too: the server
-     * keeps the password only with a forwarding address or [`GmailGrant`], and says so
-     * otherwise.
-     */
-    @Throws(CoreException::class)
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `saveServerPassword`(`flow`: kotlin.String, `gmail`: GmailGrant?) {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_vtop_ffi_fn_method_core_save_server_password(
-                uniffiHandle,
-                
-        FfiConverterString.lower(`flow`),
-        FfiConverterOptionalTypeGmailGrant.lower(`gmail`),
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_void(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_void(future, continuation) },
-        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_void(future) },
-        // lift function
-        { },
-        
-        // Error FFI converter
-        CoreExceptionExternalErrorHandler,
-    )
-    }
-
-    
-    /**
-     * Tells the server the semester picked here, so connected apps read the same one. Does
-     * nothing while no semester is picked, or (it runs unasked, never proving) before this
-     * install has a server identity; the identity sends it once it comes
-     * ([`Core::semester_to_server`]). The demo account has no semester there to set.
-     */
-    @Throws(CoreException::class)
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `sendServerSemester`(`flow`: kotlin.String) {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_vtop_ffi_fn_method_core_send_server_semester(
-                uniffiHandle,
-                
-        FfiConverterString.lower(`flow`),
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_void(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_void(future, continuation) },
-        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_void(future) },
-        // lift function
-        { },
-        
-        // Error FFI converter
-        CoreExceptionExternalErrorHandler,
-    )
-    }
-
-    
-    /**
-     * The student's account on the server: whether this phone is linked and the other phones,
-     * and what the server stores for connected apps. Proves first when there is no identity.
-     */
-    @Throws(CoreException::class)
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `serverAccount`(`flow`: kotlin.String) : ServerAccount {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_vtop_ffi_fn_method_core_server_account(
-                uniffiHandle,
-                
-        FfiConverterString.lower(`flow`),
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferServerAccount.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
-        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
-        // lift function
-        { FfiConverterTypeServerAccount.lift(it) },
-        // Error FFI converter
-        CoreExceptionExternalErrorHandler,
-    )
-    }
-
-    
-    /**
-     * This install as the server knows it (Developer). Never proves: with no identity it is
-     * [`ServerDevice::Unregistered`] and nothing is sent.
-     */
-    @Throws(CoreException::class)
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `serverDevice`(`flow`: kotlin.String) : ServerDevice {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_vtop_ffi_fn_method_core_server_device(
-                uniffiHandle,
-                
-        FfiConverterString.lower(`flow`),
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferServerDevice.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
-        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
-        // lift function
-        { FfiConverterTypeServerDevice.lift(it) },
-        // Error FFI converter
-        CoreExceptionExternalErrorHandler,
-    )
-    }
-
-    
-    /**
-     * The account's last VTOP sign-ins (phones and the server), newest first, at most 10;
-     * none from a server that doesn't list them yet.
-     */
-    @Throws(CoreException::class)
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `serverSignIns`(`flow`: kotlin.String) : List<ServerSignIn> {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_vtop_ffi_fn_method_core_server_sign_ins(
-                uniffiHandle,
-                
-        FfiConverterString.lower(`flow`),
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation) },
-        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
-        // lift function
-        { FfiConverterSequenceTypeServerSignIn.lift(it) },
-        // Error FFI converter
-        CoreExceptionExternalErrorHandler,
-    )
-    }
-
-    
-    /**
-     * Turns the server's storage for connected apps on or off (`settings.cacheSession`). Off
-     * deletes on the server what it keeps (the session, the password and its sign-in logins)
-     * and its MCP copies; on keeps the sessions phones hand over from then on.
-     */
     @Throws(CoreException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
     override suspend fun `setServerStorage`(`flow`: kotlin.String, `enabled`: kotlin.Boolean) {
@@ -10799,10 +9314,44 @@ open class Core: Disposable, AutoCloseable, CoreInterface
     )
     }
 
+    override fun `setSyncHealth`(`flow`: kotlin.String, `health`: SyncHealth): SyncHealth {
+            return FfiConverterTypeSyncHealth.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_set_sync_health(
+        it,
+        
+        FfiConverterString.lower(`flow`),
+        FfiConverterTypeSyncHealth.lower(`health`),_status)
+}
+    }
+    )
+    }
     
-    /**
-     * Sets how the server uses the saved password (see [`VaultOptions`]); storage stays as it is.
-     */
+
+    
+    @Throws(CoreException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `setUpForwarding`(`flow`: kotlin.String) : Forwarding {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_vtop_ffi_fn_method_core_set_up_forwarding(
+                uniffiHandle,
+                
+        FfiConverterString.lower(`flow`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation).let { RustBufferForwarding.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
+        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypeForwarding.lift(it) },
+        // Error FFI converter
+        CoreExceptionExternalErrorHandler,
+    )
+    }
+
+    
     @Throws(CoreException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
     override suspend fun `setVaultOptions`(`flow`: kotlin.String, `options`: VaultOptions) {
@@ -10825,321 +9374,6 @@ open class Core: Disposable, AutoCloseable, CoreInterface
         CoreExceptionExternalErrorHandler,
     )
     }
-
-    
-    /**
-     * Signs this install out of the server, before [`Core::sign_out`]: stops its live watches,
-     * takes it off its forwarding address and the ones queued to be left (leaving needs the identity), then `auth:signOut`
-     * (for every phone on the account with `everywhere`), then forgets the identity here. Best
-     * effort: offline, an address stays queued and the sign-out (with `everywhere`) is kept for
-     * later, the install listed on the account until it goes.
-     */
-    @Throws(CoreException::class)
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `signOutOfServer`(`flow`: kotlin.String, `everywhere`: kotlin.Boolean) {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_vtop_ffi_fn_method_core_sign_out_of_server(
-                uniffiHandle,
-                
-        FfiConverterString.lower(`flow`),
-        FfiConverterBoolean.lower(`everywhere`),
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_void(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_void(future, continuation) },
-        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_void(future) },
-        // lift function
-        { },
-        
-        // Error FFI converter
-        CoreExceptionExternalErrorHandler,
-    )
-    }
-
-    
-    /**
-     * Cancels every queued and running fetch (Developer, the account teardown).
-     */override fun `cancelFetches`(`flow`: kotlin.String)
-        = 
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_cancel_fetches(
-        it,
-        
-        FfiConverterString.lower(`flow`),_status)
-}
-    }
-    
-    
-
-    
-    /**
-     * The entry already names its flow; `_flow` keeps the flow-first call shape.
-     */override fun `trackEnd`(`flow`: kotlin.String, `id`: kotlin.ULong, `how`: TrackEnd)
-        = 
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_track_end(
-        it,
-        
-        FfiConverterString.lower(`flow`),
-        FfiConverterULong.lower(`id`),
-        FfiConverterTypeTrackEnd.lower(`how`),_status)
-}
-    }
-    
-    
-
-    
-    /**
-     * `label` ("Refreshing calendar") starts in `flow`; give the id to [`Core::track_end`].
-     */override fun `trackStart`(`flow`: kotlin.String, `label`: kotlin.String): kotlin.ULong {
-            return FfiConverterULong.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_track_start(
-        it,
-        
-        FfiConverterString.lower(`flow`),
-        FfiConverterString.lower(`label`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * The semester's calendar fetched again when old; true when a fresh one arrived.
-     */
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `timetableCalendarIfOld`(`semester`: kotlin.String) : kotlin.Boolean {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_vtop_ffi_fn_method_core_timetable_calendar_if_old(
-                uniffiHandle,
-                
-        FfiConverterString.lower(`semester`),
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_i8(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_i8(future, continuation) },
-        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_i8(future) },
-        // lift function
-        { FfiConverterBoolean.lift(it) },
-        // Error FFI converter
-        UniffiNullRustCallStatusErrorHandler,
-    )
-    }
-
-    
-    /**
-     * The exam schedule fetched again on a day with a paper; true when a fresh one arrived.
-     */
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `timetableExamsIfExamToday`(`semester`: kotlin.String) : kotlin.Boolean {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_vtop_ffi_fn_method_core_timetable_exams_if_exam_today(
-                uniffiHandle,
-                
-        FfiConverterString.lower(`semester`),
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_i8(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_i8(future, continuation) },
-        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_i8(future) },
-        // lift function
-        { FfiConverterBoolean.lift(it) },
-        // Error FFI converter
-        UniffiNullRustCallStatusErrorHandler,
-    )
-    }
-
-    
-    /**
-     * Shows `id`'s pages from now on; false when it was the pick already.
-     */
-    @Throws(CoreException::class)override fun `semesterPick`(`flow`: kotlin.String, `id`: kotlin.String): kotlin.Boolean {
-            return FfiConverterBoolean.lift(
-    callWithHandle {
-    uniffiRustCallWithError(CoreExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_semester_pick(
-        it,
-        
-        FfiConverterString.lower(`flow`),
-        FfiConverterString.lower(`id`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * The cached list and pick (a page fetch caches the list too), without the network; the
-     * state after it (the app has been told it already).
-     */override fun `semesterReadCache`(`flow`: kotlin.String): SemesterState {
-            return FfiConverterTypeSemesterState.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_semester_read_cache(
-        it,
-        
-        FfiConverterString.lower(`flow`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Fetches the list from VTOP; a failure is kept in the state.
-     */
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `semesterRefresh`(`flow`: kotlin.String, `trigger`: kotlin.String) {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_vtop_ffi_fn_method_core_semester_refresh(
-                uniffiHandle,
-                
-        FfiConverterString.lower(`flow`),
-        FfiConverterString.lower(`trigger`),
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_void(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_void(future, continuation) },
-        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_void(future) },
-        // lift function
-        { },
-        
-        // Error FFI converter
-        UniffiNullRustCallStatusErrorHandler,
-    )
-    }
-
-    
-    /**
-     * Drops a re-login's pending OTP challenge (the student cancelled the prompt), so the next
-     * fetch that needs a session signs in afresh and VTOP mails a new code, instead of reopening
-     * a challenge VTOP may have dropped meanwhile. The prompt closes, and the calls waiting on
-     * it fail with `OtpRequired`. Nothing pending: the session stays as it is.
-     */
-    @Throws(CoreException::class)
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `cancelOtp`(`flow`: kotlin.String) {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_vtop_ffi_fn_method_core_cancel_otp(
-                uniffiHandle,
-                
-        FfiConverterString.lower(`flow`),
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_void(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_void(future, continuation) },
-        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_void(future) },
-        // lift function
-        { },
-        
-        // Error FFI converter
-        CoreExceptionExternalErrorHandler,
-    )
-    }
-
-    
-    /**
-     * Signs in again when the session signed in over `max_age_secs` ago (or when that is
-     * unknown), so a long fetch starts on a fresh one; a newer session asks VTOP nothing.
-     * `OtpRequired` when VTOP wants the emailed code.
-     */
-    @Throws(CoreException::class)
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `ensureFreshSession`(`flow`: kotlin.String, `maxAgeSecs`: kotlin.ULong) {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_vtop_ffi_fn_method_core_ensure_fresh_session(
-                uniffiHandle,
-                
-        FfiConverterString.lower(`flow`),
-        FfiConverterULong.lower(`maxAgeSecs`),
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_void(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_void(future, continuation) },
-        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_void(future) },
-        // lift function
-        { },
-        
-        // Error FFI converter
-        CoreExceptionExternalErrorHandler,
-    )
-    }
-
-    
-    /**
-     * Has VTOP mail a new code: when it was mailed (unix seconds), which an open prompt shows
-     * too; None when signing in afresh needed no code.
-     */
-    @Throws(CoreException::class)
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `resendOtp`(`flow`: kotlin.String) : kotlin.ULong? {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_vtop_ffi_fn_method_core_resend_otp(
-                uniffiHandle,
-                
-        FfiConverterString.lower(`flow`),
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation) },
-        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
-        // lift function
-        { FfiConverterOptionalULong.lift(it) },
-        // Error FFI converter
-        CoreExceptionExternalErrorHandler,
-    )
-    }
-
-    
-    /**
-     * The saved username and the registration number VTOP gave (the Gmail sign-in checks the
-     * college account against it). The password is [`Core::saved_password`]'s, and whether
-     * VTOP rejected it the [`vmate_domain::contract::AccountStatus`].
-     */override fun `savedAccount`(`flow`: kotlin.String): SavedAccount? {
-            return FfiConverterOptionalTypeSavedAccount.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_saved_account(
-        it,
-        
-        FfiConverterString.lower(`flow`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * The saved password, for the Account page only (it opens behind the phone's screen
-     * lock, and fills it in); None when absent. Never logged.
-     */override fun `savedPassword`(`flow`: kotlin.String): kotlin.String? {
-            return FfiConverterOptionalString.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_saved_password(
-        it,
-        
-        FfiConverterString.lower(`flow`),_status)
-}
-    }
-    )
-    }
-    
 
     
     @Throws(CoreException::class)
@@ -11166,14 +9400,6 @@ open class Core: Disposable, AutoCloseable, CoreInterface
     }
 
     
-    /**
-     * Signs out, in the one order that leaves nothing behind: off the server while the identity
-     * lasts ([`Core::sign_out_of_server`], for every phone on the account with `everywhere`),
-     * then everything on this phone ([`Core::sign_out_here`]), then off the forwarding
-     * addresses left behind ([`Core::leave_old_forwarding`]), then what was kept for the student
-     * ([`Core::forget_student`]) and the web view's cookies. Each server step is best effort
-     * and queued for later when offline, so this always ends signed out here.
-     */
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
     override suspend fun `signOut`(`flow`: kotlin.String, `everywhere`: kotlin.Boolean) {
         return uniffiRustCallAsync(
@@ -11197,11 +9423,30 @@ open class Core: Disposable, AutoCloseable, CoreInterface
     }
 
     
-    /**
-     * The saved account's username; None without a saved password (one restored from
-     * another phone, which the student types again). A password the Keystore didn't open just
-     * now still counts: it is there, and opens on a later try.
-     */override fun `signedInUser`(`flow`: kotlin.String): kotlin.String? {
+    @Throws(CoreException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `signOutOfServer`(`flow`: kotlin.String, `everywhere`: kotlin.Boolean) {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_vtop_ffi_fn_method_core_sign_out_of_server(
+                uniffiHandle,
+                
+        FfiConverterString.lower(`flow`),
+        FfiConverterBoolean.lower(`everywhere`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_void(future) },
+        // lift function
+        { },
+        
+        // Error FFI converter
+        CoreExceptionExternalErrorHandler,
+    )
+    }
+
+    override fun `signedInUser`(`flow`: kotlin.String): kotlin.String? {
             return FfiConverterOptionalString.lift(
     callWithHandle {
     uniffiRustCall() { _status ->
@@ -11209,6 +9454,22 @@ open class Core: Disposable, AutoCloseable, CoreInterface
         it,
         
         FfiConverterString.lower(`flow`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `staleAttendanceDetails`(`flow`: kotlin.String, `fromDay`: kotlin.Int, `count`: kotlin.Int): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_stale_attendance_details(
+        it,
+        
+        FfiConverterString.lower(`flow`),
+        FfiConverterInt.lower(`fromDay`),
+        FfiConverterInt.lower(`count`),_status)
 }
     }
     )
@@ -11240,93 +9501,6 @@ open class Core: Disposable, AutoCloseable, CoreInterface
     }
 
     
-    /**
-     * Pushes the [`ShellView`] to `listener` now and after every change, until the returned
-     * watch stops or goes.
-     */override fun `watchShell`(`listener`: ShellListener): ShellWatch {
-            return FfiConverterTypeShellWatch.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_watch_shell(
-        it,
-        
-        FfiConverterTypeShellListener.lower(`listener`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Keeps the app's history small: past [`STORE_MAX_BYTES`] together, each store is cut to
-     * its share of [`STORE_TARGET_BYTES`], oldest first. Runs at start and after each sync.
-     * Blocking.
-     */override fun `enforceStoreCap`(`flow`: kotlin.String)
-        = 
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_enforce_store_cap(
-        it,
-        
-        FfiConverterString.lower(`flow`),_status)
-}
-    }
-    
-    
-
-    
-    /**
-     * VTOP rejected the password the server keeps (its `credentials_rejected` push): kept with
-     * the account, so Settings flags it after a restart too, until the student signs in again.
-     */override fun `passwordRejectedOnServer`(`flow`: kotlin.String)
-        = 
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_password_rejected_on_server(
-        it,
-        
-        FfiConverterString.lower(`flow`),_status)
-}
-    }
-    
-    
-
-    
-    /**
-     * Fetches the class histories of `keys` in `flow` (`<src>.histories`, log src `ui.<src>`);
-     * with `semester`, each course at most once per 15 minutes in it. The keys that arrived.
-     */
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `historiesRefresh`(`flow`: kotlin.String, `src`: kotlin.String, `semester`: kotlin.String?, `keys`: List<kotlin.String>) : List<kotlin.String> {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_vtop_ffi_fn_method_core_histories_refresh(
-                uniffiHandle,
-                
-        FfiConverterString.lower(`flow`),
-        FfiConverterString.lower(`src`),
-        FfiConverterOptionalString.lower(`semester`),
-        FfiConverterSequenceString.lower(`keys`),
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_rust_buffer(future, continuation) },
-        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_rust_buffer(future) },
-        // lift function
-        { FfiConverterSequenceString.lift(it) },
-        // Error FFI converter
-        UniffiNullRustCallStatusErrorHandler,
-    )
-    }
-
-    
-    /**
-     * Fetches VTOP's pages in `flow`: semesters and attendance first, then the rest through
-     * the queue. Each page gets `page_timeout_ms` once it has a lane (None: the transports'
-     * own timeouts). A background run is unattended and fills in the OTP by itself; Fetch all
-     * waits for the prompt.
-     */
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
     override suspend fun `sync`(`flow`: kotlin.String, `kind`: SyncKind, `pageTimeoutMs`: kotlin.ULong?) : SyncResult {
         return uniffiRustCallAsync(
@@ -11349,28 +9523,7 @@ open class Core: Disposable, AutoCloseable, CoreInterface
     )
     }
 
-    
-    /**
-     * Sets it (sync turned on, or auto-fill not set up).
-     */override fun `setSyncHealth`(`flow`: kotlin.String, `health`: SyncHealth): SyncHealth {
-            return FfiConverterTypeSyncHealth.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_set_sync_health(
-        it,
-        
-        FfiConverterString.lower(`flow`),
-        FfiConverterTypeSyncHealth.lower(`health`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * How background sync stands now.
-     */override fun `syncHealth`(): SyncHealth {
+    override fun `syncHealth`(): SyncHealth {
             return FfiConverterTypeSyncHealth.lift(
     callWithHandle {
     uniffiRustCall() { _status ->
@@ -11383,10 +9536,7 @@ open class Core: Disposable, AutoCloseable, CoreInterface
     }
     
 
-    
-    /**
-     * Active again when paused for what the student just fixed.
-     */override fun `syncHealthResumeIf`(`flow`: kotlin.String, `cleared`: SyncResume): SyncHealth {
+    override fun `syncHealthResumeIf`(`flow`: kotlin.String, `cleared`: SyncResume): SyncHealth {
             return FfiConverterTypeSyncHealth.lift(
     callWithHandle {
     uniffiRustCall() { _status ->
@@ -11402,44 +9552,145 @@ open class Core: Disposable, AutoCloseable, CoreInterface
     
 
     
-    /**
-     * Follows who is signed in for the life of the core, from the app's screens (another
-     * student signs in only there), starting with the status now: the phase moves, and
-     * [`Core::on_account`] runs for each status in order. Later calls do nothing.
-     */override fun `followAccount`(`flow`: kotlin.String)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `timetableCalendarIfOld`(`semester`: kotlin.String) : kotlin.Boolean {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_vtop_ffi_fn_method_core_timetable_calendar_if_old(
+                uniffiHandle,
+                
+        FfiConverterString.lower(`semester`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_i8(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_i8(future, continuation) },
+        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_i8(future) },
+        // lift function
+        { FfiConverterBoolean.lift(it) },
+        // Error FFI converter
+        UniffiNullRustCallStatusErrorHandler,
+    )
+    }
+
+    override fun `timetableDays`(`flow`: kotlin.String, `fromDay`: kotlin.Int, `count`: kotlin.Int): List<TimetableDay> {
+            return FfiConverterSequenceTypeTimetableDay.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_timetable_days(
+        it,
+        
+        FfiConverterString.lower(`flow`),
+        FfiConverterInt.lower(`fromDay`),
+        FfiConverterInt.lower(`count`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `timetableExamsIfExamToday`(`semester`: kotlin.String) : kotlin.Boolean {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_vtop_ffi_fn_method_core_timetable_exams_if_exam_today(
+                uniffiHandle,
+                
+        FfiConverterString.lower(`semester`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_i8(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_i8(future, continuation) },
+        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_i8(future) },
+        // lift function
+        { FfiConverterBoolean.lift(it) },
+        // Error FFI converter
+        UniffiNullRustCallStatusErrorHandler,
+    )
+    }
+
+    override fun `trackEnd`(`flow`: kotlin.String, `id`: kotlin.ULong, `how`: TrackEnd)
         = 
     callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_follow_account(
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_track_end(
         it,
         
-        FfiConverterString.lower(`flow`),_status)
+        FfiConverterString.lower(`flow`),
+        FfiConverterULong.lower(`id`),
+        FfiConverterTypeTrackEnd.lower(`how`),_status)
 }
     }
     
     
 
-    
-    /**
-     * The student finished the setup page: it won't open again, and the shell follows.
-     */override fun `onboardingDone`(`flow`: kotlin.String)
-        = 
+    override fun `trackStart`(`flow`: kotlin.String, `label`: kotlin.String): kotlin.ULong {
+            return FfiConverterULong.lift(
     callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_onboarding_done(
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_track_start(
+        it,
+        
+        FfiConverterString.lower(`flow`),
+        FfiConverterString.lower(`label`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(CoreException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `turnOffForwarding`(`flow`: kotlin.String) {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_vtop_ffi_fn_method_core_turn_off_forwarding(
+                uniffiHandle,
+                
+        FfiConverterString.lower(`flow`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_void(future) },
+        // lift function
+        { },
+        
+        // Error FFI converter
+        CoreExceptionExternalErrorHandler,
+    )
+    }
+
+    override fun `unseenChangeIds`(`flow`: kotlin.String): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_unseen_change_ids(
         it,
         
         FfiConverterString.lower(`flow`),_status)
 }
     }
-    
+    )
+    }
     
 
+    override fun `unseenChanges`(`flow`: kotlin.String): kotlin.UInt {
+            return FfiConverterUInt.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_unseen_changes(
+        it,
+        
+        FfiConverterString.lower(`flow`),_status)
+}
+    }
+    )
+    }
     
-    /**
-     * The signed-in student's recent VTOP pages. `legacy` is the list older versions kept in
-     * SharedPreferences, taken over once while there is no file yet.
-     */override fun `vtopRecent`(`flow`: kotlin.String, `legacy`: kotlin.String?): List<VtopRecentPage> {
+
+    override fun `vtopRecent`(`flow`: kotlin.String, `legacy`: kotlin.String?): List<VtopRecentPage> {
             return FfiConverterSequenceTypeVtopRecentPage.lift(
     callWithHandle {
     uniffiRustCall() { _status ->
@@ -11454,10 +9705,7 @@ open class Core: Disposable, AutoCloseable, CoreInterface
     }
     
 
-    
-    /**
-     * Puts `page` first in the signed-in student's list; returns the new list.
-     */override fun `vtopVisited`(`flow`: kotlin.String, `page`: VtopRecentPage): List<VtopRecentPage> {
+    override fun `vtopVisited`(`flow`: kotlin.String, `page`: VtopRecentPage): List<VtopRecentPage> {
             return FfiConverterSequenceTypeVtopRecentPage.lift(
     callWithHandle {
     uniffiRustCall() { _status ->
@@ -11473,12 +9721,42 @@ open class Core: Disposable, AutoCloseable, CoreInterface
     
 
     
-    /**
-     * The signed-in session for the web view, after VTOP confirmed it (signing in again with
-     * the saved password when it had expired). With `force`, signs in again first (the web
-     * view landed on VTOP's login page, or the student asked). Fails like a fetch: OTP
-     * pending, password rejected, offline.
-     */
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `waitServerIdentity`(`flow`: kotlin.String) {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_vtop_ffi_fn_method_core_wait_server_identity(
+                uniffiHandle,
+                
+        FfiConverterString.lower(`flow`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_void(future) },
+        // lift function
+        { },
+        
+        // Error FFI converter
+        UniffiNullRustCallStatusErrorHandler,
+    )
+    }
+
+    override fun `watchShell`(`listener`: ShellListener): ShellWatch {
+            return FfiConverterTypeShellWatch.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_watch_shell(
+        it,
+        
+        FfiConverterTypeShellListener.lower(`listener`),_status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(CoreException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
     override suspend fun `webSession`(`flow`: kotlin.String, `force`: kotlin.Boolean) : WebSession {
@@ -11500,6 +9778,76 @@ open class Core: Disposable, AutoCloseable, CoreInterface
         CoreExceptionExternalErrorHandler,
     )
     }
+
+    override fun `wrappedMissingDays`(`flow`: kotlin.String): List<kotlin.Int> {
+            return FfiConverterSequenceInt.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_wrapped_missing_days(
+        it,
+        
+        FfiConverterString.lower(`flow`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `wrappedStale`(`flow`: kotlin.String, `semesterId`: kotlin.String): WrappedStale {
+            return FfiConverterTypeWrappedStale.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_wrapped_stale(
+        it,
+        
+        FfiConverterString.lower(`flow`),
+        FfiConverterString.lower(`semesterId`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `wsOnClosed`(`id`: kotlin.ULong, `reason`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_ws_on_closed(
+        it,
+        
+        FfiConverterULong.lower(`id`),
+        FfiConverterString.lower(`reason`),_status)
+}
+    }
+    
+    
+
+    override fun `wsOnOpen`(`id`: kotlin.ULong)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_ws_on_open(
+        it,
+        
+        FfiConverterULong.lower(`id`),_status)
+}
+    }
+    
+    
+
+    override fun `wsOnText`(`id`: kotlin.ULong, `text`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_core_ws_on_text(
+        it,
+        
+        FfiConverterULong.lower(`id`),
+        FfiConverterString.lower(`text`),_status)
+}
+    }
+    
+    
 
     
 
@@ -11635,27 +9983,15 @@ public object FfiConverterTypeCore: FfiConverter<Core, Long> {
 //
 
 
-/**
- * Hears a [`Core::live_watch`], on the socket's threads.
- */
 public interface LiveListener {
     
-    /**
-     * The server's data changed (and once at first): read it again.
-     */
     fun `onChange`()
     
-    /**
-     * The watch failed; what follows is in `error`.
-     */
     fun `onError`(`error`: LiveError)
     
     companion object
 }
 
-/**
- * Hears a [`Core::live_watch`], on the socket's threads.
- */
 open class LiveListenerImpl: Disposable, AutoCloseable, LiveListener
 {
 
@@ -11757,10 +10093,7 @@ open class LiveListenerImpl: Disposable, AutoCloseable, LiveListener
         }
     }
 
-    
-    /**
-     * The server's data changed (and once at first): read it again.
-     */override fun `onChange`()
+    override fun `onChange`()
         = 
     callWithHandle {
     uniffiRustCall() { _status ->
@@ -11772,10 +10105,7 @@ open class LiveListenerImpl: Disposable, AutoCloseable, LiveListener
     
     
 
-    
-    /**
-     * The watch failed; what follows is in `error`.
-     */override fun `onError`(`error`: LiveError)
+    override fun `onError`(`error`: LiveError)
         = 
     callWithHandle {
     uniffiRustCall() { _status ->
@@ -11990,24 +10320,13 @@ public object FfiConverterTypeLiveListener: FfiConverter<LiveListener, Long> {
 //
 
 
-/**
- * One [`Core::live_watch`]; follows only while the app is on screen (`Core::app_shown`), and
- * stopping or dropping it unsubscribes.
- */
 public interface LiveWatchInterface {
     
-    /**
-     * No more calls to its listener once the socket's queue drains.
-     */
     fun `stop`()
     
     companion object
 }
 
-/**
- * One [`Core::live_watch`]; follows only while the app is on screen (`Core::app_shown`), and
- * stopping or dropping it unsubscribes.
- */
 open class LiveWatch: Disposable, AutoCloseable, LiveWatchInterface
 {
 
@@ -12109,10 +10428,7 @@ open class LiveWatch: Disposable, AutoCloseable, LiveWatchInterface
         }
     }
 
-    
-    /**
-     * No more calls to its listener once the socket's queue drains.
-     */override fun `stop`()
+    override fun `stop`()
         = 
     callWithHandle {
     uniffiRustCall() { _status ->
@@ -12258,48 +10574,21 @@ public object FfiConverterTypeLiveWatch: FfiConverter<LiveWatch, Long> {
 //
 
 
-/**
- * The last `max` lines of the log files, read again only from where the last
- * [`LogView::poll`] stopped. A torn last line waits for the next poll; corrupt lines are
- * skipped.
- */
 public interface LogViewInterface {
     
-    /**
-     * Flow `id` with its lines at `min` or above; None when the lines hold none of it.
-     */
     fun `flow`(`id`: kotlin.String, `min`: LogLevel): FlowDetail?
     
-    /**
-     * Flows with a line at `min` or above holding `text` (any case), newest first.
-     */
     fun `flows`(`min`: LogLevel, `text`: kotlin.String): List<FlowSummary>
     
-    /**
-     * Whether any line belongs to a flow.
-     */
     fun `hasFlows`(): kotlin.Boolean
     
-    /**
-     * Reads what was appended; true when the lines changed.
-     */
     fun `poll`(): kotlin.Boolean
     
-    /**
-     * The runs, newest first. `since` is when this process started: older flows without an end
-     * were cut off, and only runs from then on show unless `older`, which adds the saved
-     * history too. An OTP step still waits only while `otp_pending` (the prompt is up).
-     */
     fun `runs`(`since`: kotlin.Long, `otpPending`: kotlin.Boolean, `older`: kotlin.Boolean): List<Run>
     
     companion object
 }
 
-/**
- * The last `max` lines of the log files, read again only from where the last
- * [`LogView::poll`] stopped. A torn last line waits for the next poll; corrupt lines are
- * skipped.
- */
 open class LogView: Disposable, AutoCloseable, LogViewInterface
 {
 
@@ -12324,9 +10613,6 @@ open class LogView: Disposable, AutoCloseable, LogViewInterface
         this.handle = 0
         this.cleanable = null
     }
-    /**
-     * The last `max` lines of `<cache_dir>/logs`; nothing is read before [`LogView::poll`].
-     */
     constructor(`cacheDir`: kotlin.String, `max`: kotlin.UInt) :
         this(UniffiWithHandle, 
     uniffiRustCall() { _status ->
@@ -12414,10 +10700,7 @@ open class LogView: Disposable, AutoCloseable, LogViewInterface
         }
     }
 
-    
-    /**
-     * Flow `id` with its lines at `min` or above; None when the lines hold none of it.
-     */override fun `flow`(`id`: kotlin.String, `min`: LogLevel): FlowDetail? {
+    override fun `flow`(`id`: kotlin.String, `min`: LogLevel): FlowDetail? {
             return FfiConverterOptionalTypeFlowDetail.lift(
     callWithHandle {
     uniffiRustCall() { _status ->
@@ -12432,10 +10715,7 @@ open class LogView: Disposable, AutoCloseable, LogViewInterface
     }
     
 
-    
-    /**
-     * Flows with a line at `min` or above holding `text` (any case), newest first.
-     */override fun `flows`(`min`: LogLevel, `text`: kotlin.String): List<FlowSummary> {
+    override fun `flows`(`min`: LogLevel, `text`: kotlin.String): List<FlowSummary> {
             return FfiConverterSequenceTypeFlowSummary.lift(
     callWithHandle {
     uniffiRustCall() { _status ->
@@ -12450,10 +10730,7 @@ open class LogView: Disposable, AutoCloseable, LogViewInterface
     }
     
 
-    
-    /**
-     * Whether any line belongs to a flow.
-     */override fun `hasFlows`(): kotlin.Boolean {
+    override fun `hasFlows`(): kotlin.Boolean {
             return FfiConverterBoolean.lift(
     callWithHandle {
     uniffiRustCall() { _status ->
@@ -12466,10 +10743,7 @@ open class LogView: Disposable, AutoCloseable, LogViewInterface
     }
     
 
-    
-    /**
-     * Reads what was appended; true when the lines changed.
-     */override fun `poll`(): kotlin.Boolean {
+    override fun `poll`(): kotlin.Boolean {
             return FfiConverterBoolean.lift(
     callWithHandle {
     uniffiRustCall() { _status ->
@@ -12482,12 +10756,7 @@ open class LogView: Disposable, AutoCloseable, LogViewInterface
     }
     
 
-    
-    /**
-     * The runs, newest first. `since` is when this process started: older flows without an end
-     * were cut off, and only runs from then on show unless `older`, which adds the saved
-     * history too. An OTP step still waits only while `otp_pending` (the prompt is up).
-     */override fun `runs`(`since`: kotlin.Long, `otpPending`: kotlin.Boolean, `older`: kotlin.Boolean): List<Run> {
+    override fun `runs`(`since`: kotlin.Long, `otpPending`: kotlin.Boolean, `older`: kotlin.Boolean): List<Run> {
             return FfiConverterSequenceTypeRun.lift(
     callWithHandle {
     uniffiRustCall() { _status ->
@@ -12639,7 +10908,6 @@ public object FfiConverterTypeLogView: FfiConverter<LogView, Long> {
 
 /**
  * Network transport port: HTTP hops, Convex WebSockets, account-proof WebSockets, and UDP.
- * Sockets cross FFI as opaque `u64` handle IDs rather than callback objects.
  */
 public interface NetPort {
     
@@ -12674,7 +10942,6 @@ public interface NetPort {
 
 /**
  * Network transport port: HTTP hops, Convex WebSockets, account-proof WebSockets, and UDP.
- * Sockets cross FFI as opaque `u64` handle IDs rather than callback objects.
  */
 open class NetPortImpl: Disposable, AutoCloseable, NetPort
 {
@@ -13525,45 +11792,18 @@ public object FfiConverterTypeNetPort: FfiConverter<NetPort, Long> {
 //
 
 
-/**
- * One OTP prompt's entry, for VTOP's `message` and the code mailed at `issued_at`.
- */
 public interface OtpEntryInterface {
     
-    /**
-     * Fills in the code by itself from the auto-fill in use: the forwarded OTP (flow
-     * `forwarding.poll`) or VTOP's mail in Gmail (flow `gmail.poll`), with lines to `src`. It
-     * looks every [`TunableKey::OtpPoll`] while the code is live (each look at most
-     * [`PULL_TIMEOUT_MS`]) and tells the sheet each code worth trying ([`AutofillStep`]). Call
-     * it for each round; it replaces the last round's, and [`OtpEntry::stop`] stops it.
-     */
     fun `autofill`(`core`: Core, `src`: kotlin.String)
     
-    /**
-     * A fresh sign-in under the same prompt mailed a code at `issued_at`.
-     */
     fun `reissued`(`issuedAt`: kotlin.ULong)
     
-    /**
-     * Asks VTOP for a new code in flow `flow`; true once it sent one.
-     */
     suspend fun `resend`(`core`: Core, `flow`: kotlin.String): kotlin.Boolean
     
-    /**
-     * Starts the countdown; an auto-resend goes to `core` in flow `flow`. Later calls restart
-     * it. Stops on [`OtpEntry::stop`] or once the sheet lets go of the entry.
-     */
     fun `start`(`core`: Core, `flow`: kotlin.String)
     
-    /**
-     * Stops the countdown and auto-fill.
-     */
     fun `stop`()
     
-    /**
-     * Submits `code` in flow `flow`: true once VTOP accepts it; false when it turned it down,
-     * couldn't be reached, or the code can't be sent now. Any other error is the caller's.
-     */
     suspend fun `submit`(`core`: Core, `flow`: kotlin.String, `code`: kotlin.String): kotlin.Boolean
     
     fun `view`(): OtpEntryView
@@ -13571,9 +11811,6 @@ public interface OtpEntryInterface {
     companion object
 }
 
-/**
- * One OTP prompt's entry, for VTOP's `message` and the code mailed at `issued_at`.
- */
 open class OtpEntry: Disposable, AutoCloseable, OtpEntryInterface
 {
 
@@ -13686,14 +11923,7 @@ open class OtpEntry: Disposable, AutoCloseable, OtpEntryInterface
         }
     }
 
-    
-    /**
-     * Fills in the code by itself from the auto-fill in use: the forwarded OTP (flow
-     * `forwarding.poll`) or VTOP's mail in Gmail (flow `gmail.poll`), with lines to `src`. It
-     * looks every [`TunableKey::OtpPoll`] while the code is live (each look at most
-     * [`PULL_TIMEOUT_MS`]) and tells the sheet each code worth trying ([`AutofillStep`]). Call
-     * it for each round; it replaces the last round's, and [`OtpEntry::stop`] stops it.
-     */override fun `autofill`(`core`: Core, `src`: kotlin.String)
+    override fun `autofill`(`core`: Core, `src`: kotlin.String)
         = 
     callWithHandle {
     uniffiRustCall() { _status ->
@@ -13707,10 +11937,7 @@ open class OtpEntry: Disposable, AutoCloseable, OtpEntryInterface
     
     
 
-    
-    /**
-     * A fresh sign-in under the same prompt mailed a code at `issued_at`.
-     */override fun `reissued`(`issuedAt`: kotlin.ULong)
+    override fun `reissued`(`issuedAt`: kotlin.ULong)
         = 
     callWithHandle {
     uniffiRustCall() { _status ->
@@ -13724,9 +11951,6 @@ open class OtpEntry: Disposable, AutoCloseable, OtpEntryInterface
     
 
     
-    /**
-     * Asks VTOP for a new code in flow `flow`; true once it sent one.
-     */
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
     override suspend fun `resend`(`core`: Core, `flow`: kotlin.String) : kotlin.Boolean {
         return uniffiRustCallAsync(
@@ -13748,11 +11972,7 @@ open class OtpEntry: Disposable, AutoCloseable, OtpEntryInterface
     )
     }
 
-    
-    /**
-     * Starts the countdown; an auto-resend goes to `core` in flow `flow`. Later calls restart
-     * it. Stops on [`OtpEntry::stop`] or once the sheet lets go of the entry.
-     */override fun `start`(`core`: Core, `flow`: kotlin.String)
+    override fun `start`(`core`: Core, `flow`: kotlin.String)
         = 
     callWithHandle {
     uniffiRustCall() { _status ->
@@ -13766,10 +11986,7 @@ open class OtpEntry: Disposable, AutoCloseable, OtpEntryInterface
     
     
 
-    
-    /**
-     * Stops the countdown and auto-fill.
-     */override fun `stop`()
+    override fun `stop`()
         = 
     callWithHandle {
     uniffiRustCall() { _status ->
@@ -13782,10 +11999,6 @@ open class OtpEntry: Disposable, AutoCloseable, OtpEntryInterface
     
 
     
-    /**
-     * Submits `code` in flow `flow`: true once VTOP accepts it; false when it turned it down,
-     * couldn't be reached, or the code can't be sent now. Any other error is the caller's.
-     */
     @Throws(CoreException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
     override suspend fun `submit`(`core`: Core, `flow`: kotlin.String, `code`: kotlin.String) : kotlin.Boolean {
@@ -13956,9 +12169,6 @@ public object FfiConverterTypeOtpEntry: FfiConverter<OtpEntry, Long> {
 //
 
 
-/**
- * Told every state of the entry, on Rust's threads.
- */
 public interface OtpEntryListener {
     
     fun `onEntry`(`view`: OtpEntryView)
@@ -13968,9 +12178,6 @@ public interface OtpEntryListener {
     companion object
 }
 
-/**
- * Told every state of the entry, on Rust's threads.
- */
 open class OtpEntryListenerImpl: Disposable, AutoCloseable, OtpEntryListener
 {
 
@@ -14301,10 +12508,6 @@ public object FfiConverterTypeOtpEntryListener: FfiConverter<OtpEntryListener, L
 //
 
 
-/**
- * Hears a watched page's status; Kotlin implements it. Called on the core's threads, in
- * order, and never after [`PageWatch::stop`].
- */
 public interface PageListener {
     
     fun `onStatus`(`status`: PageStatus)
@@ -14312,10 +12515,6 @@ public interface PageListener {
     companion object
 }
 
-/**
- * Hears a watched page's status; Kotlin implements it. Called on the core's threads, in
- * order, and never after [`PageWatch::stop`].
- */
 open class PageListenerImpl: Disposable, AutoCloseable, PageListener
 {
 
@@ -14620,46 +12819,21 @@ public object FfiConverterTypePageListener: FfiConverter<PageListener, Long> {
 //
 
 
-/**
- * One screen's page ([`Core::page_watch`]).
- */
 public interface PageWatchInterface {
     
-    /**
-     * The queue key: `<id>/<item>/<semester>`.
-     */
     fun `key`(): kotlin.String
     
-    /**
-     * Fetches fresh data in `flow` (`<id>.refresh`); `trigger` says why (`pull`, `button`,
-     * `retry`, ...); `user` false for automatic ones (their failure doesn't toast by default).
-     * A refresh while one runs joins it. Err only for a fetch that failed (the status shows
-     * it); a dropped or cancelled one is Ok.
-     */
     suspend fun `refresh`(`flow`: kotlin.String, `trigger`: kotlin.String, `user`: kotlin.Boolean)
     
-    /**
-     * Re-reads the saved copy without fetching (e.g. a background fetch landed newer data).
-     */
     fun `reloadCache`(`flow`: kotlin.String)
     
-    /**
-     * The screen shows the page (`on`) or not: its waiting fetch moves up or down.
-     */
     fun `shown`(`on`: kotlin.Boolean)
     
-    /**
-     * The screen went: nothing more is told, and its fetch runs on in the queue alone. (Not
-     * `close`: UniFFI's Kotlin objects have one that frees the handle.)
-     */
     fun `stop`()
     
     companion object
 }
 
-/**
- * One screen's page ([`Core::page_watch`]).
- */
 open class PageWatch: Disposable, AutoCloseable, PageWatchInterface
 {
 
@@ -14761,10 +12935,7 @@ open class PageWatch: Disposable, AutoCloseable, PageWatchInterface
         }
     }
 
-    
-    /**
-     * The queue key: `<id>/<item>/<semester>`.
-     */override fun `key`(): kotlin.String {
+    override fun `key`(): kotlin.String {
             return FfiConverterString.lift(
     callWithHandle {
     uniffiRustCall() { _status ->
@@ -14778,12 +12949,6 @@ open class PageWatch: Disposable, AutoCloseable, PageWatchInterface
     
 
     
-    /**
-     * Fetches fresh data in `flow` (`<id>.refresh`); `trigger` says why (`pull`, `button`,
-     * `retry`, ...); `user` false for automatic ones (their failure doesn't toast by default).
-     * A refresh while one runs joins it. Err only for a fetch that failed (the status shows
-     * it); a dropped or cancelled one is Ok.
-     */
     @Throws(CoreException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
     override suspend fun `refresh`(`flow`: kotlin.String, `trigger`: kotlin.String, `user`: kotlin.Boolean) {
@@ -14808,10 +12973,7 @@ open class PageWatch: Disposable, AutoCloseable, PageWatchInterface
     )
     }
 
-    
-    /**
-     * Re-reads the saved copy without fetching (e.g. a background fetch landed newer data).
-     */override fun `reloadCache`(`flow`: kotlin.String)
+    override fun `reloadCache`(`flow`: kotlin.String)
         = 
     callWithHandle {
     uniffiRustCall() { _status ->
@@ -14824,10 +12986,7 @@ open class PageWatch: Disposable, AutoCloseable, PageWatchInterface
     
     
 
-    
-    /**
-     * The screen shows the page (`on`) or not: its waiting fetch moves up or down.
-     */override fun `shown`(`on`: kotlin.Boolean)
+    override fun `shown`(`on`: kotlin.Boolean)
         = 
     callWithHandle {
     uniffiRustCall() { _status ->
@@ -14840,11 +12999,7 @@ open class PageWatch: Disposable, AutoCloseable, PageWatchInterface
     
     
 
-    
-    /**
-     * The screen went: nothing more is told, and its fetch runs on in the queue alone. (Not
-     * `close`: UniFFI's Kotlin objects have one that frees the handle.)
-     */override fun `stop`()
+    override fun `stop`()
         = 
     callWithHandle {
     uniffiRustCall() { _status ->
@@ -14992,7 +13147,6 @@ public object FfiConverterTypePageWatch: FfiConverter<PageWatch, Long> {
 
 /**
  * Pure platform Keystore AES-GCM sealing/opening (no file I/O, no Base64).
- * Keystore key for `alias` is `"vitapmate.<alias>"`.
  */
 public interface SecretPort {
     
@@ -15005,7 +13159,6 @@ public interface SecretPort {
 
 /**
  * Pure platform Keystore AES-GCM sealing/opening (no file I/O, no Base64).
- * Keystore key for `alias` is `"vitapmate.<alias>"`.
  */
 open class SecretPortImpl: Disposable, AutoCloseable, SecretPort
 {
@@ -15353,27 +13506,12 @@ public interface SettingsStoreInterface {
     
     fun `get`(): Settings
     
-    /**
-     * Parses Flutter-era SharedPreferences values, writes `settings.json` atomically, and only
-     * updates in-memory state if the disk write succeeds.
-     */
     fun `import`(`prefs`: Map<kotlin.String, PrefValue>): Settings
     
-    /**
-     * Applies the `LEGACY_PREF_KEYS` values Kotlin found over the current settings and saves
-     * them; memory changes only once the file is written.
-     */
     fun `importLegacy`(`prefs`: Map<kotlin.String, PrefValue>): Settings
     
-    /**
-     * True while `<dir>/settings.json` has not been written yet (one-time prefs import needed).
-     */
     fun `needsImport`(): kotlin.Boolean
     
-    /**
-     * Applies `change`, persists `settings.json` atomically, tells the shells and returns the
-     * updated snapshot.
-     */
     fun `set`(`change`: SettingChange): Settings
     
     companion object
@@ -15494,10 +13632,6 @@ open class SettingsStore: Disposable, AutoCloseable, SettingsStoreInterface
     
 
     
-    /**
-     * Parses Flutter-era SharedPreferences values, writes `settings.json` atomically, and only
-     * updates in-memory state if the disk write succeeds.
-     */
     @Throws(CoreException::class)override fun `import`(`prefs`: Map<kotlin.String, PrefValue>): Settings {
             return FfiConverterTypeSettings.lift(
     callWithHandle {
@@ -15513,10 +13647,6 @@ open class SettingsStore: Disposable, AutoCloseable, SettingsStoreInterface
     
 
     
-    /**
-     * Applies the `LEGACY_PREF_KEYS` values Kotlin found over the current settings and saves
-     * them; memory changes only once the file is written.
-     */
     @Throws(CoreException::class)override fun `importLegacy`(`prefs`: Map<kotlin.String, PrefValue>): Settings {
             return FfiConverterTypeSettings.lift(
     callWithHandle {
@@ -15531,10 +13661,7 @@ open class SettingsStore: Disposable, AutoCloseable, SettingsStoreInterface
     }
     
 
-    
-    /**
-     * True while `<dir>/settings.json` has not been written yet (one-time prefs import needed).
-     */override fun `needsImport`(): kotlin.Boolean {
+    override fun `needsImport`(): kotlin.Boolean {
             return FfiConverterBoolean.lift(
     callWithHandle {
     uniffiRustCall() { _status ->
@@ -15547,11 +13674,7 @@ open class SettingsStore: Disposable, AutoCloseable, SettingsStoreInterface
     }
     
 
-    
-    /**
-     * Applies `change`, persists `settings.json` atomically, tells the shells and returns the
-     * updated snapshot.
-     */override fun `set`(`change`: SettingChange): Settings {
+    override fun `set`(`change`: SettingChange): Settings {
             return FfiConverterTypeSettings.lift(
     callWithHandle {
     uniffiRustCall() { _status ->
@@ -15572,10 +13695,7 @@ open class SettingsStore: Disposable, AutoCloseable, SettingsStoreInterface
 
     
     companion object {
-        
-    /**
-     * Opens `<dir>/settings.json` synchronously; starts at defaults if the file is missing.
-     */ fun `open`(`dir`: kotlin.String): SettingsStore {
+         fun `open`(`dir`: kotlin.String): SettingsStore {
             return FfiConverterTypeSettingsStore.lift(
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_vtop_ffi_fn_constructor_settingsstore_open(
@@ -15712,10 +13832,6 @@ public object FfiConverterTypeSettingsStore: FfiConverter<SettingsStore, Long> {
 //
 
 
-/**
- * Hears the [`ShellView`] on the core's threads, never the main one. A call that panics (a
- * Kotlin throw arrives as one) is logged and the watch goes on.
- */
 public interface ShellListener {
     
     fun `onShell`(`view`: ShellView)
@@ -15723,10 +13839,6 @@ public interface ShellListener {
     companion object
 }
 
-/**
- * Hears the [`ShellView`] on the core's threads, never the main one. A call that panics (a
- * Kotlin throw arrives as one) is logged and the watch goes on.
- */
 open class ShellListenerImpl: Disposable, AutoCloseable, ShellListener
 {
 
@@ -16031,23 +14143,13 @@ public object FfiConverterTypeShellListener: FfiConverter<ShellListener, Long> {
 //
 
 
-/**
- * One [`Core::watch_shell`]; dropping or stopping it ends the pushes.
- */
 public interface ShellWatchInterface {
     
-    /**
-     * No push starts after this returns. (Not `close`: UniFFI's Kotlin objects have one that frees the
-     * handle.)
-     */
     fun `stop`()
     
     companion object
 }
 
-/**
- * One [`Core::watch_shell`]; dropping or stopping it ends the pushes.
- */
 open class ShellWatch: Disposable, AutoCloseable, ShellWatchInterface
 {
 
@@ -16149,11 +14251,7 @@ open class ShellWatch: Disposable, AutoCloseable, ShellWatchInterface
         }
     }
 
-    
-    /**
-     * No push starts after this returns. (Not `close`: UniFFI's Kotlin objects have one that frees the
-     * handle.)
-     */override fun `stop`()
+    override fun `stop`()
         = 
     callWithHandle {
     uniffiRustCall() { _status ->
@@ -19029,10 +17127,60 @@ object GuideExceptionExternalErrorHandler : UniffiRustCallStatusErrorHandler<Gui
 
 
 
+ fun `activitySave`(`cacheDir`: kotlin.String, `since`: kotlin.Long)
+        = 
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_func_activity_save(
+    
+        
+        FfiConverterString.lower(`cacheDir`),
+        FfiConverterLong.lower(`since`),_status)
+}
+    
+    
+ fun `batchedPages`(): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_func_batched_pages(
+    
+        _status)
+}
+    )
+    }
+    
+ fun `biometricBackoffSecs`(): kotlin.ULong {
+            return FfiConverterULong.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_func_biometric_backoff_secs(
+    
+        _status)
+}
+    )
+    }
+    
+ fun `defaultServer`(): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_func_default_server(
+    
+        _status)
+}
+    )
+    }
+    
+ fun `gmailOtp`(`messageJson`: kotlin.String, `since`: kotlin.Long): kotlin.String? {
+            return FfiConverterOptionalString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_func_gmail_otp(
+    
+        
+        FfiConverterString.lower(`messageJson`),
+        FfiConverterLong.lower(`since`),_status)
+}
+    )
+    }
+    
 
-        /**
-         * Parses a Desktop-app OAuth client JSON downloaded from Google Cloud.
-         */
     @Throws(GmailException::class) fun `gmailParseClient`(`bytes`: kotlin.ByteArray): GmailClient {
             return FfiConverterTypeGmailClient.lift(
     uniffiRustCallWithError(GmailExceptionExternalErrorHandler) { _status ->
@@ -19044,25 +17192,7 @@ object GuideExceptionExternalErrorHandler : UniffiRustCallStatusErrorHandler<Gui
     )
     }
     
-
-        /**
-         * Saves the finished runs in `<cache_dir>/logs` that aren't saved yet, oldest first. `since`
-         * is when this process started (flows before it without an end were cut off). Blocking.
-         */ fun `activitySave`(`cacheDir`: kotlin.String, `since`: kotlin.Long)
-        = 
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_func_activity_save(
-    
-        
-        FfiConverterString.lower(`cacheDir`),
-        FfiConverterLong.lower(`since`),_status)
-}
-    
-    
-
-        /**
-         * Writes one line from Kotlin into the same file and platform sink, in order.
-         */ fun `logEvent`(`level`: kotlin.String, `src`: kotlin.String, `flow`: kotlin.String?, `msg`: kotlin.String, `fields`: Map<kotlin.String, kotlin.String>)
+ fun `logEvent`(`level`: kotlin.String, `src`: kotlin.String, `flow`: kotlin.String?, `msg`: kotlin.String, `fields`: Map<kotlin.String, kotlin.String>)
         = 
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_vtop_ffi_fn_func_log_event(
@@ -19076,11 +17206,7 @@ object GuideExceptionExternalErrorHandler : UniffiRustCallStatusErrorHandler<Gui
 }
     
     
-
-        /**
-         * Starts the pipeline, writing to `data_dir/logs/app.jsonl` (the app passes its cache folder).
-         * Safe to call more than once.
-         */ fun `obsInit`(`dataDir`: kotlin.String)
+ fun `obsInit`(`dataDir`: kotlin.String)
         = 
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_vtop_ffi_fn_func_obs_init(
@@ -19090,10 +17216,7 @@ object GuideExceptionExternalErrorHandler : UniffiRustCallStatusErrorHandler<Gui
 }
     
     
-
-        /**
-         * [`LIFETIME_S`], for the sheet's progress bar.
-         */ fun `otpLifetimeSecs`(): kotlin.UInt {
+ fun `otpLifetimeSecs`(): kotlin.UInt {
             return FfiConverterUInt.lift(
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_vtop_ffi_fn_func_otp_lifetime_secs(
@@ -19103,55 +17226,7 @@ object GuideExceptionExternalErrorHandler : UniffiRustCallStatusErrorHandler<Gui
     )
     }
     
-
-        /**
-         * WorkManager's backoff for [`BiometricRun::Retry`], in seconds.
-         */ fun `biometricBackoffSecs`(): kotlin.ULong {
-            return FfiConverterULong.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_func_biometric_backoff_secs(
-    
-        _status)
-}
-    )
-    }
-    
-
-        /**
-         * The OTP in a Gmail API message (`users.messages.get`, `format=full`, as
-         * JSON) when VTOP sent it at or after `since` (unix seconds); None for an
-         * older mail, another sender, no code or JSON that is not a message.
-         */ fun `gmailOtp`(`messageJson`: kotlin.String, `since`: kotlin.Long): kotlin.String? {
-            return FfiConverterOptionalString.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_func_gmail_otp(
-    
-        
-        FfiConverterString.lower(`messageJson`),
-        FfiConverterLong.lower(`since`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * [`DEFAULT_SERVER`], for the app's plain HTTP reads on the same host (the help pages).
-         */ fun `defaultServer`(): kotlin.String {
-            return FfiConverterString.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_func_default_server(
-    
-        _status)
-}
-    )
-    }
-    
-
-        /**
-         * A pairing code as typed or scanned (`ABCDE-12345`, or a link ending in `#ABCDE-12345`), the
-         * way the edge reads it: case, dashes and spaces ignored, `O` as `0`, `I`/`L` as `1`. None when
-         * it is not one.
-         */ fun `pairCode`(`text`: kotlin.String): kotlin.String? {
+ fun `pairCode`(`text`: kotlin.String): kotlin.String? {
             return FfiConverterOptionalString.lift(
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_vtop_ffi_fn_func_pair_code(
@@ -19162,24 +17237,7 @@ object GuideExceptionExternalErrorHandler : UniffiRustCallStatusErrorHandler<Gui
     )
     }
     
-
-        /**
-         * The engine names of the pages [`Core::fetch_pages`] takes ([`BATCHED`]), for the app's
-         * open-app sweep.
-         */ fun `batchedPages`(): List<kotlin.String> {
-            return FfiConverterSequenceString.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_func_batched_pages(
-    
-        _status)
-}
-    )
-    }
-    
-
-        /**
-         * The intermediate CA VTOP leaves out of its chain (PEM), for the app's TLS to trust too.
-         */ fun `vtopIntermediateCa`(): kotlin.String {
+ fun `vtopIntermediateCa`(): kotlin.String {
             return FfiConverterString.lift(
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_vtop_ffi_fn_func_vtop_intermediate_ca(

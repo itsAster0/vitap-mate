@@ -5144,6 +5144,27 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
+name = "vmate-core"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "futures",
+ "serde",
+ "serde_json",
+ "smol",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "tracing-log",
+ "tracing-subscriber",
+ "vmate-domain",
+ "vtop-core",
+ "vtop-shared",
+ "vtop-tlsn",
+ "vtop-wire",
+]
+
+[[package]]
 name = "vmate-domain"
 version = "0.1.0"
 dependencies = [
@@ -5202,21 +5223,9 @@ version = "0.1.0"
 dependencies = [
  "android_log-sys",
  "async-trait",
- "futures",
- "serde",
- "serde_json",
- "smol",
- "tokio",
- "tokio-util",
- "tracing",
- "tracing-log",
- "tracing-subscriber",
  "uniffi",
+ "vmate-core",
  "vmate-domain",
- "vtop-core",
- "vtop-shared",
- "vtop-tlsn",
- "vtop-wire",
 ]
 
 [[package]]

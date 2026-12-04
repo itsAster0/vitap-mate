@@ -1,0 +1,103 @@
+//! VTOP traffic through the app's HTTP stack (OkHttp): Kotlin implements
+//! [`HttpTransport`] for one hop; vtop-core follows redirects, decides retries and reads and
+//! writes the cookies (in the app's `CookieManager`, see [`crate::store::cookies`]). Mail forwarding sends its edge calls through it too. Without one set (host tests),
+//! vtop-core's default transport.
+
+use std::cell::RefCell;
+use std::sync::Arc;
+
+use vtop_core::client::{Hop, HopFuture, HopResponse, Transport};
+
+use crate::Shared;
+pub use vmate_domain::contract::{Header, HttpRequest, HttpResponse, TransportError};
+
+thread_local! {
+    /// The flow of the [`crate::traced`] call being polled on this thread, sent as
+    /// `x-request-id`.
+    static FLOW: RefCell<Option<String>> = const { RefCell::new(None) };
+}
+
+/// The flow of the call being polled on this thread (empty outside one).
+pub(crate) fn flow() -> String {
+    FLOW.with_borrow(Clone::clone).unwrap_or_default()
+}
+
+/// Runs `work` with `flow` set in [`FLOW`] around each poll, whichever thread polls it.
+pub(crate) async fn with_flow<F: Future>(flow: String, work: F) -> F::Output {
+    crate::runtime::scoped(&FLOW, flow, work).await
+}
+
+#[async_trait::async_trait]
+pub trait HttpTransport: Send + Sync {
+    async fn send(&self, request: HttpRequest) -> Result<HttpResponse, TransportError>;
+}
+
+pub(crate) struct Foreign(pub(crate) Arc<dyn HttpTransport>);
+
+impl std::fmt::Debug for Foreign {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("Foreign")
+    }
+}
+
+impl Transport for Foreign {
+    fn send(&self, hop: Hop) -> HopFuture<'_> {
+        Box::pin(async move {
+            use vtop_core::client::TransportError as Core;
+            let header = |(name, value)| Header { name, value };
+            let mut headers: Vec<Header> = hop.headers.into_iter().map(header).collect();
+            let has_id = headers
+                .iter()
+                .any(|h| h.name.eq_ignore_ascii_case("x-request-id"));
+            if let (false, Some(flow)) = (has_id, FLOW.with_borrow(Clone::clone)) {
+                headers.push(header(("x-request-id".to_string(), flow)));
+            }
+            let millis = |duration: std::time::Duration| {
+                u32::try_from(duration.as_millis()).unwrap_or(u32::MAX)
+            };
+            let request = HttpRequest {
+                method: hop.method,
+                url: hop.url,
+                headers,
+                body: hop.body,
+                timeout_ms: millis(hop.timeout),
+                connect_timeout_ms: millis(hop.connect_timeout),
+                download_to: hop
+                    .download_to
+                    .map(|path| path.to_string_lossy().into_owned()),
+            };
+            let response = self.0.send(request).await.map_err(|error| match error {
+                TransportError::Timeout { reason } => Core::Timeout(reason),
+                TransportError::Connect { reason } => Core::Connect(reason),
+                TransportError::Other { reason } => Core::Other(reason),
+            })?;
+            let headers = response.headers.into_iter();
+            let headers = headers.map(|h| (h.name, h.value)).collect();
+            Ok(match response.saved_size {
+                Some(size) => HopResponse::saved(response.status, headers, response.url, size),
+                None => HopResponse::whole(response.status, headers, response.url, response.body),
+            })
+        })
+    }
+}
+
+/// The app's transport ([`crate::Platform::http`]), else vtop-core's default (none in the app
+/// build: vtop-core comes without reqwest), behind the route switch ([`crate::remote::route::Routed`]).
+pub(crate) fn current(shared: &Arc<Shared>) -> vtop_core::VtopResult<Arc<dyn Transport>> {
+    let inner = match &shared.http {
+        Some(transport) => transport.clone(),
+        None => vtop_core::client::default_transport(&crate::dev::vtop_config(shared))?,
+    };
+    Ok(Arc::new(crate::remote::route::Routed(
+        inner,
+        shared.clone(),
+    )))
+}
+
+/// The intermediate CA VTOP leaves out of its chain (PEM), for the app's TLS to trust too.
+pub fn vtop_intermediate_ca() -> String {
+    vtop_core::client::VITAP_INTERMEDIATE_CA_PEM.to_string()
+}
+
+#[cfg(test)]
+mod tests;

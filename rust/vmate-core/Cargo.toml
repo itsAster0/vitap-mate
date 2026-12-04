@@ -1,0 +1,45 @@
+[package]
+name = "vmate-core"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+description = "OS-neutral vitap-mate core runtime, orchestration, store, sync and remote routes"
+
+[features]
+default = ["proof", "udp"]
+# Account proof via TLSNotary (disable in fast dev builds).
+proof = ["dep:vtop-tlsn"]
+# UDP route via vtop-wire (disable in minimal builds).
+udp = ["dep:vtop-wire"]
+
+[dependencies]
+vmate-domain = { path = "../vmate-domain" }
+vtop-core = { path = "../vtop-core" }
+vtop-shared = { path = "../vtop-shared" }
+# The UDP route; its client runs on the app's sockets (`udp::UdpNetwork`), not tokio's.
+vtop-wire = { path = "../vtop-wire", default-features = false, optional = true }
+# The account proof's prover; it runs on any executor, so no tokio here either.
+vtop-tlsn = { path = "../vtop-tlsn", optional = true }
+futures = "0.3"
+# The app's own executor (runtime.rs): work that outlives its caller (the fetch queue, the sweep,
+# sync, consent timeouts) with task handles that cancel on drop, a timer and `unblock`. Not
+# tokio, and its sockets stay unused: the network is the platform's.
+smol = "2"
+async-trait = "0.1"
+serde = { workspace = true }
+serde_json = { workspace = true }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", default-features = false, features = ["registry", "std", "tracing-log"] }
+tracing-log = { version = "0.2", default-features = false, features = ["log-tracer", "std"] }
+
+[dev-dependencies]
+# Host tests have no app transport: vtop-core's reqwest one stands in (resolver 2 keeps this
+# feature out of the app build).
+vtop-core = { path = "../vtop-core", features = ["reqwest"] }
+tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread", "net", "io-util", "time", "sync"] }
+vtop-tlsn = { path = "../vtop-tlsn", features = ["fake-vtop"] }
+tokio-util = { version = "0.7", features = ["compat"] }
+
+[lints]
+workspace = true

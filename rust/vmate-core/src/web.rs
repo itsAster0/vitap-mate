@@ -1,0 +1,41 @@
+//! The in-app VTOP web view's session. The web view shares the app's cookie store
+//! (`CookieManager`, see [`crate::store::cookies`]), so nothing is copied: this only makes sure the
+//! session is signed in before the view loads VTOP. Port of the Flutter app's
+//! `vtop_webview_cookie_service.dart` (`loadVtopWebviewSession`), less its cookie copying.
+
+use tracing::info;
+use vtop_core::VtopError;
+use vtop_core::config::DEFAULT_BASE_URL;
+
+use crate::{Core, traced};
+use vmate_domain::contract::WebSession;
+use vmate_domain::policy::problem::CoreError;
+
+/// The page the Flutter app opens first: VTOP's signed-in dashboard.
+const START_PATH: &str = "/vtop/content?";
+
+impl Core {
+    /// The signed-in session for the web view, after VTOP confirmed it (signing in again with
+    /// the saved password when it had expired). With `force`, signs in again first (the web
+    /// view landed on VTOP's login page, or the student asked). Fails like a fetch: OTP
+    /// pending, password rejected, offline.
+    pub async fn web_session(&self, flow: String, force: bool) -> Result<WebSession, CoreError> {
+        traced("web_session", &flow, async {
+            if force {
+                let slot = self.current()?;
+                let seen = slot.read().await.logins;
+                self.relogin(&slot, seen).await?;
+            }
+            signed_in!(self, |client| client.verify_session())?;
+            info!(force, "web session");
+            Ok(WebSession {
+                base_url: DEFAULT_BASE_URL.to_string(),
+                start_url: format!("{DEFAULT_BASE_URL}{START_PATH}"),
+            })
+        })
+        .await
+    }
+}
+
+#[cfg(test)]
+mod tests;
