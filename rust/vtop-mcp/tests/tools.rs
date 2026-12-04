@@ -403,6 +403,18 @@ fn the_apps_semester_is_marked_current() {
         .map(|semester| semester["current"] == true)
         .collect();
     assert_eq!(flags, [false, true, false]);
+
+    let named = vtop_client::types::SemesterData {
+        semesters: vec![vtop_client::types::SemesterInfo {
+            id: "AP2025265".into(),
+            name: "Winter Semester 2025-26 Freshers".into(),
+        }],
+        update_time: 0,
+    };
+    let parsed = vtop_mcp::tools::mark_current(named, None);
+    assert_eq!(parsed["semesters"][0]["season"], "Winter");
+    assert_eq!(parsed["semesters"][0]["year"], "2025-26");
+    assert_eq!(parsed["semesters"][0]["note"], "Freshers");
 }
 
 #[test]

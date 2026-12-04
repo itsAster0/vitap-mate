@@ -7,6 +7,7 @@ publish = false
 description = "VTOP MCP tools, served by the engine (vtop-engine) behind the edge's /mcp"
 
 [dependencies]
+vtop-analytics = { path = "../vtop-analytics" }
 vtop-client = { path = "../vtop-client", features = ["reqwest"] }
 vmate-server = { path = "../vmate-server", features = ["http"] }
 axum = "0.8"

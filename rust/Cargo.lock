@@ -5032,6 +5032,7 @@ dependencies = [
  "tower",
  "tracing",
  "vmate-server",
+ "vtop-analytics",
  "vtop-client",
  "wiremock",
 ]

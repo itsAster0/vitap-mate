@@ -13,14 +13,17 @@ use rmcp::model::{
 };
 use rmcp::{ServerHandler, prompt_handler, schemars, tool, tool_handler, tool_router};
 use serde::{Deserialize, Serialize};
+use vtop_analytics::biometric::{validate_range, vtop_date};
+use vtop_analytics::records::Semester;
 use vtop_client::client::CourseFile;
 use vtop_client::course_pages::plain_id;
-use vtop_client::dates::{civil_date, day_number};
+use vtop_client::dates::day_number;
 use vtop_client::inputs::{BiometricDate, CourseFilePath, CourseId, CourseType, SemesterId};
 use vtop_client::spec::{self, PageSpec, Query};
 use vtop_client::types::StudentProfile;
-use vtop_client::{VTOP_HOST, VTOP_ORIGIN, VtopClient, VtopError, VtopResult};
+use vtop_client::{VTOP_HOST, VTOP_ORIGIN, VtopClient, VtopError, VtopResult, now_unix};
 
+use crate::analytics;
 use crate::bridge::SessionSource;
 
 /// Who calls a tool, put on the request by the auth layer: the access key, and the address its
@@ -150,9 +153,13 @@ pub fn mark_current(
         .semesters
         .iter()
         .map(|semester| {
+            let parsed = Semester::new(semester.id.clone(), semester.name.clone());
             serde_json::json!({
                 "id": semester.id,
                 "name": semester.name,
+                "season": parsed.season,
+                "year": parsed.year,
+                "note": parsed.note,
                 "current": current.as_deref() == Some(semester.id.as_str()),
             })
         })
@@ -209,14 +216,11 @@ pub(crate) fn input<T>(parsed: VtopResult<T>) -> Result<T, CallToolResult> {
     parsed.map_err(|error| tool_error(format!("invalid input: {error}")))
 }
 
-/// The most days get_biometric_range fetches, one VTOP request each.
-const MAX_BIOMETRIC_DAYS: i64 = 14;
-
 /// Files larger than this are not sent to the agent: base64 makes them a
 /// third bigger, and few agents read more.
 const MAX_FILE_BYTES: usize = 10 * 1024 * 1024;
 
-fn biometric_day(date: &BiometricDate) -> i64 {
+fn biometric_day(date: &BiometricDate) -> i32 {
     let mut parts = date
         .as_str()
         .split('/')
@@ -226,31 +230,18 @@ fn biometric_day(date: &BiometricDate) -> i64 {
         parts.next().unwrap_or(1),
         parts.next().unwrap_or(1970),
     );
-    day_number(day, month, year)
+    day_number(day, month, year) as i32
 }
 
 /// Every day from `from` to `to`, both included; at most
-/// [`MAX_BIOMETRIC_DAYS`].
+/// [`vtop_analytics::biometric::MAX_RANGE_DAYS`].
 pub fn biometric_days(from: &str, to: &str) -> VtopResult<Vec<BiometricDate>> {
     let (first, last) = (
         biometric_day(&BiometricDate::parse(from)?),
         biometric_day(&BiometricDate::parse(to)?),
     );
-    if last < first {
-        return Err(VtopError::ConfigurationError(
-            "to must not be before from".to_string(),
-        ));
-    }
-    if last - first >= MAX_BIOMETRIC_DAYS {
-        return Err(VtopError::ConfigurationError(format!(
-            "at most {MAX_BIOMETRIC_DAYS} days at a time"
-        )));
-    }
-    (first..=last)
-        .map(|days| {
-            let (year, month, day) = civil_date(days);
-            BiometricDate::parse(&format!("{day:02}/{month:02}/{year:04}"))
-        })
+    validate_range(first, last)?
+        .map(|day| BiometricDate::parse(&vtop_date(day)))
         .collect()
 }
 
@@ -329,16 +320,35 @@ impl VtopTools {
     where
         T: Serialize + Send + 'static,
     {
+        self.fetch_semester_with(parts, spec, semester_id, |data| data)
+            .await
+    }
+
+    /// [`Self::fetch`] for a semester page whose raw data is enriched before serialization.
+    async fn fetch_semester_with<T, U, F>(
+        &self,
+        parts: &Parts,
+        spec: &'static PageSpec<T>,
+        semester_id: &str,
+        enrich: F,
+    ) -> CallToolResult
+    where
+        T: Send + 'static,
+        U: Serialize,
+        F: Fn(T) -> U,
+    {
         let semester = match input(SemesterId::parse(semester_id)) {
             Ok(value) => value,
             Err(error) => return error,
         };
+        let enrich = &enrich;
         self.fetch(parts, |client| {
             let semester = semester.clone();
             async move {
                 client
                     .fetch(spec, &Query::for_semester(semester.as_str()))
                     .await
+                    .map(enrich)
             }
         })
         .await
@@ -391,7 +401,7 @@ impl VtopTools {
     }
 
     #[tool(
-        description = "Attendance summary for every course in a semester: classes attended, total classes, percentage and debar status (Permitted means allowed into the next exam), with the course_id and course_type that get_full_attendance takes.",
+        description = "Attendance summary for every course in a semester: raw VTOP records plus precomputed analytics (75% skip/attend buffers in sessions, VTOP vs exact percentage, advice, debarment summary, and skip-1/attend-1 projections), with the course_id and course_type that get_full_attendance takes.",
         annotations(read_only_hint = true)
     )]
     async fn get_attendance(
@@ -399,12 +409,17 @@ impl VtopTools {
         Parameters(args): Parameters<SemesterArgs>,
         Extension(parts): Extension<Parts>,
     ) -> CallToolResult {
-        self.fetch_semester(&parts, &spec::ATTENDANCE, &args.semester_id)
-            .await
+        self.fetch_semester_with(
+            &parts,
+            &spec::ATTENDANCE,
+            &args.semester_id,
+            analytics::enrich_attendance,
+        )
+        .await
     }
 
     #[tool(
-        description = "Class-by-class attendance for one course: date, slot, day and time, status and remark of each class.",
+        description = "Class-by-class attendance for one course: date, slot, day and time, status and remark of each class, plus precomputed analytics (present/OD/absent/unposted counts, current and longest streak, last missed date).",
         annotations(read_only_hint = true)
     )]
     async fn get_full_attendance(
@@ -438,13 +453,14 @@ impl VtopTools {
                         },
                     )
                     .await
+                    .map(analytics::enrich_full_attendance)
             }
         })
         .await
     }
 
     #[tool(
-        description = "Weekly timetable for a semester: each slot's day, start and end time, course, theory or lab, room, block, faculty and credits, plus the list of registered courses. It is the usual week only; holidays, exam days and other changes are in get_academic_calendar.",
+        description = "Weekly timetable for a semester: raw slots and courses plus precomputed analytics (ordered day schedule with back-to-back lab slots merged into single sessions, today's usual classes, next upcoming class per course, and combined course credits). It is the usual week only; holidays, exam days and other changes are in get_academic_calendar.",
         annotations(read_only_hint = true)
     )]
     async fn get_timetable(
@@ -452,12 +468,15 @@ impl VtopTools {
         Parameters(args): Parameters<SemesterArgs>,
         Extension(parts): Extension<Parts>,
     ) -> CallToolResult {
-        self.fetch_semester(&parts, &spec::TIMETABLE, &args.semester_id)
-            .await
+        let now = now_unix() as i64;
+        self.fetch_semester_with(&parts, &spec::TIMETABLE, &args.semester_id, move |data| {
+            analytics::enrich_timetable(data, now)
+        })
+        .await
     }
 
     #[tool(
-        description = "Marks for every course in a semester: each assessment (CATs, quizzes, assignments, FAT once published) with max marks, weightage, scored mark and weighted mark.",
+        description = "Marks for every course in a semester: raw assessments plus precomputed analytics (weighted total scored, assessed and remaining weightage, re-evaluation deduplication keeping the higher score, percentage and score band per course and assessment).",
         annotations(read_only_hint = true)
     )]
     async fn get_marks(
@@ -465,12 +484,17 @@ impl VtopTools {
         Parameters(args): Parameters<SemesterArgs>,
         Extension(parts): Extension<Parts>,
     ) -> CallToolResult {
-        self.fetch_semester(&parts, &spec::MARKS, &args.semester_id)
-            .await
+        self.fetch_semester_with(
+            &parts,
+            &spec::MARKS,
+            &args.semester_id,
+            analytics::enrich_marks,
+        )
+        .await
     }
 
     #[tool(
-        description = "Exam schedule of a semester, grouped by exam type (CAT-1, CAT-2, FAT): date, session, reporting and exam time, venue and seat for each course. Lab FATs are not listed; get_academic_calendar marks those days.",
+        description = "Exam schedule of a semester, grouped by exam type (CAT-I, CAT-II, FAT): raw records plus precomputed analytics (chronologically ordered groups and papers, parsed dates/times, formatted seats, done status in IST, and next upcoming exam paper). Lab FATs are not listed; get_academic_calendar marks those days.",
         annotations(read_only_hint = true)
     )]
     async fn get_exam_schedule(
@@ -478,12 +502,18 @@ impl VtopTools {
         Parameters(args): Parameters<SemesterArgs>,
         Extension(parts): Extension<Parts>,
     ) -> CallToolResult {
-        self.fetch_semester(&parts, &spec::EXAM_SCHEDULE, &args.semester_id)
-            .await
+        let now = now_unix() as i64;
+        self.fetch_semester_with(
+            &parts,
+            &spec::EXAM_SCHEDULE,
+            &args.semester_id,
+            move |data| analytics::enrich_exam_schedule(data, now),
+        )
+        .await
     }
 
     #[tool(
-        description = "Final grades for a semester: each course's grand total, grade and grading type (RG relative, AG absolute), with the course_id that get_grade_details takes.",
+        description = "Final grades for a semester: each course's grand total, grade and grading type (RG relative, AG absolute), plus precomputed analytics (exact credit-weighted semester GPA, total credits, pass/fail breakdown, grade counts and per-course grade points/credits), with the course_id that get_grade_details takes.",
         annotations(read_only_hint = true)
     )]
     async fn get_grades(
@@ -491,12 +521,31 @@ impl VtopTools {
         Parameters(args): Parameters<SemesterArgs>,
         Extension(parts): Extension<Parts>,
     ) -> CallToolResult {
-        self.fetch_semester(&parts, &spec::GRADES, &args.semester_id)
-            .await
+        let semester = match input(SemesterId::parse(&args.semester_id)) {
+            Ok(value) => value,
+            Err(error) => return error,
+        };
+        self.fetch(&parts, |client| {
+            let semester = semester.clone();
+            async move {
+                let grades = client
+                    .fetch(&spec::GRADES, &Query::for_semester(semester.as_str()))
+                    .await?;
+                let history = if grades.courses.is_empty() {
+                    None
+                } else {
+                    // Best-effort: semester GPA needs course credits from grade history, but
+                    // grades themselves still return cleanly if history cannot be fetched.
+                    client.fetch(&spec::GRADE_HISTORY, &Query::NONE).await.ok()
+                };
+                Ok(analytics::enrich_grades(grades, history))
+            }
+        })
+        .await
     }
 
     #[tool(
-        description = "Mark breakdown behind one course's grade, with the grade ranges (mark cutoffs for each grade) of that class.",
+        description = "Mark breakdown behind one course's grade, with normalized grade cutoffs, component section weighted totals (deduplicating re-evaluations) and score bands.",
         annotations(read_only_hint = true)
     )]
     async fn get_grade_details(
@@ -526,13 +575,14 @@ impl VtopTools {
                         },
                     )
                     .await
+                    .map(analytics::enrich_grade_details)
             }
         })
         .await
     }
 
     #[tool(
-        description = "Full grade history across all semesters: every course with credits, grade, exam month and earlier attempts, plus CGPA, credits registered and earned, and the count of each grade.",
+        description = "Full grade history across all semesters: every course with credits, grade, exam month and earlier attempts, plus CGPA, credits registered and earned, grade counts, and precomputed per-session GPAs and pass/fail breakdowns.",
         annotations(read_only_hint = true)
     )]
     async fn get_grade_history(
@@ -541,13 +591,16 @@ impl VtopTools {
         Extension(parts): Extension<Parts>,
     ) -> CallToolResult {
         self.fetch(&parts, |client| async move {
-            client.fetch(&spec::GRADE_HISTORY, &Query::NONE).await
+            client
+                .fetch(&spec::GRADE_HISTORY, &Query::NONE)
+                .await
+                .map(analytics::enrich_grade_history)
         })
         .await
     }
 
     #[tool(
-        description = "Biometric punches for one day: time and venue of each entry, at classes and the hostel.",
+        description = "Biometric punches for one day: time and venue of each entry at classes and the hostel, plus precomputed analytics (sorted newest first, entry/exit classification and counts, place and completion status).",
         annotations(read_only_hint = true)
     )]
     async fn get_biometric(
@@ -571,6 +624,7 @@ impl VtopTools {
                         },
                     )
                     .await
+                    .map(analytics::enrich_biometric)
             }
         })
         .await
@@ -639,7 +693,7 @@ fn for_agent(mut profile: StudentProfile) -> StudentProfile {
 #[tool_router(router = more_tools_router)]
 impl VtopTools {
     #[tool(
-        description = "Academic calendar of a semester, sorted by date: each entry has date (YYYY-MM-DD), kind (Instructional Day, Holiday, No Instructional Day, CAT - I…), group and note (WorkingDay, LAB FAT, a holiday's name…). A day can have several entries.",
+        description = "Academic calendar of a semester, sorted by date: raw entries plus precomputed analytics (today's class status and day-order override, remaining instructional days, upcoming exam, next holiday, exam spans and grouped notable events). A day can have several entries.",
         annotations(read_only_hint = true)
     )]
     async fn get_academic_calendar(
@@ -647,8 +701,14 @@ impl VtopTools {
         Parameters(args): Parameters<SemesterArgs>,
         Extension(parts): Extension<Parts>,
     ) -> CallToolResult {
-        self.fetch_semester(&parts, &spec::ACADEMIC_CALENDAR, &args.semester_id)
-            .await
+        let now = now_unix() as i64;
+        self.fetch_semester_with(
+            &parts,
+            &spec::ACADEMIC_CALENDAR,
+            &args.semester_id,
+            move |data| analytics::enrich_academic_calendar(data, now),
+        )
+        .await
     }
 
     #[tool(
@@ -803,17 +863,16 @@ impl VtopTools {
             async move {
                 let mut found = Vec::with_capacity(days.len());
                 for date in &days {
-                    found.push(
-                        client
-                            .fetch(
-                                &spec::BIOMETRIC,
-                                &Query {
-                                    semester: None,
-                                    args: &[("date", date.as_str())],
-                                },
-                            )
-                            .await?,
-                    );
+                    let day = client
+                        .fetch(
+                            &spec::BIOMETRIC,
+                            &Query {
+                                semester: None,
+                                args: &[("date", date.as_str())],
+                            },
+                        )
+                        .await?;
+                    found.push(analytics::enrich_biometric(day));
                 }
                 Ok(found)
             }
@@ -822,7 +881,7 @@ impl VtopTools {
     }
 
     #[tool(
-        description = "General (day) outing: the form state, student info, and current and past outing records.",
+        description = "General (day) outing: raw form state, student info and records, plus precomputed analytics (open status, allowed leaving/return windows, earliest valid leaving and default return times in IST, and requests with standing and upcoming highlights).",
         annotations(read_only_hint = true)
     )]
     async fn get_general_outing(
@@ -830,14 +889,18 @@ impl VtopTools {
         Parameters(_): Parameters<NoArgs>,
         Extension(parts): Extension<Parts>,
     ) -> CallToolResult {
+        let now = now_unix() as i64;
         self.fetch(&parts, |client| async move {
-            client.fetch(&spec::GENERAL_OUTING, &Query::NONE).await
+            client
+                .fetch(&spec::GENERAL_OUTING, &Query::NONE)
+                .await
+                .map(|data| analytics::enrich_general_outing(data, now))
         })
         .await
     }
 
     #[tool(
-        description = "Weekend outing: the form state, student info, and current and past outing records.",
+        description = "Weekend outing: raw form state, student info and records, plus precomputed analytics (open status, offered outing dates with weekdays, allowed days label, and requests with standing and upcoming highlights).",
         annotations(read_only_hint = true)
     )]
     async fn get_weekend_outing(
@@ -845,8 +908,12 @@ impl VtopTools {
         Parameters(_): Parameters<NoArgs>,
         Extension(parts): Extension<Parts>,
     ) -> CallToolResult {
+        let now = now_unix() as i64;
         self.fetch(&parts, |client| async move {
-            client.fetch(&spec::WEEKEND_OUTING, &Query::NONE).await
+            client
+                .fetch(&spec::WEEKEND_OUTING, &Query::NONE)
+                .await
+                .map(|data| analytics::enrich_weekend_outing(data, now))
         })
         .await
     }
@@ -982,6 +1049,11 @@ get_course_plan gives the course plan sheet.
 - The biometric log records entries at both classes and the hostel. Hostellers must \
 be back by 8:30 pm and may leave from 5 am (boys) or 6 am (girls); these times can \
 change.
+- Precomputed analytics: attendance, timetable, marks, exams, grades, grade history, \
+academic calendar, biometric and outing tools attach an `analytics` object computed by the \
+same calculator as the phone app alongside the raw VTOP fields. Prefer those exact numbers \
+(75% skip/attend buffers, exact vs VTOP percentage, semester/session GPA, merged lab slots, \
+weighted mark totals, offered outing dates) over manual arithmetic.
 - Common questions:
   - Classes today or on a date: get_timetable for that weekday, then \
 get_academic_calendar for that date.

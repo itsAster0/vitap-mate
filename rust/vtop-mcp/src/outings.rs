@@ -16,17 +16,18 @@ use rmcp::model::CallToolResult;
 use rmcp::{schemars, tool, tool_router};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
+use vtop_analytics::outing::form::{general_check, weekend_check, weekend_dates};
+use vtop_analytics::outing::time::outing_date;
+use vtop_analytics::outing::{
+    GeneralOutingCheck, GeneralOutingRules, OutingMoment, WeekendOutingRules,
+};
+use vtop_analytics::records::{ist_at, ist_day};
 use vtop_client::client::{
     GeneralOutingApplication, OutingKind, WeekendOutingApplication, check_weekend_outing,
 };
-use vtop_client::dates::{
-    self, civil_date, iso_date, minutes_in_india, month_short, today_in_india,
-};
+use vtop_client::dates::{self, iso_date};
 use vtop_client::inputs::{ContactNumber, OutingDate, OutingPassId, OutingTime};
-use vtop_client::outing::{
-    DayProblem, LeavingProblem, ReturningProblem, TextProblem, check_general, check_weekend, tidy,
-    weekend_dates,
-};
+use vtop_client::outing::tidy;
 use vtop_client::spec::{self, Query};
 use vtop_client::types::{GeneralOutingData, OutingStudent, WeekendOutingData};
 use vtop_client::{VtopError, VtopResult, now_unix};
@@ -123,77 +124,37 @@ fn outing_time(raw: &str) -> VtopResult<OutingTime> {
 
 /// `Sunday 11-Oct-2026`, the form the tools take dates in, with the
 /// weekday.
-fn date_label(day: i64) -> String {
-    let (year, month, date) = civil_date(day);
-    let month = month_short(month).unwrap_or("Jan");
-    format!("{} {date:02}-{month}-{year:04}", dates::weekday(day).name())
+fn date_label(day: i32) -> String {
+    let formatted = outing_date(day).map_or_else(
+        |_| iso_date(i64::from(day)),
+        |date| date.as_str().to_string(),
+    );
+    format!("{} {formatted}", dates::weekday(i64::from(day)).name())
 }
 
-/// `Sunday 11-Oct-2026 09:30`, for minutes since 1970 in India.
-fn moment_label(at: i64) -> String {
-    let minute = at.rem_euclid(1440);
-    format!(
-        "{} {:02}:{:02}",
-        date_label(at.div_euclid(1440)),
-        minute / 60,
-        minute % 60
-    )
-}
-
-fn text_message(label: &str, problem: TextProblem) -> String {
-    match problem {
-        TextProblem::Missing => format!("{label} must not be empty"),
-        TextProblem::TooLong { max_length } => {
-            format!("{label} must be at most {max_length} characters")
-        }
+fn moment(date: &OutingDate, time: OutingTime) -> OutingMoment {
+    OutingMoment {
+        day: date.day_number() as i32,
+        minute: i32::from(time.hour) * 60 + i32::from(time.minute),
     }
 }
 
-/// Why the app's rules refuse this general outing as of `now` (minutes
-/// since 1970 in India), the first problem only.
-fn general_problem(
+/// Checks a general outing against the shared `vtop-analytics` rules as of
+/// `now` `(day, minute)` in India.
+fn check_general_application(
     form: &GeneralOutingData,
     application: &GeneralOutingApplication,
-    now: i64,
-) -> Option<String> {
-    let at = |date: &OutingDate, time: OutingTime| {
-        date.day_number() * 1440 + i64::from(time.hour) * 60 + i64::from(time.minute)
-    };
-    let problems = check_general(
-        &form.rules(),
+    now: (i32, i32),
+) -> GeneralOutingCheck {
+    let rules = GeneralOutingRules::from(form);
+    general_check(
+        &rules,
         &application.place,
         &application.purpose,
-        at(&application.out_date, application.out_time),
-        at(&application.in_date, application.in_time),
+        moment(&application.out_date, application.out_time),
+        moment(&application.in_date, application.in_time),
         now,
-    );
-    let leaving = problems.leaving.map(|problem| match problem {
-        LeavingProblem::TooFarAhead { last_day } => format!(
-            "leaving date can be at most {} days ahead, so {} at the latest",
-            form.max_days_ahead,
-            date_label(last_day)
-        ),
-        LeavingProblem::OutsideHours => "leaving time is outside the allowed hours".into(),
-        LeavingProblem::TooSoon { earliest } => format!(
-            "VTOP needs 24 hours' notice: leave at or after {}",
-            moment_label(earliest)
-        ),
-    });
-    let returning = problems.returning.map(|problem| match problem {
-        ReturningProblem::OutsideHours => "return time is outside the allowed hours".into(),
-        ReturningProblem::NotAfterLeaving => "return must be after leaving".into(),
-    });
-    [
-        problems.place.map(|problem| text_message("place", problem)),
-        problems
-            .purpose
-            .map(|problem| text_message("purpose", problem)),
-        leaving,
-        returning,
-    ]
-    .into_iter()
-    .flatten()
-    .next()
+    )
 }
 
 /// Why the app's rules refuse this weekend outing as of `today` (a day
@@ -201,44 +162,31 @@ fn general_problem(
 fn weekend_problem(
     form: &WeekendOutingData,
     application: &WeekendOutingApplication,
-    today: i64,
+    today: i32,
 ) -> Option<String> {
-    let problems = check_weekend(
-        &form.rules(),
+    let rules = WeekendOutingRules::from(form);
+    let check = weekend_check(
+        &rules,
         &application.purpose,
-        Some(application.date.day_number()),
+        Some(application.date.day_number() as i32),
         application.contact_number.as_str(),
         today,
     );
-    let day = problems.day.map(|problem| match problem {
-        DayProblem::Missing => "pick a date".to_string(),
-        DayProblem::NotOffered => {
-            let offered: Vec<String> = weekend_dates(&form.rules(), today)
-                .into_iter()
-                .map(date_label)
-                .collect();
-            if offered.is_empty() {
-                "VTOP offers no weekend outing day right now".into()
-            } else {
-                format!(
-                    "date is not one VTOP offers; it offers {}",
-                    offered.join(", ")
-                )
-            }
+    let day = check.day.map(|message| {
+        let offered: Vec<String> = weekend_dates(&rules, today)
+            .into_iter()
+            .map(date_label)
+            .collect();
+        if offered.is_empty() {
+            "VTOP offers no weekend outing day right now".into()
+        } else {
+            format!("{message}; VTOP offers {}", offered.join(", "))
         }
     });
-    [
-        problems
-            .purpose
-            .map(|problem| text_message("purpose", problem)),
-        day,
-        problems
-            .contact
-            .map(|_| "contact number must be 10 digits".to_string()),
-    ]
-    .into_iter()
-    .flatten()
-    .next()
+    [check.purpose, day, check.contact]
+        .into_iter()
+        .flatten()
+        .next()
 }
 
 /// The code for `key` making exactly this request, good until `expires`.
@@ -393,7 +341,9 @@ impl VtopTools {
             let Some(student) = form.student.as_ref() else {
                 return tool_error(closed(&form.notice));
             };
-            if let Some(problem) = general_problem(&form, &application, minutes_in_india()) {
+            let check =
+                check_general_application(&form, &application, ist_at(now_unix() as i64 * 1000));
+            if let Some(problem) = check.first() {
                 return tool_error(format!("VTOP would not take this request: {problem}"));
             }
             let (out, back) = (
@@ -407,6 +357,7 @@ impl VtopTools {
                     "purpose": application.purpose,
                     "leaving": format!("{} {}, {out_time}", dates::weekday(out).name(), application.out_date.as_str()),
                     "returning": format!("{} {}, {in_time}", dates::weekday(back).name(), application.in_date.as_str()),
+                    "away": check.away,
                 },
                 "for": student_json(student),
                 "confirmation": new_confirmation(&caller.key, action, &fields),
@@ -496,7 +447,7 @@ impl VtopTools {
             if let Some(problem) = check_weekend_outing(&form, &application)
                 .err()
                 .map(|error| error.to_string())
-                .or_else(|| weekend_problem(&form, &application, today_in_india()))
+                .or_else(|| weekend_problem(&form, &application, ist_day(now_unix() as i64 * 1000)))
             {
                 return tool_error(format!("VTOP would not take this request: {problem}"));
             }
@@ -709,28 +660,28 @@ mod tests {
     #[test]
     fn general_outing_needs_24_hours_notice() {
         // Friday 06-Nov-2026, 10:00 in India.
-        let now = 20_763 * 1440 + 600;
+        let now = (20_763, 600);
         let form = general_form();
-        let check = |application| general_problem(&form, &application, now);
-        assert_eq!(
-            check(trip("07-Nov-2026", "10:00", "07-Nov-2026", "18:00")),
-            None
-        );
-        let soon = check(trip("07-Nov-2026", "09:59", "07-Nov-2026", "18:00")).unwrap();
-        assert_eq!(
-            soon,
-            "VTOP needs 24 hours' notice: leave at or after Saturday 07-Nov-2026 10:00"
-        );
+        let check = |application| check_general_application(&form, &application, now);
+        let ok = check(trip("07-Nov-2026", "10:00", "07-Nov-2026", "18:00"));
+        assert_eq!(ok.first(), None);
+        assert_eq!(ok.away.as_deref(), Some("Away for 8 h"));
+        let soon = check(trip("07-Nov-2026", "09:59", "07-Nov-2026", "18:00"))
+            .first()
+            .unwrap();
+        assert_eq!(soon, "Needs 24 h notice: leave after Sat 7 Nov, 10:00 AM");
         // Later today was fine before ("not in the past"); now it is not.
         assert!(
             check(trip("06-Nov-2026", "18:00", "06-Nov-2026", "20:00"))
+                .first()
                 .unwrap()
-                .contains("24 hours' notice")
+                .contains("24 h notice")
         );
         assert!(
             check(trip("07-Dec-2026", "10:00", "07-Dec-2026", "18:00"))
+                .first()
                 .unwrap()
-                .contains("at most 30 days ahead")
+                .contains("Up to 30 days ahead")
         );
         // No days ahead allows no day, where 0 used to mean no limit.
         let none_ahead = GeneralOutingData {
@@ -738,13 +689,14 @@ mod tests {
             ..general_form()
         };
         assert!(
-            general_problem(
+            check_general_application(
                 &none_ahead,
                 &trip("08-Nov-2026", "10:00", "08-Nov-2026", "18:00"),
                 now
             )
+            .first()
             .unwrap()
-            .contains("at most 0 days ahead")
+            .contains("Up to 0 days ahead")
         );
     }
 
@@ -788,7 +740,7 @@ mod tests {
         );
         assert_eq!(
             weekend_problem(&sundays, &outing_on("07-Nov-2026"), tuesday).as_deref(),
-            Some("date is not one VTOP offers; it offers Sunday 08-Nov-2026")
+            Some("Not a day VTOP offers; VTOP offers Sunday 08-Nov-2026")
         );
     }
 
