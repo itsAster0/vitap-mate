@@ -379,7 +379,7 @@ struct Shared {
     settings: Option<Arc<SettingsStore>>,
     /// The server account proofs are held to, and its roots, in place of VTOP's.
     #[cfg(all(test, feature = "proof"))]
-    proof_target: Mutex<Option<(String, vtop_tlsn::RootCertStore)>>,
+    proof_target: Mutex<Option<(String, Vec<vtop_proof::CertificateDer<'static>>)>>,
     /// Answers [`Core::page`] in place of VTOP: spec name and argument values to its JSON.
     #[cfg(test)]
     test_pages: Option<TestPages>,

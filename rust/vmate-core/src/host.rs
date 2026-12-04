@@ -44,7 +44,7 @@ pub trait NetPort: Send + Sync {
         headers: Vec<Header>,
         timeout_ms: u32,
     ) -> Result<ProofOpened, TransportError>;
-    async fn proof_ws_send(&self, id: u64, data: Vec<u8>) -> Result<(), TransportError>;
+    async fn proof_ws_send(&self, id: u64, frame: ProofFrame) -> Result<(), TransportError>;
     async fn proof_ws_receive(&self, id: u64) -> Result<Option<ProofFrame>, TransportError>;
     fn proof_ws_shutdown(&self, id: u64);
 }
@@ -169,8 +169,8 @@ struct ProofSocketHandle {
 
 #[async_trait::async_trait]
 impl ProofSocket for ProofSocketHandle {
-    async fn send(&self, data: Vec<u8>) -> Result<(), TransportError> {
-        self.net.proof_ws_send(self.id, data).await
+    async fn send(&self, frame: ProofFrame) -> Result<(), TransportError> {
+        self.net.proof_ws_send(self.id, frame).await
     }
 
     async fn receive(&self) -> Result<Option<ProofFrame>, TransportError> {
@@ -211,7 +211,7 @@ struct ProofAdapter {
         not(feature = "proof"),
         expect(
             dead_code,
-            reason = "only read by TlsnProver when feature \"proof\" is on"
+            reason = "only read by BurnProver when feature \"proof\" is on"
         )
     )]
     system: Arc<dyn SystemPort>,

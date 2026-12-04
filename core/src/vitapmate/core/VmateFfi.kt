@@ -22376,7 +22376,7 @@ interface NetPort {
     fun wsSend(id: ULong, text: String): Boolean
     fun wsDisconnect(id: ULong)
     suspend fun proofWsOpen(url: String, headers: List<Header>, timeoutMs: UInt): ProofOpened
-    suspend fun proofWsSend(id: ULong, `data`: ByteArray)
+    suspend fun proofWsSend(id: ULong, frame: ProofFrame)
     suspend fun proofWsReceive(id: ULong): ProofFrame?
     fun proofWsShutdown(id: ULong)
 }
@@ -22465,13 +22465,13 @@ object NetPortCallbacks {
     }
 
     @JvmStatic
-    fun proof_ws_send(handle: Long, id: Long, `data`: ByteArray, callbackToken: Long, callbackContext: Long) {
+    fun proof_ws_send(handle: Long, id: Long, frame: ByteArray, callbackToken: Long, callbackContext: Long) {
         val impl = NetPortMap.get(handle) ?: error("NetPortMap: invalid handle $handle")
-        val __boltffi_data_reader = WireReader(`data`)
-        val __boltffi_data_value = __boltffi_data_reader.readBytes()
+        val __boltffi_frame_reader = WireReader(frame)
+        val __boltffi_frame_value = ProofFrame.fromReader(__boltffi_frame_reader)
         boltffiLaunchCallback {
             try {
-                try { run { impl.proofWsSend(id.toULong(), __boltffi_data_value); Native.boltffi_async_callback_complete_Bytes(callbackToken, callbackContext, ByteArray(0)); Unit } } catch (__boltffi_proofWsSend_error: TransportError) { run { val __boltffi_proofWsSend_wire = WireWriterPool.acquire(__boltffi_proofWsSend_error.wireSize()); val __boltffi_proofWsSend_writer = __boltffi_proofWsSend_wire.writer; __boltffi_proofWsSend_error.writeTo(__boltffi_proofWsSend_writer); val __boltffi_proofWsSend_error_bytes = __boltffi_proofWsSend_wire.bytes(); Native.boltffi_async_callback_complete_Bytes_error(callbackToken, callbackContext, __boltffi_proofWsSend_error_bytes); __boltffi_proofWsSend_wire.close(); Unit } }
+                try { run { impl.proofWsSend(id.toULong(), __boltffi_frame_value); Native.boltffi_async_callback_complete_Bytes(callbackToken, callbackContext, ByteArray(0)); Unit } } catch (__boltffi_proofWsSend_error: TransportError) { run { val __boltffi_proofWsSend_wire = WireWriterPool.acquire(__boltffi_proofWsSend_error.wireSize()); val __boltffi_proofWsSend_writer = __boltffi_proofWsSend_wire.writer; __boltffi_proofWsSend_error.writeTo(__boltffi_proofWsSend_writer); val __boltffi_proofWsSend_error_bytes = __boltffi_proofWsSend_wire.bytes(); Native.boltffi_async_callback_complete_Bytes_error(callbackToken, callbackContext, __boltffi_proofWsSend_error_bytes); __boltffi_proofWsSend_wire.close(); Unit } }
             } catch (throwable: Throwable) {
                 Native.boltffi_async_callback_complete_Bytes_failure(callbackToken, callbackContext, throwable)
             }

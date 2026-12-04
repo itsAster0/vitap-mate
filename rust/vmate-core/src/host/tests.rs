@@ -94,7 +94,7 @@ struct FakeNetPort {
     ws_sent: Mutex<Vec<(u64, String)>>,
     ws_disconnected: Mutex<Vec<u64>>,
     proof_open_ok: Mutex<bool>,
-    proof_sent: Mutex<Vec<(u64, Vec<u8>)>>,
+    proof_sent: Mutex<Vec<(u64, ProofFrame)>>,
     proof_shutdowns: Mutex<Vec<u64>>,
 }
 
@@ -142,8 +142,8 @@ impl NetPort for FakeNetPort {
         }
     }
 
-    async fn proof_ws_send(&self, id: u64, data: Vec<u8>) -> Result<(), TransportError> {
-        self.proof_sent.lock().unwrap().push((id, data));
+    async fn proof_ws_send(&self, id: u64, frame: ProofFrame) -> Result<(), TransportError> {
+        self.proof_sent.lock().unwrap().push((id, frame));
         Ok(())
     }
 
@@ -385,7 +385,16 @@ async fn net_cookie_and_system_adapters_forward_to_ports() {
     else {
         panic!("expected open proof socket");
     };
-    proof_sock.send(vec![1, 2]).await.unwrap();
+    proof_sock
+        .send(ProofFrame::Binary { data: vec![1, 2] })
+        .await
+        .unwrap();
+    proof_sock
+        .send(ProofFrame::Text {
+            text: r#"{"reveal":"ok"}"#.into(),
+        })
+        .await
+        .unwrap();
     assert_eq!(
         proof_sock.receive().await.unwrap(),
         Some(ProofFrame::Text {
@@ -393,7 +402,18 @@ async fn net_cookie_and_system_adapters_forward_to_ports() {
         })
     );
     proof_sock.shutdown();
-    assert_eq!(*net.proof_sent.lock().unwrap(), vec![(42, vec![1, 2])]);
+    assert_eq!(
+        *net.proof_sent.lock().unwrap(),
+        vec![
+            (42, ProofFrame::Binary { data: vec![1, 2] }),
+            (
+                42,
+                ProofFrame::Text {
+                    text: r#"{"reveal":"ok"}"#.into()
+                }
+            ),
+        ]
+    );
     assert_eq!(*net.proof_shutdowns.lock().unwrap(), vec![42]);
     assert_eq!(proof.trust_roots(), vec![vec![0x30, 0x82]]);
 

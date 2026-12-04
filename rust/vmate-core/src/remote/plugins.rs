@@ -1,55 +1,48 @@
 //! Optional cryptography plugins behind Cargo features (`proof`).
 //!
-//! Keeping `vtop-tlsn` behind a trait here lets the rest of `remote` compile
+//! Keeping `vtop-proof` behind a trait here lets the rest of `remote` compile
 //! and type-check cleanly with `--no-default-features` while keeping default builds identical.
 
-use futures::channel::mpsc;
+use std::sync::Arc;
+
 use futures::future::BoxFuture;
 
 use crate::Core;
-use crate::remote::account_proof::failed;
+use crate::remote::account_proof::{ProofSocket, RelayCounters, failed};
 use vmate_domain::policy::problem::CoreError;
 
-/// One phase of an account proof, for timing logs.
-#[cfg_attr(
-    not(feature = "proof"),
-    expect(
-        dead_code,
-        reason = "only emitted by TlsnProver when feature \"proof\" is on"
-    )
-)]
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum ProofPhase {
-    Setup,
-    Tls,
-    Prove,
-    Close,
-}
-
-/// Why an [`IdentityProver`] run failed.
+/// Why an [`IdentityProver`] relay fetch failed.
 pub(crate) struct ProveError {
-    /// True when the prover itself refused the page (its reason beats the engine's).
+    /// True when the prover itself refused the VTOP page (its reason beats the verifier's).
     pub(crate) refused: bool,
     pub(crate) message: String,
+    /// An early text message from the verifier before the relay finished (e.g. `challenge_invalid`).
+    pub(crate) early_text: Option<String>,
 }
 
-/// A prepared proof (statement and root certificates) ready to run over an open WebSocket.
+/// Locally-verified `/vtop/content` proof holding the ephemeral P-256 scalar until VTOP logout
+/// is confirmed. Dropping without calling [`Self::into_reveal_json`] zeroizes the scalar.
+pub(crate) trait CapturedReveal: Send {
+    /// The registration number proven from `/vtop/content`.
+    fn regno(&self) -> Option<&str>;
+
+    /// Serializes `{"reveal":"<64-hex>"}` and consumes `self`, zeroizing the scalar.
+    fn into_reveal_json(self: Box<Self>) -> Result<String, CoreError>;
+}
+
+/// A prepared proof (statement and root certificates) ready to fetch over an open WebSocket relay.
 pub(crate) trait PreparedProof: Send {
-    fn prove<'a>(
+    fn fetch<'a>(
         self: Box<Self>,
-        from_socket: mpsc::UnboundedReceiver<Vec<u8>>,
-        to_socket: mpsc::UnboundedSender<Vec<u8>>,
-        on_phase: Box<dyn FnMut(ProofPhase) + Send + 'a>,
-    ) -> BoxFuture<'a, Result<(), ProveError>>;
+        socket: Arc<dyn ProofSocket>,
+        counters: &'a RelayCounters,
+    ) -> BoxFuture<'a, Result<Box<dyn CapturedReveal>, ProveError>>;
 }
 
-/// Account-identity proof plugin (TLSNotary when `feature = "proof"`, unavailable stub otherwise).
+/// Account-identity proof plugin (Burn-After-Proving when `feature = "proof"`, unavailable stub otherwise).
 pub(crate) trait IdentityProver: Send + Sync {
     /// Fails immediately when account proofs are disabled in this build.
     fn check_available(&self) -> Result<(), CoreError>;
-
-    /// Max bytes coalesced into one outgoing WebSocket binary message.
-    fn max_message(&self) -> usize;
 
     /// Extracts VTOP's `JSESSIONID` if its shape can be carried by the prover.
     fn session_id(&self, cookies: &str) -> Option<String>;
@@ -68,7 +61,7 @@ pub(crate) trait IdentityProver: Send + Sync {
 pub(crate) fn identity_prover() -> &'static dyn IdentityProver {
     #[cfg(feature = "proof")]
     {
-        &TlsnProver
+        &BurnProver
     }
     #[cfg(not(feature = "proof"))]
     {
@@ -77,19 +70,72 @@ pub(crate) fn identity_prover() -> &'static dyn IdentityProver {
 }
 
 #[cfg(feature = "proof")]
-pub(crate) struct TlsnProver;
+pub(crate) struct BurnProver;
 
 #[cfg(feature = "proof")]
-struct TlsnPrepared {
-    stmt: vtop_tlsn::statement::Statement,
-    roots: vtop_tlsn::RootCertStore,
+struct BurnPrepared {
+    stmt: vtop_proof::statement::Statement,
+    roots: Vec<vtop_proof::CertificateDer<'static>>,
     session_id: String,
 }
 
 #[cfg(feature = "proof")]
-impl TlsnProver {
+struct BurnCaptured(vtop_proof::prover::CapturedProof);
+
+#[cfg(feature = "proof")]
+impl CapturedReveal for BurnCaptured {
+    fn regno(&self) -> Option<&str> {
+        self.0.proven.page.get("regno").map(String::as_str)
+    }
+
+    fn into_reveal_json(self: Box<Self>) -> Result<String, CoreError> {
+        vtop_proof::protocol::RevealMessage::from_scalar(&self.0.scalar)
+            .to_json()
+            .map_err(|error| failed(error.to_string()))
+    }
+}
+
+#[cfg(feature = "proof")]
+struct SocketRelay<'a> {
+    socket: Arc<dyn ProofSocket>,
+    counters: &'a RelayCounters,
+    early_text: Option<String>,
+}
+
+#[cfg(feature = "proof")]
+impl vtop_proof::prover::RelayTransport for SocketRelay<'_> {
+    async fn send_bytes(&mut self, bytes: &[u8]) -> vtop_proof::ProofResult<()> {
+        self.counters.count_up(bytes.len());
+        self.socket
+            .send(crate::remote::account_proof::ProofFrame::Binary {
+                data: bytes.to_vec(),
+            })
+            .await
+            .map_err(|error| vtop_proof::ProofError::Transport(error.to_string()))
+    }
+
+    async fn recv_bytes(&mut self) -> vtop_proof::ProofResult<Option<Vec<u8>>> {
+        match self.socket.receive().await {
+            Ok(Some(crate::remote::account_proof::ProofFrame::Binary { data })) => {
+                self.counters.count_down(data.len());
+                Ok(Some(data))
+            }
+            Ok(Some(crate::remote::account_proof::ProofFrame::Text { text })) => {
+                self.early_text = Some(text);
+                Ok(None)
+            }
+            Ok(None) => Ok(None),
+            Err(error) => Err(vtop_proof::ProofError::Transport(error.to_string())),
+        }
+    }
+}
+
+#[cfg(feature = "proof")]
+impl BurnProver {
     /// The server proofs are held to and its roots: VTOP's, or a test's fake one.
-    fn proof_target(core: &Core) -> Result<(String, vtop_tlsn::RootCertStore), CoreError> {
+    fn proof_target(
+        core: &Core,
+    ) -> Result<(String, Vec<vtop_proof::CertificateDer<'static>>), CoreError> {
         #[cfg(test)]
         if let Some(target) = core
             .shared
@@ -100,70 +146,64 @@ impl TlsnProver {
         {
             return Ok(target);
         }
-        let phone = (core.shared.proof.as_ref()).map_or_default(|network| network.trust_roots());
-        let roots =
-            vtop_tlsn::session::vtop_roots(phone).map_err(|error| failed(format!("{error:#}")))?;
-        Ok((vtop_tlsn::content::VTOP_HOST.into(), roots))
+        let phone = core
+            .shared
+            .proof
+            .as_ref()
+            .map_or_default(|network| network.trust_roots());
+        let roots = phone
+            .into_iter()
+            .map(vtop_proof::CertificateDer::from)
+            .collect();
+        Ok((vtop_proof::content::VTOP_HOST.into(), roots))
     }
 }
 
 #[cfg(feature = "proof")]
-impl PreparedProof for TlsnPrepared {
-    fn prove<'a>(
+impl PreparedProof for BurnPrepared {
+    fn fetch<'a>(
         self: Box<Self>,
-        from_socket: mpsc::UnboundedReceiver<Vec<u8>>,
-        to_socket: mpsc::UnboundedSender<Vec<u8>>,
-        mut on_phase: Box<dyn FnMut(ProofPhase) + Send + 'a>,
-    ) -> BoxFuture<'a, Result<(), ProveError>> {
-        use futures::{SinkExt, StreamExt};
-        use vtop_tlsn::session::Phase;
-
+        socket: Arc<dyn ProofSocket>,
+        counters: &'a RelayCounters,
+    ) -> BoxFuture<'a, Result<Box<dyn CapturedReveal>, ProveError>> {
         Box::pin(async move {
-            let fill = vtop_tlsn::session::Fill {
-                values: [("JSESSIONID", self.session_id.as_str())].into(),
+            let mut relay = SocketRelay {
+                socket,
+                counters,
+                early_text: None,
             };
-            let sink = to_socket.sink_map_err(std::io::Error::other);
-            let pipe = vtop_tlsn::session::Pipe::new(from_socket.map(Ok), sink);
-            let done = |phase| {
-                let mapped = match phase {
-                    Phase::Setup => ProofPhase::Setup,
-                    Phase::Tls => ProofPhase::Tls,
-                    Phase::Prove => ProofPhase::Prove,
-                    Phase::Close => ProofPhase::Close,
-                };
-                on_phase(mapped);
-            };
-            // On the heap: tlsn's futures are large, and Kotlin's threads' stacks small.
-            let proved = Box::pin(vtop_tlsn::session::prove_phased(
-                pipe,
+            match vtop_proof::prover::fetch_over_relay(
+                &mut relay,
                 &self.stmt,
-                &fill,
-                self.roots,
-                vtop_client::sync::sleep,
-                done,
-            ));
-            proved.await.map(drop).map_err(|error| ProveError {
-                refused: error
-                    .downcast_ref::<vtop_tlsn::session::Refused>()
-                    .is_some(),
-                message: format!("{error:#}"),
-            })
+                &self.session_id,
+                &self.roots,
+            )
+            .await
+            {
+                Ok(captured) => Ok(Box::new(BurnCaptured(captured)) as Box<dyn CapturedReveal>),
+                Err(error) => Err(ProveError {
+                    refused: matches!(
+                        error,
+                        vtop_proof::ProofError::Statement(_)
+                            | vtop_proof::ProofError::Http(_)
+                            | vtop_proof::ProofError::Pattern(_)
+                    ),
+                    message: error.to_string(),
+                    early_text: relay.early_text,
+                }),
+            }
         })
     }
 }
 
 #[cfg(feature = "proof")]
-impl IdentityProver for TlsnProver {
+impl IdentityProver for BurnProver {
     fn check_available(&self) -> Result<(), CoreError> {
         Ok(())
     }
 
-    fn max_message(&self) -> usize {
-        vtop_tlsn::session::MAX_MESSAGE
-    }
-
     fn session_id(&self, cookies: &str) -> Option<String> {
-        vtop_tlsn::content::session_id(cookies).ok()
+        vtop_proof::content::session_id(cookies).ok()
     }
 
     fn prepare(
@@ -173,12 +213,12 @@ impl IdentityProver for TlsnProver {
         device: &str,
         session_id: String,
     ) -> Result<Box<dyn PreparedProof>, CoreError> {
-        let binding = vtop_tlsn::content::binding(ticket, device);
+        let binding = vtop_proof::content::binding(ticket, device);
         let (host, roots) = Self::proof_target(core)?;
-        let stmt = vtop_tlsn::content::Content { host, binding }
+        let stmt = vtop_proof::content::Content { host, binding }
             .statement()
-            .map_err(|error| failed(format!("{error:#}")))?;
-        Ok(Box::new(TlsnPrepared {
+            .map_err(|error| failed(error.to_string()))?;
+        Ok(Box::new(BurnPrepared {
             stmt,
             roots,
             session_id,
@@ -193,10 +233,6 @@ pub(crate) struct DisabledProver;
 impl IdentityProver for DisabledProver {
     fn check_available(&self) -> Result<(), CoreError> {
         Err(failed("account proof is unavailable in this build"))
-    }
-
-    fn max_message(&self) -> usize {
-        64 << 10
     }
 
     fn session_id(&self, _cookies: &str) -> Option<String> {

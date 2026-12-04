@@ -1,8 +1,8 @@
 # Everything of vitapmate's on hawk (the Linode fedora-in-maa, 2 GB), in /opt/vmate. `bun run deploy`
 # copies this file, writes the env files and runs `docker compose up -d` (hawk/up.sh). hawk's
 # Caddy (infra repo, services/edge) publishes Convex on vmate.aster0.dev and sends /proof to the
-# verifier here, else to its standby on nest. Each service is capped so a spike kills only itself;
-# the caps add up past 2 GB, but none of them sits near its cap for long.
+# verifier here. Each service is capped so a spike kills only itself; the caps add up past 2 GB,
+# but none of them sits near its cap for long.
 name: vmate
 
 services:
@@ -53,16 +53,15 @@ services:
       driver: json-file
       options: { max-size: 10m, max-file: "3" }
 
-  # The account proof's verifier (rust/vtop-verifier): stateless, it relays the phone's TLS to
-  # VTOP and reports the verdict to Convex with VERIFIER_TOKEN (verifier.env), the only secret it
-  # gets. It reaches Convex's HTTP actions over this compose's network. A proof takes about 140 MB
-  # and a few seconds of CPU, so two at once on hawk's one vCPU; more wait in its queue (pinged
-  # every 10 s). Only Caddy reaches it. Behind Caddy, one hop.
+  # The account proof's verifier (rust/vtop-verifier): stateless Burn-After-Proving relay and
+  # TLS 1.2 verifier (<1 ms CPU and <=264 KiB buffered per proof), reporting verdicts to Convex
+  # with VERIFIER_TOKEN (verifier.env), the only secret it gets. It reaches Convex's HTTP actions
+  # over this compose's network. Only Caddy reaches it. Behind Caddy, one hop.
   verifier:
     image: ${VERIFIER_IMAGE:?}
     restart: unless-stopped
-    mem_limit: 400m
-    memswap_limit: 400m
+    mem_limit: 256m
+    memswap_limit: 256m
     cpus: 0.8
     ports:
       - "127.0.0.1:8091:8080"
@@ -70,8 +69,8 @@ services:
     environment:
       CONVEX_URL: http://backend:3211
       PORT: "8080"
-      MAX_PROOFS: "2"
-      MAX_QUEUE: "32"
+      MAX_PROOFS: "64"
+      MAX_QUEUE: "128"
       QUEUE_WAIT_SECS: "60"
       PROXY_HOPS: "1"
       RUST_LOG: warn,vtop_verifier=info

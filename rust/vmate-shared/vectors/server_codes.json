@@ -18,13 +18,6 @@
     "vtop_unreachable",
     "proof_pending"
   ],
-  "engine": [
-    "session_expired",
-    "invalid_credentials",
-    "authentication_failed",
-    "otp_expired",
-    "vtop_unavailable",
-    "vtop_timeout"
-  ],
+  "engine": [],
   "phone": ["server_error", "identity_failed"]
 }

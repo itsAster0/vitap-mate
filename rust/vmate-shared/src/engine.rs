@@ -15,11 +15,7 @@ pub const LOGIN: &str = "/engine/login";
 /// mail-otp routes: `{cookies}` answers `{ownerHash, registrationNumber}`,
 /// `401` when VTOP refuses it.
 pub const MAIL_OWNER: &str = "/internal/mail-otp/owner";
-/// Engine: verifies a phone's TLSNotary proof of its regno (vtop-tlsn), a
-/// WebSocket the edge opens as `GET ?device=<id>&challenge=<hex>` after it
-/// checked and consumed that device's challenge. Binary messages carry the
-/// tlsn session both ways; the engine's last message is one text frame, a
-/// [`ProofVerdict`], which the edge keeps from the phone.
+/// Legacy engine proof route (superseded by `vtop-verifier`'s Burn-After-Proving `/proof`).
 pub const PROOF_VERIFY: &str = "/engine/proof";
 /// Engine: evicts the MCP server's in-memory session and key caches for the
 /// given SHA-256 hex key hashes.

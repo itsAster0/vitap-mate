@@ -9,8 +9,8 @@
 //   compose, hawk/compose.yaml, which hawk/up.sh copies to /opt/vmate and starts. The
 //   engine and verifier images are built on nest and pushed to GHCR; hawk logs in
 //   only for the pull. Convex's ENGINE_URL is the engine on hawk's NetBird address.
-// - Verifier standby on nest (its NetBird address): hawk's Caddy sends /proof to hawk's
-//   verifier, else nest's (the infra repo's Caddyfile).
+//   The verifier runs Burn-After-Proving (<1 ms CPU, ~264 KiB max per proof), so
+//   hawk handles high concurrency directly without a nest standby.
 // - Mail: the `vmate-mail` Worker, which hands forwarded OTP mail to Convex,
 //   with its retry queue.
 // - Proxy: the `vmate-proxy` Worker on vmate-proxy.aster0.dev (the Proxy route).
@@ -35,8 +35,6 @@ import * as Redacted from "effect/Redacted";
 const DOMAIN = "vmate.aster0.dev";
 const CONVEX_URL = `https://${DOMAIN}`;
 const HAWK_IP = "172.232.115.40";
-/** nest's NetBird address: the verifier's standby is published there only. */
-const NEST_IP = "100.126.222.47";
 /** The GHCR images; hawk logs in only to pull them (hawk/up.sh). */
 const ENGINE_IMAGE = "ghcr.io/itsaster0/vitapmate-engine";
 const VERIFIER_IMAGE = "ghcr.io/itsaster0/vitapmate-verifier";
@@ -100,34 +98,6 @@ const VerifierImage = Effect.gen(function* () {
     build: { context: "../rust", dockerfile: "Dockerfile.verifier", platform: "linux/amd64" },
   });
 });
-
-/** The verifier's standby on nest: hawk's Caddy sends /proof here while hawk's is down. nest has
- * the cores, so it takes more proofs at once. Its only secret is VERIFIER_TOKEN. */
-const NestVerifier = (image: Image) =>
-  Effect.gen(function* () {
-    return yield* Docker.Container("NestVerifier", {
-      context: yield* nest,
-      name: "vmate-verifier",
-      image,
-      ports: [{ external: `${NEST_IP}:8091`, internal: 8080 }],
-      environment: {
-        CONVEX_URL,
-        PORT: "8080",
-        VERIFIER_TOKEN: yield* convexEnv("VERIFIER_TOKEN"),
-        MAX_PROOFS: "6",
-        MAX_QUEUE: "64",
-        QUEUE_WAIT_SECS: "60",
-        // Behind hawk's Caddy: one hop.
-        PROXY_HOPS: "1",
-        RUST_LOG: "warn,vtop_verifier=info",
-      },
-      memory: "1g",
-      start: true,
-      restart: "unless-stopped",
-      logDriver: "json-file",
-      logOptions: { "max-size": "10m", "max-file": "3" },
-    }).pipe(adopt(true));
-  });
 
 export const Mail = Effect.gen(function* () {
   const queue = yield* Cloudflare.Queues.Queue("MailQueue", { name: "vmate-mail-retry" }).pipe(adopt(true));
@@ -202,9 +172,8 @@ export default Alchemy.Stack(
     const engine = yield* EngineImage;
     const verifier = yield* VerifierImage;
     yield* Hawk(engine, verifier);
-    const standby = yield* NestVerifier(verifier);
     const mail = yield* Mail;
     const proxy = yield* Proxy;
-    return { verifierStandby: standby.name, mail: mail.workerName, proxy: proxy.url };
+    return { mail: mail.workerName, proxy: proxy.url };
   }),
 );

@@ -197,9 +197,13 @@ class AndroidNetPort internal constructor(
         }
     }
 
-    override suspend fun proofWsSend(id: ULong, data: ByteArray) {
+    override suspend fun proofWsSend(id: ULong, frame: ProofFrame) {
         val state = proofSockets[id] ?: throw TransportError.Other("closed")
-        if (!state.socket.sendBinary(data)) throw TransportError.Other("closed")
+        val sent = when (frame) {
+            is ProofFrame.Binary -> state.socket.sendBinary(frame.data)
+            is ProofFrame.Text -> state.socket.send(frame.text)
+        }
+        if (!sent) throw TransportError.Other("closed")
     }
 
     override suspend fun proofWsReceive(id: ULong): ProofFrame? {

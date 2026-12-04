@@ -25,20 +25,8 @@ pub enum ServerCode {
     PhoneNotFound,
     SessionInvalid,
     VtopUnreachable,
-    /// A proof ticket the engine hasn't said proved or failed yet.
+    /// A proof ticket the verifier hasn't said proved or failed yet.
     ProofPending,
-    /// The engine's: VTOP's session ran out.
-    SessionExpired,
-    /// The engine's: VTOP turned the saved password down.
-    InvalidCredentials,
-    /// The engine's: VTOP turned the OTP down.
-    AuthenticationFailed,
-    /// The engine's: the OTP ran out before it was sent.
-    OtpExpired,
-    /// The engine's: VTOP didn't answer, or answered with an error page.
-    VtopUnavailable,
-    /// The engine's: VTOP took too long.
-    VtopTimeout,
     /// The phone's: a failure with no code (or a server that crashed).
     ServerError,
     /// The phone's: proving who the student is failed.
@@ -49,7 +37,7 @@ pub enum ServerCode {
 
 impl ServerCode {
     /// Every code but [`Self::Unknown`], for the contract test.
-    pub const KNOWN: [Self; 24] = [
+    pub const KNOWN: [Self; 18] = [
         Self::Unauthenticated,
         Self::DeviceRemoved,
         Self::RefreshReused,
@@ -66,12 +54,6 @@ impl ServerCode {
         Self::SessionInvalid,
         Self::VtopUnreachable,
         Self::ProofPending,
-        Self::SessionExpired,
-        Self::InvalidCredentials,
-        Self::AuthenticationFailed,
-        Self::OtpExpired,
-        Self::VtopUnavailable,
-        Self::VtopTimeout,
         Self::ServerError,
         Self::IdentityFailed,
     ];
@@ -94,12 +76,6 @@ impl ServerCode {
             "session_invalid" => Self::SessionInvalid,
             "vtop_unreachable" => Self::VtopUnreachable,
             "proof_pending" => Self::ProofPending,
-            "session_expired" => Self::SessionExpired,
-            "invalid_credentials" => Self::InvalidCredentials,
-            "authentication_failed" => Self::AuthenticationFailed,
-            "otp_expired" => Self::OtpExpired,
-            "vtop_unavailable" => Self::VtopUnavailable,
-            "vtop_timeout" => Self::VtopTimeout,
             "server_error" => Self::ServerError,
             "identity_failed" => Self::IdentityFailed,
             other => Self::Unknown(other.to_string()),
@@ -124,12 +100,6 @@ impl ServerCode {
             Self::SessionInvalid => "session_invalid",
             Self::VtopUnreachable => "vtop_unreachable",
             Self::ProofPending => "proof_pending",
-            Self::SessionExpired => "session_expired",
-            Self::InvalidCredentials => "invalid_credentials",
-            Self::AuthenticationFailed => "authentication_failed",
-            Self::OtpExpired => "otp_expired",
-            Self::VtopUnavailable => "vtop_unavailable",
-            Self::VtopTimeout => "vtop_timeout",
             Self::ServerError => "server_error",
             Self::IdentityFailed => "identity_failed",
             Self::Unknown(code) => code,

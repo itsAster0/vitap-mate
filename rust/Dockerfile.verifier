@@ -1,4 +1,4 @@
-# The TLSNotary verifier (vtop-verifier), with this folder as context. Stateless: it needs
+# The Burn-After-Proving verifier (vtop-verifier), with this folder as context. Stateless: it needs
 # CONVEX_URL and VERIFIER_TOKEN, and serves the phone's `GET /proof?ticket=` WebSocket.
 FROM rust:1.100-slim-bookworm AS build
 WORKDIR /src

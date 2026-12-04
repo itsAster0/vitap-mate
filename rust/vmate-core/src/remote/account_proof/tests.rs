@@ -1,44 +1,37 @@
-//! Account calls without an identity prove first: a real tlsn prover in the core, over a fake
-//! [`ProofNetwork`] that plays the engine's `/proof` (it checks the ticket, verifies against
-//! vtop-tlsn's fake VTOP and answers as the engine does), then trade the ticket for a JWT.
+//! Account calls without an identity prove first: a real Burn-After-Proving prover in the core,
+//! over a fake [`ProofNetwork`] that plays `vtop-verifier`'s `/proof` (relays raw TLS 1.2 bytes to
+//! `vtop-proof`'s fake VTOP, waits for the scalar reveal after VTOP logout, verifies in <1 ms and
+//! answers as the verifier does), then trades the ticket for a JWT.
 
-#[cfg(feature = "proof")]
 use std::net::SocketAddr;
-#[cfg(feature = "proof")]
 use std::sync::{Arc, Mutex};
+use std::time::{SystemTime, UNIX_EPOCH};
 
-#[cfg(feature = "proof")]
 use serde_json::{Value, json};
-#[cfg(feature = "proof")]
-use tokio::io::{AsyncReadExt, AsyncWriteExt, DuplexStream, ReadHalf, WriteHalf};
-#[cfg(feature = "proof")]
-use tokio_util::compat::TokioAsyncReadCompatExt;
-#[cfg(feature = "proof")]
-use vtop_tlsn::content::binding;
-#[cfg(feature = "proof")]
-use vtop_tlsn::fake::{self, Page};
-#[cfg(feature = "proof")]
-use vtop_tlsn::session::{self, MAX_MESSAGE};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::sync::mpsc;
+use vtop_proof::UnixTime;
+use vtop_proof::content::binding;
+use vtop_proof::fake::{self, Page};
+use vtop_proof::protocol::RevealMessage;
+use vtop_proof::tls12;
 
 use super::*;
-#[cfg(feature = "proof")]
 use crate::remote::backend::Kind;
-#[cfg(feature = "proof")]
 use crate::remote::consent;
-#[cfg(feature = "proof")]
 use crate::test_edge::{CHALLENGE, Edge, paths, serve, signed_in};
-#[cfg(feature = "proof")]
 use crate::transport::Header;
 use vmate_domain::server::ProofConnectivity;
 
-/// The engine's part, for one proof per open.
-#[cfg(feature = "proof")]
+/// The verifier's part, for one proof per open.
 struct FakeNetwork {
     vtop: SocketAddr,
-    /// The proving install's id, as the server hands it to the engine with the ticket.
+    /// The proving install's id, as the server hands it to the verifier with the ticket.
     device: String,
     /// The URLs opened.
     opened: Mutex<Vec<String>>,
+    /// Every text frame (scalar reveal) sent by the prover over any socket.
+    reveals_sent: Arc<Mutex<Vec<String>>>,
     /// Opening never answers (a link gone quiet).
     hang: bool,
     /// Tokio handle so the fake verifier can spawn even when called from smol (`vtop-rt`) threads.
@@ -47,44 +40,46 @@ struct FakeNetwork {
     gate: Mutex<Option<(smol::channel::Sender<()>, smol::channel::Receiver<()>)>>,
 }
 
-#[cfg(feature = "proof")]
 struct FakeSocket {
-    rx: tokio::sync::Mutex<ReadHalf<DuplexStream>>,
-    tx: tokio::sync::Mutex<WriteHalf<DuplexStream>>,
-    last: tokio::sync::Mutex<Option<tokio::sync::oneshot::Receiver<String>>>,
+    to_verifier: Mutex<Option<mpsc::UnboundedSender<ProofFrame>>>,
+    from_verifier: tokio::sync::Mutex<mpsc::UnboundedReceiver<ProofFrame>>,
+    reveals_sent: Arc<Mutex<Vec<String>>>,
 }
 
-#[cfg(feature = "proof")]
 #[async_trait::async_trait]
 impl ProofSocket for FakeSocket {
-    async fn send(&self, data: Vec<u8>) -> Result<(), TransportError> {
-        assert!(data.len() <= MAX_MESSAGE);
-        let mut tx = self.tx.lock().await;
-        tx.write_all(&data)
-            .await
-            .map_err(|e| TransportError::Other {
-                reason: e.to_string(),
-            })
+    async fn send(&self, frame: ProofFrame) -> Result<(), TransportError> {
+        if let ProofFrame::Text { text } = &frame {
+            self.reveals_sent.lock().unwrap().push(text.clone());
+        }
+        let tx = self.to_verifier.lock().unwrap().clone();
+        let Some(tx) = tx else {
+            return Err(TransportError::Other {
+                reason: "closed".into(),
+            });
+        };
+        tx.send(frame).map_err(|_| TransportError::Other {
+            reason: "closed".into(),
+        })
     }
 
     async fn receive(&self) -> Result<Option<ProofFrame>, TransportError> {
-        let mut buf = vec![0; 64 << 10];
-        let n = self.rx.lock().await.read(&mut buf).await.unwrap_or(0);
-        if n > 0 {
-            buf.truncate(n);
-            return Ok(Some(ProofFrame::Binary { data: buf }));
-        }
-        // The engine's end of the pipe is gone: its answer comes last.
-        let Some(last) = self.last.lock().await.take() else {
-            return Ok(None);
-        };
-        Ok(last.await.ok().map(|text| ProofFrame::Text { text }))
+        Ok(self.from_verifier.lock().await.recv().await)
     }
 
-    fn shutdown(&self) {}
+    fn shutdown(&self) {
+        let _ = self.to_verifier.lock().unwrap().take();
+    }
 }
 
-#[cfg(feature = "proof")]
+fn now_unix() -> UnixTime {
+    let secs = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    UnixTime::since_unix_epoch(Duration::from_secs(secs))
+}
+
 #[async_trait::async_trait]
 impl ProofNetwork for FakeNetwork {
     fn trust_roots(&self) -> Vec<Vec<u8>> {
@@ -115,35 +110,81 @@ impl ProofNetwork for FakeNetwork {
                 body: body.to_string().into_bytes(),
             });
         }
-        let (phone, engine) = tokio::io::duplex(1 << 20);
-        let (last_tx, last_rx) = tokio::sync::oneshot::channel();
+        let (c2s_tx, mut c2s_rx) = mpsc::unbounded_channel::<ProofFrame>();
+        let (s2c_tx, s2c_rx) = mpsc::unbounded_channel::<ProofFrame>();
         let (vtop, device) = (self.vtop, self.device.clone());
         self.rt.spawn(async move {
             let stmt = fake::statement(binding(CHALLENGE, &device));
-            let dial = async move {
-                tokio::net::TcpStream::connect(vtop)
-                    .await
-                    .map(|s| s.compat())
+            let Ok(stream) = tokio::net::TcpStream::connect(vtop).await else {
+                let _ = s2c_tx.send(ProofFrame::Text {
+                    text: json!({ "code": "proof_failed", "error": "dial failed" }).to_string(),
+                });
+                return;
             };
-            let proven = session::verify(
-                engine.compat(),
-                &stmt,
-                fake::roots(),
-                dial,
-                tokio::time::sleep,
-            )
-            .await;
-            let last = match proven {
+            let (mut tcp_rx, mut tcp_tx_opt) = {
+                let (r, w) = stream.into_split();
+                (r, Some(w))
+            };
+            let mut transcript_c2s = Vec::new();
+            let mut transcript_s2c = Vec::new();
+            let mut buf = [0u8; 4096];
+            let mut vtop_eof = false;
+            let reveal_text = loop {
+                tokio::select! {
+                    n = tcp_rx.read(&mut buf), if !vtop_eof => {
+                        match n {
+                            Ok(0) => vtop_eof = true,
+                            Ok(n) => {
+                                let chunk = buf[..n].to_vec();
+                                transcript_s2c.extend_from_slice(&chunk);
+                                if s2c_tx.send(ProofFrame::Binary { data: chunk }).is_err() {
+                                    return;
+                                }
+                            }
+                            Err(_) => vtop_eof = true,
+                        }
+                    }
+                    msg = c2s_rx.recv() => {
+                        match msg {
+                            Some(ProofFrame::Binary { data }) => {
+                                transcript_c2s.extend_from_slice(&data);
+                                if let Some(tcp_tx) = tcp_tx_opt.as_mut()
+                                    && tcp_tx.write_all(&data).await.is_err()
+                                {
+                                    tcp_tx_opt = None;
+                                }
+                            }
+                            Some(ProofFrame::Text { text }) => break text,
+                            None => return,
+                        }
+                    }
+                }
+            };
+            drop(tcp_tx_opt);
+            drop(tcp_rx);
+            let answer = match RevealMessage::from_json(&reveal_text)
+                .and_then(|msg| msg.scalar())
+                .and_then(|scalar| {
+                    tls12::verify(
+                        &transcript_c2s,
+                        &transcript_s2c,
+                        &scalar,
+                        &stmt,
+                        &fake::roots(),
+                        now_unix(),
+                    )
+                }) {
                 Ok(proven) => json!({ "ok": true, "registrationNumber": proven.page["regno"] }),
-                Err(e) => json!({ "code": "proof_failed", "error": format!("{e:#}") }),
+                Err(e) => json!({ "code": "proof_failed", "error": e.to_string() }),
             };
-            last_tx.send(last.to_string()).unwrap();
+            let _ = s2c_tx.send(ProofFrame::Text {
+                text: answer.to_string(),
+            });
         });
-        let (rx, tx) = tokio::io::split(phone);
         let socket = FakeSocket {
-            rx: rx.into(),
-            tx: tx.into(),
-            last: Some(last_rx).into(),
+            to_verifier: Mutex::new(Some(c2s_tx)),
+            from_verifier: tokio::sync::Mutex::new(s2c_rx),
+            reveals_sent: self.reveals_sent.clone(),
         };
         Ok(ProofSocketOpened::Open {
             socket: Arc::new(socket),
@@ -153,7 +194,6 @@ impl ProofNetwork for FakeNetwork {
 
 /// A core signed in as [`ME`] with the fake VTOP's session, its server the mock one, and
 /// account proofs going to the fake VTOP through a [`FakeNetwork`].
-#[cfg(feature = "proof")]
 async fn setup(name: &str, page: Page) -> (Core, Arc<Mutex<Edge>>, String, Arc<FakeNetwork>) {
     let dir = std::env::temp_dir().join(format!("vmate-core-proof-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
@@ -162,10 +202,13 @@ async fn setup(name: &str, page: Page) -> (Core, Arc<Mutex<Edge>>, String, Arc<F
     let server = serve(edge.clone()).await;
     std::fs::write(dir.join(crate::remote::edge::SERVER_FILE), &server).unwrap();
     let core = signed_in(&dir, server.clone());
+    // Seed a persisted session.json so we can verify burn-after-proving removes it.
+    std::fs::write(dir.join(SESSION), b"{}").unwrap();
     let network = Arc::new(FakeNetwork {
         vtop: fake::serve(page).await,
         device: core.registration().0,
         opened: Mutex::default(),
+        reveals_sent: Arc::default(),
         hang: name.starts_with("hang"),
         rt: tokio::runtime::Handle::current(),
         gate: Mutex::default(),
@@ -176,7 +219,6 @@ async fn setup(name: &str, page: Page) -> (Core, Arc<Mutex<Edge>>, String, Arc<F
 
 /// `core` with its proofs going through `network` to the fake VTOP (the server state starts
 /// over: the session and the files stay).
-#[cfg(feature = "proof")]
 fn on_network(core: Core, network: Option<Arc<FakeNetwork>>) -> Core {
     let shared = crate::Shared {
         proof: network.map(|n| n as Arc<dyn ProofNetwork>),
@@ -192,7 +234,6 @@ fn on_network(core: Core, network: Option<Arc<FakeNetwork>>) -> Core {
     }
 }
 
-#[cfg(feature = "proof")]
 fn can(edge: &Arc<Mutex<Edge>>, path: &str, status: u16, body: Value) {
     let mut edge = edge.lock().unwrap();
     edge.canned
@@ -201,10 +242,8 @@ fn can(edge: &Arc<Mutex<Edge>>, path: &str, status: u16, body: Value) {
         .push_back((status, body));
 }
 
-#[cfg(feature = "proof")]
 const VIEW: &str = r#"{ "thisPhone": true, "keys": [] }"#;
 
-#[cfg(feature = "proof")]
 fn view(edge: &Arc<Mutex<Edge>>) {
     can(
         edge,
@@ -214,9 +253,8 @@ fn view(edge: &Arc<Mutex<Edge>>) {
     );
 }
 
-#[cfg(feature = "proof")]
 #[tokio::test(flavor = "multi_thread")]
-async fn no_identity_proves_and_trades_the_ticket_for_a_jwt() {
+async fn no_identity_proves_burns_session_lazily_and_trades_ticket_for_jwt() {
     let (core, edge, server, network) = setup("proves", Page::Honest).await;
     let gate = consent::tests::no(&core);
     view(&edge);
@@ -226,6 +264,32 @@ async fn no_identity_proves_and_trades_the_ticket_for_a_jwt() {
     let ws = server.replacen("http://", "ws://", 1);
     let opened = network.opened.lock().unwrap().clone();
     assert_eq!(opened, [format!("{ws}/proof?ticket={CHALLENGE}")]);
+    // Exactly one reveal frame went out, only after VTOP logout + confirmation.
+    assert_eq!(network.reveals_sent.lock().unwrap().len(), 1);
+    // VTOP saw verify_session (/vtop/content), logout (/vtop/logout), confirm_logged_out
+    // (/vtop/content -> 302), and NO eager re-login!
+    {
+        let edge = edge.lock().unwrap();
+        assert!(edge.vtop_logged_out);
+        assert_eq!(
+            edge.vtop_paths,
+            ["/vtop/content", "/vtop/logout", "/vtop/content"]
+        );
+    }
+    // Local persisted session.json was cleared and the in-memory client is unauthenticated
+    // so the next VTOP fetch lazily re-logs in over the user's chosen route.
+    assert!(!core.at(SESSION).exists());
+    {
+        let slot = core.current().unwrap();
+        let session = slot.read().await;
+        assert!(!session.client.is_authenticated());
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "test verifying local cookies were cleared after burn"
+        )]
+        let cookies = session.client.cookie_header();
+        assert!(cookies.is_none());
+    }
     // Connected apps reads whether the server can wake this phone too.
     assert_eq!(
         paths(&edge),
@@ -259,7 +323,56 @@ async fn no_identity_proves_and_trades_the_ticket_for_a_jwt() {
     assert_eq!(paths(&edge).len(), 6);
 }
 
-#[cfg(feature = "proof")]
+#[tokio::test(flavor = "multi_thread")]
+async fn burn_logout_failure_aborts_and_sends_zero_reveal_frames() {
+    let (core, edge, _server, network) = setup("burn-logout-500", Page::Honest).await;
+    edge.lock().unwrap().vtop_logout_status = Some(500);
+
+    let error = core.connected_apps("f".into()).await.unwrap_err();
+    let CoreError::Other { reason } = error else {
+        panic!("{error:?}");
+    };
+    assert!(
+        reason.starts_with("Could not prove who you are"),
+        "{reason}"
+    );
+    // HARD INVARIANT: scalar is NEVER revealed when logout fails.
+    assert!(
+        network.reveals_sent.lock().unwrap().is_empty(),
+        "must send zero reveal frames when logout fails"
+    );
+    assert_eq!(paths(&edge), ["auth:proveStart"]);
+    assert!(core.device().refresh.is_none());
+    assert!(core.at(SESSION).exists());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn burn_confirm_still_logged_in_aborts_and_sends_zero_reveal_frames() {
+    let (core, edge, _server, network) = setup("burn-confirm-200", Page::Honest).await;
+    // VTOP answers 302 to /vtop/logout, but /vtop/content still serves 200 OK with authorizedIDX!
+    edge.lock().unwrap().vtop_logout_ignored = true;
+
+    let error = core.connected_apps("f".into()).await.unwrap_err();
+    let CoreError::Other { reason } = error else {
+        panic!("{error:?}");
+    };
+    assert!(
+        reason.starts_with("Could not prove who you are"),
+        "{reason}"
+    );
+    // HARD INVARIANT: scalar is NEVER revealed unless VTOP confirms logout.
+    assert!(
+        network.reveals_sent.lock().unwrap().is_empty(),
+        "must send zero reveal frames when confirm_logged_out returns false"
+    );
+    assert_eq!(paths(&edge), ["auth:proveStart"]);
+    assert!(core.device().refresh.is_none());
+    assert_eq!(
+        edge.lock().unwrap().vtop_paths,
+        ["/vtop/content", "/vtop/logout", "/vtop/content"]
+    );
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_refused_refresh_token_is_dropped_and_proved_again_once() {
     let (core, edge, server, network) = setup("refused", Page::Honest).await;
@@ -286,7 +399,6 @@ async fn a_refused_refresh_token_is_dropped_and_proved_again_once() {
     assert_eq!(core.device().refresh.unwrap().token, "vrt_1");
 }
 
-#[cfg(feature = "proof")]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_lost_token_answer_trades_the_ticket_in_again_without_a_second_proof() {
     let (core, edge, _server, network) = setup("lost", Page::Honest).await;
@@ -314,11 +426,11 @@ async fn a_lost_token_answer_trades_the_ticket_in_again_without_a_second_proof()
     assert_eq!(core.device().refresh.unwrap().token, "vrt_1");
 }
 
-#[cfg(feature = "proof")]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_failed_proof_fails_the_call_cleanly() {
-    // The fake VTOP signs the session in, but sets a cookie: the prover refuses to prove it.
-    let (core, edge, _server, _) = setup("failed", Page::SetsCookie).await;
+    // The fake VTOP signs the session in, but sets a cookie: the prover refuses to prove it
+    // locally before burning the live VTOP session.
+    let (core, edge, _server, network) = setup("failed", Page::SetsCookie).await;
     let error = core.connected_apps("f".into()).await.unwrap_err();
     let CoreError::Other { reason } = error else {
         panic!("{error:?}");
@@ -328,11 +440,12 @@ async fn a_failed_proof_fails_the_call_cleanly() {
         "{reason}"
     );
     assert!(reason.contains("sets a cookie"), "{reason}");
+    assert!(network.reveals_sent.lock().unwrap().is_empty());
+    assert!(!edge.lock().unwrap().vtop_logged_out);
     assert_eq!(paths(&edge), ["auth:proveStart"]);
     assert!(core.device().refresh.is_none());
 }
 
-#[cfg(feature = "proof")]
 #[tokio::test(flavor = "multi_thread")]
 async fn the_engines_refusal_and_a_missing_network_are_clear_errors() {
     let (core, edge, _server, _) = setup("refusal", Page::Honest).await;
@@ -348,7 +461,6 @@ async fn the_engines_refusal_and_a_missing_network_are_clear_errors() {
     assert!(!paths(&edge).contains(&"auth:token".to_string()));
 }
 
-#[cfg(feature = "proof")]
 #[tokio::test(flavor = "multi_thread")]
 async fn an_unasked_call_never_proves() {
     let (core, edge, _server, network) = setup("unasked", Page::Honest).await;
@@ -360,7 +472,6 @@ async fn an_unasked_call_never_proves() {
     assert!(edge.lock().unwrap().requests.is_empty());
 }
 
-#[cfg(feature = "proof")]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_session_id_the_proof_cannot_carry_fails_before_the_server() {
     let (core, edge, _server, network) = setup("bad-cookie", Page::Honest).await;
@@ -379,7 +490,6 @@ async fn a_session_id_the_proof_cannot_carry_fails_before_the_server() {
     assert!(paths(&edge).is_empty());
 }
 
-#[cfg(feature = "proof")]
 fn wifi() -> ProofConnectivity {
     ProofConnectivity {
         unmetered: true,
@@ -388,7 +498,6 @@ fn wifi() -> ProofConnectivity {
     }
 }
 
-#[cfg(feature = "proof")]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_background_proof_gets_the_refresh_token_once() {
     let (core, edge, _server, network) = setup("background", Page::Honest).await;
@@ -415,7 +524,6 @@ async fn a_background_proof_gets_the_refresh_token_once() {
     assert_eq!(paths(&edge).len(), 2);
 }
 
-#[cfg(feature = "proof")]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_second_background_proof_joins_the_running_one() {
     let (core, edge, _server, network) = setup("background-join", Page::Honest).await;
@@ -450,7 +558,6 @@ async fn a_second_background_proof_joins_the_running_one() {
     assert_eq!(paths(&edge), ["auth:proveStart", "auth:token"]);
 }
 
-#[cfg(feature = "proof")]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_background_proof_with_a_token_kept_does_nothing() {
     let (core, edge, server, network) = setup("background-kept", Page::Honest).await;
@@ -466,7 +573,6 @@ async fn a_background_proof_with_a_token_kept_does_nothing() {
     assert!(paths(&edge).is_empty());
 }
 
-#[cfg(feature = "proof")]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_background_proof_out_of_time_fails_and_keeps_nothing() {
     let (core, edge, _server, network) = setup("hang-background", Page::Honest).await;
@@ -477,13 +583,12 @@ async fn a_background_proof_out_of_time_fails_and_keeps_nothing() {
         .await
         .unwrap_err();
     assert!(error.to_string().contains("took too long"), "{error}");
-    // The socket waits for VTOP's session check, so the engine never holds an idle one.
+    // The socket waits for VTOP's session check, so the verifier never holds an idle one.
     assert_eq!(network.opened.lock().unwrap().len(), 0);
     assert_eq!(paths(&edge), ["auth:proveStart"]);
     assert!(core.device().refresh.is_none());
 }
 
-#[cfg(feature = "proof")]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_call_started_during_a_background_proof_waits_for_its_jwt() {
     let (core, edge, _server, network) = setup("background-wait", Page::Honest).await;
@@ -507,23 +612,4 @@ async fn a_call_started_during_a_background_proof_waits_for_its_jwt() {
             "devices:info"
         ]
     );
-}
-
-#[test]
-fn queued_pieces_join_into_messages_of_at_most_the_cap() {
-    let (tx, mut rx) = mpsc::unbounded::<Vec<u8>>();
-    for _ in 0..3 {
-        tx.unbounded_send(vec![1; 30 << 10]).unwrap();
-    }
-    tx.unbounded_send(vec![2; 10]).unwrap();
-    let cap = plugins::identity_prover().max_message();
-    let (mut message, mut held) = (rx.try_recv().unwrap(), None);
-    join_ready(&mut rx, &mut message, &mut held, cap);
-    assert_eq!(message.len(), 60 << 10);
-    let mut message = held.take().unwrap();
-    join_ready(&mut rx, &mut message, &mut held, cap);
-    assert_eq!(message.len(), (30 << 10) + 10);
-    assert!(held.is_none());
-    drop(tx);
-    assert!(rx.try_recv().is_err());
 }

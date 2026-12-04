@@ -4,16 +4,16 @@ version = "0.1.0"
 edition = "2024"
 license = "MIT"
 publish = false
-description = "The TLSNotary verifier of a phone's account proof: stateless, it relays the phone's TLS to VTOP and reports the verdict to Convex"
+description = "The Burn-After-Proving verifier of a phone's account proof: stateless, it relays the phone's TLS 1.2 to VTOP, verifies the revealed scalar, and reports the verdict to Convex"
 
 [dependencies]
 vtop-client = { path = "../vtop-client", features = ["reqwest"] }
 vmate-server = { path = "../vmate-server", features = ["http"] }
 vmate-shared = { path = "../vmate-shared" }
-vtop-tlsn = { path = "../vtop-tlsn", features = ["mozilla-certs"] }
+vtop-proof = { path = "../vtop-proof" }
 axum = { version = "0.8", features = ["ws"] }
-tokio = { workspace = true, features = ["rt-multi-thread", "macros", "net", "signal", "time", "sync"] }
-tokio-util = { version = "0.7", features = ["compat", "rt"] }
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "net", "io-util", "signal", "time", "sync"] }
+tokio-util = { version = "0.7", features = ["rt"] }
 futures = "0.3"
 reqwest = { workspace = true }
 serde = { workspace = true }
@@ -22,7 +22,7 @@ async-trait = "0.1"
 tracing = "0.1"
 
 [dev-dependencies]
-vtop-tlsn = { path = "../vtop-tlsn", features = ["fake-vtop"] }
+vtop-proof = { path = "../vtop-proof", features = ["fake-vtop"] }
 tokio = { workspace = true, features = ["test-util"] }
 tokio-tungstenite = "0.29"
 wiremock = "0.6"

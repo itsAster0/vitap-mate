@@ -8,8 +8,8 @@ description = "OS-neutral vitap-mate core runtime, orchestration, store, sync an
 
 [features]
 default = ["proof"]
-# Account proof via TLSNotary (disable in fast dev builds).
-proof = ["dep:vtop-tlsn"]
+# Account proof via Burn-After-Proving TLS 1.2 (disable in fast dev builds).
+proof = ["dep:vtop-proof"]
 
 [dependencies]
 convex-client = { path = "../convex-client" }
@@ -18,7 +18,7 @@ vtop-analytics = { path = "../vtop-analytics" }
 vtop-client = { path = "../vtop-client" }
 vmate-shared = { path = "../vmate-shared" }
 # The account proof's prover; it runs on any executor, so no tokio here either.
-vtop-tlsn = { path = "../vtop-tlsn", optional = true }
+vtop-proof = { path = "../vtop-proof", optional = true }
 futures = "0.3"
 # The app's own executor (runtime.rs): work that outlives its caller (the fetch queue, the sweep,
 # sync, consent timeouts) with task handles that cancel on drop, a timer and `unblock`. Not
@@ -36,8 +36,7 @@ tracing-log = { version = "0.2", default-features = false, features = ["log-trac
 # feature out of the app build).
 vtop-client = { path = "../vtop-client", features = ["reqwest"] }
 tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread", "net", "io-util", "time", "sync"] }
-vtop-tlsn = { path = "../vtop-tlsn", features = ["fake-vtop"] }
-tokio-util = { version = "0.7", features = ["compat"] }
+vtop-proof = { path = "../vtop-proof", features = ["fake-vtop"] }
 
 [lints]
 workspace = true

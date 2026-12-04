@@ -163,11 +163,9 @@ pub async fn fetch_over_relay<R: RelayTransport>(
     let request_bytes = statement.render(&values)?;
 
     let mut root_store = RootCertStore::empty();
-    for cert in roots {
-        root_store
-            .add(cert.clone())
-            .map_err(|e| ProofError::Certificate(format!("bad root certificate: {e}")))?;
-    }
+    // Skip unparsable legacy entries from a device's system CA store while strictly validating
+    // the bundled Sectigo intermediate below.
+    let _ = root_store.add_parsable_certificates(roots.iter().cloned());
     let bundled = CertificateDer::from_pem_slice(SECTIGO_DV_R36.as_bytes())
         .map_err(|e| ProofError::Certificate(format!("bad bundled intermediate PEM: {e}")))?;
     root_store

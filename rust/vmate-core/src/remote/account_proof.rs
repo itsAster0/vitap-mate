@@ -1,31 +1,37 @@
-//! The account proof (the contract's "Identity: TLSNotary only"): how this phone shows the server
-//! who the student is without the VTOP session leaving it. It proves its regno with TLSNotary
-//! (vtop-tlsn): `auth:proveStart` hands out a one-use ticket, the phone opens
-//! `wss://<host>/proof?ticket=`, which goes straight to the engine; the engine dials VTOP and
-//! relays this phone's TLS to it, then checks the proof, which reveals the page's regno and hides
-//! the session id. The engine marks the ticket proved and says so as the socket's last message;
-//! the phone then trades the ticket for its JWT (`auth:token`, [`crate::remote::backend`]). So no
-//! consent is asked: no session goes.
+//! The account proof (Burn-After-Proving over TLS 1.2): how this phone shows the server who the
+//! student is without ever exposing a live VTOP session.
+//!
+//! 1. `auth:proveStart` hands out a one-use ticket; the phone opens `wss://<host>/proof?ticket=`
+//!    and fetches `/vtop/content?n=<binding>` over TLS 1.2 (`P-256` + EMS) through the verifier's
+//!    raw TCP relay while capturing its ephemeral ECDHE scalar `x`.
+//! 2. Before revealing `x`, the phone burns the `JSESSIONID` directly with VTOP over its chosen
+//!    Direct/Proxy route (`POST /vtop/logout` + `confirm_logged_out`). If logout fails or VTOP does
+//!    not affirmatively confirm the session is dead, the prover fails closed: it shuts down the
+//!    socket and drops (zeroizes) `x` without ever sending a reveal frame.
+//! 3. Only after VTOP confirms the session is dead does the phone send `{"reveal":"<64-hex>"}`.
+//!    The verifier replays the TLS 1.2 transcript in <1 ms, marks the ticket proved, and replies
+//!    with `{"ok":true,"registrationNumber":"..."}`. The phone trades the ticket for its JWT
+//!    (`auth:token`, [`crate::remote::backend`]). Local `session.json` is cleared so the next
+//!    VTOP fetch lazily re-logs in over the user's chosen route.
 //!
 //! Kotlin carries the WebSocket ([`ProofNetwork`]), as it carries VTOP's hops (`transport.rs`);
-//! without one, proving fails. The session id and ticket are never logged.
+//! without one, proving fails. The session id, scalar and ticket are never logged.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
-use futures::future::{Either, join, join3, select};
-use futures::{StreamExt, channel::mpsc};
+use futures::future::{Either, join, select};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tracing::{info, warn};
 use vtop_client::VtopError;
 
-use crate::Core;
 use crate::device::EdgeError;
 use crate::remote::backend::Kind;
-use crate::remote::plugins::{self, ProofPhase};
+use crate::remote::plugins;
 use crate::transport::{Header, TransportError};
+use crate::{Core, SESSION};
 pub use vmate_domain::host::{ProofFrame, ProofOpened};
 use vmate_domain::policy::problem::CoreError;
 use vmate_domain::policy::server_code::ServerCode;
@@ -64,19 +70,19 @@ pub trait ProofNetwork: Send + Sync {
         not(feature = "proof"),
         expect(
             dead_code,
-            reason = "only called by TlsnProver when feature \"proof\" is on"
+            reason = "only called by BurnProver when feature \"proof\" is on"
         )
     )]
     fn trust_roots(&self) -> Vec<Vec<u8>>;
 }
 
-/// One WebSocket. `send` and `receive` are called at the same time; `receive` keeps the
-/// order frames arrived in (the engine's last text often comes right before its close), and
-/// `shutdown` makes a pending `receive` return promptly.
+/// One WebSocket. `send` carries raw TLS bytes as [`ProofFrame::Binary`] and the final scalar
+/// reveal as [`ProofFrame::Text`]; `receive` keeps the order frames arrived in, and `shutdown`
+/// makes a pending `receive` return promptly.
 #[async_trait::async_trait]
 pub trait ProofSocket: Send + Sync {
-    /// Sends one binary message.
-    async fn send(&self, data: Vec<u8>) -> Result<(), TransportError>;
+    /// Sends one binary or text message.
+    async fn send(&self, frame: ProofFrame) -> Result<(), TransportError>;
     /// The next message; None once the socket closed.
     async fn receive(&self) -> Result<Option<ProofFrame>, TransportError>;
     /// Closes the socket (named `shutdown` rather than `close` to avoid clashing with
@@ -84,7 +90,7 @@ pub trait ProofSocket: Send + Sync {
     fn shutdown(&self);
 }
 
-/// The engine's last message when it proved.
+/// The verifier's last message when it proved.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Proved {
@@ -124,21 +130,38 @@ impl Drop for Shut {
     }
 }
 
+/// Byte and frame counts across the proof WebSocket.
+#[derive(Default)]
+pub(crate) struct RelayCounters {
+    up_msgs: AtomicU64,
+    up_bytes: AtomicU64,
+    down_msgs: AtomicU64,
+    down_bytes: AtomicU64,
+}
+
+impl RelayCounters {
+    pub(crate) fn count_up(&self, len: usize) {
+        self.up_msgs.fetch_add(1, Ordering::Relaxed);
+        self.up_bytes.fetch_add(len as u64, Ordering::Relaxed);
+    }
+
+    pub(crate) fn count_down(&self, len: usize) {
+        self.down_msgs.fetch_add(1, Ordering::Relaxed);
+        self.down_bytes.fetch_add(len as u64, Ordering::Relaxed);
+    }
+}
+
 /// A proof's step timings (ms) and its traffic each way, for its one log line: numbers only,
-/// never the ticket or the session.
+/// never the ticket, scalar or session.
 #[derive(Default)]
 struct Stats {
     verify_ms: AtomicU64,
     prove_start_ms: AtomicU64,
     ws_open_ms: AtomicU64,
-    setup_ms: AtomicU64,
-    tls_ms: AtomicU64,
-    zk_ms: AtomicU64,
-    close_ms: AtomicU64,
-    up_msgs: AtomicU64,
-    up_bytes: AtomicU64,
-    down_msgs: AtomicU64,
-    down_bytes: AtomicU64,
+    relay_ms: AtomicU64,
+    burn_ms: AtomicU64,
+    reveal_ms: AtomicU64,
+    io: RelayCounters,
 }
 
 fn since(at: Instant) -> u64 {
@@ -148,11 +171,6 @@ fn since(at: Instant) -> u64 {
 impl Stats {
     fn set(field: &AtomicU64, ms: u64) {
         field.store(ms, Ordering::Relaxed);
-    }
-
-    fn count(msgs: &AtomicU64, bytes: &AtomicU64, len: usize) {
-        msgs.fetch_add(1, Ordering::Relaxed);
-        bytes.fetch_add(len as u64, Ordering::Relaxed);
     }
 
     /// The proof's line, `outcome` "proved" or why not; `auth:token`'s time is on the
@@ -166,36 +184,15 @@ impl Stats {
             verify_session_ms = get(&self.verify_ms),
             prove_start_ms = get(&self.prove_start_ms),
             ws_open_ms = get(&self.ws_open_ms),
-            tlsn_setup_ms = get(&self.setup_ms),
-            tls_ms = get(&self.tls_ms),
-            zk_prove_ms = get(&self.zk_ms),
-            close_ms = get(&self.close_ms),
-            up_msgs = get(&self.up_msgs),
-            up_bytes = get(&self.up_bytes),
-            down_msgs = get(&self.down_msgs),
-            down_bytes = get(&self.down_bytes),
+            relay_ms = get(&self.relay_ms),
+            burn_ms = get(&self.burn_ms),
+            reveal_ms = get(&self.reveal_ms),
+            up_msgs = get(&self.io.up_msgs),
+            up_bytes = get(&self.io.up_bytes),
+            down_msgs = get(&self.io.down_msgs),
+            down_bytes = get(&self.io.down_bytes),
             "proof timings"
         );
-    }
-}
-
-/// Joins what the prover has queued meanwhile onto `message`, up to `max_message` (tlsn writes
-/// many small pieces at once; each would be its own FFI call and frame). A piece that would go
-/// over waits in `held` for the next message.
-fn join_ready(
-    from: &mut mpsc::UnboundedReceiver<Vec<u8>>,
-    message: &mut Vec<u8>,
-    held: &mut Option<Vec<u8>>,
-    max_message: usize,
-) {
-    while held.is_none() {
-        match from.try_recv() {
-            Ok(more) if message.len() + more.len() <= max_message => {
-                message.extend_from_slice(&more);
-            }
-            Ok(more) => *held = Some(more),
-            Err(_) => break,
-        }
     }
 }
 
@@ -232,7 +229,7 @@ impl Core {
         prover.check_available()?;
         let network = (self.shared.proof.clone())
             .ok_or_else(|| failed("this app cannot open the proof's connection"))?;
-        {
+        let slot = {
             // A session id of another shape can never be proved: fail before the server.
             let slot = self.current()?;
             #[expect(
@@ -245,18 +242,18 @@ impl Core {
                     "VTOP's session cookie is not one the proof can carry",
                 ));
             }
-        }
+            slot
+        };
         let device = self.registration().0;
 
-        // VTOP's session is checked (signing in again when it expired, as before sending it)
-        // while the ticket comes, which doesn't need it. The socket opens only after both: the
-        // engine waits for the prover a short while (its idle timeout), and a slow or failed
-        // check would leave it waiting on a socket that never sends, spending the ticket.
+        // VTOP's session is checked (signing in again when it expired) while the ticket comes,
+        // which doesn't need it. The socket opens only after both so a slow or failed check never
+        // spends the ticket.
         let session = async {
             let at = Instant::now();
             #[expect(
                 clippy::disallowed_methods,
-                reason = "the session id goes only into the TLS request to VTOP, hidden in the proof"
+                reason = "the session id goes only into the TLS request to VTOP and is burned before scalar reveal"
             )]
             let checked = signed_in!(self, |client| async {
                 let regno = client.verify_session().await?;
@@ -292,7 +289,7 @@ impl Core {
         // The ticket's error first: a refused ticket says more than a session that went with it.
         let ticket = ticket?;
         let (regno, session_id) = session?;
-        let prepared = prover.prepare(self, &ticket, &device, session_id)?;
+        let prepared = prover.prepare(self, &ticket, &device, session_id.clone())?;
         let shut = {
             let url = format!(
                 "{}/proof?ticket={ticket}",
@@ -322,86 +319,97 @@ impl Core {
             Shut(socket)
         };
         let socket = shut.0.clone();
-
-        // One reader for the socket, so no receive is ever dropped half-way: binary messages go
-        // to the prover, the engine's text is the answer.
-        let (to_prover, from_socket) = mpsc::unbounded::<Vec<u8>>();
-        let reader = async {
-            // Owned here, so the prover sees the end of the stream the moment the socket
-            // closes or the engine answers, instead of waiting out its deadline.
-            let to_prover = to_prover;
-            loop {
-                match socket.receive().await {
-                    Ok(Some(ProofFrame::Binary { data })) => {
-                        Stats::count(&stats.down_msgs, &stats.down_bytes, data.len());
-                        // The prover is gone once its session ended; the text still comes.
-                        #[expect(clippy::let_underscore_must_use, reason = "see above")]
-                        let _ = to_prover.unbounded_send(data);
-                    }
-                    Ok(Some(ProofFrame::Text { text })) => return Some(text),
-                    Ok(None) | Err(_) => return None,
-                }
-            }
-        };
-        // And one writer: tlsn may not flush, so the pipe's sink is a channel that never waits.
-        let (to_socket, mut from_prover) = mpsc::unbounded::<Vec<u8>>();
-        let max_message = prover.max_message();
-        let writer = async {
-            let mut held = None;
-            loop {
-                let next = match held.take() {
-                    Some(data) => Some(data),
-                    None => from_prover.next().await,
-                };
-                let Some(mut message) = next else { break };
-                join_ready(&mut from_prover, &mut message, &mut held, max_message);
-                Stats::count(&stats.up_msgs, &stats.up_bytes, message.len());
-                if socket.send(message).await.is_err() {
-                    break;
-                }
-            }
-        };
         let started = Instant::now();
-        let prover_task = async {
-            let mut last = Instant::now();
-            let done = Box::new(move |phase| {
-                let field = match phase {
-                    ProofPhase::Setup => &stats.setup_ms,
-                    ProofPhase::Tls => &stats.tls_ms,
-                    ProofPhase::Prove => &stats.zk_ms,
-                    ProofPhase::Close => &stats.close_ms,
-                };
-                Stats::set(field, since(last));
-                last = Instant::now();
-            });
-            let proved = prepared.prove(from_socket, to_socket, done).await;
-            if proved.is_err() {
-                // Nothing more will come that the engine could answer.
+
+        // Step 1: Fetch /vtop/content over TLS 1.2 through the verifier's raw TCP relay and
+        // verify the response locally before burning the live VTOP session.
+        let relay_started = Instant::now();
+        let captured = prepared.fetch(socket.clone(), &stats.io).await;
+        Stats::set(&stats.relay_ms, since(relay_started));
+        let captured = match captured {
+            Ok(captured) => captured,
+            Err(error) => {
                 socket.shutdown();
+                drop(shut);
+                let ms = since(started);
+                warn!(
+                    ms,
+                    route = "proof",
+                    error = error.message.as_str(),
+                    "proof relay failed"
+                );
+                // The prover's own refusal is the cause; otherwise an early verifier answer
+                // (e.g. challenge_invalid, proof_busy) says why better than a closed relay.
+                return Err(match error.early_text {
+                    Some(text)
+                        if !error.refused && serde_json::from_str::<Proved>(&text).is_err() =>
+                    {
+                        refusal(text.as_bytes())
+                    }
+                    _ => failed(error.message),
+                });
             }
-            proved
         };
-        let (proved, last, ()) = join3(prover_task, reader, writer).await;
-        drop(shut);
-        let ms = since(started);
-        if let Err(error) = proved {
+        let local_regno = captured.regno().map(str::to_owned);
+        if local_regno
+            .as_deref()
+            .is_none_or(|found| !found.eq_ignore_ascii_case(&regno))
+        {
+            socket.shutdown();
+            drop(captured);
+            drop(shut);
             warn!(
-                ms,
+                ms = since(started),
                 route = "proof",
-                error = error.message.as_str(),
-                "proof failed"
+                "relayed page names another student"
             );
-            // The prover's own refusal is the cause; otherwise the engine's answer, when it sent
-            // one, says why better than tlsn's broken link.
-            return Err(match last {
-                Some(text) if !error.refused && serde_json::from_str::<Proved>(&text).is_err() => {
+            return Err(failed("VTOP's session is another student's"));
+        }
+
+        // Step 2: Single-burn cookie directly with VTOP via the user's chosen Direct/Proxy route.
+        // HARD INVARIANT (fail-closed): NEVER reveal the scalar unless VTOP affirmatively confirms
+        // the JSESSIONID is dead.
+        let burn_started = Instant::now();
+        let burned = self.burn_proven_session(&slot, &session_id, prover).await;
+        Stats::set(&stats.burn_ms, since(burn_started));
+        if let Err(error) = burned {
+            socket.shutdown();
+            drop(captured);
+            drop(shut);
+            warn!(
+                ms = since(started),
+                route = "proof",
+                %error,
+                "proof aborted: VTOP session burn did not confirm logout"
+            );
+            return Err(error);
+        }
+
+        // Step 3: Reveal the ephemeral P-256 scalar x (consumes and zeroizes `captured`).
+        let reveal_started = Instant::now();
+        let reveal_json = captured.into_reveal_json()?;
+        stats.io.count_up(reveal_json.len());
+        if let Err(error) = socket.send(ProofFrame::Text { text: reveal_json }).await {
+            let early = recv_verdict(&socket, &stats.io).await;
+            Stats::set(&stats.reveal_ms, since(reveal_started));
+            drop(shut);
+            let ms = since(started);
+            warn!(ms, route = "proof", %error, "proof reveal send failed");
+            return Err(match early {
+                Some(text) if serde_json::from_str::<Proved>(&text).is_err() => {
                     refusal(text.as_bytes())
                 }
-                _ => failed(error.message),
+                _ => failed(error.to_string()),
             });
         }
-        // The prover finished, so the engine has the proof; its answer was lost on the way (a
-        // weak link). `auth:token` says whether it held, rather than a new proof.
+
+        // Step 4: Read the verifier's verdict.
+        let last = recv_verdict(&socket, &stats.io).await;
+        Stats::set(&stats.reveal_ms, since(reveal_started));
+        drop(shut);
+        let ms = since(started);
+        // The reveal went out, so the verifier has the scalar; its answer was lost on the way
+        // (a weak link). `auth:token` says whether it held, rather than a new proof.
         let Some(last) = last else {
             warn!(ms, route = "proof", "proof sent, its answer lost");
             return Ok(ticket);
@@ -419,7 +427,61 @@ impl Core {
         }
         Ok(ticket)
     }
+
+    /// Burns the proven VTOP `JSESSIONID` over the student's chosen Direct/Proxy route and confirms
+    /// VTOP invalidated it, clearing local persisted `session.json` so the next VTOP fetch lazily
+    /// re-logs in. Fails closed on any logout or confirmation error.
+    async fn burn_proven_session(
+        &self,
+        slot: &Arc<crate::Slot>,
+        proven_session_id: &str,
+        prover: &dyn plugins::IdentityProver,
+    ) -> Result<(), CoreError> {
+        if !self.is_current(slot) {
+            return Err(CoreError::NotSignedIn);
+        }
+        let session = slot.write().await;
+        if !self.is_current(slot) {
+            return Err(CoreError::NotSignedIn);
+        }
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "read here only to confirm the proven session id is the one being burned"
+        )]
+        let current_cookies = session.client.cookie_header().unwrap_or_default();
+        if prover.session_id(&current_cookies).as_deref() != Some(proven_session_id) {
+            return Err(failed("VTOP session changed before logout"));
+        }
+        session
+            .client
+            .logout()
+            .await
+            .map_err(|error| failed(format!("could not end VTOP session: {error}")))?;
+        let dead = session
+            .client
+            .confirm_logged_out()
+            .await
+            .map_err(|error| failed(format!("could not confirm VTOP logout: {error}")))?;
+        if !dead {
+            return Err(failed("VTOP did not confirm the session ended"));
+        }
+        // `confirm_logged_out` already cleared the client's auth state and shared cookie jar;
+        // remove the persisted session file so the next VTOP fetch lazily signs in afresh.
+        self.remove_file(SESSION);
+        Ok(())
+    }
 }
 
-#[cfg(test)]
+/// Reads until the verifier's text verdict arrives or the socket closes.
+async fn recv_verdict(socket: &Arc<dyn ProofSocket>, counters: &RelayCounters) -> Option<String> {
+    loop {
+        match socket.receive().await {
+            Ok(Some(ProofFrame::Text { text })) => return Some(text),
+            Ok(Some(ProofFrame::Binary { data })) => counters.count_down(data.len()),
+            Ok(None) | Err(_) => return None,
+        }
+    }
+}
+
+#[cfg(all(test, feature = "proof"))]
 pub(crate) mod tests;

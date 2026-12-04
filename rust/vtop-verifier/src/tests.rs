@@ -1,8 +1,8 @@
-//! The proof route end to end: a real tlsn prover over a WebSocket to the verifier, which
-//! dials a fake VTOP (vtop-tlsn's `fake`), as the phone would open it; and the line for slots,
-//! on tokio's paused clock.
+//! The proof route end to end: a real Burn-After-Proving prover (`vtop-proof`) over a WebSocket
+//! to the verifier, which relays raw TLS 1.2 bytes to a fake VTOP (`vtop-proof::fake`), verifies
+//! the revealed scalar in <1 ms, and posts the verdict to Convex; plus the slot queue on tokio's
+//! paused clock.
 
-use std::io;
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -13,9 +13,11 @@ use futures::{SinkExt, StreamExt, channel::mpsc};
 use serde_json::Value;
 use tokio::sync::OwnedSemaphorePermit;
 use tokio_tungstenite::tungstenite::{self, Message as WsMessage};
-use vtop_tlsn::content::binding;
-use vtop_tlsn::fake::{self, ME, Page, SID};
-use vtop_tlsn::session::{self, Fill, Pipe};
+use vtop_proof::content::binding;
+use vtop_proof::fake::{self, ME, Page, SID};
+use vtop_proof::protocol::{MAX_CLIENT_BYTES, RevealMessage};
+use vtop_proof::prover::{CapturedProof, RelayTransport, fetch_over_relay};
+use vtop_proof::{ProofError, ProofResult, tls12};
 
 use crate::AppState;
 use crate::convex::{ConvexError, ConvexLink, HttpConvex, PROOF_DONE, PROOF_TICKET, ProofDone};
@@ -67,7 +69,7 @@ async fn verifier(convex: Arc<FakeConvex>, queue: Queue) -> (SocketAddr, Arc<App
         proof: ProofTarget {
             host: fake::HOST.into(),
             addr: vtop.to_string(),
-            roots: fake::roots(),
+            anchors: tls12::anchors_from_certs(&fake::roots()).unwrap(),
         },
         queue,
         gate: ProofGate::default(),
@@ -100,39 +102,61 @@ fn status(result: Result<Ws, tungstenite::Error>) -> u16 {
     }
 }
 
-/// Proves over `ws` for `device` under `challenge`; the verifier's last (text) message.
-async fn prove_under(
+struct WsRelay {
     ws: Ws,
-    challenge: &str,
-    device: &str,
-) -> (Result<session::Proved, String>, Value) {
-    let (mut ws_tx, mut ws_rx) = ws.split();
-    let (to_pipe, pipe_rx) = mpsc::unbounded::<Vec<u8>>();
-    let (pipe_tx, mut from_pipe) = mpsc::unbounded::<Vec<u8>>();
-    let reader = tokio::spawn(async move {
-        while let Some(message) = ws_rx.next().await {
-            match message.unwrap() {
-                WsMessage::Binary(bytes) => to_pipe.unbounded_send(bytes.to_vec()).unwrap(),
-                WsMessage::Text(text) => return serde_json::from_str(&text).unwrap(),
-                _ => {}
+    early_text: Option<String>,
+}
+
+impl RelayTransport for WsRelay {
+    async fn send_bytes(&mut self, bytes: &[u8]) -> ProofResult<()> {
+        self.ws
+            .send(WsMessage::Binary(bytes.to_vec().into()))
+            .await
+            .map_err(|e| ProofError::Transport(e.to_string()))
+    }
+
+    async fn recv_bytes(&mut self) -> ProofResult<Option<Vec<u8>>> {
+        while let Some(msg) = self.ws.next().await {
+            match msg.map_err(|e| ProofError::Transport(e.to_string()))? {
+                WsMessage::Binary(bytes) => return Ok(Some(bytes.to_vec())),
+                WsMessage::Text(text) => {
+                    self.early_text = Some(text.to_string());
+                    return Ok(None);
+                }
+                WsMessage::Ping(_) | WsMessage::Pong(_) => {}
+                WsMessage::Close(_) => return Ok(None),
+                WsMessage::Frame(_) => {}
             }
         }
-        panic!("no verdict");
-    });
-    let writer = tokio::spawn(async move {
-        while let Some(bytes) = from_pipe.next().await {
-            ws_tx.send(WsMessage::Binary(bytes.into())).await.unwrap();
-        }
-    });
-    let pipe = Pipe::new(pipe_rx.map(Ok), pipe_tx.sink_map_err(io::Error::other));
-    let stmt = fake::statement(binding(challenge, device));
-    let fill = Fill {
-        values: [("JSESSIONID", SID)].into(),
+        Ok(None)
+    }
+}
+
+/// Runs Step 1 (relay fetch) + Step 3 (scalar reveal) over `ws` for `device` under `challenge`.
+async fn prove_under(ws: Ws, challenge: &str, device: &str) -> (ProofResult<CapturedProof>, Value) {
+    let mut relay = WsRelay {
+        ws,
+        early_text: None,
     };
-    let proved = session::prove(pipe, &stmt, &fill, fake::roots(), tokio::time::sleep).await;
-    let verdict = reader.await.unwrap();
-    writer.abort();
-    (proved.map_err(|e| format!("{e:#}")), verdict)
+    let stmt = fake::statement(binding(challenge, device));
+    let fetched = fetch_over_relay(&mut relay, &stmt, SID, &fake::roots()).await;
+    let verdict = match &fetched {
+        Ok(captured) => {
+            let reveal = RevealMessage::from_scalar(&captured.scalar)
+                .to_json()
+                .unwrap();
+            relay.ws.send(WsMessage::Text(reveal.into())).await.unwrap();
+            last_text(relay.ws).await
+        }
+        Err(_) => {
+            if let Some(text) = relay.early_text {
+                serde_json::from_str(&text).unwrap()
+            } else {
+                last_text(relay.ws).await
+            }
+        }
+    };
+    (fetched, verdict)
 }
 
 /// The verifier's one text message on a socket that carries no proof.
@@ -185,14 +209,125 @@ async fn a_proof_for_another_device_fails_at_convex_too() {
     let (_, answer) = prove_under(ws, TICKET, "ffffffffffffffffffffffffffffffff").await;
     assert_eq!(answer["code"], "proof_failed");
     let error = answer["error"].as_str().unwrap();
+    assert!(error.contains("request"), "{error}");
+    let done = convex.done.lock().unwrap();
+    assert_eq!(done.len(), 1);
+    assert_eq!(done[0].code.as_deref(), Some("proof_failed"));
+    assert_eq!(done[0].regno, None);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn wrong_scalar_reveal_fails_verification() {
+    let convex = Arc::new(FakeConvex::default());
+    let (addr, state) = verifier(convex.clone(), queue()).await;
+    let ws = open(addr, &format!("ticket={TICKET}")).await.unwrap();
+    let mut relay = WsRelay {
+        ws,
+        early_text: None,
+    };
+    let stmt = fake::statement(binding(TICKET, DEVICE));
+    let _captured = fetch_over_relay(&mut relay, &stmt, SID, &fake::roots())
+        .await
+        .unwrap();
+    // Send a forged scalar instead of the captured one.
+    let bad_reveal = RevealMessage::from_scalar(&[0x11u8; 32]).to_json().unwrap();
+    relay
+        .ws
+        .send(WsMessage::Text(bad_reveal.into()))
+        .await
+        .unwrap();
+    let answer = last_text(relay.ws).await;
+    assert_eq!(answer["code"], "proof_failed");
     assert!(
-        error.contains("policy") && error.contains("request"),
-        "{error}"
+        answer["error"].as_str().unwrap().contains("scalar"),
+        "{answer}"
     );
     let done = convex.done.lock().unwrap();
     assert_eq!(done.len(), 1);
     assert_eq!(done[0].code.as_deref(), Some("proof_failed"));
     assert_eq!(done[0].regno, None);
+    assert_eq!(state.queue.free(), 4);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn tampered_record_after_relay_fails_verification() {
+    let convex = Arc::new(FakeConvex::default());
+    let (addr, state) = verifier(convex.clone(), queue()).await;
+    let ws = open(addr, &format!("ticket={TICKET}")).await.unwrap();
+    let mut relay = WsRelay {
+        ws,
+        early_text: None,
+    };
+    let stmt = fake::statement(binding(TICKET, DEVICE));
+    let captured = fetch_over_relay(&mut relay, &stmt, SID, &fake::roots())
+        .await
+        .unwrap();
+    // Inject a forged trailing TLS application-data record after close_notify.
+    let forged = vec![
+        0x17, 0x03, 0x03, 0x00, 0x10, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15,
+    ];
+    relay
+        .ws
+        .send(WsMessage::Binary(forged.into()))
+        .await
+        .unwrap();
+    let reveal = RevealMessage::from_scalar(&captured.scalar)
+        .to_json()
+        .unwrap();
+    relay.ws.send(WsMessage::Text(reveal.into())).await.unwrap();
+    let answer = last_text(relay.ws).await;
+    assert_eq!(answer["code"], "proof_failed");
+    assert_eq!(convex.done.lock().unwrap().len(), 1);
+    assert_eq!(state.queue.free(), 4);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn aborted_before_reveal_records_failure_and_frees_slot() {
+    let convex = Arc::new(FakeConvex::default());
+    let (addr, state) = verifier(convex.clone(), queue()).await;
+    let ws = open(addr, &format!("ticket={TICKET}")).await.unwrap();
+    let mut relay = WsRelay {
+        ws,
+        early_text: None,
+    };
+    let stmt = fake::statement(binding(TICKET, DEVICE));
+    let _captured = fetch_over_relay(&mut relay, &stmt, SID, &fake::roots())
+        .await
+        .unwrap();
+    // Prover aborts before revealing (e.g. VTOP logout confirmation failed).
+    relay.ws.close(None).await.unwrap();
+    drop(relay);
+
+    // Wait for the verifier task to post the failed verdict and release the slot.
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while convex.done.lock().unwrap().is_empty() || state.queue.free() < 4 {
+        assert!(Instant::now() < deadline, "verifier did not release slot");
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    let done = convex.done.lock().unwrap();
+    assert_eq!(done.len(), 1);
+    assert_eq!(done[0].code.as_deref(), Some("proof_failed"));
+    assert_eq!(done[0].regno, None);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn oversized_client_transcript_is_rejected() {
+    let convex = Arc::new(FakeConvex::default());
+    let (addr, state) = verifier(convex.clone(), queue()).await;
+    let mut ws = open(addr, &format!("ticket={TICKET}")).await.unwrap();
+    ws.send(WsMessage::Binary(vec![0xaa; MAX_CLIENT_BYTES + 1].into()))
+        .await
+        .unwrap();
+    let answer = last_text(ws).await;
+    assert_eq!(answer["code"], "proof_failed");
+    assert!(
+        answer["error"].as_str().unwrap().contains("exceeded"),
+        "{answer}"
+    );
+    let done = convex.done.lock().unwrap();
+    assert_eq!(done.len(), 1);
+    assert_eq!(done[0].code.as_deref(), Some("proof_failed"));
+    assert_eq!(state.queue.free(), 4);
 }
 
 #[tokio::test(flavor = "multi_thread")]

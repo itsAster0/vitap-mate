@@ -64,6 +64,18 @@ pub fn mozilla_anchors() -> &'static [TrustAnchor<'static>] {
     webpki_roots::TLS_SERVER_ROOTS
 }
 
+/// Converts DER-encoded trust root certificates into owned [`TrustAnchor`]s.
+pub fn anchors_from_certs(roots: &[CertificateDer<'_>]) -> ProofResult<Vec<TrustAnchor<'static>>> {
+    roots
+        .iter()
+        .map(|cert| {
+            anchor_from_trusted_cert(cert)
+                .map(|a| a.to_owned())
+                .map_err(|e| ProofError::Certificate(format!("invalid trust root: {e}")))
+        })
+        .collect()
+}
+
 /// Verifies a recorded TLS 1.2 session using the revealed client ECDHE P-256 scalar,
 /// trusting `roots` (DER-encoded root certificates) at `now`.
 pub fn verify(
@@ -74,14 +86,7 @@ pub fn verify(
     roots: &[CertificateDer<'_>],
     now: UnixTime,
 ) -> ProofResult<Proven> {
-    let anchors: Vec<TrustAnchor<'_>> = roots
-        .iter()
-        .map(|cert| {
-            anchor_from_trusted_cert(cert)
-                .map(|a| a.to_owned())
-                .map_err(|e| ProofError::Certificate(format!("invalid trust root: {e}")))
-        })
-        .collect::<ProofResult<_>>()?;
+    let anchors = anchors_from_certs(roots)?;
     verify_with_anchors(
         transcript_c2s,
         transcript_s2c,

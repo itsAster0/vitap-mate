@@ -52,6 +52,14 @@ pub(crate) struct Edge {
     pub(crate) offline: bool,
     /// For each watch stopped, how many requests had come in by then.
     pub(crate) unwatched: Vec<usize>,
+    /// VTOP mock state for burn-after-proving tests.
+    pub(crate) vtop_logged_out: bool,
+    /// When set, `POST /vtop/logout` returns this HTTP status without logging out.
+    pub(crate) vtop_logout_status: Option<u16>,
+    /// When true, `POST /vtop/logout` answers 302 but leaves the VTOP session alive.
+    pub(crate) vtop_logout_ignored: bool,
+    /// Every `/vtop/...` path received by the mock HTTP server.
+    pub(crate) vtop_paths: Vec<String>,
 }
 
 pub(crate) const ID: &str = "k3f9x2ab7q";
@@ -276,12 +284,33 @@ pub(crate) async fn serve(edge: Arc<Mutex<Edge>>) -> String {
             };
             let path = head.split(' ').nth(1).unwrap().to_string();
             if path.starts_with("/vtop/") {
-                // VTOP itself, for the session check: signed in.
-                let page = r#"<html><input name="_csrf" value="csrf-1"><input type="hidden" name="authorizedIDX" value="22BCE0001"></html>"#;
-                let response = format!(
-                    "HTTP/1.1 200 OK\r\ncontent-type: text/html\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{page}",
-                    page.len()
-                );
+                let response = {
+                    let mut edge = edge.lock().unwrap();
+                    edge.vtop_paths.push(path.clone());
+                    if path == "/vtop/logout" {
+                        if let Some(status) = edge.vtop_logout_status {
+                            format!(
+                                "HTTP/1.1 {status} X\r\ncontent-length: 0\r\nconnection: close\r\n\r\n"
+                            )
+                        } else {
+                            if !edge.vtop_logout_ignored {
+                                edge.vtop_logged_out = true;
+                            }
+                            "HTTP/1.1 302 Found\r\nlocation: /vtop/login\r\ncontent-length: 0\r\nconnection: close\r\n\r\n"
+                                .to_string()
+                        }
+                    } else if edge.vtop_logged_out {
+                        "HTTP/1.1 302 Found\r\nlocation: /vtop/login\r\ncontent-length: 0\r\nconnection: close\r\n\r\n"
+                            .to_string()
+                    } else {
+                        // VTOP itself, for the session check: signed in.
+                        let page = r#"<html><input name="_csrf" value="csrf-1"><input type="hidden" name="authorizedIDX" value="22BCE0001"></html>"#;
+                        format!(
+                            "HTTP/1.1 200 OK\r\ncontent-type: text/html\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{page}",
+                            page.len()
+                        )
+                    }
+                };
                 socket.write_all(response.as_bytes()).await.unwrap();
                 continue;
             }
@@ -374,7 +403,7 @@ pub(crate) fn signed_in(dir: &std::path::Path, base: String) -> Core {
     }
     let client = builder
         .with_session(&SessionState {
-            cookies: format!("JSESSIONID={}", vtop_tlsn::fake::SID),
+            cookies: format!("JSESSIONID={}", vtop_proof::fake::SID),
             csrf_token: Some("csrf-1".into()),
             registration_number: Some("22BCE0001".into()),
             otp_issued_at: None,

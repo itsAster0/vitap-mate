@@ -26,7 +26,7 @@ pub trait NetPort: Send + Sync {
         headers: Vec<Header>,
         timeout_ms: u32,
     ) -> Result<ProofOpened, TransportError>;
-    async fn proof_ws_send(&self, id: u64, data: Vec<u8>) -> Result<(), TransportError>;
+    async fn proof_ws_send(&self, id: u64, frame: ProofFrame) -> Result<(), TransportError>;
     async fn proof_ws_receive(&self, id: u64) -> Result<Option<ProofFrame>, TransportError>;
     fn proof_ws_shutdown(&self, id: u64);
 }
@@ -119,8 +119,8 @@ impl vmate_core::NetPort for NetPortBridge {
         self.0.proof_ws_open(url, headers, timeout_ms).await
     }
 
-    async fn proof_ws_send(&self, id: u64, data: Vec<u8>) -> Result<(), TransportError> {
-        self.0.proof_ws_send(id, data).await
+    async fn proof_ws_send(&self, id: u64, frame: ProofFrame) -> Result<(), TransportError> {
+        self.0.proof_ws_send(id, frame).await
     }
 
     async fn proof_ws_receive(&self, id: u64) -> Result<Option<ProofFrame>, TransportError> {

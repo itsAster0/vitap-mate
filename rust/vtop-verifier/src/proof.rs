@@ -1,12 +1,17 @@
-//! `GET /proof?ticket=`: the phone's TLSNotary proof of its regno (vtop-tlsn), on a WebSocket
-//! the phone opens itself (Convex can't relay a socket).
+//! `GET /proof?ticket=`: the phone's Burn-After-Proving TLS 1.2 proof of its regno (`vtop-proof`),
+//! on a WebSocket the phone opens itself (Convex can't relay a socket).
 //!
-//! The socket waits its turn for a slot ([`Queue`](crate::queue::Queue)), then uses the ticket
-//! up at Convex's [`PROOF_TICKET`](crate::convex::PROOF_TICKET), which names the device, and verifies with the ticket as the
-//! challenge. The statement is built from the device and ticket before a byte of the phone's is
-//! read; the verifier dials VTOP itself (while Convex answers and tlsn sets up) and never sees
-//! the session. The verdict goes to [`PROOF_DONE`](crate::convex::PROOF_DONE); the phone's last message is
-//! `{ok: true, registrationNumber}` or `{code, error}`.
+//! 1. The socket waits its turn for a slot ([`Queue`](crate::queue::Queue)), then uses the ticket
+//!    up at Convex's [`PROOF_TICKET`](crate::convex::PROOF_TICKET), which names the device, and
+//!    builds the statement bound to `(ticket, device)` before reading a byte from the phone.
+//! 2. **Relay phase:** dials VTOP itself (`host:443`) and transparently relays raw TLS 1.2 bytes
+//!    between the phone (`Message::Binary`) and VTOP while recording both directions up to
+//!    [`MAX_CLIENT_BYTES`] / [`MAX_SERVER_BYTES`]. The verifier cannot decrypt anything yet.
+//! 3. **Verify phase:** after the phone burns its VTOP `JSESSIONID` directly with VTOP and sends
+//!    `{"reveal":"<64-hex>"}` as `Message::Text`, the verifier replays the TLS 1.2 key schedule,
+//!    verifies VTOP's certificate chain + SKE signature + Finished MACs + `/vtop/content` policy
+//!    in <1 ms, posts the verdict to [`PROOF_DONE`](crate::convex::PROOF_DONE), and answers with
+//!    `{ok: true, registrationNumber}` or `{code, error}`.
 //!
 //! Proofs past [`PER_ADDRESS`] a minute from one address are turned away ([`ProofGate`]):
 //! Convex caps proofs for everyone, and fresh device keys from one machine must not use that
@@ -14,7 +19,6 @@
 
 use std::collections::HashMap;
 use std::io;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -26,17 +30,18 @@ use axum::extract::{Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use futures::stream::{SplitSink, SplitStream};
-use futures::{SinkExt, StreamExt, channel::mpsc, future::join};
+use futures::{SinkExt, StreamExt};
 use serde::Deserialize;
 use serde_json::{Value, json};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
-use tokio_util::compat::TokioAsyncReadCompatExt;
 use tokio_util::task::AbortOnDropHandle;
 use tracing::Instrument;
 use vmate_shared::account::account_id;
-use vtop_tlsn::RootCertStore;
-use vtop_tlsn::content::{Content, VTOP_HOST, binding};
-use vtop_tlsn::session::{self, Pipe, phase};
+use vtop_proof::content::{Content, VTOP_HOST, binding};
+use vtop_proof::protocol::{MAX_CLIENT_BYTES, MAX_SERVER_BYTES, RevealMessage};
+use vtop_proof::statement::Statement;
+use vtop_proof::{TrustAnchor, UnixTime, tls12};
 
 use crate::AppState;
 use crate::convex::{ConvexError, ProofDone};
@@ -47,11 +52,14 @@ pub const PROOF_PUBLIC: &str = "/proof";
 const MAX_REASON: usize = 200;
 /// Longest wait for VTOP to accept the TCP connection.
 const DIAL_TIMEOUT: Duration = Duration::from_secs(10);
-/// Longest silence from the phone. A prover that connects and sends nothing gives up its
-/// slot after this, not after the whole proof's timeout.
+/// Longest time the TLS relay with VTOP may stay open before VTOP closes.
+const RELAY_TIMEOUT: Duration = Duration::from_secs(25);
+/// Longest silence from the phone (also covers the phone's direct VTOP logout round-trip).
 const IDLE_TIMEOUT: Duration = Duration::from_secs(30);
-/// Largest WebSocket message the verifier takes; tlsn sends small ones.
-const MAX_MESSAGE: usize = 1 << 20;
+/// Hard cap on the entire relay + wait-for-reveal phase so a trickle peer cannot hold a slot.
+const TOTAL_TIMEOUT: Duration = Duration::from_secs(60);
+/// Largest WebSocket message the verifier takes.
+const MAX_MESSAGE: usize = 256 << 10;
 
 /// The server a proof is held to and dialed: VTOP, or a fake one in tests.
 #[derive(Clone)]
@@ -60,7 +68,7 @@ pub struct ProofTarget {
     pub host: String,
     /// What the verifier dials (`host:443`).
     pub addr: String,
-    pub roots: RootCertStore,
+    pub anchors: Vec<TrustAnchor<'static>>,
 }
 
 impl ProofTarget {
@@ -68,8 +76,7 @@ impl ProofTarget {
         Self {
             host: VTOP_HOST.into(),
             addr: format!("{VTOP_HOST}:443"),
-            // The bundled roots are a constant: a bad one fails every test.
-            roots: session::vtop_mozilla_roots().unwrap_or_else(|_| RootCertStore::mozilla()),
+            anchors: tls12::mozilla_anchors().to_vec(),
         }
     }
 }
@@ -97,6 +104,14 @@ fn refuse(status: StatusCode, code: &str, error: &str) -> Response {
 }
 
 const BUSY: &str = "Too many proofs at once; try again shortly.";
+
+async fn phase<T>(name: &'static str, work: impl Future<Output = T>) -> T {
+    let started = Instant::now();
+    let out = work.instrument(tracing::info_span!("phase", name)).await;
+    let ms = started.elapsed().as_millis() as u64;
+    tracing::info!(phase = name, ms, "proof: {name} took {ms} ms");
+    out
+}
 
 /// `GET /proof?ticket=`: the phone's proof, with the ticket from `auth:proveStart`.
 pub async fn public(
@@ -151,8 +166,8 @@ pub async fn public(
         .on_upgrade(move |socket| prove_ticket(state, socket, ticket).instrument(span))
 }
 
-/// Waits for a slot, uses up `ticket`, verifies the proof for its device, records the verdict
-/// at Convex and tells the phone.
+/// Waits for a slot, uses up `ticket`, relays TLS 1.2 + verifies the revealed scalar, records the
+/// verdict at Convex, and tells the phone.
 async fn prove_ticket(state: Arc<AppState>, socket: WebSocket, ticket: String) {
     let (mut ws_tx, ws_rx) = socket.split();
     let slot = phase(
@@ -169,7 +184,7 @@ async fn prove_ticket(state: Arc<AppState>, socket: WebSocket, ticket: String) {
             return reply(ws_tx, &error_body("proof_busy", BUSY)).await;
         }
     };
-    // VTOP's TCP connection opens beside Convex's answer and tlsn's setup.
+    // VTOP's TCP connection opens beside Convex's ticket lookup.
     let dial = AbortOnDropHandle::new(tokio::spawn(
         connect(state.proof.addr.clone()).in_current_span(),
     ));
@@ -207,14 +222,11 @@ async fn prove_ticket(state: Arc<AppState>, socket: WebSocket, ticket: String) {
     let stmt = match content.statement() {
         Ok(stmt) => stmt,
         Err(error) => {
-            tracing::warn!("proof: statement: {error:#}");
+            tracing::warn!("proof: statement: {error}");
             return reply(ws_tx, &unavailable()).await;
         }
     };
-    let dial = async {
-        let stream = dial.await.map_err(io::Error::other)??;
-        Ok(stream.compat())
-    };
+    let dial = async { dial.await.map_err(io::Error::other)? };
     let (verdict, ws_tx) = run(&state, ws_tx, ws_rx, &stmt, dial).await;
     let answer = phase("record", record(&state, &ticket, verdict)).await;
     reply(ws_tx, &answer).await;
@@ -232,8 +244,7 @@ async fn connect(addr: String) -> io::Result<TcpStream> {
     .await
 }
 
-/// How a proof ended: the regno it proved, or why not (never the session: the verifier never
-/// sees it).
+/// How a proof ended: the regno it proved, or why not.
 enum Verdict {
     Proved(String),
     Failed(String),
@@ -336,96 +347,140 @@ pub(crate) fn client_address(headers: &HeaderMap, hops: usize) -> String {
     entries.get(at).copied().unwrap_or("direct").to_owned()
 }
 
-/// Messages and bytes one way.
-#[derive(Default)]
-struct Count {
-    messages: AtomicU64,
-    bytes: AtomicU64,
-}
-
-impl Count {
-    fn add(&self, bytes: usize) {
-        self.messages.fetch_add(1, Ordering::Relaxed);
-        self.bytes.fetch_add(bytes as u64, Ordering::Relaxed);
-    }
-
-    fn get(&self) -> (u64, u64) {
-        (
-            self.messages.load(Ordering::Relaxed),
-            self.bytes.load(Ordering::Relaxed),
-        )
-    }
-}
-
-/// Verifies over the socket; the verdict, and the socket's sending half for the last message.
-async fn run<D, T>(
+/// Relays raw TLS 1.2 bytes between the phone and VTOP while recording both directions, waits for
+/// the phone's scalar reveal after VTOP logout, and verifies the transcript in <1 ms.
+async fn run<D>(
     state: &AppState,
     mut ws_tx: SplitSink<WebSocket, Message>,
-    ws_rx: SplitStream<WebSocket>,
-    stmt: &vtop_tlsn::statement::Statement,
+    mut ws_rx: SplitStream<WebSocket>,
+    stmt: &Statement,
     dial: D,
 ) -> (Verdict, SplitSink<WebSocket, Message>)
 where
-    D: Future<Output = io::Result<T>>,
-    T: futures::AsyncRead + futures::AsyncWrite + Send + Unpin,
+    D: Future<Output = io::Result<TcpStream>>,
 {
     let started = Instant::now();
-    let (from_phone, to_phone) = (Count::default(), Count::default());
-    // Only non-empty binary messages carry the session (tlsn never sends an empty one);
-    // anything else from the phone, or silence past IDLE_TIMEOUT, ends the stream.
-    let rx = futures::stream::unfold(ws_rx, |mut ws_rx| async {
-        loop {
-            match tokio::time::timeout(IDLE_TIMEOUT, ws_rx.next()).await {
-                Ok(Some(Ok(Message::Binary(bytes)))) if !bytes.is_empty() => {
-                    from_phone.add(bytes.len());
-                    return Some((Ok(bytes.to_vec()), ws_rx));
-                }
-                Ok(Some(Ok(Message::Ping(_) | Message::Pong(_)))) => {}
-                _ => return None,
-            }
+    let stream = match dial.await {
+        Ok(stream) => stream,
+        Err(error) => {
+            let ms = started.elapsed().as_millis() as u64;
+            return (failed(ms, format!("could not reach VTOP: {error}")), ws_tx);
         }
-    });
-    let (tx, out) = mpsc::channel::<Vec<u8>>(8);
-    let pipe = Pipe::new(Box::pin(rx), tx.sink_map_err(io::Error::other));
-    // On the heap: tlsn's futures are large, and a worker thread's stack is not.
-    let verified = Box::pin(session::verify(
-        pipe,
-        stmt,
-        state.proof.roots.clone(),
-        dial,
-        tokio::time::sleep,
-    ));
-    // The pipe's sender goes with the session, which ends this loop; `ws_tx` then sends the verdict.
-    let forward = async {
-        // Owned here: when sending fails this drops it, so the session's writes fail at once
-        // instead of blocking on a full channel until the timeout.
-        let mut out = out;
-        let mut next = out.next().await;
-        while let Some(mut frame) = next.take() {
-            // tlsn writes many small messages; what is already queued goes in one frame of at
-            // most the pipe's message size. The phone reads a byte stream (its own `Pipe`), so
-            // where frames split does not matter.
-            while let Ok(more) = out.try_recv() {
-                if frame.len() + more.len() > session::MAX_MESSAGE {
-                    next = Some(more);
-                    break;
+    };
+    let (mut tcp_rx, tcp_tx) = stream.into_split();
+    let mut tcp_tx = Some(tcp_tx);
+    let mut transcript_c2s = Vec::new();
+    let mut transcript_s2c = Vec::new();
+    let mut in_messages = 0u64;
+    let mut out_frames = 0u64;
+    let mut buf = [0u8; 8192];
+    let mut vtop_eof = false;
+
+    let relay_deadline = tokio::time::Instant::now() + RELAY_TIMEOUT;
+    let total_deadline = tokio::time::Instant::now() + TOTAL_TIMEOUT;
+    let idle = tokio::time::sleep(IDLE_TIMEOUT);
+    tokio::pin!(idle);
+
+    let reveal_text: Result<String, String> = loop {
+        tokio::select! {
+            () = tokio::time::sleep_until(total_deadline) => {
+                break Err("proof timed out".into());
+            }
+            () = tokio::time::sleep_until(relay_deadline), if !vtop_eof => {
+                break Err("VTOP relay timed out".into());
+            }
+            () = &mut idle => {
+                break Err("timed out waiting for prover".into());
+            }
+            read = tcp_rx.read(&mut buf), if !vtop_eof => {
+                match read {
+                    Ok(0) => {
+                        vtop_eof = true;
+                        idle.as_mut().reset(tokio::time::Instant::now() + IDLE_TIMEOUT);
+                    }
+                    Ok(n) => {
+                        idle.as_mut().reset(tokio::time::Instant::now() + IDLE_TIMEOUT);
+                        if transcript_s2c.len().saturating_add(n) > MAX_SERVER_BYTES {
+                            break Err(format!(
+                                "server transcript exceeded {MAX_SERVER_BYTES} bytes"
+                            ));
+                        }
+                        let chunk = &buf[..n];
+                        transcript_s2c.extend_from_slice(chunk);
+                        out_frames += 1;
+                        if ws_tx.send(Message::Binary(chunk.to_vec().into())).await.is_err() {
+                            break Err("prover disconnected during relay".into());
+                        }
+                    }
+                    Err(error) => {
+                        if transcript_s2c.is_empty() {
+                            break Err(format!("VTOP relay read failed: {error}"));
+                        }
+                        // VTOP occasionally resets TCP right after sending close_notify.
+                        vtop_eof = true;
+                    }
                 }
-                frame.extend_from_slice(&more);
             }
-            to_phone.add(frame.len());
-            if ws_tx.send(Message::Binary(frame.into())).await.is_err() {
-                break;
-            }
-            if next.is_none() {
-                next = out.next().await;
+            frame = ws_rx.next() => {
+                match frame {
+                    Some(Ok(Message::Binary(bytes))) => {
+                        idle.as_mut().reset(tokio::time::Instant::now() + IDLE_TIMEOUT);
+                        if bytes.is_empty() {
+                            continue;
+                        }
+                        if transcript_c2s.len().saturating_add(bytes.len()) > MAX_CLIENT_BYTES {
+                            break Err(format!(
+                                "client transcript exceeded {MAX_CLIENT_BYTES} bytes"
+                            ));
+                        }
+                        transcript_c2s.extend_from_slice(&bytes);
+                        in_messages += 1;
+                        if let Some(tx) = tcp_tx.as_mut()
+                            && tx.write_all(&bytes).await.is_err()
+                        {
+                            // VTOP may have already closed after sending close_notify while the
+                            // phone's own close_notify was in flight.
+                            tcp_tx = None;
+                        }
+                    }
+                    Some(Ok(Message::Text(text))) => {
+                        break Ok(text.to_string());
+                    }
+                    Some(Ok(Message::Ping(_) | Message::Pong(_))) => {}
+                    Some(Ok(Message::Close(_))) | None => {
+                        break Err("prover closed connection before scalar reveal".into());
+                    }
+                    Some(Err(error)) => {
+                        break Err(format!("websocket error: {error}"));
+                    }
+                }
             }
         }
     };
-    let (verified, ()) = join(verified, forward).await;
+    drop(tcp_tx);
+    drop(tcp_rx);
+
+    let in_bytes = transcript_c2s.len() as u64;
+    let out_bytes = transcript_s2c.len() as u64;
+    let verify_started = Instant::now();
+    let verified = reveal_text.and_then(|text| {
+        let msg = RevealMessage::from_json(&text).map_err(|e| e.to_string())?;
+        let scalar = msg.scalar().map_err(|e| e.to_string())?;
+        tls12::verify_with_anchors(
+            &transcript_c2s,
+            &transcript_s2c,
+            &scalar,
+            stmt,
+            &state.proof.anchors,
+            UnixTime::now(),
+        )
+        .map_err(|e| e.to_string())
+    });
+    let verify_us = verify_started.elapsed().as_micros() as u64;
     let ms = started.elapsed().as_millis() as u64;
-    let ((in_messages, in_bytes), (out_frames, out_bytes)) = (from_phone.get(), to_phone.get());
     tracing::info!(
         ms,
+        verify_us,
         in_messages,
         in_bytes,
         out_frames,
@@ -436,17 +491,17 @@ where
         Ok(Some(regno)) => {
             let regno = account_id(&regno);
             tracing::Span::current().record("regno", tracing::field::display(&regno));
-            tracing::info!("proof: verified in {ms} ms");
+            tracing::info!(verify_us, "proof: verified in {ms} ms");
             Verdict::Proved(regno)
         }
         Ok(None) => failed(ms, "no registration number in the proof".into()),
-        Err(error) => failed(ms, format!("{error:#}")),
+        Err(reason) => failed(ms, reason),
     };
     (verdict, ws_tx)
 }
 
 fn failed(ms: u64, mut reason: String) -> Verdict {
-    // The reason names a step and a status line, never the session.
+    // The reason names a step and a status line, never the session or scalar.
     reason.truncate(reason.floor_char_boundary(MAX_REASON));
     tracing::info!("proof: none after {ms} ms: {reason}");
     Verdict::Failed(reason)
