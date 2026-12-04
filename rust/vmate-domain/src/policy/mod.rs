@@ -2,12 +2,12 @@
 //! codes, queue, retry cooldowns, page status, inspector runs, problem classification,
 //! settings rows, sync health and OTP auto-fill).
 
+pub mod consent;
 pub mod handover_board;
 pub mod inspector_runs;
 pub mod otp_autofill;
 pub mod page_state;
 pub mod problem;
-pub mod prompt_board;
 pub mod queue;
 pub mod route_plan;
 pub mod server_code;

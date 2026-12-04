@@ -27,8 +27,8 @@ use vmate_domain::contract::SemesterState;
 use vmate_domain::contract::SetupStep;
 use vmate_domain::contract::Standing;
 use vmate_domain::foundations::docs::{DocKind, DocSort};
-use vmate_domain::policy::prompt_board::CookieKind;
-use vmate_domain::policy::prompt_board::RegnoSharing;
+use vmate_domain::policy::consent::CookieKind;
+use vmate_domain::policy::consent::RegnoSharing;
 use vmate_domain::policy::settings_rows::ChangeKind;
 use vmate_domain::policy::settings_rows::MealWindow;
 use vmate_domain::policy::settings_rows::{

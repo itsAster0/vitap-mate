@@ -37,8 +37,8 @@ use crate::remote::backend::Kind;
 use crate::remote::consent;
 use crate::remote::udp::UdpFetchError;
 use crate::{Core, Shared, Slot, traced_sync, transport};
+use vmate_domain::policy::consent::CookieKind;
 use vmate_domain::policy::problem::CoreError;
-use vmate_domain::policy::prompt_board::CookieKind;
 use vmate_domain::policy::server_code::ServerCode;
 
 use vmate_domain::policy::route_plan::{
@@ -118,7 +118,7 @@ impl Shared {
             self,
             flow,
             CookieKind::Route,
-            vmate_domain::policy::prompt_board::CookiePayload::Cookie,
+            vmate_domain::policy::consent::CookiePayload::Cookie,
             action,
             &consent::host(url),
             true,

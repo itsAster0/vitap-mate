@@ -23,13 +23,13 @@ use futures::channel::oneshot;
 use tracing::{info, warn};
 
 use crate::{Core, Shared, store, traced_sync};
-use vmate_domain::policy::handover_board::{HandoverAsk, HandoverStatus};
-use vmate_domain::policy::problem::CoreError;
-use vmate_domain::policy::prompt_board::RegnoAnswer;
-use vmate_domain::policy::prompt_board::{
+use vmate_domain::policy::consent::RegnoAnswer;
+use vmate_domain::policy::consent::{
     ConsentDecision, CookieAnswer, CookieKind, CookiePayload, DeniedWhy, HandoverSheetPhase,
     SentWhy, StoredConsent,
 };
+use vmate_domain::policy::handover_board::{HandoverAsk, HandoverStatus};
+use vmate_domain::policy::problem::CoreError;
 use vmate_domain::policy::settings_rows::TunableKey;
 
 pub(crate) const FILE: &str = "consent.json";

@@ -79,6 +79,7 @@ impl Lab {
         consent::tests::signed_in(&core);
         keep_token(&core, &core.forwarding_server());
         consent::tests::yes(&core);
+        consent::tests::remember(&core, vmate_domain::policy::consent::CookieKind::Route);
         let slot = core.current().unwrap();
         slot.write()
             .await

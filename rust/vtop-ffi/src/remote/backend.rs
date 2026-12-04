@@ -310,7 +310,7 @@ impl Core {
                         core.ask_regno(
                             &flow_run,
                             &regno,
-                            vmate_domain::policy::prompt_board::RegnoAsk::FirstTime,
+                            vmate_domain::policy::consent::RegnoAsk::FirstTime,
                         )
                         .await;
                     }

@@ -336,10 +336,7 @@ async fn handover_unattended_answers_with_error_not_cookies() {
     consent::tests::signed_in(&core);
     // In the pocket, even with "don't ask again" ticked.
     let gate = consent::tests::install(&core, false, false);
-    consent::tests::remember(
-        &core,
-        vmate_domain::policy::prompt_board::CookieKind::Handover,
-    );
+    consent::tests::remember(&core, vmate_domain::policy::consent::CookieKind::Handover);
     let answered = core.answer_session_request("f", "r1").await;
     assert_eq!(answered, Err(CoreError::ConsentDenied));
     assert_eq!(gate.asks(), 0);
@@ -390,7 +387,7 @@ async fn the_sheet_shows_who_asked_and_a_no_sends_no_status() {
         .filter_map(|view| match &view.consent {
             consent::ConsentAsk::Handover {
                 ask,
-                phase: vmate_domain::policy::prompt_board::HandoverSheetPhase::Asking,
+                phase: vmate_domain::policy::consent::HandoverSheetPhase::Asking,
                 ..
             } => Some(ask.clone()),
             _ => None,

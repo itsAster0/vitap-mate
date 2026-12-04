@@ -21,8 +21,8 @@ use tracing::{info, warn};
 use crate::remote::consent;
 use crate::remote::forwarding;
 use crate::{Core, traced};
+use vmate_domain::policy::consent::{RegnoAnswer, RegnoAsk, RegnoSharing};
 use vmate_domain::policy::problem::CoreError;
-use vmate_domain::policy::prompt_board::{RegnoAnswer, RegnoAsk, RegnoSharing};
 use vmate_domain::policy::route_plan::Route;
 
 pub(crate) const FILE: &str = "regno_sharing.json";

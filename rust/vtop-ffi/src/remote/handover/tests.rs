@@ -9,11 +9,11 @@ use crate::events::AppEvents;
 use crate::remote::consent::{self, ConsentAsk};
 use crate::shell::{ShellListener, ShellView};
 use crate::test_edge::{Edge, keep_token, serve};
+use vmate_domain::policy::consent::CookieKind;
 use vmate_domain::policy::handover_board::{
     AskerIp, HandoverAsker, KeyKind, Request, Wake, notification_id, push_asker,
 };
 use vmate_domain::policy::problem::Problem;
-use vmate_domain::policy::prompt_board::CookieKind;
 
 fn answer_of(effects: &[HandoverEffect], id: &str) -> u64 {
     let answers: Vec<u64> = (effects.iter())

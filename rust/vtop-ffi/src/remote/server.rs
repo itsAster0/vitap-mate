@@ -28,8 +28,8 @@ use vmate_domain::contract::ServerStorage;
 use vmate_domain::contract::SessionSource;
 use vmate_domain::contract::SignInOutcome;
 use vmate_domain::contract::VaultOptions;
+use vmate_domain::policy::consent::CookieKind;
 use vmate_domain::policy::problem::{CoreError, ForwardingOffKind};
-use vmate_domain::policy::prompt_board::CookieKind;
 use vmate_domain::policy::server_code::ServerCode;
 
 /// This phone's name on the server: its model, or `vitapmate` when the app gave none.
@@ -753,7 +753,7 @@ impl Core {
                 &self.shared,
                 flow,
                 CookieKind::Account,
-                vmate_domain::policy::prompt_board::CookiePayload::CookieAndPassword,
+                vmate_domain::policy::consent::CookiePayload::CookieAndPassword,
                 action,
                 &host,
                 false,

@@ -12,7 +12,7 @@ Workspace: `/Users/aster0/projects/college/vitap-mate-refactor` (separate `jj` w
    - Table-driven dispatch over branching hierarchies (`spec::each`, `page_watch::ROWS`, `settings::rows`, `TunableKey`, `Features.kt`).
    - Instance-owned state (`lua_State` model): zero hidden global mutable statics in `vmate-domain` or `vmate-core` so parallel tests spin up isolated `Core` instances with zero interference.
    - `lauxlib` rule: `vmate-ffi`, widgets, `AssistantFunctions`, `BackgroundSync`, and `PushService` talk to `vmate-core` strictly through its public 4-verb API + `BootSettings`.
-   - Mechanisms, not one-off policies: one unified `PromptBoard` (Cookie + Regno + Handover + OTP), one `ShellView`, one `PageSnapshot`, one `Command`/`Query` chokepoint.
+   - Mechanisms, not one-off policies: one `ShellView` push for app state, one `PageSpec` + `rememberPage` path for pages, typed exports for actions.
    - 100% OS-neutral `vmate-domain` and `vmate-core`: zero `#[cfg(target_os = ...)]` in either crate (Android `android_log-sys` / Perfetto `ATrace` lives behind `LogSink` in `vmate-ffi`).
    - Panic-free release builds (`deny(unwrap_used, expect_used, indexing_slicing, string_slice, panic)`) with `debug_assert!` invariant checks and compile-time redacting secret newtypes.
 4. **Minimal external dependencies & relevant naming**:
@@ -69,7 +69,7 @@ vmate-ffi
 - Strict lock order:
   1. `Core::session_slot: Mutex<Signed>` — never held across `.await` or foreign callbacks.
   2. `store::Locks` — per-file atomic RMW mutexes + 4 MB `DecodedCache` mutex.
-  3. Leaf state mutexes (`ShellHub`, `Schedule`, `PageWatch`, `PromptBoard`) — microsecond hold times.
+  3. Leaf state mutexes (`ShellHub`, `Schedule`, `PageWatch`) — microsecond hold times.
 - **Invariant:** Never call any `Host` trait or listener while holding any lock. Clone payload, drop guard, call inside `catch_unwind(AssertUnwindSafe(...))`.
 - **Monotonic Coalesced Delivery (`ShellHub`):** `(version: u64, view: Arc<ShellView>)` delivered in strict monotonic order via a single-consumer coalescing task into Kotlin's `MutableStateFlow<ShellView>`.
 
