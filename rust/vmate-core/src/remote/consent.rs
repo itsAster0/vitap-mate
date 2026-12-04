@@ -5,7 +5,6 @@
 //! [`vmate_domain::policy::consent::ConsentMachine`].
 
 use std::collections::HashMap;
-use std::fs;
 use std::mem::DropGuard;
 use std::path::PathBuf;
 use std::sync::{MutexGuard, PoisonError};
@@ -23,7 +22,7 @@ use vmate_domain::policy::handover_board::{HandoverAsk, HandoverStatus};
 use vmate_domain::policy::problem::CoreError;
 use vmate_domain::policy::settings_rows::TunableKey;
 
-use crate::{Core, Shared, store, traced_sync};
+use crate::{Core, Shared, traced_sync};
 
 pub(crate) const FILE: &str = "consent.json";
 
@@ -234,14 +233,14 @@ pub(crate) fn forget(shared: &Shared) {
 
 /// Writes the remembered kinds with `state` held, so two saves land in the order they were
 /// made, through a temporary file, so a crash leaves the old ticks or the new ones.
-fn save(state: &State) {
+fn save(fs: &crate::store::fs::Fs, state: &State) {
     let Some(path) = &state.path else {
         return;
     };
     let stored = state.machine.stored();
     let result = serde_json::to_vec(&stored)
         .map_err(std::io::Error::other)
-        .and_then(|bytes| store::write_atomic(path, &bytes));
+        .and_then(|bytes| fs.write_atomic(path, &bytes));
     if let Err(error) = result {
         warn!(%error, "consent not saved");
     }
@@ -469,7 +468,7 @@ async fn decide(
             let now = shared.unix_now();
             let finished = state.machine.finish_cookie_check(flow, kind, answer, now);
             if finished.save_remembered {
-                save(&state);
+                save(&shared.fs, &state);
             }
             let waiters: Vec<_> = finished
                 .waiter_ids
@@ -565,7 +564,7 @@ impl Core {
             {
                 let mut state = self.shared.consent();
                 state.machine.remember(kind);
-                save(&state);
+                save(&self.shared.fs, &state);
             }
             info!(?kind, "cookie consent remembered");
             Ok(())
@@ -578,7 +577,7 @@ impl Core {
             {
                 let mut state = self.shared.consent();
                 state.machine.forget_kind(kind);
-                save(&state);
+                save(&self.shared.fs, &state);
             }
             info!(?kind, "cookie consent forgotten");
             Ok(())
@@ -589,7 +588,7 @@ impl Core {
     pub fn reset_cookie_consent(&self, flow: String) -> Result<(), CoreError> {
         traced_sync("reset_cookie_consent", &flow, || {
             forget(&self.shared);
-            match fs::remove_file(self.at(FILE)) {
+            match self.shared.fs.remove_file(&self.at(FILE)) {
                 Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error.into()),
                 _ => {
                     info!("cookie consent reset");

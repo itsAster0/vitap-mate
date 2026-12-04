@@ -293,22 +293,51 @@ pub(crate) struct ManualClock {
 #[cfg(test)]
 #[derive(Default)]
 struct Manual {
+    /// Monotonic simulated milliseconds driving `sleep` timers.
     now: i64,
+    /// Offset added to `now` for wall-clock reads (`now_ms`), allowing backwards/forwards wall
+    /// jumps without stalling monotonic timers.
+    wall_offset_ms: i64,
     next_sleep: u64,
-    /// Pending sleeps by id: when each ends and who to wake.
+    /// Pending sleeps by id: when each ends (monotonic ms) and who to wake.
     sleepers: std::collections::BTreeMap<u64, (i64, std::task::Waker)>,
 }
 
 #[cfg(test)]
 impl ManualClock {
+    /// Starts wall time at `epoch_ms` while monotonic timer time begins at 0.
+    pub(crate) fn at(epoch_ms: i64) -> Self {
+        Self {
+            state: Arc::new((
+                std::sync::Mutex::new(Manual {
+                    wall_offset_ms: epoch_ms,
+                    ..Manual::default()
+                }),
+                std::sync::Condvar::new(),
+            )),
+        }
+    }
+
     fn lock(&self) -> std::sync::MutexGuard<'_, Manual> {
-        self.state.0.lock().unwrap()
+        self.state
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// Jumps wall-clock time backwards or forwards by `delta_ms` without perturbing monotonic
+    /// `sleep` timers (modeling NTP / DST / user clock adjustments).
+    pub(crate) fn jump_wall(&self, delta_ms: i64) {
+        let mut state = self.lock();
+        state.wall_offset_ms = state.wall_offset_ms.saturating_add(delta_ms);
     }
 
     pub(crate) fn advance(&self, ms: u64) {
         let due: Vec<_> = {
             let mut state = self.lock();
-            state.now += ms as i64;
+            state.now = state
+                .now
+                .saturating_add(i64::try_from(ms).unwrap_or(i64::MAX));
             let now = state.now;
             let ids: Vec<u64> = state
                 .sleepers
@@ -345,7 +374,8 @@ impl ManualClock {
 #[cfg(test)]
 impl Clock for ManualClock {
     fn now_ms(&self) -> i64 {
-        self.lock().now
+        let state = self.lock();
+        state.now.saturating_add(state.wall_offset_ms)
     }
 
     fn sleep(&self, ms: u64) -> Pin<Box<dyn Future<Output = ()> + Send>> {
@@ -353,7 +383,12 @@ impl Clock for ManualClock {
         let (id, at) = {
             let mut state = self.lock();
             state.next_sleep += 1;
-            (state.next_sleep, state.now + ms as i64)
+            (
+                state.next_sleep,
+                state
+                    .now
+                    .saturating_add(i64::try_from(ms).unwrap_or(i64::MAX)),
+            )
         };
         Box::pin(ManualSleep { clock, id, at })
     }

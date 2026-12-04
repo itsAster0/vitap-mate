@@ -3,7 +3,6 @@
 //! internal traits and the handle-ID WebSocket hub ([`WsHub`]).
 
 use std::collections::HashMap;
-use std::fs;
 use std::io;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -291,6 +290,7 @@ impl PasswordCipher for PasswordCipherAdapter {
 struct SecretBoxAdapter {
     secrets: Arc<dyn SecretPort>,
     data_dir: PathBuf,
+    fs: crate::store::fs::Fs,
 }
 
 impl SecretBoxAdapter {
@@ -304,18 +304,22 @@ impl SecretBox for SecretBoxAdapter {
         let sealed = self.secrets.seal(name.clone(), bytes)?;
         let path = self.path(&name);
         if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent).map_err(|error| SecretError::Unavailable {
-                reason: error.to_string(),
-            })?;
+            self.fs
+                .create_dir_all(parent)
+                .map_err(|error| SecretError::Unavailable {
+                    reason: error.to_string(),
+                })?;
         }
-        crate::store::write_atomic(&path, &sealed).map_err(|error| SecretError::Unavailable {
-            reason: error.to_string(),
-        })
+        self.fs
+            .write_atomic(&path, &sealed)
+            .map_err(|error| SecretError::Unavailable {
+                reason: error.to_string(),
+            })
     }
 
     fn open(&self, name: String) -> Result<Option<Vec<u8>>, SecretError> {
         let path = self.path(&name);
-        let sealed = match fs::read(&path) {
+        let sealed = match self.fs.read_bytes(&path) {
             Ok(bytes) => bytes,
             Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
             Err(error) => {
@@ -333,7 +337,7 @@ impl SecretBox for SecretBoxAdapter {
 
     fn remove(&self, name: String) -> Result<(), SecretError> {
         let path = self.path(&name);
-        match fs::remove_file(&path) {
+        match self.fs.remove_file(&path) {
             Ok(()) => Ok(()),
             Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
             Err(error) => Err(SecretError::Unavailable {
@@ -367,7 +371,19 @@ pub(crate) fn password_cipher(secrets: Arc<dyn SecretPort>) -> Arc<dyn PasswordC
 }
 
 pub(crate) fn secret_box(secrets: Arc<dyn SecretPort>, data_dir: PathBuf) -> Arc<dyn SecretBox> {
-    Arc::new(SecretBoxAdapter { secrets, data_dir })
+    secret_box_with_fs(secrets, data_dir, crate::store::fs::Fs::default())
+}
+
+pub(crate) fn secret_box_with_fs(
+    secrets: Arc<dyn SecretPort>,
+    data_dir: PathBuf,
+    fs: crate::store::fs::Fs,
+) -> Arc<dyn SecretBox> {
+    Arc::new(SecretBoxAdapter {
+        secrets,
+        data_dir,
+        fs,
+    })
 }
 
 pub(crate) fn url_opener(system: Arc<dyn SystemPort>) -> Arc<dyn UrlOpener> {

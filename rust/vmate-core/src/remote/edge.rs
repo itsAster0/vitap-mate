@@ -1,7 +1,5 @@
 //! Which server the app talks to, and the VTOP session's cookies for the calls that send it.
 
-use std::fs;
-
 use vtop_client::{VtopClient, VtopError};
 
 use crate::Core;
@@ -24,8 +22,11 @@ pub fn default_server() -> String {
 
 impl Core {
     pub(crate) fn forwarding_server(&self) -> String {
-        fs::read_to_string(self.at(SERVER_FILE))
+        self.shared
+            .fs
+            .read_bytes(&self.at(SERVER_FILE))
             .ok()
+            .and_then(|bytes| String::from_utf8(bytes).ok())
             .map(|text| text.trim().to_string())
             .filter(|text| !text.is_empty())
             .unwrap_or_else(|| DEFAULT_SERVER.to_string())

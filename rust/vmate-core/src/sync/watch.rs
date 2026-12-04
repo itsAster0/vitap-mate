@@ -512,6 +512,18 @@ impl PageWatch {
     pub fn key(&self) -> String {
         self.key.to_string()
     }
+
+    /// Test-only: current [`PageStatus`] of this watch.
+    #[cfg(test)]
+    pub(crate) fn status(&self) -> PageStatus {
+        self.lock().status.clone()
+    }
+
+    /// Test-only: number of snapshots currently queued for delivery.
+    #[cfg(test)]
+    pub(crate) fn pending_len(&self) -> usize {
+        self.lock().pending.len()
+    }
 }
 
 impl PageWatch {

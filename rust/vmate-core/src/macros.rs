@@ -26,7 +26,8 @@ macro_rules! signed_in {
         let data = match first {
             Ok(data) => data,
             Err(seen) => {
-                core.relogin(&slot, seen).await?;
+                // Boxed so relogin's auth state machine does not bloat every signed_in! future on the stack.
+                Box::pin(core.relogin(&slot, seen)).await?;
                 let session = slot.read().await;
                 let $client = &session.client;
                 $call.await.map_err(|error| match error {

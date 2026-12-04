@@ -341,7 +341,8 @@ impl Core {
                         return Err(CoreError::ConsentDenied);
                     };
                     info!(action, "no identity: proving");
-                    let ticket = self.prove_account(flow, budget).await?;
+                    // Boxed so the TLS prover state machine does not bloat every account_call/sign_out future on the stack.
+                    let ticket = Box::pin(self.prove_account(flow, budget)).await?;
                     let now_ms = self.server_now_ms();
                     (self.shared.backend_state().auth).on_proved(&server, regno, ticket, now_ms);
                     continue;

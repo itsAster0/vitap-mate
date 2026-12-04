@@ -111,6 +111,13 @@ pub(crate) struct State {
     live_changes: HashMap<LiveTopic, u32>,
 }
 
+#[cfg(test)]
+impl State {
+    pub(crate) fn set_backend_for_sim(&mut self, backend: Arc<dyn Backend>) {
+        self.backend = Some(backend);
+    }
+}
+
 impl Shared {
     fn backend_state(&self) -> std::sync::MutexGuard<'_, State> {
         self.backend.lock().unwrap_or_else(PoisonError::into_inner)

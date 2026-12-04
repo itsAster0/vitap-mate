@@ -1092,7 +1092,7 @@ impl Core {
         let clock = self.schedule.runtime.clock().clone();
         let start = clock.now_ms();
         let prompts = self.shared.otp.mark();
-        let data = self.page_here(spec, semester, args).await?;
+        let data = Box::pin(self.page_here(spec, semester, args)).await?;
         // A fetch that waited for the student's code says nothing about the link.
         if !self.shared.otp.opened_since(prompts) {
             let flow = transport::flow();
@@ -1236,3 +1236,5 @@ pub(crate) fn json_set(value: &mut serde_json::Value, key: &str, item: serde_jso
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod vopr_tests;

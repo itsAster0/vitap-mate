@@ -364,7 +364,7 @@ impl Core {
             return Err(CoreError::InvalidCredentials);
         }
         info!("signing in again");
-        match session.client.login().await {
+        match Box::pin(session.client.login()).await {
             Ok(()) => {}
             Err(VtopError::OTPRequired(message, issued_at)) => {
                 session.begin_otp(message.clone(), issued_at);
