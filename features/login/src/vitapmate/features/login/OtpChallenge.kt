@@ -4,18 +4,14 @@ import vitapmate.data.attempt
 import android.os.Handler
 import android.os.Looper
 import androidx.compose.runtime.*
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import vitapmate.core.AutofillStep
 import vitapmate.core.Core
 import vitapmate.core.OtpEntry
 import vitapmate.core.OtpEntryListener
 import vitapmate.core.OtpEntryView
-import vitapmate.data.AppCore
 import vitapmate.data.AppScope
-import vitapmate.data.Gmail
 import vitapmate.observability.Log
 import vitapmate.observability.flow
 
@@ -60,14 +56,7 @@ class OtpChallenge(vtopMessage: String, issuedAt: Long, val prefix: String, priv
                     code = step.code
                     onFill?.invoke()
                 }
-                is AutofillStep.Ended -> {
-                    if (step.open) minimized = false
-                    // Settings shows forwarding and Gmail as they are now.
-                    if (step.reload) AppScope.launch {
-                        MailForwarding.load("autofill_stopped")
-                        attempt { flow("gmail.account") { f -> withContext(Dispatchers.IO) { Gmail.load(AppCore.await(), f) } } }
-                    }
-                }
+                is AutofillStep.Ended -> if (step.open) minimized = false
             }
         }
     }

@@ -9,6 +9,7 @@ use std::sync::Arc;
 use tracing::{info, warn};
 
 use crate::Core;
+use crate::host::PlatformCleanup;
 use crate::remote::backend::LiveListener;
 use vmate_domain::contract::{GmailError, GmailOtp, LiveError, LiveTopic};
 use vmate_domain::policy::otp_autofill::{
@@ -196,6 +197,10 @@ impl Core {
     }
 
     fn pull_failure(&self, flow: &str, error: PullError) -> PullFailure {
+        if !matches!(error, PullError::Retry) {
+            // The address is gone or Google refused: settings show it.
+            self.platform_cleanup(PlatformCleanup::MailSourcesChanged);
+        }
         match error {
             PullError::Retry => PullFailure::Retry,
             PullError::ForwardingOff { kind, .. } => PullFailure::ForwardingOff { kind },

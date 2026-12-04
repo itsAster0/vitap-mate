@@ -19165,12 +19165,10 @@ sealed class AutofillStep {
     
     /**
      * It stopped watching this round. `open`: nothing more will come by itself, so the sheet
-     * opens for the student to type the code. `reload`: forwarding or Gmail changed (the
-     * address is gone, or Google refused), so their settings show it.
+     * opens for the student to type the code.
      */
     data class Ended(
-        val `open`: kotlin.Boolean, 
-        val `reload`: kotlin.Boolean) : AutofillStep()
+        val `open`: kotlin.Boolean) : AutofillStep()
         
     {
         
@@ -19200,7 +19198,6 @@ public object FfiConverterTypeAutofillStep : FfiConverterRustBuffer<AutofillStep
                 )
             3 -> AutofillStep.Ended(
                 FfiConverterBoolean.read(buf),
-                FfiConverterBoolean.read(buf),
                 )
             else -> throw RuntimeException("invalid enum value, something is very wrong!!")
         }
@@ -19225,7 +19222,6 @@ public object FfiConverterTypeAutofillStep : FfiConverterRustBuffer<AutofillStep
             (
                 4UL
                 + FfiConverterBoolean.allocationSize(value.`open`)
-                + FfiConverterBoolean.allocationSize(value.`reload`)
             )
         }
     }
@@ -19244,7 +19240,6 @@ public object FfiConverterTypeAutofillStep : FfiConverterRustBuffer<AutofillStep
             is AutofillStep.Ended -> {
                 buf.putInt(3)
                 FfiConverterBoolean.write(value.`open`, buf)
-                FfiConverterBoolean.write(value.`reload`, buf)
                 Unit
             }
         }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
@@ -19623,9 +19618,9 @@ enum class PlatformCleanup {
      */
     STUDENT_FORGOTTEN,
     /**
-     * The forwarding address may have moved: read it again.
+     * Forwarding or Gmail may have changed (an address moved, Google refused): read both again.
      */
-    FORWARDING_CHANGED;
+    MAIL_SOURCES_CHANGED;
 
     
 

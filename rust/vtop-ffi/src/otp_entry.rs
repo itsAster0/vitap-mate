@@ -13,6 +13,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use tracing::{info, warn};
 
 use crate::Core;
+use crate::host::PlatformCleanup;
 use crate::otp_autofill::{PullError, Wake};
 use crate::runtime::Runtime;
 use crate::schedule::{flow_id, log};
@@ -404,9 +405,8 @@ pub enum AutofillStep {
     /// Put `code` in the field and submit it.
     Fill { code: String },
     /// It stopped watching this round. `open`: nothing more will come by itself, so the sheet
-    /// opens for the student to type the code. `reload`: forwarding or Gmail changed (the
-    /// address is gone, or Google refused), so their settings show it.
-    Ended { open: bool, reload: bool },
+    /// opens for the student to type the code.
+    Ended { open: bool },
 }
 
 /// Told every state of the entry, on Rust's threads.
@@ -660,10 +660,11 @@ async fn watch(entry: Weak<OtpEntry>, core: Arc<Core>, src: String) {
         let now = this.view();
         // Nothing will come this round or the next: open, so the student types the code.
         let open = off || (!now.resending && !now.will_auto_resend);
-        this.listener.on_autofill(AutofillStep::Ended {
-            open,
-            reload: off || refused,
-        });
+        this.listener.on_autofill(AutofillStep::Ended { open });
+    }
+    if off || refused {
+        // The address is gone or Google refused: settings show it.
+        core.platform_cleanup(PlatformCleanup::MailSourcesChanged);
     }
     log("info", "flow", &flow, &format!("{name} done"), step("done"));
 }

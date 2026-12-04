@@ -152,7 +152,7 @@ fn another_student_loses_the_last_ones_photo_and_setup() {
     let cleanups = told.cleanups.lock().unwrap().clone();
     let forgot: Vec<_> = cleanups
         .into_iter()
-        .filter(|kind| *kind != PlatformCleanup::ForwardingChanged)
+        .filter(|kind| *kind != PlatformCleanup::MailSourcesChanged)
         .collect();
     assert_eq!(
         forgot,

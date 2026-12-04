@@ -46,8 +46,8 @@ pub enum PlatformCleanup {
     RescheduleBackgroundSync,
     /// The last student's things went: drop what the app shows of them (Gmail, forwarding).
     StudentForgotten,
-    /// The forwarding address may have moved: read it again.
-    ForwardingChanged,
+    /// Forwarding or Gmail may have changed (an address moved, Google refused): read both again.
+    MailSourcesChanged,
 }
 
 /// Network transport port: HTTP hops, Convex WebSockets, account-proof WebSockets, and UDP.

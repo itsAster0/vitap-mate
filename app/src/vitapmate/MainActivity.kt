@@ -26,6 +26,7 @@ import vitapmate.core.PlatformCleanup
 import vitapmate.features.login.MailForwarding
 import vitapmate.data.offMain
 import vitapmate.data.Foreground
+import vitapmate.data.Gmail
 import vitapmate.data.Settings
 import vitapmate.features.docs.MessImportHost
 import vitapmate.features.docs.MessImport
@@ -46,7 +47,10 @@ class MainActivity : ComponentActivity() {
             when (kind) {
                 PlatformCleanup.RESCHEDULE_BACKGROUND_SYNC -> BackgroundSync.apply(applicationContext)
                 PlatformCleanup.STUDENT_FORGOTTEN -> AppScope.launch { MailForwarding.load("forget_student") }
-                PlatformCleanup.FORWARDING_CHANGED -> AppScope.launch { MailForwarding.load("keep") }
+                PlatformCleanup.MAIL_SOURCES_CHANGED -> AppScope.launch {
+                    MailForwarding.load("mail_sources")
+                    attempt { coreFlow("gmail.account") { core, f -> Gmail.load(core, f) } }
+                }
                 PlatformCleanup.CLEAR_WEB_VIEW_COOKIES -> {}
             }
         }

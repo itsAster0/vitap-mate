@@ -167,7 +167,7 @@ impl Core {
                 if let Err(error) = core.keep_forwarding(keep).await {
                     warn!(error = error.kind(), "forwarding not kept");
                 }
-                core.platform_cleanup(PlatformCleanup::ForwardingChanged);
+                core.platform_cleanup(PlatformCleanup::MailSourcesChanged);
             })
             .detach();
         if let Some(system) = self.shared.system.clone() {
