@@ -7,7 +7,7 @@ const DAY_MS: i64 = 24 * 60 * MINUTE_MS;
 
 /// What to do with one GET for a VTOP subresource.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum VtopAssetPlan {
     /// Not a static file kept here: the web view loads it itself.
     Pass,
@@ -22,7 +22,7 @@ pub enum VtopAssetPlan {
 
 /// The plan for `path`, whose saved copy (if any) was last checked at `checked_ms`. Files under
 /// `/vtop/webjars/` have the version in their path, so they are checked at most daily.
-#[cfg_attr(feature = "uniffi", uniffi::export)]
+#[cfg_attr(feature = "ffi", boltffi::export)]
 pub fn vtop_asset_plan(path: String, checked_ms: Option<i64>, now_ms: i64) -> VtopAssetPlan {
     let recheck_ms = if path.contains("..") {
         return VtopAssetPlan::Pass;

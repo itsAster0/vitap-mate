@@ -21,10 +21,10 @@ import com.composables.icons.lucide.Check
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.RefreshCw
 import kotlinx.coroutines.launch
-import vitapmate.domain.ChangeKind
-import vitapmate.domain.syncHourChoices
+import vitapmate.core.ChangeKind
+import vitapmate.core.syncHourChoices
 import vitapmate.data.Settings
-import vitapmate.domain.SyncHealth
+import vitapmate.core.SyncHealth
 import vitapmate.data.coreFlow
 import vitapmate.features.login.MailForwarding
 import vitapmate.features.login.OtpAutofillSheet

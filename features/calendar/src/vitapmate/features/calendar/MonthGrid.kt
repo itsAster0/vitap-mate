@@ -13,9 +13,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.*
-import vitapmate.domain.CalendarDay
-import vitapmate.domain.CalendarMark
-import vitapmate.domain.CalendarMonth
+import vitapmate.core.CalendarDay
+import vitapmate.core.CalendarMark
+import vitapmate.core.CalendarMonth
 import vitapmate.ui.AppTheme
 import vitapmate.ui.formatDay
 import vitapmate.ui.nums

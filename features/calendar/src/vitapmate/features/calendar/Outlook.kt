@@ -10,7 +10,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
-import vitapmate.domain.AcademicCalendar
+import vitapmate.core.AcademicCalendar
 import vitapmate.ui.AppTheme
 import vitapmate.ui.formatDay
 import vitapmate.ui.nums

@@ -11,8 +11,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import vitapmate.domain.GradeCourse
-import vitapmate.domain.SemesterSummary
+import vitapmate.core.GradeCourse
+import vitapmate.core.SemesterSummary
 import vitapmate.ui.AppTheme
 import vitapmate.ui.Space
 import vitapmate.ui.connected

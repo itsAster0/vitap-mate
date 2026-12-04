@@ -25,7 +25,7 @@ const MONTHS: [&str; 12] = [
 const WEEKDAYS: [&str; 7] = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum Meal {
     Breakfast,
     Lunch,
@@ -56,7 +56,7 @@ impl Meal {
     }
 }
 
-#[cfg_attr(feature = "uniffi", uniffi::export)]
+#[cfg_attr(feature = "ffi", boltffi::data(impl))]
 impl Meal {
     pub fn label(&self) -> String {
         match self {
@@ -70,7 +70,7 @@ impl Meal {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct MessItem {
     pub name: String,
     pub non_veg: bool,
@@ -80,7 +80,7 @@ pub use crate::policy::settings_rows::MealWindow;
 
 /// One decoded spreadsheet sheet, in workbook order.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct MessTable {
     pub name: String,
     pub rows: Vec<Vec<String>>,
@@ -88,7 +88,7 @@ pub struct MessTable {
 
 /// One day of a parsed mess menu sheet, with its raw meal cells and shared block dates.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct MessDay {
     pub day: i32,
     pub block: Vec<i32>,
@@ -110,7 +110,7 @@ impl MessDay {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct MessSheet {
     pub name: String,
     /// 1–12 when the title names a month ("... FOR THE MONTH OF OCTOBER").
@@ -120,7 +120,7 @@ pub struct MessSheet {
     pub instructions: Vec<String>,
 }
 
-#[cfg_attr(feature = "uniffi", uniffi::export)]
+#[cfg_attr(feature = "ffi", boltffi::data(impl))]
 impl MessSheet {
     /// Whether the sheet lists day of month `day`.
     pub fn has_day(&self, day: i32) -> bool {
@@ -141,7 +141,7 @@ impl MessSheet {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct MessMenu {
     pub sheets: Vec<MessSheet>,
     pub month: Option<i32>,
@@ -152,7 +152,7 @@ pub struct MessMenu {
 /// Why a spreadsheet failed to parse as a mess menu. Field is `reason` (not `message`) because
 /// Kotlin `Exception` already declares `message`.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Error))]
+#[cfg_attr(feature = "ffi", boltffi::error)]
 pub enum MessMenuError {
     Format { reason: String },
 }
@@ -169,7 +169,7 @@ impl std::error::Error for MessMenuError {}
 
 /// Reads decoded sheets as the mess menu of document `name`, its year from the name or the one
 /// nearest to today (`now_year`, `now_month` 1–12).
-#[cfg_attr(feature = "uniffi", uniffi::export)]
+#[cfg_attr(feature = "ffi", boltffi::export)]
 pub fn read_mess_menu(
     tables: Vec<MessTable>,
     name: String,
@@ -219,7 +219,7 @@ pub fn resolve_mess_item(raw: String, day: i32, block: Vec<i32>) -> Option<MessI
 }
 
 /// VIT-AP mess serving hours, Breakfast to Dinner; editable in Settings → Mess Timings.
-#[cfg_attr(feature = "uniffi", uniffi::export)]
+#[cfg_attr(feature = "ffi", boltffi::export)]
 pub fn default_meal_windows() -> Vec<MealWindow> {
     DEFAULT_WINDOWS.to_vec()
 }
@@ -244,7 +244,7 @@ const DEFAULT_WINDOWS: [MealWindow; 4] = [
 ];
 
 /// `"435-540,750-840,990-1095,1155-1260"`, Breakfast to Dinner (the Flutter setting's format).
-#[cfg_attr(feature = "uniffi", uniffi::export)]
+#[cfg_attr(feature = "ffi", boltffi::export)]
 pub fn encode_meal_windows(windows: Vec<MealWindow>) -> String {
     Meal::ALL
         .iter()
@@ -257,7 +257,7 @@ pub fn encode_meal_windows(windows: Vec<MealWindow>) -> String {
 }
 
 /// Falls back to [`default_meal_windows`] for anything missing or malformed.
-#[cfg_attr(feature = "uniffi", uniffi::export)]
+#[cfg_attr(feature = "ffi", boltffi::export)]
 pub fn decode_meal_windows(raw: Option<String>) -> Vec<MealWindow> {
     let parts: Vec<&str> = raw
         .as_deref()
@@ -286,7 +286,7 @@ pub fn decode_meal_windows(raw: Option<String>) -> Vec<MealWindow> {
 }
 
 /// The meal being served at `minute` of the day, else the next one; None after dinner.
-#[cfg_attr(feature = "uniffi", uniffi::export)]
+#[cfg_attr(feature = "ffi", boltffi::export)]
 pub fn current_or_next_meal(minute: i32, windows: Vec<MealWindow>) -> Option<Meal> {
     Meal::ALL
         .into_iter()

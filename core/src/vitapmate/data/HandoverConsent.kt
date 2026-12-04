@@ -6,12 +6,12 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import vitapmate.domain.ConsentAnswer
-import vitapmate.domain.ConsentAsk
-import vitapmate.domain.HandoverAsk
-import vitapmate.domain.HandoverSheetPhase
-import vitapmate.domain.HandoverStatus
-import vitapmate.domain.KeyKind
+import vitapmate.core.ConsentAnswer
+import vitapmate.core.ConsentAsk
+import vitapmate.core.HandoverAsk
+import vitapmate.core.HandoverSheetPhase
+import vitapmate.core.HandoverStatus
+import vitapmate.core.KeyKind
 
 /**
  * Rust's connected-app handover approve sheet (`consent.rs`, from [AppStore]) and handover status

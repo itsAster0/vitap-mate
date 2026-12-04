@@ -31,9 +31,9 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
-import vitapmate.domain.SettingChange
-import vitapmate.domain.SwitchKey
-import vitapmate.domain.VtopRecentPage
+import vitapmate.core.SettingChange
+import vitapmate.core.SwitchKey
+import vitapmate.core.VtopRecentPage
 import vitapmate.data.AppCore
 import vitapmate.data.Settings
 import vitapmate.data.askedOtp

@@ -22,14 +22,14 @@ const SECONDS_BELOW: i64 = 10_000_000_000;
 
 /// Kind of connected app access key.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum KeyKind {
     Mcp,
     Browser,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct AskerIp {
     pub address: String,
     /// The key used this address before (one of its last two).
@@ -39,7 +39,7 @@ pub struct AskerIp {
 /// The key that asked for a session, and from where: the approve sheet and the notification
 /// show it.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct HandoverAsker {
     /// The key's name ("Chrome on MacBook", "Claude").
     pub key_label: String,
@@ -51,7 +51,7 @@ pub struct HandoverAsker {
 
 /// What the approve sheet asks about: a connected app's request for this phone's session.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct HandoverAsk {
     pub request_id: String,
     /// None when the server no longer lists the request or didn't say.
@@ -66,7 +66,7 @@ pub struct HandoverAsk {
 
 /// How an approved answer is going, for its notification and the sheet.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum HandoverStatus {
     /// The student said yes (or ticked "don't ask again" in Connected apps): checking the VTOP
     /// session, signing in again if it expired, and sending it.
@@ -79,7 +79,7 @@ pub enum HandoverStatus {
 
 /// What reached the phone about connected apps' session requests.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum HandoverEvent {
     /// FCM's `vtop_cookie_request`, its `data` as sent; `foreground` while the app is on screen.
     Pushed {
@@ -104,7 +104,7 @@ pub enum HandoverEvent {
 
 /// What the platform does next, in order.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum HandoverEffect {
     /// Post the request's notification (its tap brings [`HandoverEvent::Tapped`]); it times out
     /// after `timeout_ms` (by `expires_at`, unix ms, within a minute) and names `asker` when known.

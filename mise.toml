@@ -22,16 +22,13 @@ run = [
   # nightly in rust/rust-toolchain.toml, as for every other build.
   "rustup target add aarch64-linux-android armv7-linux-androideabi",
   '''
-  f="-Zfmt-debug=shallow -C link-arg=-Wl,--icf=all"
-  CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS="$f" CARGO_TARGET_ARMV7_LINUX_ANDROIDEABI_RUSTFLAGS="$f" \
-    cargo ndk -t arm64-v8a -t armeabi-v7a -P 28 -o ../app/jniLibs \
-    build --release -p vtop-ffi -Zbuild-std=std,panic_unwind -Zbuild-std-features=panic-unwind,backtrace,optimize_for_size
+  CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS="-Zfmt-debug=shallow" \
+  CARGO_TARGET_ARMV7_LINUX_ANDROIDEABI_RUSTFLAGS="-Zfmt-debug=shallow" \
+    boltffi pack android --release --deny-skipped \
+    --cargo-arg -Zbuild-std=std,panic_unwind \
+    --cargo-arg -Zbuild-std-features=panic-unwind,backtrace,optimize_for_size
   ''',
-  # Bindgen reads the metadata from a host build: the stripped Android .so
-  # keeps only dynamic symbols, which bindgen does not read. Same API.
-  # The host library is .dylib on macOS, .so on Linux (CI).
-  "cargo build -q -p vtop-ffi --lib",
-  'cargo run -q -p vtop-ffi --features cli --bin uniffi-bindgen -- generate "target/debug/libvtop_ffi.$([ "$(uname)" = Darwin ] && echo dylib || echo so)" --language kotlin --out-dir ../core/src --no-format',
+  "cp target/boltffi/kotlin/vitapmate/core/VtopFfi.kt ../core/src/vitapmate/core/VtopFfi.kt",
   # The Kotlin toolchain doesn't see changes in app/jniLibs, so an APK built
   # earlier would keep the old library: drop the cached Android builds.
   "rm -rf ../build/tasks/_app_buildAndroidDebug ../build/tasks/_app_buildAndroidRelease ../build/tasks/_app_bundleAndroid",
@@ -42,7 +39,7 @@ description = "Faster rust-android for iterating: arm64-v8a only, no full LTO, p
 dir = "rust"
 run = [
   # Tradeoff: a bigger, slightly slower .so for a much faster build. It skips armeabi-v7a, full
-  # LTO with one codegen unit, -Zbuild-std (std prebuilt, still panic=unwind) and ICF. It keeps
+  # LTO with one codegen unit and -Zbuild-std (std prebuilt, still panic=unwind). It keeps
   # the pinned nightly for -Zfmt-debug=shallow, so derived Debug fields stay out of the logs as
   # in release. A leftover armeabi-v7a .so in app/jniLibs is stale against the new bindings:
   # run `mise run rust-android` before testing on 32-bit Android or building a release.
@@ -50,10 +47,9 @@ run = [
   '''
   CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 \
   CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS="-Zfmt-debug=shallow" \
-    cargo ndk -t arm64-v8a -P 28 -o ../app/jniLibs build --release -p vtop-ffi
+    boltffi --overlay boltffi.dev.toml pack android --release --deny-skipped
   ''',
-  "cargo build -q -p vtop-ffi --lib",
-  'cargo run -q -p vtop-ffi --features cli --bin uniffi-bindgen -- generate "target/debug/libvtop_ffi.$([ "$(uname)" = Darwin ] && echo dylib || echo so)" --language kotlin --out-dir ../core/src --no-format',
+  "cp target/boltffi/kotlin/vitapmate/core/VtopFfi.kt ../core/src/vitapmate/core/VtopFfi.kt",
   "rm -rf ../build/tasks/_app_buildAndroidDebug ../build/tasks/_app_buildAndroidRelease ../build/tasks/_app_bundleAndroid",
 ]
 
@@ -205,7 +201,7 @@ run = 'bun fastlane/notes.ts "${usage_since:-}"'
 
 [tasks.detekt]
 description = "Lint the Kotlin with detekt (brew install detekt): detekt.yml on top of the defaults, as CI runs it"
-run = "detekt --input app/src,core/src,design/src,features --excludes '**/vtop_ffi.kt,**/vmate_domain.kt' --config detekt.yml --build-upon-default-config"
+run = "detekt --input app/src,core/src,design/src,features --excludes '**/VtopFfi.kt' --config detekt.yml --build-upon-default-config"
 
 # The adb tasks below use the SDK's adb ($ANDROID_HOME, else ~/Library/Android/sdk), which
 # talks to the device in $ANDROID_SERIAL when it is set.

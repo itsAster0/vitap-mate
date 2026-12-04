@@ -7,13 +7,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import vitapmate.domain.CoreException
-import vitapmate.domain.Forwarding
-import vitapmate.domain.ForwardingOp
-import vitapmate.domain.ForwardingPhase
+import vitapmate.core.CoreError
+import vitapmate.core.Forwarding
+import vitapmate.core.ForwardingOp
+import vitapmate.core.ForwardingPhase
 import vitapmate.data.AppCore
 import vitapmate.data.AppScope
-import vitapmate.domain.OtpSource
+import vitapmate.core.OtpSource
 import vitapmate.data.Settings
 import vitapmate.data.askedOtp
 import vitapmate.observability.Log
@@ -267,14 +267,14 @@ object MailForwarding {
     }
 
     private fun problem(e: Throwable): Pair<String, String> = when (e) {
-        is CoreException.Offline -> "Couldn't reach the server" to "Check your connection and try again."
-        is CoreException.OtpRequired -> "Verify your sign-in" to "VTOP wants the OTP first; enter it, then try again."
-        is CoreException.NotSignedIn -> "Sign-in needed" to "Sign in to VTOP, then try again."
-        is CoreException.ConsentDenied -> "Not set up yet" to "The server doesn't know this phone yet. Try again while signed in to VTOP."
-        is CoreException.RegnoNotShared -> "Not shared" to "Mail forwarding needs your registration number on the vitapmate server."
-        is CoreException.VtopUnavailable -> "VTOP is down" to "Try again in a few minutes."
-        is CoreException.ForwardingOff -> "Mail forwarding is off" to e.reason
-        is CoreException.Other -> "Mail forwarding" to e.reason
+        is CoreError.Offline -> "Couldn't reach the server" to "Check your connection and try again."
+        is CoreError.OtpRequired -> "Verify your sign-in" to "VTOP wants the OTP first; enter it, then try again."
+        is CoreError.NotSignedIn -> "Sign-in needed" to "Sign in to VTOP, then try again."
+        is CoreError.ConsentDenied -> "Not set up yet" to "The server doesn't know this phone yet. Try again while signed in to VTOP."
+        is CoreError.RegnoNotShared -> "Not shared" to "Mail forwarding needs your registration number on the vitapmate server."
+        is CoreError.VtopUnavailable -> "VTOP is down" to "Try again in a few minutes."
+        is CoreError.ForwardingOff -> "Mail forwarding is off" to e.reason
+        is CoreError.Other -> "Mail forwarding" to e.reason
         else -> "Something went wrong" to "Try again; if it keeps happening, share the log from the Inspector."
     }
 }

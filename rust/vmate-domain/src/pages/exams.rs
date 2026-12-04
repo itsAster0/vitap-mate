@@ -9,7 +9,7 @@ use crate::pages::calendar::exam_name;
 use crate::pages::records::{self, ClassKind, ExamPaper, TimetableDay};
 
 #[derive(Debug, Clone, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct Exams {
     pub semester_id: String,
     /// Unix seconds.
@@ -24,7 +24,7 @@ pub struct Exams {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct ExamGroup {
     /// "CAT-I", "FAT".
     pub name: String,
@@ -33,7 +33,7 @@ pub struct ExamGroup {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct ScheduledPaper {
     /// `<code>.theory` or `<code>.lab` (as `AttendanceCourse::key`), unique
     /// in its group.
@@ -164,7 +164,7 @@ impl ScheduledPaper {
 }
 
 /// Whether `paper` is written already at unix ms `at_ms` (read in India).
-#[cfg_attr(feature = "uniffi", uniffi::export)]
+#[cfg_attr(feature = "ffi", boltffi::export)]
 pub fn exam_paper_done(paper: ScheduledPaper, at_ms: i64) -> bool {
     paper.done(records::ist_at(at_ms))
 }

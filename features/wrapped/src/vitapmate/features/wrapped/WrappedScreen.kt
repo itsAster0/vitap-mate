@@ -37,7 +37,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import vitapmate.core.Core
-import vitapmate.domain.WrappedReport
+import vitapmate.core.WrappedReport
 import vitapmate.data.AppCore
 import vitapmate.data.BiometricFetch
 import vitapmate.data.BiometricFetchWorker
@@ -45,7 +45,7 @@ import vitapmate.data.Problem
 import vitapmate.data.ProblemKind
 import vitapmate.data.SemesterChoice
 import vitapmate.data.Settings
-import vitapmate.domain.TunableKey
+import vitapmate.core.TunableKey
 import vitapmate.data.askedOtp
 import vitapmate.data.problemOf
 import vitapmate.observability.Log
@@ -194,7 +194,7 @@ internal fun WrappedScreen() {
 /** The report, missing campus days and first name from the cache, off the main thread. */
 private suspend fun read(f: String): Loaded = withContext(Dispatchers.IO) {
     val core = AppCore.await()
-    Loaded(core.cachedWrapped(f), core.wrappedMissingDays(f), core.cachedProfile(f)?.name?.let(::firstName))
+    Loaded(core.cachedWrapped(f), core.wrappedMissingDays(f).toList(), core.cachedProfile(f)?.name?.let(::firstName))
 }
 
 /**

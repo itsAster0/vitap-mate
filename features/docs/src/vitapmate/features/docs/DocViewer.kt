@@ -27,8 +27,8 @@ import com.composables.icons.lucide.X
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import vitapmate.domain.Doc
-import vitapmate.domain.DocKind
+import vitapmate.core.Doc
+import vitapmate.core.DocKind
 import vitapmate.data.Docs
 import vitapmate.data.attempt
 import vitapmate.data.readSpreadsheet

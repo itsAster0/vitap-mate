@@ -5,12 +5,12 @@ import androidx.core.content.edit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import vitapmate.core.Core
-import vitapmate.domain.Doc
-import vitapmate.domain.MealWindow
-import vitapmate.domain.MessTable
-import vitapmate.domain.MessToday
-import vitapmate.domain.SettingChange
-import vitapmate.domain.decodeMealWindows
+import vitapmate.core.Doc
+import vitapmate.core.MealWindow
+import vitapmate.core.MessTable
+import vitapmate.core.MessToday
+import vitapmate.core.SettingChange
+import vitapmate.core.decodeMealWindows
 
 // Spreadsheet zip/XML decoding stays in Kotlin (`Spreadsheet.kt`); parsing, dates, dishes and
 // meal windows are Rust's (`rust/vtop-ffi/src/mess_menu.rs`).

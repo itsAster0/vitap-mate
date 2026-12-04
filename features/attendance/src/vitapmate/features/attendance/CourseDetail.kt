@@ -7,7 +7,7 @@ import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Calculator
 import com.composables.icons.lucide.List
 import com.composables.icons.lucide.RefreshCw
-import vitapmate.domain.PageId
+import vitapmate.core.PageId
 import vitapmate.data.Histories
 import vitapmate.data.PageActivity
 import vitapmate.data.PageState
@@ -25,8 +25,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
-import vitapmate.domain.AttendanceCourse
-import vitapmate.domain.AttendanceDetail
+import vitapmate.core.AttendanceCourse
+import vitapmate.core.AttendanceDetail
 import vitapmate.data.Settings
 import vitapmate.data.rememberPage
 import vitapmate.observability.Log

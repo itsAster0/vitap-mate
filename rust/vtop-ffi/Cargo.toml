@@ -4,15 +4,11 @@ version = "0.1.0"
 edition = "2024"
 license = "MIT"
 publish = false
-description = "UniFFI shell for vitap-mate over vmate-core and vmate-domain"
+description = "BoltFFI shell for vitap-mate over vmate-core and vmate-domain"
 
 [lib]
 name = "vtop_ffi"
-crate-type = ["cdylib"]
-
-[[bin]]
-name = "uniffi-bindgen"
-required-features = ["cli"]
+crate-type = ["staticlib"]
 
 [features]
 default = ["proof", "udp"]
@@ -20,16 +16,16 @@ default = ["proof", "udp"]
 proof = ["vmate-core/proof"]
 # UDP route via vtop-wire (disable in minimal builds).
 udp = ["vmate-core/udp"]
-# Only the host bindgen needs uniffi's CLI; the Android library builds without it.
-cli = ["uniffi/cli", "uniffi/cargo-metadata"]
 
 [dependencies]
 vmate-core = { path = "../vmate-core", default-features = false }
-vmate-domain = { path = "../vmate-domain", features = ["uniffi"] }
+vmate-domain = { path = "../vmate-domain", features = ["ffi"] }
 # No tokio: async exports run on the futures Kotlin polls.
-uniffi = { version = "0.32.2", default-features = false }
-# UniFFI's foreign async traits (NetPort) need it.
+boltffi = "0.32.1"
+# BoltFFI's foreign async traits (NetPort) need it.
 async-trait = "0.1"
+# For FutureExt::catch_unwind on async FFI exports.
+futures = "0.3"
 
 [target.'cfg(target_os = "android")'.dependencies]
 android_log-sys = "0.3"

@@ -11,11 +11,11 @@ import androidx.compose.material3.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import vitapmate.domain.AttendanceCourse
-import vitapmate.domain.ClassDay
-import vitapmate.domain.ClassKind
-import vitapmate.domain.DayClass
-import vitapmate.domain.TimetableDay
+import vitapmate.core.AttendanceCourse
+import vitapmate.core.ClassDay
+import vitapmate.core.ClassKind
+import vitapmate.core.DayClass
+import vitapmate.core.TimetableDay
 import vitapmate.data.Settings
 import vitapmate.data.istDay
 import vitapmate.data.istMinute

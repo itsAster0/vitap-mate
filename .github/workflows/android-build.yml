@@ -72,7 +72,7 @@ jobs:
         run: |
           curl -fLo detekt.jar "https://github.com/detekt/detekt/releases/download/v$DETEKT/detekt-cli-$DETEKT-all.jar"
           java -jar detekt.jar --input app/src,core/src,design/src,features \
-            --excludes '**/vtop_ffi.kt,**/vmate_domain.kt' --config detekt.yml --build-upon-default-config
+            --excludes '**/VtopFfi.kt' --config detekt.yml --build-upon-default-config
   build-apk:
     name: Build APK
     runs-on: ubuntu-latest
@@ -97,10 +97,8 @@ jobs:
           toolchain: nightly-2026-11-01
           components: rust-src
           targets: aarch64-linux-android,armv7-linux-androideabi
-      - name: Install cargo-ndk
-        uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c # v2.90.8
-        with:
-          tool: cargo-ndk
+      - name: Install boltffi_cli
+        run: cargo install boltffi_cli --version 0.32.1 --locked
       - name: Set up Android NDK
         id: ndk
         uses: nttld/setup-ndk@ed92fe6cadad69be94a966a7ee3271275e62f779 # v1.6.0
@@ -120,8 +118,8 @@ jobs:
       # The committed bindings must match the Rust API the build just generated them from.
       - name: Check Kotlin bindings are committed
         run: |
-          git diff --exit-code -- core/src/vitapmate/core/vtop_ffi.kt core/src/vitapmate/domain/vmate_domain.kt || {
-            echo "::error file=core/src/vitapmate/core/vtop_ffi.kt::The Kotlin bindings are out of date. Run \`mise run rust-android\` and commit core/src/vitapmate/core/vtop_ffi.kt and core/src/vitapmate/domain/vmate_domain.kt."
+          git diff --exit-code -- core/src/vitapmate/core/VtopFfi.kt || {
+            echo "::error file=core/src/vitapmate/core/VtopFfi.kt::The Kotlin bindings are out of date. Run \`mise run rust-android\` and commit core/src/vitapmate/core/VtopFfi.kt."
             exit 1
           }
       # Firebase values (push), as in the release; skipped where ENV_JSON isn't set (forks).

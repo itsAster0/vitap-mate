@@ -17,8 +17,8 @@ import androidx.compose.ui.unit.*
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-import vitapmate.domain.WrappedReport
-import vitapmate.domain.WrappedTitle
+import vitapmate.core.WrappedReport
+import vitapmate.core.WrappedTitle
 import vitapmate.ui.AppTheme
 import vitapmate.ui.Tone
 import vitapmate.ui.Corners

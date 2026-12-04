@@ -4,7 +4,7 @@ import vitapmate.data.orNull
 import androidx.compose.runtime.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import vitapmate.domain.GradeDetails
+import vitapmate.core.GradeDetails
 import vitapmate.data.Activity
 import vitapmate.data.AppCore
 import vitapmate.data.askedOtp

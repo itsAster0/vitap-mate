@@ -10,9 +10,9 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.*
 import androidx.compose.ui.text.*
 import androidx.compose.ui.unit.dp
-import vitapmate.domain.WrappedReport
-import vitapmate.domain.WrappedRoiVerdict
-import vitapmate.domain.WrappedScoreSource
+import vitapmate.core.WrappedReport
+import vitapmate.core.WrappedRoiVerdict
+import vitapmate.core.WrappedScoreSource
 import vitapmate.ui.Corners
 
 // Grades over time: did showing up pay off, and the degree journey.

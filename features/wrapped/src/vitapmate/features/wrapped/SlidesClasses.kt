@@ -11,7 +11,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import kotlin.math.roundToInt
-import vitapmate.domain.WrappedReport
+import vitapmate.core.WrappedReport
 import vitapmate.ui.Corners
 
 // Streaks, courses, close calls, rhythm and class time.

@@ -19,7 +19,7 @@ import androidx.compose.ui.unit.*
 import com.composables.icons.lucide.Check
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.ZoomIn
-import vitapmate.domain.displaySizes
+import vitapmate.core.displaySizes
 import vitapmate.ui.ConnectedChoice
 import com.composables.icons.lucide.Moon
 import com.composables.icons.lucide.Smile
@@ -36,7 +36,7 @@ import androidx.graphics.shapes.toPath
 import vitapmate.ui.AppTheme
 import vitapmate.data.Settings
 import kotlinx.coroutines.launch
-import vitapmate.domain.ThemeMode
+import vitapmate.core.ThemeMode
 import vitapmate.observability.Log
 import vitapmate.ui.Palette
 import vitapmate.ui.appColorScheme
@@ -118,7 +118,7 @@ fun AppearanceGroup() {
         GroupSegment(Modifier.testTag("settings.display_size.row")) {
             Label("Display size", Lucide.ZoomIn)
             ConnectedChoice(
-                displaySizes(),
+                displaySizes().toList(),
                 Settings.displaySize,
                 onSelect = { size ->
                     Settings.displaySize = size

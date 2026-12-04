@@ -5,23 +5,20 @@ use std::collections::{HashMap, HashSet};
 
 /// An event the calendar sync writes; `key` stays the same across syncs. Times are epoch ms.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct SyncEvent {
     pub key: String,
     pub title: String,
     pub start: i64,
     pub end: i64,
-    #[cfg_attr(feature = "uniffi", uniffi(default = false))]
     pub all_day: bool,
-    #[cfg_attr(feature = "uniffi", uniffi(default = ""))]
     pub location: String,
-    #[cfg_attr(feature = "uniffi", uniffi(default = ""))]
     pub description: String,
 }
 
 /// One row of the calendar: its id and what it holds (None without a key).
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct CalendarRow {
     pub id: i64,
     pub event: Option<SyncEvent>,
@@ -29,7 +26,7 @@ pub struct CalendarRow {
 
 /// What a sync writes: `insert` new events, `update` changed rows, `delete` row ids.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct CalendarDiff {
     pub insert: Vec<SyncEvent>,
     pub update: Vec<CalendarRow>,

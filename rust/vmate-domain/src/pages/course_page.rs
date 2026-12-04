@@ -10,7 +10,7 @@ use vtop_proto::types::{
 use crate::pages::records;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct CoursePage {
     pub semester_id: String,
     /// Unix seconds.
@@ -20,7 +20,7 @@ pub struct CoursePage {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct CourseGroup {
     pub code: String,
     pub title: String,
@@ -29,7 +29,7 @@ pub struct CourseGroup {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct CoursePart {
     pub id: String,
     pub code: String,
@@ -41,7 +41,7 @@ pub struct CoursePart {
 
 /// One course part: its sections and the shown one's lecture plan.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct CourseView {
     /// Unix seconds; the older of the sections and the plan.
     pub updated_at: i64,
@@ -54,7 +54,7 @@ pub struct CourseView {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct CourseSection {
     pub class_id: String,
     pub faculty: String,
@@ -65,7 +65,7 @@ pub struct CourseSection {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct CoursePlan {
     pub class_id: String,
     pub syllabus_path: String,
@@ -77,7 +77,7 @@ pub struct CoursePlan {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct Lecture {
     pub serial: String,
     /// Days since 1970-01-01.
@@ -89,7 +89,7 @@ pub struct Lecture {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct Material {
     /// "Material II" for VTOP's "Reference Material II".
     pub label: String,
@@ -99,7 +99,7 @@ pub struct Material {
 /// A course page file or outing pass for DownloadManager. `url` (contains CSRF token) and `cookie`
 /// are secrets and are redacted in `Debug`.
 #[derive(Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct FileLink {
     pub url: String,
     pub cookie: String,

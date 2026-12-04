@@ -27,8 +27,8 @@ import kotlinx.coroutines.launch
 import vitapmate.ui.nums
 import vitapmate.ui.rememberHaptics
 import kotlin.math.roundToInt
-import vitapmate.domain.WrappedReport
-import vitapmate.domain.WrappedTitle
+import vitapmate.core.WrappedReport
+import vitapmate.core.WrappedTitle
 import vitapmate.ui.Corners
 
 // The title, the summary card and its receipt.

@@ -10,7 +10,7 @@ use serde_json::Value;
 
 /// A VTOP download DownloadManager is still fetching, to save as `name` from `source` once done.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct PendingDownload {
     pub id: i64,
     pub source: String,
@@ -19,7 +19,7 @@ pub struct PendingDownload {
 
 /// What Docs can show a file as, from its extension; anything else is a plain [`DocKind::File`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum DocKind {
     Pdf,
     Image,
@@ -52,7 +52,7 @@ impl DocKind {
 }
 
 /// Extension-based kind for `file_name` (case-insensitive).
-#[cfg_attr(feature = "uniffi", uniffi::export)]
+#[cfg_attr(feature = "ffi", boltffi::export)]
 pub fn doc_kind_of(file_name: String) -> DocKind {
     kind_of(&file_name)
 }
@@ -81,7 +81,7 @@ pub fn stem_of(file_name: &str) -> String {
 
 /// Docs library sort options.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum DocSort {
     #[default]
     RecentlyOpened,
@@ -117,7 +117,7 @@ impl DocSort {
     }
 }
 
-#[cfg_attr(feature = "uniffi", uniffi::export)]
+#[cfg_attr(feature = "ffi", boltffi::data(impl))]
 impl DocSort {
     /// The sort menu's text.
     pub fn label(&self) -> String {
@@ -135,7 +135,7 @@ impl DocSort {
 
 /// One saved document in the student's download folder.
 #[derive(Debug, Clone, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct Doc {
     pub id: String,
     pub name: String,
@@ -146,21 +146,17 @@ pub struct Doc {
     pub size: i64,
     pub source: String,
     pub added_at: i64,
-    #[cfg_attr(feature = "uniffi", uniffi(default = None))]
     pub last_opened_at: Option<i64>,
     /// A spreadsheet read as the mess menu instead of a table; the file is unchanged.
-    #[cfg_attr(feature = "uniffi", uniffi(default = false))]
     pub as_mess_menu: bool,
     /// Where the viewer was left.
-    #[cfg_attr(feature = "uniffi", uniffi(default = 0))]
     pub page: i32,
-    #[cfg_attr(feature = "uniffi", uniffi(default = 1.0))]
     pub zoom: f64,
 }
 
 /// On-disk Docs index (`files/docs/index.json`): the library's sort and every document, newest last.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct StoredDocIndex {
     /// The `DocSort` name; empty or unknown falls back to the default.
     #[serde(default)]
@@ -172,7 +168,7 @@ pub struct StoredDocIndex {
 
 /// On-disk representation of one saved document, preserving legacy JSON field compatibility.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 #[serde(rename_all = "camelCase")]
 pub struct StoredDoc {
     pub id: String,
@@ -228,7 +224,7 @@ fn readable_docs<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<StoredDoc
 
 /// A file the app saved in the download folder, so a folder change moves it (and only it).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct StoredSavedFile {
     #[serde(default)]
     pub uri: String,
@@ -279,7 +275,7 @@ impl From<&Doc> for StoredDoc {
 
 /// One file observed in the download folder by a SAF listing, for [`reconcile_docs`].
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct FolderFile {
     pub uri: String,
     pub name: String,
@@ -288,7 +284,7 @@ pub struct FolderFile {
 
 /// Result of catching up the Docs index with external folder changes.
 #[derive(Debug, Clone, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct DocReconcile {
     pub changed: bool,
     pub docs: Vec<Doc>,
@@ -319,7 +315,7 @@ pub fn encode_saved_files(files: &[StoredSavedFile]) -> String {
 
 /// Filters `docs` by case-insensitive substring `query` and optional `kind`, sorted by `sort`
 /// with ties broken by lowercase name then id.
-#[cfg_attr(feature = "uniffi", uniffi::export)]
+#[cfg_attr(feature = "ffi", boltffi::export)]
 pub fn query_docs(docs: Vec<Doc>, sort: DocSort, query: String, kind: Option<DocKind>) -> Vec<Doc> {
     query_slice(&docs, sort, &query, kind)
 }
@@ -360,7 +356,7 @@ fn compare_docs(a: &Doc, b: &Doc, sort: DocSort) -> Ordering {
 
 /// The mess menu in use: the one document marked as the menu (the newest, for an index saved
 /// while several could be).
-#[cfg_attr(feature = "uniffi", uniffi::export)]
+#[cfg_attr(feature = "ffi", boltffi::export)]
 pub fn active_mess_menu(docs: Vec<Doc>) -> Option<Doc> {
     newest_mess_menu(&docs)
 }

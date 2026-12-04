@@ -25,7 +25,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
-import vitapmate.domain.SettingsPage
+import vitapmate.core.SettingsPage
 import vitapmate.data.Foreground
 import vitapmate.observability.Log
 import vitapmate.observability.StateRegistry

@@ -13,13 +13,13 @@ import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import vitapmate.domain.CoreException
-import vitapmate.domain.OutingFact
-import vitapmate.domain.OutingKind
-import vitapmate.domain.OutingRequest
-import vitapmate.domain.OutingResult
-import vitapmate.domain.OutingStanding
-import vitapmate.domain.PageId
+import vitapmate.core.CoreError
+import vitapmate.core.OutingFact
+import vitapmate.core.OutingKind
+import vitapmate.core.OutingRequest
+import vitapmate.core.OutingResult
+import vitapmate.core.OutingStanding
+import vitapmate.core.PageId
 import vitapmate.data.AppCore
 import vitapmate.data.AppScope
 import vitapmate.data.PageHandle
@@ -81,7 +81,7 @@ internal suspend fun refreshAfterWrite(page: PageHandle<*>, trigger: String) {
 
 /** What a failed write says: VTOP's or the check's words, else the app's text for the failure. */
 internal fun failureOf(e: Throwable, flow: String): String =
-    (e as? CoreException.Other)?.reason?.takeIf { it.isNotBlank() } ?: problemOf(e, flow).message
+    (e as? CoreError.Other)?.reason?.takeIf { it.isNotBlank() } ?: problemOf(e, flow).message
 
 @Composable
 private fun <T> Requests(kind: OutingKind, page: PageHandle<T>, summary: (T) -> Summary, onApply: () -> Unit) {

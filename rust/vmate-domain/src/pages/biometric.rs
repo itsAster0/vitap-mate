@@ -10,7 +10,7 @@ use crate::pages::records;
 pub const MAX_RANGE_DAYS: i32 = 14;
 
 #[derive(Debug, Clone, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct BiometricDay {
     /// Days since 1970-01-01, in India.
     pub day: i32,
@@ -26,7 +26,7 @@ pub struct BiometricDay {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct Punch {
     /// Minutes since midnight; none when VTOP's time doesn't read as one.
     pub minute: Option<i32>,
@@ -40,7 +40,7 @@ pub struct Punch {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum PunchKind {
     Entry,
     Exit,

@@ -6,8 +6,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import kotlinx.coroutines.launch
-import vitapmate.domain.Meal
-import vitapmate.domain.MealWindow
+import vitapmate.core.Meal
+import vitapmate.core.MealWindow
 import vitapmate.data.MessTimings
 import vitapmate.observability.Log
 import vitapmate.observability.logAction

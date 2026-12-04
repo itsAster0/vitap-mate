@@ -23,10 +23,10 @@ import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Mail
 import com.composables.icons.lucide.MessageCircle
 import com.composables.icons.lucide.Phone
-import vitapmate.domain.Contact
-import vitapmate.domain.ContactKind
-import vitapmate.domain.Field
-import vitapmate.domain.FieldGroup
+import vitapmate.core.Contact
+import vitapmate.core.ContactKind
+import vitapmate.core.Field
+import vitapmate.core.FieldGroup
 import vitapmate.ui.AppTheme
 import vitapmate.ui.Space
 import vitapmate.ui.copyable

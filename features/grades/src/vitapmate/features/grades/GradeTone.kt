@@ -3,7 +3,7 @@ package vitapmate.features.grades
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import java.util.Locale
-import vitapmate.domain.ScoreBand
+import vitapmate.core.ScoreBand
 import vitapmate.ui.AppTheme
 import vitapmate.ui.Tone
 

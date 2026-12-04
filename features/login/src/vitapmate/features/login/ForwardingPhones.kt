@@ -14,8 +14,8 @@ import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Smartphone
 import com.composables.icons.lucide.Trash2
 import kotlinx.coroutines.launch
-import vitapmate.domain.ForwardingOp
-import vitapmate.domain.MailPhone
+import vitapmate.core.ForwardingOp
+import vitapmate.core.MailPhone
 import vitapmate.data.AppScope
 import vitapmate.data.coreFlow
 import vitapmate.data.orNull

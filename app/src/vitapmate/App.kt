@@ -15,7 +15,7 @@ import kotlinx.coroutines.launch
 import vitapmate.data.AppCore
 import vitapmate.data.AppScope
 import vitapmate.data.coreFlow
-import vitapmate.domain.AppPhase
+import vitapmate.core.AppPhase
 import vitapmate.data.InspectorOpener
 import vitapmate.data.LocalInspector
 import vitapmate.data.attempt

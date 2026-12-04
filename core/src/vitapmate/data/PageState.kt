@@ -4,9 +4,9 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
-import vitapmate.domain.CoreException
-import vitapmate.domain.problemToasts
-import vitapmate.domain.problemOf as rustProblemOf
+import vitapmate.core.CoreError
+import vitapmate.core.problemToasts
+import vitapmate.core.problemOf as rustProblemOf
 
 /** Every screen's data (from [rememberPage]), as design's `PageScaffold` draws it. */
 sealed interface PageState<out T> {
@@ -43,13 +43,13 @@ sealed interface PageActivity {
  * a retry, a submit); false for automatic work (auto refresh, the sweep), which toasts only with
  * [Settings.showBackgroundErrors] ([toasts]).
  */
-typealias Problem = vitapmate.domain.Problem
+typealias Problem = vitapmate.core.Problem
 
 /**
  * SEMESTER_NEEDED: no semester picked yet; the app shows the picker instead of a toast.
  * CONSENT_DENIED: the student cancelled sending their VTOP cookie; no toast, only the problem view.
  */
-typealias ProblemKind = vitapmate.domain.ProblemKind
+typealias ProblemKind = vitapmate.core.ProblemKind
 
 /** Whether [this] shows as a toast: never for an OTP or semester prompt (they have their own UI). */
 val Problem.toasts: Boolean get() = problemToasts(this, Settings.showBackgroundErrors)
@@ -77,7 +77,7 @@ val LocalInspector = staticCompositionLocalOf { InspectorOpener {} }
  * Whether [e] is a sign-in that wanted the OTP: Rust opened the prompt for it and waited, or
  * nobody watched the call ([OtpPrompt]); true then, and no toast (the prompt said it all).
  */
-fun askedOtp(e: Throwable): Boolean = e is CoreException.OtpRequired
+fun askedOtp(e: Throwable): Boolean = e is CoreError.OtpRequired
 
 /**
  * [block]'s value or failure, like `runCatching`, but a cancellation still cancels: a
@@ -104,12 +104,12 @@ class ServerFailure(val flow: String, override val cause: Throwable) : Exception
 }
 
 /**
- * A failure as a [Problem]: Rust maps a [CoreException] (its texts are the Flutter app's
+ * A failure as a [Problem]: Rust maps a [CoreError] (its texts are the Flutter app's
  * `app_errors.dart` and `common_toast.dart`); anything else is [ProblemKind.UNEXPECTED].
  * [server]: the call went to our server, not VTOP, so its failures don't blame VTOP.
  */
 fun problemOf(e: Throwable, flow: String, server: Boolean = false): Problem =
-    (e as? CoreException)?.let { rustProblemOf(it, flow, server) }
-        ?: Problem(ProblemKind.UNEXPECTED, "Something went wrong", UNEXPECTED, flow, retryable = true)
+    (e as? CoreError)?.let { rustProblemOf(it, flow, server) }
+        ?: Problem(ProblemKind.UNEXPECTED, "Something went wrong", UNEXPECTED, flow, retryable = true, userInitiated = true)
 
 private const val UNEXPECTED = "Something went wrong. Try again; if it keeps happening, open Details and share the log."

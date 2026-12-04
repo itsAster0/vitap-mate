@@ -20,7 +20,7 @@ const PULL_EVERY_MS: u64 = 3_000;
 
 /// Snapshot of the student's auto-fill pick and both sources' current readiness.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct AutofillState {
     pub picked: Option<OtpSource>,
     pub forwarding_usable: bool,
@@ -29,7 +29,7 @@ pub struct AutofillState {
     pub gmail_needs_reconnect: bool,
 }
 
-#[cfg_attr(feature = "uniffi", uniffi::export)]
+#[cfg_attr(feature = "ffi", boltffi::data(impl))]
 impl AutofillState {
     /// The active pick; before the student picks one, whichever is set up (forwarding first).
     pub fn selected(&self) -> OtpSource {

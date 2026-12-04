@@ -17,8 +17,8 @@ import com.composables.icons.lucide.CircleDot
 import com.composables.icons.lucide.Clock
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.X
-import vitapmate.domain.AttendedClass
-import vitapmate.domain.ClassStatus
+import vitapmate.core.AttendedClass
+import vitapmate.core.ClassStatus
 import vitapmate.ui.AppTheme
 import vitapmate.ui.SectionCard
 import vitapmate.ui.Space

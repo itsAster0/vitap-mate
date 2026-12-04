@@ -12,8 +12,8 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asExecutor
 import org.json.JSONObject
-import vitapmate.domain.VtopAssetPlan
-import vitapmate.domain.vtopAssetPlan
+import vitapmate.core.VtopAssetPlan
+import vitapmate.core.vtopAssetPlan
 import vitapmate.observability.Log
 
 /**

@@ -4,7 +4,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import vitapmate.domain.LiveTopic
+import vitapmate.core.LiveTopic
 import vitapmate.data.Live
 import vitapmate.ui.ProblemBanner
 

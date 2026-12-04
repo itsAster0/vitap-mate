@@ -7,7 +7,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.*
 import androidx.compose.ui.unit.dp
-import vitapmate.domain.GradeCount
+import vitapmate.core.GradeCount
 import vitapmate.ui.Space
 import vitapmate.ui.nums
 

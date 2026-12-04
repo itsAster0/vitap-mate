@@ -17,12 +17,12 @@ import androidx.core.content.IntentCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.withStarted
 import kotlinx.coroutines.launch
-import vitapmate.domain.HandoverEvent
+import vitapmate.core.HandoverEvent
 import vitapmate.data.AppCore
 import vitapmate.data.AppScope
 import vitapmate.data.attempt
 import vitapmate.data.coreFlow
-import vitapmate.domain.PlatformCleanup
+import vitapmate.core.PlatformCleanup
 import vitapmate.features.login.MailForwarding
 import vitapmate.data.offMain
 import vitapmate.data.Foreground
@@ -31,7 +31,7 @@ import vitapmate.data.Settings
 import vitapmate.features.docs.MessImportHost
 import vitapmate.features.docs.MessImport
 import vitapmate.features.docs.messFeature
-import vitapmate.domain.ThemeMode
+import vitapmate.core.ThemeMode
 import vitapmate.ui.Palette
 import vitapmate.ui.AppTheme
 import kotlin.time.Duration.Companion.microseconds

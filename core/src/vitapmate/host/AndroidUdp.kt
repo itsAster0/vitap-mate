@@ -15,8 +15,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import vitapmate.core.TransportException
-import vitapmate.domain.Datagram
+import vitapmate.core.TransportError
+import vitapmate.core.Datagram
 
 /**
  * UDP sockets and DNS on the active Android network, backing [AndroidNetPort] (Rust's vtop-wire
@@ -43,12 +43,12 @@ class AndroidUdp(context: Context) {
     }
 
     suspend fun send(id: ULong, ip: String, port: UShort, data: ByteArray) {
-        val handle = sockets[id] ?: throw TransportException.Other("udp closed")
+        val handle = sockets[id] ?: throw TransportError.Other("udp closed")
         handle.send(ip, port, data)
     }
 
     suspend fun receive(id: ULong, timeoutMs: UInt): Datagram? {
-        val handle = sockets[id] ?: throw TransportException.Other("udp closed")
+        val handle = sockets[id] ?: throw TransportError.Other("udp closed")
         return handle.receive(timeoutMs)
     }
 
@@ -75,7 +75,7 @@ class AndroidUdp(context: Context) {
             try {
                 socket.send(DatagramPacket(data, data.size, InetAddress.getByName(ip), port.toInt()))
             } catch (e: Exception) {
-                throw TransportException.Other("udp send: ${e::class.simpleName}")
+                throw TransportError.Other("udp send: ${e::class.simpleName}")
             }
         }
 
@@ -88,7 +88,7 @@ class AndroidUdp(context: Context) {
             } catch (_: SocketTimeoutException) {
                 null
             } catch (e: Exception) {
-                throw TransportException.Other("udp receive: ${e::class.simpleName}")
+                throw TransportError.Other("udp receive: ${e::class.simpleName}")
             }
         }
 
@@ -98,10 +98,10 @@ class AndroidUdp(context: Context) {
     /** Stored if [DatagramSocket] fails to bind so [open] never throws across FFI. */
     private class FailedSocket(private val reason: String) : UdpHandle {
         override suspend fun send(ip: String, port: UShort, data: ByteArray) =
-            throw TransportException.Other("udp open: $reason")
+            throw TransportError.Other("udp open: $reason")
 
         override suspend fun receive(timeoutMs: UInt): Datagram? =
-            throw TransportException.Other("udp open: $reason")
+            throw TransportError.Other("udp open: $reason")
 
         override fun shutdown() = Unit
     }

@@ -11,9 +11,9 @@ import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Sparkles
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import vitapmate.domain.AssistantAsk
+import vitapmate.core.AssistantAsk
 import vitapmate.data.AppCore
-import vitapmate.domain.DocKind
+import vitapmate.core.DocKind
 import vitapmate.data.Docs
 import vitapmate.data.Settings
 import vitapmate.data.messTables

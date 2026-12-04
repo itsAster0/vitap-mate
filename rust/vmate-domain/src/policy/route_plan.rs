@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum Route {
     #[default]
     Direct,
@@ -19,7 +19,7 @@ pub enum Route {
 
 /// A route skipped after it failed.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct SkippedRoute {
     pub route: Route,
     /// Unix seconds.
@@ -28,7 +28,7 @@ pub struct SkippedRoute {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct RouteStatus {
     pub chosen: Route,
     /// None before VTOP answered by any route.
@@ -40,7 +40,7 @@ pub struct RouteStatus {
 
 /// The route VTOP's last answer came by, and when.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct LastRouteUse {
     pub route: Route,
     /// Unix seconds.

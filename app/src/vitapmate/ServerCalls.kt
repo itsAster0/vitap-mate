@@ -9,7 +9,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import vitapmate.core.Core
-import vitapmate.domain.CoreException
+import vitapmate.core.CoreError
 import vitapmate.data.AppCore
 import vitapmate.data.Problem
 import vitapmate.data.ServerFailure
@@ -55,8 +55,8 @@ internal class ServerCalls(val name: String, val title: String) {
             Log.warn("ui.$name", "$call failed: ${e::class.simpleName}", flowId)
             when (e) {
                 // Rust's prompt asked for the code and the student closed it: nothing to add.
-                is CoreException.OtpRequired -> {}
-                is CoreException.Other -> showToast(title, e.reason)
+                is CoreError.OtpRequired -> {}
+                is CoreError.Other -> showToast(title, e.reason)
                 else -> showToast(problemOf(e, flowId, server = true))
             }
             Result.failure(ServerFailure(flowId, e))

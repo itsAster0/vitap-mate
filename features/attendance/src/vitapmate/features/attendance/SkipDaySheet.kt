@@ -17,10 +17,10 @@ import com.composables.icons.lucide.Info
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.X
 import kotlinx.coroutines.launch
-import vitapmate.domain.AttendanceCourse
-import vitapmate.domain.AttendancePlan
-import vitapmate.domain.AttendanceProjection
-import vitapmate.domain.projectAttendance
+import vitapmate.core.AttendanceCourse
+import vitapmate.core.AttendancePlan
+import vitapmate.core.AttendanceProjection
+import vitapmate.core.projectAttendance
 import vitapmate.observability.Log
 import vitapmate.observability.logAction
 import vitapmate.ui.AppTheme

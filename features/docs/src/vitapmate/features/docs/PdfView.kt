@@ -21,7 +21,7 @@ import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.withContext
-import vitapmate.domain.Doc
+import vitapmate.core.Doc
 import vitapmate.data.Docs
 import vitapmate.data.attempt
 import vitapmate.data.orNull

@@ -5,7 +5,7 @@ import androidx.compose.foundation.lazy.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.*
-import vitapmate.domain.CourseSection
+import vitapmate.core.CourseSection
 import vitapmate.ui.AppSheet
 import vitapmate.ui.Space
 

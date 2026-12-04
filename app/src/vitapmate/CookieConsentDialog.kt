@@ -12,9 +12,9 @@ import androidx.compose.ui.text.font.FontWeight
 import com.composables.icons.lucide.Cookie
 import com.composables.icons.lucide.Lucide
 import kotlinx.coroutines.launch
-import vitapmate.domain.CookieAnswer
-import vitapmate.domain.CookieKind
-import vitapmate.domain.CookiePayload
+import vitapmate.core.CookieAnswer
+import vitapmate.core.CookieKind
+import vitapmate.core.CookiePayload
 import vitapmate.data.CookieConsent
 import vitapmate.data.coreFlow
 import vitapmate.data.orNull

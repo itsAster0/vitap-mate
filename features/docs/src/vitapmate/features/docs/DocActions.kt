@@ -30,8 +30,8 @@ import com.composables.icons.lucide.Trash2
 import com.composables.icons.lucide.Utensils
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
-import vitapmate.domain.Doc
-import vitapmate.domain.DocKind
+import vitapmate.core.Doc
+import vitapmate.core.DocKind
 import vitapmate.data.Docs
 import vitapmate.observability.Log
 import vitapmate.observability.flow

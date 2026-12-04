@@ -8,8 +8,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
-import vitapmate.domain.AttendanceCourse
-import vitapmate.domain.ClassKind
+import vitapmate.core.AttendanceCourse
+import vitapmate.core.ClassKind
 import vitapmate.data.Settings
 import vitapmate.ui.nums
 

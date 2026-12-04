@@ -15,8 +15,8 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.floor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import vitapmate.domain.AttendanceCourse
-import vitapmate.domain.AttendancePlan
+import vitapmate.core.AttendanceCourse
+import vitapmate.core.AttendancePlan
 import vitapmate.data.AppCore
 import vitapmate.data.attempt
 import vitapmate.observability.flow

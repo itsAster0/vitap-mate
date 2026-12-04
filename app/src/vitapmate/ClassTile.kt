@@ -9,7 +9,7 @@ import android.text.format.DateFormat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import vitapmate.domain.ClassUp
+import vitapmate.core.ClassUp
 import vitapmate.data.AppCore
 import vitapmate.data.AppScope
 import vitapmate.data.offMain

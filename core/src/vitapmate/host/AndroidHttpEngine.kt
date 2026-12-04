@@ -22,9 +22,9 @@ import kotlinx.coroutines.asExecutor
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import vitapmate.core.HttpResponse
-import vitapmate.core.TransportException
-import vitapmate.domain.Header
-import vitapmate.domain.HttpRequest
+import vitapmate.core.TransportError
+import vitapmate.core.Header
+import vitapmate.core.HttpRequest
 import vitapmate.observability.Log
 
 /**
@@ -53,7 +53,7 @@ class AndroidHttpEngine(context: Context) : HttpClient {
         val hop = suspend { exchange(request) }
         if (request.timeoutMs == 0u) return hop()
         return withTimeoutOrNull(request.timeoutMs.toLong()) { hop() }
-            ?: throw TransportException.Timeout("timed out after ${request.timeoutMs} ms")
+            ?: throw TransportError.Timeout("timed out after ${request.timeoutMs} ms")
     }
 
     private suspend fun exchange(request: HttpRequest): HttpResponse = suspendCancellableCoroutine { continuation ->
@@ -78,7 +78,7 @@ class AndroidHttpEngine(context: Context) : HttpClient {
             cleanup()
             r?.cancel()
             if (continuation.isActive) {
-                continuation.resumeWithException(TransportException.Other("${e::class.java.simpleName}: ${e.message}"))
+                continuation.resumeWithException(TransportError.Other("${e::class.java.simpleName}: ${e.message}"))
             }
         }
 
@@ -197,15 +197,15 @@ class AndroidHttpEngine(context: Context) : HttpClient {
          * As [AndroidHttp]'s: timeouts, then no connection (Rust retries those once), then the rest.
          * A TLS failure (net::ERR_CERT_*) comes as ERROR_OTHER, so it is not retried.
          */
-        fun failure(e: HttpException): TransportException {
+        fun failure(e: HttpException): TransportError {
             val reason = "${e::class.java.simpleName}: ${e.message}"
-            if (e !is NetworkException) return TransportException.Other(reason)
+            if (e !is NetworkException) return TransportError.Other(reason)
             return when (e.errorCode) {
-                NetworkException.ERROR_TIMED_OUT, NetworkException.ERROR_CONNECTION_TIMED_OUT -> TransportException.Timeout(reason)
+                NetworkException.ERROR_TIMED_OUT, NetworkException.ERROR_CONNECTION_TIMED_OUT -> TransportError.Timeout(reason)
                 NetworkException.ERROR_HOSTNAME_NOT_RESOLVED, NetworkException.ERROR_INTERNET_DISCONNECTED, NetworkException.ERROR_NETWORK_CHANGED,
                 NetworkException.ERROR_CONNECTION_CLOSED, NetworkException.ERROR_CONNECTION_REFUSED, NetworkException.ERROR_CONNECTION_RESET,
-                NetworkException.ERROR_ADDRESS_UNREACHABLE, NetworkException.ERROR_QUIC_PROTOCOL_FAILED -> TransportException.Connect(reason)
-                else -> TransportException.Other(reason)
+                NetworkException.ERROR_ADDRESS_UNREACHABLE, NetworkException.ERROR_QUIC_PROTOCOL_FAILED -> TransportError.Connect(reason)
+                else -> TransportError.Other(reason)
             }
         }
     }

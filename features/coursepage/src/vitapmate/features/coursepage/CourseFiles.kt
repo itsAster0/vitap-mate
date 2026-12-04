@@ -9,9 +9,9 @@ import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import vitapmate.core.Core
-import vitapmate.domain.FileLink
+import vitapmate.core.FileLink
 import vitapmate.data.AppCore
-import vitapmate.domain.DocKind
+import vitapmate.core.DocKind
 import vitapmate.data.Docs
 import vitapmate.data.askedOtp
 import vitapmate.data.problemOf

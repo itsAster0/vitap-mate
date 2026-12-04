@@ -3,9 +3,9 @@ package vitapmate.data
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import vitapmate.domain.ConsentAnswer
-import vitapmate.domain.ConsentAsk
-import vitapmate.domain.RegnoAnswer
+import vitapmate.core.ConsentAnswer
+import vitapmate.core.ConsentAsk
+import vitapmate.core.RegnoAnswer
 
 /**
  * Rust's "Share your registration number?" sheet (`regno.rs` / `consent.rs`), from [AppStore]:

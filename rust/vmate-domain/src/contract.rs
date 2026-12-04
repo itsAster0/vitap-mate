@@ -1,6 +1,6 @@
 //! Records and enums the typed `Core` exports take and return.
 //!
-//! All types are immutable value snapshots with optional UniFFI derives (`--features uniffi`),
+//! All types are immutable value snapshots with optional BoltFFI derives (`--features ffi`),
 //! zero I/O, zero async, and redacting `Debug` implementations wherever secrets may appear.
 
 use std::fmt;
@@ -32,7 +32,7 @@ const REDACTED: &str = "[REDACTED]";
 
 /// Per-action trace and attendance context passed as the first argument to every Core verb.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct FlowCtx {
     pub id: String,
     pub unattended: bool,
@@ -60,7 +60,7 @@ impl FlowCtx {
 
 /// Who is signed in and where their account stands.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum AccountStatus {
     #[default]
     SignedOut,
@@ -72,7 +72,7 @@ pub enum AccountStatus {
 
 /// Where a signed-in account stands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum Standing {
     Good,
     /// The demo account: features requiring a live VTOP session or server are hidden.
@@ -85,7 +85,7 @@ pub enum Standing {
 
 /// Whose sign-in VTOP turned down.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum RejectedBy {
     Phone,
     Server,
@@ -93,7 +93,7 @@ pub enum RejectedBy {
 
 /// Saved account metadata (never holds the password).
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct SavedAccount {
     pub username: String,
     pub registration_number: Option<String>,
@@ -101,7 +101,7 @@ pub struct SavedAccount {
 
 /// Outcome of an interactive VTOP sign-in.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum SignIn {
     Done,
     /// VTOP mailed the security OTP at `issued_at` (unix seconds).
@@ -113,7 +113,7 @@ pub enum SignIn {
 
 /// The semester list and refresh state shown by the picker and Settings.
 #[derive(Debug, Clone, Default, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum SemesterState {
     #[default]
     None,
@@ -129,7 +129,7 @@ pub enum SemesterState {
 
 /// Which sync run to execute.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum SyncKind {
     Background,
     FetchAll,
@@ -137,7 +137,7 @@ pub enum SyncKind {
 
 /// How a sync run ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum SyncOutcome {
     Done,
     StoppedAtOtp,
@@ -147,7 +147,7 @@ pub enum SyncOutcome {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct SyncResult {
     pub outcome: SyncOutcome,
     pub fetched: u32,
@@ -156,7 +156,7 @@ pub struct SyncResult {
 
 /// Outcome of one incremental biometric backfill slice.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum BiometricStep {
     Done { fetched: u32 },
     More { fetched: u32 },
@@ -165,7 +165,7 @@ pub enum BiometricStep {
 
 /// How a biometric WorkManager run ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum BiometricRun {
     Done,
     Rerun { delay_secs: u64 },
@@ -176,7 +176,7 @@ pub enum BiometricRun {
 
 /// Summary of a biometric worker run.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct BiometricRunEnd {
     pub outcome: BiometricRun,
     pub done: u32,
@@ -185,7 +185,7 @@ pub struct BiometricRunEnd {
 
 /// How a tracked activity run is going or ended; durations in ms.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum ActivityRun {
     Running,
     Done { ms: i64 },
@@ -195,7 +195,7 @@ pub enum ActivityRun {
 
 /// One tracked VTOP work run, shown in the app bar and recent-activity sheet.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct ActivityEntry {
     pub id: u64,
     pub flow: String,
@@ -206,7 +206,7 @@ pub struct ActivityEntry {
 
 /// How an externally tracked run ended.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum TrackEnd {
     Done,
     Failed { problem: Problem },
@@ -219,7 +219,7 @@ pub enum TrackEnd {
 
 /// Mess sheet category, for its icon.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum MessKind {
     Regular,
     Special,
@@ -228,7 +228,7 @@ pub enum MessKind {
 
 /// One meal's dishes on a preview sample day.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct MealSample {
     pub meal: Meal,
     pub items: Vec<MessItem>,
@@ -236,7 +236,7 @@ pub struct MealSample {
 
 /// One sheet of a mess menu file being imported.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct MessSheetPreview {
     pub name: String,
     pub kind: MessKind,
@@ -247,7 +247,7 @@ pub struct MessSheetPreview {
 
 /// Why a file can't be saved as a table menu, or a warning before saving.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum MessIssue {
     NotAMenu,
     NotXlsx,
@@ -257,14 +257,14 @@ pub enum MessIssue {
 
 /// The existing menu being replaced.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct MessReplaces {
     pub month: Option<i32>,
 }
 
 /// Preview of an imported mess menu before saving.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct MessPreview {
     pub month: Option<i32>,
     pub year: i32,
@@ -278,7 +278,7 @@ pub struct MessPreview {
 
 /// Source of the active mess menu.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum MessSource {
     Table { menu: MessMenu, sheet: u32 },
     Document,
@@ -286,7 +286,7 @@ pub enum MessSource {
 
 /// Where the active dated mess menu stands relative to today.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum MessPhase {
     Ready,
     EndsSoon { days_left: i32, last_day: i32 },
@@ -296,7 +296,7 @@ pub enum MessPhase {
 
 /// The active mess menu state at a moment.
 #[derive(Debug, Clone, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum MessToday {
     NoMenu,
     Unread {
@@ -315,7 +315,7 @@ pub enum MessToday {
 
 /// A Desktop-app OAuth client from Google Cloud's JSON.
 #[derive(Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct GmailClient {
     pub id: String,
     pub secret: Option<String>,
@@ -333,7 +333,7 @@ impl fmt::Debug for GmailClient {
 
 /// The connected Gmail account for OTP auto-fill.
 #[derive(Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct GmailAccount {
     pub email: String,
     pub client: GmailClient,
@@ -360,7 +360,7 @@ impl fmt::Debug for GmailAccount {
 
 /// An OTP code extracted from Gmail.
 #[derive(Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct GmailOtp {
     pub code: String,
     pub message_id: String,
@@ -374,7 +374,7 @@ impl fmt::Debug for GmailOtp {
 
 /// Gmail OAuth grant handed to the server for offline sign-in.
 #[derive(Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct GmailGrant {
     pub refresh_token: String,
     pub client_id: String,
@@ -393,7 +393,7 @@ impl fmt::Debug for GmailGrant {
 
 /// Gmail connection / OTP fetch failure.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Error))]
+#[cfg_attr(feature = "ffi", boltffi::error)]
 pub enum GmailError {
     Unreachable { reason: String },
     Offline { reason: String },
@@ -522,7 +522,7 @@ pub const VTOP_OTP_SENDER: &str = "noreply.sdc@vitap.ac.in";
 
 /// Whose Gmail asked to forward, as far as the app can tell.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum ConfirmFrom {
     CollegeInbox,
     OwnOther,
@@ -532,7 +532,7 @@ pub enum ConfirmFrom {
 
 /// What Gmail's confirmation mail offers.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum ConfirmBy {
     Code { code: String },
     Link { link: String },
@@ -542,7 +542,7 @@ pub enum ConfirmBy {
 
 /// Gmail's "confirm forwarding" mail.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct GmailConfirmation {
     pub confirm_by: ConfirmBy,
     pub requester: Option<String>,
@@ -552,7 +552,7 @@ pub struct GmailConfirmation {
 
 /// How far mail forwarding's setup has progressed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum ForwardingReadiness {
     Off,
     NeedsConfirmation,
@@ -562,7 +562,7 @@ pub enum ForwardingReadiness {
 
 /// What forwarding at a given [`ForwardingReadiness`] can be used for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct ForwardingUses {
     pub usable_for_autofill: bool,
     pub ready_for_sync: bool,
@@ -579,7 +579,7 @@ impl ForwardingReadiness {
 
 /// Step of the Gmail forwarding setup flow.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum SetupStep {
     AddAddress,
     Confirm,
@@ -589,14 +589,14 @@ pub enum SetupStep {
 
 /// Advisory hint shown on an active forwarding address.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum ForwardingHint {
     TypedOtp { at: i64 },
 }
 
 /// This phone's mail-forwarding address and setup state.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum Forwarding {
     Off {
         sender: String,
@@ -626,7 +626,7 @@ pub enum Forwarding {
     },
 }
 
-#[cfg_attr(feature = "uniffi", uniffi::export)]
+#[cfg_attr(feature = "ffi", boltffi::data(impl))]
 impl Forwarding {
     /// What forwarding is good for now (OTP auto-fill, background sync).
     pub fn uses(&self) -> ForwardingUses {
@@ -678,7 +678,7 @@ impl Default for Forwarding {
 
 /// An action the student starts on mail forwarding.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum ForwardingOp {
     Setup,
     Check,
@@ -690,7 +690,7 @@ pub enum ForwardingOp {
     Delete,
 }
 
-#[cfg_attr(feature = "uniffi", uniffi::export)]
+#[cfg_attr(feature = "ffi", boltffi::data(impl))]
 impl ForwardingOp {
     /// Names its flow, `forwarding.<tag>`.
     pub fn tag(&self) -> String {
@@ -717,7 +717,7 @@ impl ForwardingOp {
 
 /// The forwarding sheet's state: `status` is None before it loaded.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum ForwardingPhase {
     Idle {
         status: Option<Forwarding>,
@@ -728,7 +728,7 @@ pub enum ForwardingPhase {
     },
 }
 
-#[cfg_attr(feature = "uniffi", uniffi::export)]
+#[cfg_attr(feature = "ffi", boltffi::data(impl))]
 impl ForwardingPhase {
     pub fn status(&self) -> Option<Forwarding> {
         match self {
@@ -779,7 +779,7 @@ impl ForwardingPhase {
 
 /// Live server subscription topics.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum LiveTopic {
     Account,
     MailInbox,
@@ -789,7 +789,7 @@ pub enum LiveTopic {
 
 /// Why a live subscription failed.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum LiveError {
     Transient,
     NoIdentity { message: String },
@@ -798,7 +798,7 @@ pub enum LiveError {
 
 /// Network capabilities checked before starting a background TLSNotary account proof.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct ProofConnectivity {
     pub unmetered: bool,
     pub validated: bool,
@@ -814,7 +814,7 @@ impl ProofConnectivity {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct ServerSignIn {
     pub at: i64,
     pub by_server: bool,
@@ -822,14 +822,14 @@ pub struct ServerSignIn {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum SignInOutcome {
     SignedIn,
     Failed { reason: Option<String> },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct LinkedPhone {
     pub id: String,
     pub label: Option<String>,
@@ -839,7 +839,7 @@ pub struct LinkedPhone {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct VaultOptions {
     pub always_use_vault: bool,
     pub phone_wait_secs: u32,
@@ -847,7 +847,7 @@ pub struct VaultOptions {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct MailPhone {
     pub id: String,
     pub label: Option<String>,
@@ -857,7 +857,7 @@ pub struct MailPhone {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum ServerDevice {
     Unregistered {
         label: String,
@@ -871,21 +871,21 @@ pub enum ServerDevice {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum SessionSource {
     Phone,
     Server,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum ServerSession {
     None,
     Saved { at: i64, by: SessionSource },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct SavedVault {
     pub at: i64,
     pub expires_at: Option<i64>,
@@ -893,7 +893,7 @@ pub struct SavedVault {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum ServerStorage {
     Off,
     SessionOnly {
@@ -907,14 +907,14 @@ pub enum ServerStorage {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum ServerLink {
     Unlinked,
     Linked { phones: Vec<LinkedPhone> },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct ServerAccount {
     pub registration_number: String,
     pub created_at: Option<i64>,
@@ -926,7 +926,7 @@ pub struct ServerAccount {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct SessionRequest {
     pub request_id: String,
     pub asked_at: Option<i64>,
@@ -936,14 +936,14 @@ pub struct SessionRequest {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct KeyUse {
     pub at: i64,
     pub via: KeyKind,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct AccessKey {
     pub id: String,
     pub label: String,
@@ -956,7 +956,7 @@ pub struct AccessKey {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum KeyOwner {
     Phone {
         id: String,
@@ -967,14 +967,14 @@ pub enum KeyOwner {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct KeyPhone {
     pub owner: KeyOwner,
     pub keys: u32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum ServerPush {
     Token,
     NoToken,
@@ -982,7 +982,7 @@ pub enum ServerPush {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct ConnectedApps {
     pub linked: bool,
     pub keys: Vec<AccessKey>,
@@ -993,7 +993,7 @@ pub struct ConnectedApps {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct PairApp {
     pub name: String,
     pub host: String,
@@ -1002,7 +1002,7 @@ pub struct PairApp {
 /// Newly created access key (`key` is shown once and redacted in `Debug`).
 #[derive(Clone, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct NewKey {
     pub id: String,
     pub key: String,
@@ -1021,7 +1021,7 @@ impl fmt::Debug for NewKey {
 
 /// A page of [`Core::fetch_pages`], and why it was not fetched.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct PageFetched {
     pub name: String,
     pub error: Option<CoreError>,
@@ -1032,7 +1032,7 @@ pub struct PageFetched {
 // ---------------------------------------------------------------------------
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Error))]
+#[cfg_attr(feature = "ffi", boltffi::error)]
 pub enum GuideError {
     Unreachable,
     NeedsUpdate,
@@ -1050,14 +1050,14 @@ impl fmt::Display for GuideError {
 impl std::error::Error for GuideError {}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct GuideSection {
     pub title: String,
     pub items: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct GuideRelease {
     pub version: String,
     pub summary: String,
@@ -1065,14 +1065,14 @@ pub struct GuideRelease {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct UpdatesGuide {
     pub releases: Vec<GuideRelease>,
     pub features: Vec<GuideSection>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct GuideNote {
     pub icon: String,
     pub tone: String,
@@ -1080,7 +1080,7 @@ pub struct GuideNote {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct GuidePage {
     pub title: String,
     pub body: String,
@@ -1091,7 +1091,7 @@ pub struct GuidePage {
 
 /// Signed-in URLs for the in-app VTOP WebView.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct WebSession {
     pub base_url: String,
     pub start_url: String,
@@ -1099,7 +1099,7 @@ pub struct WebSession {
 
 /// A recently opened in-app VTOP sidebar page.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct VtopRecentPage {
     #[serde(default)]
     pub url: String,
@@ -1111,7 +1111,7 @@ pub struct VtopRecentPage {
 
 /// Launch-time client tuning configuration.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct DevConfig {
     pub session_reuse_minutes: u32,
     pub request_timeout_s: u32,
@@ -1121,7 +1121,7 @@ pub struct DevConfig {
 
 /// Platform configuration passed into `Core::new` alongside the 4 platform I/O ports.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct PlatformConfig {
     pub dev: DevConfig,
     /// The name the server shows for this phone ("OnePlus CPH2573").
@@ -1130,7 +1130,7 @@ pub struct PlatformConfig {
 
 /// Which cached pages to clear in Developer settings.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum CacheScope {
     Semester,
     All,
@@ -1142,10 +1142,10 @@ pub enum CacheScope {
 
 #[expect(
     clippy::large_enum_variant,
-    reason = "built once per answer, crosses UniFFI by value"
+    reason = "built once per answer, crosses FFI by value"
 )]
 #[derive(Debug, Clone, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum ClassUp {
     NoTimetable,
     NoneAhead,
@@ -1158,7 +1158,7 @@ pub enum ClassUp {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct NowPaper {
     pub exam: String,
     pub paper: ScheduledPaper,
@@ -1169,21 +1169,21 @@ pub struct NowPaper {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct ExamNow {
     pub paper: NowPaper,
     pub from_ms: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct ClassAdvice {
     pub text: String,
     pub danger: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct LiveClass {
     pub slot: ClassSlot,
     pub on_now: bool,
@@ -1194,7 +1194,7 @@ pub struct LiveClass {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct MealNow {
     pub meal: Meal,
     pub day: i32,
@@ -1203,7 +1203,7 @@ pub struct MealNow {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum NowTab {
     Exams,
     Meal { meal: Meal },
@@ -1211,7 +1211,7 @@ pub enum NowTab {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct Now {
     pub today: i32,
     pub minute: i32,
@@ -1227,10 +1227,10 @@ pub struct Now {
 
 #[expect(
     clippy::large_enum_variant,
-    reason = "a few per look, crosses UniFFI by value"
+    reason = "a few per look, crosses FFI by value"
 )]
 #[derive(Debug, Clone, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum OutingUpdate {
     Show { key: String, request: OutingRequest },
     Hide { key: String },
@@ -1238,7 +1238,7 @@ pub enum OutingUpdate {
 
 /// Request from Android Assistant app functions.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum AssistantAsk {
     NextClass,
     Classes {
@@ -1269,7 +1269,7 @@ pub enum AssistantAsk {
 
 /// One HTTP header; a name can repeat (`Set-Cookie`).
 #[derive(Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct Header {
     pub name: String,
     pub value: String,
@@ -1278,7 +1278,7 @@ pub struct Header {
 /// One HTTP hop, headers final: the transport adds no cookies and follows no redirects.
 /// No `Debug`: headers carry cookies, the body a password or OTP.
 #[derive(Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct HttpRequest {
     pub method: String,
     pub url: String,
@@ -1294,10 +1294,8 @@ pub struct HttpRequest {
 
 /// The HTTP answer as it came (a 3xx too), every header kept, the body decompressed.
 /// `url` is the request's.
-///
-/// UniFFI scaffolding lives in `vtop-ffi` via `#[uniffi::remote(Record)]` because UniFFI 0.32
-/// expects the callback crate's `RustBuffer` on async foreign-trait direct return types.
 #[derive(Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct HttpResponse {
     pub status: u16,
     pub headers: Vec<Header>,
@@ -1308,10 +1306,8 @@ pub struct HttpResponse {
 }
 
 /// A transport hop that got no answer; `reason` never holds the URL.
-///
-/// UniFFI scaffolding lives in `vtop-ffi` via `#[uniffi::remote(Error)]` because UniFFI 0.32
-/// expects the callback crate's `RustBuffer` on foreign-trait error types.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "ffi", boltffi::error)]
 pub enum TransportError {
     Timeout {
         reason: String,
@@ -1337,20 +1333,16 @@ impl fmt::Display for TransportError {
 
 impl std::error::Error for TransportError {}
 
-#[cfg(feature = "uniffi")]
-impl From<uniffi::UnexpectedUniFFICallbackError> for TransportError {
-    fn from(error: uniffi::UnexpectedUniFFICallbackError) -> Self {
-        Self::Other {
-            reason: error.reason,
-        }
+#[cfg(feature = "ffi")]
+impl From<boltffi::UnexpectedFfiCallbackError> for TransportError {
+    fn from(error: boltffi::UnexpectedFfiCallbackError) -> Self {
+        Self::Other { reason: error.0 }
     }
 }
 
 /// Why a secret seal/open call failed (the Keystore didn't answer); never holds the secret.
-///
-/// UniFFI scaffolding lives in `vtop-ffi` via `#[uniffi::remote(Error)]` because UniFFI 0.32
-/// expects the callback crate's `RustBuffer` on foreign-trait error types.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "ffi", boltffi::error)]
 pub enum SecretError {
     Unavailable { reason: String },
 }
@@ -1365,18 +1357,16 @@ impl fmt::Display for SecretError {
 
 impl std::error::Error for SecretError {}
 
-#[cfg(feature = "uniffi")]
-impl From<uniffi::UnexpectedUniFFICallbackError> for SecretError {
-    fn from(error: uniffi::UnexpectedUniFFICallbackError) -> Self {
-        Self::Unavailable {
-            reason: error.reason,
-        }
+#[cfg(feature = "ffi")]
+impl From<boltffi::UnexpectedFfiCallbackError> for SecretError {
+    fn from(error: boltffi::UnexpectedFfiCallbackError) -> Self {
+        Self::Unavailable { reason: error.0 }
     }
 }
 
 /// Result of opening a sealed secret through `SecretPort::open`.
 #[derive(Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum SecretOpen {
     Opened {
         plain: Vec<u8>,
@@ -1405,7 +1395,7 @@ impl fmt::Debug for SecretOpen {
 
 /// Platform-side cleanup actions requested by the core.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum PlatformCleanup {
     ClearWebViewCookies,
     RescheduleBackgroundSync,
@@ -1417,7 +1407,7 @@ pub enum PlatformCleanup {
 
 /// One UDP datagram received; `ip` without a scope.
 #[derive(Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct Datagram {
     pub ip: String,
     pub port: u16,
@@ -1426,7 +1416,7 @@ pub struct Datagram {
 
 /// One message on the account-proof WebSocket.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum ProofFrame {
     /// The tlsn session, either way.
     Binary { data: Vec<u8> },
@@ -1435,10 +1425,8 @@ pub enum ProofFrame {
 }
 
 /// What opening the account-proof WebSocket gave.
-///
-/// UniFFI scaffolding lives in `vtop-ffi` via `#[uniffi::remote(Enum)]` because UniFFI 0.32
-/// expects the callback crate's `RustBuffer` on async foreign-trait direct return types.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum ProofOpened {
     Open {
         id: u64,
@@ -1452,7 +1440,7 @@ pub enum ProofOpened {
 
 /// The security-OTP challenge the app's sheet shows.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct OtpChallenge {
     /// The prompt's: the same while it stays open, through a resent code or a fresh sign-in.
     pub id: u64,
@@ -1465,7 +1453,7 @@ pub struct OtpChallenge {
 
 /// What the OTP sheet draws.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct OtpEntryView {
     /// Seconds the code stays good.
     pub remaining: u32,
@@ -1490,7 +1478,7 @@ pub struct OtpEntryView {
 
 /// What OTP auto-fill asks of the sheet.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum AutofillStep {
     /// It watches the mail: the sheet stays its pill until a code comes or the wait ends.
     Watching,
@@ -1503,7 +1491,7 @@ pub enum AutofillStep {
 
 /// What the shell shows of the core, as one snapshot.
 #[derive(Debug, Clone, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct ShellView {
     /// Bumped on every change; a watch only ever delivers a higher one.
     pub version: u64,
@@ -1531,7 +1519,7 @@ pub struct ShellView {
 }
 
 /// The shell before the core started: `settings` (read from disk), and nothing else yet.
-#[cfg_attr(feature = "uniffi", uniffi::export)]
+#[cfg_attr(feature = "ffi", boltffi::export)]
 pub fn shell_boot(settings: Settings) -> ShellView {
     let mut view = ShellView {
         version: 0,

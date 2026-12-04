@@ -6,7 +6,7 @@ import androidx.compose.ui.graphics.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import vitapmate.core.Core
-import vitapmate.domain.GuideException
+import vitapmate.core.GuideError
 import vitapmate.data.AppCore
 import vitapmate.data.Problem
 import vitapmate.data.ProblemKind
@@ -31,7 +31,7 @@ fun <T> rememberGuide(key: Any, cached: (Core) -> T?, fetch: suspend (Core, Stri
         flow("guide.open") { f ->
             val core = orNull { AppCore.await() }
             if (core == null) {
-                problem = Problem(ProblemKind.OFFLINE, "Not loaded", "Couldn't load this page. Check your connection and try again.", f, retryable = true)
+                problem = Problem(ProblemKind.OFFLINE, "Not loaded", "Couldn't load this page. Check your connection and try again.", f, retryable = true, userInitiated = true)
                 return@flow
             }
             orNull { withContext(Dispatchers.IO) { cached(core) } }?.let { value = it }
@@ -39,8 +39,8 @@ fun <T> rememberGuide(key: Any, cached: (Core) -> T?, fetch: suspend (Core, Stri
                 .onSuccess { value = it }
                 .onFailure { e ->
                     if (value != null) return@onFailure
-                    problem = if (e is GuideException.NeedsUpdate) Problem(ProblemKind.UNEXPECTED, "Update the app", "This page needs a newer version of the app.", f, retryable = false)
-                    else Problem(ProblemKind.OFFLINE, "Not loaded", "Couldn't load this page. Check your connection and try again.", f, retryable = true)
+                    problem = if (e is GuideError.NeedsUpdate) Problem(ProblemKind.UNEXPECTED, "Update the app", "This page needs a newer version of the app.", f, retryable = false, userInitiated = true)
+                    else Problem(ProblemKind.OFFLINE, "Not loaded", "Couldn't load this page. Check your connection and try again.", f, retryable = true, userInitiated = true)
                 }
         }
     }

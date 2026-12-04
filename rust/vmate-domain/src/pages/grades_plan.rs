@@ -19,7 +19,7 @@ use crate::pages::marks::{ScoreBand, is_reevaluation, normalized, strip_reevalua
 const ORDER: [&str; 9] = ["S", "A", "B", "C", "D", "E", "F", "N", "P"];
 
 #[derive(Debug, Clone, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct Grades {
     pub semester_id: String,
     /// Unix seconds.
@@ -29,7 +29,7 @@ pub struct Grades {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct GradeCourse {
     /// VTOP's class id, for fetching grade details.
     pub course_id: String,
@@ -47,7 +47,7 @@ pub struct GradeCourse {
 
 /// A grade and how many courses got it.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct GradeCount {
     pub grade: String,
     pub count: i32,
@@ -55,7 +55,7 @@ pub struct GradeCount {
 
 /// A semester's GPA from its grades, with credits from the grade history.
 #[derive(Debug, Clone, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct SemesterSummary {
     /// None without credits for any graded course.
     pub gpa: Option<f64>,
@@ -69,7 +69,7 @@ pub struct SemesterSummary {
 
 /// A course's grade cut-offs and marks by section.
 #[derive(Debug, Clone, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct GradeDetails {
     pub semester_id: String,
     pub course_id: String,
@@ -84,7 +84,7 @@ pub struct GradeDetails {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct GradeCutoff {
     /// Uppercase.
     pub grade: String,
@@ -94,7 +94,7 @@ pub struct GradeCutoff {
 
 /// The marks before "•" in their title ("ETH • CAT-1"), in first-seen order.
 #[derive(Debug, Clone, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct MarkSection {
     pub title: String,
     /// Weighted scored / weightage ("44.3 / 55"); empty before any mark.
@@ -103,7 +103,7 @@ pub struct MarkSection {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct GradeMark {
     pub title: String,
     pub scored: String,
@@ -117,7 +117,7 @@ pub struct GradeMark {
 
 /// Every graded course across semesters, with VTOP's CGPA.
 #[derive(Debug, Clone, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct GradeHistory {
     /// Unix seconds.
     pub updated_at: i64,
@@ -138,7 +138,7 @@ pub struct GradeHistory {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct GradeSession {
     /// VTOP's "Jan-2025"; empty for courses without one.
     pub month: String,
@@ -152,7 +152,7 @@ pub struct GradeSession {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct HistoryCourse {
     /// Unique in the history.
     pub key: String,
@@ -168,7 +168,7 @@ pub struct HistoryCourse {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct GradeComponent {
     /// "Theory component", "Lab component", "Project component".
     pub label: String,
@@ -178,7 +178,7 @@ pub struct GradeComponent {
 
 /// A course of this semester for the planner: its parts' credits combined.
 #[derive(Debug, Clone, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct PlanCourse {
     pub code: String,
     pub name: String,
@@ -186,7 +186,7 @@ pub struct PlanCourse {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct PlannedCourse {
     pub credits: f64,
     /// S to F.
@@ -195,7 +195,7 @@ pub struct PlannedCourse {
 
 /// What the planned semester needs for the target CGPA.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum TargetOutlook {
     /// Reached whatever the semester's grades.
     Reached,
@@ -208,7 +208,7 @@ pub enum TargetOutlook {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct GpaPlan {
     /// 0 without credits.
     pub semester_gpa: f64,
@@ -333,7 +333,7 @@ pub fn plan_courses(data: &TimetableData) -> Vec<PlanCourse> {
 
 /// `courses`' GPA, with credits looked up by code in `history` (P and other
 /// grades without points, and courses without credits, left out).
-#[cfg_attr(feature = "uniffi", uniffi::export)]
+#[cfg_attr(feature = "ffi", boltffi::export)]
 pub fn semester_summary(
     courses: Vec<GradeCourse>,
     history: Option<GradeHistory>,
@@ -369,7 +369,7 @@ pub fn semester_summary(
 /// The planner: the semester GPA of `courses`, the CGPA after it from
 /// `cgpa` over `completed_credits` (as typed), and what `target` (else
 /// the next quarter point) needs.
-#[cfg_attr(feature = "uniffi", uniffi::export)]
+#[cfg_attr(feature = "ffi", boltffi::export)]
 pub fn plan_gpa(
     courses: Vec<PlannedCourse>,
     cgpa: String,

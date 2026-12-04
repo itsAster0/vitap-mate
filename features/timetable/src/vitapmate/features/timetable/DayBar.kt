@@ -8,8 +8,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.*
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.unit.dp
-import vitapmate.domain.ClassKind
-import vitapmate.domain.ClassSlot
+import vitapmate.core.ClassKind
+import vitapmate.core.ClassSlot
 import vitapmate.ui.AppTheme
 
 /**

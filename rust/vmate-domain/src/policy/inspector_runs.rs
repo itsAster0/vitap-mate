@@ -21,7 +21,7 @@ use serde_json::{Map, Value};
 
 /// A line's level, lowest first.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum LogLevel {
     Trace,
     Debug,
@@ -46,7 +46,7 @@ impl LogLevel {
 /// One line: `t` epoch ms, `src`, `msg`, the optional `flow`, `regno`, `ms` (a span's close or
 /// a flow's end) and `outcome` (`ok` or an error kind); every other field, as text, in `fields`.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct LogLine {
     pub t: i64,
     pub level: LogLevel,
@@ -155,7 +155,7 @@ impl Flow {
 
 /// A flow as the Inspector lists it.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct FlowSummary {
     pub id: String,
     pub name: String,
@@ -171,7 +171,7 @@ pub struct FlowSummary {
 
 /// One flow's lines at the asked level, and how VTOP's answers came.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct FlowDetail {
     pub summary: FlowSummary,
     pub lines: Vec<LogLine>,
@@ -239,7 +239,7 @@ pub fn group_flows<'a>(lines: impl IntoIterator<Item = &'a LogLine>) -> Vec<Flow
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum StepState {
     Done,
     Running,
@@ -250,7 +250,7 @@ pub enum StepState {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum RunTrigger {
     Opened,
     Pulled,
@@ -264,7 +264,7 @@ pub enum RunTrigger {
 
 /// One VTOP response: its page in words ("Attendance"), HTTP status and ms.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct PageHit {
     pub name: String,
     pub status: String,
@@ -272,7 +272,7 @@ pub struct PageHit {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct RunStep {
     pub label: String,
     pub state: StepState,
@@ -287,7 +287,7 @@ pub struct RunStep {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct Run {
     /// The first flow's id (for the Inspector).
     pub id: String,

@@ -15,10 +15,10 @@ import kotlinx.coroutines.withContext
 import vitapmate.core.Core
 import vitapmate.core.activitySave
 import vitapmate.core.obsInit
-import vitapmate.domain.DevConfig
-import vitapmate.domain.PlatformCleanup
-import vitapmate.domain.PlatformConfig
-import vitapmate.domain.TunableKey
+import vitapmate.core.DevConfig
+import vitapmate.core.PlatformCleanup
+import vitapmate.core.PlatformConfig
+import vitapmate.core.TunableKey
 import vitapmate.host.AndroidNetPort
 import vitapmate.host.AndroidSecretPort
 import vitapmate.host.AndroidSystemPort

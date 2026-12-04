@@ -27,13 +27,13 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import vitapmate.domain.Doc
-import vitapmate.domain.DocSort
-import vitapmate.domain.FileLink
-import vitapmate.domain.FolderFile
-import vitapmate.domain.docKindOf
-import vitapmate.domain.MessTable
-import vitapmate.domain.activeMessMenu
+import vitapmate.core.Doc
+import vitapmate.core.DocSort
+import vitapmate.core.FileLink
+import vitapmate.core.FolderFile
+import vitapmate.core.docKindOf
+import vitapmate.core.MessTable
+import vitapmate.core.activeMessMenu
 import vitapmate.observability.Log
 import vitapmate.observability.flow
 
@@ -431,6 +431,10 @@ object Docs {
                 size,
                 source,
                 System.currentTimeMillis(),
+                lastOpenedAt = null,
+                asMessMenu = false,
+                page = 0,
+                zoom = 1.0,
             )
             val core = AppCore.await()
             val updated = withContext(Dispatchers.IO) { core.docAdd(flow ?: "docs.save", doc) }

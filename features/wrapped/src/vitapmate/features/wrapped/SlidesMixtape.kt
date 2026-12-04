@@ -13,9 +13,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Play
-import vitapmate.domain.WrappedMixtape
-import vitapmate.domain.WrappedMixtapeTone
-import vitapmate.domain.WrappedReport
+import vitapmate.core.WrappedMixtape
+import vitapmate.core.WrappedMixtapeTone
+import vitapmate.core.WrappedReport
 
 // The semester as a five-track tape.
 

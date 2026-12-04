@@ -6,7 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.*
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
-import vitapmate.domain.ScheduledPaper
+import vitapmate.core.ScheduledPaper
 import vitapmate.ui.Space
 
 /** A paper VTOP has not dated yet: course name and code. */

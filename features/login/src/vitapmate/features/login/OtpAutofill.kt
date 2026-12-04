@@ -5,11 +5,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
-import vitapmate.domain.AutofillState
-import vitapmate.domain.GmailGrant
+import vitapmate.core.AutofillState
+import vitapmate.core.GmailGrant
 import vitapmate.data.AppCore
 import vitapmate.data.Gmail
-import vitapmate.domain.OtpSource
+import vitapmate.core.OtpSource
 import vitapmate.data.Settings
 import vitapmate.observability.Log
 import vitapmate.observability.flow

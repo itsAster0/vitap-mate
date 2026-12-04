@@ -8,14 +8,14 @@ description = "Pure vitap-mate app domain logic, state machines, view models and
 
 [features]
 default = []
-# Enabled only by vmate-ffi so pure domain tests compile with zero UniFFI overhead.
-uniffi = ["dep:uniffi"]
+# Enabled only by vtop-ffi so pure domain tests compile with zero BoltFFI overhead.
+ffi = ["dep:boltffi"]
 
 [dependencies]
 vtop-proto = { path = "../vtop-proto" }
 serde = { workspace = true }
 serde_json = { workspace = true }
-uniffi = { version = "0.32.2", default-features = false, optional = true }
+boltffi = { version = "0.32.1", optional = true }
 
 [lints]
 workspace = true

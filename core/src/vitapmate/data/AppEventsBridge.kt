@@ -3,7 +3,7 @@ package vitapmate.data
 import android.os.Handler
 import android.os.Looper
 import vitapmate.core.AppEvents
-import vitapmate.domain.HandoverStatus
+import vitapmate.core.HandoverStatus
 import vitapmate.observability.Unattended
 
 /** Rust's events that are no state ([AppStore] has that). They arrive on Rust's threads, so each hops to the main thread first. */

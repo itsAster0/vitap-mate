@@ -1,11 +1,11 @@
 package vitapmate.features.timetable
 
-import vitapmate.domain.AttendanceCourse
-import vitapmate.domain.CalendarMark
-import vitapmate.domain.ClassDay
-import vitapmate.domain.ClassSlot
-import vitapmate.domain.DayClass
-import vitapmate.domain.TimetableDay
+import vitapmate.core.AttendanceCourse
+import vitapmate.core.CalendarMark
+import vitapmate.core.ClassDay
+import vitapmate.core.ClassSlot
+import vitapmate.core.DayClass
+import vitapmate.core.TimetableDay
 
 /** VIT leaves 10 minutes between classes; only longer gaps are free time. */
 const val MIN_BREAK = 20

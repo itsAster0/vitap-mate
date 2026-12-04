@@ -2,9 +2,9 @@ package vitapmate.data
 
 import androidx.compose.runtime.Immutable
 import kotlin.coroutines.cancellation.CancellationException
-import vitapmate.domain.ActivityEntry
-import vitapmate.domain.ActivityRun
-import vitapmate.domain.TrackEnd
+import vitapmate.core.ActivityEntry
+import vitapmate.core.ActivityRun
+import vitapmate.core.TrackEnd
 
 /**
  * Work that talks to VTOP, for the app bar ("Refreshing attendance…") and its recent-activity

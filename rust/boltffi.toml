@@ -1,0 +1,24 @@
+[package]
+name = "vtop_ffi"
+crate = "vtop-ffi"
+
+[targets.android]
+enabled = true
+min_sdk = 28
+architectures = ["arm64", "armv7"]
+
+[targets.android.kotlin]
+package = "vitapmate.core"
+desktop_loader = "none"
+output = "target/boltffi/kotlin"
+library_name = "vtop_ffi"
+
+[targets.android.header]
+output = "target/boltffi/include"
+
+[targets.android.pack]
+output = "../app/jniLibs"
+
+[targets.android.link]
+export_c_symbols = false
+extra_args = ["-landroid", "-Wl,--icf=all", "-Wl,-s", "-Wl,-z,max-page-size=16384"]

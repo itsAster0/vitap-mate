@@ -23,7 +23,7 @@ import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.RefreshCw
 import com.composables.icons.lucide.Snowflake
 import com.composables.icons.lucide.Sun
-import vitapmate.domain.Semester
+import vitapmate.core.Semester
 import vitapmate.data.Problem
 import androidx.compose.material3.IconButton
 

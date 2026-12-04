@@ -1,5 +1,0 @@
-[bindings.kotlin]
-package_name = "vitapmate.domain"
-cdylib_name = "vtop_ffi"
-android = true
-generate_immutable_records = true

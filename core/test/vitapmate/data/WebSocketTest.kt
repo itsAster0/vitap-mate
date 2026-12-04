@@ -28,8 +28,8 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import vitapmate.core.ProofOpened
-import vitapmate.domain.Header
-import vitapmate.domain.ProofFrame
+import vitapmate.core.Header
+import vitapmate.core.ProofFrame
 import vitapmate.host.AndroidNetPort
 import vitapmate.host.WsSink
 

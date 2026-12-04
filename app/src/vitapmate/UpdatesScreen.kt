@@ -31,8 +31,8 @@ import vitapmate.ui.ProblemView
 import vitapmate.ui.StatusChip
 import vitapmate.ui.heroCookie
 import vitapmate.ui.rememberGuide
-import vitapmate.domain.GuideRelease
-import vitapmate.domain.GuideSection
+import vitapmate.core.GuideRelease
+import vitapmate.core.GuideSection
 import vitapmate.ui.tappable
 
 /** Route id of More → About. */

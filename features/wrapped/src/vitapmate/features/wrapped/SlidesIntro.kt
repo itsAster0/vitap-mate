@@ -20,8 +20,8 @@ import com.composables.icons.lucide.X
 import java.time.LocalDate
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import vitapmate.domain.WrappedGuess
-import vitapmate.domain.WrappedReport
+import vitapmate.core.WrappedGuess
+import vitapmate.core.WrappedReport
 import vitapmate.ui.rememberHaptics
 
 // The opening and the attendance guess.

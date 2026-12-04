@@ -19,7 +19,7 @@ import com.composables.icons.lucide.Puzzle
 import com.composables.icons.lucide.TimerOff
 import com.composables.icons.lucide.TriangleAlert
 import kotlinx.coroutines.delay
-import vitapmate.domain.HandoverAsk
+import vitapmate.core.HandoverAsk
 import vitapmate.data.HandoverConsent
 import vitapmate.data.HandoverConsent.Sheet
 import vitapmate.data.byAiApp

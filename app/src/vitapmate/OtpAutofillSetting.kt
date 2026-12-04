@@ -5,10 +5,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import com.composables.icons.lucide.Forward
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Mail
-import vitapmate.domain.Forwarding
-import vitapmate.domain.ForwardingHint
+import vitapmate.core.Forwarding
+import vitapmate.core.ForwardingHint
 import vitapmate.data.Gmail
-import vitapmate.domain.OtpSource
+import vitapmate.core.OtpSource
 import vitapmate.features.login.MailForwarding
 import vitapmate.features.login.OtpAutofill
 import vitapmate.features.login.OtpAutofillSheet

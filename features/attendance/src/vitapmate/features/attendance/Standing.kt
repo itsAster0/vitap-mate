@@ -3,8 +3,8 @@ package vitapmate.features.attendance
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import kotlin.math.roundToInt
-import vitapmate.domain.AttendanceCourse
-import vitapmate.domain.ClassKind
+import vitapmate.core.AttendanceCourse
+import vitapmate.core.ClassKind
 import vitapmate.ui.AppTheme
 import vitapmate.ui.Tone
 

@@ -19,7 +19,7 @@ pub const THRESHOLD: i32 = 75;
 const DAYS: [&str; 7] = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum ClassKind {
     Theory,
     Lab,
@@ -38,7 +38,7 @@ impl From<raw::ClassKind> for ClassKind {
 /// "Winter Semester 2024-25 Freshers" is season "Winter", year "2024-25",
 /// note "Freshers". A name that does not follow that shape is all `season`.
 #[derive(Debug, Clone, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct Semester {
     pub id: String,
     pub name: String,
@@ -78,7 +78,7 @@ impl Semester {
 /// VTOP's semesters, newest first, and the one pages are shown for: the
 /// student's pick, none until they pick one.
 #[derive(Debug, Clone, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct Semesters {
     pub items: Vec<Semester>,
     pub selected: Option<String>,
@@ -87,7 +87,7 @@ pub struct Semesters {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct Attendance {
     pub semester_id: String,
     /// Unix seconds.
@@ -99,7 +99,7 @@ pub struct Attendance {
 /// (`safe`, `can_skip`, `must_attend`, `advice`) follows VTOP's percentage
 /// and counts labs in two-period sessions.
 #[derive(Debug, Clone, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct AttendanceCourse {
     /// `<code>.theory` or `<code>.lab`: the course's key in the app and in
     /// [`AttendanceDetail`] calls.
@@ -145,7 +145,7 @@ pub struct AttendanceCourse {
 /// A debarment, which holds for one exam: attendance is checked again
 /// before the next.
 #[derive(Debug, Clone, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct Debar {
     /// "CAT-I", "CAT-II", "FAT" (the calendar's names), or VTOP's text;
     /// none when VTOP names none.
@@ -158,7 +158,7 @@ pub struct Debar {
 
 /// One course's class-by-class attendance.
 #[derive(Debug, Clone, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct AttendanceDetail {
     /// The course as the saved attendance has it.
     pub course: AttendanceCourse,
@@ -182,7 +182,7 @@ pub struct AttendanceDetail {
 
 /// One course's [`AttendancePlan`] for the list, by [`AttendanceCourse::key`].
 #[derive(Debug, Clone, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct CourseOutlook {
     pub key: String,
     pub plan: AttendancePlan,
@@ -191,7 +191,7 @@ pub struct CourseOutlook {
 /// What the rest of the semester, or the time until an exam, holds for a
 /// course; labs in sessions. From the saved timetable and academic calendar.
 #[derive(Debug, Clone, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct AttendancePlan {
     /// The exam's name ("CAT-II", "FAT"), or none for the semester's end.
     pub until: Option<String>,
@@ -221,7 +221,7 @@ pub struct AttendancePlan {
 
 /// Projected attendance after hypothetical attended, skipped and on-duty classes.
 #[derive(Debug, Clone, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct AttendanceProjection {
     /// Exact percentage before any hypothetical changes (0 when no classes).
     pub base_percent: f64,
@@ -243,7 +243,7 @@ pub struct AttendanceProjection {
 
 /// How remaining classes split into must-attend and can-miss for a target percentage.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct GoalSplit {
     /// Classes that must be attended to reach the goal; none when attending all still falls short.
     pub must_attend: Option<i32>,
@@ -252,8 +252,8 @@ pub struct GoalSplit {
 }
 
 /// A day still to come with classes of the course (sessions for labs).
-#[derive(Debug, Clone, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct PlanDay {
     /// Days since 1970-01-01.
     pub day: i32,
@@ -261,7 +261,7 @@ pub struct PlanDay {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct AttendedClass {
     /// Days since 1970-01-01.
     pub day: i32,
@@ -279,7 +279,7 @@ pub struct AttendedClass {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct Timetable {
     pub semester_id: String,
     /// Unix seconds.
@@ -290,7 +290,7 @@ pub struct Timetable {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct ClassSlot {
     /// 0 = Monday.
     pub day: i32,
@@ -309,7 +309,7 @@ pub struct ClassSlot {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct Course {
     pub code: String,
     pub name: String,
@@ -319,7 +319,7 @@ pub struct Course {
 
 /// One day of the agenda.
 #[derive(Debug, Clone, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct TimetableDay {
     /// Days since 1970-01-01, local.
     pub day: i32,
@@ -335,7 +335,7 @@ pub struct TimetableDay {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct DayClass {
     pub slot: ClassSlot,
     pub state: ClassDay,
@@ -346,7 +346,7 @@ pub struct DayClass {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum ClassDay {
     Held,
     LabFat,
@@ -354,7 +354,7 @@ pub enum ClassDay {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum CalendarMark {
     Exam,
     LabFat,
@@ -365,7 +365,7 @@ pub enum CalendarMark {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum ClassStatus {
     Present,
     OnDuty,
@@ -374,7 +374,7 @@ pub enum ClassStatus {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct ExamPaper {
     pub name: String,
     pub course: String,
@@ -384,7 +384,7 @@ pub struct ExamPaper {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct ExamStart {
     pub name: String,
     pub day: i32,
@@ -392,7 +392,7 @@ pub struct ExamStart {
 
 /// When a course (code and kind) meets next.
 #[derive(Debug, Clone, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct NextClass {
     pub code: String,
     pub kind: ClassKind,

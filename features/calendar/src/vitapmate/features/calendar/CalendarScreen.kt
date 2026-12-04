@@ -1,6 +1,6 @@
 package vitapmate.features.calendar
 
-import vitapmate.domain.PageId
+import vitapmate.core.PageId
 import vitapmate.ui.UpdatedFooter
 import androidx.compose.animation.*
 import androidx.compose.foundation.layout.*
@@ -16,8 +16,8 @@ import com.composables.icons.lucide.CalendarX
 import com.composables.icons.lucide.Lucide
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
-import vitapmate.domain.AcademicCalendar
-import vitapmate.domain.CalendarDay
+import vitapmate.core.AcademicCalendar
+import vitapmate.core.CalendarDay
 import vitapmate.data.Settings
 import vitapmate.data.rememberPage
 import vitapmate.observability.Log

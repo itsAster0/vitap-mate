@@ -24,15 +24,15 @@ import vitapmate.core.Core
 import vitapmate.core.HttpResponse
 import vitapmate.core.NetPort
 import vitapmate.core.ProofOpened
-import vitapmate.core.TransportException
+import vitapmate.core.TransportError
 import vitapmate.data.PROOF_IDLE_MS
 import vitapmate.data.Refused
 import vitapmate.data.SocketEvents
 import vitapmate.data.WebSocket
-import vitapmate.domain.Datagram
-import vitapmate.domain.Header
-import vitapmate.domain.HttpRequest
-import vitapmate.domain.ProofFrame
+import vitapmate.core.Datagram
+import vitapmate.core.Header
+import vitapmate.core.HttpRequest
+import vitapmate.core.ProofFrame
 
 /** The server's sockets run here: each one's reader and writer, on the IO pool. */
 private val sockets = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -186,7 +186,7 @@ class AndroidNetPort internal constructor(
         val answer = withTimeoutOrNull(timeoutMs.toLong()) { upgrade.await() }
             ?: run {
                 socket.disconnect()
-                throw TransportException.Timeout("upgrade")
+                throw TransportError.Timeout("upgrade")
             }
         return when {
             answer.code == SWITCHING -> {
@@ -195,14 +195,14 @@ class AndroidNetPort internal constructor(
                 ProofOpened.Open(id)
             }
             answer.code != 0 -> ProofOpened.Refused(answer.code.toUShort(), answer.body)
-            failure in UNREACHABLE -> throw TransportException.Connect(failure)
-            else -> throw TransportException.Other(failure)
+            failure in UNREACHABLE -> throw TransportError.Connect(failure)
+            else -> throw TransportError.Other(failure)
         }
     }
 
     override suspend fun proofWsSend(id: ULong, data: ByteArray) {
-        val state = proofSockets[id] ?: throw TransportException.Other("closed")
-        if (!state.socket.sendBinary(data)) throw TransportException.Other("closed")
+        val state = proofSockets[id] ?: throw TransportError.Other("closed")
+        if (!state.socket.sendBinary(data)) throw TransportError.Other("closed")
     }
 
     override suspend fun proofWsReceive(id: ULong): ProofFrame? {

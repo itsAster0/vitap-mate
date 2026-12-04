@@ -11,7 +11,7 @@ use super::handover_board::HandoverAsk;
 /// Why the VTOP session would leave the phone; each kind is remembered independently.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum CookieKind {
     /// The Server or UDP route fetching VTOP.
     Route,
@@ -40,7 +40,7 @@ pub struct StoredConsent {
 
 /// What leaves the phone when cookie consent is granted.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum CookiePayload {
     /// Only the VTOP session cookie.
     Cookie,
@@ -50,7 +50,7 @@ pub enum CookiePayload {
 
 /// The student's answer to a cookie dialog. Denials are never remembered.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum CookieAnswer {
     Deny,
     Allow { remember: bool },
@@ -58,7 +58,7 @@ pub enum CookieAnswer {
 
 /// The phase of a connected app's approve sheet.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum HandoverSheetPhase {
     Asking,
     Sending,
@@ -69,7 +69,7 @@ pub enum HandoverSheetPhase {
 
 /// The consent prompt to show now, in the shell.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum ConsentAsk {
     #[default]
     None,
@@ -96,7 +96,7 @@ pub enum ConsentAsk {
 /// The student's answer to a [`ConsentAsk`], sent to `Core::consent_answer`.
 /// Only the variants fitting the prompt's kind are accepted; any other is logged and treated as deny.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum ConsentAnswer {
     Send,
     Cancel,
@@ -109,7 +109,7 @@ pub enum ConsentAnswer {
 
 /// Whether this install may share the signed-in student's registration number with our server.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum RegnoSharing {
     /// Never asked (fresh sign-in): the first use asks.
     Unasked,
@@ -120,7 +120,7 @@ pub enum RegnoSharing {
 
 /// What the registration-number sheet produced.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum RegnoAnswer {
     Share,
     NotNow,
@@ -130,7 +130,7 @@ pub enum RegnoAnswer {
 
 /// When to show the registration-number sharing sheet.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum RegnoAsk {
     /// After a sign-in or at open: only while never asked.
     FirstTime,

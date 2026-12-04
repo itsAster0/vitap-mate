@@ -30,7 +30,7 @@ import org.json.JSONArray
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import vitapmate.domain.WebSession
+import vitapmate.core.WebSession
 import vitapmate.data.AppScope
 import vitapmate.data.Docs
 import vitapmate.data.attempt

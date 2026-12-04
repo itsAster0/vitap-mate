@@ -15,8 +15,8 @@ import com.composables.icons.lucide.BookOpen
 import com.composables.icons.lucide.ChevronRight
 import com.composables.icons.lucide.FlaskConical
 import com.composables.icons.lucide.Lucide
-import vitapmate.domain.CourseGroup
-import vitapmate.domain.CoursePart
+import vitapmate.core.CourseGroup
+import vitapmate.core.CoursePart
 import vitapmate.ui.AppTheme
 import vitapmate.ui.SectionCard
 import vitapmate.ui.Space

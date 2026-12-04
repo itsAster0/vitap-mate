@@ -4,7 +4,7 @@ use vtop_proto::types::{MentorData, ProfileField, ProfileGroup, StudentProfile};
 
 /// The signed-in student's profile and mentor, ready to draw.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct Profile {
     /// In title case.
     pub name: String,
@@ -29,14 +29,14 @@ pub struct Profile {
 
 /// "MH-2 · Room 101" over "4 Bed AC · Non-Veg Mess".
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct Hostel {
     pub title: String,
     pub line: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum ContactKind {
     Phone,
     Email,
@@ -44,7 +44,7 @@ pub enum ContactKind {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct Contact {
     pub label: String,
     pub value: String,
@@ -53,14 +53,14 @@ pub struct Contact {
 
 /// One address as a line of text.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct Address {
     pub title: String,
     pub text: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct Parent {
     /// "Father", "Mother", "Guardian".
     pub relation: String,
@@ -73,7 +73,7 @@ pub struct Parent {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct Field {
     /// In sentence case: "Date of birth".
     pub label: String,
@@ -86,7 +86,7 @@ pub struct Field {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct FieldGroup {
     /// VTOP's sub-heading; empty for a section's first group.
     pub title: String,
@@ -94,7 +94,7 @@ pub struct FieldGroup {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct DetailSection {
     /// "Personal details", "Education".
     pub title: String,
@@ -103,7 +103,7 @@ pub struct DetailSection {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct Mentor {
     /// None when no mentor is assigned.
     pub name: Option<String>,
@@ -119,7 +119,7 @@ pub struct Mentor {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct MentorMessage {
     pub body: String,
     /// The other columns: "Date: 01-Nov-2026".

@@ -10,7 +10,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Paperclip
-import vitapmate.domain.Lecture
+import vitapmate.core.Lecture
 import vitapmate.ui.AppTheme
 import vitapmate.ui.Space
 import vitapmate.ui.ToneBadge

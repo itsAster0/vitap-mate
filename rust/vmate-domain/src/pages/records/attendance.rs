@@ -237,7 +237,7 @@ pub(super) fn course_sessions(
 /// Exact attendance percentage (not VTOP's rounded figure) and 75% standing
 /// after attending `attend`, missing `skip`, and turning `od` absences into
 /// present (sessions for labs).
-#[cfg_attr(feature = "uniffi", uniffi::export)]
+#[cfg_attr(feature = "ffi", boltffi::export)]
 pub fn project_attendance(
     course: AttendanceCourse,
     attend: i32,
@@ -304,7 +304,7 @@ fn tenths_text(tenths: i64) -> String {
 /// To finish at `goal`% with `attended` of `held` and `left` still to come:
 /// how many must be attended (none when attending all still falls short) and
 /// how many can be missed. Strict arithmetic at the chosen goal.
-#[cfg_attr(feature = "uniffi", uniffi::export)]
+#[cfg_attr(feature = "ffi", boltffi::export)]
 pub fn attendance_goal_split(goal: i32, attended: i32, held: i32, left: i32) -> GoalSplit {
     let (g, a, h, l) = (
         i64::from(goal),

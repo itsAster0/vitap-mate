@@ -16,7 +16,7 @@ import com.composables.icons.lucide.ChevronDown
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Sparkles
 import com.composables.icons.lucide.User
-import vitapmate.domain.MarksCourse
+import vitapmate.core.MarksCourse
 import vitapmate.data.Settings
 import vitapmate.ui.KindChip
 import vitapmate.ui.RollingText

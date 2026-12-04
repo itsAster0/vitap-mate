@@ -3,7 +3,7 @@
 
 /// Where the app is between start and the shell: one phase at a time, moved only by [`next`].
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum AppPhase {
     /// The core is starting.
     Booting,
@@ -31,7 +31,7 @@ pub enum AppPhase {
 
 /// How far this install got with the setup page after the first semester pick.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum Setup {
     /// No semester was picked here yet: the setup page follows the first pick.
     NotYet,
@@ -42,7 +42,7 @@ pub enum Setup {
 
 /// What moves [`AppPhase`] on.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum SessionEvent {
     BootError {
         message: String,

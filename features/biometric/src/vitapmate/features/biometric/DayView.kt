@@ -15,9 +15,9 @@ import com.composables.icons.lucide.LogIn
 import com.composables.icons.lucide.LogOut
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.ScanFace
-import vitapmate.domain.BiometricDay
-import vitapmate.domain.Punch
-import vitapmate.domain.PunchKind
+import vitapmate.core.BiometricDay
+import vitapmate.core.Punch
+import vitapmate.core.PunchKind
 import vitapmate.data.Settings
 import vitapmate.ui.AppTheme
 import vitapmate.ui.EmptyView

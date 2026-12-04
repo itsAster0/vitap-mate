@@ -56,7 +56,7 @@ pub fn kind_name(kind: ChangeKind) -> &'static str {
 
 /// One change, for the inbox and notifications.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct Change {
     pub id: String,
     pub kind: ChangeKind,
@@ -97,7 +97,7 @@ mod stored_semester {
 
 /// Changes selected for background notification and the watermark to persist once posted.
 #[derive(Debug, Clone, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct NotificationBatch {
     pub changes: Vec<Change>,
     pub watermark_ms: i64,

@@ -9,9 +9,9 @@ import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
-import vitapmate.core.SecretException
+import vitapmate.core.SecretError
 import vitapmate.core.SecretPort
-import vitapmate.domain.SecretOpen
+import vitapmate.core.SecretOpen
 import vitapmate.observability.Log
 
 /**
@@ -32,7 +32,7 @@ object AndroidSecretPort : SecretPort {
         cipher.iv + cipher.doFinal(plain)
     } catch (e: Exception) {
         Log.warn("secrets", "secret not sealed: ${e::class.simpleName}")
-        throw SecretException.Unavailable(e::class.simpleName ?: "Exception")
+        throw SecretError.Unavailable(e::class.simpleName ?: "Exception")
     }
 
     override fun open(alias: String, sealed: ByteArray): SecretOpen {

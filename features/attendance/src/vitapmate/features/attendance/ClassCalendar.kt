@@ -18,8 +18,8 @@ import com.composables.icons.lucide.ChevronRight
 import com.composables.icons.lucide.Lucide
 import java.util.Calendar
 import java.util.TimeZone
-import vitapmate.domain.AttendedClass
-import vitapmate.domain.ClassStatus
+import vitapmate.core.AttendedClass
+import vitapmate.core.ClassStatus
 import vitapmate.data.epochDayOf
 import vitapmate.ui.AppTheme
 import vitapmate.ui.SectionCard

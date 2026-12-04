@@ -1,6 +1,6 @@
-//! Thin UniFFI shell over `vmate-core` and `vmate-domain`.
+//! Thin BoltFFI shell over `vmate-core` and `vmate-domain`.
 
-// The uniffi::export futures (fetch_pages through traced and with_flow) nest
+// The boltffi::export futures (fetch_pages through traced and with_flow) nest
 // deeper than the default 128 when the compiler proves them Send.
 #![recursion_limit = "256"]
 #![cfg_attr(
@@ -18,15 +18,19 @@ mod android_log;
 mod host;
 
 use std::collections::HashMap;
+use std::future::Future;
+use std::panic::AssertUnwindSafe;
 use std::sync::Arc;
 
+use futures::FutureExt;
+
 use vmate_domain::contract::{
-    AssistantAsk, BiometricRunEnd, BiometricStep, CacheScope, ConnectedApps, Forwarding,
-    GmailAccount, GmailClient, GmailError, GmailGrant, GmailOtp, GuideError, GuidePage, LiveTopic,
-    MailPhone, MessPreview, MessToday, NewKey, Now, NowTab, OtpEntryView, OutingUpdate,
+    AssistantAsk, BiometricRun, BiometricRunEnd, BiometricStep, CacheScope, ConnectedApps,
+    Forwarding, GmailAccount, GmailClient, GmailError, GmailGrant, GmailOtp, GuideError, GuidePage,
+    LiveTopic, MailPhone, MessPreview, MessToday, NewKey, Now, NowTab, OtpEntryView, OutingUpdate,
     PageFetched, PairApp, PlatformConfig, ProofConnectivity, SavedAccount, SemesterState,
-    ServerAccount, ServerDevice, ServerSignIn, SessionRequest, SignIn, SyncKind, SyncResult,
-    TrackEnd, UpdatesGuide, VaultOptions, VtopRecentPage, WebSession,
+    ServerAccount, ServerDevice, ServerSignIn, SessionRequest, SignIn, SyncKind, SyncOutcome,
+    SyncResult, TrackEnd, UpdatesGuide, VaultOptions, VtopRecentPage, WebSession,
 };
 use vmate_domain::foundations::docs::{
     Doc, DocKind, DocReconcile, DocSort, FolderFile, PendingDownload, StoredSavedFile,
@@ -54,7 +58,7 @@ use vmate_domain::policy::consent::{
 use vmate_domain::policy::handover_board::{HandoverEffect, HandoverEvent};
 use vmate_domain::policy::inspector_runs::{FlowDetail, FlowSummary, LogLevel, Run};
 use vmate_domain::policy::page_state::PageId;
-use vmate_domain::policy::problem::CoreError;
+use vmate_domain::policy::problem::{CoreError, Problem};
 use vmate_domain::policy::route_plan::{Route, RouteStatus};
 use vmate_domain::policy::settings_rows::{ChangeKind, PrefValue, SettingChange, Settings};
 use vmate_domain::policy::sync_health::{SyncHealth, SyncResume};
@@ -64,32 +68,117 @@ pub use host::{
     PageListener, SecretPort, ShellListener, SystemPort,
 };
 
-uniffi::setup_scaffolding!();
+boltffi::scaffolding!();
 
-#[derive(uniffi::Object)]
+fn panic_message(payload: Box<dyn std::any::Any + Send>) -> String {
+    if let Some(s) = payload.downcast_ref::<&str>() {
+        (*s).to_owned()
+    } else if let Some(s) = payload.downcast_ref::<String>() {
+        s.clone()
+    } else {
+        "panic across FFI".to_owned()
+    }
+}
+
+fn log_async_panic(reason: &str) {
+    vmate_core::obs::set_sink(android_log::platform_sink());
+    let mut fields = HashMap::new();
+    fields.insert("reason".to_owned(), reason.to_owned());
+    vmate_core::obs::log_event(
+        "error".to_owned(),
+        "vtop-ffi".to_owned(),
+        None,
+        "async FFI export panicked".to_owned(),
+        fields,
+    );
+}
+
+async fn catch_async_result_with<T, E, F>(
+    fut: F,
+    on_panic: impl FnOnce(String) -> E,
+) -> Result<T, E>
+where
+    F: Future<Output = Result<T, E>>,
+{
+    match AssertUnwindSafe(fut).catch_unwind().await {
+        Ok(result) => result,
+        Err(payload) => {
+            let reason = panic_message(payload);
+            log_async_panic(&reason);
+            Err(on_panic(reason))
+        }
+    }
+}
+
+async fn catch_async_result<T, F>(fut: F) -> Result<T, CoreError>
+where
+    F: Future<Output = Result<T, CoreError>>,
+{
+    catch_async_result_with(fut, |reason| CoreError::Other { reason }).await
+}
+
+async fn catch_async_unit<F>(fut: F)
+where
+    F: Future<Output = ()>,
+{
+    if let Err(payload) = AssertUnwindSafe(fut).catch_unwind().await {
+        let reason = panic_message(payload);
+        log_async_panic(&reason);
+    }
+}
+
+async fn catch_async_default<T, F>(fut: F) -> T
+where
+    T: Default,
+    F: Future<Output = T>,
+{
+    match AssertUnwindSafe(fut).catch_unwind().await {
+        Ok(value) => value,
+        Err(payload) => {
+            let reason = panic_message(payload);
+            log_async_panic(&reason);
+            T::default()
+        }
+    }
+}
+
+async fn catch_async_or<T, F>(fut: F, fallback: impl FnOnce(String) -> T) -> T
+where
+    F: Future<Output = T>,
+{
+    match AssertUnwindSafe(fut).catch_unwind().await {
+        Ok(value) => value,
+        Err(payload) => {
+            let reason = panic_message(payload);
+            log_async_panic(&reason);
+            fallback(reason)
+        }
+    }
+}
+
+#[boltffi::export]
 pub struct Core(Arc<vmate_core::Core>);
 
-#[derive(uniffi::Object)]
+#[boltffi::export]
 pub struct SettingsStore(Arc<vmate_core::SettingsStore>);
 
-#[derive(uniffi::Object)]
+#[boltffi::export]
 pub struct ShellWatch(Arc<vmate_core::ShellWatch>);
 
-#[derive(uniffi::Object)]
+#[boltffi::export]
 pub struct PageWatch(Arc<vmate_core::PageWatch>);
 
-#[derive(uniffi::Object)]
+#[boltffi::export]
 pub struct LiveWatch(Arc<vmate_core::LiveWatch>);
 
-#[derive(uniffi::Object)]
+#[boltffi::export]
 pub struct LogView(Arc<vmate_core::LogView>);
 
-#[derive(uniffi::Object)]
+#[boltffi::export]
 pub struct OtpEntry(Arc<vmate_core::OtpEntry>);
 
-#[uniffi::export]
+#[boltffi::export]
 impl Core {
-    #[uniffi::constructor]
     #[expect(
         clippy::too_many_arguments,
         reason = "flat constructor avoids callback-bearing structs across FFI"
@@ -103,7 +192,7 @@ impl Core {
         cookies: Arc<dyn CookiePort>,
         secrets: Arc<dyn SecretPort>,
         system: Arc<dyn SystemPort>,
-    ) -> Result<Arc<Self>, CoreError> {
+    ) -> Result<Self, CoreError> {
         vmate_core::obs::set_sink(android_log::platform_sink());
         let core = vmate_core::Core::new(
             flow,
@@ -115,7 +204,7 @@ impl Core {
             host::secret_port(secrets),
             host::system_port(system),
         )?;
-        Ok(Arc::new(Self(core)))
+        Ok(Self(core))
     }
 
     // --- Semesters ---
@@ -125,7 +214,7 @@ impl Core {
     }
 
     pub async fn fetch_semesters(&self, flow: String) -> Result<Semesters, CoreError> {
-        self.0.fetch_semesters(flow).await
+        catch_async_result(self.0.fetch_semesters(flow)).await
     }
 
     pub fn select_semester(&self, flow: String, id: String) -> Result<(), CoreError> {
@@ -137,7 +226,7 @@ impl Core {
     }
 
     pub async fn semester_refresh(&self, flow: String, trigger: String) {
-        self.0.semester_refresh(flow, trigger).await;
+        catch_async_unit(self.0.semester_refresh(flow, trigger)).await;
     }
 
     pub fn semester_pick(&self, flow: String, id: String) -> Result<bool, CoreError> {
@@ -164,23 +253,23 @@ impl Core {
         username: String,
         password: String,
     ) -> Result<SignIn, CoreError> {
-        self.0.sign_in(flow, username, password).await
+        catch_async_result(self.0.sign_in(flow, username, password)).await
     }
 
     pub async fn submit_otp(&self, flow: String, code: String) -> Result<(), CoreError> {
-        self.0.submit_otp(flow, code).await
+        catch_async_result(self.0.submit_otp(flow, code)).await
     }
 
     pub async fn resend_otp(&self, flow: String) -> Result<Option<u64>, CoreError> {
-        self.0.resend_otp(flow).await
+        catch_async_result(self.0.resend_otp(flow)).await
     }
 
     pub async fn cancel_otp(&self, flow: String) -> Result<(), CoreError> {
-        self.0.cancel_otp(flow).await
+        catch_async_result(self.0.cancel_otp(flow)).await
     }
 
     pub async fn await_otp(&self, flow: String) -> Result<(), CoreError> {
-        self.0.await_otp(flow).await
+        catch_async_result(self.0.await_otp(flow)).await
     }
 
     pub async fn ensure_fresh_session(
@@ -188,18 +277,18 @@ impl Core {
         flow: String,
         max_age_secs: u64,
     ) -> Result<(), CoreError> {
-        self.0.ensure_fresh_session(flow, max_age_secs).await
+        catch_async_result(self.0.ensure_fresh_session(flow, max_age_secs)).await
     }
 
     pub async fn sign_out(&self, flow: String, everywhere: bool) {
-        self.0.sign_out(flow, everywhere).await;
+        catch_async_unit(self.0.sign_out(flow, everywhere)).await;
     }
 
     pub fn password_rejected_on_server(&self, flow: String) {
         self.0.password_rejected_on_server(flow);
     }
 
-    pub fn follow_account(self: Arc<Self>, flow: String) {
+    pub fn follow_account(&self, flow: String) {
         self.0.clone().follow_account(flow);
     }
 
@@ -225,10 +314,8 @@ impl Core {
         self.0.resumes()
     }
 
-    pub fn watch_shell(&self, listener: Arc<dyn ShellListener>) -> Arc<ShellWatch> {
-        Arc::new(ShellWatch(
-            self.0.watch_shell(host::shell_listener(listener)),
-        ))
+    pub fn watch_shell(&self, listener: Arc<dyn ShellListener>) -> ShellWatch {
+        ShellWatch(self.0.watch_shell(host::shell_listener(listener)))
     }
 
     pub fn ws_on_open(&self, id: u64) {
@@ -246,18 +333,17 @@ impl Core {
     // --- Page Watch, Sync & Schedule ---
 
     pub fn page_watch(
-        self: Arc<Self>,
+        &self,
         flow: String,
         page: PageId,
         item: String,
         listener: Arc<dyn PageListener>,
-    ) -> Arc<PageWatch> {
-        Arc::new(PageWatch(self.0.clone().page_watch(
-            flow,
-            page,
-            item,
-            host::page_listener(listener),
-        )))
+    ) -> PageWatch {
+        PageWatch(
+            self.0
+                .clone()
+                .page_watch(flow, page, item, host::page_listener(listener)),
+        )
     }
 
     pub fn cancel_fetches(&self, flow: String) {
@@ -272,34 +358,38 @@ impl Core {
         self.0.track_end(flow, id, how);
     }
 
-    pub async fn timetable_calendar_if_old(self: Arc<Self>, semester: String) -> bool {
-        self.0.clone().timetable_calendar_if_old(semester).await
+    pub async fn timetable_calendar_if_old(&self, semester: String) -> bool {
+        catch_async_default(self.0.clone().timetable_calendar_if_old(semester)).await
     }
 
-    pub async fn timetable_exams_if_exam_today(self: Arc<Self>, semester: String) -> bool {
-        self.0.clone().timetable_exams_if_exam_today(semester).await
+    pub async fn timetable_exams_if_exam_today(&self, semester: String) -> bool {
+        catch_async_default(self.0.clone().timetable_exams_if_exam_today(semester)).await
     }
 
     pub async fn sync(
-        self: Arc<Self>,
+        &self,
         flow: String,
         kind: SyncKind,
         page_timeout_ms: Option<u64>,
     ) -> SyncResult {
-        self.0.clone().sync(flow, kind, page_timeout_ms).await
+        catch_async_or(self.0.clone().sync(flow, kind, page_timeout_ms), |_| {
+            SyncResult {
+                outcome: SyncOutcome::Failed,
+                fetched: 0,
+                failed: 0,
+            }
+        })
+        .await
     }
 
     pub async fn histories_refresh(
-        self: Arc<Self>,
+        &self,
         flow: String,
         src: String,
         semester: Option<String>,
         keys: Vec<String>,
     ) -> Vec<String> {
-        self.0
-            .clone()
-            .histories_refresh(flow, src, semester, keys)
-            .await
+        catch_async_default(self.0.clone().histories_refresh(flow, src, semester, keys)).await
     }
 
     pub fn sync_health(&self) -> SyncHealth {
@@ -325,7 +415,7 @@ impl Core {
     }
 
     pub async fn fetch_attendance(&self, flow: String) -> Result<Attendance, CoreError> {
-        self.0.fetch_attendance(flow).await
+        catch_async_result(self.0.fetch_attendance(flow)).await
     }
 
     pub fn cached_attendance_detail(
@@ -341,7 +431,7 @@ impl Core {
         flow: String,
         course_key: String,
     ) -> Result<AttendanceDetail, CoreError> {
-        self.0.fetch_attendance_detail(flow, course_key).await
+        catch_async_result(self.0.fetch_attendance_detail(flow, course_key)).await
     }
 
     pub fn mismatched_attendance_details(&self, flow: String) -> Vec<String> {
@@ -374,7 +464,7 @@ impl Core {
     }
 
     pub async fn fetch_timetable(&self, flow: String) -> Result<Timetable, CoreError> {
-        self.0.fetch_timetable(flow).await
+        catch_async_result(self.0.fetch_timetable(flow)).await
     }
 
     pub fn cached_calendar(&self, flow: String, semester_id: String) -> Option<AcademicCalendar> {
@@ -386,7 +476,7 @@ impl Core {
         flow: String,
         semester_id: String,
     ) -> Result<AcademicCalendar, CoreError> {
-        self.0.fetch_calendar(flow, semester_id).await
+        catch_async_result(self.0.fetch_calendar(flow, semester_id)).await
     }
 
     pub fn cached_marks(&self, flow: String, semester_id: String) -> Option<Marks> {
@@ -394,7 +484,7 @@ impl Core {
     }
 
     pub async fn fetch_marks(&self, flow: String, semester_id: String) -> Result<Marks, CoreError> {
-        self.0.fetch_marks(flow, semester_id).await
+        catch_async_result(self.0.fetch_marks(flow, semester_id)).await
     }
 
     pub fn cached_exams(&self, flow: String, semester_id: String) -> Option<Exams> {
@@ -402,7 +492,7 @@ impl Core {
     }
 
     pub async fn fetch_exams(&self, flow: String, semester_id: String) -> Result<Exams, CoreError> {
-        self.0.fetch_exams(flow, semester_id).await
+        catch_async_result(self.0.fetch_exams(flow, semester_id)).await
     }
 
     pub fn cached_grades(&self, flow: String, semester_id: String) -> Option<Grades> {
@@ -414,7 +504,7 @@ impl Core {
         flow: String,
         semester_id: String,
     ) -> Result<Grades, CoreError> {
-        self.0.fetch_grades(flow, semester_id).await
+        catch_async_result(self.0.fetch_grades(flow, semester_id)).await
     }
 
     pub fn cached_grade_details(
@@ -432,9 +522,7 @@ impl Core {
         semester_id: String,
         course_id: String,
     ) -> Result<GradeDetails, CoreError> {
-        self.0
-            .fetch_grade_details(flow, semester_id, course_id)
-            .await
+        catch_async_result(self.0.fetch_grade_details(flow, semester_id, course_id)).await
     }
 
     pub fn cached_grade_history(&self, flow: String) -> Option<GradeHistory> {
@@ -442,7 +530,7 @@ impl Core {
     }
 
     pub async fn fetch_grade_history(&self, flow: String) -> Result<GradeHistory, CoreError> {
-        self.0.fetch_grade_history(flow).await
+        catch_async_result(self.0.fetch_grade_history(flow)).await
     }
 
     pub fn planner_courses(&self, flow: String) -> Vec<PlanCourse> {
@@ -454,7 +542,7 @@ impl Core {
     }
 
     pub async fn fetch_profile(&self, flow: String) -> Result<Profile, CoreError> {
-        self.0.fetch_profile(flow).await
+        catch_async_result(self.0.fetch_profile(flow)).await
     }
 
     pub fn cached_course_page(&self, flow: String) -> Option<CoursePage> {
@@ -462,7 +550,7 @@ impl Core {
     }
 
     pub async fn fetch_course_page(&self, flow: String) -> Result<CoursePage, CoreError> {
-        self.0.fetch_course_page(flow).await
+        catch_async_result(self.0.fetch_course_page(flow)).await
     }
 
     pub fn cached_course_view(
@@ -483,9 +571,11 @@ impl Core {
         class_id: Option<String>,
         match_timetable: bool,
     ) -> Result<CourseView, CoreError> {
-        self.0
-            .fetch_course_view(flow, course_id, class_id, match_timetable)
-            .await
+        catch_async_result(
+            self.0
+                .fetch_course_view(flow, course_id, class_id, match_timetable),
+        )
+        .await
     }
 
     pub async fn course_file_link(
@@ -493,7 +583,7 @@ impl Core {
         flow: String,
         path: String,
     ) -> Result<FileLink, CoreError> {
-        self.0.course_file_link(flow, path).await
+        catch_async_result(self.0.course_file_link(flow, path)).await
     }
 
     pub async fn course_plan_link(
@@ -501,7 +591,7 @@ impl Core {
         flow: String,
         class_id: String,
     ) -> Result<FileLink, CoreError> {
-        self.0.course_plan_link(flow, class_id).await
+        catch_async_result(self.0.course_plan_link(flow, class_id)).await
     }
 
     pub fn cached_general_outing(&self, flow: String) -> Option<GeneralOuting> {
@@ -509,7 +599,7 @@ impl Core {
     }
 
     pub async fn fetch_general_outing(&self, flow: String) -> Result<GeneralOuting, CoreError> {
-        self.0.fetch_general_outing(flow).await
+        catch_async_result(self.0.fetch_general_outing(flow)).await
     }
 
     pub fn cached_weekend_outing(&self, flow: String) -> Option<WeekendOuting> {
@@ -517,7 +607,7 @@ impl Core {
     }
 
     pub async fn fetch_weekend_outing(&self, flow: String) -> Result<WeekendOuting, CoreError> {
-        self.0.fetch_weekend_outing(flow).await
+        catch_async_result(self.0.fetch_weekend_outing(flow)).await
     }
 
     pub async fn apply_general_outing(
@@ -525,7 +615,7 @@ impl Core {
         flow: String,
         form: GeneralOutingForm,
     ) -> Result<OutingResult, CoreError> {
-        self.0.apply_general_outing(flow, form).await
+        catch_async_result(self.0.apply_general_outing(flow, form)).await
     }
 
     pub async fn apply_weekend_outing(
@@ -533,7 +623,7 @@ impl Core {
         flow: String,
         form: WeekendOutingForm,
     ) -> Result<OutingResult, CoreError> {
-        self.0.apply_weekend_outing(flow, form).await
+        catch_async_result(self.0.apply_weekend_outing(flow, form)).await
     }
 
     pub async fn cancel_outing(
@@ -542,7 +632,7 @@ impl Core {
         kind: OutingKind,
         cancel_id: String,
     ) -> Result<OutingResult, CoreError> {
-        self.0.cancel_outing(flow, kind, cancel_id).await
+        catch_async_result(self.0.cancel_outing(flow, kind, cancel_id)).await
     }
 
     pub async fn outing_pass_link(
@@ -551,7 +641,7 @@ impl Core {
         kind: OutingKind,
         pass_id: String,
     ) -> Result<FileLink, CoreError> {
-        self.0.outing_pass_link(flow, kind, pass_id).await
+        catch_async_result(self.0.outing_pass_link(flow, kind, pass_id)).await
     }
 
     pub fn cached_biometric(&self, flow: String, day: i32) -> Option<BiometricDay> {
@@ -563,7 +653,7 @@ impl Core {
     }
 
     pub async fn fetch_biometric(&self, flow: String, day: i32) -> Result<BiometricDay, CoreError> {
-        self.0.fetch_biometric(flow, day).await
+        catch_async_result(self.0.fetch_biometric(flow, day)).await
     }
 
     pub fn cached_biometric_range(&self, flow: String, from: i32, to: i32) -> Vec<BiometricDay> {
@@ -576,7 +666,7 @@ impl Core {
         from: i32,
         to: i32,
     ) -> Result<Vec<BiometricDay>, CoreError> {
-        self.0.fetch_biometric_range(flow, from, to).await
+        catch_async_result(self.0.fetch_biometric_range(flow, from, to)).await
     }
 
     pub async fn biometric_step(
@@ -585,7 +675,13 @@ impl Core {
         semester: String,
         budget_ms: u64,
     ) -> BiometricStep {
-        self.0.biometric_step(flow, semester, budget_ms).await
+        catch_async_or(self.0.biometric_step(flow, semester, budget_ms), |reason| {
+            BiometricStep::Failed {
+                problem: Problem::of(&CoreError::Other { reason }, "", false),
+                fetched: 0,
+            }
+        })
+        .await
     }
 
     pub async fn biometric_run(
@@ -596,15 +692,21 @@ impl Core {
         attempt: u32,
         progress: Arc<dyn BiometricProgress>,
     ) -> BiometricRunEnd {
-        self.0
-            .biometric_run(
+        catch_async_or(
+            self.0.biometric_run(
                 flow,
                 semester,
                 total,
                 attempt,
                 host::biometric_progress(progress),
-            )
-            .await
+            ),
+            |_| BiometricRunEnd {
+                outcome: BiometricRun::GiveUp,
+                done: 0,
+                total: 0,
+            },
+        )
+        .await
     }
 
     pub fn cached_wrapped(&self, flow: String) -> Option<WrappedReport> {
@@ -620,7 +722,7 @@ impl Core {
     }
 
     pub async fn fetch_wrapped_previous(&self, flow: String) -> Result<(), CoreError> {
-        self.0.fetch_wrapped_previous(flow).await
+        catch_async_result(self.0.fetch_wrapped_previous(flow)).await
     }
 
     // --- Changes & Now ---
@@ -833,7 +935,10 @@ impl Core {
         flow: String,
         code: i64,
     ) -> Result<UpdatesGuide, GuideError> {
-        self.0.fetch_updates_guide(flow, code).await
+        catch_async_result_with(self.0.fetch_updates_guide(flow, code), |_| {
+            GuideError::Unreachable
+        })
+        .await
     }
 
     pub fn cached_forwarding_guide(&self, sender: String, step: i32) -> Option<Vec<GuidePage>> {
@@ -846,7 +951,10 @@ impl Core {
         sender: String,
         step: i32,
     ) -> Result<Vec<GuidePage>, GuideError> {
-        self.0.fetch_forwarding_guide(flow, sender, step).await
+        catch_async_result_with(self.0.fetch_forwarding_guide(flow, sender, step), |_| {
+            GuideError::Unreachable
+        })
+        .await
     }
 
     pub fn cached_guide_image(&self, path: String) -> Option<String> {
@@ -858,7 +966,10 @@ impl Core {
         flow: String,
         path: String,
     ) -> Result<String, GuideError> {
-        self.0.fetch_guide_image(flow, path).await
+        catch_async_result_with(self.0.fetch_guide_image(flow, path), |_| {
+            GuideError::Unreachable
+        })
+        .await
     }
 
     pub fn vtop_recent(&self, flow: String, legacy: Option<String>) -> Vec<VtopRecentPage> {
@@ -870,7 +981,7 @@ impl Core {
     }
 
     pub async fn web_session(&self, flow: String, force: bool) -> Result<WebSession, CoreError> {
-        self.0.web_session(flow, force).await
+        catch_async_result(self.0.web_session(flow, force)).await
     }
 
     // --- Gmail ---
@@ -885,11 +996,14 @@ impl Core {
         client: GmailClient,
         regno: String,
     ) -> Result<GmailAccount, GmailError> {
-        self.0.gmail_connect(flow, client, regno).await
+        catch_async_result_with(self.0.gmail_connect(flow, client, regno), |reason| {
+            GmailError::BadState { reason }
+        })
+        .await
     }
 
     pub async fn gmail_disconnect(&self, flow: String) {
-        self.0.gmail_disconnect(flow).await;
+        catch_async_unit(self.0.gmail_disconnect(flow)).await;
     }
 
     pub async fn gmail_set_delete_after_reading(
@@ -897,7 +1011,7 @@ impl Core {
         flow: String,
         on: bool,
     ) -> Option<GmailAccount> {
-        self.0.gmail_set_delete_after_reading(flow, on).await
+        catch_async_default(self.0.gmail_set_delete_after_reading(flow, on)).await
     }
 
     pub async fn gmail_find_otp(
@@ -906,39 +1020,45 @@ impl Core {
         since_ms: i64,
         tried: Vec<String>,
     ) -> Result<Option<GmailOtp>, GmailError> {
-        self.0.gmail_find_otp(flow, since_ms, tried).await
+        catch_async_result_with(self.0.gmail_find_otp(flow, since_ms, tried), |reason| {
+            GmailError::BadState { reason }
+        })
+        .await
     }
 
     pub async fn gmail_tidy_up(&self, flow: String, otp: GmailOtp) {
-        self.0.gmail_tidy_up(flow, otp).await;
+        catch_async_unit(self.0.gmail_tidy_up(flow, otp)).await;
     }
 
     // --- Remote, Routes, Consent, Server, Forwarding, Handover & Keys ---
 
     pub async fn set_push_token(&self, flow: String, token: String) -> Result<(), CoreError> {
-        self.0.set_push_token(flow, token).await
+        catch_async_result(self.0.set_push_token(flow, token)).await
     }
 
     pub async fn has_server_identity(&self, flow: String) -> bool {
-        self.0.has_server_identity(flow).await
+        catch_async_default(self.0.has_server_identity(flow)).await
     }
 
     pub async fn wait_server_identity(&self, flow: String) {
-        self.0.wait_server_identity(flow).await;
+        catch_async_unit(self.0.wait_server_identity(flow)).await;
     }
 
     pub async fn live_watch(
-        self: Arc<Self>,
+        &self,
         flow: String,
         topic: LiveTopic,
         listener: Arc<dyn LiveListener>,
-    ) -> Result<Arc<LiveWatch>, CoreError> {
-        let watch = self
-            .0
-            .clone()
-            .live_watch(flow, topic, host::live_listener(listener))
-            .await?;
-        Ok(Arc::new(LiveWatch(watch)))
+    ) -> Result<LiveWatch, CoreError> {
+        catch_async_result(async move {
+            let watch = self
+                .0
+                .clone()
+                .live_watch(flow, topic, host::live_listener(listener))
+                .await?;
+            Ok(LiveWatch(watch))
+        })
+        .await
     }
 
     pub fn live_changes(&self, flow: String, topic: LiveTopic) -> u32 {
@@ -946,11 +1066,11 @@ impl Core {
     }
 
     pub async fn prove_in_background(
-        self: Arc<Self>,
+        &self,
         flow: String,
         network: ProofConnectivity,
     ) -> Result<bool, CoreError> {
-        self.0.clone().prove_in_background(flow, network).await
+        catch_async_result(self.0.clone().prove_in_background(flow, network)).await
     }
 
     pub fn consent_answer(&self, flow: String, id: u64, answer: ConsentAnswer) {
@@ -986,7 +1106,7 @@ impl Core {
         flow: String,
         names: Vec<String>,
     ) -> Result<Vec<PageFetched>, CoreError> {
-        self.0.fetch_pages(flow, names).await
+        catch_async_result(self.0.fetch_pages(flow, names)).await
     }
 
     pub fn forwarding_status(&self, flow: String) -> Forwarding {
@@ -994,11 +1114,11 @@ impl Core {
     }
 
     pub async fn set_up_forwarding(&self, flow: String) -> Result<Forwarding, CoreError> {
-        self.0.set_up_forwarding(flow).await
+        catch_async_result(self.0.set_up_forwarding(flow)).await
     }
 
     pub async fn check_forwarding(&self, flow: String) -> Result<Forwarding, CoreError> {
-        self.0.check_forwarding(flow).await
+        catch_async_result(self.0.check_forwarding(flow)).await
     }
 
     pub fn mark_forwarding_done(&self, flow: String) -> Forwarding {
@@ -1026,19 +1146,19 @@ impl Core {
         flow: String,
         since: i64,
     ) -> Result<Option<String>, CoreError> {
-        self.0.fetch_forwarded_otp(flow, since).await
+        catch_async_result(self.0.fetch_forwarded_otp(flow, since)).await
     }
 
     pub async fn turn_off_forwarding(&self, flow: String) -> Result<(), CoreError> {
-        self.0.turn_off_forwarding(flow).await
+        catch_async_result(self.0.turn_off_forwarding(flow)).await
     }
 
     pub async fn keep_forwarding(&self, flow: String) -> Result<(), CoreError> {
-        self.0.keep_forwarding(flow).await
+        catch_async_result(self.0.keep_forwarding(flow)).await
     }
 
     pub async fn leave_old_forwarding(&self, flow: String) -> Result<(), CoreError> {
-        self.0.leave_old_forwarding(flow).await
+        catch_async_result(self.0.leave_old_forwarding(flow)).await
     }
 
     pub fn handover(&self, flow: String, event: HandoverEvent) -> Vec<HandoverEffect> {
@@ -1052,17 +1172,19 @@ impl Core {
         attempt: u64,
         limit_secs: u32,
     ) -> Result<(), CoreError> {
-        self.0
-            .answer_handover(flow, request_id, attempt, limit_secs)
-            .await
+        catch_async_result(
+            self.0
+                .answer_handover(flow, request_id, attempt, limit_secs),
+        )
+        .await
     }
 
     pub async fn connected_apps(&self, flow: String) -> Result<ConnectedApps, CoreError> {
-        self.0.connected_apps(flow).await
+        catch_async_result(self.0.connected_apps(flow)).await
     }
 
     pub async fn link_phone(&self, flow: String) -> Result<(), CoreError> {
-        self.0.link_phone(flow).await
+        catch_async_result(self.0.link_phone(flow)).await
     }
 
     pub async fn create_key(
@@ -1072,7 +1194,7 @@ impl Core {
         pair_code: Option<String>,
         name: Option<String>,
     ) -> Result<NewKey, CoreError> {
-        self.0.create_key(flow, outings, pair_code, name).await
+        catch_async_result(self.0.create_key(flow, outings, pair_code, name)).await
     }
 
     pub async fn rename_key(
@@ -1081,19 +1203,19 @@ impl Core {
         id: String,
         name: String,
     ) -> Result<(), CoreError> {
-        self.0.rename_key(flow, id, name).await
+        catch_async_result(self.0.rename_key(flow, id, name)).await
     }
 
     pub async fn pair_app(&self, flow: String, code: String) -> Result<Option<PairApp>, CoreError> {
-        self.0.pair_app(flow, code).await
+        catch_async_result(self.0.pair_app(flow, code)).await
     }
 
     pub async fn revoke_key(&self, flow: String, id: String) -> Result<(), CoreError> {
-        self.0.revoke_key(flow, id).await
+        catch_async_result(self.0.revoke_key(flow, id)).await
     }
 
     pub async fn move_keys(&self, flow: String, from: Option<String>) -> Result<u32, CoreError> {
-        self.0.move_keys(flow, from).await
+        catch_async_result(self.0.move_keys(flow, from)).await
     }
 
     pub async fn set_key_outings(
@@ -1102,7 +1224,7 @@ impl Core {
         id: String,
         outings: bool,
     ) -> Result<(), CoreError> {
-        self.0.set_key_outings(flow, id, outings).await
+        catch_async_result(self.0.set_key_outings(flow, id, outings)).await
     }
 
     pub async fn set_key_session(
@@ -1111,18 +1233,18 @@ impl Core {
         id: String,
         session: bool,
     ) -> Result<(), CoreError> {
-        self.0.set_key_session(flow, id, session).await
+        catch_async_result(self.0.set_key_session(flow, id, session)).await
     }
 
     pub async fn pending_session_requests(
         &self,
         flow: String,
     ) -> Result<Vec<SessionRequest>, CoreError> {
-        self.0.pending_session_requests(flow).await
+        catch_async_result(self.0.pending_session_requests(flow)).await
     }
 
     pub async fn regno_sharing(&self, flow: String) -> RegnoSharing {
-        self.0.regno_sharing(flow).await
+        catch_async_or(self.0.regno_sharing(flow), |_| RegnoSharing::Declined).await
     }
 
     pub async fn ask_regno_sharing(
@@ -1130,7 +1252,7 @@ impl Core {
         flow: String,
         ask: RegnoAsk,
     ) -> Result<RegnoSharing, CoreError> {
-        self.0.ask_regno_sharing(flow, ask).await
+        catch_async_result(self.0.ask_regno_sharing(flow, ask)).await
     }
 
     pub async fn set_regno_sharing(
@@ -1138,35 +1260,35 @@ impl Core {
         flow: String,
         answer: RegnoAnswer,
     ) -> Result<RegnoSharing, CoreError> {
-        self.0.set_regno_sharing(flow, answer).await
+        catch_async_result(self.0.set_regno_sharing(flow, answer)).await
     }
 
     pub async fn server_account(&self, flow: String) -> Result<ServerAccount, CoreError> {
-        self.0.server_account(flow).await
+        catch_async_result(self.0.server_account(flow)).await
     }
 
     pub async fn server_sign_ins(&self, flow: String) -> Result<Vec<ServerSignIn>, CoreError> {
-        self.0.server_sign_ins(flow).await
+        catch_async_result(self.0.server_sign_ins(flow)).await
     }
 
     pub async fn server_device(&self, flow: String) -> Result<ServerDevice, CoreError> {
-        self.0.server_device(flow).await
+        catch_async_result(self.0.server_device(flow)).await
     }
 
     pub async fn forwarding_phones(&self, flow: String) -> Result<Vec<MailPhone>, CoreError> {
-        self.0.forwarding_phones(flow).await
+        catch_async_result(self.0.forwarding_phones(flow)).await
     }
 
     pub async fn remove_phone(&self, flow: String, id: String) -> Result<(), CoreError> {
-        self.0.remove_phone(flow, id).await
+        catch_async_result(self.0.remove_phone(flow, id)).await
     }
 
     pub async fn send_server_semester(&self, flow: String) -> Result<(), CoreError> {
-        self.0.send_server_semester(flow).await
+        catch_async_result(self.0.send_server_semester(flow)).await
     }
 
     pub async fn set_server_storage(&self, flow: String, enabled: bool) -> Result<(), CoreError> {
-        self.0.set_server_storage(flow, enabled).await
+        catch_async_result(self.0.set_server_storage(flow, enabled)).await
     }
 
     pub async fn set_vault_options(
@@ -1174,7 +1296,7 @@ impl Core {
         flow: String,
         options: VaultOptions,
     ) -> Result<(), CoreError> {
-        self.0.set_vault_options(flow, options).await
+        catch_async_result(self.0.set_vault_options(flow, options)).await
     }
 
     pub async fn save_server_password(
@@ -1182,7 +1304,7 @@ impl Core {
         flow: String,
         gmail: Option<GmailGrant>,
     ) -> Result<(), CoreError> {
-        self.0.save_server_password(flow, gmail).await
+        catch_async_result(self.0.save_server_password(flow, gmail)).await
     }
 
     pub async fn resend_server_password(
@@ -1190,11 +1312,11 @@ impl Core {
         flow: String,
         gmail: Option<GmailGrant>,
     ) -> Result<bool, CoreError> {
-        self.0.resend_server_password(flow, gmail).await
+        catch_async_result(self.0.resend_server_password(flow, gmail)).await
     }
 
     pub async fn forget_server_password(&self, flow: String) -> Result<(), CoreError> {
-        self.0.forget_server_password(flow).await
+        catch_async_result(self.0.forget_server_password(flow)).await
     }
 
     pub async fn sign_out_of_server(
@@ -1202,37 +1324,37 @@ impl Core {
         flow: String,
         everywhere: bool,
     ) -> Result<(), CoreError> {
-        self.0.sign_out_of_server(flow, everywhere).await
+        catch_async_result(self.0.sign_out_of_server(flow, everywhere)).await
     }
 
     pub async fn delete_server_account(&self, flow: String) -> Result<(), CoreError> {
-        self.0.delete_server_account(flow).await
+        catch_async_result(self.0.delete_server_account(flow)).await
     }
 
     pub async fn clear_server_sign_ins(&self, flow: String) -> Result<bool, CoreError> {
-        self.0.clear_server_sign_ins(flow).await
+        catch_async_result(self.0.clear_server_sign_ins(flow)).await
     }
 
     pub async fn clear_server_session(&self, flow: String) -> Result<(), CoreError> {
-        self.0.clear_server_session(flow).await
+        catch_async_result(self.0.clear_server_session(flow)).await
     }
 
     pub async fn remove_forwarding_phone(&self, flow: String, id: String) -> Result<(), CoreError> {
-        self.0.remove_forwarding_phone(flow, id).await
+        catch_async_result(self.0.remove_forwarding_phone(flow, id)).await
     }
 
     pub async fn delete_forwarding_everywhere(&self, flow: String) -> Result<(), CoreError> {
-        self.0.delete_forwarding_everywhere(flow).await
+        catch_async_result(self.0.delete_forwarding_everywhere(flow)).await
     }
 
     pub async fn delete_server_device(&self, flow: String) -> Result<bool, CoreError> {
-        self.0.delete_server_device(flow).await
+        catch_async_result(self.0.delete_server_device(flow)).await
     }
 
     // --- Developer Tools ---
 
     pub async fn dev_clear_session(&self, flow: String) -> Result<(), CoreError> {
-        self.0.dev_clear_session(flow).await
+        catch_async_result(self.0.dev_clear_session(flow)).await
     }
 
     pub async fn dev_set_account(
@@ -1241,7 +1363,7 @@ impl Core {
         username: String,
         password: String,
     ) -> Result<(), CoreError> {
-        self.0.dev_set_account(flow, username, password).await
+        catch_async_result(self.0.dev_set_account(flow, username, password)).await
     }
 
     pub fn dev_clear_cache(&self, flow: String, scope: CacheScope) -> Result<(), CoreError> {
@@ -1265,7 +1387,7 @@ impl Core {
     }
 
     pub async fn dev_cookie_editor_json(&self, flow: String) -> Result<Option<String>, CoreError> {
-        self.0.dev_cookie_editor_json(flow).await
+        catch_async_result(self.0.dev_cookie_editor_json(flow)).await
     }
 
     pub fn dev_forwarding_server(&self, flow: String) -> String {
@@ -1281,11 +1403,10 @@ impl Core {
     }
 }
 
-#[uniffi::export]
+#[boltffi::export]
 impl SettingsStore {
-    #[uniffi::constructor]
-    pub fn open(dir: String) -> Arc<Self> {
-        Arc::new(Self(vmate_core::SettingsStore::open(dir)))
+    pub fn open(dir: String) -> Self {
+        Self(vmate_core::SettingsStore::open(dir))
     }
 
     pub fn get(&self) -> Settings {
@@ -1309,22 +1430,22 @@ impl SettingsStore {
     }
 }
 
-#[uniffi::export]
+#[boltffi::export]
 impl ShellWatch {
     pub fn stop(&self) {
         self.0.stop();
     }
 }
 
-#[uniffi::export]
+#[boltffi::export]
 impl PageWatch {
     pub async fn refresh(
-        self: Arc<Self>,
+        &self,
         flow: String,
         trigger: String,
         user: bool,
     ) -> Result<(), CoreError> {
-        self.0.clone().refresh(flow, trigger, user).await
+        catch_async_result(self.0.clone().refresh(flow, trigger, user)).await
     }
 
     pub fn reload_cache(&self, flow: String) {
@@ -1344,18 +1465,17 @@ impl PageWatch {
     }
 }
 
-#[uniffi::export]
+#[boltffi::export]
 impl LiveWatch {
     pub fn stop(&self) {
         self.0.stop();
     }
 }
 
-#[uniffi::export]
+#[boltffi::export]
 impl LogView {
-    #[uniffi::constructor]
-    pub fn new(cache_dir: String, max: u32) -> Arc<Self> {
-        Arc::new(Self(vmate_core::LogView::new(cache_dir, max)))
+    pub fn new(cache_dir: String, max: u32) -> Self {
+        Self(vmate_core::LogView::new(cache_dir, max))
     }
 
     pub fn poll(&self) -> bool {
@@ -1379,22 +1499,21 @@ impl LogView {
     }
 }
 
-#[uniffi::export]
+#[boltffi::export]
 impl OtpEntry {
-    #[uniffi::constructor]
-    pub fn new(message: String, issued_at: u64, listener: Arc<dyn OtpEntryListener>) -> Arc<Self> {
-        Arc::new(Self(vmate_core::OtpEntry::new(
+    pub fn new(message: String, issued_at: u64, listener: Arc<dyn OtpEntryListener>) -> Self {
+        Self(vmate_core::OtpEntry::new(
             message,
             issued_at,
             host::otp_entry_listener(listener),
-        )))
+        ))
     }
 
     pub fn view(&self) -> OtpEntryView {
         self.0.view()
     }
 
-    pub fn start(self: Arc<Self>, core: Arc<Core>, flow: String) {
+    pub fn start(&self, core: &Core, flow: String) {
         self.0.clone().start(core.0.clone(), flow);
     }
 
@@ -1402,20 +1521,15 @@ impl OtpEntry {
         self.0.stop();
     }
 
-    pub async fn submit(
-        &self,
-        core: Arc<Core>,
-        flow: String,
-        code: String,
-    ) -> Result<bool, CoreError> {
-        self.0.submit(core.0.clone(), flow, code).await
+    pub async fn submit(&self, core: &Core, flow: String, code: String) -> Result<bool, CoreError> {
+        catch_async_result(self.0.submit(core.0.clone(), flow, code)).await
     }
 
-    pub async fn resend(&self, core: Arc<Core>, flow: String) -> bool {
-        self.0.resend(core.0.clone(), flow).await
+    pub async fn resend(&self, core: &Core, flow: String) -> bool {
+        catch_async_default(self.0.resend(core.0.clone(), flow)).await
     }
 
-    pub fn autofill(self: Arc<Self>, core: Arc<Core>, src: String) {
+    pub fn autofill(&self, core: &Core, src: String) {
         self.0.clone().autofill(core.0.clone(), src);
     }
 
@@ -1426,12 +1540,12 @@ impl OtpEntry {
 
 // --- Exported free functions ---
 
-#[uniffi::export]
+#[boltffi::export]
 pub fn obs_init(data_dir: String) {
     vmate_core::obs::init(data_dir, android_log::platform_sink());
 }
 
-#[uniffi::export]
+#[boltffi::export]
 pub fn log_event(
     level: String,
     src: String,
@@ -1443,47 +1557,47 @@ pub fn log_event(
     vmate_core::log_event(level, src, flow, msg, fields);
 }
 
-#[uniffi::export]
+#[boltffi::export]
 pub fn activity_save(cache_dir: String, since: i64) {
     vmate_core::activity_save(cache_dir, since);
 }
 
-#[uniffi::export]
+#[boltffi::export]
 pub fn gmail_parse_client(bytes: Vec<u8>) -> Result<GmailClient, GmailError> {
     vmate_core::gmail_parse_client(bytes)
 }
 
-#[uniffi::export]
+#[boltffi::export]
 pub fn gmail_otp(message_json: String, since: i64) -> Option<String> {
     vmate_core::gmail_otp(message_json, since)
 }
 
-#[uniffi::export]
+#[boltffi::export]
 pub fn otp_lifetime_secs() -> u32 {
     vmate_core::otp_lifetime_secs()
 }
 
-#[uniffi::export]
+#[boltffi::export]
 pub fn biometric_backoff_secs() -> u64 {
     vmate_core::biometric_backoff_secs()
 }
 
-#[uniffi::export]
+#[boltffi::export]
 pub fn default_server() -> String {
     vmate_core::default_server()
 }
 
-#[uniffi::export]
+#[boltffi::export]
 pub fn pair_code(text: String) -> Option<String> {
     vmate_core::pair_code(text)
 }
 
-#[uniffi::export]
+#[boltffi::export]
 pub fn batched_pages() -> Vec<String> {
     vmate_core::batched_pages()
 }
 
-#[uniffi::export]
+#[boltffi::export]
 pub fn vtop_intermediate_ca() -> String {
     vmate_core::vtop_intermediate_ca()
 }

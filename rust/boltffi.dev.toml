@@ -1,0 +1,2 @@
+[targets.android]
+architectures = ["arm64"]

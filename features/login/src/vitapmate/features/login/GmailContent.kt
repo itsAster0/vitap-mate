@@ -28,7 +28,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import vitapmate.data.AppCore
 import vitapmate.data.Gmail
-import vitapmate.domain.OtpSource
+import vitapmate.core.OtpSource
 import vitapmate.data.Settings
 import vitapmate.observability.Log
 import vitapmate.observability.flow

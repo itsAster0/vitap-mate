@@ -2,20 +2,20 @@ package vitapmate.data
 
 import android.content.Context
 import androidx.core.content.edit
-import vitapmate.domain.ChangeKind
-import vitapmate.domain.OtpSource
-import vitapmate.domain.PrefValue
-import vitapmate.domain.SettingChange
+import vitapmate.core.ChangeKind
+import vitapmate.core.OtpSource
+import vitapmate.core.PrefValue
+import vitapmate.core.SettingChange
 import vitapmate.core.SettingsStore
-import vitapmate.domain.ThemeMode
-import vitapmate.domain.TimetableViewMode
-import vitapmate.domain.TunableKey
-import vitapmate.domain.legacyPrefKeys
-import vitapmate.domain.navTabsNormalize
-import vitapmate.domain.settingsPrefKeys
-import vitapmate.domain.tunables
+import vitapmate.core.ThemeMode
+import vitapmate.core.TimetableViewMode
+import vitapmate.core.TunableKey
+import vitapmate.core.legacyPrefKeys
+import vitapmate.core.navTabsNormalize
+import vitapmate.core.settingsPrefKeys
+import vitapmate.core.tunables
 import vitapmate.observability.Log
-import vitapmate.domain.Settings as RustSettings
+import vitapmate.core.Settings as RustSettings
 
 /**
  * App settings, read from the shell ([AppStore]) as Compose state; every write goes to Rust's
@@ -231,7 +231,7 @@ object Settings {
     fun load(context: Context) {
         if (store != null) return
         val app = context.applicationContext
-        val s = SettingsStore.open(app.filesDir.path)
+        val s = SettingsStore(app.filesDir.path)
         if (s.needsImport()) {
             val p = app.getSharedPreferences("settings", Context.MODE_PRIVATE)
             val old = app.getSharedPreferences("sync", Context.MODE_PRIVATE)

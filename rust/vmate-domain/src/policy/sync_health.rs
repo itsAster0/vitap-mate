@@ -7,7 +7,7 @@ use super::problem::ForwardingOffKind;
 /// Why background sync is paused: [`PauseReason::text`] is shown ("Paused: …"),
 /// [`PauseReason::id`] is saved.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum PauseReason {
     NotSetUp,
     GmailReconnect,
@@ -157,7 +157,7 @@ fn parse_kind(raw: &str) -> Option<ForwardingOffKind> {
 /// How background sync stands: `Active` counts the runs in a row whose OTP code never came;
 /// `Paused` says why, until a run goes through (runs still try while paused).
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum SyncHealth {
     Active { otp_misses: u32 },
     Paused { reason: PauseReason },
@@ -218,7 +218,7 @@ impl SyncHealth {
 
 /// What the student fixed, for `Core::sync_health_resume_if`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum SyncResume {
     /// Connected Gmail again.
     Gmail,

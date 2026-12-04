@@ -10,14 +10,14 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import vitapmate.core.Core
 import vitapmate.core.ShellListener
-import vitapmate.domain.ShellView
+import vitapmate.core.ShellView
 import vitapmate.core.ShellWatch
-import vitapmate.domain.shellBoot
-import vitapmate.domain.AccountStatus
-import vitapmate.domain.AppPhase
-import vitapmate.domain.Standing
-import vitapmate.domain.defaultSettings
-import vitapmate.domain.Settings as RustSettings
+import vitapmate.core.shellBoot
+import vitapmate.core.AccountStatus
+import vitapmate.core.AppPhase
+import vitapmate.core.Standing
+import vitapmate.core.defaultSettings
+import vitapmate.core.Settings as RustSettings
 
 /**
  * What the shell shows of Rust ([ShellView], `shell.rs`): the phase, account, settings, semesters,

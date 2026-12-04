@@ -11,7 +11,7 @@ import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.CalendarX
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Plus
-import vitapmate.domain.OutingFact
+import vitapmate.core.OutingFact
 import vitapmate.ui.AppTheme
 import vitapmate.ui.Button
 import vitapmate.ui.Space

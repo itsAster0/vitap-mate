@@ -1,6 +1,6 @@
 package vitapmate.features.grades
 
-import vitapmate.domain.PageId
+import vitapmate.core.PageId
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.material3.*
@@ -11,9 +11,9 @@ import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.School
 import kotlinx.coroutines.launch
-import vitapmate.domain.GradeHistory
-import vitapmate.domain.Grades
-import vitapmate.domain.semesterSummary
+import vitapmate.core.GradeHistory
+import vitapmate.core.Grades
+import vitapmate.core.semesterSummary
 import vitapmate.data.PageState
 import vitapmate.data.Settings
 import vitapmate.data.rememberPage

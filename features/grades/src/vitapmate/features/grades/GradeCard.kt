@@ -14,8 +14,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.ChevronDown
 import com.composables.icons.lucide.Lucide
-import vitapmate.domain.GradeCourse
-import vitapmate.domain.GradeDetails
+import vitapmate.core.GradeCourse
+import vitapmate.core.GradeDetails
 import vitapmate.ui.SectionCard
 import vitapmate.ui.Space
 import vitapmate.ui.nums

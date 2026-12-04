@@ -8,11 +8,11 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import vitapmate.core.Core
-import vitapmate.domain.GmailAccount
-import vitapmate.domain.OtpSource
-import vitapmate.domain.GmailClient
-import vitapmate.domain.GmailException as CoreGmailException
-import vitapmate.domain.SyncResume
+import vitapmate.core.GmailAccount
+import vitapmate.core.OtpSource
+import vitapmate.core.GmailClient
+import vitapmate.core.GmailError as CoreGmailException
+import vitapmate.core.SyncResume
 import vitapmate.core.gmailParseClient
 import vitapmate.observability.Log
 import vitapmate.observability.flow

@@ -12,8 +12,8 @@
     )
 )]
 
-#[cfg(feature = "uniffi")]
-uniffi::setup_scaffolding!();
+#[cfg(feature = "ffi")]
+boltffi::scaffolding!();
 
 pub mod contract;
 pub mod foundations;

@@ -14,8 +14,8 @@ import com.composables.icons.lucide.BedDouble
 import com.composables.icons.lucide.House
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.MapPin
-import vitapmate.domain.Parent
-import vitapmate.domain.Profile
+import vitapmate.core.Parent
+import vitapmate.core.Profile
 import vitapmate.ui.AppTheme
 import vitapmate.ui.Avatar
 import vitapmate.ui.AvatarMenu

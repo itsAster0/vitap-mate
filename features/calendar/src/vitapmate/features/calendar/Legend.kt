@@ -8,7 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.*
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import vitapmate.domain.CalendarMark
+import vitapmate.core.CalendarMark
 import vitapmate.ui.Dot
 import vitapmate.ui.Space
 

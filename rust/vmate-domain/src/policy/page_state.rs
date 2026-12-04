@@ -5,7 +5,7 @@ use super::problem::Problem;
 
 /// Every page a screen watches. [`PageId::name`] gives its id in logs, flows and queue keys.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum PageId {
     Attendance,
     /// `item`: the course key.
@@ -87,7 +87,7 @@ impl PageId {
 }
 
 /// `page`'s id: `attendance`, `attendance_detail`, ...
-#[cfg_attr(feature = "uniffi", uniffi::export)]
+#[cfg_attr(feature = "ffi", boltffi::export)]
 pub fn page_id_name(page: PageId) -> String {
     page.name().into()
 }
@@ -96,7 +96,7 @@ pub fn page_id_name(page: PageId) -> String {
 /// changes). `count` and `flow` are for logs and the state dump: how many rows, and the flow
 /// the data came in.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum PageStatus {
     /// Nothing to show yet (no cache; the first fetch runs). `waiting`: the fetch is queued
     /// behind other pages ("Waiting for Attendance to finish"), set after a moment.
@@ -114,7 +114,7 @@ pub enum PageStatus {
 
 /// What a ready page's refresh is doing.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum PageActivity {
     Idle,
     /// A fetch runs; `waiting` as in [`PageStatus::Loading`] while it is queued.

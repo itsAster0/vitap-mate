@@ -20,7 +20,7 @@ const SUNDAY: i32 = 6;
 
 /// What a calendar day is.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum CalendarKind {
     /// Classes as usual; `title` names any event on the day.
     Instructional,
@@ -43,7 +43,7 @@ pub enum CalendarKind {
 
 /// The semester calendar, ready to draw.
 #[derive(Debug, Clone, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct AcademicCalendar {
     pub semester_id: String,
     /// Unix seconds.
@@ -59,7 +59,7 @@ pub struct AcademicCalendar {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct CalendarMonth {
     /// `YYYY-MM`.
     pub month: String,
@@ -71,7 +71,7 @@ pub struct CalendarMonth {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct CalendarDay {
     /// Days since 1970-01-01.
     pub day: i32,
@@ -91,7 +91,7 @@ pub struct CalendarDay {
 /// One row of a month's list: a day, or a run of days with the same title
 /// (an exam, the Lab FAT, back-to-back days off).
 #[derive(Debug, Clone, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct CalendarEvent {
     /// Days since 1970-01-01, ends included.
     pub first: i32,
@@ -109,7 +109,7 @@ pub struct CalendarEvent {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct CalendarEventPart {
     pub first: i32,
     pub last: i32,

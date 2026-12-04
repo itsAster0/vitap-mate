@@ -4,9 +4,9 @@ import androidx.compose.runtime.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import vitapmate.domain.PageActivity
-import vitapmate.domain.SemesterState
-import vitapmate.domain.Semesters
+import vitapmate.core.PageActivity
+import vitapmate.core.SemesterState
+import vitapmate.core.Semesters
 import vitapmate.observability.Log
 import vitapmate.observability.flow
 

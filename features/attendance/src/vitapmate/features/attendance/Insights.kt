@@ -12,7 +12,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.Flame
 import com.composables.icons.lucide.Lucide
-import vitapmate.domain.AttendanceDetail
+import vitapmate.core.AttendanceDetail
 import vitapmate.ui.AppTheme
 import vitapmate.ui.SectionCard
 import vitapmate.ui.Space

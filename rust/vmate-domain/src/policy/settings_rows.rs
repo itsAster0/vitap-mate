@@ -13,7 +13,7 @@ use rows::SwitchKey;
 
 /// What a change is about, for the inbox and the per-kind notification switches.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum ChangeKind {
     Attendance,
     Marks,
@@ -27,7 +27,7 @@ pub enum ChangeKind {
 
 /// A meal's serving hours, minutes since midnight.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct MealWindow {
     pub start: i32,
     pub end: i32,
@@ -95,7 +95,7 @@ const ALL_CHANGE_KINDS: [ChangeKind; 8] = [
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum ThemeMode {
     System,
     Light,
@@ -103,7 +103,7 @@ pub enum ThemeMode {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum TimetableViewMode {
     Agenda,
     Weekly,
@@ -111,7 +111,7 @@ pub enum TimetableViewMode {
 
 /// Where the OTP prompt reads VTOP's code from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum OtpSource {
     Forwarding,
     Gmail,
@@ -120,7 +120,7 @@ pub enum OtpSource {
 /// Where saved files go: not asked yet, Downloads/vitapmate, or a folder the student chose
 /// (a Storage Access Framework tree URI).
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum DownloadFolder {
     #[default]
     Unasked,
@@ -132,7 +132,7 @@ pub enum DownloadFolder {
 
 /// A number tuned in Settings → Developer (the Flutter app's `Tunable`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum TunableKey {
     PageMaxAge,
     JustFetched,
@@ -538,7 +538,7 @@ impl TunableKey {
 
 /// Metadata of one tunable, for Settings → Developer.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct TunableInfo {
     pub key: TunableKey,
     pub pref_key: String,
@@ -551,12 +551,12 @@ pub struct TunableInfo {
 }
 
 /// Every tunable in Developer screen order.
-#[cfg_attr(feature = "uniffi", uniffi::export)]
+#[cfg_attr(feature = "ffi", boltffi::export)]
 pub fn tunables() -> Vec<TunableInfo> {
     TUNABLE_SPECS.iter().map(|spec| spec.key.info()).collect()
 }
 
-#[cfg_attr(feature = "uniffi", uniffi::export)]
+#[cfg_attr(feature = "ffi", boltffi::data(impl))]
 impl TunableKey {
     /// This tunable's metadata.
     pub fn info(&self) -> TunableInfo {
@@ -575,27 +575,27 @@ impl TunableKey {
 }
 
 /// The settings before anything is saved: what Kotlin shows until the store opens.
-#[cfg_attr(feature = "uniffi", uniffi::export)]
+#[cfg_attr(feature = "ffi", boltffi::export)]
 pub fn default_settings() -> Settings {
     Settings::default()
 }
 
 /// Settings → Appearance → Display size's choices, in percent; 0 follows the phone.
-#[cfg_attr(feature = "uniffi", uniffi::export)]
+#[cfg_attr(feature = "ffi", boltffi::export)]
 pub fn display_sizes() -> Vec<i32> {
     DISPLAY_SIZES.to_vec()
 }
 
 /// One of "How often" checks for changes run.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct SyncHoursChoice {
     pub hours: i32,
     pub label: String,
 }
 
 /// The background sync intervals on offer.
-#[cfg_attr(feature = "uniffi", uniffi::export)]
+#[cfg_attr(feature = "ffi", boltffi::export)]
 pub fn sync_hour_choices() -> Vec<SyncHoursChoice> {
     SYNC_HOURS
         .iter()
@@ -612,7 +612,7 @@ pub fn sync_hour_choices() -> Vec<SyncHoursChoice> {
 
 /// Every key in Android's `"settings"` SharedPreferences that `SettingsStore::import` consumes,
 /// so Kotlin can remove only those keys after import and keep keys owned by other screens.
-#[cfg_attr(feature = "uniffi", uniffi::export)]
+#[cfg_attr(feature = "ffi", boltffi::export)]
 pub fn settings_pref_keys() -> Vec<String> {
     let mut keys: Vec<String> = BASE_PREF_KEYS
         .iter()
@@ -640,14 +640,14 @@ const LEGACY_PREF_KEYS: [&str; 5] = [
 ];
 
 /// [`LEGACY_PREF_KEYS`], for Kotlin to read.
-#[cfg_attr(feature = "uniffi", uniffi::export)]
+#[cfg_attr(feature = "ffi", boltffi::export)]
 pub fn legacy_pref_keys() -> Vec<String> {
     LEGACY_PREF_KEYS.iter().map(|k| (*k).to_owned()).collect()
 }
 
 /// One typed value from Android's SharedPreferences, for one-time import.
 #[derive(Debug, Clone, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum PrefValue {
     Bool { value: bool },
     Int { value: i32 },
@@ -659,7 +659,7 @@ pub enum PrefValue {
 
 /// Snapshot of every app setting.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct Settings {
     pub show_skip_advice: bool,
     pub calculated_insights: bool,
@@ -760,7 +760,7 @@ impl Default for Settings {
     }
 }
 
-#[cfg_attr(feature = "uniffi", uniffi::export)]
+#[cfg_attr(feature = "ffi", boltffi::data(impl))]
 impl Settings {
     /// Current value of `key`, in its unit, clamped to its valid range.
     pub fn tunable(&self, key: TunableKey) -> i32 {
@@ -879,7 +879,7 @@ impl Settings {
 
 /// One mutation applied by `SettingsStore::set`.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum SettingChange {
     ShowSkipAdvice {
         value: bool,

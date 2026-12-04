@@ -17,11 +17,11 @@ import com.composables.icons.lucide.TriangleAlert
 import com.composables.icons.lucide.Unlink
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
-import vitapmate.domain.LiveTopic
-import vitapmate.domain.LinkedPhone
-import vitapmate.domain.RegnoSharing
-import vitapmate.domain.ServerAccount
-import vitapmate.domain.ServerLink
+import vitapmate.core.LiveTopic
+import vitapmate.core.LinkedPhone
+import vitapmate.core.RegnoSharing
+import vitapmate.core.ServerAccount
+import vitapmate.core.ServerLink
 import vitapmate.data.AppScope
 import vitapmate.data.RegnoConsent
 import vitapmate.data.coreFlow

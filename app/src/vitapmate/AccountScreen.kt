@@ -32,11 +32,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import vitapmate.core.Core
-import vitapmate.domain.CoreException
-import vitapmate.domain.SignIn
+import vitapmate.core.CoreError
+import vitapmate.core.SignIn
 import vitapmate.data.AppCore
 import vitapmate.data.OtpPrompt
-import vitapmate.domain.SyncResume
+import vitapmate.core.SyncResume
 import vitapmate.data.SavedPasswords
 import vitapmate.data.Settings
 import vitapmate.data.coreFlow
@@ -131,7 +131,7 @@ fun AccountScreen() {
             } catch (e: Throwable) {
                 haptics.reject()
                 Log.warn("ui.account", "save failed", flowId, mapOf("error" to "${e::class.simpleName}"))
-                if (e is CoreException.InvalidCredentials) {
+                if (e is CoreError.InvalidCredentials) {
                     showToast("Not saved", "VTOP didn't accept this username and password.")
                 } else {
                     problemOf(e, flowId).let { showToast(it.title, it.message) }

@@ -38,7 +38,7 @@ use titles::*;
 
 /// Every fact of the selected semester's story; days are days since 1970-01-01 in India.
 #[derive(Debug, Clone, Default, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct WrappedReport {
     pub semester_id: String,
     pub semester_name: String,
@@ -103,7 +103,7 @@ pub struct WrappedReport {
 
 /// Classes in VTOP's units: a lab session is two.
 #[derive(Debug, Clone, Default, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct WrappedAttendance {
     /// Attended over counted, summed across courses, rounded up as VTOP does.
     pub percent: i32,
@@ -124,7 +124,7 @@ pub struct WrappedAttendance {
 
 /// A guess's range of attendance percent.
 #[derive(Debug, Clone, Default, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct WrappedGuess {
     pub from: i32,
     /// Inclusive; none for the top range ("90%+"), which runs to 100.
@@ -136,7 +136,7 @@ pub struct WrappedGuess {
 
 /// A course part's attendance, in VTOP's units (a lab session is two).
 #[derive(Debug, Clone, Default, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct WrappedCourseLine {
     pub name: String,
     pub lab: bool,
@@ -146,7 +146,7 @@ pub struct WrappedCourseLine {
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct WrappedCourse {
     pub name: String,
     pub percent: i32,
@@ -154,7 +154,7 @@ pub struct WrappedCourse {
 
 /// The semester a day at a time, Monday to Sunday rows.
 #[derive(Debug, Clone, Default, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct WrappedMosaic {
     /// The Monday on or before the first class day: `days`' first.
     pub first_day: i32,
@@ -171,7 +171,7 @@ pub struct WrappedMosaic {
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum WrappedDay {
     /// Before the first class day or after the window.
     #[default]
@@ -191,7 +191,7 @@ pub enum WrappedDay {
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct WrappedMonth {
     /// 1 = January.
     pub month: i32,
@@ -206,7 +206,7 @@ pub struct WrappedMonth {
 
 /// Pooled attendance over the semester, as it ran.
 #[derive(Debug, Clone, Default, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct WrappedArc {
     /// At the end of each class day from the [`ARC_FROM`]th counted class on, thinned to about
     /// [`ARC_POINTS`], keeping the peak and the low; in day order.
@@ -224,7 +224,7 @@ pub struct WrappedArc {
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct WrappedPoint {
     pub day: i32,
     /// Exact, not rounded.
@@ -232,7 +232,7 @@ pub struct WrappedPoint {
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct WrappedSpan {
     /// "CAT-I", "CAT-II", "FAT".
     pub name: String,
@@ -241,7 +241,7 @@ pub struct WrappedSpan {
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct WrappedPhase {
     /// The exam it follows ("CAT-I"); none for the first.
     pub after: Option<String>,
@@ -254,7 +254,7 @@ pub struct WrappedPhase {
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct WrappedDrop {
     pub from: WrappedPoint,
     pub to: WrappedPoint,
@@ -262,7 +262,7 @@ pub struct WrappedDrop {
 
 /// The run of the line, by [`COMEBACK_POINTS`].
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum WrappedArcShape {
     /// Fell, then came back up.
     Comeback,
@@ -276,7 +276,7 @@ pub enum WrappedArcShape {
 
 /// Classes in VTOP's units (a lab session is two).
 #[derive(Debug, Clone, Default, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct WrappedOnDuty {
     pub classes: i32,
     /// Days with a class on duty.
@@ -287,8 +287,8 @@ pub struct WrappedOnDuty {
     pub top: Vec<WrappedCourse>,
 }
 
-#[derive(Debug, Clone, Default, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct WrappedStreak {
     pub length: i32,
     pub first_day: i32,
@@ -300,8 +300,8 @@ pub struct WrappedStreak {
     pub total: i32,
 }
 
-#[derive(Debug, Clone, Default, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct WrappedComeback {
     pub low_percent: i32,
     pub low_day: i32,
@@ -310,7 +310,7 @@ pub struct WrappedComeback {
 
 /// The moment a course came closest to 75%, in VTOP's units (a lab session is two).
 #[derive(Debug, Clone, Default, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct WrappedCloseCall {
     pub course: String,
     /// The class that set the moment.
@@ -325,7 +325,7 @@ pub struct WrappedCloseCall {
 /// Absences VTOP put down to a missing punch ("No punch found during class hours between faculty
 /// punch."); classes counted once, a lab session too.
 #[derive(Debug, Clone, Default, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct WrappedTraps {
     pub trapped: i32,
     /// Every absence.
@@ -339,7 +339,7 @@ pub struct WrappedTraps {
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct WrappedHabits {
     /// 0 = Monday; none without an absence.
     pub worst_weekday: Option<i32>,
@@ -363,7 +363,7 @@ pub struct WrappedHabits {
 
 /// Attended classes with a start time, a lab session once: before noon or from 2 PM.
 #[derive(Debug, Clone, Default, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct WrappedDayHalf {
     /// Before noon is the side with [`DAY_HALF_PERCENT`]; false: from 2 PM.
     pub morning: bool,
@@ -377,7 +377,7 @@ pub struct WrappedDayHalf {
 
 /// Attended classes; a lab session is one class of 100 minutes.
 #[derive(Debug, Clone, Default, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct WrappedTime {
     pub classes: i32,
     pub minutes: i32,
@@ -389,7 +389,7 @@ pub struct WrappedTime {
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct WrappedPlaces {
     /// "AB1-205".
     pub room: Option<String>,
@@ -400,7 +400,7 @@ pub struct WrappedPlaces {
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct WrappedMarks {
     pub best_cat: Option<WrappedCat>,
     pub best_course: Option<String>,
@@ -412,7 +412,7 @@ pub struct WrappedMarks {
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct WrappedRise {
     pub course: String,
     /// Percentage points, more than 0.
@@ -420,7 +420,7 @@ pub struct WrappedRise {
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct WrappedCat {
     pub course: String,
     /// As named: "CAT" (a semester's only one), "CAT-I", "CAT-II".
@@ -430,7 +430,7 @@ pub struct WrappedCat {
 
 /// Posted assessments scored at their max marks, re-evaluations left out.
 #[derive(Debug, Clone, Default, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct WrappedFullMarks {
     pub count: i32,
     /// Posted assessments.
@@ -444,7 +444,7 @@ pub struct WrappedFullMarks {
 
 /// Posted assessments, re-evaluations left out.
 #[derive(Debug, Clone, Default, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct WrappedAssessments {
     pub total: i32,
     /// Most first, ties in [`KINDS`] order.
@@ -453,14 +453,14 @@ pub struct WrappedAssessments {
 
 /// Assessments of a kind of [`KINDS`] ("quizzes").
 #[derive(Debug, Clone, Default, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct WrappedKindCount {
     pub kind: String,
     pub count: i32,
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct WrappedExams {
     pub cats: i32,
     pub fats: i32,
@@ -471,7 +471,7 @@ pub struct WrappedExams {
 
 /// The 7 days from a paper's day with the most papers sat.
 #[derive(Debug, Clone, Default, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct WrappedCrunch {
     pub papers: i32,
     pub first_day: i32,
@@ -487,7 +487,7 @@ pub struct WrappedCrunch {
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct WrappedGrades {
     pub gpa: f64,
     pub mix: Vec<GradeCount>,
@@ -497,7 +497,7 @@ pub struct WrappedGrades {
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct WrappedCgpa {
     pub before: Option<f64>,
     pub after: f64,
@@ -507,7 +507,7 @@ pub struct WrappedCgpa {
 
 /// The grade history up to this semester.
 #[derive(Debug, Clone, Default, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct WrappedDegree {
     /// Graded semesters, oldest first; this one is `current`.
     pub semesters: Vec<WrappedSemesterGpa>,
@@ -522,7 +522,7 @@ pub struct WrappedDegree {
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct WrappedSemesterGpa {
     /// "Nov '25", as the grade history's trend.
     pub short: String,
@@ -531,7 +531,7 @@ pub struct WrappedSemesterGpa {
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct WrappedCredits {
     /// "Core" (programme core), "Univ" (university core), "Elect" (electives), else VTOP's code.
     pub label: String,
@@ -540,7 +540,7 @@ pub struct WrappedCredits {
 
 /// Attendance against score per course (theory and lab pooled by code).
 #[derive(Debug, Clone, Default, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct WrappedRoi {
     pub points: Vec<WrappedRoiPoint>,
     pub source: WrappedScoreSource,
@@ -552,7 +552,7 @@ pub struct WrappedRoi {
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct WrappedRoiPoint {
     pub course: String,
     /// Percent, rounded up as VTOP does.
@@ -562,7 +562,7 @@ pub struct WrappedRoiPoint {
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum WrappedScoreSource {
     /// The grand total on the grades page.
     Total,
@@ -573,7 +573,7 @@ pub enum WrappedScoreSource {
 
 /// From the correlation of attendance and score.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum WrappedRoiVerdict {
     ShowedUpPaidOff,
     BunkedAndAced,
@@ -583,7 +583,7 @@ pub enum WrappedRoiVerdict {
 
 /// The semester as a five-track tape, picked by [`mixtape::RULES`].
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct WrappedMixtape {
     /// "The Comeback Cut".
     pub album_title: String,
@@ -604,7 +604,7 @@ pub struct WrappedMixtape {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct WrappedTrack {
     /// 1 to 5.
     pub number: i32,
@@ -619,7 +619,7 @@ pub struct WrappedTrack {
 
 /// Where a track's rule belongs on the tape.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum WrappedTrackSlot {
     #[default]
     Opener,
@@ -634,7 +634,7 @@ pub enum WrappedTrackSlot {
 
 /// The cover's lead colour.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum WrappedMixtapeTone {
     #[default]
     Warning,
@@ -646,7 +646,7 @@ pub enum WrappedMixtapeTone {
 
 /// Approved requests starting inside the window.
 #[derive(Debug, Clone, Default, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct WrappedOutings {
     pub leaves: i32,
     pub weekends: i32,
@@ -658,7 +658,7 @@ pub struct WrappedOutings {
 
 /// From the class days with a cached biometric copy.
 #[derive(Debug, Clone, Default, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct WrappedCampus {
     pub days_cached: i32,
     pub days_total: i32,
@@ -671,7 +671,7 @@ pub struct WrappedCampus {
 /// A hosteller's class days, from hostel gate punches (`MH2-FACE-OUT-3`): out is each OUT to the
 /// next IN that day.
 #[derive(Debug, Clone, Default, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct WrappedHostel {
     /// Class days with an OUT and an IN after it.
     pub days: i32,
@@ -687,7 +687,7 @@ pub struct WrappedHostel {
 
 /// From class punches (`CB-214-FACE`), in time order each class day.
 #[derive(Debug, Clone, Default, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct WrappedMoves {
     /// Each day's first floor and every rise after it; a room in another block counts from
     /// that block's ground floor.
@@ -702,7 +702,7 @@ pub struct WrappedMoves {
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct WrappedBlock {
     pub block: String,
     pub rooms: i32,
@@ -710,7 +710,7 @@ pub struct WrappedBlock {
 
 /// The week's timetable graded: four parts of 25 points, each from one fact.
 #[derive(Debug, Clone, Default, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct WrappedFfcs {
     /// 0 to 100, the parts' sum.
     pub score: i32,
@@ -736,7 +736,7 @@ pub struct WrappedFfcs {
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum WrappedGrade {
     S,
     A,
@@ -748,7 +748,7 @@ pub enum WrappedGrade {
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum WrappedFfcsPart {
     /// Fewer 8 AMs.
     #[default]
@@ -761,8 +761,8 @@ pub enum WrappedFfcsPart {
     FreeDays,
 }
 
-#[derive(Debug, Clone, Default, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct WrappedWeekSlot {
     /// 0 = Monday.
     pub day: i32,
@@ -773,7 +773,7 @@ pub struct WrappedWeekSlot {
 
 /// The pages [`wrapped_stale`] says to fetch.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct WrappedStale {
     pub grades: bool,
     pub grade_history: bool,
@@ -781,7 +781,7 @@ pub struct WrappedStale {
 
 /// A title the facts earn and how strongly, 1 to 100.
 #[derive(Debug, Clone, Default, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct WrappedTrait {
     pub title: WrappedTitle,
     pub score: i32,
@@ -792,7 +792,7 @@ pub struct WrappedTrait {
 
 /// Against the next older semester; only the halves that improved.
 #[derive(Debug, Clone, Default, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct WrappedPrevious {
     pub semester_name: String,
     pub attendance_change: Option<i32>,
@@ -801,7 +801,7 @@ pub struct WrappedPrevious {
 
 /// In [`titles::RULES`] order, which breaks ties.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum WrappedTitle {
     Topper,
     GhostGenius,

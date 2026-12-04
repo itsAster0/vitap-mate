@@ -27,11 +27,11 @@ import vitapmate.data.offMain
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
-import vitapmate.domain.Change
-import vitapmate.domain.ChangeKind
+import vitapmate.core.Change
+import vitapmate.core.ChangeKind
 import vitapmate.core.Core
-import vitapmate.domain.SyncHealth
-import vitapmate.domain.SyncKind
+import vitapmate.core.SyncHealth
+import vitapmate.core.SyncKind
 import vitapmate.data.AppCore
 import vitapmate.data.AppScope
 import vitapmate.data.Settings

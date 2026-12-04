@@ -15,14 +15,14 @@ use form::{default_return, earliest_leaving, general_check, weekend_check};
 const RETURN_PICKER_DAYS: i32 = 365;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum OutingKind {
     General,
     Weekend,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum OutingStanding {
     Pending,
     Approved,
@@ -33,7 +33,7 @@ pub enum OutingStanding {
 /// A wall-clock moment in India: days since 1970-01-01 and minutes since
 /// midnight.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct OutingMoment {
     pub day: i32,
     pub minute: i32,
@@ -41,7 +41,7 @@ pub struct OutingMoment {
 
 /// A small label over a short value, for the rules panel.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct OutingFact {
     pub label: String,
     pub value: String,
@@ -49,7 +49,7 @@ pub struct OutingFact {
 
 /// A `<select>` option: what VTOP expects back and what to show.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct OutingChoice {
     pub value: String,
     pub label: String,
@@ -58,14 +58,14 @@ pub struct OutingChoice {
 /// One line of when a request is: "Sat 10 Oct, 9:00 AM" with an optional
 /// label ("Out", "Back", "Away").
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct OutingWhen {
     pub label: Option<String>,
     pub text: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct OutingRequest {
     /// Unique in its list.
     pub key: String,
@@ -89,7 +89,7 @@ pub struct OutingRequest {
 
 /// What the general outing form allows, from VTOP's page.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct GeneralOutingRules {
     /// Hours (24 h) offered for leaving and for coming back; the last one
     /// only at :00. Empty: any time.
@@ -102,7 +102,7 @@ pub struct GeneralOutingRules {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct GeneralOuting {
     /// Unix seconds.
     pub updated_at: i64,
@@ -127,7 +127,7 @@ pub struct GeneralOuting {
 
 /// What the weekend outing form allows, from VTOP's page.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct WeekendOutingRules {
     pub purpose_max_length: u32,
     pub max_days_ahead: u32,
@@ -136,7 +136,7 @@ pub struct WeekendOutingRules {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct WeekendOuting {
     pub updated_at: i64,
     /// VTOP takes applications and a day is left in the coming week.
@@ -163,7 +163,7 @@ pub struct WeekendOuting {
 /// A field's problem, or none. `away` ("Away for 1 d 3 h") while both
 /// times are fine.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct GeneralOutingCheck {
     pub place: Option<String>,
     pub purpose: Option<String>,
@@ -173,7 +173,7 @@ pub struct GeneralOutingCheck {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct WeekendOutingCheck {
     pub purpose: Option<String>,
     pub day: Option<String>,
@@ -182,7 +182,7 @@ pub struct WeekendOutingCheck {
 
 /// The form's starting times: just over a day ahead, in the offered hours.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct GeneralOutingTimes {
     pub leaving: OutingMoment,
     pub returning: OutingMoment,
@@ -190,7 +190,7 @@ pub struct GeneralOutingTimes {
 
 /// A general outing to apply for.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct GeneralOutingForm {
     pub place: String,
     pub purpose: String,
@@ -200,7 +200,7 @@ pub struct GeneralOutingForm {
 
 /// A weekend outing to apply for; `place` and `slot` are option values.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct WeekendOutingForm {
     pub place: String,
     pub purpose: String,
@@ -211,7 +211,7 @@ pub struct WeekendOutingForm {
 
 /// What VTOP said to an application or a cancel.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct OutingResult {
     /// The request is in the list (applied) or gone from it (cancelled).
     pub done: bool,
@@ -219,7 +219,7 @@ pub struct OutingResult {
 }
 
 /// The problems with a general outing, by field, as of unix ms `at_ms` (read in India).
-#[cfg_attr(feature = "uniffi", uniffi::export)]
+#[cfg_attr(feature = "ffi", boltffi::export)]
 pub fn check_general_outing(
     rules: GeneralOutingRules,
     place: String,
@@ -239,7 +239,7 @@ pub fn check_general_outing(
 }
 
 /// The problems with a weekend outing, by field, as of `at_ms`'s day in India.
-#[cfg_attr(feature = "uniffi", uniffi::export)]
+#[cfg_attr(feature = "ffi", boltffi::export)]
 pub fn check_weekend_outing(
     rules: WeekendOutingRules,
     purpose: String,
@@ -251,7 +251,7 @@ pub fn check_weekend_outing(
 }
 
 /// Where the general outing form starts, opened at unix ms `at_ms`.
-#[cfg_attr(feature = "uniffi", uniffi::export)]
+#[cfg_attr(feature = "ffi", boltffi::export)]
 pub fn general_outing_times(rules: GeneralOutingRules, at_ms: i64) -> GeneralOutingTimes {
     let leaving = earliest_leaving(&rules, records::ist_at(at_ms));
     GeneralOutingTimes {
@@ -261,7 +261,7 @@ pub fn general_outing_times(rules: GeneralOutingRules, at_ms: i64) -> GeneralOut
 }
 
 /// The last day the return date picker offers for a trip leaving on `day`.
-#[cfg_attr(feature = "uniffi", uniffi::export)]
+#[cfg_attr(feature = "ffi", boltffi::export)]
 pub fn general_return_last_day(day: i32) -> i32 {
     day + RETURN_PICKER_DAYS
 }

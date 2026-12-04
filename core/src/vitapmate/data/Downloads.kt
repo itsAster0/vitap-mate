@@ -22,9 +22,9 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import vitapmate.core.Core
-import vitapmate.domain.DownloadFolder
-import vitapmate.domain.SettingChange
-import vitapmate.domain.decodeSavedFiles
+import vitapmate.core.DownloadFolder
+import vitapmate.core.SettingChange
+import vitapmate.core.decodeSavedFiles
 import vitapmate.observability.Log
 import vitapmate.observability.flow
 

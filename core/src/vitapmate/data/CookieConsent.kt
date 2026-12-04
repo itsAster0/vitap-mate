@@ -3,11 +3,11 @@ package vitapmate.data
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import vitapmate.domain.ConsentAnswer
-import vitapmate.domain.ConsentAsk
-import vitapmate.domain.CookieAnswer
-import vitapmate.domain.CookieKind
-import vitapmate.domain.CookiePayload
+import vitapmate.core.ConsentAnswer
+import vitapmate.core.ConsentAsk
+import vitapmate.core.CookieAnswer
+import vitapmate.core.CookieKind
+import vitapmate.core.CookiePayload
 
 /**
  * Rust's cookie consent dialog (`consent.rs`), from [AppStore]: Rust owns pending prompts,

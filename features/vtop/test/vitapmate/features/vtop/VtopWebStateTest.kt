@@ -5,7 +5,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
-import vitapmate.domain.WebSession
+import vitapmate.core.WebSession
 import vitapmate.data.Problem
 import vitapmate.data.ProblemKind
 
@@ -13,8 +13,8 @@ class VtopWebStateTest {
     private val session1 = WebSession(baseUrl = "https://vtop.vitap.ac.in", startUrl = "https://vtop.vitap.ac.in/vtop/content")
     private val session2 = WebSession(baseUrl = "https://vtop.vitap.ac.in", startUrl = "https://vtop.vitap.ac.in/vtop/content?2")
 
-    // Rust maps a CoreException (problemOf), and host tests load no Rust library.
-    private val offlineProblem = Problem(ProblemKind.OFFLINE, "No internet connection", "Check your connection.", "f1", retryable = true)
+    // Rust maps a CoreError (problemOf), and host tests load no Rust library.
+    private val offlineProblem = Problem(ProblemKind.OFFLINE, "No internet connection", "Check your connection.", "f1", retryable = true, userInitiated = true)
 
     private fun openToActive(nowMs: Long = 1_000L): VtopWebState {
         var state = VtopWebState()

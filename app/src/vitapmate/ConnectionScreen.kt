@@ -25,12 +25,12 @@ import java.text.DateFormat
 import java.util.Date
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import vitapmate.domain.CookieKind
-import vitapmate.domain.RegnoAsk
-import vitapmate.domain.RegnoSharing
-import vitapmate.domain.Route as VtopRoute
-import vitapmate.domain.SkippedRoute
-import vitapmate.domain.RouteStatus
+import vitapmate.core.CookieKind
+import vitapmate.core.RegnoAsk
+import vitapmate.core.RegnoSharing
+import vitapmate.core.Route as VtopRoute
+import vitapmate.core.SkippedRoute
+import vitapmate.core.RouteStatus
 import vitapmate.data.Activity
 import vitapmate.data.AppCore
 import vitapmate.data.coreFlow

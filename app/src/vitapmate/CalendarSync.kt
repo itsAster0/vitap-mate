@@ -30,8 +30,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import vitapmate.domain.CalendarRow
-import vitapmate.domain.SyncEvent
+import vitapmate.core.CalendarRow
+import vitapmate.core.SyncEvent
 import vitapmate.data.AppCore
 import vitapmate.data.offMain
 import vitapmate.data.Foreground

@@ -31,9 +31,9 @@ import com.composables.icons.lucide.Lock
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.User
 import kotlinx.coroutines.launch
-import vitapmate.domain.CoreException
+import vitapmate.core.CoreError
 import vitapmate.core.Core
-import vitapmate.domain.SignIn
+import vitapmate.core.SignIn
 import vitapmate.data.AppCore
 import vitapmate.data.AppScope
 import vitapmate.data.Problem
@@ -149,9 +149,9 @@ fun LoginScreen(core: suspend () -> Core = { AppCore.await() }, onSignedIn: () -
                 },
                 { e ->
                     when (e) {
-                        is CoreException.InvalidCredentials -> LoginPhase.Rejected
+                        is CoreError.InvalidCredentials -> LoginPhase.Rejected
                         // VTOP's OTP error always carries when it mailed the code.
-                        is CoreException.OtpRequired -> e.issuedAt?.let { LoginPhase.Otp(OtpChallenge(e.reason, it.toLong(), "login", "ui.login")) } ?: LoginPhase.Failed(problemOf(e, flowId))
+                        is CoreError.OtpRequired -> e.issuedAt?.let { LoginPhase.Otp(OtpChallenge(e.reason, it.toLong(), "login", "ui.login")) } ?: LoginPhase.Failed(problemOf(e, flowId))
                         else -> LoginPhase.Failed(problemOf(e, flowId))
                     }
                 },

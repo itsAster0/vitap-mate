@@ -17,11 +17,11 @@ import androidx.tracing.trace
 import com.composables.icons.lucide.FlaskConical
 import com.composables.icons.lucide.Lucide
 import kotlin.math.floor
-import vitapmate.domain.CalendarMark
-import vitapmate.domain.ClassDay
-import vitapmate.domain.ClassKind
-import vitapmate.domain.ClassSlot
-import vitapmate.domain.TimetableDay
+import vitapmate.core.CalendarMark
+import vitapmate.core.ClassDay
+import vitapmate.core.ClassKind
+import vitapmate.core.ClassSlot
+import vitapmate.core.TimetableDay
 import vitapmate.data.istDay
 import vitapmate.data.istMinute
 import vitapmate.ui.AppTheme

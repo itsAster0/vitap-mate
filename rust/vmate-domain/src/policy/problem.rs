@@ -5,7 +5,7 @@ use vtop_proto::VtopError;
 
 /// Why VTOP rejected an OTP submission.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum OtpRejection {
     /// Wrong or unreadable code; the challenge stays open.
     Wrong,
@@ -17,7 +17,7 @@ pub enum OtpRejection {
 
 /// Why a forwarding call found mail forwarding off.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum ForwardingOffKind {
     /// No forwarding address is saved on this phone.
     NotSetUp,
@@ -32,7 +32,7 @@ pub enum ForwardingOffKind {
 /// Why a call failed. The text field is `reason`, not `message`: Kotlin
 /// exceptions already have a `message` and UniFFI would declare it twice.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Error))]
+#[cfg_attr(feature = "ffi", boltffi::error)]
 pub enum CoreError {
     Offline,
     VtopUnavailable {
@@ -138,12 +138,10 @@ impl From<VtopError> for CoreError {
     }
 }
 
-#[cfg(feature = "uniffi")]
-impl From<uniffi::UnexpectedUniFFICallbackError> for CoreError {
-    fn from(error: uniffi::UnexpectedUniFFICallbackError) -> Self {
-        Self::Other {
-            reason: error.reason,
-        }
+#[cfg(feature = "ffi")]
+impl From<boltffi::UnexpectedFfiCallbackError> for CoreError {
+    fn from(error: boltffi::UnexpectedFfiCallbackError) -> Self {
+        Self::Other { reason: error.0 }
     }
 }
 
@@ -159,7 +157,7 @@ impl From<std::io::Error> for CoreError {
 /// `ConsentDenied`: the student said no to sending their VTOP cookie (or their registration
 /// number); no toast, only the problem view.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum ProblemKind {
     Offline,
     VtopDown,
@@ -176,14 +174,13 @@ pub enum ProblemKind {
 /// (auto refresh, the sweep), which toasts only with Show background errors
 /// ([`Problem::toasts`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct Problem {
     pub kind: ProblemKind,
     pub title: String,
     pub message: String,
     pub flow: String,
     pub retryable: bool,
-    #[cfg_attr(feature = "uniffi", uniffi(default = true))]
     pub user_initiated: bool,
 }
 
@@ -315,13 +312,13 @@ impl Problem {
 }
 
 /// [`Problem::of`] for Kotlin, which passes the `CoreException` it caught.
-#[cfg_attr(feature = "uniffi", uniffi::export)]
+#[cfg_attr(feature = "ffi", boltffi::export)]
 pub fn problem_of(error: CoreError, flow: String, server: bool) -> Problem {
     Problem::of(&error, &flow, server)
 }
 
 /// [`Problem::toasts`] for Kotlin.
-#[cfg_attr(feature = "uniffi", uniffi::export)]
+#[cfg_attr(feature = "ffi", boltffi::export)]
 pub fn problem_toasts(problem: Problem, show_background_errors: bool) -> bool {
     problem.toasts(show_background_errors)
 }

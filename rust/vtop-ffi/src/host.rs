@@ -1,4 +1,4 @@
-//! UniFFI foreign host ports, listener traits, and thin bridges into `vmate-core`.
+//! BoltFFI foreign host ports, listener traits, and thin bridges into `vmate-core`.
 
 use std::sync::Arc;
 
@@ -11,39 +11,8 @@ use vmate_domain::policy::handover_board::HandoverStatus;
 use vmate_domain::policy::page_state::PageStatus;
 use vmate_domain::policy::problem::Problem;
 
-// UniFFI 0.32 generates `vitapmate.core.RustBuffer.ByValue` for foreign-trait error types and
-// direct async foreign-trait return types, so these 4 `vmate-domain` types use `uniffi::remote`
-// here while `vmate-domain` remains their single Rust definition.
-
-#[uniffi::remote(Record)]
-pub struct HttpResponse {
-    pub status: u16,
-    pub headers: Vec<Header>,
-    pub url: String,
-    pub body: Vec<u8>,
-    pub saved_size: Option<u64>,
-}
-
-#[uniffi::remote(Error)]
-pub enum TransportError {
-    Timeout { reason: String },
-    Connect { reason: String },
-    Other { reason: String },
-}
-
-#[uniffi::remote(Error)]
-pub enum SecretError {
-    Unavailable { reason: String },
-}
-
-#[uniffi::remote(Enum)]
-pub enum ProofOpened {
-    Open { id: u64 },
-    Refused { status: u16, body: Vec<u8> },
-}
-
 /// Network transport port: HTTP hops, Convex WebSockets, account-proof WebSockets, and UDP.
-#[uniffi::export(with_foreign)]
+#[boltffi::export]
 #[async_trait::async_trait]
 pub trait NetPort: Send + Sync {
     async fn http_send(&self, request: HttpRequest) -> Result<HttpResponse, TransportError>;
@@ -77,7 +46,7 @@ pub trait NetPort: Send + Sync {
 }
 
 /// Platform cookie jar shared with the VTOP web view.
-#[uniffi::export(with_foreign)]
+#[boltffi::export]
 pub trait CookiePort: Send + Sync {
     fn cookie(&self, url: String) -> Option<String>;
     fn set_cookies(&self, url: String, cookies: Vec<String>);
@@ -86,14 +55,14 @@ pub trait CookiePort: Send + Sync {
 }
 
 /// Pure platform Keystore AES-GCM sealing/opening (no file I/O, no Base64).
-#[uniffi::export(with_foreign)]
+#[boltffi::export]
 pub trait SecretPort: Send + Sync {
     fn seal(&self, alias: String, plain: Vec<u8>) -> Result<Vec<u8>, SecretError>;
     fn open(&self, alias: String, sealed: Vec<u8>) -> SecretOpen;
 }
 
 /// OS integration port: browser launch, network capabilities, system trust roots, cleanup hooks.
-#[uniffi::export(with_foreign)]
+#[boltffi::export]
 pub trait SystemPort: Send + Sync {
     fn open_url(&self, url: String);
     fn connectivity(&self) -> ProofConnectivity;
@@ -101,36 +70,36 @@ pub trait SystemPort: Send + Sync {
     fn on_platform_cleanup(&self, kind: PlatformCleanup);
 }
 
-#[uniffi::export(with_foreign)]
+#[boltffi::export]
 pub trait AppEvents: Send + Sync {
     fn on_background_problem(&self, problem: Problem);
     fn on_handover_status(&self, flow: String, request_id: String, status: HandoverStatus);
     fn is_flow_unattended(&self, flow: String) -> bool;
 }
 
-#[uniffi::export(with_foreign)]
+#[boltffi::export]
 pub trait ShellListener: Send + Sync {
     fn on_shell(&self, view: ShellView);
 }
 
-#[uniffi::export(with_foreign)]
+#[boltffi::export]
 pub trait PageListener: Send + Sync {
     fn on_status(&self, status: PageStatus);
 }
 
-#[uniffi::export(with_foreign)]
+#[boltffi::export]
 pub trait LiveListener: Send + Sync {
     fn on_change(&self);
     fn on_error(&self, error: LiveError);
 }
 
-#[uniffi::export(with_foreign)]
+#[boltffi::export]
 pub trait OtpEntryListener: Send + Sync {
     fn on_entry(&self, view: OtpEntryView);
     fn on_autofill(&self, step: AutofillStep);
 }
 
-#[uniffi::export(with_foreign)]
+#[boltffi::export]
 pub trait BiometricProgress: Send + Sync {
     fn on_progress(&self, done: u32, total: u32);
 }

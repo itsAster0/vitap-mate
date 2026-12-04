@@ -10,8 +10,8 @@ import vitapmate.data.Activity
 import vitapmate.data.AppScope
 import vitapmate.data.attempt
 import vitapmate.data.OtpPrompt
-import vitapmate.domain.SyncKind
-import vitapmate.domain.SyncOutcome
+import vitapmate.core.SyncKind
+import vitapmate.core.SyncOutcome
 import vitapmate.data.AppCore
 import vitapmate.data.StoreCap
 import vitapmate.observability.flow

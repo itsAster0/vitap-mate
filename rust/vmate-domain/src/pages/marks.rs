@@ -9,7 +9,7 @@ use crate::pages::records::ClassKind;
 
 /// How an assessment, or a course so far, went.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum ScoreBand {
     /// 75% or more.
     Strong,
@@ -33,7 +33,7 @@ impl ScoreBand {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct Marks {
     pub semester_id: String,
     /// Unix seconds.
@@ -43,7 +43,7 @@ pub struct Marks {
 
 /// One course's marks: theory and lab of an embedded course are two.
 #[derive(Debug, Clone, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct MarksCourse {
     /// `<code>.theory` or `<code>.lab`, as `AttendanceCourse::key`, or `<code>.project` (kind
     /// [`ClassKind::Lab`]).
@@ -71,7 +71,7 @@ pub struct MarksCourse {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct Assessment {
     pub title: String,
     /// None until posted.

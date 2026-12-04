@@ -10,8 +10,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.unit.*
-import vitapmate.domain.MarksCourse
-import vitapmate.domain.ScoreBand
+import vitapmate.core.MarksCourse
+import vitapmate.core.ScoreBand
 
 /**
  * The course's 100 weighted marks as one line: a segment per assessed mark, as wide as its

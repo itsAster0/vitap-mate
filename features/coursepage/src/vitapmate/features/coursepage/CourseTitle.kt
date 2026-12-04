@@ -4,7 +4,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import vitapmate.domain.CoursePart
+import vitapmate.core.CoursePart
 
 /** "CSE2001 · Theory" over the course title ([large] above the section list). */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)

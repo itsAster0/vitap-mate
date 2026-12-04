@@ -13,7 +13,7 @@ import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.ChevronRight
 import com.composables.icons.lucide.Lucide
 import vitapmate.core.Core
-import vitapmate.domain.WrappedReport
+import vitapmate.core.WrappedReport
 import vitapmate.data.Activity
 import vitapmate.data.SemesterChoice
 import vitapmate.data.Settings

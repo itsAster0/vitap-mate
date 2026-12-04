@@ -18,8 +18,8 @@ import com.composables.icons.lucide.FlaskConical
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Minus
 import com.composables.icons.lucide.X
-import vitapmate.domain.ClassStatus
-import vitapmate.domain.DayClass
+import vitapmate.core.ClassStatus
+import vitapmate.core.DayClass
 import vitapmate.ui.AppTheme
 import vitapmate.ui.nums
 

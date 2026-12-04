@@ -27,10 +27,10 @@ import kotlinx.coroutines.asExecutor
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import vitapmate.core.HttpResponse
-import vitapmate.core.TransportException
+import vitapmate.core.TransportError
 import vitapmate.core.vtopIntermediateCa
-import vitapmate.domain.Header
-import vitapmate.domain.HttpRequest
+import vitapmate.core.Header
+import vitapmate.core.HttpRequest
 import vitapmate.observability.Log
 
 /** Single-hop HTTP stack used behind [AndroidNetPort]. */
@@ -82,7 +82,7 @@ class AndroidHttp(private val inspectProxy: String?, private val inspectCas: Lis
         val hop = suspend { exchange(request) }
         if (request.timeoutMs == 0u) return hop()
         return withTimeoutOrNull(request.timeoutMs.toLong()) { hop() }
-            ?: throw TransportException.Timeout("timed out after ${request.timeoutMs} ms")
+            ?: throw TransportError.Timeout("timed out after ${request.timeoutMs} ms")
     }
 
     /**
@@ -142,12 +142,12 @@ class AndroidHttp(private val inspectProxy: String?, private val inspectCas: Lis
          * A SocketException (a pooled connection dropped while backgrounded: "connection abort",
          * "reset") is a connect failure so Rust retries it once unless the request is non-idempotent.
          */
-        fun failure(e: IOException): TransportException {
+        fun failure(e: IOException): TransportError {
             val reason = "${e::class.java.simpleName}: ${e.message}"
             return when (e) {
-                is InterruptedIOException -> TransportException.Timeout(reason)
-                is SocketException, is UnknownHostException, is NoRouteToHostException, is SSLException -> TransportException.Connect(reason)
-                else -> TransportException.Other(reason)
+                is InterruptedIOException -> TransportError.Timeout(reason)
+                is SocketException, is UnknownHostException, is NoRouteToHostException, is SSLException -> TransportError.Connect(reason)
+                else -> TransportError.Other(reason)
             }
         }
 
