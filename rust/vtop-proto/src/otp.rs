@@ -238,14 +238,16 @@ impl Machine for SubmitOtp {
 pub struct ResendOtp {
     base_url: String,
     csrf: String,
+    now_unix: u64,
     path: usize,
 }
 
 impl ResendOtp {
-    pub fn new(base_url: &str, csrf: &str) -> Self {
+    pub fn new(base_url: &str, csrf: &str, now_unix: u64) -> Self {
         Self {
             base_url: base_url.trim_end_matches('/').to_string(),
             csrf: csrf.to_string(),
+            now_unix,
             path: 0,
         }
     }
@@ -285,14 +287,14 @@ impl Machine for ResendOtp {
                 reply.status.as_deref(),
                 Some("SUCCESS" | "SENT" | "VALID" | "OK")
             ) {
-                return Step::Done(Ok(response.server_time()));
+                return Step::Done(Ok(response.server_time(self.now_unix)));
             }
             return Step::Done(Err(failed(reply.message, FAILED)));
         }
         let lower = text.to_lowercase();
         if (200..300).contains(&response.status) && lower.contains("otp") && lower.contains("sent")
         {
-            return Step::Done(Ok(response.server_time()));
+            return Step::Done(Ok(response.server_time(self.now_unix)));
         }
         Step::Done(Err(failed(None, FAILED)))
     }
@@ -483,7 +485,7 @@ mod tests {
         ));
         assert!(matches!(done, Step::Done(Err(VtopError::SessionExpired))));
 
-        let mut machine = ResendOtp::new("https://vtop.example", "c");
+        let mut machine = ResendOtp::new("https://vtop.example", "c", 1_700_000_000);
         let Step::Send(first) = machine.start() else {
             panic!()
         };
@@ -498,7 +500,7 @@ mod tests {
 
     #[test]
     fn resend_tries_the_other_spelling_on_404() {
-        let mut machine = ResendOtp::new("https://vtop.example", "c");
+        let mut machine = ResendOtp::new("https://vtop.example", "c", 1_700_000_000);
         let Step::Send(first) = machine.start() else {
             panic!()
         };
@@ -512,7 +514,7 @@ mod tests {
         sent.headers
             .push(("Date".into(), "Sat, 14 Nov 2026 15:24:48 GMT".into()));
         assert!(matches!(machine.feed(sent), Step::Done(Ok(1_794_669_888))));
-        let mut machine = ResendOtp::new("https://vtop.example", "c");
+        let mut machine = ResendOtp::new("https://vtop.example", "c", 1_700_000_000);
         machine.start();
         assert!(matches!(
             machine.feed(answer(200, "u", "<html>error</html>")),

@@ -3,14 +3,13 @@
 use scraper::Html;
 
 use super::{Pick, TD, TR, compact_text};
-use crate::now_unix;
 use crate::types::{ExamScheduleData, ExamScheduleRecord, PerExamScheduleRecord};
 
 /// Column header and spacer rows before the first exam group.
 const HEADER_ROWS: usize = 2;
 const RECORD_MIN_CELLS: usize = 13;
 
-pub fn parse_schedule(html: &str, sem: &str) -> ExamScheduleData {
+pub fn parse_schedule(html: &str, sem: &str, now_unix: u64) -> ExamScheduleData {
     let document = Html::parse_document(html);
     let mut exams: Vec<PerExamScheduleRecord> = Vec::new();
 
@@ -58,6 +57,6 @@ pub fn parse_schedule(html: &str, sem: &str) -> ExamScheduleData {
     ExamScheduleData {
         exams,
         semester_id: sem.to_string(),
-        update_time: now_unix(),
+        update_time: now_unix,
     }
 }

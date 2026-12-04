@@ -125,12 +125,12 @@ impl Response {
             .map(|(_, value)| value.as_str())
     }
 
-    /// When the server sent this, by its `Date` header (VTOP's clock, not the phone's); now
-    /// when it has none.
-    pub fn server_time(&self) -> u64 {
+    /// When the server sent this, by its `Date` header (VTOP's clock, not the phone's);
+    /// `fallback_now` when it has none.
+    pub fn server_time(&self, fallback_now: u64) -> u64 {
         self.header("date")
             .and_then(parse_http_date)
-            .unwrap_or_else(crate::now_unix)
+            .unwrap_or(fallback_now)
     }
 
     /// Every `Set-Cookie` value, in order.

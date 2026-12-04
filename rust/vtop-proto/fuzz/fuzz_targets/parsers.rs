@@ -16,24 +16,26 @@ use vtop_proto::parser::{
 use vtop_proto::{captcha, gmail};
 
 const SEM: &str = "AP2026271";
+const NOW: u64 = 1_700_000_000;
 
 /// In selector order: byte `n` (mod the count) runs `PARSERS[n]`. Keep `seed.sh` in step.
 const PARSERS: &[fn(&[u8])] = &[
     // 0..=12: the pages behind `spec::each`, then the calendar's two.
-    |b| keep(timetable::parse_semid_timetable(&text(b))),
-    |b| keep(attendance::parse_attendance(&text(b), SEM)),
+    |b| keep(timetable::parse_semid_timetable(&text(b), NOW)),
+    |b| keep(attendance::parse_attendance(&text(b), SEM, NOW)),
     |b| {
         keep(attendance::parse_full_attendance(
             &text(b),
             SEM,
             "AP2026271000123",
             "ETH",
+            NOW,
         ))
     },
-    |b| keep(timetable::parse_timetable(&text(b), SEM)),
-    |b| keep(marks::parse_marks(&text(b), SEM)),
-    |b| keep(exam_schedule::parse_schedule(&text(b), SEM)),
-    |b| keep(grades::parse_grade_view(&text(b), SEM)),
+    |b| keep(timetable::parse_timetable(&text(b), SEM, NOW)),
+    |b| keep(marks::parse_marks(&text(b), SEM, NOW)),
+    |b| keep(exam_schedule::parse_schedule(&text(b), SEM, NOW)),
+    |b| keep(grades::parse_grade_view(&text(b), SEM, NOW)),
     |b| keep(calendar::parse_calendar_months(&text(b))),
     |b| keep(calendar::parse_calendar_month(&text(b), "01-OCT-2026")),
     |b| {
@@ -41,23 +43,24 @@ const PARSERS: &[fn(&[u8])] = &[
             &text(b),
             SEM,
             "AP2026271000123",
+            NOW,
         ))
     },
-    |b| keep(grade_history::parse_grade_history(&text(b))),
-    |b| keep(biometric::parse_biometric(&text(b), "18/07/2026")),
-    |b| keep(profile::parse_profile(&text(b))),
+    |b| keep(grade_history::parse_grade_history(&text(b), NOW)),
+    |b| keep(biometric::parse_biometric(&text(b), "18/07/2026", NOW)),
+    |b| keep(profile::parse_profile(&text(b), NOW)),
     // 13: the mentor's details and messages, split at the first NUL.
     |b| {
         let (details, messages) = b.split_at(b.iter().position(|&c| c == 0).unwrap_or(b.len()));
         let messages = messages.get(1..).unwrap_or_default();
-        keep(mentor::parse_mentor(&text(details), &text(messages)));
+        keep(mentor::parse_mentor(&text(details), &text(messages), NOW));
     },
     // 14..=18: outings and course pages.
-    |b| keep(hostel::parse_general_outing(&text(b))),
-    |b| keep(hostel::parse_weekend_outing(&text(b))),
-    |b| keep(course_page::parse_courses(&text(b), SEM)),
-    |b| keep(course_page::parse_classes(&text(b), SEM, "CSE1001")),
-    |b| keep(course_page::parse_detail(&text(b), SEM, "70123")),
+    |b| keep(hostel::parse_general_outing(&text(b), NOW)),
+    |b| keep(hostel::parse_weekend_outing(&text(b), NOW)),
+    |b| keep(course_page::parse_courses(&text(b), SEM, NOW)),
+    |b| keep(course_page::parse_classes(&text(b), SEM, "CSE1001", NOW)),
+    |b| keep(course_page::parse_detail(&text(b), SEM, "70123", NOW)),
     // 19..=20: the outing write answers.
     |b| keep(hostel::parse_apply_response(&text(b), 2)),
     |b| keep(hostel::parse_cancel_response(&text(b), "W123")),

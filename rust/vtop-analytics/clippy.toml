@@ -12,7 +12,6 @@ disallowed-types = [
 ]
 
 disallowed-methods = [
-    { path = "vtop_proto::now_unix", reason = "vtop-analytics is pure: pass timestamps in from Clock" },
     { path = "std::fs::read", reason = "vtop-analytics has no filesystem I/O" },
     { path = "std::fs::read_to_string", reason = "vtop-analytics has no filesystem I/O" },
     { path = "std::fs::write", reason = "vtop-analytics has no filesystem I/O" },

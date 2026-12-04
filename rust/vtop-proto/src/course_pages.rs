@@ -339,7 +339,7 @@ mod tests {
         else {
             panic!("expected the page")
         };
-        let data = course_page::parse_courses(&page, "AP2026272");
+        let data = course_page::parse_courses(&page, "AP2026272", NOW);
         assert_eq!(data.courses[0].id, "AP2026272000055");
     }
 

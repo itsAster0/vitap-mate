@@ -3,7 +3,6 @@
 use scraper::{ElementRef, Html};
 
 use super::{Pick, TD, TR, compact_cell, compact_text};
-use crate::now_unix;
 use crate::types::{AttendanceData, AttendanceRecord, FullAttendanceData, FullAttendanceRecord};
 
 /// Summary rows have at least this many cells; the last holds the detail
@@ -45,12 +44,12 @@ fn summary_row(row: ElementRef<'_>) -> Option<AttendanceRecord> {
     })
 }
 
-pub fn parse_attendance(html: &str, sem: &str) -> AttendanceData {
+pub fn parse_attendance(html: &str, sem: &str, now_unix: u64) -> AttendanceData {
     let document = Html::parse_document(html);
     AttendanceData {
         records: document.pick(&TR).skip(1).filter_map(summary_row).collect(),
         semester_id: sem.to_string(),
-        update_time: now_unix(),
+        update_time: now_unix,
     }
 }
 
@@ -62,6 +61,7 @@ pub fn parse_full_attendance(
     sem: &str,
     course_id: &str,
     course_type: &str,
+    now_unix: u64,
 ) -> FullAttendanceData {
     let document = Html::parse_document(html);
     let records = document
@@ -85,7 +85,7 @@ pub fn parse_full_attendance(
     FullAttendanceData {
         records,
         semester_id: sem.to_string(),
-        update_time: now_unix(),
+        update_time: now_unix,
         course_id: course_id.to_string(),
         course_type: course_type.to_string(),
     }
@@ -99,6 +99,6 @@ mod tests {
     fn rows_without_a_detail_link_are_skipped() {
         let html = "<table><tr><th>h</th></tr><tr><td>1</td><td>2</td><td>3</td><td>4</td><td>5</td>\
                     <td>6</td><td>7</td><td>8</td><td>9</td><td>no link</td></tr></table>";
-        assert!(parse_attendance(html, "S").records.is_empty());
+        assert!(parse_attendance(html, "S", 0).records.is_empty());
     }
 }

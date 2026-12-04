@@ -48,7 +48,7 @@ impl VtopClient {
         state.session.set_authenticated(true);
         state.session.set_cookie_external(false);
         state.auth_stage = AuthStage::Idle;
-        state.logged_in_at = Some(crate::now_unix());
+        state.logged_in_at = Some(self.clock.now_unix());
         drop(state);
         self.auth_log(Level::Info, "finish", message);
     }
@@ -96,6 +96,7 @@ impl VtopClient {
             credentials.username.as_str(),
             credentials.password.as_str(),
             vtop_proto::captcha::solve_data_url,
+            self.clock.now_unix(),
         );
         let result = self.run("login", &mut machine).await;
         self.auth_log(

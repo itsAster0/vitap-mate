@@ -8,12 +8,11 @@ use scraper::{ElementRef, Html, Selector};
 
 use super::profile::groups;
 use super::{Pick, TD, TH, TR, selector, word_text};
-use crate::now_unix;
 use crate::types::{MentorData, MentorMessage, ProfileField};
 
 pub(super) static TABLE: LazyLock<Option<Selector>> = LazyLock::new(|| selector("table"));
 
-pub fn parse_mentor(details_html: &str, messages_html: &str) -> MentorData {
+pub fn parse_mentor(details_html: &str, messages_html: &str, now_unix: u64) -> MentorData {
     let details = Html::parse_document(details_html);
     MentorData {
         details: groups(&details.root_element())
@@ -21,7 +20,7 @@ pub fn parse_mentor(details_html: &str, messages_html: &str) -> MentorData {
             .flat_map(|group| group.fields)
             .collect(),
         messages: parse_messages(messages_html),
-        update_time: now_unix(),
+        update_time: now_unix,
     }
 }
 
@@ -71,7 +70,7 @@ mod tests {
             <tr><td>Faculty Email</td><td>a@vitap.ac.in</td></tr></table>"#;
         let messages = r#"<table><tr><th>Sl.No</th><th>Message</th><th>Sent On</th></tr>
             <tr><td>1</td><td>Meet me  at noon</td><td>27-Oct-2026</td></tr></table>"#;
-        let data = parse_mentor(details, messages);
+        let data = parse_mentor(details, messages, 0);
         assert_eq!(data.details.len(), 2);
         assert_eq!(data.details[0].label, "Faculty ID");
         assert_eq!(data.details[1].value, "a@vitap.ac.in");

@@ -62,8 +62,8 @@ impl<'a> Query<'a> {
 
 pub type BoxMachine<T> = Box<dyn Machine<Output = T> + Send>;
 
-/// A page's machine, built once signed in.
-pub type Start<T> = Box<dyn FnOnce(Signed) -> BoxMachine<T> + Send>;
+/// A page's machine, built once signed in, stamped with `now_unix`.
+pub type Start<T> = Box<dyn FnOnce(Signed, u64) -> BoxMachine<T> + Send>;
 
 pub struct PageSpec<T> {
     pub name: &'static str,
@@ -128,7 +128,7 @@ pub const SEMESTERS: PageSpec<SemesterData> = PageSpec {
         Ok(one(
             (),
             |s, _| pages::semesters(s),
-            |page, _| timetable::parse_semid_timetable(page),
+            |page, _, now| timetable::parse_semid_timetable(page, now),
         ))
     },
 };
@@ -138,9 +138,11 @@ pub const ATTENDANCE: PageSpec<AttendanceData> = PageSpec {
     args: &[],
     file: "attendance.json",
     build: |q| {
-        Ok(one(q.semester_id()?, pages::attendance, |page, sem| {
-            attendance::parse_attendance(page, sem.as_str())
-        }))
+        Ok(one(
+            q.semester_id()?,
+            pages::attendance,
+            |page, sem, now| attendance::parse_attendance(page, sem.as_str(), now),
+        ))
     },
 };
 
@@ -157,12 +159,13 @@ pub const FULL_ATTENDANCE: PageSpec<FullAttendanceData> = PageSpec {
         Ok(one(
             input,
             |s, (sem, course, kind)| pages::full_attendance(s, sem, course, kind),
-            |page, (sem, course, kind)| {
+            |page, (sem, course, kind), now| {
                 attendance::parse_full_attendance(
                     page,
                     sem.as_str(),
                     course.as_str(),
                     kind.as_str(),
+                    now,
                 )
             },
         ))
@@ -174,8 +177,8 @@ pub const TIMETABLE: PageSpec<TimetableData> = PageSpec {
     args: &[],
     file: "timetable.json",
     build: |q| {
-        Ok(one(q.semester_id()?, pages::timetable, |page, sem| {
-            timetable::parse_timetable(page, sem.as_str())
+        Ok(one(q.semester_id()?, pages::timetable, |page, sem, now| {
+            timetable::parse_timetable(page, sem.as_str(), now)
         }))
     },
 };
@@ -185,8 +188,8 @@ pub const MARKS: PageSpec<MarksData> = PageSpec {
     args: &[],
     file: "marks.json",
     build: |q| {
-        Ok(one(q.semester_id()?, pages::marks, |page, sem| {
-            marks::parse_marks(page, sem.as_str())
+        Ok(one(q.semester_id()?, pages::marks, |page, sem, now| {
+            marks::parse_marks(page, sem.as_str(), now)
         }))
     },
 };
@@ -196,9 +199,11 @@ pub const EXAM_SCHEDULE: PageSpec<ExamScheduleData> = PageSpec {
     args: &[],
     file: "exam_schedule.json",
     build: |q| {
-        Ok(one(q.semester_id()?, pages::exam_schedule, |page, sem| {
-            exam_schedule::parse_schedule(page, sem.as_str())
-        }))
+        Ok(one(
+            q.semester_id()?,
+            pages::exam_schedule,
+            |page, sem, now| exam_schedule::parse_schedule(page, sem.as_str(), now),
+        ))
     },
 };
 
@@ -207,9 +212,11 @@ pub const GRADES: PageSpec<GradeViewData> = PageSpec {
     args: &[],
     file: "grades.json",
     build: |q| {
-        Ok(one(q.semester_id()?, pages::grade_view, |page, sem| {
-            grades::parse_grade_view(page, sem.as_str())
-        }))
+        Ok(one(
+            q.semester_id()?,
+            pages::grade_view,
+            |page, sem, now| grades::parse_grade_view(page, sem.as_str(), now),
+        ))
     },
 };
 
@@ -220,8 +227,8 @@ pub const ACADEMIC_CALENDAR: PageSpec<AcademicCalendarData> = PageSpec {
     file: "calendar.json",
     build: |q| {
         let semester = q.semester_id()?;
-        Ok(Box::new(move |s| -> BoxMachine<_> {
-            Box::new(pages::AcademicCalendar::new(s, semester))
+        Ok(Box::new(move |s, now| -> BoxMachine<_> {
+            Box::new(pages::AcademicCalendar::new(s, semester, now))
         }))
     },
 };
@@ -235,8 +242,8 @@ pub const GRADE_DETAILS: PageSpec<GradeDetailsData> = PageSpec {
         Ok(one(
             input,
             |s, (sem, course)| pages::grade_view_details(s, sem, course),
-            |page, (sem, course)| {
-                grades::parse_grade_view_details(page, sem.as_str(), course.as_str())
+            |page, (sem, course), now| {
+                grades::parse_grade_view_details(page, sem.as_str(), course.as_str(), now)
             },
         ))
     },
@@ -250,7 +257,7 @@ pub const GRADE_HISTORY: PageSpec<GradeHistoryData> = PageSpec {
         Ok(one(
             (),
             |s, _| pages::grade_history(s),
-            |page, _| grade_history::parse_grade_history(page),
+            |page, _, now| grade_history::parse_grade_history(page, now),
         ))
     },
 };
@@ -263,7 +270,7 @@ pub const BIOMETRIC: PageSpec<BiometricData> = PageSpec {
         Ok(one(
             BiometricDate::parse(q.arg("date"))?,
             pages::biometric,
-            |page, date| biometric::parse_biometric(page, date.as_str()),
+            |page, date, now| biometric::parse_biometric(page, date.as_str(), now),
         ))
     },
 };
@@ -276,7 +283,7 @@ pub const PROFILE: PageSpec<StudentProfile> = PageSpec {
         Ok(one(
             (),
             |s, _| pages::profile(s),
-            |page, _| profile::parse_profile(page),
+            |page, _, now| profile::parse_profile(page, now),
         ))
     },
 };
@@ -287,10 +294,10 @@ pub const MENTOR: PageSpec<MentorData> = PageSpec {
     args: &[],
     file: "mentor.json",
     build: |_| {
-        Ok(Box::new(|s| {
+        Ok(Box::new(|s, now| {
             Pages::boxed(
                 vec![pages::mentor_details(&s), pages::mentor_messages(&s)],
-                |found| mentor::parse_mentor(nth(&found, 0), nth(&found, 1)),
+                move |found| mentor::parse_mentor(nth(&found, 0), nth(&found, 1), now),
             )
         }))
     },
@@ -304,7 +311,7 @@ pub const GENERAL_OUTING: PageSpec<GeneralOutingData> = PageSpec {
         Ok(one(
             (),
             |s, _| outing::list(s, OutingKind::General),
-            |page, _| hostel::parse_general_outing(page),
+            |page, _, now| hostel::parse_general_outing(page, now),
         ))
     },
 };
@@ -317,7 +324,7 @@ pub const WEEKEND_OUTING: PageSpec<WeekendOutingData> = PageSpec {
         Ok(one(
             (),
             |s, _| outing::list(s, OutingKind::Weekend),
-            |page, _| hostel::parse_weekend_outing(page),
+            |page, _, now| hostel::parse_weekend_outing(page, now),
         ))
     },
 };
@@ -327,9 +334,11 @@ pub const COURSE_PAGE_COURSES: PageSpec<CoursePageCourses> = PageSpec {
     args: &[],
     file: "course_page.json",
     build: |q| {
-        Ok(one(q.semester_id()?, course_pages::courses, |page, sem| {
-            course_page::parse_courses(page, sem.as_str())
-        }))
+        Ok(one(
+            q.semester_id()?,
+            course_pages::courses,
+            |page, sem, now| course_page::parse_courses(page, sem.as_str(), now),
+        ))
     },
 };
 
@@ -345,7 +354,7 @@ pub const COURSE_PAGE_CLASSES: PageSpec<CoursePageClasses> = PageSpec {
         Ok(one(
             input,
             |s, (sem, course)| course_pages::classes(s, sem, course),
-            |page, (sem, course)| course_page::parse_classes(page, sem.as_str(), course),
+            |page, (sem, course), now| course_page::parse_classes(page, sem.as_str(), course, now),
         ))
     },
 };
@@ -363,7 +372,7 @@ pub const COURSE_PAGE_DETAIL: PageSpec<CoursePageDetail> = PageSpec {
         Ok(one(
             input,
             |s, (sem, erp, class)| course_pages::detail(s, sem, erp, class),
-            |page, (sem, erp, _)| course_page::parse_detail(page, sem.as_str(), erp),
+            |page, (sem, erp, _), now| course_page::parse_detail(page, sem.as_str(), erp, now),
         ))
     },
 };
@@ -372,11 +381,13 @@ pub const COURSE_PAGE_DETAIL: PageSpec<CoursePageDetail> = PageSpec {
 fn one<I: Send + 'static, T: 'static>(
     input: I,
     request: fn(&Signed, &I) -> Request,
-    parse: fn(&str, &I) -> T,
+    parse: fn(&str, &I, u64) -> T,
 ) -> Start<T> {
-    Box::new(move |s| {
+    Box::new(move |s, now| {
         let request = request(&s, &input);
-        Pages::boxed(vec![request], move |found| parse(nth(&found, 0), &input))
+        Pages::boxed(vec![request], move |found| {
+            parse(nth(&found, 0), &input, now)
+        })
     })
 }
 
@@ -521,7 +532,7 @@ mod tests {
 
     #[test]
     fn mentor_asks_for_both_pages_then_parses() {
-        let mut machine = (MENTOR.build)(&Query::NONE).unwrap()(signed());
+        let mut machine = (MENTOR.build)(&Query::NONE).unwrap()(signed(), 1_700_000_000);
         assert!(
             matches!(machine.start(), Step::Send(ref r) if r.url.ends_with("/viewProctorDetails"))
         );
@@ -530,13 +541,14 @@ mod tests {
         );
         assert!(matches!(
             machine.feed(page("<table></table>")),
-            Step::Done(Ok(_))
+            Step::Done(Ok(data)) if data.update_time == 1_700_000_000
         ));
     }
 
     #[test]
     fn one_page_sends_the_request_it_always_did() {
-        let mut machine = (TIMETABLE.build)(&Query::for_semester("AP2026")).unwrap()(signed());
+        let mut machine =
+            (TIMETABLE.build)(&Query::for_semester("AP2026")).unwrap()(signed(), 1_700_000_042);
         let Step::Send(request) = machine.start() else {
             panic!("no request");
         };
@@ -549,7 +561,7 @@ mod tests {
             b"_csrf=c&semesterSubId=AP2026&authorizedID=22BCE0001"
         );
         assert!(
-            matches!(machine.feed(page("<html></html>")), Step::Done(Ok(data)) if data.semester_id == "AP2026")
+            matches!(machine.feed(page("<html></html>")), Step::Done(Ok(data)) if data.semester_id == "AP2026" && data.update_time == 1_700_000_042)
         );
     }
 }

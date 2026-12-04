@@ -1,8 +1,6 @@
 //! Calendar days as numbers: days since 1970-01-01, in India's time zone
 //! where VTOP's dates are.
 
-use crate::now_unix;
-
 /// Seconds in one calendar day.
 pub const DAY_SECS: i64 = 86_400;
 
@@ -299,16 +297,6 @@ pub fn ist_unix_ms(day: i64, minute: i32) -> i64 {
     day * DAY_MS + i64::from(minute) * 60_000 - IST_OFFSET_MS
 }
 
-/// Today's day number in India (UTC+5:30).
-pub fn today_in_india() -> i64 {
-    ist_day_from_secs(now_unix() as i64)
-}
-
-/// Minutes since 1970-01-01 00:00 in India, now.
-pub fn minutes_in_india() -> i64 {
-    (now_unix() as i64 + IST_OFFSET_SECS).div_euclid(60)
-}
-
 /// Weekday for a day number (1970-01-01 was a Thursday).
 pub fn weekday(days: i64) -> Weekday {
     match (days + 3).rem_euclid(7) {
@@ -422,10 +410,5 @@ mod tests {
         assert_eq!(ist_day_and_minute(ist_unix_ms(day, 1439)), (day, 1439));
         // 24:00 IST rolls over to the next IST day.
         assert_eq!(ist_day_and_minute(ist_unix_ms(day, 1440)), (day + 1, 0));
-    }
-
-    #[test]
-    fn today_is_after_2026() {
-        assert!(today_in_india() >= day_number(1, 1, 2026));
     }
 }

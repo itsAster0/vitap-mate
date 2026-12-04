@@ -1,9 +1,10 @@
 //! Cookie jar and CSRF/auth state for one VTOP session.
 
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 use serde::{Deserialize, Serialize};
 
+use crate::clock::{SystemClock, VtopClock};
 use crate::inputs::RegistrationNumber;
 use crate::types::CookieNames;
 pub(crate) use vtop_proto::http::cookie_pairs as parse_cookie_pairs;
@@ -156,12 +157,49 @@ impl CookieStore for ResettableJar {
 
 /// The session's cookies: name and value per domain and path, with
 /// `Secure`, `Max-Age` and `Expires` honoured. Emptied in place on a reset.
-#[derive(Debug, Default)]
 pub struct ResettableJar {
     cookies: Mutex<Vec<Cookie>>,
+    clock: Mutex<Arc<dyn VtopClock>>,
+}
+
+impl std::fmt::Debug for ResettableJar {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("ResettableJar")
+            .field("cookies", &self.cookies)
+            .finish_non_exhaustive()
+    }
+}
+
+impl Default for ResettableJar {
+    fn default() -> Self {
+        Self::with_clock(Arc::new(SystemClock))
+    }
 }
 
 impl ResettableJar {
+    /// A jar whose cookie expiry (`Max-Age` / `Expires`) reads time from `clock`.
+    pub fn with_clock(clock: Arc<dyn VtopClock>) -> Self {
+        Self {
+            cookies: Mutex::new(Vec::new()),
+            clock: Mutex::new(clock),
+        }
+    }
+
+    pub(crate) fn set_clock(&self, clock: Arc<dyn VtopClock>) {
+        *self
+            .clock
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = clock;
+    }
+
+    fn now_unix(&self) -> u64 {
+        self.clock
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .now_unix()
+    }
+
     fn cookies(&self) -> MutexGuard<'_, Vec<Cookie>> {
         self.cookies
             .lock()
@@ -184,7 +222,7 @@ impl ResettableJar {
         let Some((_, host, path)) = url_parts(url) else {
             return;
         };
-        let now = crate::now_unix();
+        let now = self.now_unix();
         let mut cookies = self.cookies();
         for cookie in set_cookies
             .into_iter()
@@ -212,7 +250,7 @@ impl ResettableJar {
     pub fn header_for(&self, url: &str) -> Option<String> {
         let (scheme, host, path) = url_parts(url)?;
         let https = scheme.eq_ignore_ascii_case("https");
-        let now = crate::now_unix();
+        let now = self.now_unix();
         let header = self
             .cookies()
             .iter()
@@ -226,7 +264,7 @@ impl ResettableJar {
     /// Every live cookie as a URL and the `Set-Cookie` value that stores it
     /// there again, to move the cookies into another [`CookieStore`].
     pub fn set_cookie_lines(&self) -> Vec<(String, String)> {
-        let now = crate::now_unix();
+        let now = self.now_unix();
         self.cookies()
             .iter()
             .filter(|cookie| !cookie.expired(now))
@@ -604,5 +642,44 @@ mod tests {
         for secret in ["secret", "s9", "22BCE0001"] {
             assert!(!shown.contains(secret), "{secret} in {shown}");
         }
+    }
+
+    #[test]
+    fn resettable_jar_uses_injected_clock_for_expiry_and_lines() {
+        use std::future::Future;
+        use std::pin::Pin;
+        use std::sync::atomic::{AtomicU64, Ordering};
+        use std::time::Duration;
+
+        struct StepClock(AtomicU64);
+        impl VtopClock for StepClock {
+            fn now_unix(&self) -> u64 {
+                self.0.load(Ordering::SeqCst)
+            }
+            fn sleep(&self, _dur: Duration) -> Pin<Box<dyn Future<Output = ()> + Send>> {
+                Box::pin(async {})
+            }
+        }
+
+        let clock = Arc::new(StepClock(AtomicU64::new(1_800_000_000)));
+        let jar = ResettableJar::with_clock(clock.clone());
+        jar.set_cookies(
+            ["SID=live; Path=/vtop; Max-Age=60"],
+            "https://vtop.example.in/vtop/login",
+        );
+        assert_eq!(
+            jar.header_for("https://vtop.example.in/vtop/content")
+                .as_deref(),
+            Some("SID=live")
+        );
+
+        clock.0.store(1_800_000_040, Ordering::SeqCst);
+        let lines = jar.set_cookie_lines();
+        assert_eq!(lines.len(), 1);
+        assert!(lines[0].1.contains("Max-Age=20"), "{lines:?}");
+
+        clock.0.store(1_800_000_060, Ordering::SeqCst);
+        assert_eq!(jar.header_for("https://vtop.example.in/vtop/content"), None);
+        assert!(jar.set_cookie_lines().is_empty());
     }
 }

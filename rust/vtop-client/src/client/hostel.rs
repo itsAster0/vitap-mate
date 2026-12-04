@@ -20,7 +20,11 @@ impl VtopClient {
         application: &GeneralOutingApplication,
     ) -> VtopResult<OutingApplyResult> {
         let signed = self.signed("apply_general_outing").await?;
-        let machine = Apply::new(signed, Application::General(application.clone()));
+        let machine = Apply::new(
+            signed,
+            Application::General(application.clone()),
+            self.clock.now_unix(),
+        );
         self.run("apply_general_outing", machine).await
     }
 
@@ -29,25 +33,42 @@ impl VtopClient {
         application: &WeekendOutingApplication,
     ) -> VtopResult<OutingApplyResult> {
         let signed = self.signed("apply_weekend_outing").await?;
-        let machine = Apply::new(signed, Application::Weekend(application.clone()));
+        let machine = Apply::new(
+            signed,
+            Application::Weekend(application.clone()),
+            self.clock.now_unix(),
+        );
         self.run("apply_weekend_outing", machine).await
     }
 
     pub async fn cancel_general_outing(&self, id: &OutingPassId) -> VtopResult<OutingCancelResult> {
         let signed = self.signed("cancel_general_outing").await?;
-        let machine = Cancel::new(signed, OutingKind::General, id.clone());
+        let machine = Cancel::new(
+            signed,
+            OutingKind::General,
+            id.clone(),
+            self.clock.now_unix(),
+        );
         self.run("cancel_general_outing", machine).await
     }
 
     pub async fn cancel_weekend_outing(&self, id: &OutingPassId) -> VtopResult<OutingCancelResult> {
         let signed = self.signed("cancel_weekend_outing").await?;
-        let machine = Cancel::new(signed, OutingKind::Weekend, id.clone());
+        let machine = Cancel::new(
+            signed,
+            OutingKind::Weekend,
+            id.clone(),
+            self.clock.now_unix(),
+        );
         self.run("cancel_weekend_outing", machine).await
     }
 
     pub async fn outing_pass(&self, kind: OutingKind, id: &OutingPassId) -> VtopResult<Vec<u8>> {
         let signed = self.signed("get_outing_pass").await?;
-        let machine = OnePost::reading(outing::pass(&signed, kind, id), outing::read_pass);
+        let machine = OnePost::reading(
+            outing::pass(&signed, kind, id, self.clock.now_unix()),
+            outing::read_pass,
+        );
         self.run("get_outing_pass", machine).await
     }
 
@@ -59,7 +80,8 @@ impl VtopClient {
         id: &OutingPassId,
     ) -> VtopResult<FileLink> {
         let signed = self.signed("get_outing_pass").await?;
-        self.file_link(outing::pass(&signed, kind, id)).await
+        self.file_link(outing::pass(&signed, kind, id, self.clock.now_unix()))
+            .await
     }
 
     /// [`Self::outing_pass`] written to the file `to` (the app's transport
@@ -75,7 +97,11 @@ impl VtopClient {
         let context = "get_outing_pass";
         let signed = self.signed(context).await?;
         let (head, size) = self
-            .download(context, outing::pass(&signed, kind, id), to)
+            .download(
+                context,
+                outing::pass(&signed, kind, id, self.clock.now_unix()),
+                to,
+            )
             .await?;
         if let Err(error) = outing::read_pass(&head) {
             #[expect(

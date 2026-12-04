@@ -47,12 +47,3 @@ pub const VTOP_OTP_SENDER: &str = "noreply.sdc@vitap.ac.in";
 
 /// Intermediate CA VTOP sometimes fails to send in its chain.
 pub const VITAP_INTERMEDIATE_CA_PEM: &str = include_str!("../assets/sectigo_dv_r36.pem");
-
-use std::time::{SystemTime, UNIX_EPOCH};
-
-/// Seconds since the unix epoch; 1 if the clock is before it.
-pub fn now_unix() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(1, |elapsed| elapsed.as_secs())
-}

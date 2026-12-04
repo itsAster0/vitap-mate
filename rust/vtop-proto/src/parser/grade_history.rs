@@ -6,7 +6,6 @@ use std::sync::LazyLock;
 use scraper::{ElementRef, Html, Selector};
 
 use super::{Pick, TD, TR, selector, word_cell};
-use crate::now_unix;
 use crate::types::{
     GradeHistoryAttempt, GradeHistoryCgpa, GradeHistoryData, GradeHistoryRecord,
     GradeHistoryStudentInfo,
@@ -25,7 +24,7 @@ fn extract_text(el: Option<&ElementRef>) -> String {
     word_cell(el)
 }
 
-pub fn parse_grade_history(html: &str) -> GradeHistoryData {
+pub fn parse_grade_history(html: &str, now_unix: u64) -> GradeHistoryData {
     let document = Html::parse_document(html);
 
     let empty_student = GradeHistoryStudentInfo {
@@ -177,6 +176,6 @@ pub fn parse_grade_history(html: &str) -> GradeHistoryData {
         student,
         records,
         cgpa,
-        update_time: now_unix(),
+        update_time: now_unix,
     }
 }

@@ -18,6 +18,7 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use crate::client::{Hop, Transport, TransportError};
+use crate::clock::VtopClock;
 /// The OTP and forwarding-confirmation mail parser, always available.
 pub use vtop_proto::gmail::{
     Body, GMAIL_FORWARDING_SENDER, GmailConfirm, Header, Message, Part, SENDER,
@@ -54,10 +55,15 @@ pub struct GmailAccess {
 }
 
 impl GmailAccess {
+    /// True when the token is expired or will be within `margin` at `now_unix`.
+    pub fn expires_within_at(&self, now_unix: u64, margin: Duration) -> bool {
+        self.expires_at
+            .is_some_and(|expires_at| expires_at <= now_unix.saturating_add(margin.as_secs()))
+    }
+
     /// True when the token is expired or will be within `margin`.
     pub fn expires_within(&self, margin: Duration) -> bool {
-        self.expires_at
-            .is_some_and(|expires_at| expires_at <= crate::now_unix() + margin.as_secs())
+        self.expires_within_at(crate::now_unix(), margin)
     }
 }
 
@@ -179,11 +185,24 @@ impl From<GmailApiError> for GmailOtpError {
 }
 
 /// Transport-agnostic client for Google OAuth2 and the Gmail REST API.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct GmailClient {
     transport: Arc<dyn Transport>,
+    clock: Option<Arc<dyn VtopClock>>,
     token_url: String,
     timeout: Duration,
+}
+
+impl fmt::Debug for GmailClient {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("GmailClient")
+            .field("transport", &self.transport)
+            .field("custom_clock", &self.clock.is_some())
+            .field("token_url", &self.token_url)
+            .field("timeout", &self.timeout)
+            .finish()
+    }
 }
 
 impl GmailClient {
@@ -191,6 +210,7 @@ impl GmailClient {
     pub fn new(transport: Arc<dyn Transport>) -> Self {
         Self {
             transport,
+            clock: None,
             token_url: TOKEN_URL.to_owned(),
             timeout: DEFAULT_TIMEOUT,
         }
@@ -212,6 +232,18 @@ impl GmailClient {
     pub fn with_timeout(mut self, timeout: Duration) -> Self {
         self.timeout = timeout;
         self
+    }
+
+    /// Uses `clock` for token expiry checks, polling deadlines and sleeps.
+    pub fn with_clock(mut self, clock: Arc<dyn VtopClock>) -> Self {
+        self.clock = Some(clock);
+        self
+    }
+
+    fn now_unix(&self) -> u64 {
+        self.clock
+            .as_ref()
+            .map_or_else(crate::now_unix, |clock| clock.now_unix())
     }
 
     /// Exchanges an OAuth2 authorization code (with PKCE verifier) for tokens.
@@ -369,7 +401,7 @@ impl GmailClient {
         issued_at_secs: u64,
         tried: &HashSet<String>,
     ) -> Result<Option<GmailOtp>, GmailOtpError> {
-        if access.expires_within(Duration::from_secs(5)) {
+        if access.expires_within_at(self.now_unix(), Duration::from_secs(5)) {
             return Err(GmailOtpError::Unauthorized);
         }
         self.find_otp(&access.access_token, issued_at_secs, tried)
@@ -386,7 +418,11 @@ impl GmailClient {
         wait: Duration,
         tried: &HashSet<String>,
     ) -> Result<GmailOtp, GmailOtpError> {
-        let deadline = Instant::now() + wait;
+        let deadline_unix = self
+            .clock
+            .as_ref()
+            .map(|clock| clock.now_unix().saturating_add(wait.as_secs()));
+        let deadline = deadline_unix.is_none().then(|| Instant::now() + wait);
         loop {
             if let Some(found) = self
                 .find_otp_with_access(access, issued_at_secs, tried)
@@ -394,14 +430,28 @@ impl GmailClient {
             {
                 return Ok(found);
             }
-            if Instant::now() + POLL_EVERY > deadline {
-                return Err(GmailOtpError::NotFound);
+            if let Some(clock) = &self.clock {
+                if deadline_unix
+                    .is_some_and(|end| clock.now_unix().saturating_add(POLL_EVERY.as_secs()) > end)
+                {
+                    return Err(GmailOtpError::NotFound);
+                }
+                // Stop before the token lapses rather than failing mid-poll.
+                if access.expires_within_at(clock.now_unix(), POLL_EVERY + Duration::from_secs(5)) {
+                    return Err(GmailOtpError::Unauthorized);
+                }
+                clock.sleep(POLL_EVERY).await;
+            } else {
+                if deadline.is_some_and(|end| Instant::now() + POLL_EVERY > end) {
+                    return Err(GmailOtpError::NotFound);
+                }
+                // Stop before the token lapses rather than failing mid-poll.
+                if access.expires_within_at(crate::now_unix(), POLL_EVERY + Duration::from_secs(5))
+                {
+                    return Err(GmailOtpError::Unauthorized);
+                }
+                self.transport.pause(POLL_EVERY).await;
             }
-            // Stop before the token lapses rather than failing mid-poll.
-            if access.expires_within(POLL_EVERY + Duration::from_secs(5)) {
-                return Err(GmailOtpError::Unauthorized);
-            }
-            self.transport.pause(POLL_EVERY).await;
         }
     }
 
@@ -959,5 +1009,59 @@ mod tests {
         assert_eq!(seen.len(), 2);
         assert_eq!(seen[1].url, REVOKE_URL);
         assert_eq!(String::from_utf8_lossy(&seen[1].body), "token=r-tok");
+    }
+
+    #[tokio::test]
+    async fn wait_for_otp_uses_injected_clock_for_expiry_and_sleep() {
+        use std::sync::atomic::{AtomicU64, Ordering};
+
+        struct FakeClock {
+            now: AtomicU64,
+            sleeps: Mutex<Vec<Duration>>,
+        }
+        impl VtopClock for FakeClock {
+            fn now_unix(&self) -> u64 {
+                self.now.load(Ordering::SeqCst)
+            }
+            fn sleep(&self, dur: Duration) -> Pin<Box<dyn Future<Output = ()> + Send>> {
+                self.sleeps.lock().unwrap().push(dur);
+                self.now.fetch_add(dur.as_secs(), Ordering::SeqCst);
+                Box::pin(async {})
+            }
+        }
+
+        let clock = Arc::new(FakeClock {
+            now: AtomicU64::new(1_800_000_000),
+            sleeps: Mutex::new(Vec::new()),
+        });
+        let transport = Arc::new(MockTransport::default());
+        let client = GmailClient::new(transport.clone()).with_clock(clock.clone());
+        let issued_at: u64 = 1_800_000_000;
+
+        // First poll empty, second poll finds the OTP after fake clock sleep.
+        transport.push_json(200, json!({ "messages": [] }));
+        transport.push_json(200, json!({ "messages": [{ "id": "m1" }] }));
+        transport.push_json(200, message_json("m1", issued_at * 1000, "998877"));
+
+        let access = GmailAccess {
+            access_token: "ya29.tok".into(),
+            delete_after_reading: false,
+            expires_at: Some(1_800_000_120),
+        };
+        let found = client
+            .wait_for_otp(&access, issued_at, Duration::from_secs(10), &HashSet::new())
+            .await
+            .unwrap();
+        assert_eq!(found.code, "998877");
+        assert_eq!(*clock.sleeps.lock().unwrap(), vec![POLL_EVERY]);
+        assert!(transport.pauses.lock().unwrap().is_empty());
+
+        // When the fake clock passes expiry, find_otp_with_access refuses up front.
+        clock.now.store(1_800_000_116, Ordering::SeqCst);
+        let err = client
+            .find_otp_with_access(&access, issued_at, &HashSet::new())
+            .await
+            .unwrap_err();
+        assert_eq!(err, GmailOtpError::Unauthorized);
     }
 }

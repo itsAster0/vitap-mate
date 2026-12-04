@@ -32,7 +32,7 @@ impl VtopClient {
 
     async fn open_course_page_file(&self, path: &CourseFilePath) -> VtopResult<CourseFileDownload> {
         let signed = self.signed("get_course_page_file").await?;
-        let request = course_pages::file(&signed, path, vtop_proto::now_unix());
+        let request = course_pages::file(&signed, path, self.clock.now_unix());
         self.open_course_file("get_course_page_file", request).await
     }
 
@@ -43,8 +43,7 @@ impl VtopClient {
     ) -> VtopResult<CourseFileDownload> {
         let class_id = plain_id(class_id, "class id")?;
         let signed = self.signed("get_course_plan").await?;
-        let request =
-            course_pages::course_plan(&signed, semester, class_id, vtop_proto::now_unix());
+        let request = course_pages::course_plan(&signed, semester, class_id, self.clock.now_unix());
         self.open_course_file("get_course_page_file", request).await
     }
 
@@ -54,7 +53,7 @@ impl VtopClient {
     /// so the downloader can save it under that name.
     pub async fn course_page_file_link(&self, path: &CourseFilePath) -> VtopResult<FileLink> {
         let signed = self.signed("get_course_page_file").await?;
-        self.file_link(course_pages::file(&signed, path, vtop_proto::now_unix()))
+        self.file_link(course_pages::file(&signed, path, self.clock.now_unix()))
             .await
     }
 
@@ -70,7 +69,7 @@ impl VtopClient {
             &signed,
             semester,
             class_id,
-            vtop_proto::now_unix(),
+            self.clock.now_unix(),
         ))
         .await
     }
@@ -94,7 +93,7 @@ impl VtopClient {
     /// the system download manager save it under a proper name.
     pub async fn course_page_file_info(&self, path: &CourseFilePath) -> VtopResult<CourseFileInfo> {
         let signed = self.signed("get_course_page_file_info").await?;
-        let request = course_pages::file(&signed, path, vtop_proto::now_unix());
+        let request = course_pages::file(&signed, path, self.clock.now_unix());
         let (_, info) = self
             .send_course_file("get_course_page_file_info", request, true)
             .await?;
@@ -109,8 +108,7 @@ impl VtopClient {
     ) -> VtopResult<CourseFileInfo> {
         let class_id = plain_id(class_id, "class id")?;
         let signed = self.signed("get_course_plan_info").await?;
-        let request =
-            course_pages::course_plan(&signed, semester, class_id, vtop_proto::now_unix());
+        let request = course_pages::course_plan(&signed, semester, class_id, self.clock.now_unix());
         let (_, info) = self
             .send_course_file("get_course_page_file_info", request, true)
             .await?;

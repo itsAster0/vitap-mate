@@ -12,6 +12,14 @@ pub const DEVICE: &str = "x-vm-device";
 pub const TIME: &str = "x-vm-time";
 pub const SIG: &str = "x-vm-sig";
 
+/// A new seed drawn from a caller-supplied random byte source, base64url.
+/// For deterministic simulation and tests; production callers use [`generate_seed`].
+pub fn generate_seed_with_rng(mut fill: impl FnMut(&mut [u8])) -> String {
+    let mut seed = [0u8; 32];
+    fill(&mut seed);
+    URL_SAFE_NO_PAD.encode(seed)
+}
+
 /// A new seed, base64url. It stays on the phone.
 // No key is better than a weak one: without the OS random source this
 // aborts. Making it fallible changes the callers in vmate-core and vtop-engine.
@@ -20,9 +28,7 @@ pub const SIG: &str = "x-vm-sig";
     reason = "no key is better than a weak one: abort without the OS random source"
 )]
 pub fn generate_seed() -> String {
-    let mut seed = [0u8; 32];
-    getrandom::fill(&mut seed).expect("the OS random source");
-    URL_SAFE_NO_PAD.encode(seed)
+    generate_seed_with_rng(|buf| getrandom::fill(buf).expect("the OS random source"))
 }
 
 fn signing_key(seed: &str) -> Option<SigningKey> {
@@ -208,5 +214,27 @@ mod tests {
             &hex::encode(Sha256::digest(hex::decode(key).unwrap()))[..32]
         );
         assert_eq!(device_id("not base64!"), None);
+    }
+
+    #[test]
+    fn generate_seed_with_rng_is_deterministic() {
+        let fill = |mut state: u64| {
+            move |buf: &mut [u8]| {
+                for byte in buf.iter_mut() {
+                    state = state
+                        .wrapping_mul(6_364_136_223_846_793_005)
+                        .wrapping_add(1);
+                    *byte = (state >> 56) as u8;
+                }
+            }
+        };
+        let a = generate_seed_with_rng(fill(42));
+        let b = generate_seed_with_rng(fill(42));
+        let c = generate_seed_with_rng(fill(43));
+        assert_eq!(a, b);
+        assert_ne!(a, c);
+        assert_eq!(public_key(&a), public_key(&b));
+        assert_ne!(public_key(&a), public_key(&c));
+        assert_eq!(URL_SAFE_NO_PAD.decode(&a).unwrap().len(), 32);
     }
 }

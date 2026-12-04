@@ -23,36 +23,37 @@ fn main() {
     let read = |name: &str| std::fs::read_to_string(dir.join(format!("{name}.html"))).ok();
 
     type Parse = fn(&str);
+    const NOW: u64 = 1_700_000_000;
     let parsers: [(&str, Parse); 10] = [
         ("attendance", |html| {
-            std::hint::black_box(attendance::parse_attendance(html, "S"));
+            std::hint::black_box(attendance::parse_attendance(html, "S", NOW));
         }),
         ("full_attendance", |html| {
-            std::hint::black_box(attendance::parse_full_attendance(html, "S", "C", "T"));
+            std::hint::black_box(attendance::parse_full_attendance(html, "S", "C", "T", NOW));
         }),
         ("semesters", |html| {
-            std::hint::black_box(timetable::parse_semid_timetable(html));
+            std::hint::black_box(timetable::parse_semid_timetable(html, NOW));
         }),
         ("timetable", |html| {
-            std::hint::black_box(timetable::parse_timetable(html, "S"));
+            std::hint::black_box(timetable::parse_timetable(html, "S", NOW));
         }),
         ("marks", |html| {
-            std::hint::black_box(marks::parse_marks(html, "S"));
+            std::hint::black_box(marks::parse_marks(html, "S", NOW));
         }),
         ("exam_schedule", |html| {
-            std::hint::black_box(exam_schedule::parse_schedule(html, "S"));
+            std::hint::black_box(exam_schedule::parse_schedule(html, "S", NOW));
         }),
         ("grade_view", |html| {
-            std::hint::black_box(grades::parse_grade_view(html, "S"));
+            std::hint::black_box(grades::parse_grade_view(html, "S", NOW));
         }),
         ("grade_details", |html| {
-            std::hint::black_box(grades::parse_grade_view_details(html, "S", "C"));
+            std::hint::black_box(grades::parse_grade_view_details(html, "S", "C", NOW));
         }),
         ("grade_history", |html| {
-            std::hint::black_box(grade_history::parse_grade_history(html));
+            std::hint::black_box(grade_history::parse_grade_history(html, NOW));
         }),
         ("biometric", |html| {
-            std::hint::black_box(biometric::parse_biometric(html, "01/01/2026"));
+            std::hint::black_box(biometric::parse_biometric(html, "01/01/2026", NOW));
         }),
     ];
 

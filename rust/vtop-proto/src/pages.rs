@@ -6,7 +6,6 @@ use crate::error::VtopResult;
 use crate::http::{Request, Response, url_encode};
 use crate::inputs::{BiometricDate, CourseId, CourseType, SemesterId};
 use crate::machine::{Machine, Signed, Step, signed_page};
-use crate::now_unix;
 use crate::parser::calendar;
 use crate::types::{AcademicCalendarData, CalendarEntry};
 
@@ -175,6 +174,7 @@ pub fn biometric(s: &Signed, date: &BiometricDate) -> Request {
 pub struct AcademicCalendar {
     signed: Signed,
     semester: SemesterId,
+    now_unix: u64,
     /// Months still to fetch, last first; `None` until the list arrives.
     months: Option<Vec<String>>,
     /// The month the last request asked for.
@@ -183,10 +183,11 @@ pub struct AcademicCalendar {
 }
 
 impl AcademicCalendar {
-    pub fn new(signed: Signed, semester: SemesterId) -> Self {
+    pub fn new(signed: Signed, semester: SemesterId, now_unix: u64) -> Self {
         Self {
             signed,
             semester,
+            now_unix,
             months: None,
             asked: String::new(),
             entries: Vec::new(),
@@ -200,7 +201,7 @@ impl AcademicCalendar {
             return Step::Done(Ok(AcademicCalendarData {
                 entries,
                 semester_id: self.semester.as_str().to_string(),
-                update_time: now_unix(),
+                update_time: self.now_unix,
             }));
         };
         let request = calendar_month(&self.signed, &self.semester, &cal_date);
@@ -296,7 +297,11 @@ mod tests {
         .unwrap();
         let listed = calendar::parse_calendar_months(&months);
         assert!(listed.len() > 1, "fixture lists months");
-        let mut machine = AcademicCalendar::new(signed(), SemesterId::parse("AP2026").unwrap());
+        let mut machine = AcademicCalendar::new(
+            signed(),
+            SemesterId::parse("AP2026").unwrap(),
+            1_700_000_000,
+        );
         assert!(
             matches!(machine.start(), Step::Send(ref r) if r.url.ends_with("/getDateForSemesterPreview"))
         );
@@ -322,7 +327,11 @@ mod tests {
 
     #[test]
     fn calendar_stops_on_an_expired_session() {
-        let mut machine = AcademicCalendar::new(signed(), SemesterId::parse("AP2026").unwrap());
+        let mut machine = AcademicCalendar::new(
+            signed(),
+            SemesterId::parse("AP2026").unwrap(),
+            1_700_000_000,
+        );
         machine.start();
         let expired = Response {
             status: 302,

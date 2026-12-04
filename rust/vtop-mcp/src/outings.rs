@@ -444,10 +444,11 @@ impl VtopTools {
             let Some(student) = form.student.as_ref() else {
                 return tool_error(closed(&form.notice));
             };
-            if let Some(problem) = check_weekend_outing(&form, &application)
+            let today_ist = ist_day(now_unix() as i64 * 1000);
+            if let Some(problem) = check_weekend_outing(&form, &application, i64::from(today_ist))
                 .err()
                 .map(|error| error.to_string())
-                .or_else(|| weekend_problem(&form, &application, ist_day(now_unix() as i64 * 1000)))
+                .or_else(|| weekend_problem(&form, &application, today_ist))
             {
                 return tool_error(format!("VTOP would not take this request: {problem}"));
             }

@@ -7,7 +7,6 @@ use std::sync::LazyLock;
 use scraper::{ElementRef, Html, Selector};
 
 use super::{Pick, TD, TR, compact_text, selector};
-use crate::now_unix;
 use crate::types::{
     ClassKind, SemesterData, SemesterInfo, TimetableCourse, TimetableData, TimetableSlot,
 };
@@ -216,7 +215,7 @@ fn parse_grid(grid: ElementRef<'_>, registration: &Registration) -> Vec<Timetabl
     slots
 }
 
-pub fn parse_timetable(html: &str, sem: &str) -> TimetableData {
+pub fn parse_timetable(html: &str, sem: &str, now_unix: u64) -> TimetableData {
     let document = Html::parse_document(html);
     let mut tables = document.pick(&TBODY);
     let registration = tables.next().map_or_default(Registration::parse);
@@ -228,13 +227,13 @@ pub fn parse_timetable(html: &str, sem: &str) -> TimetableData {
         slots,
         courses: registration.courses,
         semester_id: sem.to_string(),
-        update_time: now_unix(),
+        update_time: now_unix,
     }
 }
 
 /// The semester picker on the timetable page. The first option is the
 /// "choose" placeholder.
-pub fn parse_semid_timetable(html: &str) -> SemesterData {
+pub fn parse_semid_timetable(html: &str, now_unix: u64) -> SemesterData {
     let document = Html::parse_document(html);
     let semesters = document
         .pick(&SEMESTER_OPTION)
@@ -250,7 +249,7 @@ pub fn parse_semid_timetable(html: &str) -> SemesterData {
         .collect();
     SemesterData {
         semesters,
-        update_time: now_unix(),
+        update_time: now_unix,
     }
 }
 
@@ -281,7 +280,7 @@ mod tests {
             cells("10:40"),
         );
 
-        let timetable = parse_timetable(&html, "AP2026");
+        let timetable = parse_timetable(&html, "AP2026", 0);
         let theory = timetable
             .slots
             .iter()

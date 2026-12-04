@@ -19,6 +19,7 @@
 )]
 
 pub mod client;
+pub mod clock;
 pub mod config;
 pub mod gmail;
 pub mod session;
@@ -29,11 +30,12 @@ pub fn solve_captcha(data_url: &str) -> Result<String, String> {
     vtop_proto::captcha::solve_data_url(data_url)
 }
 pub use client::VtopClient;
+pub use clock::{SystemClock, VtopClock, now_unix};
 pub use config::VtopConfig;
 pub use session::SessionState;
 pub use vmate_shared::mail_seal;
 pub use vtop_proto::{VTOP_HOST, VTOP_ORIGIN, VTOP_OTP_SENDER, VtopError, VtopResult};
 pub use vtop_proto::{
-    course_pages, dates, error, http, inputs, login, machine, now_unix, otp, outing, pages, parser,
-    spec, types,
+    course_pages, dates, error, http, inputs, login, machine, otp, outing, pages, parser, spec,
+    types,
 };

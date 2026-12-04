@@ -6,12 +6,11 @@
 //! the time in India: one copy that the app's sheets and the MCP tools both
 //! check against, each with its own messages.
 
-use crate::dates::{today_in_india, weekday};
+use crate::dates::{ist_day_from_secs, weekday};
 use crate::error::{VtopError, VtopResult};
 use crate::http::{Request, Response, form_encode, http_date};
 use crate::inputs::{ContactNumber, OutingDate, OutingPassId, OutingTime};
 use crate::machine::{Machine, Signed, Step, is_login_url, signed_page};
-use crate::now_unix;
 use crate::parser::hostel;
 use crate::types::{
     GeneralOutingData, OutingApplyResult, OutingCancelResult, OutingStudent, WeekendOutingData,
@@ -70,7 +69,7 @@ pub fn list(s: &Signed, kind: OutingKind) -> Request {
 }
 
 /// The pass PDF of an approved outing.
-pub fn pass(s: &Signed, kind: OutingKind, id: &OutingPassId) -> Request {
+pub fn pass(s: &Signed, kind: OutingKind, id: &OutingPassId, now_unix: u64) -> Request {
     let path = match kind {
         OutingKind::General => "/vtop/hostel/downloadLeavePass/",
         OutingKind::Weekend => "/vtop/hostel/downloadOutingForm/",
@@ -78,7 +77,7 @@ pub fn pass(s: &Signed, kind: OutingKind, id: &OutingPassId) -> Request {
     let query = form_encode(&[
         ("authorizedID", &s.registration_number),
         ("_csrf", &s.csrf),
-        ("x", &http_date(now_unix())),
+        ("x", &http_date(now_unix)),
     ]);
     Request::get(format!(
         "{}?{query}",
@@ -133,15 +132,17 @@ impl Application {
 pub struct Apply {
     signed: Signed,
     application: Application,
+    now_unix: u64,
     /// Requests on the list before applying, once it is read.
     before: Option<usize>,
 }
 
 impl Apply {
-    pub fn new(signed: Signed, application: Application) -> Self {
+    pub fn new(signed: Signed, application: Application, now_unix: u64) -> Self {
         Self {
             signed,
             application,
+            now_unix,
             before: None,
         }
     }
@@ -149,10 +150,10 @@ impl Apply {
     /// The save request for VTOP's form, or the answer without sending.
     fn save(&mut self, page: &str) -> Result<Request, VtopResult<OutingApplyResult>> {
         let s = &self.signed;
-        let x = http_date(now_unix());
+        let x = http_date(self.now_unix);
         let (path, mut fields) = match &self.application {
             Application::General(application) => {
-                let form = hostel::parse_general_outing(page);
+                let form = hostel::parse_general_outing(page, self.now_unix);
                 let Some(student) = form.student.as_ref() else {
                     return Err(Ok(form_closed(&form.notice)));
                 };
@@ -172,11 +173,12 @@ impl Apply {
                 ("/vtop/hostel/saveGeneralOutingForm", fields)
             }
             Application::Weekend(application) => {
-                let form = hostel::parse_weekend_outing(page);
+                let form = hostel::parse_weekend_outing(page, self.now_unix);
                 let Some(student) = form.student.as_ref() else {
                     return Err(Ok(form_closed(&form.notice)));
                 };
-                let purpose = check_weekend_outing(&form, application).map_err(Err)?;
+                let today_ist = ist_day_from_secs(self.now_unix as i64);
+                let purpose = check_weekend_outing(&form, application, today_ist).map_err(Err)?;
                 self.before = Some(form.records.len());
                 let mut fields = student_fields(&s.registration_number, student, "BookingId");
                 fields.extend([
@@ -226,15 +228,17 @@ pub struct Cancel {
     signed: Signed,
     kind: OutingKind,
     id: OutingPassId,
+    now_unix: u64,
     sent: bool,
 }
 
 impl Cancel {
-    pub fn new(signed: Signed, kind: OutingKind, id: OutingPassId) -> Self {
+    pub fn new(signed: Signed, kind: OutingKind, id: OutingPassId, now_unix: u64) -> Self {
         Self {
             signed,
             kind,
             id,
+            now_unix,
             sent: false,
         }
     }
@@ -257,11 +261,11 @@ impl Machine for Cancel {
         }
         let id = self.id.as_str();
         let cancellable = match self.kind {
-            OutingKind::General => hostel::parse_general_outing(&page)
+            OutingKind::General => hostel::parse_general_outing(&page, self.now_unix)
                 .records
                 .iter()
                 .any(|r| r.cancel_id == id),
-            OutingKind::Weekend => hostel::parse_weekend_outing(&page)
+            OutingKind::Weekend => hostel::parse_weekend_outing(&page, self.now_unix)
                 .records
                 .iter()
                 .any(|r| r.cancel_id == id),
@@ -277,7 +281,7 @@ impl Machine for Cancel {
             OutingKind::Weekend => "/vtop/hostel/deleteBookingInfo",
         };
         let s = &self.signed;
-        let x = http_date(now_unix());
+        let x = http_date(self.now_unix);
         let request = Request::form(
             s.url(path),
             &[
@@ -305,9 +309,10 @@ pub fn check_general_outing(
 pub fn check_weekend_outing(
     form: &WeekendOutingData,
     application: &WeekendOutingApplication,
+    today_ist: i64,
 ) -> VtopResult<String> {
     let purpose = limited_text(&application.purpose, "purpose", form.purpose_max_length)?;
-    if application.date.day_number() <= today_in_india() {
+    if application.date.day_number() <= today_ist {
         return Err(invalid(
             "a weekend outing cannot be applied for on its own day",
         ));
@@ -765,6 +770,7 @@ data-bookingId="L1">x</button></td><td>Waiting</td><td></td></tr></tbody></table
             signed(),
             OutingKind::General,
             OutingPassId::parse("L1").unwrap(),
+            1_794_165_073,
         );
         assert!(
             matches!(machine.start(), Step::Send(ref r) if r.url.ends_with("/StudentGeneralOuting"))
@@ -791,6 +797,7 @@ data-bookingId="L1">x</button></td><td>Waiting</td><td></td></tr></tbody></table
             signed(),
             OutingKind::General,
             OutingPassId::parse("L9").unwrap(),
+            1_794_165_073,
         );
         machine.start();
         assert!(matches!(
@@ -809,7 +816,7 @@ data-bookingId="L1">x</button></td><td>Waiting</td><td></td></tr></tbody></table
             in_date: OutingDate::parse("05-Jan-2030").unwrap(),
             in_time: OutingTime::new(18, 0).unwrap(),
         });
-        let mut machine = Apply::new(signed(), application);
+        let mut machine = Apply::new(signed(), application, 1_794_165_073);
         assert!(
             matches!(machine.start(), Step::Send(ref r) if r.url.ends_with("/StudentGeneralOuting"))
         );
@@ -824,6 +831,7 @@ data-bookingId="L1">x</button></td><td>Waiting</td><td></td></tr></tbody></table
             &signed(),
             OutingKind::Weekend,
             &OutingPassId::parse("B7").unwrap(),
+            1_794_165_073,
         );
         assert!(request.url.starts_with("https://vtop.example/vtop/hostel/downloadOutingForm/B7?authorizedID=22BCE0001&_csrf=c&x="));
         let pdf = Response {

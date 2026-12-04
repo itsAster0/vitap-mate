@@ -28,7 +28,7 @@ impl VtopClient {
         state.session.set_authenticated(true);
         state.session.set_cookie_external(false);
         state.auth_stage = AuthStage::Idle;
-        state.logged_in_at = Some(crate::now_unix());
+        state.logged_in_at = Some(self.clock.now_unix());
         drop(state);
         self.auth_log(Level::Info, "finish", message);
     }
@@ -66,7 +66,7 @@ impl VtopClient {
     /// Asks VTOP to mail a new code; when it was issued (unix seconds).
     pub async fn resend_security_otp(&mut self) -> VtopResult<u64> {
         let csrf = self.otp_pending()?;
-        let machine = ResendOtp::new(&self.config.base_url, &csrf);
+        let machine = ResendOtp::new(&self.config.base_url, &csrf, self.clock.now_unix());
         let issued_at_unix_seconds = self.run("resend_security_otp", machine).await?;
         // The new code's mail is dated from now: an older one is turned down by auto-fill.
         self.state().auth_stage = AuthStage::AwaitingOtp {

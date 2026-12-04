@@ -10,7 +10,6 @@ use std::sync::LazyLock;
 use scraper::{ElementRef, Html, Selector};
 
 use super::{Pick, TD, TR, selector, word_text};
-use crate::now_unix;
 use crate::types::{ProfileField, ProfileGroup, ProfileSection, StudentProfile};
 
 pub(super) static LABEL: LazyLock<Option<Selector>> = LazyLock::new(|| selector("label"));
@@ -22,7 +21,7 @@ pub(super) static SECTION: LazyLock<Option<Selector>> =
 pub(super) static SECTION_TITLE: LazyLock<Option<Selector>> =
     LazyLock::new(|| selector(".accordion-header"));
 
-pub fn parse_profile(html: &str) -> StudentProfile {
+pub fn parse_profile(html: &str, now_unix: u64) -> StudentProfile {
     let document = Html::parse_document(html);
     let header = header_fields(&document);
     let header_value = |key: &str| {
@@ -64,7 +63,7 @@ pub fn parse_profile(html: &str) -> StudentProfile {
         school: header_value("SCHOOL NAME"),
         photo: photo(&document),
         sections,
-        update_time: now_unix(),
+        update_time: now_unix,
     }
 }
 
@@ -159,7 +158,7 @@ mod tests {
               <tr><td colspan="3">CURRENT ADDRESS</td></tr>
               <tr><td>CITY</td><td>GUNTUR</td><td></td></tr></table></div>
             <div class="accordion-item"><h2 class="accordion-header">EMPTY</h2></div>"#;
-        let profile = parse_profile(html);
+        let profile = parse_profile(html, 0);
         assert_eq!(profile.name, "JANE DOE");
         assert_eq!(profile.registration_number, "24ABC0001");
         assert_eq!(profile.program, "BTECH - CSE");

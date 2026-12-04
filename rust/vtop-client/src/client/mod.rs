@@ -19,6 +19,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use log::{error, info, warn};
 
+use crate::clock::{SystemClock, VtopClock};
 use crate::config::VtopConfig;
 use crate::error::{VtopError, VtopResult};
 use crate::inputs::{Password, RegistrationNumber, Username};
@@ -85,10 +86,25 @@ struct AuthorizedRequest {
     registration_number: RegistrationNumber,
 }
 
+enum Jar {
+    Default(Arc<ResettableJar>),
+    Custom(Arc<dyn CookieStore>),
+}
+
+impl Jar {
+    fn as_store(&self) -> &dyn CookieStore {
+        match self {
+            Self::Default(jar) => jar.as_ref(),
+            Self::Custom(store) => store.as_ref(),
+        }
+    }
+}
+
 pub struct VtopClient {
     transport: Arc<dyn Transport>,
     config: Arc<VtopConfig>,
-    jar: Arc<dyn CookieStore>,
+    jar: Jar,
+    clock: Arc<dyn VtopClock>,
     credentials: Option<Credentials>,
     state: Mutex<ClientState>,
     /// Serialises session validation so concurrent fetches on a restored
@@ -108,11 +124,24 @@ impl std::fmt::Debug for VtopClient {
 }
 
 /// Builds a [`VtopClient`] for credentials, a saved session, or both.
-#[derive(Debug, Default)]
+#[derive(Default)]
 pub struct VtopClientBuilder {
     config: VtopConfig,
     transport: Option<Arc<dyn Transport>>,
     cookies: Option<Arc<dyn CookieStore>>,
+    clock: Option<Arc<dyn VtopClock>>,
+}
+
+impl std::fmt::Debug for VtopClientBuilder {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("VtopClientBuilder")
+            .field("config", &self.config)
+            .field("transport", &self.transport)
+            .field("cookies", &self.cookies)
+            .field("custom_clock", &self.clock.is_some())
+            .finish()
+    }
 }
 
 impl VtopClientBuilder {
@@ -133,10 +162,18 @@ impl VtopClientBuilder {
         self
     }
 
+    /// Uses `clock` for timestamps, cookie expiry and retry pauses instead of [`SystemClock`].
+    pub fn clock(mut self, clock: Arc<dyn VtopClock>) -> Self {
+        self.clock = Some(clock);
+        self
+    }
+
     fn build(self, credentials: Option<Credentials>) -> VtopResult<VtopClient> {
-        let jar = self
-            .cookies
-            .unwrap_or_else(|| Arc::new(ResettableJar::default()));
+        let clock: Arc<dyn VtopClock> = self.clock.unwrap_or_else(|| Arc::new(SystemClock));
+        let jar = match self.cookies {
+            Some(store) => Jar::Custom(store),
+            None => Jar::Default(Arc::new(ResettableJar::with_clock(clock.clone()))),
+        };
         let transport = match self.transport {
             Some(transport) => transport,
             None => default_transport(&self.config)?,
@@ -145,6 +182,7 @@ impl VtopClientBuilder {
             transport,
             config: Arc::new(self.config),
             jar,
+            clock,
             credentials,
             state: Mutex::new(ClientState {
                 session: SessionManager::new(),
@@ -184,6 +222,21 @@ impl VtopClientBuilder {
 impl VtopClient {
     pub fn builder() -> VtopClientBuilder {
         VtopClientBuilder::default()
+    }
+
+    /// Replaces this client's clock (and its default cookie jar's clock, when
+    /// no custom [`CookieStore`] was supplied).
+    pub fn with_clock(mut self, clock: Arc<dyn VtopClock>) -> Self {
+        if let Jar::Default(ref jar) = self.jar {
+            jar.set_clock(clock.clone());
+        }
+        self.clock = clock;
+        self
+    }
+
+    /// The clock this client uses for timestamps, cookie expiry and sleeps.
+    pub fn clock(&self) -> &Arc<dyn VtopClock> {
+        &self.clock
     }
 
     fn state(&self) -> MutexGuard<'_, ClientState> {
@@ -238,7 +291,7 @@ impl VtopClient {
 
     fn reset_session_state(&self) {
         self.reset_auth_state();
-        self.jar.clear();
+        self.jar.as_store().clear();
     }
 
     /// [`Self::reset_session_state`] without touching the cookies.
@@ -286,7 +339,7 @@ impl VtopClient {
     /// retried: VTOP is slow, and a second request only adds to its load.
     async fn send_retrying(&self, context: &str, request: &Request) -> VtopResult<HopResponse> {
         let retry = || async {
-            self.transport.pause(RETRY_DELAY).await;
+            self.clock.sleep(RETRY_DELAY).await;
             self.send_request(request.clone())
                 .await
                 .map_err(|error| send_error(&format!("{context}.retry"), error))
@@ -328,7 +381,8 @@ impl VtopClient {
     pub async fn fetch<T>(&self, spec: &PageSpec<T>, query: &Query<'_>) -> VtopResult<T> {
         let start = (spec.build)(query)?;
         let signed = self.signed(spec.name).await?;
-        self.run(spec.name, start(signed)).await
+        self.run(spec.name, start(signed, self.clock.now_unix()))
+            .await
     }
 
     /// Runs a `vtop-proto` machine over the transport. Each request goes through
@@ -410,7 +464,7 @@ impl VtopClient {
         if !headers
             .iter()
             .any(|(name, _)| name.eq_ignore_ascii_case("cookie"))
-            && let Some(cookies) = self.jar.header_for(&url)
+            && let Some(cookies) = self.jar.as_store().header_for(&url)
         {
             headers.push(("cookie".to_string(), cookies));
         }
@@ -462,7 +516,7 @@ impl VtopClient {
             if !headers
                 .iter()
                 .any(|(name, _)| name.eq_ignore_ascii_case("cookie"))
-                && let Some(cookies) = self.jar.header_for(&url)
+                && let Some(cookies) = self.jar.as_store().header_for(&url)
             {
                 headers.push(("cookie".to_string(), cookies));
             }
@@ -487,7 +541,7 @@ impl VtopClient {
                 .map(|(_, value)| value.as_str())
                 .collect();
             if !set_cookies.is_empty() {
-                self.jar.set_cookies(&url, &set_cookies);
+                self.jar.as_store().set_cookies(&url, &set_cookies);
             }
 
             // 307/308 would need the original body again; VTOP only uses
@@ -601,13 +655,14 @@ impl VtopClient {
         let url = self.vtop_url()?;
         let pairs = parse_cookie_pairs(cookie);
         if pairs.is_empty() {
-            self.jar.set_cookies(&url, &[cookie]);
+            self.jar.as_store().set_cookies(&url, &[cookie]);
         } else {
             let lines: Vec<String> = pairs
                 .into_iter()
                 .map(|(name, value)| format!("{name}={value}"))
                 .collect();
             self.jar
+                .as_store()
                 .set_cookies(&url, &lines.iter().map(String::as_str).collect::<Vec<_>>());
         }
         self.state()
@@ -620,7 +675,7 @@ impl VtopClient {
     pub fn cookie_header(&self) -> Option<String> {
         self.vtop_url()
             .ok()
-            .and_then(|url| self.jar.header_for(&url))
+            .and_then(|url| self.jar.as_store().header_for(&url))
     }
 
     /// Restores a session saved by [`Self::export_persisted_session`].
@@ -821,11 +876,6 @@ fn missing_csrf_error(context: &str) -> VtopError {
     VtopError::SessionExpired
 }
 
-/// Against a mock VTOP over reqwest, so with the `reqwest` feature (on in
-/// `cargo test --workspace`).
-#[cfg(all(test, feature = "reqwest"))]
-mod tests;
-
 /// The transport a client gets when none is given: reqwest on a shared
 /// pool, with the `reqwest` feature.
 pub fn default_transport(config: &VtopConfig) -> VtopResult<Arc<dyn Transport>> {
@@ -837,5 +887,185 @@ pub fn default_transport(config: &VtopConfig) -> VtopResult<Arc<dyn Transport>> 
         Err(VtopError::ConfigurationError(
             "no HTTP transport: set one, or build vtop-client with `reqwest`".into(),
         ))
+    }
+}
+
+/// Against a mock VTOP over reqwest, so with the `reqwest` feature (on in
+/// `cargo test --workspace`).
+#[cfg(all(test, feature = "reqwest"))]
+mod tests;
+
+#[cfg(test)]
+mod clock_tests {
+    use std::collections::VecDeque;
+    use std::future::Future;
+    use std::pin::Pin;
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::sync::{Arc, Mutex};
+    use std::time::Duration;
+
+    use super::*;
+    use crate::clock::VtopClock;
+    use crate::spec::{ATTENDANCE, Query};
+
+    struct FakeClock {
+        now: AtomicU64,
+        sleeps: Mutex<Vec<Duration>>,
+    }
+
+    impl FakeClock {
+        fn new(now: u64) -> Arc<Self> {
+            Arc::new(Self {
+                now: AtomicU64::new(now),
+                sleeps: Mutex::new(Vec::new()),
+            })
+        }
+
+        fn advance_secs(&self, secs: u64) {
+            self.now.fetch_add(secs, Ordering::SeqCst);
+        }
+
+        fn sleeps(&self) -> Vec<Duration> {
+            self.sleeps.lock().unwrap().clone()
+        }
+    }
+
+    impl VtopClock for FakeClock {
+        fn now_unix(&self) -> u64 {
+            self.now.load(Ordering::SeqCst)
+        }
+
+        fn sleep(&self, dur: Duration) -> Pin<Box<dyn Future<Output = ()> + Send>> {
+            self.sleeps.lock().unwrap().push(dur);
+            self.now.fetch_add(dur.as_secs(), Ordering::SeqCst);
+            Box::pin(async {})
+        }
+    }
+
+    #[derive(Debug)]
+    struct QueueTransport {
+        responses: Mutex<VecDeque<HopResponse>>,
+    }
+
+    impl QueueTransport {
+        fn new(responses: Vec<HopResponse>) -> Arc<Self> {
+            Arc::new(Self {
+                responses: Mutex::new(responses.into()),
+            })
+        }
+    }
+
+    impl Transport for QueueTransport {
+        fn send(&self, _hop: Hop) -> HopFuture<'_> {
+            let resp = self
+                .responses
+                .lock()
+                .unwrap()
+                .pop_front()
+                .expect("queued response");
+            Box::pin(async move { Ok(resp) })
+        }
+    }
+
+    #[tokio::test]
+    async fn fake_clock_drives_page_update_time_cookie_expiry_and_retry_sleep() {
+        let clock = FakeClock::new(1_800_000_000);
+        let attendance_html = r#"<table><tr><th>h</th></tr>
+<tr><td>1</td><td>PC</td><td>Maths</td><td>MAT1001</td><td>Dr X</td><td>10</td><td>12</td><td>83%</td><td>0</td><td>-</td>
+<td><a onclick="javascript:processViewAttendanceDetail('AP2026','22BCE0001','AP2026001','ETH');">view</a></td></tr></table>"#;
+        let transport = QueueTransport::new(vec![
+            HopResponse::whole(
+                503,
+                Vec::new(),
+                "https://portal.example/vtop/processViewStudentAttendance".into(),
+                Vec::new(),
+            ),
+            HopResponse::whole(
+                200,
+                vec![(
+                    "Set-Cookie".into(),
+                    "SHORT=v1; Path=/vtop; Max-Age=60".into(),
+                )],
+                "https://portal.example/vtop/processViewStudentAttendance".into(),
+                attendance_html.as_bytes().to_vec(),
+            ),
+        ]);
+
+        let client = VtopClient::builder()
+            .config(VtopConfig {
+                base_url: "https://portal.example".into(),
+                ..VtopConfig::default()
+            })
+            .transport(transport)
+            .with_session(&SessionState {
+                cookies: "JSESSIONID=abc".into(),
+                csrf_token: Some("csrf-1".into()),
+                registration_number: Some("22BCE0001".into()),
+                otp_issued_at: None,
+                logged_in_at: None,
+            })
+            .unwrap()
+            .with_clock(clock.clone());
+
+        assert_eq!(client.clock().now_unix(), 1_800_000_000);
+
+        let data = client
+            .fetch(&ATTENDANCE, &Query::for_semester("AP2026"))
+            .await
+            .unwrap();
+        assert_eq!(data.update_time, 1_800_000_000);
+        assert_eq!(data.records.len(), 1);
+        assert_eq!(clock.sleeps(), vec![RETRY_DELAY]);
+        assert!(client.cookie_header().unwrap().contains("SHORT=v1"));
+
+        // Advancing the fake clock expires the cookie without real waiting.
+        clock.advance_secs(60);
+        assert!(!client.cookie_header().unwrap().contains("SHORT=v1"));
+    }
+
+    #[tokio::test]
+    async fn fake_clock_drives_logged_in_at_and_otp_resend_fallback() {
+        let clock = FakeClock::new(1_850_000_000);
+        let content_html = r#"<html><input name="_csrf" value="csrf-2">
+<input type="hidden" name="authorizedIDX" value="22BCE0001"></html>"#;
+        let transport = QueueTransport::new(vec![
+            // resend_security_otp response with no Date header -> falls back to fake clock
+            HopResponse::whole(
+                200,
+                Vec::new(),
+                "https://portal.example/vtop/resendSecurityOtp".into(),
+                br#"{"status":"SENT"}"#.to_vec(),
+            ),
+            // submit_security_otp landing directly on /vtop/content
+            HopResponse::whole(
+                200,
+                Vec::new(),
+                "https://portal.example/vtop/content".into(),
+                content_html.as_bytes().to_vec(),
+            ),
+        ]);
+
+        let mut client = VtopClient::builder()
+            .config(VtopConfig {
+                base_url: "https://portal.example".into(),
+                ..VtopConfig::default()
+            })
+            .transport(transport)
+            .clock(clock.clone())
+            .with_session(&SessionState {
+                cookies: "JSESSIONID=otp".into(),
+                csrf_token: Some("csrf-otp".into()),
+                registration_number: None,
+                otp_issued_at: Some(1_849_999_900),
+                logged_in_at: None,
+            })
+            .unwrap();
+
+        let resent_at = client.resend_security_otp().await.unwrap();
+        assert_eq!(resent_at, 1_850_000_000);
+
+        clock.advance_secs(15);
+        client.submit_security_otp("123456").await.unwrap();
+        assert_eq!(client.logged_in_at(), Some(1_850_000_015));
     }
 }

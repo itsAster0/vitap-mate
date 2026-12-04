@@ -11,7 +11,6 @@ use std::sync::LazyLock;
 use scraper::{ElementRef, Html, Selector};
 
 use super::{Pick, TD, TH, TR, selector, word_text};
-use crate::now_unix;
 use crate::types::{
     GeneralOutingData, GeneralOutingRecord, OutingApplyResult, OutingCancelResult, OutingOption,
     OutingStudent, WeekendOutingData, WeekendOutingRecord,
@@ -38,7 +37,7 @@ const DEFAULT_GENERAL_DAYS_AWAY: u32 = 15;
 const DEFAULT_WEEKEND_DAYS_AHEAD: u32 = 6;
 const DEFAULT_WEEKEND_DAYS: [u8; 2] = [0, 1];
 
-pub fn parse_general_outing(html: &str) -> GeneralOutingData {
+pub fn parse_general_outing(html: &str, now_unix: u64) -> GeneralOutingData {
     let document = Html::parse_document(html);
     let records = request_rows(&document)
         .into_iter()
@@ -68,11 +67,11 @@ pub fn parse_general_outing(html: &str) -> GeneralOutingData {
             .unwrap_or(DEFAULT_GENERAL_DAYS_AHEAD),
         // `maxDate.setDate(maxDate.getDate() + 15)` once a leaving date is set.
         max_days_away: number_after(html, "getDate() +").unwrap_or(DEFAULT_GENERAL_DAYS_AWAY),
-        update_time: now_unix(),
+        update_time: now_unix,
     }
 }
 
-pub fn parse_weekend_outing(html: &str) -> WeekendOutingData {
+pub fn parse_weekend_outing(html: &str, now_unix: u64) -> WeekendOutingData {
     let document = Html::parse_document(html);
     let records = request_rows(&document)
         .into_iter()
@@ -100,7 +99,7 @@ pub fn parse_weekend_outing(html: &str) -> WeekendOutingData {
         max_days_ahead: datepicker_number(html, "outingDate", "maxDate")
             .unwrap_or(DEFAULT_WEEKEND_DAYS_AHEAD),
         weekdays: allowed_weekdays(html),
-        update_time: now_unix(),
+        update_time: now_unix,
     }
 }
 
@@ -476,7 +475,7 @@ mod tests {
                 general_row("Guntur", "green", "Leave Request Accepted", "L24790947224"),
             ),
         );
-        let data = parse_general_outing(&page);
+        let data = parse_general_outing(&page, 0);
         assert_eq!(data.records.len(), 2);
         let pending = &data.records[0];
         assert_eq!(pending.place, "Home");
@@ -492,7 +491,7 @@ mod tests {
 
     #[test]
     fn reads_general_form_limits_from_the_page() {
-        let data = parse_general_outing(&general_page(true, ""));
+        let data = parse_general_outing(&general_page(true, ""), 0);
         let student = data.student.expect("form is open");
         assert_eq!(student.registration_number, "23ABC4567");
         assert_eq!(student.hostel_block, "MH-2");
@@ -507,14 +506,14 @@ mod tests {
 
     #[test]
     fn closed_form_has_no_student_and_carries_the_notice() {
-        let data = parse_general_outing(&general_page(false, ""));
+        let data = parse_general_outing(&general_page(false, ""), 0);
         assert!(data.student.is_none());
         assert!(data.notice.starts_with("You are eligible"));
     }
 
     #[test]
     fn falls_back_when_the_form_is_missing() {
-        let data = parse_general_outing("<html></html>");
+        let data = parse_general_outing("<html></html>", 0);
         assert!(data.records.is_empty());
         assert_eq!(data.out_hours.first(), Some(&6));
         assert_eq!(data.out_hours.last(), Some(&22));
@@ -557,7 +556,7 @@ mod tests {
 
     #[test]
     fn reads_weekend_page() {
-        let data = parse_weekend_outing(WEEKEND_PAGE);
+        let data = parse_weekend_outing(WEEKEND_PAGE, 0);
         assert!(data.student.is_some());
         assert_eq!(data.notice, "");
         assert_eq!(data.places.len(), 2);
@@ -597,7 +596,7 @@ mod tests {
                 general_row("Home", "green", "Leave Request Accepted", "L1"),
             ),
         );
-        let requests_before = parse_general_outing(&before).records.len();
+        let requests_before = parse_general_outing(&before, 0).records.len();
         assert!(parse_apply_response(&after, requests_before).applied);
         let unchanged = parse_apply_response(&before, requests_before);
         assert!(!unchanged.applied);
@@ -644,7 +643,7 @@ mod tests {
 
     #[test]
     fn reads_which_requests_can_be_cancelled() {
-        let data = parse_general_outing(&cancellable_page(true));
+        let data = parse_general_outing(&cancellable_page(true), 0);
         assert_eq!(data.records.len(), 2);
         assert_eq!(data.records[0].cancel_id, "L25677109842");
         assert_eq!(data.records[1].cancel_id, "");

@@ -7,7 +7,6 @@ use std::sync::LazyLock;
 use scraper::{ElementRef, Html, Selector};
 
 use super::{Pick, TD, TR, selector, word_text};
-use crate::now_unix;
 use crate::types::{
     CourseLecture, CourseMaterial, CoursePageClass, CoursePageClasses, CoursePageCourse,
     CoursePageCourses, CoursePageDetail,
@@ -24,7 +23,7 @@ pub(super) static INPUT: LazyLock<Option<Selector>> = LazyLock::new(|| selector(
 pub(super) static BUTTON: LazyLock<Option<Selector>> =
     LazyLock::new(|| selector("button[onclick]"));
 
-pub fn parse_courses(html: &str, semester_id: &str) -> CoursePageCourses {
+pub fn parse_courses(html: &str, semester_id: &str, now_unix: u64) -> CoursePageCourses {
     let document = Html::parse_document(html);
     let courses = document
         .pick(&COURSE_OPTION)
@@ -54,11 +53,16 @@ pub fn parse_courses(html: &str, semester_id: &str) -> CoursePageCourses {
     CoursePageCourses {
         semester_id: semester_id.to_string(),
         courses,
-        update_time: now_unix(),
+        update_time: now_unix,
     }
 }
 
-pub fn parse_classes(html: &str, semester_id: &str, course_id: &str) -> CoursePageClasses {
+pub fn parse_classes(
+    html: &str,
+    semester_id: &str,
+    course_id: &str,
+    now_unix: u64,
+) -> CoursePageClasses {
     let document = Html::parse_document(html);
     let classes = document
         .pick(&TABLE)
@@ -94,11 +98,16 @@ pub fn parse_classes(html: &str, semester_id: &str, course_id: &str) -> CoursePa
         semester_id: semester_id.to_string(),
         course_id: course_id.to_string(),
         classes,
-        update_time: now_unix(),
+        update_time: now_unix,
     }
 }
 
-pub fn parse_detail(html: &str, semester_id: &str, erp_id: &str) -> CoursePageDetail {
+pub fn parse_detail(
+    html: &str,
+    semester_id: &str,
+    erp_id: &str,
+    now_unix: u64,
+) -> CoursePageDetail {
     let document = Html::parse_document(html);
     let tables: Vec<Vec<HeaderRow>> = document.pick(&TABLE).map(|t| header_rows(&t)).collect();
 
@@ -163,7 +172,7 @@ pub fn parse_detail(html: &str, semester_id: &str, erp_id: &str) -> CoursePageDe
             .pick(&ANCHOR)
             .any(|a| word_text(&a).eq_ignore_ascii_case("Download Course Plan")),
         lectures,
-        update_time: now_unix(),
+        update_time: now_unix,
     }
 }
 
@@ -293,7 +302,7 @@ mod tests {
             <option value="AP2026272000055">CSE4007 - Digital Image Processing - ETH</option>
             <option value="AP1">ABC1001 - Design - Build - Test - ELA</option>
             </select>"##;
-        let data = parse_courses(html, "AP2026272");
+        let data = parse_courses(html, "AP2026272", 0);
         assert_eq!(data.courses.len(), 2);
         assert_eq!(data.courses[0].id, "AP2026272000055");
         assert_eq!(data.courses[0].code, "CSE4007");
@@ -313,7 +322,7 @@ mod tests {
               <td>AP2026272000042</td><td>A1/TA1</td><td>70435 - Sucharitha M - SENSE</td>
               <td><button type="button" onclick="javascript: processViewStudentCourseDetail(&#39;AP2026272&#39;,&#39;70435&#39;,&#39;AP2026272000042&#39;);">View</button></td></tr>
             </table>"##;
-        let data = parse_classes(html, "AP2026272", "AP2026272000055");
+        let data = parse_classes(html, "AP2026272", "AP2026272000055", 0);
         assert_eq!(data.classes.len(), 1);
         let class = &data.classes[0];
         assert_eq!(class.class_id, "AP2026272000042");
@@ -349,7 +358,7 @@ mod tests {
               <tr><td>6</td><td><span>24-07-2026</span></td><td>FRI</td><td>Perspective Projection</td><td></td></tr>
             </table>
             <a onclick="javascript: coursePlanExcelDownload('AP2026272','AP2026272000046');" href="javascript:void(0);">Download Course Plan</a>"##;
-        let data = parse_detail(html, "AP2026272", "70435");
+        let data = parse_detail(html, "AP2026272", "70435", 0);
         assert_eq!(data.class.class_id, "AP2026272000046");
         assert_eq!(data.class.faculty, "Sucharitha M");
         assert_eq!(data.class.slot, "A2+TA2");

@@ -30,6 +30,20 @@ pub enum SealError {
     Rejected,
 }
 
+/// A new keypair drawn from a caller-supplied random byte source, as base64url
+/// `(secret, public)`. For deterministic simulation and tests; production
+/// callers use [`generate_keypair`].
+pub fn generate_keypair_with_rng(mut fill: impl FnMut(&mut [u8])) -> (String, String) {
+    let mut secret = [0u8; 32];
+    fill(&mut secret);
+    let secret = StaticSecret::from(secret);
+    let public = PublicKey::from(&secret);
+    (
+        URL_SAFE_NO_PAD.encode(secret.to_bytes()),
+        URL_SAFE_NO_PAD.encode(public.as_bytes()),
+    )
+}
+
 /// A new keypair as base64url (secret, public). The secret goes into the
 /// phone's secure storage; the public key to the bridge.
 // No key is better than a weak one: without the OS random source this
@@ -39,14 +53,7 @@ pub enum SealError {
     reason = "no key is better than a weak one: abort without the OS random source"
 )]
 pub fn generate_keypair() -> (String, String) {
-    let mut secret = [0u8; 32];
-    getrandom::fill(&mut secret).expect("the OS random source");
-    let secret = StaticSecret::from(secret);
-    let public = PublicKey::from(&secret);
-    (
-        URL_SAFE_NO_PAD.encode(secret.to_bytes()),
-        URL_SAFE_NO_PAD.encode(public.as_bytes()),
-    )
+    generate_keypair_with_rng(|buf| getrandom::fill(buf).expect("the OS random source"))
 }
 
 /// A base64url 32-byte key (X25519), padded or not.
@@ -89,6 +96,22 @@ pub fn seal(
     let mut nonce = [0u8; 12];
     getrandom::fill(&mut ephemeral).map_err(|_| SealError::Rejected)?;
     getrandom::fill(&mut nonce).map_err(|_| SealError::Rejected)?;
+    seal_with(recipient_public, mailbox_id, plaintext, ephemeral, nonce)
+}
+
+/// Seals with an ephemeral key and nonce drawn from a caller-supplied random
+/// byte source. For deterministic simulation and tests; production callers use
+/// [`seal`].
+pub fn seal_with_rng(
+    recipient_public: &str,
+    mailbox_id: &str,
+    plaintext: &[u8],
+    mut fill: impl FnMut(&mut [u8]),
+) -> Result<String, SealError> {
+    let mut ephemeral = [0u8; 32];
+    let mut nonce = [0u8; 12];
+    fill(&mut ephemeral);
+    fill(&mut nonce);
     seal_with(recipient_public, mailbox_id, plaintext, ephemeral, nonce)
 }
 
@@ -313,5 +336,32 @@ mod tests {
         forged.extend_from_slice(&[0u8; 16]); // tag-sized ciphertext
         let encoded = URL_SAFE_NO_PAD.encode(forged);
         assert_eq!(open(&secret, "abc", &encoded), Err(SealError::Rejected));
+    }
+
+    #[test]
+    fn keypair_and_seal_with_rng_are_deterministic() {
+        let make_rng = |mut state: u64| {
+            move |buf: &mut [u8]| {
+                for byte in buf.iter_mut() {
+                    state = state
+                        .wrapping_mul(6_364_136_223_846_793_005)
+                        .wrapping_add(1);
+                    *byte = (state >> 56) as u8;
+                }
+            }
+        };
+
+        let (sec_a, pub_a) = generate_keypair_with_rng(make_rng(7));
+        let (sec_b, pub_b) = generate_keypair_with_rng(make_rng(7));
+        let (sec_c, pub_c) = generate_keypair_with_rng(make_rng(8));
+        assert_eq!((&sec_a, &pub_a), (&sec_b, &pub_b));
+        assert_ne!((&sec_a, &pub_a), (&sec_c, &pub_c));
+
+        let box_a = seal_with_rng(&pub_a, "mb-1", b"654321", make_rng(99)).unwrap();
+        let box_b = seal_with_rng(&pub_a, "mb-1", b"654321", make_rng(99)).unwrap();
+        let box_c = seal_with_rng(&pub_a, "mb-1", b"654321", make_rng(100)).unwrap();
+        assert_eq!(box_a, box_b);
+        assert_ne!(box_a, box_c);
+        assert_eq!(open(&sec_a, "mb-1", &box_a).unwrap(), b"654321");
     }
 }

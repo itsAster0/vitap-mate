@@ -19,6 +19,8 @@ use vtop_proto::parser::{
     timetable,
 };
 
+const FIXED_NOW: u64 = 1_700_000_000;
+
 fn fixture_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures")
 }
@@ -58,7 +60,8 @@ fn assert_snapshot(name: &str, parsed: &impl Serialize) {
 
 #[test]
 fn attendance_fixture() {
-    let data = attendance::parse_attendance(&fixture("attendance"), "AP2026271");
+    let data = attendance::parse_attendance(&fixture("attendance"), "AP2026271", FIXED_NOW);
+    assert_eq!(data.update_time, FIXED_NOW);
     assert_eq!(data.records.len(), 3);
     assert_eq!(data.records[0].course_name, "Data Structures");
     assert_eq!(data.records[0].course_id, "AP2026271000123");
@@ -75,6 +78,7 @@ fn full_attendance_fixture() {
         "AP2026271",
         "AP2026271000123",
         "ETH",
+        FIXED_NOW,
     );
     assert_eq!(data.records.len(), 3);
     assert_eq!(data.records[1].status, "Absent");
@@ -83,7 +87,7 @@ fn full_attendance_fixture() {
 
 #[test]
 fn semesters_fixture() {
-    let data = timetable::parse_semid_timetable(&fixture("semesters"));
+    let data = timetable::parse_semid_timetable(&fixture("semesters"), FIXED_NOW);
     assert_eq!(data.semesters.len(), 3);
     assert_eq!(data.semesters[0].id, "AP2026271");
     // Existing behaviour: " - AMR" is stripped after trimming, leaving a
@@ -94,7 +98,7 @@ fn semesters_fixture() {
 
 #[test]
 fn timetable_fixture() {
-    let data = timetable::parse_timetable(&fixture("timetable"), "AP2026271");
+    let data = timetable::parse_timetable(&fixture("timetable"), "AP2026271", FIXED_NOW);
     assert_eq!(data.courses.len(), 3);
     assert!(data.slots.len() >= 5, "got {} slots", data.slots.len());
     let monday_a1 = data
@@ -113,7 +117,7 @@ fn timetable_fixture() {
 
 #[test]
 fn marks_fixture() {
-    let data = marks::parse_marks(&fixture("marks"), "AP2026271");
+    let data = marks::parse_marks(&fixture("marks"), "AP2026271", FIXED_NOW);
     assert_eq!(data.records.len(), 2);
     assert_eq!(data.records[0].marks.len(), 2);
     assert_eq!(data.records[0].marks[1].markstitle, "Quiz 1");
@@ -140,9 +144,8 @@ fn marks_order_from_vtop_does_not_matter() {
         &html[quiz_end..],
     );
 
-    let mut a = marks::parse_marks(&html, "S");
-    let mut b = marks::parse_marks(&swapped, "S");
-    (a.update_time, b.update_time) = (0, 0);
+    let a = marks::parse_marks(&html, "S", FIXED_NOW);
+    let b = marks::parse_marks(&swapped, "S", FIXED_NOW);
     assert_eq!(
         serde_json::to_value(&a).unwrap(),
         serde_json::to_value(&b).unwrap()
@@ -157,7 +160,7 @@ fn marks_order_from_vtop_does_not_matter() {
 
 #[test]
 fn exam_schedule_fixture() {
-    let data = exam_schedule::parse_schedule(&fixture("exam_schedule"), "AP2026271");
+    let data = exam_schedule::parse_schedule(&fixture("exam_schedule"), "AP2026271", FIXED_NOW);
     assert_eq!(data.exams.len(), 2);
     assert_eq!(data.exams[0].exam_type, "CAT1");
     assert_eq!(data.exams[0].records.len(), 2);
@@ -167,7 +170,7 @@ fn exam_schedule_fixture() {
 
 #[test]
 fn grade_view_fixture() {
-    let data = grades::parse_grade_view(&fixture("grade_view"), "AP2025261");
+    let data = grades::parse_grade_view(&fixture("grade_view"), "AP2025261", FIXED_NOW);
     assert_eq!(data.semesters.len(), 2);
     assert_eq!(data.semesters[1].name, "Fall Semester 2025-26");
     assert_eq!(data.courses.len(), 2);
@@ -178,8 +181,12 @@ fn grade_view_fixture() {
 
 #[test]
 fn grade_details_fixture() {
-    let data =
-        grades::parse_grade_view_details(&fixture("grade_details"), "AP2025261", "AP2025261000123");
+    let data = grades::parse_grade_view_details(
+        &fixture("grade_details"),
+        "AP2025261",
+        "AP2025261000123",
+        FIXED_NOW,
+    );
     assert_eq!(data.class_number, "AP2025261000123 | AP2025261000124");
     assert_eq!(data.class_course_type, "ETH | ELA");
     assert_eq!(data.grand_total, "44.30 | 45.00");
@@ -192,7 +199,7 @@ fn grade_details_fixture() {
 
 #[test]
 fn grade_history_fixture() {
-    let data = grade_history::parse_grade_history(&fixture("grade_history"));
+    let data = grade_history::parse_grade_history(&fixture("grade_history"), FIXED_NOW);
     assert_eq!(data.student.reg_no, "22BCE0000");
     assert_eq!(data.records.len(), 3);
     assert_eq!(data.records[1].attempts.len(), 2);
@@ -203,7 +210,7 @@ fn grade_history_fixture() {
 
 #[test]
 fn biometric_fixture() {
-    let data = biometric::parse_biometric(&fixture("biometric"), "18/07/2026");
+    let data = biometric::parse_biometric(&fixture("biometric"), "18/07/2026", FIXED_NOW);
     assert_eq!(data.records.len(), 2);
     assert_eq!(data.records[1].punch_time, "19:38");
     assert_snapshot("biometric", &data);
@@ -211,7 +218,7 @@ fn biometric_fixture() {
 
 #[test]
 fn profile_fixture() {
-    let data = profile::parse_profile(&fixture("profile"));
+    let data = profile::parse_profile(&fixture("profile"), FIXED_NOW);
     assert_eq!(data.name, "JANE DOE");
     assert_eq!(data.registration_number, "24ABC0001");
     assert_eq!(data.vit_email, "jane.24abc0001@vitapstudent.ac.in");
@@ -236,7 +243,11 @@ fn profile_fixture() {
 
 #[test]
 fn mentor_fixture() {
-    let data = mentor::parse_mentor(&fixture("mentor_details"), &fixture("mentor_messages"));
+    let data = mentor::parse_mentor(
+        &fixture("mentor_details"),
+        &fixture("mentor_messages"),
+        FIXED_NOW,
+    );
     assert_eq!(data.details.len(), 9);
     assert_eq!(data.details[0].label, "Faculty ID");
     assert_eq!(data.details[6].value, "mentor@vitap.ac.in");
@@ -310,20 +321,20 @@ fn parsers_never_panic_on_truncated_pages() {
             .filter(|&i| html.is_char_boundary(i));
         for cut in cut_points {
             let page = &html[..cut];
-            attendance::parse_attendance(page, "S");
-            attendance::parse_full_attendance(page, "S", "C", "T");
-            timetable::parse_semid_timetable(page);
-            timetable::parse_timetable(page, "S");
-            marks::parse_marks(page, "S");
-            exam_schedule::parse_schedule(page, "S");
-            grades::parse_grade_view(page, "S");
-            grades::parse_grade_view_details(page, "S", "C");
-            grade_history::parse_grade_history(page);
-            biometric::parse_biometric(page, "01/01/2026");
+            attendance::parse_attendance(page, "S", FIXED_NOW);
+            attendance::parse_full_attendance(page, "S", "C", "T", FIXED_NOW);
+            timetable::parse_semid_timetable(page, FIXED_NOW);
+            timetable::parse_timetable(page, "S", FIXED_NOW);
+            marks::parse_marks(page, "S", FIXED_NOW);
+            exam_schedule::parse_schedule(page, "S", FIXED_NOW);
+            grades::parse_grade_view(page, "S", FIXED_NOW);
+            grades::parse_grade_view_details(page, "S", "C", FIXED_NOW);
+            grade_history::parse_grade_history(page, FIXED_NOW);
+            biometric::parse_biometric(page, "01/01/2026", FIXED_NOW);
             calendar::parse_calendar_months(page);
             calendar::parse_calendar_month(page, "01-OCT-2026");
-            profile::parse_profile(page);
-            mentor::parse_mentor(page, page);
+            profile::parse_profile(page, FIXED_NOW);
+            mentor::parse_mentor(page, page, FIXED_NOW);
         }
     }
 }
@@ -335,7 +346,7 @@ fn exam_rows_before_any_group_are_kept() {
     let html = "<table><tr><td>h</td></tr><tr><td>h</td></tr><tr>".to_string()
         + &"<td>x</td>".repeat(13)
         + "</tr></table>";
-    let data = exam_schedule::parse_schedule(&html, "S");
+    let data = exam_schedule::parse_schedule(&html, "S", FIXED_NOW);
     assert_eq!(data.exams.len(), 1);
     assert_eq!(data.exams[0].exam_type, "");
     assert_eq!(data.exams[0].records.len(), 1);

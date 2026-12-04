@@ -8,7 +8,6 @@ use std::sync::LazyLock;
 use scraper::{ElementRef, Html, Selector};
 
 use super::{Pick, TD, compact_cell, selector};
-use crate::now_unix;
 use crate::types::{MarksData, MarksRecord, MarksRecordEach};
 
 pub(super) static CONTENT_ROW: LazyLock<Option<Selector>> =
@@ -97,7 +96,7 @@ fn mark_rows(container: Option<&ElementRef<'_>>) -> Vec<MarksRecordEach> {
     in_fixed_order(rows)
 }
 
-pub fn parse_marks(html: &str, sem: &str) -> MarksData {
+pub fn parse_marks(html: &str, sem: &str, now_unix: u64) -> MarksData {
     let document = Html::parse_document(html);
     let mut records = Vec::new();
     let mut course: Option<MarksRecord> = None;
@@ -116,6 +115,6 @@ pub fn parse_marks(html: &str, sem: &str) -> MarksData {
     MarksData {
         records,
         semester_id: sem.to_string(),
-        update_time: now_unix(),
+        update_time: now_unix,
     }
 }

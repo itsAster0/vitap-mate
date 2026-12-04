@@ -5,7 +5,6 @@ use std::sync::LazyLock;
 use scraper::{ElementRef, Html, Selector};
 
 use super::{Pick, TD, TH, TR, selector, word_cell, word_text};
-use crate::now_unix;
 use crate::types::{
     GradeCourseRecord, GradeDetailMark, GradeDetailsData, GradeRange, GradeViewData, SemesterInfo,
 };
@@ -43,7 +42,7 @@ fn extract_course_id(button_cell: &ElementRef) -> String {
     String::new()
 }
 
-pub fn parse_grade_view(html: &str, sem: &str) -> GradeViewData {
+pub fn parse_grade_view(html: &str, sem: &str, now_unix: u64) -> GradeViewData {
     let document = Html::parse_document(html);
 
     let mut semesters = Vec::new();
@@ -95,11 +94,16 @@ pub fn parse_grade_view(html: &str, sem: &str) -> GradeViewData {
         courses,
         semesters,
         semester_id: sem.to_string(),
-        update_time: now_unix(),
+        update_time: now_unix,
     }
 }
 
-pub fn parse_grade_view_details(html: &str, sem: &str, course_id: &str) -> GradeDetailsData {
+pub fn parse_grade_view_details(
+    html: &str,
+    sem: &str,
+    course_id: &str,
+    now_unix: u64,
+) -> GradeDetailsData {
     let document = Html::parse_document(html);
 
     let mut class_number = String::new();
@@ -267,6 +271,6 @@ pub fn parse_grade_view_details(html: &str, sem: &str, course_id: &str) -> Grade
         grand_total,
         marks,
         grade_ranges,
-        update_time: now_unix(),
+        update_time: now_unix,
     }
 }

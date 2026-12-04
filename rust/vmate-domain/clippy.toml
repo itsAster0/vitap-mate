@@ -12,7 +12,6 @@ disallowed-types = [
 ]
 
 disallowed-methods = [
-    { path = "vtop_proto::now_unix", reason = "vmate-domain is pure: pass timestamps in from Clock" },
     { path = "std::fs::read", reason = "vmate-domain has no filesystem I/O" },
     { path = "std::fs::read_to_string", reason = "vmate-domain has no filesystem I/O" },
     { path = "std::fs::write", reason = "vmate-domain has no filesystem I/O" },

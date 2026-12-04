@@ -58,6 +58,7 @@ pub struct Login {
     solve: Solver,
     stage: Stage,
     csrf: String,
+    now_unix: u64,
     issued_at: u64,
     /// Login attempts sent (each with a fresh CAPTCHA).
     pub attempts: usize,
@@ -66,7 +67,13 @@ pub struct Login {
 }
 
 impl Login {
-    pub fn new(base_url: &str, username: &str, password: &str, solve: Solver) -> Self {
+    pub fn new(
+        base_url: &str,
+        username: &str,
+        password: &str,
+        solve: Solver,
+        now_unix: u64,
+    ) -> Self {
         Self {
             base_url: base_url.trim_end_matches('/').to_string(),
             username: username.to_string(),
@@ -74,6 +81,7 @@ impl Login {
             solve,
             stage: Stage::Landing,
             csrf: String::new(),
+            now_unix,
             issued_at: 0,
             attempts: 0,
             reloads: 0,
@@ -130,7 +138,7 @@ impl Login {
                 self.attempts += 1;
                 // VTOP's clock just before the POST that makes it mail the OTP, so the code's
                 // mail (dated by VTOP too) can be told from an earlier sign-in's.
-                self.issued_at = response.server_time();
+                self.issued_at = response.server_time(self.now_unix);
                 let body = format!(
                     "_csrf={}&username={}&password={}&captchaStr={}",
                     self.csrf,
@@ -277,7 +285,13 @@ mod tests {
     }
 
     fn login() -> Login {
-        Login::new("https://vtop.example/", "user name", "p@ss&word", solve)
+        Login::new(
+            "https://vtop.example/",
+            "user name",
+            "p@ss&word",
+            solve,
+            1_700_000_000,
+        )
     }
 
     #[test]
