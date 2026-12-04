@@ -2,7 +2,7 @@
 //! ([`Core::autofill_state`]), one look at the source in use ([`Core::pull_otp`]), the wait
 //! between looks ([`Wake`]), and background sync's solver ([`Core::solve_otp`]) over
 //! [`vmate_domain::policy::otp_autofill`]'s rules. The OTP sheet's auto-fill is
-//! [`crate::otp_entry`]'s. Never logs a code.
+//! [`crate::otp::entry`]'s. Never logs a code.
 
 use std::sync::Arc;
 

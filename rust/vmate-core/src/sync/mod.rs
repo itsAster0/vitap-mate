@@ -1,3 +1,6 @@
+//! Synchronization, scheduling, page watches, freshness refreshes, open-app sweep and sync
+//! health.
+//!
 //! Fetches VTOP's pages for background sync and More → Fetch all ([`Core::sync`]), and class
 //! histories in the background ([`Core::histories_refresh`]). Log src `sync`.
 //!
@@ -7,6 +10,14 @@
 //! must be accepted (background: auto-fill alone, [`Core::solve_otp`]; Fetch all: the prompt),
 //! asked once however many pages need it, or the run stops.
 
+pub(crate) mod activity;
+pub(crate) mod flight;
+pub(crate) mod freshness;
+pub(crate) mod health;
+pub(crate) mod sweep;
+pub(crate) mod tries;
+pub(crate) mod watch;
+
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -14,18 +25,293 @@ use std::sync::{Arc, Mutex, PoisonError};
 use futures::FutureExt;
 use futures::future::BoxFuture;
 
+pub(crate) use activity::{Activity, ActivityPush};
+#[cfg(test)]
+pub(crate) use flight::RunResult;
+pub(crate) use flight::{Flight, FlightError, QueueLog, RunOpts, asking};
+pub(crate) use freshness::{Freshness, flow_id, log};
+pub(crate) use sweep::Sweep;
+pub(crate) use tries::Tries;
+pub use watch::{PageListener, PageWatch};
+
 use crate::Core;
-use crate::runtime::TimedOut;
-use crate::schedule::{FlightError, RunOpts};
-use vmate_domain::activity::SyncKind;
-use vmate_domain::activity::SyncOutcome;
-use vmate_domain::activity::SyncResult;
-use vmate_domain::policy::page_state::PageId;
-use vmate_domain::policy::problem::CoreError;
-use vmate_domain::policy::queue::{RunKey, RunSource};
-use vmate_domain::policy::settings_rows::SettingChange;
+use crate::runtime::{Runtime, TimedOut};
+use crate::settings::SettingsStore;
+use vmate_domain::activity::{PageFetched, SyncKind, SyncOutcome, SyncResult};
+use vmate_domain::policy::page_state::{PageData, PageId};
+use vmate_domain::policy::problem::{CoreError, Problem};
+use vmate_domain::policy::queue::{QueueConfig, RunKey, RunSource};
+use vmate_domain::policy::settings_rows::{SettingChange, Settings, TunableKey};
 use vmate_domain::policy::sync_health::{PauseReason, SyncHealth};
 use vtop_analytics::outing::OutingStanding;
+
+/// The queue's limits and priority weights, read from their tunables at each event
+/// (Settings → Developer).
+fn queue_config(now: &Settings) -> QueueConfig {
+    QueueConfig {
+        fetch_lanes: now.tunable(TunableKey::FetchLanes),
+        lanes_min: now.tunable(TunableKey::FetchLanesMin),
+        lanes_max: now.tunable(TunableKey::FetchLanesMax),
+        queue_drop_ms: i64::from(now.tunable(TunableKey::QueueDrop)) * 1000,
+        slow_fetch_ms: i64::from(now.tunable(TunableKey::SlowFetch)) * 1000,
+        user_weight: i64::from(now.tunable(TunableKey::QueueUserWeight)),
+        shown_weight: i64::from(now.tunable(TunableKey::QueueShownWeight)),
+        screen_weight: i64::from(now.tunable(TunableKey::QueueScreenWeight)),
+        sync_weight: i64::from(now.tunable(TunableKey::QueueSyncWeight)),
+        sweep_weight: i64::from(now.tunable(TunableKey::QueueSweepWeight)),
+        history_weight: i64::from(now.tunable(TunableKey::QueueHistoryWeight)),
+        waiter_weight: i64::from(now.tunable(TunableKey::QueueWaiterWeight)),
+        age_weight: i64::from(now.tunable(TunableKey::QueueAgeWeight)),
+    }
+}
+
+/// `fetch.queue` lines through the app's log, as Kotlin's `SingleFlight` wrote them.
+fn queue_log() -> QueueLog {
+    Arc::new(|msg, flow, fields| {
+        let fields: HashMap<String, String> = fields
+            .iter()
+            .map(|(key, value)| ((*key).to_owned(), value.clone()))
+            .collect();
+        crate::obs::log_event(
+            "info".into(),
+            "fetch.queue".into(),
+            Some(flow.into()),
+            msg.into(),
+            fields,
+        );
+    })
+}
+
+/// The core's executor, fetch queue, retry cooldowns, activity tracker, freshness refreshes and
+/// open-app sweep.
+pub(crate) struct Schedule {
+    pub(crate) runtime: Arc<Runtime>,
+    pub(crate) flight: Flight,
+    pub(crate) tries: Tries,
+    pub(crate) activity: Activity,
+    pub(crate) freshness: Freshness,
+    pub(crate) sweep: Sweep,
+    /// Page keys a watch fetched in this process ("this screen fetched this semester"), so
+    /// opening the page again doesn't fetch again with Auto Refresh on.
+    fetched: Mutex<HashSet<RunKey>>,
+}
+
+impl Schedule {
+    /// On `runtime`; the tracker pushes to `push`.
+    pub(crate) fn on(
+        runtime: Arc<Runtime>,
+        push: ActivityPush,
+        settings: Arc<SettingsStore>,
+    ) -> Self {
+        Self::with_settings(runtime, push, Arc::new(move || settings.get()))
+    }
+
+    /// On `runtime` with a dynamic settings reader (used by [`Schedule::on`] and unit tests).
+    pub(crate) fn with_settings(
+        runtime: Arc<Runtime>,
+        push: ActivityPush,
+        settings: Arc<dyn Fn() -> Settings + Send + Sync>,
+    ) -> Self {
+        let config = Arc::new(move || queue_config(&settings()));
+        Self {
+            flight: Flight::new(runtime.clone(), config, queue_log()),
+            tries: Tries::new(runtime.clock().clone()),
+            activity: Activity::new(runtime.clock().clone(), push),
+            freshness: Freshness,
+            sweep: Sweep::default(),
+            runtime,
+            fetched: Mutex::default(),
+        }
+    }
+
+    pub(crate) fn fetched(&self, key: &RunKey) -> bool {
+        self.lock_fetched().contains(key)
+    }
+
+    pub(crate) fn mark_fetched(&self, key: &RunKey) {
+        self.lock_fetched().insert(key.clone());
+    }
+
+    /// Sign-out or another account: every run goes, and what was fetched or tried is forgotten.
+    pub(crate) fn cancel_all(&self) {
+        self.sweep.cancel();
+        self.tries.forget_all();
+        self.flight.cancel_all();
+        self.lock_fetched().clear();
+    }
+
+    fn lock_fetched(&self) -> std::sync::MutexGuard<'_, HashSet<RunKey>> {
+        self.fetched.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+impl Core {
+    /// Cancels every queued and running fetch (Developer, the account teardown).
+    pub fn cancel_fetches(&self, flow: String) {
+        crate::span("cancel_fetches", &flow).in_scope(|| self.schedule.cancel_all());
+    }
+}
+
+/// Narrow page cache, fetch and scheduling port for [`watch`], [`sweep`] and [`freshness`].
+/// Implemented by [`Core`] in production and lightweight fakes in unit tests without needing
+/// `Core`, `Store`, or `Edge`.
+pub(crate) trait PageFetcher: Send + Sync {
+    fn schedule(&self) -> &Schedule;
+    fn settings(&self) -> Settings;
+    fn selected_semester(&self) -> Option<String>;
+    fn on_screen(&self) -> bool;
+    fn resumed(&self) -> smol::channel::Receiver<()>;
+    fn mark_unattended(&self, flow: &str, on: bool);
+    fn report_background_problem(&self, problem: Problem);
+
+    fn otp_mark(&self) -> Option<u64> {
+        Some(0)
+    }
+
+    fn otp_opened_since(&self, _mark: Option<u64>) -> bool {
+        false
+    }
+
+    /// Cached summary (`updated_at` and item count) of `page` with `item`.
+    fn cached_page(&self, page: PageId, item: &str, flow: &str) -> Option<PageData>;
+
+    /// Fetches and saves `page` with `item` in `flow`.
+    fn fetch_page(
+        self: Arc<Self>,
+        page: PageId,
+        item: &str,
+        flow: String,
+    ) -> BoxFuture<'static, Result<PageData, CoreError>>;
+
+    /// Cached `updated_at` (unix seconds) of the semester list.
+    fn cached_semesters_at(&self, _flow: &str) -> Option<i64> {
+        None
+    }
+
+    /// Engine page names supported by [`PageFetcher::fetch_pages`].
+    fn batched_pages(&self) -> Vec<String> {
+        crate::remote::route::batch::batched_pages()
+    }
+
+    /// Fetches multiple pages in one batch.
+    fn fetch_pages(
+        self: Arc<Self>,
+        _flow: String,
+        _names: Vec<String>,
+    ) -> BoxFuture<'static, Result<Vec<PageFetched>, CoreError>> {
+        futures::future::ready(Ok(Vec::new())).boxed()
+    }
+
+    /// Course keys whose cached attendance history lags the summary.
+    fn mismatched_attendance_details(&self, _flow: &str) -> Vec<String> {
+        Vec::new()
+    }
+
+    /// Whether the cached exam schedule has any paper scheduled on `day` (IST epoch day).
+    fn has_exam_on(&self, _flow: &str, _day: i32) -> bool {
+        false
+    }
+
+    /// Cached `updated_at` (unix seconds) of `page` with `item`.
+    fn cached_at(&self, page: PageId, item: &str, flow: &str) -> Option<i64> {
+        self.cached_page(page, item, flow)
+            .map(|data| data.updated_at)
+    }
+
+    /// Typed fetch queue key for `page` and `item` under [`Self::selected_semester`].
+    fn run_key(&self, page: PageId, item: &str) -> RunKey {
+        RunKey::Page {
+            page,
+            item: item.to_owned(),
+            semester: self.selected_semester(),
+        }
+    }
+}
+
+impl PageFetcher for Core {
+    fn schedule(&self) -> &Schedule {
+        &self.schedule
+    }
+
+    fn settings(&self) -> Settings {
+        Core::settings(self)
+    }
+
+    fn selected_semester(&self) -> Option<String> {
+        Core::selected_semester(self)
+    }
+
+    fn on_screen(&self) -> bool {
+        self.events.on_screen()
+    }
+
+    fn resumed(&self) -> smol::channel::Receiver<()> {
+        self.events.resumed()
+    }
+
+    fn mark_unattended(&self, flow: &str, on: bool) {
+        let mut consent = self.shared.consent();
+        if on {
+            consent.machine.mark_unattended(flow.to_owned());
+        } else {
+            consent.machine.unmark_unattended(flow);
+        }
+    }
+
+    fn report_background_problem(&self, problem: Problem) {
+        self.events.tell("background_problem", |listener| {
+            listener.on_background_problem(problem);
+        });
+    }
+
+    fn otp_mark(&self) -> Option<u64> {
+        self.shared.otp.mark()
+    }
+
+    fn otp_opened_since(&self, mark: Option<u64>) -> bool {
+        self.shared.otp.opened_since(mark)
+    }
+
+    fn cached_page(&self, page: PageId, item: &str, flow: &str) -> Option<PageData> {
+        watch::cached(page, self, flow, item)
+    }
+
+    fn fetch_page(
+        self: Arc<Self>,
+        page: PageId,
+        item: &str,
+        flow: String,
+    ) -> BoxFuture<'static, Result<PageData, CoreError>> {
+        watch::fetch(page, self, flow, item.to_owned())
+    }
+
+    fn cached_semesters_at(&self, flow: &str) -> Option<i64> {
+        self.cached_semesters(flow.into())
+            .map(|semesters| semesters.updated_at)
+    }
+
+    fn fetch_pages(
+        self: Arc<Self>,
+        flow: String,
+        names: Vec<String>,
+    ) -> BoxFuture<'static, Result<Vec<PageFetched>, CoreError>> {
+        async move { Core::fetch_pages(&self, flow, names).await }.boxed()
+    }
+
+    fn mismatched_attendance_details(&self, flow: &str) -> Vec<String> {
+        Core::mismatched_attendance_details(self, flow.to_owned())
+    }
+
+    fn has_exam_on(&self, flow: &str, day: i32) -> bool {
+        self.cached_exams(flow.to_owned(), String::new())
+            .is_some_and(|exams| {
+                exams
+                    .groups
+                    .iter()
+                    .any(|group| group.papers.iter().any(|paper| paper.day == Some(day)))
+            })
+    }
+}
 
 /// One page a run fetches: the semester list, or a page with its item (see [`PageId`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -63,7 +349,7 @@ impl SyncPage {
         }
     }
 
-    /// The typed queue key, matching [`crate::page_watch`].
+    /// The typed queue key, matching [`watch`].
     pub(crate) fn key(&self, core: &Core) -> RunKey {
         match self {
             Self::Semesters => RunKey::Semesters {
@@ -104,7 +390,7 @@ impl SyncSource for CoreSource {
             SyncPage::Semesters => {
                 async move { core.fetch_semesters(flow).await.map(drop) }.boxed()
             }
-            SyncPage::Page(page, item) => crate::page_watch::fetch(page, core, flow, item)
+            SyncPage::Page(page, item) => watch::fetch(page, core, flow, item)
                 .map(|got| got.map(drop))
                 .boxed(),
         }
@@ -280,7 +566,7 @@ impl Run {
                 }
                 Ok(Fetched::TimedOut) => {
                     self.counts.failed.fetch_add(1, Ordering::SeqCst);
-                    log(
+                    sync_log(
                         "warn",
                         "sync",
                         &self.flow,
@@ -317,7 +603,7 @@ impl Run {
                         FlightError::Dropped => "Dropped",
                         FlightError::Cancelled => "Cancelled",
                     };
-                    log(
+                    sync_log(
                         "warn",
                         "sync",
                         &self.flow,
@@ -425,7 +711,7 @@ impl Run {
             .core
             .settings
             .get()
-            .tunable(vmate_domain::policy::settings_rows::TunableKey::SyncBiometricDays);
+            .tunable(TunableKey::SyncBiometricDays);
         let days = biometric_days(today, &complete, usize::try_from(days).unwrap_or(0));
         pages.extend(
             days.into_iter()
@@ -486,7 +772,7 @@ impl Drop for FetchAllEvent<'_> {
 }
 
 impl Core {
-    /// [`Core::sync`] over `source`. `SyncKind::FetchAll` runs through [`crate::schedule::Flight`]
+    /// [`Core::sync`] over `source`. `SyncKind::FetchAll` runs through [`Flight`]
     /// under [`RunKey::FetchAll`] so a second caller joins the running one.
     pub(crate) async fn sync_with(
         self: Arc<Self>,
@@ -587,11 +873,11 @@ impl Core {
         };
         let outcome = match run.pages().await {
             Ok(()) => {
-                log("info", "sync", &flow, "done", run.counts());
+                sync_log("info", "sync", &flow, "done", run.counts());
                 SyncOutcome::Done
             }
             Err(Stop::Rejected) => {
-                log(
+                sync_log(
                     "info",
                     "sync",
                     &flow,
@@ -602,11 +888,11 @@ impl Core {
             }
             Err(Stop::Otp) => {
                 run.source.cancel_otp(flow.clone()).await;
-                log("info", "sync", &flow, "stopped at the otp", run.counts());
+                sync_log("info", "sync", &flow, "stopped at the otp", run.counts());
                 SyncOutcome::StoppedAtOtp
             }
             Err(Stop::Cancelled) => {
-                log("info", "sync", &flow, "cancelled", run.counts());
+                sync_log("info", "sync", &flow, "cancelled", run.counts());
                 SyncOutcome::Cancelled
             }
         };
@@ -644,116 +930,111 @@ pub(crate) struct SyncState {
     fetch_all_counts: Mutex<Arc<SyncCounts>>,
 }
 
-/// Fetches one course's attendance history in `flow`.
-pub(crate) type HistoryFetch =
-    Arc<dyn Fn(String, String) -> BoxFuture<'static, Result<(), CoreError>> + Send + Sync>;
-
-impl Core {
-    /// [`Core::histories_refresh`] over `fetch`, each course queued through
-    /// [`crate::schedule::Flight`] and gated per semester by [`crate::schedule::Tries`].
-    pub(crate) async fn histories_refresh_with(
-        self: &Arc<Self>,
-        flow: String,
-        src: String,
-        semester: Option<String>,
-        keys: Vec<String>,
-        fetch: HistoryFetch,
-    ) -> Vec<String> {
-        let try_key = |key: &str| {
-            semester.as_ref().map(|sem| RunKey::Page {
-                page: PageId::AttendanceDetail,
-                item: key.to_owned(),
-                semester: Some(sem.clone()),
-            })
-        };
-        let due: Vec<String> = keys
-            .into_iter()
-            .filter(|key| {
-                let flight_key = self.run_key(PageId::AttendanceDetail, key);
-                if self.schedule.flight.is_running(&flight_key) {
-                    return true;
-                }
-                try_key(key).is_none_or(|tk| !self.schedule.tries.is_recent(&tk, HISTORY_RETRY_MS))
-            })
-            .collect();
-        if due.is_empty() {
-            return Vec::new();
-        }
-        let ui = format!("ui.{src}");
-        log(
-            "info",
-            &ui,
-            &flow,
-            "histories to fetch",
-            [("courses", due.len().to_string())],
-        );
-        let count = due.len().to_string();
-        let mut arrived = Vec::new();
-        for key in due {
-            let flight_key = self.run_key(PageId::AttendanceDetail, &key);
-            let try_guard = if self.schedule.flight.is_running(&flight_key) {
-                None
-            } else if let Some(tk) = try_key(&key) {
-                let Some(guard) = self.schedule.tries.begin(tk, HISTORY_RETRY_MS) else {
-                    continue;
-                };
-                Some(guard)
-            } else {
-                None
-            };
-            let opts = RunOpts {
-                source: RunSource::History,
-                user: false,
-                has_cache: false,
-                priority: None,
-            };
-            let core = self.clone();
-            let fetch = fetch.clone();
-            let flow_run = flow.clone();
-            let key_run = key.clone();
-            let run = self
-                .schedule
-                .flight
-                .start(flight_key, &flow, opts, async move {
-                    core.schedule
-                        .activity
-                        .track("Refreshing class history", &flow_run, async {
-                            fetch(flow_run.clone(), key_run).await
-                        })
-                        .await
-                });
-            match run.result.await {
-                Ok(()) => {
-                    if let Some(guard) = try_guard {
-                        guard.keep();
-                    }
-                    arrived.push(key);
-                }
-                Err(FlightError::Failed(error)) => {
-                    if let Some(guard) = try_guard {
-                        guard.keep();
-                    }
-                    log(
-                        "warn",
-                        &ui,
-                        &flow,
-                        "history not fetched",
-                        [("course", key), ("error", error.kind().into())],
-                    );
-                }
-                Err(FlightError::Dropped) => {}
-                Err(FlightError::Cancelled) => break,
+/// Fetches class histories of `keys` over `fetcher`, each course queued through [`Flight`] and
+/// gated per semester by [`Tries`].
+pub(crate) async fn histories_refresh_on(
+    fetcher: &Arc<dyn PageFetcher>,
+    flow: String,
+    src: String,
+    semester: Option<String>,
+    keys: Vec<String>,
+) -> Vec<String> {
+    let try_key = |key: &str| {
+        semester.as_ref().map(|sem| RunKey::Page {
+            page: PageId::AttendanceDetail,
+            item: key.to_owned(),
+            semester: Some(sem.clone()),
+        })
+    };
+    let schedule = fetcher.schedule();
+    let due: Vec<String> = keys
+        .into_iter()
+        .filter(|key| {
+            let flight_key = fetcher.run_key(PageId::AttendanceDetail, key);
+            if schedule.flight.is_running(&flight_key) {
+                return true;
             }
-        }
-        log(
-            "info",
-            &ui,
-            &flow,
-            "histories fetched",
-            [("fetched", arrived.len().to_string()), ("due", count)],
-        );
-        arrived
+            try_key(key).is_none_or(|tk| !schedule.tries.is_recent(&tk, HISTORY_RETRY_MS))
+        })
+        .collect();
+    if due.is_empty() {
+        return Vec::new();
     }
+    let ui = format!("ui.{src}");
+    sync_log(
+        "info",
+        &ui,
+        &flow,
+        "histories to fetch",
+        [("courses", due.len().to_string())],
+    );
+    let count = due.len().to_string();
+    let mut arrived = Vec::new();
+    for key in due {
+        let flight_key = fetcher.run_key(PageId::AttendanceDetail, &key);
+        let try_guard = if schedule.flight.is_running(&flight_key) {
+            None
+        } else if let Some(tk) = try_key(&key) {
+            let Some(guard) = schedule.tries.begin(tk, HISTORY_RETRY_MS) else {
+                continue;
+            };
+            Some(guard)
+        } else {
+            None
+        };
+        let opts = RunOpts {
+            source: RunSource::History,
+            user: false,
+            has_cache: false,
+            priority: None,
+        };
+        let fetcher_run = fetcher.clone();
+        let flow_run = flow.clone();
+        let key_run = key.clone();
+        let run = schedule.flight.start(flight_key, &flow, opts, async move {
+            fetcher_run
+                .schedule()
+                .activity
+                .track("Refreshing class history", &flow_run, async {
+                    fetcher_run
+                        .clone()
+                        .fetch_page(PageId::AttendanceDetail, &key_run, flow_run.clone())
+                        .await
+                        .map(drop)
+                })
+                .await
+        });
+        match run.result.await {
+            Ok(()) => {
+                if let Some(guard) = try_guard {
+                    guard.keep();
+                }
+                arrived.push(key);
+            }
+            Err(FlightError::Failed(error)) => {
+                if let Some(guard) = try_guard {
+                    guard.keep();
+                }
+                sync_log(
+                    "warn",
+                    &ui,
+                    &flow,
+                    "history not fetched",
+                    [("course", key), ("error", error.kind().into())],
+                );
+            }
+            Err(FlightError::Dropped) => {}
+            Err(FlightError::Cancelled) => break,
+        }
+    }
+    sync_log(
+        "info",
+        &ui,
+        &flow,
+        "histories fetched",
+        [("fetched", arrived.len().to_string()), ("due", count)],
+    );
+    arrived
 }
 
 impl Core {
@@ -780,23 +1061,19 @@ impl Core {
         semester: Option<String>,
         keys: Vec<String>,
     ) -> Vec<String> {
-        let core = self.clone();
-        self.histories_refresh_with(
-            flow,
-            src,
-            semester,
-            keys,
-            Arc::new(move |flow, key| {
-                let core = core.clone();
-                async move { core.fetch_attendance_detail(flow, key).await.map(drop) }.boxed()
-            }),
-        )
-        .await
+        let fetcher: Arc<dyn PageFetcher> = self;
+        histories_refresh_on(&fetcher, flow, src, semester, keys).await
     }
 }
 
 /// A line through the app's log, as Kotlin's `Log` wrote it.
-fn log<const N: usize>(level: &str, src: &str, flow: &str, msg: &str, fields: [(&str, String); N]) {
+fn sync_log<const N: usize>(
+    level: &str,
+    src: &str,
+    flow: &str,
+    msg: &str,
+    fields: [(&str, String); N],
+) {
     let fields: HashMap<String, String> = fields
         .into_iter()
         .map(|(key, value)| (key.to_owned(), value))

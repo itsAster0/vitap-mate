@@ -1,16 +1,16 @@
 //! A VTOP page on a screen: the cache first, then a fetch when nothing is saved, the page was
 //! not fetched yet this process (with Auto Refresh on) or its data is older than `PageMaxAge`,
-//! on open or when the app comes back. Fetches run through the queue ([`crate::schedule`]), so
+//! on open or when the app comes back. Fetches run through the queue ([`super::Flight`]), so
 //! they outlive the screen: one shown again while its fetch runs or waits joins it. A port of
 //! Kotlin's `rememberPage` and `PageHandle`; the screen reads the data itself when `updated_at`
 //! changes. Each change is logged as `ui.<id>`, in the same fields as before.
 
 #[cfg(test)]
+#[path = "tests/watch.rs"]
 mod tests;
 
-use std::collections::HashMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use futures::FutureExt;
@@ -24,8 +24,10 @@ use vmate_domain::policy::page_state::{
     waiting_for,
 };
 
+use super::PageFetcher;
+use super::flight::{FlightError, RunOpts};
+use super::freshness::{flow_id, log};
 use crate::Core;
-use crate::schedule::{FlightError, RunOpts};
 use vmate_domain::policy::problem::CoreError;
 use vmate_domain::policy::problem::Problem;
 use vmate_domain::policy::queue::{RunKey, RunSource};
@@ -169,13 +171,6 @@ pub trait PageListener: Send + Sync {
     fn on_status(&self, status: PageStatus);
 }
 
-/// Where a watch reads and fetches its page.
-pub(crate) trait PageSource: Send + Sync {
-    /// The saved copy; None when there is none or it doesn't read.
-    fn cached(&self, flow: &str) -> Option<PageData>;
-    fn fetch(&self, flow: String) -> BoxFuture<'static, Result<PageData, CoreError>>;
-}
-
 fn rows(count: usize) -> Option<i32> {
     i32::try_from(count).ok()
 }
@@ -185,13 +180,6 @@ fn data(updated_at: i64, count: usize) -> PageData {
         updated_at,
         count: rows(count),
     }
-}
-
-/// The page's own `cached_x` and `fetch_x` calls.
-struct CorePage {
-    core: Arc<Core>,
-    page: PageId,
-    item: String,
 }
 
 /// A course view's item: the course, the picked class and whether to match the timetable.
@@ -214,39 +202,6 @@ fn view_rows(view: &vtop_analytics::course_page::CourseView) -> usize {
 
 fn exam_rows(exams: &vtop_analytics::exams::Exams) -> usize {
     exams.groups.iter().map(|group| group.papers.len()).sum()
-}
-
-impl PageSource for CorePage {
-    fn cached(&self, flow: &str) -> Option<PageData> {
-        cached(self.page, &self.core, flow, &self.item)
-    }
-
-    fn fetch(&self, flow: String) -> BoxFuture<'static, Result<PageData, CoreError>> {
-        fetch(self.page, self.core.clone(), flow, self.item.clone())
-    }
-}
-
-/// A short flow id, as Kotlin's `flow()` makes them.
-fn flow_id() -> String {
-    use std::hash::{BuildHasher, Hasher};
-    static NEXT: AtomicU64 = AtomicU64::new(0);
-    let mut hasher = std::collections::hash_map::RandomState::new().build_hasher();
-    hasher.write_u64(NEXT.fetch_add(1, Ordering::Relaxed));
-    format!("{:08x}", hasher.finish() as u32)
-}
-
-fn log(level: &str, src: &str, flow: &str, msg: &str, fields: Vec<(&str, String)>) {
-    let fields: HashMap<String, String> = fields
-        .into_iter()
-        .map(|(key, value)| (key.to_owned(), value))
-        .collect();
-    crate::obs::log_event(
-        level.into(),
-        src.into(),
-        Some(flow.into()),
-        msg.into(),
-        fields,
-    );
 }
 
 /// The `ui.<id>` line's fields for `status` after `what`, as Kotlin's `PageHandle.log` wrote
@@ -302,11 +257,11 @@ struct WatchState {
 
 /// One screen's page ([`Core::page_watch`]).
 pub struct PageWatch {
-    core: Arc<Core>,
+    fetcher: Arc<dyn PageFetcher>,
     page: PageId,
+    item: String,
     /// The page, its item and the semester: fetches with the same key are one.
     key: RunKey,
-    source: Arc<dyn PageSource>,
     listener: Arc<dyn PageListener>,
     opened_ms: i64,
     /// Held while the listener is told, so statuses arrive in order and none after close.
@@ -329,22 +284,12 @@ impl Core {
         item: String,
         listener: Arc<dyn PageListener>,
     ) -> Arc<PageWatch> {
-        let source = Arc::new(CorePage {
-            core: self.clone(),
-            page,
-            item: item.clone(),
-        });
-        PageWatch::open(self, &flow, page, &item, source, listener)
+        let fetcher: Arc<dyn PageFetcher> = self;
+        PageWatch::open(fetcher, &flow, page, &item, listener)
     }
 }
 
 impl Core {
-    /// A page fetch of `ms` succeeded over a link worth judging (no OTP wait in it). Starts the
-    /// open-app stale sweep when its preconditions hold.
-    pub(crate) fn after_page_fetch(self: &Arc<Self>, _flow: &str, ms: i64) {
-        self.schedule.sweep.after_fetch(self, ms);
-    }
-
     /// The typed fetch queue key for `page` (and `item`) under the picked semester.
     pub(crate) fn run_key(&self, page: PageId, item: impl Into<String>) -> RunKey {
         RunKey::Page {
@@ -374,7 +319,7 @@ impl PageWatch {
         if self.lock().closed {
             return;
         }
-        let Some(data) = self.source.cached(&flow) else {
+        let Some(data) = self.fetcher.cached_page(self.page, &self.item, &flow) else {
             return;
         };
         let mut state = self.lock();
@@ -404,7 +349,7 @@ impl PageWatch {
             }
             state.shown = on;
         }
-        self.core.schedule.flight.shown(self.page.name(), on);
+        self.fetcher.schedule().flight.shown(self.page.name(), on);
     }
 
     /// The screen went: nothing more is told, and its fetch runs on in the queue alone. (Named
@@ -425,7 +370,10 @@ impl PageWatch {
         };
         drop(close_tx);
         if shown {
-            self.core.schedule.flight.shown(self.page.name(), false);
+            self.fetcher
+                .schedule()
+                .flight
+                .shown(self.page.name(), false);
         }
         drop(tasks);
     }
@@ -438,22 +386,21 @@ impl PageWatch {
 
 impl PageWatch {
     pub(crate) fn open(
-        core: Arc<Core>,
+        fetcher: Arc<dyn PageFetcher>,
         flow: &str,
         page: PageId,
         item: &str,
-        source: Arc<dyn PageSource>,
         listener: Arc<dyn PageListener>,
     ) -> Arc<Self> {
-        let key = core.run_key(page, item);
+        let key = fetcher.run_key(page, item);
         let (done, opened) = oneshot::channel::<()>();
         let (close_tx, closed_rx) = smol::channel::bounded(1);
         let watch = Arc::new(Self {
-            opened_ms: core.schedule.runtime.clock().now_ms(),
-            core,
+            opened_ms: fetcher.schedule().runtime.clock().now_ms(),
+            fetcher,
             page,
+            item: item.to_owned(),
             key,
-            source,
             listener,
             state: Mutex::new(WatchState {
                 status: PageStatus::Loading { waiting: None },
@@ -468,8 +415,8 @@ impl PageWatch {
         });
         watch.read_cache(flow);
         let weak = Arc::downgrade(&watch);
-        let resumed = watch.core.events.resumed();
-        let task = watch.core.schedule.runtime.spawn(flow, async move {
+        let resumed = watch.fetcher.resumed();
+        let task = watch.fetcher.schedule().runtime.spawn(flow, async move {
             if let Some(watch) = weak.upgrade() {
                 watch.on_open().await;
             }
@@ -492,7 +439,7 @@ impl PageWatch {
     }
 
     fn now_ms(&self) -> i64 {
-        self.core.schedule.runtime.clock().now_ms()
+        self.fetcher.schedule().runtime.clock().now_ms()
     }
 
     fn is_ready(&self) -> bool {
@@ -501,14 +448,14 @@ impl PageWatch {
 
     /// Ready data older than `PageMaxAge` is fetched again on open and on return.
     fn is_stale(&self) -> bool {
-        let max_s = i64::from(self.core.settings().tunable(TunableKey::PageMaxAge)) * 3600;
+        let max_s = i64::from(self.fetcher.settings().tunable(TunableKey::PageMaxAge)) * 3600;
         let now_s = self.now_ms() / 1000;
         matches!(self.lock().status, PageStatus::Ready { updated_at, .. } if now_s - updated_at > max_s)
     }
 
     /// Shows the cached copy, before any fetch.
     fn read_cache(&self, flow: &str) {
-        match self.source.cached(flow) {
+        match self.fetcher.cached_page(self.page, &self.item, flow) {
             Some(data) => self.on(
                 PageEvent::CacheLoaded {
                     data,
@@ -525,8 +472,8 @@ impl PageWatch {
     /// The open fetch: a fetch that finished while the screen was away counts as this
     /// screen's, so no second request; then today's open rules.
     async fn on_open(self: &Arc<Self>) {
-        let schedule = &self.core.schedule;
-        let settings = self.core.settings();
+        let schedule = self.fetcher.schedule();
+        let settings = self.fetcher.settings();
         let ready = self.is_ready();
         let just_ms = i64::from(settings.tunable(TunableKey::JustFetched)) * 60_000;
         if !schedule.fetched(&self.key)
@@ -557,7 +504,7 @@ impl PageWatch {
     /// Back in the app after a while: old data is fetched again.
     async fn on_resume(self: &Arc<Self>) {
         let seen = Seen {
-            auto_refresh: self.core.settings().auto_refresh,
+            auto_refresh: self.fetcher.settings().auto_refresh,
             stale: self.is_stale(),
             ..Seen::default()
         };
@@ -605,7 +552,7 @@ impl PageWatch {
         }
     }
 
-    /// One fetch at a time via [`crate::schedule::Flight`]: joins an active run (started by this
+    /// One fetch at a time via [`super::Flight`]: joins an active run (started by this
     /// watch, another watch, sweep, or sync), promoting it when `user` is true; its failure, if any.
     async fn fetch_in(
         self: &Arc<Self>,
@@ -627,7 +574,7 @@ impl PageWatch {
             priority: None,
         };
         let got: Arc<Mutex<Option<PageData>>> = Arc::default();
-        let flight = &self.core.schedule.flight;
+        let flight = &self.fetcher.schedule().flight;
         let run = flight.start(
             self.key.clone(),
             flow,
@@ -725,7 +672,7 @@ impl PageWatch {
                     .lock()
                     .unwrap_or_else(PoisonError::into_inner)
                     .take()
-                    .or_else(|| self.source.cached(&run.flow));
+                    .or_else(|| self.fetcher.cached_page(self.page, &self.item, &run.flow));
                 if let Some(data) = data {
                     let event = PageEvent::FetchSucceeded {
                         data,
@@ -790,36 +737,41 @@ impl PageWatch {
         flow: String,
         got: Arc<Mutex<Option<PageData>>>,
     ) -> impl Future<Output = Result<(), CoreError>> + Send + 'static {
-        let core = self.core.clone();
+        let fetcher = self.fetcher.clone();
         let page = self.page;
-        let source = self.source.clone();
+        let item = self.item.clone();
         let label = format!("Refreshing {}", self.page.name().replace('_', " "));
         async move {
-            let clock = core.schedule.runtime.clock().clone();
+            let clock = fetcher.schedule().runtime.clock().clone();
             let start = clock.now_ms();
-            let prompts = core.shared.otp.mark();
-            let data = core
-                .schedule
+            let prompts = fetcher.otp_mark();
+            let data = fetcher
+                .schedule()
                 .activity
-                .track(&label, &flow, source.fetch(flow.clone()))
+                .track(
+                    &label,
+                    &flow,
+                    fetcher.clone().fetch_page(page, &item, flow.clone()),
+                )
                 .await?;
             let ms = clock.now_ms() - start;
             // A fetch that waited for the student's code says nothing about the link. (The
             // queue's lanes hear of each request itself, in `Core::page`.)
-            if !core.shared.otp.opened_since(prompts) {
-                core.after_page_fetch(&flow, ms);
+            if !fetcher.otp_opened_since(prompts) {
+                fetcher.schedule().sweep.after_fetch(&fetcher, ms);
             }
             if page == PageId::Attendance
-                && let Some(semester) = core.selected_semester()
+                && let Some(semester) = fetcher.selected_semester()
             {
-                let core_cal = core.clone();
-                core.schedule
+                let fetcher_cal = fetcher.clone();
+                fetcher
+                    .schedule()
                     .runtime
                     .spawn("attendance.calendar", async move {
-                        core_cal
-                            .schedule
+                        fetcher_cal
+                            .schedule()
                             .freshness
-                            .calendar_if_old(&core_cal, &semester, "attendance", true)
+                            .calendar_if_old(&fetcher_cal, &semester, "attendance", true)
                             .await;
                     })
                     .detach();
@@ -832,9 +784,9 @@ impl PageWatch {
     /// Still waiting for a lane after a moment: says which pages hold them until `started`.
     async fn note_waiting(&self, started: Shared<BoxFuture<'static, bool>>) {
         let noted = AtomicBool::new(false);
-        let flight = &self.core.schedule.flight;
+        let flight = &self.fetcher.schedule().flight;
         let note = async {
-            self.core.schedule.runtime.clock().sleep(300).await;
+            self.fetcher.schedule().runtime.clock().sleep(300).await;
             noted.store(true, Ordering::SeqCst);
             let changes = flight.watch_running();
             loop {

@@ -12,11 +12,11 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 
 use tracing::{info, warn};
 
+use super::autofill::{PullError, Wake};
 use crate::Core;
 use crate::host::PlatformCleanup;
-use crate::otp_autofill::{PullError, Wake};
 use crate::runtime::Runtime;
-use crate::schedule::{flow_id, log};
+use crate::sync::{flow_id, log};
 use vmate_domain::gmail::GmailOtp;
 use vmate_domain::policy::otp_autofill::OTP_LIFETIME_S;
 use vmate_domain::policy::problem::Problem;

@@ -10,6 +10,11 @@
 //! account). A fresh sign-in under an open prompt (the code's sign-in had ended) keeps it open
 //! with the same id.
 
+pub(crate) mod autofill;
+pub(crate) mod entry;
+
+pub use entry::{OtpEntry, OtpEntryListener, otp_lifetime_secs};
+
 use std::future::poll_fn;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::task::{Poll, Waker};

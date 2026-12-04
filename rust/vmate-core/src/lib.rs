@@ -40,20 +40,15 @@ mod mess_menu;
 mod now;
 pub mod obs;
 mod otp;
-mod otp_autofill;
-mod otp_entry;
-mod page_watch;
 mod pages;
 mod remote;
 mod runtime;
-mod schedule;
 mod semester_choice;
 mod session;
 mod settings;
 mod shell;
 mod store;
 mod sync;
-mod sync_health;
 mod teardown;
 #[cfg(test)]
 mod test_edge;
@@ -90,8 +85,7 @@ pub use host::{
 pub use inspector::LogView;
 pub use inspector::history::activity_save;
 pub use obs::log_event;
-pub use otp_entry::{OtpEntry, OtpEntryListener, otp_lifetime_secs};
-pub use page_watch::{PageListener, PageWatch};
+pub use otp::{OtpEntry, OtpEntryListener, otp_lifetime_secs};
 pub use pages::biometric_job::{
     BiometricProgress, BiometricStallNext, biometric_after_stall, biometric_backoff_secs,
 };
@@ -105,6 +99,7 @@ pub use settings::SettingsStore;
 pub use shell::{ShellListener, ShellView, ShellWatch, shell_boot};
 pub use store::account::{Opening, PasswordCipher, Sealing};
 pub use store::cookies::SharedCookies;
+pub use sync::{PageListener, PageWatch};
 pub use transport::vtop_intermediate_ca;
 
 const ACCOUNT: &str = "account.json";
@@ -470,7 +465,7 @@ pub struct Core {
     cache: PathBuf,
     slot: Mutex<Signed>,
     shared: Arc<Shared>,
-    schedule: schedule::Schedule,
+    schedule: sync::Schedule,
     events: Arc<events::Events>,
     settings: Arc<SettingsStore>,
     /// The semester choice, sync health and class histories.
@@ -882,7 +877,7 @@ impl Core {
     }
 
     /// [`Core::page`], then saved at `save` (under the data folder). Every VTOP read goes through
-    /// here and the fetch queue ([`schedule::Flight::request`]) under [`Core::request_key`], so
+    /// here and the fetch queue ([`sync::Flight::request`]) under [`Core::request_key`], so
     /// callers that ask for the same page at once share one request, and one save.
     async fn saved<T: Serialize + DeserializeOwned + Clone + Send + Sync + 'static>(
         &self,
@@ -952,7 +947,7 @@ impl Core {
         if name == spec::SEMESTERS.name {
             return RunKey::Semesters { semester };
         }
-        match page_watch::of_spec(name) {
+        match sync::watch::of_spec(name) {
             Some((page, item)) if args.is_empty() => RunKey::Page {
                 page,
                 item: item.to_owned(),
@@ -971,7 +966,7 @@ impl Core {
     }
 
     /// One VTOP read now, saved at `save`; a quick one widens the fetch queue's lanes, a slow
-    /// one narrows them ([`schedule::Flight::fetched`]).
+    /// one narrows them ([`sync::Flight::fetched`]).
     async fn page_now<T: Serialize + DeserializeOwned + Send + Sync + Clone + 'static>(
         &self,
         spec: &PageSpec<T>,

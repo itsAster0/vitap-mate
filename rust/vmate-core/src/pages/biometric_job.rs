@@ -10,7 +10,7 @@ use futures::future::join_all;
 use tracing::{info, warn};
 use vtop_client::types::AcademicCalendarData;
 
-use crate::schedule::{RunOpts, asking};
+use crate::sync::{RunOpts, asking};
 use crate::{CALENDAR, Core, PAGES, traced};
 use vmate_domain::biometric_job::BiometricRun;
 use vmate_domain::biometric_job::BiometricRunEnd;

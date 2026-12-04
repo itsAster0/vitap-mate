@@ -293,7 +293,7 @@ impl Core {
     ) -> Result<bool, CoreError> {
         let core = self.clone();
         let flow_run = flow.clone();
-        let opts = crate::schedule::RunOpts {
+        let opts = crate::sync::RunOpts {
             source: vmate_domain::policy::queue::RunSource::Background,
             user: false,
             has_cache: false,
@@ -334,10 +334,10 @@ impl Core {
         );
         match run.result.await {
             Ok(proved) => Ok(proved),
-            Err(crate::schedule::FlightError::Failed(error)) => Err(error),
-            Err(
-                crate::schedule::FlightError::Cancelled | crate::schedule::FlightError::Dropped,
-            ) => Ok(false),
+            Err(crate::sync::FlightError::Failed(error)) => Err(error),
+            Err(crate::sync::FlightError::Cancelled | crate::sync::FlightError::Dropped) => {
+                Ok(false)
+            }
         }
     }
 }
@@ -345,7 +345,7 @@ impl Core {
 impl Core {
     /// Proves who the student is in the background, so the refresh token is there before
     /// Connected apps, forwarding or a server route needs it: right after a sign-in, and again
-    /// at each app open until it worked. One at a time through [`crate::schedule::Flight`]
+    /// at each app open until it worked. One at a time through [`crate::sync::Flight`]
     /// (`RunKey::Proof`): a concurrent caller joins the running proof. Asks the first-time
     /// registration-number sharing sheet while unasked, checks `network` against
     /// [`vmate_domain::policy::settings_rows::TunableKey::ProofOnCellular`], and proves within

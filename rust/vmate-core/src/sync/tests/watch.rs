@@ -8,15 +8,15 @@ use futures::FutureExt;
 use futures::future::BoxFuture;
 use smol::future::block_on;
 
-use super::{PageListener, PageSource, PageWatch, line_fields};
+use super::{PageListener, PageWatch, line_fields};
 use crate::Core;
 use crate::runtime::{ManualClock, Runtime};
-use crate::schedule::RunOpts;
+use crate::sync::{PageFetcher, RunOpts, Schedule, histories_refresh_on};
 use vmate_domain::policy::page_state::{PageActivity, PageData, PageId, PageStatus};
 use vmate_domain::policy::problem::CoreError;
 use vmate_domain::policy::problem::{Problem, ProblemKind};
 use vmate_domain::policy::queue::RunKey;
-use vmate_domain::policy::settings_rows::{SettingChange, TunableKey};
+use vmate_domain::policy::settings_rows::{SettingChange, Settings, TunableKey};
 
 fn offline() -> Problem {
     Problem {
@@ -76,28 +76,58 @@ fn log_fields_match_kotlin() {
     );
 }
 
-// Watches over a fake page.
+// Watches over a lightweight fake PageFetcher (no Core, Store, or Edge).
 
-/// A page whose cache and fetch the test sets; a fetch waits for `gate` (when set) and saves
-/// what it got, as the real ones do.
-#[derive(Clone, Default)]
-struct Fake(Arc<FakeState>);
-
-#[derive(Default)]
-struct FakeState {
+/// A fake fetcher whose cache and fetch the test sets; a fetch waits for `gate` (when set) and
+/// saves what it got, as the real ones do.
+struct FakeFetcher {
+    schedule: Schedule,
+    settings: Arc<Mutex<Settings>>,
+    resumed: Mutex<Vec<smol::channel::Sender<()>>>,
     saved: Mutex<Option<PageData>>,
     answer: Mutex<Option<PageData>>,
     gate: Mutex<Option<smol::channel::Receiver<()>>>,
     fetches: AtomicUsize,
 }
 
-impl Fake {
+impl FakeFetcher {
+    fn new(clock: &ManualClock) -> Arc<Self> {
+        let settings = Arc::new(Mutex::new(Settings::default()));
+        let settings_read = settings.clone();
+        let runtime = Arc::new(Runtime::new(Arc::new(clock.clone())));
+        let schedule = Schedule::with_settings(
+            runtime,
+            Arc::new(|_| {}),
+            Arc::new(move || settings_read.lock().unwrap().clone()),
+        );
+        Arc::new(Self {
+            schedule,
+            settings,
+            resumed: Mutex::default(),
+            saved: Mutex::default(),
+            answer: Mutex::default(),
+            gate: Mutex::default(),
+            fetches: AtomicUsize::new(0),
+        })
+    }
+
+    fn set_setting(&self, change: SettingChange) {
+        self.settings.lock().unwrap().apply(change);
+    }
+
+    fn notify_resumed(&self) {
+        self.resumed
+            .lock()
+            .unwrap()
+            .retain(|tx| tx.try_send(()).is_ok());
+    }
+
     fn saved(&self, data: Option<PageData>) {
-        *self.0.saved.lock().unwrap() = data;
+        *self.saved.lock().unwrap() = data;
     }
 
     fn answer(&self, updated_at: i64) {
-        *self.0.answer.lock().unwrap() = Some(PageData {
+        *self.answer.lock().unwrap() = Some(PageData {
             updated_at,
             count: Some(1),
         });
@@ -106,30 +136,60 @@ impl Fake {
     /// Fetches wait until the returned sender closes.
     fn gated(&self) -> smol::channel::Sender<()> {
         let (open, wait) = smol::channel::bounded(1);
-        *self.0.gate.lock().unwrap() = Some(wait);
+        *self.gate.lock().unwrap() = Some(wait);
         open
     }
 
     fn fetches(&self) -> usize {
-        self.0.fetches.load(Ordering::SeqCst)
+        self.fetches.load(Ordering::SeqCst)
     }
 }
 
-impl PageSource for Fake {
-    fn cached(&self, _flow: &str) -> Option<PageData> {
-        *self.0.saved.lock().unwrap()
+impl PageFetcher for FakeFetcher {
+    fn schedule(&self) -> &Schedule {
+        &self.schedule
     }
 
-    fn fetch(&self, _flow: String) -> BoxFuture<'static, Result<PageData, CoreError>> {
-        let state = self.0.clone();
-        state.fetches.fetch_add(1, Ordering::SeqCst);
+    fn settings(&self) -> Settings {
+        self.settings.lock().unwrap().clone()
+    }
+
+    fn selected_semester(&self) -> Option<String> {
+        None
+    }
+
+    fn on_screen(&self) -> bool {
+        false
+    }
+
+    fn resumed(&self) -> smol::channel::Receiver<()> {
+        let (tx, rx) = smol::channel::unbounded();
+        self.resumed.lock().unwrap().push(tx);
+        rx
+    }
+
+    fn mark_unattended(&self, _flow: &str, _on: bool) {}
+
+    fn report_background_problem(&self, _problem: Problem) {}
+
+    fn cached_page(&self, _page: PageId, _item: &str, _flow: &str) -> Option<PageData> {
+        *self.saved.lock().unwrap()
+    }
+
+    fn fetch_page(
+        self: Arc<Self>,
+        _page: PageId,
+        _item: &str,
+        _flow: String,
+    ) -> BoxFuture<'static, Result<PageData, CoreError>> {
+        self.fetches.fetch_add(1, Ordering::SeqCst);
         async move {
-            let gate = state.gate.lock().unwrap().clone();
+            let gate = self.gate.lock().unwrap().clone();
             if let Some(gate) = gate {
                 gate.recv().await.ok();
             }
-            let answer = state.answer.lock().unwrap().ok_or(CoreError::Offline)?;
-            *state.saved.lock().unwrap() = Some(answer);
+            let answer = self.answer.lock().unwrap().ok_or(CoreError::Offline)?;
+            *self.saved.lock().unwrap() = Some(answer);
             Ok(answer)
         }
         .boxed()
@@ -146,27 +206,19 @@ impl PageListener for Heard {
 }
 
 struct Lab {
-    core: Arc<Core>,
+    fake: Arc<FakeFetcher>,
+    fetcher: Arc<dyn PageFetcher>,
     clock: ManualClock,
-    page: Fake,
 }
 
-fn lab(name: &str) -> Lab {
-    let dir = std::env::temp_dir().join(format!("vmate-core-watch-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+fn lab() -> Lab {
     let clock = ManualClock::default();
-    let core = Core::for_test(&dir);
-    let runtime = Arc::new(Runtime::new(Arc::new(clock.clone())));
-    let (events, schedule) = crate::events::wired_on(runtime, core.settings.clone());
+    let fake = FakeFetcher::new(&clock);
+    let fetcher: Arc<dyn PageFetcher> = fake.clone();
     Lab {
-        core: Core {
-            events,
-            schedule,
-            ..core
-        }
-        .into_arc(),
+        fake,
+        fetcher,
         clock,
-        page: Fake::default(),
     }
 }
 
@@ -182,11 +234,10 @@ impl Lab {
     ) -> (Arc<PageWatch>, smol::channel::Receiver<PageStatus>) {
         let (heard, statuses) = smol::channel::unbounded();
         let watch = PageWatch::open(
-            self.core.clone(),
+            self.fetcher.clone(),
             "f.open",
             page,
             item,
-            Arc::new(self.page.clone()),
             Arc::new(Heard(heard)),
         );
         (watch, statuses)
@@ -194,8 +245,8 @@ impl Lab {
 
     /// [`Lab::open`], once its fetch holds a lane (it shows Loading a moment before).
     fn open_fetching(&self) -> (Arc<PageWatch>, smol::channel::Receiver<PageStatus>) {
-        let flight = &self.core.schedule.flight;
-        let marks = self.core.run_key(PageId::Marks, "");
+        let flight = &self.fake.schedule.flight;
+        let marks = self.fake.run_key(PageId::Marks, "");
         let changes = flight.watch_running();
         let opened = self.open();
         while !flight.is_running(&marks) {
@@ -206,7 +257,7 @@ impl Lab {
 
     /// Waits until nothing runs under `key`.
     fn settle(&self, key: &RunKey) {
-        let flight = &self.core.schedule.flight;
+        let flight = &self.fake.schedule.flight;
         let changes = flight.watch_running();
         while flight.is_running(key) {
             block_on(changes.recv()).unwrap();
@@ -237,31 +288,31 @@ fn is_loading(status: &PageStatus) -> bool {
 
 #[test]
 fn open_reads_cache_then_fetches_when_none() {
-    let lab = lab("open");
-    lab.page.answer(100);
+    let lab = lab();
+    lab.fake.answer(100);
     let (watch, statuses) = lab.open();
     assert_eq!(watch.key(), "marks//null");
     until(&statuses, is_loading);
     until(&statuses, is_ready_at(100));
     block_on(watch.opened.clone());
-    assert_eq!(lab.page.fetches(), 1);
+    assert_eq!(lab.fake.fetches(), 1);
     assert!(
-        lab.core
+        lab.fake
             .schedule
-            .fetched(&lab.core.run_key(PageId::Marks, ""))
+            .fetched(&lab.fake.run_key(PageId::Marks, ""))
     );
 }
 
 #[test]
 fn open_rejoins_running_fetch_without_second_request() {
-    let lab = lab("rejoin");
-    lab.page.answer(100);
-    let gate = lab.page.gated();
+    let lab = lab();
+    lab.fake.answer(100);
+    let gate = lab.fake.gated();
     let (first, statuses) = lab.open_fetching();
     until(&statuses, is_loading);
     // The tab goes mid-fetch; the fetch runs on.
     first.stop();
-    lab.page.saved(Some(at(50)));
+    lab.fake.saved(Some(at(50)));
     let (again, statuses) = lab.open();
     until(&statuses, |s| {
         matches!(
@@ -274,16 +325,16 @@ fn open_rejoins_running_fetch_without_second_request() {
     });
     gate.close();
     until(&statuses, is_ready_at(100));
-    assert_eq!(lab.page.fetches(), 1);
+    assert_eq!(lab.fake.fetches(), 1);
     block_on(again.opened.clone());
 }
 
 #[test]
 fn open_within_just_fetched_skips_request() {
-    let lab = lab("just");
-    let marks = lab.core.run_key(PageId::Marks, "");
-    lab.page.answer(100);
-    let gate = lab.page.gated();
+    let lab = lab();
+    let marks = lab.fake.run_key(PageId::Marks, "");
+    lab.fake.answer(100);
+    let gate = lab.fake.gated();
     let (first, statuses) = lab.open_fetching();
     until(&statuses, is_loading);
     first.stop();
@@ -302,40 +353,37 @@ fn open_within_just_fetched_skips_request() {
         }
     );
     assert!(statuses.is_empty());
-    assert_eq!(lab.page.fetches(), 1);
-    assert!(lab.core.schedule.fetched(&marks));
+    assert_eq!(lab.fake.fetches(), 1);
+    assert!(lab.fake.schedule.fetched(&marks));
 }
 
 #[test]
 fn resume_fetches_only_when_stale_and_auto_refresh() {
-    let lab = lab("resume");
-    lab.page.saved(Some(at(0)));
-    lab.core
+    let lab = lab();
+    lab.fake.saved(Some(at(0)));
+    lab.fake
         .schedule
-        .mark_fetched(&lab.core.run_key(PageId::Marks, ""));
-    // The app was shown and left.
-    lab.core.app_shown("f".into(), true);
-    lab.core.app_shown("f".into(), false);
+        .mark_fetched(&lab.fake.run_key(PageId::Marks, ""));
     let (watch, statuses) = lab.open();
     block_on(watch.opened.clone());
     // Fresh at open: nothing fetched. Back 7 h later (PageMaxAge is 6): fetched.
     lab.clock.advance(7 * 3_600_000);
-    lab.page.answer(25_200);
-    lab.core.app_shown("f".into(), true);
+    lab.fake.answer(25_200);
+    lab.fake.notify_resumed();
     until(&statuses, is_ready_at(25_200));
-    assert_eq!(lab.page.fetches(), 1);
+    assert_eq!(lab.fake.fetches(), 1);
 }
 
 #[test]
 fn waiting_text_after_300ms_names_running_page() {
-    let lab = lab("waiting");
-    lab.core.settings.set(SettingChange::Tunable {
+    let lab = lab();
+    lab.fake.set_setting(SettingChange::Tunable {
         key: TunableKey::FetchLanesMax,
         value: Some(1),
     });
     let (open, hold) = smol::channel::bounded::<()>(1);
-    let blocker = lab.core.schedule.flight.start(
-        lab.core.run_key(PageId::Attendance, ""),
+    let blocker = lab.fake.schedule.flight.start(
+        lab.fake.run_key(PageId::Attendance, ""),
         "f.b",
         RunOpts::default(),
         async move {
@@ -343,7 +391,7 @@ fn waiting_text_after_300ms_names_running_page() {
             Ok(at(1))
         },
     );
-    lab.page.answer(100);
+    lab.fake.answer(100);
     let (_watch, statuses) = lab.open();
     until(&statuses, is_loading);
     lab.clock.wait_for_sleepers(1);
@@ -365,10 +413,10 @@ fn waiting_text_after_300ms_names_running_page() {
 
 #[test]
 fn close_stops_all_listener_calls() {
-    let lab = lab("close");
-    let marks = lab.core.run_key(PageId::Marks, "");
-    lab.page.answer(100);
-    let gate = lab.page.gated();
+    let lab = lab();
+    let marks = lab.fake.run_key(PageId::Marks, "");
+    lab.fake.answer(100);
+    let gate = lab.fake.gated();
     let (watch, statuses) = lab.open_fetching();
     until(&statuses, is_loading);
     watch.stop();
@@ -376,17 +424,17 @@ fn close_stops_all_listener_calls() {
     lab.settle(&marks);
     assert!(statuses.is_empty());
     // The fetch still counted: it ran to the end in the queue.
-    assert!(lab.core.schedule.flight.succeeded_within(&marks, 60_000));
+    assert!(lab.fake.schedule.flight.succeeded_within(&marks, 60_000));
 }
 
 #[test]
 fn cancel_all_turns_loading_into_not_loaded_without_toast() {
-    let lab = lab("cancel");
-    lab.page.answer(100);
-    let _gate = lab.page.gated();
+    let lab = lab();
+    lab.fake.answer(100);
+    let _gate = lab.fake.gated();
     let (_watch, statuses) = lab.open_fetching();
     until(&statuses, is_loading);
-    lab.core.schedule.cancel_all();
+    lab.fake.schedule.cancel_all();
     let PageStatus::Failed { problem } =
         until(&statuses, |s| matches!(s, PageStatus::Failed { .. }))
     else {
@@ -398,37 +446,37 @@ fn cancel_all_turns_loading_into_not_loaded_without_toast() {
 
 #[test]
 fn reload_cache_updates_without_fetching() {
-    let lab = lab("reload-cache");
-    lab.page.saved(Some(at(100)));
-    lab.core
+    let lab = lab();
+    lab.fake.saved(Some(at(100)));
+    lab.fake
         .schedule
-        .mark_fetched(&lab.core.run_key(PageId::AttendanceDetail, "CSE1001.theory"));
+        .mark_fetched(&lab.fake.run_key(PageId::AttendanceDetail, "CSE1001.theory"));
     let (watch, statuses) = lab.open_page(PageId::AttendanceDetail, "CSE1001.theory");
     block_on(watch.opened.clone());
     until(&statuses, is_ready_at(100));
-    assert_eq!(lab.page.fetches(), 0);
+    assert_eq!(lab.fake.fetches(), 0);
 
     // Background fetch writes a newer copy; reload_cache picks it up with no VTOP fetch.
-    lab.page.saved(Some(at(200)));
+    lab.fake.saved(Some(at(200)));
     watch.reload_cache("f.cache".into());
     until(&statuses, is_ready_at(200));
-    assert_eq!(lab.page.fetches(), 0);
+    assert_eq!(lab.fake.fetches(), 0);
 
     // Same timestamp again: no redundant status push and no fetch.
     watch.reload_cache("f.cache2".into());
     assert!(statuses.is_empty());
-    assert_eq!(lab.page.fetches(), 0);
+    assert_eq!(lab.fake.fetches(), 0);
 }
 
 #[test]
 fn user_refresh_joins_same_watch_auto_fetch_and_promotes_problem() {
-    let lab = lab("same-watch-join");
-    let marks = lab.core.run_key(PageId::Marks, "");
-    let gate = lab.page.gated();
+    let lab = lab();
+    let marks = lab.fake.run_key(PageId::Marks, "");
+    let gate = lab.fake.gated();
     // Automatic fetch on open starts (will fail with Offline because no answer is set).
     let (watch, statuses) = lab.open_fetching();
     until(&statuses, is_loading);
-    let joined = lab.core.schedule.flight.watch_joined(&marks);
+    let joined = lab.fake.schedule.flight.watch_joined(&marks);
     let watch_pull = watch.clone();
     let pull = std::thread::spawn(move || {
         block_on(watch_pull.refresh("f.pull".into(), "pull".into(), true))
@@ -443,40 +491,33 @@ fn user_refresh_joins_same_watch_auto_fetch_and_promotes_problem() {
     };
     assert!(problem.user_initiated, "user pull promoted the joined run");
     assert!(statuses.is_empty(), "no duplicate status pushes");
-    assert_eq!(lab.page.fetches(), 1);
+    assert_eq!(lab.fake.fetches(), 1);
     block_on(watch.opened.clone());
 }
 
 #[test]
 fn page_watch_and_history_sync_share_one_in_flight_request_and_refetch_after() {
-    let lab = lab("history-join");
-    let key = lab.core.run_key(PageId::AttendanceDetail, "CSE1001.theory");
-    let fetch_via_fake = |page: Fake| {
-        Arc::new(move |flow: String, _course: String| {
-            let page = page.clone();
-            async move { page.fetch(flow).await.map(drop) }.boxed()
-        })
-    };
+    let lab = lab();
+    let key = lab.fake.run_key(PageId::AttendanceDetail, "CSE1001.theory");
 
     // 1) History sync starts first (gated); PageWatch opens and joins the single request.
-    lab.page.answer(100);
-    let gate = lab.page.gated();
-    let changes = lab.core.schedule.flight.watch_running();
-    let core_sync = lab.core.clone();
-    let fake_sync = lab.page.clone();
+    lab.fake.answer(100);
+    let gate = lab.fake.gated();
+    let changes = lab.fake.schedule.flight.watch_running();
+    let fetcher_sync = lab.fetcher.clone();
     let history_thread = std::thread::spawn(move || {
-        block_on(core_sync.histories_refresh_with(
+        block_on(histories_refresh_on(
+            &fetcher_sync,
             "f.hist".into(),
             "attendance".into(),
             None,
             vec!["CSE1001.theory".into()],
-            fetch_via_fake(fake_sync),
         ))
     });
-    while !lab.core.schedule.flight.is_running(&key) {
+    while !lab.fake.schedule.flight.is_running(&key) {
         block_on(changes.recv()).unwrap();
     }
-    let joined = lab.core.schedule.flight.watch_joined(&key);
+    let joined = lab.fake.schedule.flight.watch_joined(&key);
     let (watch, statuses) = lab.open_page(PageId::AttendanceDetail, "CSE1001.theory");
     until(&statuses, is_loading);
     block_on(joined.recv()).unwrap();
@@ -484,30 +525,29 @@ fn page_watch_and_history_sync_share_one_in_flight_request_and_refetch_after() {
     assert_eq!(history_thread.join().unwrap(), vec!["CSE1001.theory"]);
     until(&statuses, is_ready_at(100));
     block_on(watch.opened.clone());
-    assert_eq!(lab.page.fetches(), 1);
+    assert_eq!(lab.fake.fetches(), 1);
 
     // 2) Immediately after it finished (0 ms elapsed), user reload makes a new request;
     // a concurrent history sync joins it so still only one new VTOP request runs.
-    lab.page.answer(200);
-    let gate2 = lab.page.gated();
-    let changes2 = lab.core.schedule.flight.watch_running();
+    lab.fake.answer(200);
+    let gate2 = lab.fake.gated();
+    let changes2 = lab.fake.schedule.flight.watch_running();
     let watch_ref = watch.clone();
     let reload_thread = std::thread::spawn(move || {
         block_on(watch_ref.refresh("f.btn".into(), "button".into(), true))
     });
-    while !lab.core.schedule.flight.is_running(&key) {
+    while !lab.fake.schedule.flight.is_running(&key) {
         block_on(changes2.recv()).unwrap();
     }
-    let joined2 = lab.core.schedule.flight.watch_joined(&key);
-    let core_sync2 = lab.core.clone();
-    let fake_sync2 = lab.page.clone();
+    let joined2 = lab.fake.schedule.flight.watch_joined(&key);
+    let fetcher_sync2 = lab.fetcher.clone();
     let history_thread2 = std::thread::spawn(move || {
-        block_on(core_sync2.histories_refresh_with(
+        block_on(histories_refresh_on(
+            &fetcher_sync2,
             "f.hist2".into(),
             "attendance".into(),
             None,
             vec!["CSE1001.theory".into()],
-            fetch_via_fake(fake_sync2),
         ))
     });
     block_on(joined2.recv()).unwrap();
@@ -515,19 +555,19 @@ fn page_watch_and_history_sync_share_one_in_flight_request_and_refetch_after() {
     reload_thread.join().unwrap().unwrap();
     assert_eq!(history_thread2.join().unwrap(), vec!["CSE1001.theory"]);
     until(&statuses, is_ready_at(200));
-    assert_eq!(lab.page.fetches(), 2);
+    assert_eq!(lab.fake.fetches(), 2);
 
     // 3) Immediately after that finishes, another user reload makes a third request.
-    lab.page.answer(300);
-    *lab.page.0.gate.lock().unwrap() = None;
+    lab.fake.answer(300);
+    *lab.fake.gate.lock().unwrap() = None;
     block_on(watch.refresh("f.btn2".into(), "button".into(), true)).unwrap();
     until(&statuses, is_ready_at(300));
-    assert_eq!(lab.page.fetches(), 3);
+    assert_eq!(lab.fake.fetches(), 3);
 }
 
 // Every VTOP request goes through the queue (`Core::page`), whoever asks.
 
-use crate::schedule::asking;
+use crate::sync::asking;
 use crate::test_vtop::{SEMESTER, Vtop, signed_in};
 use vmate_domain::policy::queue::RunSource;
 
@@ -710,7 +750,7 @@ fn grade_details_wait_for_a_lane() {
     std::fs::create_dir_all(grades.parent().unwrap()).unwrap();
     std::fs::write(
         grades,
-        include_str!("../../../vtop-proto/tests/fixtures/grade_view.expected.json"),
+        include_str!("../../../../vtop-proto/tests/fixtures/grade_view.expected.json"),
     )
     .unwrap();
     let (release, blocker) = hold_lane_with_a_page(&core);
@@ -744,7 +784,7 @@ fn grade_details_wait_for_a_lane() {
 /// Holds the only lane with a page run until the sender closes.
 fn hold_lane_with_a_page(
     core: &Arc<Core>,
-) -> (smol::channel::Sender<()>, crate::schedule::RunResult<()>) {
+) -> (smol::channel::Sender<()>, crate::sync::RunResult<()>) {
     core.settings.set(SettingChange::Tunable {
         key: TunableKey::FetchLanesMax,
         value: Some(1),

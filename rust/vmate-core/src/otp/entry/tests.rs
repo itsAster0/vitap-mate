@@ -1,5 +1,5 @@
 use super::*;
-use crate::otp_autofill::tests::{ISSUED, Lab};
+use crate::otp::autofill::tests::{ISSUED, Lab};
 
 fn run(entry: Entry, events: impl IntoIterator<Item = Event>) -> (Entry, Vec<Effect>) {
     let mut effects = Vec::new();

@@ -7,7 +7,7 @@ use smol::future::block_on;
 
 use super::{ap1, ap2};
 use crate::runtime::{ManualClock, Runtime};
-use crate::schedule::flight::{Flight, FlightError, Run, RunOpts};
+use crate::sync::flight::{Flight, FlightError, Run, RunOpts};
 use vmate_domain::policy::page_state::PageId;
 use vmate_domain::policy::problem::CoreError;
 use vmate_domain::policy::queue::RunKey;

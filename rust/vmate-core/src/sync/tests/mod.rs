@@ -1,5 +1,8 @@
 //! Port of Kotlin's `VtopSyncTest`, and runs over a fake source on a manual clock.
 
+mod activity;
+mod flight;
+
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
@@ -8,18 +11,37 @@ use futures::FutureExt;
 use futures::future::BoxFuture;
 use smol::future::block_on;
 
-use super::{HISTORY_RETRY_MS, SyncPage, SyncSource, biometric_days, next_after};
+use super::{
+    HISTORY_RETRY_MS, PageFetcher, Schedule, SyncPage, SyncSource, biometric_days,
+    histories_refresh_on, next_after,
+};
 use crate::Core;
 use crate::events::Events;
 use crate::runtime::{ManualClock, Runtime};
 use vmate_domain::activity::SyncKind;
 use vmate_domain::activity::SyncOutcome;
 use vmate_domain::activity::SyncResult;
-use vmate_domain::policy::page_state::PageId;
-use vmate_domain::policy::problem::CoreError;
+use vmate_domain::policy::page_state::{PageData, PageId};
+use vmate_domain::policy::problem::{CoreError, Problem};
 use vmate_domain::policy::queue::RunKey;
-use vmate_domain::policy::settings_rows::{SettingChange, TunableKey};
+use vmate_domain::policy::settings_rows::{SettingChange, Settings, TunableKey};
 use vmate_domain::policy::sync_health::{PauseReason, SyncHealth};
+
+fn page_key(page: PageId, semester: Option<&str>) -> RunKey {
+    RunKey::Page {
+        page,
+        item: String::new(),
+        semester: semester.map(str::to_owned),
+    }
+}
+
+fn ap1(page: PageId) -> RunKey {
+    page_key(page, Some("AP1"))
+}
+
+fn ap2(page: PageId) -> RunKey {
+    page_key(page, Some("AP2"))
+}
 
 #[test]
 fn biometric_days_picks_the_newest_incomplete_days_with_today() {
@@ -456,7 +478,7 @@ fn sync_joins_in_flight_page_fetch_without_second_request() {
     let held = lab.core.schedule.flight.start(
         att_key.clone(),
         "f.watch",
-        crate::schedule::RunOpts::default(),
+        crate::sync::RunOpts::default(),
         async move {
             let _ = hold.recv().await;
             Ok(())
@@ -515,61 +537,99 @@ fn fetch_all_second_caller_joins_running_one_and_shows_it() {
 
 #[test]
 fn histories_respect_tries_window_and_forget_on_sign_out() {
-    let lab = lab("histories-tries");
-    let calls = Arc::new(AtomicU32::new(0));
-    let fetch: super::HistoryFetch = {
-        let calls = calls.clone();
-        Arc::new(move |_flow, _key| {
-            calls.fetch_add(1, Ordering::SeqCst);
-            futures::future::ready(Ok(())).boxed()
-        })
-    };
+    struct FakeHistoryFetcher {
+        schedule: Schedule,
+        calls: AtomicU32,
+    }
+    impl PageFetcher for FakeHistoryFetcher {
+        fn schedule(&self) -> &Schedule {
+            &self.schedule
+        }
+        fn settings(&self) -> Settings {
+            Settings::default()
+        }
+        fn selected_semester(&self) -> Option<String> {
+            None
+        }
+        fn on_screen(&self) -> bool {
+            false
+        }
+        fn resumed(&self) -> smol::channel::Receiver<()> {
+            smol::channel::bounded(1).1
+        }
+        fn mark_unattended(&self, _flow: &str, _on: bool) {}
+        fn report_background_problem(&self, _problem: Problem) {}
+        fn cached_page(&self, _page: PageId, _item: &str, _flow: &str) -> Option<PageData> {
+            None
+        }
+        fn fetch_page(
+            self: Arc<Self>,
+            _page: PageId,
+            _item: &str,
+            _flow: String,
+        ) -> BoxFuture<'static, Result<PageData, CoreError>> {
+            self.calls.fetch_add(1, Ordering::SeqCst);
+            futures::future::ready(Ok(PageData {
+                updated_at: 1,
+                count: None,
+            }))
+            .boxed()
+        }
+    }
+
+    let clock = ManualClock::default();
+    let runtime = Arc::new(Runtime::new(Arc::new(clock.clone())));
+    let fake = Arc::new(FakeHistoryFetcher {
+        schedule: Schedule::with_settings(runtime, Arc::new(|_| {}), Arc::new(Settings::default)),
+        calls: AtomicU32::new(0),
+    });
+    let fetcher: Arc<dyn PageFetcher> = fake.clone();
     let sem = Some("AP1".to_owned());
-    let arrived = block_on(lab.core.histories_refresh_with(
+    let arrived = block_on(histories_refresh_on(
+        &fetcher,
         "f1".into(),
         "attendance".into(),
         sem.clone(),
         vec!["CSE1001.theory".into()],
-        fetch.clone(),
     ));
     assert_eq!(arrived, vec!["CSE1001.theory"]);
-    assert_eq!(calls.load(Ordering::SeqCst), 1);
+    assert_eq!(fake.calls.load(Ordering::SeqCst), 1);
 
     // Within 15 min: skipped by Tries.
-    lab.clock.advance((HISTORY_RETRY_MS - 1) as u64);
-    let skipped = block_on(lab.core.histories_refresh_with(
+    clock.advance((HISTORY_RETRY_MS - 1) as u64);
+    let skipped = block_on(histories_refresh_on(
+        &fetcher,
         "f2".into(),
         "attendance".into(),
         sem.clone(),
         vec!["CSE1001.theory".into()],
-        fetch.clone(),
     ));
     assert!(skipped.is_empty());
-    assert_eq!(calls.load(Ordering::SeqCst), 1);
+    assert_eq!(fake.calls.load(Ordering::SeqCst), 1);
 
     // Past 15 min: runs again.
-    lab.clock.advance(1);
-    let again = block_on(lab.core.histories_refresh_with(
+    clock.advance(1);
+    let again = block_on(histories_refresh_on(
+        &fetcher,
         "f3".into(),
         "attendance".into(),
         sem.clone(),
         vec!["CSE1001.theory".into()],
-        fetch.clone(),
     ));
     assert_eq!(again, vec!["CSE1001.theory"]);
-    assert_eq!(calls.load(Ordering::SeqCst), 2);
+    assert_eq!(fake.calls.load(Ordering::SeqCst), 2);
 
     // Sign-out clears Tries, so an immediate call runs again.
-    lab.core.schedule.cancel_all();
-    let after_cancel = block_on(lab.core.histories_refresh_with(
+    fake.schedule.cancel_all();
+    let after_cancel = block_on(histories_refresh_on(
+        &fetcher,
         "f4".into(),
         "attendance".into(),
         sem,
         vec!["CSE1001.theory".into()],
-        fetch,
     ));
     assert_eq!(after_cancel, vec!["CSE1001.theory"]);
-    assert_eq!(calls.load(Ordering::SeqCst), 3);
+    assert_eq!(fake.calls.load(Ordering::SeqCst), 3);
 }
 
 #[test]
