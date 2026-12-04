@@ -2,6 +2,7 @@
 //! The backend is TypeScript and keeps its own copy of what it needs
 //! (`backend/convex/lib/`); a change here must be made there too. No
 //! I/O, so it builds for every target.
+#![forbid(unsafe_code)]
 #![cfg_attr(
     not(test),
     deny(

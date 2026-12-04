@@ -13,15 +13,16 @@ use crate::types::{
     CoursePageCourses, CoursePageDetail,
 };
 
-static COURSE_OPTION: LazyLock<Option<Selector>> =
+pub(super) static COURSE_OPTION: LazyLock<Option<Selector>> =
     LazyLock::new(|| selector("select#courseCode option"));
-static TABLE: LazyLock<Option<Selector>> = LazyLock::new(|| selector("table"));
-static DOWNLOAD_LINK: LazyLock<Option<Selector>> =
+pub(super) static TABLE: LazyLock<Option<Selector>> = LazyLock::new(|| selector("table"));
+pub(super) static DOWNLOAD_LINK: LazyLock<Option<Selector>> =
     LazyLock::new(|| selector("a[href*='vtopDownload']"));
-static ANCHOR: LazyLock<Option<Selector>> = LazyLock::new(|| selector("a"));
-static SPAN: LazyLock<Option<Selector>> = LazyLock::new(|| selector("span"));
-static INPUT: LazyLock<Option<Selector>> = LazyLock::new(|| selector("input[id]"));
-static BUTTON: LazyLock<Option<Selector>> = LazyLock::new(|| selector("button[onclick]"));
+pub(super) static ANCHOR: LazyLock<Option<Selector>> = LazyLock::new(|| selector("a"));
+pub(super) static SPAN: LazyLock<Option<Selector>> = LazyLock::new(|| selector("span"));
+pub(super) static INPUT: LazyLock<Option<Selector>> = LazyLock::new(|| selector("input[id]"));
+pub(super) static BUTTON: LazyLock<Option<Selector>> =
+    LazyLock::new(|| selector("button[onclick]"));
 
 pub fn parse_courses(html: &str, semester_id: &str) -> CoursePageCourses {
     let document = Html::parse_document(html);

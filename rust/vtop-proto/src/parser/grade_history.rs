@@ -12,11 +12,14 @@ use crate::types::{
     GradeHistoryStudentInfo,
 };
 
-static CUSTOM_TABLE: LazyLock<Option<Selector>> = LazyLock::new(|| selector("table.customTable"));
-static CONTENT_ROW: LazyLock<Option<Selector>> = LazyLock::new(|| selector("tr.tableContent"));
-static NESTED_ROW: LazyLock<Option<Selector>> =
+pub(super) static CUSTOM_TABLE: LazyLock<Option<Selector>> =
+    LazyLock::new(|| selector("table.customTable"));
+pub(super) static CONTENT_ROW: LazyLock<Option<Selector>> =
+    LazyLock::new(|| selector("tr.tableContent"));
+pub(super) static NESTED_ROW: LazyLock<Option<Selector>> =
     LazyLock::new(|| selector("tr.tableContent-level1"));
-static PLAIN_TABLE: LazyLock<Option<Selector>> = LazyLock::new(|| selector("table.table"));
+pub(super) static PLAIN_TABLE: LazyLock<Option<Selector>> =
+    LazyLock::new(|| selector("table.table"));
 
 fn extract_text(el: Option<&ElementRef>) -> String {
     word_cell(el)

@@ -270,7 +270,11 @@ pub fn parse_iso_date(date: &str) -> Option<i64> {
         .take_while(char::is_ascii_digit)
         .collect();
     let day: i64 = day.parse().ok()?;
-    if !(1..=12).contains(&month) || !(1..=31).contains(&day) {
+    if !(-1_000_000..=1_000_000).contains(&year) {
+        return None;
+    }
+    let max_day = days_in_month(year, month)?;
+    if !(1..=max_day).contains(&day) {
         return None;
     }
     Some(day_number(day, month, year))
@@ -350,6 +354,12 @@ mod tests {
         assert_eq!(parse_iso_date("2026-11-02"), Some(20_759));
         assert_eq!(parse_iso_date("2026-10-17 00:00:00.0"), Some(20_743));
         assert_eq!(parse_iso_date("2026-13-02"), None);
+        assert_eq!(parse_iso_date("2026-02-31"), None);
+        assert_eq!(parse_iso_date("2025-02-29"), None);
+        assert_eq!(parse_iso_date("2024-02-29"), Some(19_782));
+        assert_eq!(parse_iso_date("2026-04-31"), None);
+        assert_eq!(parse_iso_date("2026-01-00"), None);
+        assert_eq!(parse_iso_date("999999999999999-01-01"), None);
         for days in [0, 1, -1, 19_782, 20_737, 20_759] {
             assert_eq!(parse_iso_date(&iso_date(days)), Some(days));
         }

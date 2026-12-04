@@ -11,8 +11,10 @@ use super::{Pick, TD, compact_cell, selector};
 use crate::now_unix;
 use crate::types::{MarksData, MarksRecord, MarksRecordEach};
 
-static CONTENT_ROW: LazyLock<Option<Selector>> = LazyLock::new(|| selector("tr.tableContent"));
-static MARK_ROW: LazyLock<Option<Selector>> = LazyLock::new(|| selector("tr.tableContent-level1"));
+pub(super) static CONTENT_ROW: LazyLock<Option<Selector>> =
+    LazyLock::new(|| selector("tr.tableContent"));
+pub(super) static MARK_ROW: LazyLock<Option<Selector>> =
+    LazyLock::new(|| selector("tr.tableContent-level1"));
 
 fn course_row(cells: &[ElementRef<'_>]) -> MarksRecord {
     let cell = |index: usize| compact_cell(cells.get(index));

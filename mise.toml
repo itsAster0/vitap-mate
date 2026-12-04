@@ -63,10 +63,16 @@ usage = 'flag "-n" help="Print the checks without running them"'
 run = 'scripts/check-changed.sh ${usage_n:+-n}'
 
 [tasks.check-rust]
-description = "Rust as Rust Check runs it: cargo fmt --check, clippy -D warnings, cargo test, cargo deny (brew install cargo-deny)"
+description = "Rust as Rust Check runs it: cargo fmt --check, standalone feature-isolation checks, clippy -D warnings, cargo test, cargo deny (brew install cargo-deny)"
 dir = "rust"
 run = [
   "cargo fmt --check",
+  "cargo check -p vmate-domain -p vtop-analytics",
+  "cargo check -p vmate-core --no-default-features",
+  "cargo check -p vtop-client --no-default-features",
+  "cargo check -p vtop-proof --no-default-features",
+  "cargo check -p vmate-server --no-default-features",
+  "cargo check -p vmate-ffi --no-default-features",
   "cargo clippy --workspace --all-targets -- -D warnings",
   "cargo test --workspace",
   "cargo deny check",
@@ -86,9 +92,9 @@ description = "Kotlin as App Build runs it: core and design tests, then detekt"
 run = ["./kotlin test", "mise run detekt"]
 
 [tasks.check-edge-kit]
-description = "The shared packages/edge-kit package (zero dependencies): unit tests"
+description = "The shared packages/edge-kit package (zero dependencies): type checks and unit tests"
 dir = "packages/edge-kit"
-run = ["bun test"]
+run = ["bunx tsc --noEmit", "bun test"]
 
 [tasks.check-backend]
 description = "The Convex backend as Server Check runs it: type checks and tests"

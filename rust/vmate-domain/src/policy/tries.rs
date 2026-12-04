@@ -38,21 +38,16 @@ impl TriesState {
         if window_ms <= 0 {
             return false;
         }
-        self.entries
-            .get(key)
-            .is_some_and(|entry| now_ms - entry.at_ms < window_ms)
+        self.entries.get(key).is_some_and(|entry| {
+            now_ms >= entry.at_ms && now_ms.saturating_sub(entry.at_ms) < window_ms
+        })
     }
 
     /// Starts a try for `key` at `now_ms` if none happened within `window_ms`; returns `None`
     /// when inside the window. Pass the returned [`TryToken`] to [`Self::cancel`] if the try is
     /// aborted before completion, or drop it to keep the cooldown timestamp.
     pub fn begin(&mut self, key: RunKey, window_ms: i64, now_ms: i64) -> Option<TryToken> {
-        if window_ms > 0
-            && self
-                .entries
-                .get(&key)
-                .is_some_and(|entry| now_ms - entry.at_ms < window_ms)
-        {
+        if self.is_recent(&key, window_ms, now_ms) {
             return None;
         }
         self.next_id = self.next_id.saturating_add(1);

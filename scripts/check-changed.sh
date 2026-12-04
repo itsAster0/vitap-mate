@@ -31,7 +31,7 @@ while IFS= read -r f; do
       add_crate vtop-proto
       add_crate vmate-domain
       ;;
-    rust/vtop-convex/* | rust/vps/* | rust/*.md) ;;
+    rust/*.md) ;;
     rust/Cargo.toml | rust/Cargo.lock | rust/deny.toml) whole=true deny=true ;;
     rust/.cargo/* | rust/clippy.toml | rust/rust-toolchain.toml) whole=true ;;
     rust/*/*)

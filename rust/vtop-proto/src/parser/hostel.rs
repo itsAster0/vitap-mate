@@ -17,16 +17,18 @@ use crate::types::{
     OutingStudent, WeekendOutingData, WeekendOutingRecord,
 };
 
-static INPUT: LazyLock<Option<Selector>> = LazyLock::new(|| selector("input[id]"));
-static REQUESTS: LazyLock<Option<Selector>> = LazyLock::new(|| selector("table#BookingRequests"));
-static REQUEST_SPANS: LazyLock<Option<Selector>> =
+pub(super) static INPUT: LazyLock<Option<Selector>> = LazyLock::new(|| selector("input[id]"));
+pub(super) static REQUESTS: LazyLock<Option<Selector>> =
+    LazyLock::new(|| selector("table#BookingRequests"));
+pub(super) static REQUEST_SPANS: LazyLock<Option<Selector>> =
     LazyLock::new(|| selector("table#BookingRequests span"));
-static CANCEL_BUTTON: LazyLock<Option<Selector>> =
+pub(super) static CANCEL_BUTTON: LazyLock<Option<Selector>> =
     LazyLock::new(|| selector("button[onclick*='deleteStudentBookingInfo']"));
-static PASS_LINK: LazyLock<Option<Selector>> =
+pub(super) static PASS_LINK: LazyLock<Option<Selector>> =
     LazyLock::new(|| selector("a[data-url], a[data-leave-url]"));
-static OPTION: LazyLock<Option<Selector>> = LazyLock::new(|| selector("option"));
-static STYLED_SPAN: LazyLock<Option<Selector>> = LazyLock::new(|| selector("span[style]"));
+pub(super) static OPTION: LazyLock<Option<Selector>> = LazyLock::new(|| selector("option"));
+pub(super) static STYLED_SPAN: LazyLock<Option<Selector>> =
+    LazyLock::new(|| selector("span[style]"));
 
 const DEFAULT_OUT_HOURS: std::ops::RangeInclusive<u8> = 6..=22;
 const DEFAULT_IN_HOURS: std::ops::RangeInclusive<u8> = 6..=20;

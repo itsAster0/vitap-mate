@@ -11,7 +11,7 @@ use super::{Pick, TD, TH, TR, selector, word_text};
 use crate::now_unix;
 use crate::types::{MentorData, MentorMessage, ProfileField};
 
-static TABLE: LazyLock<Option<Selector>> = LazyLock::new(|| selector("table"));
+pub(super) static TABLE: LazyLock<Option<Selector>> = LazyLock::new(|| selector("table"));
 
 pub fn parse_mentor(details_html: &str, messages_html: &str) -> MentorData {
     let details = Html::parse_document(details_html);

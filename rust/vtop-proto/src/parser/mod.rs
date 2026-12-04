@@ -107,4 +107,82 @@ mod tests {
             "A  B|A B"
         );
     }
+
+    #[test]
+    fn every_parser_selector_compiles() {
+        let selectors: &[(&str, &LazyLock<Option<Selector>>)] = &[
+            ("mod::TR", &TR),
+            ("mod::TD", &TD),
+            ("mod::TH", &TH),
+            ("calendar::MONTH_BUTTON", &calendar::MONTH_BUTTON),
+            ("calendar::SPAN", &calendar::SPAN),
+            ("course_page::COURSE_OPTION", &course_page::COURSE_OPTION),
+            ("course_page::TABLE", &course_page::TABLE),
+            ("course_page::DOWNLOAD_LINK", &course_page::DOWNLOAD_LINK),
+            ("course_page::ANCHOR", &course_page::ANCHOR),
+            ("course_page::SPAN", &course_page::SPAN),
+            ("course_page::INPUT", &course_page::INPUT),
+            ("course_page::BUTTON", &course_page::BUTTON),
+            ("grade_history::CUSTOM_TABLE", &grade_history::CUSTOM_TABLE),
+            ("grade_history::CONTENT_ROW", &grade_history::CONTENT_ROW),
+            ("grade_history::NESTED_ROW", &grade_history::NESTED_ROW),
+            ("grade_history::PLAIN_TABLE", &grade_history::PLAIN_TABLE),
+            ("grades::SEMESTER_OPTION", &grades::SEMESTER_OPTION),
+            ("grades::DETAILS_BUTTON", &grades::DETAILS_BUTTON),
+            ("grades::TABLE", &grades::TABLE),
+            ("grades::OUTPUT", &grades::OUTPUT),
+            ("grades::SPAN", &grades::SPAN),
+            ("hostel::INPUT", &hostel::INPUT),
+            ("hostel::REQUESTS", &hostel::REQUESTS),
+            ("hostel::REQUEST_SPANS", &hostel::REQUEST_SPANS),
+            ("hostel::CANCEL_BUTTON", &hostel::CANCEL_BUTTON),
+            ("hostel::PASS_LINK", &hostel::PASS_LINK),
+            ("hostel::OPTION", &hostel::OPTION),
+            ("hostel::STYLED_SPAN", &hostel::STYLED_SPAN),
+            ("marks::CONTENT_ROW", &marks::CONTENT_ROW),
+            ("marks::MARK_ROW", &marks::MARK_ROW),
+            ("mentor::TABLE", &mentor::TABLE),
+            ("page::CSRF_INPUT", &page::CSRF_INPUT),
+            ("page::REGISTRATION_INPUT", &page::REGISTRATION_INPUT),
+            ("page::CAPTCHA_IMAGE", &page::CAPTCHA_IMAGE),
+            ("page::LOGIN_ALERT", &page::LOGIN_ALERT),
+            ("profile::LABEL", &profile::LABEL),
+            ("profile::PARAGRAPH", &profile::PARAGRAPH),
+            ("profile::PHOTO", &profile::PHOTO),
+            ("profile::SECTION", &profile::SECTION),
+            ("profile::SECTION_TITLE", &profile::SECTION_TITLE),
+            ("timetable::TBODY", &timetable::TBODY),
+            ("timetable::SEMESTER_OPTION", &timetable::SEMESTER_OPTION),
+        ];
+        for (name, compiled) in selectors {
+            assert!(
+                compiled.is_some(),
+                "CSS selector {name} failed to compile to Some"
+            );
+        }
+
+        // Guard against adding a new static LazyLock<Option<Selector>> without listing it above.
+        let parser_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/parser");
+        let mut declared = 0usize;
+        for entry in std::fs::read_dir(&parser_dir).expect("read src/parser") {
+            let path = entry.expect("dir entry").path();
+            if path.extension().and_then(|ext| ext.to_str()) != Some("rs") {
+                continue;
+            }
+            let src = std::fs::read_to_string(&path).expect("read parser file");
+            declared += src
+                .lines()
+                .filter(|line| {
+                    let trimmed = line.trim_start();
+                    (trimmed.starts_with("static ") || trimmed.starts_with("pub("))
+                        && trimmed.contains(": LazyLock<Option<Selector>>")
+                })
+                .count();
+        }
+        assert_eq!(
+            declared,
+            selectors.len(),
+            "update every_parser_selector_compiles when adding or removing a parser selector"
+        );
+    }
 }

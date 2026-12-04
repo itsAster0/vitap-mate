@@ -6,7 +6,7 @@
 //! GPA on the grades page counts N as 0 while the history's session GPAs leave
 //! N out.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use vtop_proto::types::{
     GradeCourseRecord, GradeDetailMark, GradeDetailsData, GradeHistoryData, GradeHistoryRecord,
@@ -257,10 +257,16 @@ pub fn session_gpa<'a>(records: impl Iterator<Item = &'a GradeHistoryRecord>) ->
         if grade == "N" {
             continue;
         }
-        credits += credit;
-        points += credit * value;
+        let next_credits = credits + credit;
+        let next_points = points + credit * value;
+        if next_credits.is_finite() && next_points.is_finite() {
+            credits = next_credits;
+            points = next_points;
+        }
     }
-    (credits > 0.0).then_some(points / credits)
+    (credits > 0.0)
+        .then_some(points / credits)
+        .filter(|gpa| gpa.is_finite())
 }
 
 /// The first number in `raw` ("4", "1.5 credits", "2,5"), when above 0.
@@ -279,11 +285,17 @@ pub fn parse_credits(raw: &str) -> Option<f64> {
             end += 1 + fraction;
         }
     }
-    rest.get(..end)?.parse().ok().filter(|value| *value > 0.0)
+    rest.get(..end)?
+        .parse::<f64>()
+        .ok()
+        .filter(|value| value.is_finite() && *value > 0.0)
 }
 
 /// The letter nearest a GPA.
 pub fn letter_for(gpa: f64) -> &'static str {
+    if !gpa.is_finite() {
+        return "F";
+    }
     match gpa {
         g if g >= 9.5 => "S",
         g if g >= 8.5 => "A",
@@ -343,7 +355,12 @@ pub fn semester_summary(
         .iter()
         .flat_map(|history| &history.sessions)
         .flat_map(|session| &session.courses)
-        .filter_map(|course| Some((course.code.trim().to_uppercase(), course.credits?)))
+        .filter_map(|course| {
+            Some((
+                course.code.trim().to_uppercase(),
+                course.credits.filter(|c| c.is_finite())?,
+            ))
+        })
         .collect();
     let course_credits: Vec<Option<f64>> = courses
         .iter()
@@ -352,14 +369,21 @@ pub fn semester_summary(
     let (mut credits, mut points) = (0.0, 0.0);
     for (course, credit) in courses.iter().zip(&course_credits) {
         if let (Some(value), Some(credit)) = (grade_points(&course.grade), *credit)
+            && credit.is_finite()
             && credit > 0.0
         {
-            credits += credit;
-            points += credit * value;
+            let next_credits = credits + credit;
+            let next_points = points + credit * value;
+            if next_credits.is_finite() && next_points.is_finite() {
+                credits = next_credits;
+                points = next_points;
+            }
         }
     }
     SemesterSummary {
-        gpa: (credits > 0.0).then_some(points / credits),
+        gpa: (credits > 0.0)
+            .then_some(points / credits)
+            .filter(|gpa| gpa.is_finite()),
         credits,
         course_credits,
         counts: counts(courses.iter().map(|course| course.grade.as_str())),
@@ -378,40 +402,48 @@ pub fn plan_gpa(
 ) -> GpaPlan {
     let (mut credits, mut points) = (0.0, 0.0);
     for course in &courses {
-        let value = grade_points(&course.grade).filter(|_| course.grade.trim() != "N");
+        let value =
+            grade_points(&course.grade).filter(|_| !course.grade.trim().eq_ignore_ascii_case("N"));
         if let Some(value) = value.filter(|_| course.credits.is_finite() && course.credits > 0.0) {
-            credits += course.credits;
-            points += course.credits * value;
+            let next_credits = credits + course.credits;
+            let next_points = points + course.credits * value;
+            if next_credits.is_finite() && next_points.is_finite() {
+                credits = next_credits;
+                points = next_points;
+            }
         }
     }
     let semester_gpa = if credits == 0.0 {
         0.0
     } else {
-        points / credits
+        let gpa = points / credits;
+        if gpa.is_finite() { gpa } else { 0.0 }
     };
     let current = cgpa
         .trim()
         .replace(',', ".")
         .parse::<f64>()
         .ok()
-        .filter(|value| (0.0..=10.0).contains(value));
+        .filter(|value| value.is_finite() && (0.0..=10.0).contains(value));
     let completed = parse_credits(&completed_credits).unwrap_or(0.0);
-    let projected = current.map(|current| {
+    let projected = current.and_then(|current| {
         let total = completed + credits;
         if total == 0.0 {
-            0.0
+            Some(0.0)
         } else {
-            (current * completed + points) / total
+            let value = (current * completed + points) / total;
+            value.is_finite().then_some(value)
         }
     });
-    let target = target.unwrap_or_else(|| {
+    let target = target.filter(|value| value.is_finite()).unwrap_or_else(|| {
         current.map_or(9.0, |current| {
             (((current + 0.01) * 4.0).ceil() / 4.0).min(10.0)
         })
     });
-    let needed = current
-        .filter(|_| credits != 0.0)
-        .map(|current| (target * (completed + credits) - current * completed) / credits);
+    let needed = current.filter(|_| credits != 0.0).and_then(|current| {
+        let value = (target * (completed + credits) - current * completed) / credits;
+        value.is_finite().then_some(value)
+    });
     let outlook = needed.map(|needed| {
         if needed <= 0.0 {
             TargetOutlook::Reached
@@ -429,7 +461,9 @@ pub fn plan_gpa(
         current,
         projected,
         delta: match (projected, current) {
-            (Some(projected), Some(current)) => projected - current,
+            (Some(projected), Some(current)) if (projected - current).is_finite() => {
+                projected - current
+            }
             _ => 0.0,
         },
         target,
@@ -525,7 +559,8 @@ impl From<&GradeDetailMark> for GradeMark {
         let max = number(&mark.max_mark).unwrap_or(0.0);
         let percent = scored
             .filter(|_| max > 0.0)
-            .map(|scored| scored / max * 100.0);
+            .map(|scored| scored / max * 100.0)
+            .filter(|percent| percent.is_finite());
         Self {
             title: mark.mark_title.trim().to_string(),
             scored: mark.scored_mark.trim().to_string(),
@@ -541,7 +576,7 @@ impl From<&GradeDetailMark> for GradeMark {
 /// The weighted marks over their weightage, a re-evaluation counted once
 /// as the better; empty before any.
 fn weighted_total(marks: &[GradeDetailMark]) -> String {
-    let mut best: HashMap<String, (f64, f64)> = HashMap::new();
+    let mut best: BTreeMap<String, (f64, f64)> = BTreeMap::new();
     for mark in marks {
         let title = normalized(&mark.mark_title);
         if title.is_empty() {
@@ -758,6 +793,9 @@ fn short_session(month: &str) -> String {
 /// "4" for whole numbers, else one decimal: "2.5". An exact half rounds
 /// up, as Dart's `toStringAsFixed`.
 fn one_decimal(value: f64) -> String {
+    if !value.is_finite() {
+        return String::new();
+    }
     if value == value.round() {
         return format!("{value:.0}");
     }
@@ -771,9 +809,9 @@ fn one_decimal(value: f64) -> String {
 /// "10" for 10.0, "10.5", or the text when it is no number.
 fn plain_number(raw: &str) -> String {
     match raw.trim().parse::<f64>() {
-        Ok(value) if value == value.round() => format!("{value:.0}"),
-        Ok(value) => value.to_string(),
-        Err(_) => raw.trim().to_string(),
+        Ok(value) if value.is_finite() && value == value.round() => format!("{value:.0}"),
+        Ok(value) if value.is_finite() => value.to_string(),
+        _ => raw.trim().to_string(),
     }
 }
 

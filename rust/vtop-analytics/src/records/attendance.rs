@@ -135,9 +135,9 @@ pub(super) struct Standing {
 /// by how much, and never contradict it.
 /// `lab` names the unit in the advice ("Attend 2 labs").
 pub(super) fn standing(attended: i32, total: i32, reported: Option<f64>, lab: bool) -> Standing {
-    let (a, t) = (i64::from(attended), i64::from(total));
-    let by_counts = t == 0 || a as f64 / t as f64 * 100.0 >= f64::from(THRESHOLD);
-    let safe = match reported {
+    let (a, t) = (i64::from(attended.max(0)), i64::from(total.max(0)));
+    let by_counts = t == 0 || 4 * a >= 3 * t;
+    let safe = match reported.filter(|percent| percent.is_finite()) {
         Some(percent) if t > 0 => percent >= f64::from(THRESHOLD),
         _ => by_counts,
     };
@@ -147,9 +147,9 @@ pub(super) fn standing(attended: i32, total: i32, reported: Option<f64>, lab: bo
         } else {
             (4 * a - 3 * t).div_euclid(3)
         };
-        (skip.max(0) as i32, 0)
+        (i32::try_from(skip.max(0)).unwrap_or(i32::MAX), 0)
     } else {
-        (0, (3 * t - 4 * a).max(1) as i32)
+        (0, i32::try_from((3 * t - 4 * a).max(1)).unwrap_or(i32::MAX))
     };
     let advice = match () {
         _ if t == 0 => "No classes yet".to_string(),
@@ -204,7 +204,11 @@ pub fn longest_run(classes: &[(i32, Option<i32>, Option<ClassStatus>)]) -> Optio
 /// VTOP rounds (31 of 34 is 92%). VTOP's total counts classes not posted
 /// yet, its percentage does not. `total` when nothing matches.
 pub(super) fn counted_total(attended: i32, total: i32, reported: Option<f64>) -> i32 {
-    let Some(percent) = reported.filter(|percent| percent.fract() == 0.0) else {
+    if attended < 0 || total <= 0 {
+        return total;
+    }
+    let Some(percent) = reported.filter(|percent| percent.is_finite() && percent.fract() == 0.0)
+    else {
         return total;
     };
     let a = i64::from(attended) * 100;
@@ -226,9 +230,16 @@ pub(super) fn course_sessions(
     counted: i32,
     lab: bool,
 ) -> (i32, i32, i32) {
+    let attended = attended.max(0);
+    let total = total.max(0);
+    let counted = counted.max(0);
     let unposted = (total - counted).max(0);
     if lab {
-        (attended / 2, (counted + 1) / 2, (unposted + 1) / 2)
+        (
+            attended / 2,
+            ((i64::from(counted) + 1) / 2) as i32,
+            ((i64::from(unposted) + 1) / 2) as i32,
+        )
     } else {
         (attended, counted, unposted)
     }
@@ -244,6 +255,9 @@ pub fn project_attendance(
     skip: i32,
     od: i32,
 ) -> AttendanceProjection {
+    let attend = attend.max(0);
+    let skip = skip.max(0);
+    let od = od.max(0);
     let (base_attended, base_held, _) = course_sessions(
         course.attended,
         course.total,
@@ -264,8 +278,8 @@ pub fn project_attendance(
         (
             percent,
             attended * 4 >= total * 3,
-            attended as i32,
-            total as i32,
+            i32::try_from(attended).unwrap_or(i32::MAX),
+            i32::try_from(total).unwrap_or(i32::MAX),
         )
     };
     let delta = tenths(percent) - tenths(base_percent);
@@ -289,15 +303,20 @@ pub fn project_attendance(
 
 /// `percent` in whole tenths, cut rather than rounded (the nudge absorbs float error: 0.7 × 100).
 fn tenths(percent: f64) -> i64 {
+    if !percent.is_finite() {
+        return 0;
+    }
     (percent * 10.0 + 1e-6).floor() as i64
 }
 
 /// Tenths as text, the decimal left out when it is 0: 749 → "74.9", 750 → "75".
 fn tenths_text(tenths: i64) -> String {
-    if tenths % 10 == 0 {
-        format!("{}", tenths / 10)
+    let sign = if tenths < 0 { "−" } else { "" };
+    let abs = tenths.unsigned_abs();
+    if abs % 10 == 0 {
+        format!("{sign}{}", abs / 10)
     } else {
-        format!("{}.{}", tenths / 10, tenths % 10)
+        format!("{sign}{}.{}", abs / 10, abs % 10)
     }
 }
 
@@ -307,16 +326,16 @@ fn tenths_text(tenths: i64) -> String {
 #[cfg_attr(feature = "ffi", boltffi::export)]
 pub fn attendance_goal_split(goal: i32, attended: i32, held: i32, left: i32) -> GoalSplit {
     let (g, a, h, l) = (
-        i64::from(goal),
-        i64::from(attended),
-        i64::from(held),
-        i64::from(left.max(0)),
+        i128::from(goal.max(0)),
+        i128::from(attended.max(0)),
+        i128::from(held.max(0)),
+        i128::from(left.max(0)),
     );
     let total = h + l;
     let need = (g * total - 100 * a + 99).div_euclid(100).max(0);
     GoalSplit {
-        must_attend: (need <= l).then_some(need as i32),
-        can_miss: (l - need).clamp(0, l) as i32,
+        must_attend: (need <= l).then_some(i32::try_from(need).unwrap_or(i32::MAX)),
+        can_miss: i32::try_from((l - need).clamp(0, l)).unwrap_or(i32::MAX),
     }
 }
 
@@ -428,15 +447,26 @@ pub fn attendance_plans(
 impl From<AttendanceData> for Attendance {
     fn from(data: AttendanceData) -> Self {
         let course = |record: raw::AttendanceRecord| {
-            let attended = record.classes_attended.trim().parse().unwrap_or(0);
-            let total: i32 = record.total_classes.trim().parse().unwrap_or(0);
+            let attended = record
+                .classes_attended
+                .trim()
+                .parse::<i32>()
+                .unwrap_or(0)
+                .max(0);
+            let total = record
+                .total_classes
+                .trim()
+                .parse::<i32>()
+                .unwrap_or(0)
+                .max(0);
             let lab = record.course_type.ends_with("LA") || record.course_type.ends_with("LO");
             let reported: Option<f64> = record
                 .attendance_percentage
                 .replace('%', "")
                 .trim()
-                .parse()
-                .ok();
+                .parse::<f64>()
+                .ok()
+                .filter(|percent| percent.is_finite());
             let counted = counted_total(attended, total, reported);
             let (sessions_attended, sessions_held, sessions_unposted) =
                 course_sessions(attended, total, counted, lab);
@@ -556,8 +586,12 @@ pub fn history_day(raw: &str) -> Option<i32> {
         Err(_) => i64::from(vtop_proto::dates::parse_month_prefix_ci(month_part)?),
     };
     let year: i64 = parts.next()?.parse().ok()?;
-    if !(1..=12).contains(&month) || !(1..=31).contains(&day) {
+    if !(-1_000_000..=1_000_000).contains(&year) {
         return None;
     }
-    Some(vtop_proto::dates::day_number(day, month, year) as i32)
+    let max_day = vtop_proto::dates::days_in_month(year, month)?;
+    if !(1..=max_day).contains(&day) {
+        return None;
+    }
+    i32::try_from(vtop_proto::dates::day_number(day, month, year)).ok()
 }

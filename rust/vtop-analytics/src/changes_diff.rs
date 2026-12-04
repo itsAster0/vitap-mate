@@ -336,7 +336,7 @@ pub fn add(
         let repeat = store
             .changes
             .iter()
-            .take_while(|c| at_ms - c.at_ms < DEDUPE_MS)
+            .take_while(|c| at_ms >= c.at_ms && at_ms.saturating_sub(c.at_ms) < DEDUPE_MS)
             .any(|c| {
                 c.kind == d.kind
                     && c.title == d.title

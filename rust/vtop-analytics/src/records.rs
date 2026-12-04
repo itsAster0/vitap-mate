@@ -468,7 +468,7 @@ pub fn minutes(raw: &str) -> Option<i32> {
 }
 
 fn credits(raw: &str) -> Option<f64> {
-    raw.trim().parse().ok()
+    raw.trim().parse::<f64>().ok().filter(|c| c.is_finite())
 }
 
 /// Days since 1970-01-01 for a `YYYY-MM-DD`.

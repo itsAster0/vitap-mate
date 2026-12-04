@@ -217,10 +217,31 @@ pub fn parse_http_date(text: &str) -> Option<u64> {
     let day: i64 = parts.next()?.parse().ok()?;
     let month = i64::from(crate::dates::parse_month_exact(parts.next()?)?);
     let year: i64 = parts.next()?.parse().ok()?;
-    let mut clock = parts.next()?.split(':').map(|n| n.parse::<i64>().ok());
-    let (hour, minute, second) = (clock.next()??, clock.next()??, clock.next()??);
+    if !(1970..=9999).contains(&year) {
+        return None;
+    }
+    let max_day = crate::dates::days_in_month(year, month)?;
+    if !(1..=max_day).contains(&day) {
+        return None;
+    }
+    let mut clock = parts.next()?.split(':');
+    let hour: i64 = clock.next()?.parse().ok()?;
+    let minute: i64 = clock.next()?.parse().ok()?;
+    let second: i64 = clock.next()?.parse().ok()?;
+    if clock.next().is_some()
+        || !(0..=23).contains(&hour)
+        || !(0..=59).contains(&minute)
+        || !(0..=59).contains(&second)
+    {
+        return None;
+    }
     let days = crate::dates::day_number(day, month, year);
-    u64::try_from(days * 86_400 + hour * 3600 + minute * 60 + second).ok()
+    let total = days
+        .checked_mul(86_400)?
+        .checked_add(hour.checked_mul(3600)?)?
+        .checked_add(minute.checked_mul(60)?)?
+        .checked_add(second)?;
+    u64::try_from(total).ok()
 }
 
 /// An absolute URL's scheme, host (no port, lower case) and path (no query
@@ -350,6 +371,21 @@ mod tests {
             assert_eq!(parse_http_date(&expected), Some(unix), "{unix}");
         }
         assert_eq!(parse_http_date("not a date"), None);
+        assert_eq!(parse_http_date("Sun, 31 Feb 2026 08:49:37 GMT"), None);
+        assert_eq!(parse_http_date("Sat, 29 Feb 2025 08:49:37 GMT"), None);
+        assert_eq!(
+            parse_http_date("Thu, 29 Feb 2024 08:49:37 GMT"),
+            Some(1_709_196_577)
+        );
+        assert_eq!(parse_http_date("Sun, 06 Nov 1994 24:00:00 GMT"), None);
+        assert_eq!(parse_http_date("Sun, 06 Nov 1994 08:60:00 GMT"), None);
+        assert_eq!(parse_http_date("Sun, 06 Nov 1994 08:49:60 GMT"), None);
+        assert_eq!(parse_http_date("Sun, 06 Nov 1994 08:49:37:00 GMT"), None);
+        assert_eq!(
+            parse_http_date("Sun, 06 Nov 999999999999999 08:49:37 GMT"),
+            None
+        );
+        assert_eq!(parse_http_date("Wed, 31 Dec 1969 23:59:59 GMT"), None);
     }
 
     #[test]

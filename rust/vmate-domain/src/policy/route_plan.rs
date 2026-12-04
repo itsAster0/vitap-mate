@@ -89,8 +89,13 @@ pub enum Outcome {
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct RoutePlan {
     pub chosen: Route,
+    /// `(failed_at, reason)` in unix seconds.
     skipped: BTreeMap<Route, (i64, String)>,
     last: Option<(Route, i64)>,
+}
+
+fn skip_active(failed_at: i64, now: i64) -> bool {
+    now >= failed_at && now.saturating_sub(failed_at) < SKIP_S
 }
 
 impl RoutePlan {
@@ -108,7 +113,7 @@ impl RoutePlan {
             && self
                 .skipped
                 .get(&route)
-                .is_none_or(|(until, _)| *until <= now)
+                .is_none_or(|(failed_at, _)| !skip_active(*failed_at, now))
     }
 
     pub fn on_result(&mut self, route: Route, outcome: Outcome, now: i64) {
@@ -118,7 +123,7 @@ impl RoutePlan {
                 self.last = Some((route, now));
             }
             Outcome::Failed(reason) => {
-                self.skipped.insert(route, (now + SKIP_S, reason));
+                self.skipped.insert(route, (now, reason));
             }
         }
     }
@@ -139,10 +144,10 @@ impl RoutePlan {
         let mut skipped: Vec<SkippedRoute> = self
             .skipped
             .iter()
-            .filter(|(_, (until, _))| *until > now)
-            .map(|(route, (until, reason))| SkippedRoute {
+            .filter(|(_, (failed_at, _))| skip_active(*failed_at, now))
+            .map(|(route, (failed_at, reason))| SkippedRoute {
                 route: *route,
-                until: *until,
+                until: failed_at.saturating_add(SKIP_S),
                 reason: reason.clone(),
             })
             .collect();
@@ -150,7 +155,7 @@ impl RoutePlan {
         RouteStatus {
             chosen: self.chosen,
             last_use: self.last.map(|(route, at)| LastRouteUse { route, at }),
-            retry_in_secs: skipped.first().map(|skip| skip.until - now),
+            retry_in_secs: skipped.first().map(|skip| skip.until.saturating_sub(now)),
             skipped,
         }
     }

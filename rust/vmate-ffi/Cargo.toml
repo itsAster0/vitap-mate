@@ -12,7 +12,7 @@ crate-type = ["staticlib"]
 
 [features]
 default = ["proof"]
-# Account proof via TLSNotary (disable in fast dev builds).
+# Account proof via Burn-After-Proving TLS 1.2 (disable in fast dev builds).
 proof = ["vmate-core/proof"]
 
 [dependencies]

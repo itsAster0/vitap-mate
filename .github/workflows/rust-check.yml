@@ -49,6 +49,17 @@ jobs:
       - name: Format check
         run: cargo fmt --check
 
+      # Check crates with optional features in isolation so workspace feature
+      # unification cannot hide `forbid(unsafe_code)` or missing feature gates.
+      - name: Feature isolation checks
+        run: |
+          cargo check -p vmate-domain -p vtop-analytics
+          cargo check -p vmate-core --no-default-features
+          cargo check -p vtop-client --no-default-features
+          cargo check -p vtop-proof --no-default-features
+          cargo check -p vmate-server --no-default-features
+          cargo check -p vmate-ffi --no-default-features
+
       - name: Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
 

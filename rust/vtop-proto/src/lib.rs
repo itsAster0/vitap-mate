@@ -1,10 +1,12 @@
 //! VTOP without I/O: HTML parsers, the typed data they return, validated
 //! inputs, errors, and the [`http`] request/response shapes a transport
-//! carries. No async runtime, networking or TLS; the app (Kotlin, OkHttp)
-//! and the server (reqwest) each bring their own transport.
+//! carries. No async runtime, networking or TLS; the app (Kotlin, Android
+//! HttpURLConnection/HttpEngine) and the server (reqwest) each bring their own
+//! transport.
 //!
 //! Nothing here logs. Cookies, passwords, OTPs and CSRF tokens never appear
 //! in a `Debug` output.
+#![forbid(unsafe_code)]
 #![cfg_attr(
     not(test),
     deny(

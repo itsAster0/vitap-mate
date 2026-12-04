@@ -10,12 +10,13 @@ use crate::types::{
     GradeCourseRecord, GradeDetailMark, GradeDetailsData, GradeRange, GradeViewData, SemesterInfo,
 };
 
-static SEMESTER_OPTION: LazyLock<Option<Selector>> =
+pub(super) static SEMESTER_OPTION: LazyLock<Option<Selector>> =
     LazyLock::new(|| selector("select#semesterSubId option"));
-static DETAILS_BUTTON: LazyLock<Option<Selector>> = LazyLock::new(|| selector("button[onclick]"));
-static TABLE: LazyLock<Option<Selector>> = LazyLock::new(|| selector("table"));
-static OUTPUT: LazyLock<Option<Selector>> = LazyLock::new(|| selector("output"));
-static SPAN: LazyLock<Option<Selector>> = LazyLock::new(|| selector("span"));
+pub(super) static DETAILS_BUTTON: LazyLock<Option<Selector>> =
+    LazyLock::new(|| selector("button[onclick]"));
+pub(super) static TABLE: LazyLock<Option<Selector>> = LazyLock::new(|| selector("table"));
+pub(super) static OUTPUT: LazyLock<Option<Selector>> = LazyLock::new(|| selector("output"));
+pub(super) static SPAN: LazyLock<Option<Selector>> = LazyLock::new(|| selector("span"));
 const GRADE_LABELS: [&str; 7] = ["S", "A", "B", "C", "D", "E", "F"];
 
 fn extract_text(el: Option<&ElementRef>) -> String {

@@ -197,11 +197,14 @@ pub fn priority(ticket: &Ticket, queue: &FetchQueue, now: i64, config: QueueConf
         0
     };
     let waiters = i64::from(ticket.waiters).saturating_mul(config.waiter_weight);
-    let waited_s = (now - ticket.at).max(0) / 1000;
+    let waited_s = now.saturating_sub(ticket.at).max(0) / 1000;
     let age = waited_s
         .saturating_mul(config.age_weight)
         .min(MAX_AGE_BONUS);
-    base + user + shown + waiters + age
+    base.saturating_add(user)
+        .saturating_add(shown)
+        .saturating_add(waiters)
+        .saturating_add(age)
 }
 
 /// One run of `key` started in `flow` at `at` (ms); `id` breaks ties deterministically.
@@ -335,10 +338,13 @@ impl FetchQueue {
 
     /// Whether `key`'s last run succeeded at most `ms` before `now`.
     pub fn succeeded_within(&self, key: &RunKey, ms: i64, now: i64) -> bool {
+        if ms < 0 {
+            return false;
+        }
         self.slots
             .get(key)
             .and_then(Slot::succeeded_at)
-            .is_some_and(|at| now - at <= ms)
+            .is_some_and(|at| now >= at && now.saturating_sub(at) <= ms)
     }
 
     /// The lane limit, from `fetch_lanes` again when that changed (or after sign-out), within
@@ -356,7 +362,11 @@ impl FetchQueue {
     /// One more lane after a quick fetch, half after a slow or failed one.
     fn adapt(&mut self, config: QueueConfig, grow: bool) {
         let limit = self.limit(config);
-        self.limit = if grow { limit + 1 } else { limit / 2 };
+        self.limit = if grow {
+            limit.saturating_add(1)
+        } else {
+            limit / 2
+        };
         self.limit(config);
     }
 
@@ -397,7 +407,7 @@ impl FetchQueue {
                     _ => None,
                 };
                 let mut q = self;
-                q.next_id = q.next_id.max(t.id + 1);
+                q.next_id = q.next_id.max(t.id.saturating_add(1));
                 q.slots.insert(
                     t.key.clone(),
                     Slot::Queued {
@@ -486,7 +496,12 @@ impl FetchQueue {
             }
             QueueEvent::Shown { page, on } => {
                 let mut q = self;
-                let n = q.on_screen.get(&page).copied().unwrap_or(0) + if on { 1 } else { -1 };
+                let n = q
+                    .on_screen
+                    .get(&page)
+                    .copied()
+                    .unwrap_or(0)
+                    .saturating_add(if on { 1 } else { -1 });
                 if n <= 0 {
                     q.on_screen.remove(&page);
                 } else {
@@ -598,7 +613,10 @@ impl FetchQueue {
             effects.push(QueueEffect::Go(t.id));
         }
         for t in waiting {
-            if t.user || !t.has_cache || q.is_shown(t.page()) || now - t.at <= config.queue_drop_ms
+            if t.user
+                || !t.has_cache
+                || q.is_shown(t.page())
+                || (now >= t.at && now.saturating_sub(t.at) <= config.queue_drop_ms)
             {
                 continue;
             }
@@ -618,7 +636,7 @@ impl FetchQueue {
                 flow: t.flow.clone(),
                 fields: vec![
                     ("page", t.page().to_owned()),
-                    ("waited_ms", (now - t.at).to_string()),
+                    ("waited_ms", now.saturating_sub(t.at).max(0).to_string()),
                     ("priority", prio.to_string()),
                     ("waiters", t.waiters.to_string()),
                     ("source", t.source.name().to_owned()),
@@ -656,7 +674,7 @@ impl FetchQueue {
                     flow: t.flow.clone(),
                     fields: vec![
                         ("page", t.page().to_owned()),
-                        ("waited_ms", (now - t.at).to_string()),
+                        ("waited_ms", now.saturating_sub(t.at).max(0).to_string()),
                         ("priority", prio.to_string()),
                         ("waiters", t.waiters.to_string()),
                         ("source", t.source.name().to_owned()),

@@ -466,3 +466,32 @@ fn kind_from_extension() {
     assert_eq!(doc_kind_of("archive.zip".into()), DocKind::File);
     assert_eq!(doc_kind_of("noext".into()), DocKind::File);
 }
+
+#[test]
+fn non_finite_and_non_positive_zoom_is_rejected_and_sanitized() {
+    let mut index = DocIndex::default();
+    let mut bad = doc("bad", "Notes", 10, None, DocKind::Pdf, 100);
+    bad.zoom = f64::NAN;
+    index.add(bad);
+    assert_eq!(index.docs[0].zoom, 1.0);
+
+    for bad_zoom in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY, 0.0, -1.5] {
+        assert!(!index.save_view("bad", 3, bad_zoom), "{bad_zoom:?}");
+        assert_eq!(index.docs[0].zoom, 1.0);
+        assert_eq!(index.docs[0].page, 0);
+    }
+
+    // Even if a caller mutates Doc::zoom directly, encoding never emits JSON `null`.
+    index.docs[0].zoom = f64::INFINITY;
+    let encoded = encode_doc_index(&index.to_stored());
+    assert!(!encoded.contains("\"zoom\":null"), "{encoded}");
+    let reloaded = decode_doc_index(&encoded).expect("index remains valid JSON");
+    assert_eq!(reloaded.docs.len(), 1);
+    assert_eq!(reloaded.docs[0].zoom, 1.0);
+
+    // Legacy index with `"zoom": null` recovers to 1.0 instead of dropping the document.
+    let legacy_null = r#"{"sort":"RecentlyOpened","docs":[{"id":"d1","name":"Keep","file":"d1.pdf","zoom":null}]}"#;
+    let recovered = decode_doc_index(legacy_null).expect("recovers null zoom");
+    assert_eq!(recovered.docs.len(), 1);
+    assert_eq!(recovered.docs[0].zoom, 1.0);
+}

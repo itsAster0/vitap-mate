@@ -1035,3 +1035,98 @@ fn projection_labels_cut_to_one_decimal_and_never_round_up_to_75() {
     let same = project_attendance(synthetic_course(3, 4, 4, ClassKind::Theory), 0, 0, 0);
     assert_eq!(same.delta_label, None);
 }
+
+#[test]
+fn history_day_validates_calendar_days_and_credits_reject_non_finite() {
+    assert_eq!(history_day("31-02-2026"), None);
+    assert_eq!(history_day("29-02-2025"), None);
+    assert_eq!(history_day("29-Feb-2025"), None);
+    assert_eq!(history_day("29-02-2024"), Some(19_782));
+    assert_eq!(history_day("29-Feb-2024"), Some(19_782));
+    assert_eq!(history_day("31-04-2026"), None);
+
+    assert_eq!(credits("NaN"), None);
+    assert_eq!(credits("inf"), None);
+    assert_eq!(credits("-inf"), None);
+    assert_eq!(credits("3.5"), Some(3.5));
+
+    // Non-finite VTOP percentage falls back to counts and never poisons percent.
+    let nan_course = &courses(vec![record("ETH", "3", "4", "NaN%")])[0];
+    assert_eq!(nan_course.reported_percent, None);
+    assert_eq!(nan_course.percent, 75.0);
+    assert!(nan_course.safe);
+}
+
+mod proptests {
+    use proptest::prelude::*;
+
+    use super::*;
+
+    proptest! {
+        #[test]
+        fn standing_matches_brute_force_and_project_attendance_75_parity(
+            attended in 0i32..=200,
+            total in 0i32..=200,
+            lab in any::<bool>(),
+        ) {
+            let s = standing(attended, total, None, lab);
+            let expected_safe = total == 0 || 4 * i64::from(attended) >= 3 * i64::from(total);
+            prop_assert_eq!(s.safe, expected_safe);
+
+            // Parity with project_attendance at zero delta.
+            let proj = project_attendance(
+                synthetic_course(attended, total, total, ClassKind::Theory),
+                0,
+                0,
+                0,
+            );
+            prop_assert_eq!(s.safe, proj.safe);
+
+            if total == 0 {
+                prop_assert_eq!((s.can_skip, s.must_attend), (0, 0));
+            } else if expected_safe {
+                // Brute-force oracle: largest k >= 0 with 4*attended >= 3*(total + k).
+                let oracle_skip = (0..=400)
+                    .take_while(|&k| 4 * i64::from(attended) >= 3 * i64::from(total + k))
+                    .last()
+                    .unwrap_or(0);
+                prop_assert_eq!(s.can_skip, oracle_skip);
+                prop_assert_eq!(s.must_attend, 0);
+            } else {
+                // Brute-force oracle: smallest m >= 1 with 4*(attended + m) >= 3*(total + m).
+                let oracle_attend = (1..=800)
+                    .find(|&m| 4 * i64::from(attended + m) >= 3 * i64::from(total + m))
+                    .unwrap();
+                prop_assert_eq!(s.must_attend, oracle_attend);
+                prop_assert_eq!(s.can_skip, 0);
+            }
+        }
+
+        #[test]
+        fn standing_handles_extreme_negative_and_non_finite_reported(
+            attended in any::<i32>(),
+            total in any::<i32>(),
+            reported in prop::option::of(prop_oneof![
+                Just(f64::NAN),
+                Just(f64::INFINITY),
+                Just(f64::NEG_INFINITY),
+                -100.0f64..200.0,
+            ]),
+            lab in any::<bool>(),
+        ) {
+            let s = standing(attended, total, reported, lab);
+            prop_assert!(s.can_skip >= 0);
+            prop_assert!(s.must_attend >= 0);
+            if s.safe {
+                prop_assert_eq!(s.must_attend, 0);
+            } else {
+                prop_assert_eq!(s.can_skip, 0);
+                prop_assert!(s.must_attend >= 1);
+            }
+            if let Some(p) = reported.filter(|p| !p.is_finite()) {
+                let fallback = standing(attended, total, None, lab);
+                prop_assert_eq!(standing(attended, total, Some(p), lab), fallback);
+            }
+        }
+    }
+}

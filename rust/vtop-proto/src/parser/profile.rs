@@ -13,11 +13,14 @@ use super::{Pick, TD, TR, selector, word_text};
 use crate::now_unix;
 use crate::types::{ProfileField, ProfileGroup, ProfileSection, StudentProfile};
 
-static LABEL: LazyLock<Option<Selector>> = LazyLock::new(|| selector("label"));
-static PARAGRAPH: LazyLock<Option<Selector>> = LazyLock::new(|| selector("p"));
-static PHOTO: LazyLock<Option<Selector>> = LazyLock::new(|| selector("img[src^='data:']"));
-static SECTION: LazyLock<Option<Selector>> = LazyLock::new(|| selector(".accordion-item"));
-static SECTION_TITLE: LazyLock<Option<Selector>> = LazyLock::new(|| selector(".accordion-header"));
+pub(super) static LABEL: LazyLock<Option<Selector>> = LazyLock::new(|| selector("label"));
+pub(super) static PARAGRAPH: LazyLock<Option<Selector>> = LazyLock::new(|| selector("p"));
+pub(super) static PHOTO: LazyLock<Option<Selector>> =
+    LazyLock::new(|| selector("img[src^='data:']"));
+pub(super) static SECTION: LazyLock<Option<Selector>> =
+    LazyLock::new(|| selector(".accordion-item"));
+pub(super) static SECTION_TITLE: LazyLock<Option<Selector>> =
+    LazyLock::new(|| selector(".accordion-header"));
 
 pub fn parse_profile(html: &str) -> StudentProfile {
     let document = Html::parse_document(html);

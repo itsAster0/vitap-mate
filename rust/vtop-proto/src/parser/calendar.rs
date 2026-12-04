@@ -7,8 +7,9 @@ use scraper::{Html, Selector};
 use super::{Pick, TD, selector, word_text};
 use crate::types::CalendarEntry;
 
-static MONTH_BUTTON: LazyLock<Option<Selector>> = LazyLock::new(|| selector("a[onclick]"));
-static SPAN: LazyLock<Option<Selector>> = LazyLock::new(|| selector("span"));
+pub(super) static MONTH_BUTTON: LazyLock<Option<Selector>> =
+    LazyLock::new(|| selector("a[onclick]"));
+pub(super) static SPAN: LazyLock<Option<Selector>> = LazyLock::new(|| selector("span"));
 
 /// The `calDate` of every month button on the semester's calendar page
 /// (`getDateForSemesterPreview`), e.g. `01-JUL-2026`, in page order.

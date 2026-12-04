@@ -257,7 +257,7 @@ pub fn wait_ms(tunable_secs: i32) -> u64 {
 /// Caps the handover sheet wait time against the request's `expires_at` (unix ms).
 pub fn handover_timeout_ms(wait_ms: u64, expires_at: Option<i64>, now_ms: i64) -> u64 {
     expires_at.map_or(wait_ms, |exp| {
-        wait_ms.min(u64::try_from((exp - now_ms).max(0)).unwrap_or(0))
+        wait_ms.min(u64::try_from(exp.saturating_sub(now_ms).max(0)).unwrap_or(0))
     })
 }
 
@@ -573,7 +573,7 @@ impl ConsentMachine {
     ) -> CookieGateCheck {
         use ConsentDecision::{Denied, Sent};
         self.answered
-            .retain(|_, (at, _)| now_s - *at < FLOW_GRANT_S);
+            .retain(|_, (at, _)| now_s >= *at && now_s.saturating_sub(*at) < FLOW_GRANT_S);
         if flow.is_empty() || !shell_watching {
             return CookieGateCheck::Decided(Denied(DeniedWhy::NoGate));
         }

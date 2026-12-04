@@ -7,12 +7,13 @@ use scraper::{Html, Selector};
 
 use super::{Pick, selector};
 
-static CSRF_INPUT: LazyLock<Option<Selector>> = LazyLock::new(|| selector("input[name='_csrf']"));
-static REGISTRATION_INPUT: LazyLock<Option<Selector>> =
+pub(super) static CSRF_INPUT: LazyLock<Option<Selector>> =
+    LazyLock::new(|| selector("input[name='_csrf']"));
+pub(super) static REGISTRATION_INPUT: LazyLock<Option<Selector>> =
     LazyLock::new(|| selector("input[type=hidden][name=authorizedIDX]"));
-static CAPTCHA_IMAGE: LazyLock<Option<Selector>> =
+pub(super) static CAPTCHA_IMAGE: LazyLock<Option<Selector>> =
     LazyLock::new(|| selector("img.form-control.img-fluid.bg-light.border-0"));
-static LOGIN_ALERT: LazyLock<Option<Selector>> =
+pub(super) static LOGIN_ALERT: LazyLock<Option<Selector>> =
     LazyLock::new(|| selector(r#"span.text-danger.text-center[role="alert"]"#));
 
 /// Reads `var <name> = "<value>"` (either quote style) out of inline script.

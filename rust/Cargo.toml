@@ -3,8 +3,8 @@
 # stay out of the app build.
 resolver = "2"
 members = ["convex-client", "vmate-shared", "vtop-proto", "vtop-analytics", "vtop-client", "vmate-server", "vtop-engine", "vtop-mcp", "vtop-proof", "vtop-verifier", "vmate-domain", "vmate-core", "vmate-ffi"]
-# The parser fuzzer builds on nightly with its own workspace (`mise run fuzz`).
-exclude = ["vtop-proto/fuzz"]
+# Fuzzers build on nightly with their own workspaces (`mise run fuzz`).
+exclude = ["vtop-proto/fuzz", "vtop-proof/fuzz"]
 
 [workspace.dependencies]
 # 0.13's `rustls` feature means aws-lc-rs and the system's certificates, which the server
@@ -17,6 +17,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1.43.0" }
 log = "0.4"
+proptest = "1"
 
 # Every crate opts in with `[lints] workspace = true`. Clippy's settings for
 # these are in clippy.toml. unwrap_used, expect_used, indexing_slicing, panic and string_slice

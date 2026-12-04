@@ -1,6 +1,6 @@
 //! Page machines: each page or action is a value that says which request to
 //! send next and, fed the response, either asks for another or is done. A
-//! driver (reqwest on the server, OkHttp in the app) moves the bytes:
+//! driver (reqwest on the server, Android HttpURLConnection/HttpEngine in the app) moves the bytes:
 //!
 //! ```text
 //! let mut step = machine.start();

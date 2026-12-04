@@ -244,7 +244,7 @@ impl Board {
         let mut effects = self.prune(now);
         let expiry = expires_at
             .or(before.map(Request::expires_at))
-            .unwrap_or(now + TTL_MS);
+            .unwrap_or_else(|| now.saturating_add(TTL_MS));
         let cancel = HandoverEffect::Cancel {
             notification_id: notification_id(id),
         };
@@ -280,7 +280,7 @@ impl Board {
                     request_id: id.into(),
                     notification_id: notification_id(id),
                     expires_at: expiry,
-                    timeout_ms: (expiry - now).clamp(1_000, NOTIFY_TIMEOUT_MS),
+                    timeout_ms: expiry.saturating_sub(now).clamp(1_000, NOTIFY_TIMEOUT_MS),
                     asker: None,
                 });
             }
@@ -381,7 +381,7 @@ impl Board {
     }
 
     fn answer(&mut self, id: &str, expires_at: i64) -> HandoverEffect {
-        self.last_attempt += 1;
+        self.last_attempt = self.last_attempt.saturating_add(1);
         let attempt = self.last_attempt;
         self.requests.insert(
             id.into(),
@@ -398,7 +398,7 @@ impl Board {
 
     /// Done, kept until its grace ends; past it, forgotten.
     fn expire(&mut self, id: &str, expires_at: i64, now: i64) {
-        if now < expires_at + GRACE_MS {
+        if now < expires_at.saturating_add(GRACE_MS) {
             self.requests
                 .insert(id.into(), Request::Done { expires_at });
         } else {
@@ -412,13 +412,13 @@ impl Board {
         let mut effects = Vec::new();
         let mut expired = Vec::new();
         self.requests.retain(|id, request| match *request {
-            Request::Done { expires_at } => now < expires_at + GRACE_MS,
+            Request::Done { expires_at } => now < expires_at.saturating_add(GRACE_MS),
             Request::Notified { expires_at } if now >= expires_at => {
                 expired.push(id.clone());
                 effects.push(HandoverEffect::Cancel {
                     notification_id: notification_id(id),
                 });
-                now < expires_at + GRACE_MS
+                now < expires_at.saturating_add(GRACE_MS)
             }
             Request::Notified { .. } | Request::Answering { .. } => true,
         });
@@ -454,9 +454,13 @@ pub fn notification_id(id: &str) -> i32 {
 pub fn push_expiry(data: &HashMap<String, String>) -> Option<i64> {
     let time = |key: &str| {
         let raw = data.get(key)?.parse::<i64>().ok().filter(|raw| *raw > 0)?;
-        Some(if raw < SECONDS_BELOW { raw * 1000 } else { raw })
+        Some(if raw < SECONDS_BELOW {
+            raw.saturating_mul(1000)
+        } else {
+            raw
+        })
     };
-    time("expiresAt").or_else(|| Some(time("at")? + TTL_MS))
+    time("expiresAt").or_else(|| Some(time("at")?.saturating_add(TTL_MS)))
 }
 
 /// Who asked, from FCM's `data` (strings only): `keyLabel` and `keyVia`, then `ip` and `ipSeen`.

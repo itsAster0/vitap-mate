@@ -12,8 +12,8 @@ use crate::types::{
     ClassKind, SemesterData, SemesterInfo, TimetableCourse, TimetableData, TimetableSlot,
 };
 
-static TBODY: LazyLock<Option<Selector>> = LazyLock::new(|| selector("tbody"));
-static SEMESTER_OPTION: LazyLock<Option<Selector>> =
+pub(super) static TBODY: LazyLock<Option<Selector>> = LazyLock::new(|| selector("tbody"));
+pub(super) static SEMESTER_OPTION: LazyLock<Option<Selector>> =
     LazyLock::new(|| selector(r#"select[name="semesterSubId"] option"#));
 
 /// What the registration table says about each course.

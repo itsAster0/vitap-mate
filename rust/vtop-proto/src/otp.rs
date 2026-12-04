@@ -22,54 +22,25 @@ struct OtpReply {
 
 impl OtpReply {
     fn parse(body: &str) -> Self {
-        if !body.trim_start().starts_with('{') {
+        let Ok(serde_json::Value::Object(map)) = serde_json::from_str::<serde_json::Value>(body)
+        else {
             return Self::default();
-        }
+        };
+        let field = |key: &str| {
+            map.get(key)
+                .and_then(serde_json::Value::as_str)
+                .map(str::to_owned)
+        };
         Self {
-            status: json_string(body, "status").map(|status| status.to_uppercase()),
-            message: json_string(body, "message"),
-            redirect_url: json_string(body, "redirectUrl").filter(|url| !url.trim().is_empty()),
+            status: field("status").map(|status| status.to_uppercase()),
+            message: field("message"),
+            redirect_url: field("redirectUrl").filter(|url| !url.trim().is_empty()),
         }
     }
 
     fn is_json(&self) -> bool {
         self.status.is_some() || self.message.is_some() || self.redirect_url.is_some()
     }
-}
-
-/// The string value of `"key": "..."` in a flat JSON object, unescaped.
-/// Enough for VTOP's OTP replies; not a general JSON reader.
-fn json_string(body: &str, key: &str) -> Option<String> {
-    let quoted = format!("\"{key}\"");
-    let mut rest = body.split_once(quoted.as_str())?.1;
-    rest = rest
-        .trim_start()
-        .strip_prefix(':')?
-        .trim_start()
-        .strip_prefix('"')?;
-    let mut out = String::new();
-    let mut chars = rest.chars();
-    while let Some(c) = chars.next() {
-        match c {
-            '"' => return Some(out),
-            '\\' => match chars.next()? {
-                'n' => out.push('\n'),
-                't' => out.push('\t'),
-                'r' => out.push('\r'),
-                'b' => out.push('\u{8}'),
-                'f' => out.push('\u{c}'),
-                'u' => {
-                    let hex: String = chars.by_ref().take(4).collect();
-                    out.push(
-                        char::from_u32(u32::from_str_radix(&hex, 16).ok()?).unwrap_or('\u{fffd}'),
-                    );
-                }
-                other => out.push(other),
-            },
-            c => out.push(c),
-        }
-    }
-    None
 }
 
 /// An OTP-page request: multipart, with the headers VTOP's own page sends.
@@ -375,6 +346,23 @@ mod tests {
             OtpReply::parse(r#"{"redirectUrl" : "  "}"#).redirect_url,
             None
         );
+
+        // Escaped quotes, backslashes, unicode, arbitrary whitespace and a key name inside a value.
+        let reply = OtpReply::parse(
+            " \n\t { \n \"message\" \t : \n \"quoted \\\"status\\\":\\\"INVALID\\\" \\\\ \\u0041\" , \n \"status\" : \"ok\" , \"redirectUrl\" : \"/vtop/content\" , \"extra\" : 123 } \n ",
+        );
+        assert_eq!(reply.status.as_deref(), Some("OK"));
+        assert_eq!(
+            reply.message.as_deref(),
+            Some("quoted \"status\":\"INVALID\" \\ A")
+        );
+        assert_eq!(reply.redirect_url.as_deref(), Some("/vtop/content"));
+
+        // Non-string fields are ignored without breaking the rest of the reply.
+        let reply = OtpReply::parse(r#"{"status":"SUCCESS","message":null,"redirectUrl":42}"#);
+        assert_eq!(reply.status.as_deref(), Some("SUCCESS"));
+        assert_eq!(reply.message, None);
+        assert_eq!(reply.redirect_url, None);
     }
 
     #[test]

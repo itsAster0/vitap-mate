@@ -5,12 +5,23 @@ disallowed-types = [
     { path = "std::time::SystemTime", reason = "vtop-analytics is pure: pass timestamps in from Clock" },
     { path = "std::time::Instant", reason = "vtop-analytics is pure: pass monotonic ms in from Clock" },
     { path = "std::fs::File", reason = "vtop-analytics has no filesystem I/O" },
+    { path = "std::fs::OpenOptions", reason = "vtop-analytics has no filesystem I/O" },
     { path = "std::net::TcpStream", reason = "vtop-analytics has no network I/O" },
     { path = "std::net::UdpSocket", reason = "vtop-analytics has no network I/O" },
+    { path = "std::process::Command", reason = "vtop-analytics spawns no processes" },
 ]
 
 disallowed-methods = [
+    { path = "vtop_proto::now_unix", reason = "vtop-analytics is pure: pass timestamps in from Clock" },
     { path = "std::fs::read", reason = "vtop-analytics has no filesystem I/O" },
     { path = "std::fs::read_to_string", reason = "vtop-analytics has no filesystem I/O" },
     { path = "std::fs::write", reason = "vtop-analytics has no filesystem I/O" },
+    { path = "std::fs::remove_file", reason = "vtop-analytics has no filesystem I/O" },
+    { path = "std::fs::remove_dir", reason = "vtop-analytics has no filesystem I/O" },
+    { path = "std::fs::remove_dir_all", reason = "vtop-analytics has no filesystem I/O" },
+    { path = "std::fs::rename", reason = "vtop-analytics has no filesystem I/O" },
+    { path = "std::fs::read_dir", reason = "vtop-analytics has no filesystem I/O" },
+    { path = "std::env::var", reason = "vtop-analytics reads no environment variables" },
+    { path = "std::env::var_os", reason = "vtop-analytics reads no environment variables" },
+    { path = "std::thread::spawn", reason = "vtop-analytics spawns no threads" },
 ]

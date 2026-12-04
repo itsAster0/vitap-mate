@@ -1,7 +1,7 @@
 //! Marks: each course's assessments with numbers parsed, its weighted total
 //! so far, and when the app first saw each mark posted (VTOP dates none).
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use vtop_proto::types::{MarksData, MarksRecord, MarksRecordEach};
 
@@ -23,7 +23,7 @@ pub enum ScoreBand {
 
 impl ScoreBand {
     pub fn of(percent: Option<f64>) -> Self {
-        match percent {
+        match percent.filter(|p| p.is_finite()) {
             None => Self::NotPosted,
             Some(p) if p >= 75.0 => Self::Strong,
             Some(p) if p >= 60.0 => Self::Fair,
@@ -164,7 +164,9 @@ impl MarksCourse {
             })
             .collect();
         let (weighted, max_weighted) = totals(&assessments);
-        let percent = (max_weighted > 0.0).then_some(weighted / max_weighted * 100.0);
+        let percent = (max_weighted > 0.0)
+            .then_some(weighted / max_weighted * 100.0)
+            .filter(|p| p.is_finite());
         // Ties (one fetch saw them all) go to the last in order.
         let latest = assessments
             .iter()
@@ -199,9 +201,14 @@ impl From<&MarksRecordEach> for Assessment {
         let scored = number(&mark.scoredmark);
         let max = number(&mark.maxmarks).unwrap_or(0.0);
         let weightage = number(&mark.weightage).filter(|w| *w > 0.0);
-        let percent = scored.filter(|_| max > 0.0).map(|s| s / max * 100.0);
+        let percent = scored
+            .filter(|_| max > 0.0)
+            .map(|s| s / max * 100.0)
+            .filter(|p| p.is_finite());
         let reported_weighted = number(&mark.weightagemark).filter(|_| scored.is_some());
-        let weighted = reported_weighted.or_else(|| Some(percent? / 100.0 * weightage?));
+        let weighted = reported_weighted
+            .or_else(|| Some(percent? / 100.0 * weightage?))
+            .filter(|w| w.is_finite());
         let absent = mark.status.trim().eq_ignore_ascii_case("absent");
         let remark = mark.remark.trim();
         Self {
@@ -229,10 +236,11 @@ impl From<&MarksRecordEach> for Assessment {
 /// Weighted scored and assessed so far. A re-evaluation counts as the
 /// assessment it re-marks, and only the better of the two is kept.
 fn totals(assessments: &[Assessment]) -> (f64, f64) {
-    let mut best: HashMap<String, (f64, f64)> = HashMap::new();
+    let mut best: BTreeMap<String, (f64, f64)> = BTreeMap::new();
     for assessment in assessments {
         let assessed = assessment.scored.is_some() || assessment.band == ScoreBand::Absent;
-        let (Some(weightage), true) = (assessment.weightage, assessed) else {
+        let (Some(weightage), true) = (assessment.weightage.filter(|w| w.is_finite()), assessed)
+        else {
             continue;
         };
         let title = normalized(&assessment.title);
@@ -243,7 +251,8 @@ fn totals(assessments: &[Assessment]) -> (f64, f64) {
             title
         };
         let entry = best.entry(key).or_insert((0.0, 0.0));
-        entry.0 = entry.0.max(assessment.weighted.unwrap_or(0.0));
+        let gained = assessment.weighted.filter(|w| w.is_finite()).unwrap_or(0.0);
+        entry.0 = entry.0.max(gained);
         entry.1 = entry.1.max(weightage);
     }
     best.values()
@@ -299,6 +308,9 @@ fn number(raw: &str) -> Option<f64> {
 }
 
 fn round2(value: f64) -> f64 {
+    if !value.is_finite() {
+        return 0.0;
+    }
     (value * 100.0).round() / 100.0
 }
 

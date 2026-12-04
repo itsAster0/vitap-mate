@@ -198,7 +198,7 @@ pub struct StoredDoc {
     pub as_mess_menu: bool,
     #[serde(default)]
     pub page: i32,
-    #[serde(default = "default_zoom")]
+    #[serde(default = "default_zoom", deserialize_with = "deserialize_zoom")]
     pub zoom: f64,
 }
 
@@ -208,6 +208,18 @@ fn default_source() -> String {
 
 fn default_zoom() -> f64 {
     1.0
+}
+
+fn sanitize_zoom(zoom: f64) -> f64 {
+    if zoom.is_finite() && zoom > 0.0 {
+        zoom
+    } else {
+        default_zoom()
+    }
+}
+
+fn deserialize_zoom<'de, D: serde::Deserializer<'de>>(d: D) -> Result<f64, D::Error> {
+    Ok(Option::<f64>::deserialize(d)?.map_or_else(default_zoom, sanitize_zoom))
 }
 
 fn blank_is_none<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
@@ -249,7 +261,7 @@ impl From<StoredDoc> for Doc {
             last_opened_at: stored.last_opened_at,
             as_mess_menu: stored.as_mess_menu,
             page: stored.page,
-            zoom: stored.zoom,
+            zoom: sanitize_zoom(stored.zoom),
         }
     }
 }
@@ -268,7 +280,7 @@ impl From<&Doc> for StoredDoc {
             last_opened_at: doc.last_opened_at,
             as_mess_menu: doc.as_mess_menu,
             page: doc.page,
-            zoom: doc.zoom,
+            zoom: sanitize_zoom(doc.zoom),
         }
     }
 }
@@ -455,7 +467,8 @@ impl DocIndex {
 }
 
 /// Adds or replaces `doc` (matching by `id` or non-empty `uri`).
-pub fn add_doc(docs: &mut Vec<Doc>, doc: Doc) {
+pub fn add_doc(docs: &mut Vec<Doc>, mut doc: Doc) {
+    doc.zoom = sanitize_zoom(doc.zoom);
     docs.retain(|existing| existing.id != doc.id && (doc.uri.is_none() || existing.uri != doc.uri));
     docs.push(doc);
 }
@@ -503,8 +516,12 @@ pub fn mark_opened(docs: &mut [Doc], id: &str, now_ms: i64) -> bool {
     true
 }
 
-/// Saves viewer `page` and `zoom` for `id`; returns whether `id` existed.
+/// Saves viewer `page` and `zoom` for `id`; rejects non-finite or non-positive `zoom`
+/// so `docs/index.json` never serializes `null`. Returns whether the document was updated.
 pub fn save_view(docs: &mut [Doc], id: &str, page: i32, zoom: f64) -> bool {
+    if !zoom.is_finite() || zoom <= 0.0 {
+        return false;
+    }
     let Some(doc) = docs.iter_mut().find(|d| d.id == id) else {
         return false;
     };
