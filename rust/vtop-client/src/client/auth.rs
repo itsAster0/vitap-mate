@@ -146,6 +146,126 @@ impl VtopClient {
         self.registration_number()
     }
 
+    /// Sends `POST /vtop/logout` with `_csrf` (and `authorizedID` when known) using the
+    /// current session cookies and transport, without mutating the cookie jar so
+    /// [`Self::confirm_logged_out`] can verify that VTOP actually invalidated this session.
+    pub async fn logout(&self) -> VtopResult<()> {
+        let (mut csrf, mut regno, mut external_header) = {
+            let state = self.state();
+            (
+                state.session.csrf_token(),
+                state
+                    .session
+                    .registration_number()
+                    .map(|n| n.as_str().to_string()),
+                state.session.external_cookie_header().map(str::to_owned),
+            )
+        };
+        if csrf.is_none() {
+            if external_header.is_none() && self.cookie_header().is_none() {
+                self.reset_auth_state();
+                return Ok(());
+            }
+            if !self.validate_authenticated_session().await? {
+                return Ok(());
+            }
+            let state = self.state();
+            csrf = state.session.csrf_token();
+            regno = state
+                .session
+                .registration_number()
+                .map(|n| n.as_str().to_string());
+            external_header = state.session.external_cookie_header().map(str::to_owned);
+        }
+        let csrf = csrf.ok_or_else(|| super::missing_csrf_error("logout"))?;
+        let mut body = format!("_csrf={}", vtop_proto::http::url_encode(&csrf));
+        if let Some(regno) = regno {
+            body.push_str("&authorizedID=");
+            body.push_str(&vtop_proto::http::url_encode(&regno));
+        }
+        let mut request =
+            vtop_proto::http::Request::post(self.config.url("/vtop/logout"), body).once();
+        if let Some(cookie) = external_header {
+            request = request.header("Cookie", cookie);
+        }
+        Self::log_request("logout.send", "POST", &request.url);
+        let response = self
+            .send_single_hop(request)
+            .await
+            .map_err(|error| send_error("logout.send", error))?;
+        match response.status {
+            504 => Err(VtopError::VtopUnavailable(
+                "VTOP took too long to answer".into(),
+            )),
+            502 | 503 => Err(VtopError::VtopUnavailable("VTOP is down right now".into())),
+            200..=399 => {
+                self.state().session.set_authenticated(false);
+                Ok(())
+            }
+            status => Err(VtopError::VtopServerError(format!(
+                "VTOP returned HTTP {status} on logout"
+            ))),
+        }
+    }
+
+    /// Probes `GET /vtop/content` with the current session cookies in a single raw hop
+    /// (without following redirects) and returns `Ok(true)` ONLY if VTOP affirmatively
+    /// answers signed-out (a redirect to login, or a login page without `authorizedIDX`).
+    /// Returns `Ok(false)` if VTOP still serves an authenticated `/vtop/content` page or
+    /// any ambiguous non-signed-out response, so a burn-after-proving flow fails closed.
+    pub async fn confirm_logged_out(&self) -> VtopResult<bool> {
+        let external_header = self
+            .state()
+            .session
+            .external_cookie_header()
+            .map(str::to_owned);
+        let request = login::content(&self.config.base_url, external_header.as_deref());
+        Self::log_request("confirm_logged_out.send", "GET", &request.url);
+        let response = self
+            .send_single_hop(request)
+            .await
+            .map_err(|error| send_error("confirm_logged_out.send", error))?;
+        match response.status {
+            504 => Err(VtopError::VtopUnavailable(
+                "VTOP took too long to answer".into(),
+            )),
+            502 | 503 => Err(VtopError::VtopUnavailable("VTOP is down right now".into())),
+            500..=599 => Err(VtopError::VtopServerError(format!(
+                "VTOP returned HTTP {} checking logout",
+                response.status
+            ))),
+            301 | 302 | 303 | 307 | 308 => {
+                if response
+                    .header("location")
+                    .is_some_and(is_logged_out_redirect)
+                {
+                    self.reset_session_state();
+                    Ok(true)
+                } else {
+                    Ok(false)
+                }
+            }
+            200 => {
+                let response = response
+                    .read()
+                    .await
+                    .map_err(|error| network_error("confirm_logged_out.body", error))?;
+                let text = response.text();
+                let (_, regno) = vtop_proto::parser::page::extract_session_fields(&text);
+                if regno.is_some() || text.contains("authorizedIDX") {
+                    return Ok(false);
+                }
+                if vtop_proto::machine::is_login_url(&response.url) || looks_like_login_html(&text)
+                {
+                    self.reset_session_state();
+                    return Ok(true);
+                }
+                Ok(false)
+            }
+            _ => Ok(false),
+        }
+    }
+
     /// Loads `/vtop/content` with the current cookies. On success, stores the
     /// page's CSRF token and registration number and marks the session
     /// signed in. A bounce to the login page clears the session and returns
@@ -248,6 +368,29 @@ impl VtopClient {
         self.reset_session_state();
         Ok(false)
     }
+}
+
+fn is_logged_out_redirect(location: &str) -> bool {
+    if vtop_proto::machine::is_login_url(location) {
+        return true;
+    }
+    let path = location.split_once("://").map_or(location, |(_, rest)| {
+        rest.find('/')
+            .and_then(|at| rest.get(at..))
+            .unwrap_or_default()
+    });
+    let lower = path.to_ascii_lowercase();
+    lower.starts_with("/vtop/open/page") || lower.starts_with("/vtop/session")
+}
+
+fn looks_like_login_html(html: &str) -> bool {
+    let lower = html.to_ascii_lowercase();
+    lower.contains("/vtop/login")
+        || lower.contains("/vtop/prelogin")
+        || lower.contains("vtoploginform")
+        || lower.contains("session timed out")
+        || lower.contains("sign in")
+        || lower.contains("login")
 }
 
 #[cfg(test)]

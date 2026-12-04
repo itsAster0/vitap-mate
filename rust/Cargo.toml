@@ -2,7 +2,7 @@
 # 2: dev-dependency features (vmate-core's tests turn on vtop-client/reqwest)
 # stay out of the app build.
 resolver = "2"
-members = ["convex-client", "vmate-shared", "vtop-proto", "vtop-analytics", "vtop-client", "vmate-server", "vtop-engine", "vtop-mcp", "vtop-tlsn", "vtop-verifier", "vmate-domain", "vmate-core", "vmate-ffi", "vendor/mpz-circuits-data"]
+members = ["convex-client", "vmate-shared", "vtop-proto", "vtop-analytics", "vtop-client", "vmate-server", "vtop-engine", "vtop-mcp", "vtop-proof", "vtop-tlsn", "vtop-verifier", "vmate-domain", "vmate-core", "vmate-ffi", "vendor/mpz-circuits-data"]
 # The parser fuzzer builds on nightly with its own workspace (`mise run fuzz`).
 exclude = ["vtop-proto/fuzz"]
 

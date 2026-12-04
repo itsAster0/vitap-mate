@@ -862,3 +862,171 @@ async fn a_pass_goes_to_its_file_whichever_transport_writes_it() {
     )]
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[derive(Debug, Clone)]
+struct RecordedHop {
+    method: String,
+    url: String,
+    cookie: Option<String>,
+    body: String,
+}
+
+#[derive(Debug)]
+struct LogoutTransport {
+    hops: Mutex<Vec<RecordedHop>>,
+    responses: Mutex<std::collections::VecDeque<HopResponse>>,
+}
+
+impl LogoutTransport {
+    fn new(responses: Vec<HopResponse>) -> Arc<Self> {
+        Arc::new(Self {
+            hops: Mutex::default(),
+            responses: Mutex::new(responses.into()),
+        })
+    }
+
+    fn hops(&self) -> Vec<RecordedHop> {
+        self.hops.lock().unwrap().clone()
+    }
+}
+
+impl Transport for LogoutTransport {
+    fn send(&self, hop: Hop) -> HopFuture<'_> {
+        Box::pin(async move {
+            let cookie = hop
+                .headers
+                .iter()
+                .find(|(k, _)| k.eq_ignore_ascii_case("cookie"))
+                .map(|(_, v)| v.clone());
+            self.hops.lock().unwrap().push(RecordedHop {
+                method: hop.method,
+                url: hop.url,
+                cookie,
+                body: String::from_utf8_lossy(&hop.body).into_owned(),
+            });
+            Ok(self
+                .responses
+                .lock()
+                .unwrap()
+                .pop_front()
+                .expect("scripted response"))
+        })
+    }
+}
+
+#[tokio::test]
+async fn logout_posts_csrf_and_session_cookie_without_overwriting_cookie_for_confirm() {
+    // Even if /vtop/logout returns Set-Cookie with a fresh JSESSIONID, confirm_logged_out
+    // MUST probe /vtop/content with the original JSESSIONID so we prove VTOP invalidated it.
+    let transport = LogoutTransport::new(vec![
+        HopResponse::whole(
+            302,
+            vec![
+                ("Location".into(), "/vtop/login".into()),
+                ("Set-Cookie".into(), "JSESSIONID=NEWFRESH; Path=/".into()),
+            ],
+            "https://portal.example/vtop/logout".into(),
+            Vec::new(),
+        ),
+        HopResponse::whole(
+            302,
+            vec![("Location".into(), "/vtop/login".into())],
+            "https://portal.example/vtop/content".into(),
+            Vec::new(),
+        ),
+    ]);
+    let client = VtopClient::builder()
+        .config(config("https://portal.example".into()))
+        .transport(transport.clone())
+        .with_session(&full_state(None))
+        .unwrap();
+
+    client.logout().await.unwrap();
+    assert!(!client.is_authenticated());
+    assert!(client.confirm_logged_out().await.unwrap());
+    // Once logout is confirmed, local cookies are wiped too.
+    assert_eq!(client.cookie_header(), None);
+
+    let hops = transport.hops();
+    assert_eq!(hops.len(), 2);
+    assert_eq!(hops[0].method, "POST");
+    assert_eq!(hops[0].url, "https://portal.example/vtop/logout");
+    assert_eq!(hops[0].cookie.as_deref(), Some("JSESSIONID=abc"));
+    assert_eq!(hops[0].body, "_csrf=csrf-1&authorizedID=22BCE0001");
+
+    assert_eq!(hops[1].method, "GET");
+    assert_eq!(hops[1].url, "https://portal.example/vtop/content");
+    assert_eq!(hops[1].cookie.as_deref(), Some("JSESSIONID=abc"));
+}
+
+#[tokio::test]
+async fn confirm_logged_out_accepts_302_redirect_and_signed_out_login_html() {
+    // 1. 302 redirect to /vtop/login (without following the redirect).
+    let transport = LogoutTransport::new(vec![HopResponse::whole(
+        302,
+        vec![("Location".into(), "/vtop/login".into())],
+        "https://portal.example/vtop/content".into(),
+        Vec::new(),
+    )]);
+    let client = VtopClient::builder()
+        .config(config("https://portal.example".into()))
+        .transport(transport.clone())
+        .with_session(&full_state(None))
+        .unwrap();
+    assert!(client.confirm_logged_out().await.unwrap());
+    assert_eq!(transport.hops().len(), 1, "must not follow redirects");
+
+    // 2. 303 redirect to /vtop/login.
+    let transport = LogoutTransport::new(vec![HopResponse::whole(
+        303,
+        vec![(
+            "Location".into(),
+            "https://portal.example/vtop/login".into(),
+        )],
+        "https://portal.example/vtop/content".into(),
+        Vec::new(),
+    )]);
+    let client = VtopClient::builder()
+        .config(config("https://portal.example".into()))
+        .transport(transport)
+        .with_session(&full_state(None))
+        .unwrap();
+    assert!(client.confirm_logged_out().await.unwrap());
+
+    // 3. 200 OK signed-out login page HTML without authorizedIDX.
+    let login_html = b"<html><body><form action=\"/vtop/login\">Sign in</form></body></html>";
+    let transport = LogoutTransport::new(vec![HopResponse::whole(
+        200,
+        vec![("Content-Type".into(), "text/html".into())],
+        "https://portal.example/vtop/content".into(),
+        login_html.to_vec(),
+    )]);
+    let client = VtopClient::builder()
+        .config(config("https://portal.example".into()))
+        .transport(transport)
+        .with_session(&full_state(None))
+        .unwrap();
+    assert!(client.confirm_logged_out().await.unwrap());
+}
+
+#[tokio::test]
+async fn confirm_logged_out_returns_false_when_vtop_still_serves_authenticated_content() {
+    let transport = LogoutTransport::new(vec![HopResponse::whole(
+        200,
+        vec![("Content-Type".into(), "text/html".into())],
+        "https://portal.example/vtop/content".into(),
+        CONTENT_PAGE.as_bytes().to_vec(),
+    )]);
+    let client = VtopClient::builder()
+        .config(config("https://portal.example".into()))
+        .transport(transport.clone())
+        .with_session(&full_state(None))
+        .unwrap();
+
+    assert!(!client.confirm_logged_out().await.unwrap());
+    assert_eq!(transport.hops().len(), 1);
+    assert_eq!(
+        transport.hops()[0].cookie.as_deref(),
+        Some("JSESSIONID=abc")
+    );
+}

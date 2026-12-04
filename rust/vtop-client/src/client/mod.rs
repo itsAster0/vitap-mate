@@ -391,6 +391,55 @@ impl VtopClient {
         self.send_to(request, None).await
     }
 
+    /// Sends a single HTTP hop with this session's cookies without following redirects
+    /// or mutating the cookie jar from `Set-Cookie` headers.
+    pub(super) async fn send_single_hop(
+        &self,
+        request: Request,
+    ) -> Result<HopResponse, TransportError> {
+        let started = std::time::Instant::now();
+        let place = |url: &str| {
+            url_parts(url).map_or_else(String::new, |(_, host, path)| format!("{host}{path}"))
+        };
+        let method = match request.method {
+            Method::Get => "GET",
+            Method::Post => "POST",
+            Method::Head => "HEAD",
+        };
+        let (url, mut headers, body) = (request.url, request.headers, request.body);
+        if !headers
+            .iter()
+            .any(|(name, _)| name.eq_ignore_ascii_case("cookie"))
+            && let Some(cookies) = self.jar.header_for(&url)
+        {
+            headers.push(("cookie".to_string(), cookies));
+        }
+        let hop = self.hop(method, url.clone(), headers, body);
+        let response = match self.transport.send(hop).await {
+            Ok(response) => response,
+            Err(error) => {
+                warn!(
+                    target: NETWORK,
+                    "failed {} {}ms: {error}",
+                    place(&url),
+                    started.elapsed().as_millis()
+                );
+                return Err(error);
+            }
+        };
+        let size = response
+            .content_length()
+            .map_or(String::new(), |bytes| format!(" {bytes}B"));
+        info!(
+            target: NETWORK,
+            "response {} {}{size} {}ms",
+            place(&response.url),
+            response.status,
+            started.elapsed().as_millis()
+        );
+        Ok(response)
+    }
+
     /// [`Self::send_request`], each hop's body going to the file
     /// `download_to` when the transport can write it there.
     async fn send_to(

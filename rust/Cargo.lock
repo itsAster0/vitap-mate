@@ -4929,6 +4929,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "vtop-proof"
+version = "0.1.0"
+dependencies = [
+ "aes-gcm 0.11.1",
+ "getrandom 0.4.3",
+ "hex",
+ "hmac 0.13.0",
+ "p256",
+ "rustls",
+ "rustls-pki-types",
+ "rustls-webpki",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "subtle",
+ "tokio",
+ "vtop-proof",
+ "vtop-proto",
+ "webpki-roots",
+ "zeroize",
+]
+
+[[package]]
 name = "vtop-proto"
 version = "0.1.0"
 dependencies = [
