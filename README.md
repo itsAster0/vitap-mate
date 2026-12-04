@@ -28,7 +28,7 @@ Install vitapmate from Google Play (`com.vitap_pal.app`), or download `vitapmate
 - Timetable and attendance for assistants through Android's app functions, on Android 16 and later
 - The timetable and grade history as a PDF to share or print
 - VTOP inside the app, already signed in
-- A choice of connection: direct to VTOP, through a compressing proxy, or server fetch over HTTPS or UDP. If a route through the server fails, the app goes to VTOP directly.
+- A choice of connection: direct to VTOP or through a compressing proxy. If the proxy fails, the app falls back to VTOP directly.
 - Connected apps: the browser extension, paired by QR code, and keys for AI apps over MCP
 
 ### Browser extension
@@ -42,16 +42,16 @@ The vitapmate extension for Chrome and Firefox signs you in to VTOP in the brows
 3. Wait for the first refresh to finish.
 4. In **Settings**, set up background sync, OTP auto-fill, the connection and connected apps if you want them.
 
-The app keeps your VTOP password and the cached pages on the phone. By default it talks to VTOP directly. It uses the vitapmate server (`vmate.aster0.dev`) only for the proxy and server-fetch connections, mail forwarding, push messages and connected apps. **Settings → Server** lists what the server keeps and deletes it.
+The app keeps your VTOP password and the cached pages on the phone. By default it talks to VTOP directly. It uses the vitapmate server (`vmate.aster0.dev`) only for the proxy connection, mail forwarding, push messages, help guides and connected apps. **Settings → Account** (under **Server**) and **Settings → Connected apps** show what the server keeps and let you delete it.
 
 ## Development
 
-The UI is Kotlin with Compose Multiplatform, built with the Kotlin Toolchain (`./kotlin`, no Gradle). Rust (`rust/vtop-ffi`, through UniFFI) does the VTOP sign-in, CAPTCHA, parsing and the local cache. The server is self-hosted Convex (`backend/`), two Cloudflare Workers (`mail/`, `proxy/`), an engine and a UDP gateway; `rust/ARCHITECTURE.md` describes them.
+The UI is Kotlin with Compose Multiplatform, built with the Kotlin Toolchain (`./kotlin`, no Gradle). Rust (a 13-crate workspace under `rust/`, exposed to Kotlin through BoltFFI in `rust/vmate-ffi`) handles VTOP sign-in, CAPTCHA, parsing, analytics, domain rules and the local cache. The server is self-hosted Convex (`backend/`), two Cloudflare Workers (`mail/`, `proxy/`), the engine (`rust/vtop-engine`) and the Burn-After-Proving verifier (`rust/vtop-verifier`), sharing `packages/edge-kit`; `rust/ARCHITECTURE.md` describes them.
 
 You need:
 
-- [mise](https://mise.jdx.dev), which installs Java, the Kotlin Toolchain and bun at the versions in `mise.toml`
-- Rust (rustup installs the pinned nightly in `rust/rust-toolchain.toml`) with the `aarch64-linux-android` target, and `cargo-ndk`
+- [mise](https://mise.jdx.dev), which installs Java, the Kotlin Toolchain, bun and Ruby at the versions in `mise.toml`
+- Rust (rustup installs the pinned nightly and `rust-src` in `rust/rust-toolchain.toml`) with the `aarch64-linux-android` and `armv7-linux-androideabi` targets, and `boltffi_cli` (`cargo install boltffi_cli --version 0.32.1 --locked`)
 - The Android SDK and NDK
 
 Build the Rust library and its Kotlin bindings, then build the app and run the tests:
@@ -63,7 +63,7 @@ mise run rust-android
 ./kotlin test
 ```
 
-Run `mise run rust-android` again after you change `rust/vtop-ffi` (`mise run rust-android-dev` builds arm64 only, faster, for an arm64 emulator or phone). `mise run check` runs what CI runs (`check-rust`, `check-kotlin`, `check-backend`, `check-workers`, `check-deploy`, `check-ext`); `mise tasks` lists the rest. To run the app on an emulator or a connected phone:
+Run `mise run rust-android` again after you change `rust/vtop-analytics`, `rust/vmate-domain`, `rust/vmate-core` or `rust/vmate-ffi` (`mise run rust-android-dev` builds arm64 only, faster, for an arm64 emulator or phone). `mise run check` runs what CI runs (`check-rust`, `check-kotlin`, `check-edge-kit`, `check-backend`, `check-workers`, `check-deploy`, `check-ext`); `mise tasks` lists the rest. To run the app on an emulator or a connected phone:
 
 ```bash
 ./kotlin run -d emulator-5554
@@ -75,10 +75,12 @@ The debug key signs debug builds, so you need no keys to build and run the app.
 
 | Workflow | Runs on | Does |
 |---|---|---|
-| App Build | push to `main`, PRs | builds and tests the app (`core` and `design`), then replaces the `nightly` release |
-| Rust Check | push to `main`, PRs touching `rust/` | runs `cargo fmt --check`, `cargo clippy`, and `cargo test --workspace` |
-| Server Check | push to `main`, PRs touching `backend/`, `mail/`, `proxy/` or `deploy/` | runs type checks and tests for the backend, the Workers and the deploy |
-| Extension Build | push to `main`, PRs touching `extension/` | checks, tests and builds the Chrome zip and Firefox `.xpi`; signs and replaces `extension-latest` on `main` |
+| App Build | push to `main`, PRs | runs detekt, builds and tests the app (`./kotlin test`), then replaces the `nightly` release |
+| Rust Check | push to `main`, PRs touching `rust/` | runs `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` and `cargo deny check` |
+| Server Check | push to `main`, PRs touching `packages/edge-kit/`, `backend/`, `mail/`, `proxy/`, `deploy/` or `rust/vmate-shared/vectors/` | runs type checks and tests for `edge-kit`, the backend, the Workers and the deploy |
+| Extension Build | push to `main`, PRs touching `packages/edge-kit/` or `extension/` | checks, tests and builds the Chrome zip and Firefox `.xpi`; signs and replaces `extension-latest` on `main` |
+| Actions Check | push to `main`, PRs touching `.github/workflows/` | audits workflows with `zizmor` |
+| App Release | `v*` tag or manual dispatch | builds the signed AAB (64-bit and 32-bit) and uploads it to the Google Play internal track |
 
 ## Troubleshooting
 

@@ -52,7 +52,7 @@ views), `biometric.rs`, `course_page/`, `profile/`, and `wrapped/`.
 | Module | Holds |
 | --- | --- |
 | `client/mod.rs` | `VtopClient`, its builder, `fetch(spec, query)` for every read page, shared response handling, session import/export |
-| `client/auth.rs` | password + CAPTCHA login, session validation and restore, `logout` and `confirm_logged_out` (used by Burn-After-Proving) |
+| `client/auth.rs` | password + CAPTCHA login, session validation and restore, `logout` / `logout_session` and `confirm_logged_out` / `confirm_logged_out_session` (used by Burn-After-Proving) |
 | `client/otp.rs` | security OTP submit, redirect follow-up, resend |
 | `client/email_otp.rs` | login that answers the OTP itself, from a code source or Gmail |
 | `client/hostel.rs` | outing apply and cancel, and the pass |
@@ -346,7 +346,7 @@ and `/token` hands the client that key.
 
 - **`vtop-engine`** (`rust/vtop-engine`) — serves MCP `/mcp` (`vtop-mcp`) and
   Connected Apps / Server vault only (`POST /engine/session`, `/engine/seal`,
-  `/engine/login`, `/engine/mcp/evict`, `/engine/mail-owner`, `/engine/owner-hash`).
+  `/engine/login`, `/engine/mcp/evict`, `/internal/mail-otp/owner`, `/engine/owner-hash`).
   Internal calls between Convex and the engine carry
   `Authorization: Bearer $INTERNAL_TOKEN`. Phone VTOP fetches never go through the
   engine.
@@ -366,6 +366,160 @@ Convex's env (`bunx convex env set VERIFIER_TOKEN`) and the deploy reads it from
 The engine and verifier images (`rust/Dockerfile.engine`, `rust/Dockerfile.verifier`)
 are built for `linux/amd64` on `nest` and pushed to GHCR. The same deploy updates the
 `mail/` and `proxy/` Workers and then the Convex functions (`backend/`).
+
+## Invariants ("What Must Never Happen")
+
+1. **Zero VTOP sessions leave the phone without consent.** Every path that sends
+   the VTOP session (cookies, CSRF token) or saved password off the phone must
+   pass `consent::allowed` or `consent::allowed_handover`
+   (`rust/vmate-core/src/remote/consent.rs`). Enforced at lint time by
+   `disallowed-methods` in `rust/vmate-core/clippy.toml`
+   (`VtopClient::session_state`, `export_persisted_session`, `cookie_header`,
+   `cookie_bytes`): every local call site requires an explicit
+   `#[expect(clippy::disallowed_methods, reason = "...")]`. Unattended flows
+   (`flow(name, unattended = true)`), missing shell watches, or backgrounded app
+   states always fail closed (`ConsentDenied`).
+2. **Zero ephemeral scalar `x` reveal before fail-closed VTOP logout.** In
+   `rust/vmate-core/src/remote/account_proof.rs`, the prover must never send
+   `{"reveal":"<64-hex>"}` until `burn_proven_session` completes fail-closed
+   logout (`logout_session` + `confirm_logged_out_session`, returning
+   `Ok(true)`) directly with VTOP over the student's `Direct`/`Proxy` route and
+   removes local `session.json`. On any logout error, session mismatch, or
+   unconfirmed logout, the proof socket is shut down and `CapturedReveal` is
+   dropped (zeroizing `x` via `zeroize`).
+3. **Zero `unsafe` outside the 3 Android NDK log/trace C calls.** `vtop-client`,
+   `vtop-proof`, `vmate-server`, `convex-client`, and `vmate-core` enforce
+   `#![forbid(unsafe_code)]`; `vtop-analytics` and `vmate-domain` enforce
+   `#![cfg_attr(not(feature = "ffi"), forbid(unsafe_code))]`; `vtop-proto`,
+   `vtop-verifier`, and `vmate-shared` contain zero `unsafe` blocks. The only
+   `unsafe` code in the workspace is the 3 NDK calls (`__android_log_write`,
+   `ATrace_beginSection`, `ATrace_endSection`) in
+   `rust/vmate-ffi/src/android_log.rs`, each guarded by `// SAFETY:`
+   (`undocumented_unsafe_blocks = "deny"`). All phone-shipping crates deny
+   `unwrap_used`, `expect_used`, `indexing_slicing`, `string_slice`, and `panic`
+   in non-test code; `vtop-analytics` and `vmate-domain` additionally ban
+   `SystemTime`, `Instant`, `std::fs`, and `std::net` via their `clippy.toml`.
+4. **Zero server runtimes or HTTP stacks in the Android `.so`.** `vmate-ffi`'s
+   normal dependency graph (`resolver = "2"` keeps dev-dependency features out)
+   contains zero `tokio`, `reqwest`, `axum`, or `vmate-server`. The phone prover
+   (`BurnProver` in `rust/vmate-core/src/remote/plugins.rs`) also never uses
+   `webpki-roots`: it validates VTOP's chain against Android's
+   `SystemPort::trust_roots` plus `vtop_proto::VITAP_INTERMEDIATE_CA_PEM` (only
+   `vtop-proof`'s verifier-side `tls12::verify` references `webpki-roots`, which
+   LTO dead-code-strips from `libvmate_ffi.so`).
+5. **Frozen cache & wire compatibility.** `rust/vtop-proto/tests/spec_contract.txt`
+   is append-only: never rename or remove a `PageSpec` name, argument, or cache
+   file. Page types in `rust/vtop-proto/src/types.rs` double as the phone's disk
+   cache, `backend/guides/demo.json`, and wire format: never rename or remove a
+   field, and give any new field `Option` or `#[serde(default)]` (guarded by
+   `rust/vtop-proto/tests/frozen.rs`, parser snapshots, and
+   `rust/vmate-core/src/demo/tests.rs`).
+6. **Zero secret material in logs.** Cookies, passwords, OTPs, CSRF tokens,
+   JWTs, refresh tokens, OAuth secrets, and proof tickets/scalars are never
+   logged: enforced by redacting newtypes in
+   `rust/vmate-domain/src/foundations/secret.rs`, omitting `Debug` on secret
+   structs, key-based redaction in `rust/vmate-core/src/obs.rs`, and
+   `-Zfmt-debug=shallow` in Android builds.
+
+## Lock Hierarchy & Concurrency Protocol
+
+All `vmate-core` concurrency separates async mutual exclusion from short
+synchronous `std::sync::Mutex` critical sections:
+
+- **Async locks (safe across `.await`):** `Slot` (`vtop_client::sync::RwLock<Session>`),
+  `Shared::identity_turn`, `Shared::regno_ask`, `Shared::gmail_lock`
+  (`futures::lock::Mutex`), and `sync::OtpRounds` (`smol::lock::Mutex`).
+  **No `std::sync::Mutex` is ever held across an `.await`.**
+- **Synchronous lock hierarchy (acquire outer → inner only; never invert):**
+  1. **Per-file RMW locks** (`store::Locks::{account, device, forwarding,
+     forwarding_leave, changes, demo, regno}`, `SettingsStore::state`,
+     `docs::State`, `inspector::history::LOCK`):
+     - `locks.account` → `locks.forwarding` → `shared.consent` / `locks.regno` /
+       `locks.changes` / `shared.decoded` / `shared.sealed`.
+     - `locks.account` → `Core::slot` (for `is_current` checks in `save` and
+       `write_account_of`). Callers **must drop `locks.account` before calling
+       `account_changed()`** (`shared.account_watch`), preventing inversion with
+       `account_watch` → `Core::slot`.
+     - `SettingsStore::state` and `docs::State` may acquire `ShellHub` while
+       held; neither acquires `locks.account` or `Core::slot`.
+  2. **Coordinator locks:**
+     - `shared.account_watch` → `Core::slot` → `ShellHub`.
+     - `teardown::Phase::now` → `ShellHub`.
+     - `Core::slot` (`Mutex<Signed>`) is dropped before awaiting `Slot`
+       (`RwLock<Session>`) or calling `account_changed()`.
+     - `Shared::backend` (`backend_state`) and `LiveWatch::active` are never
+       nested with each other or with `locks.account`.
+  3. **Leaf locks (acquire nothing else):** `ShellHub`,
+     `store::decoded::Decoded`, `store::cookies::Shared::active` →
+     `SessionCookies`, `obs::{LOG, REGNO}`, `sync::flight`, `remote::route`,
+     `remote::handover`, `otp::Board`.
+- **No blocking disk I/O (`write_atomic`/`fsync`) under hot-path coordination
+  locks:** `Core::slot`, `account_watch`, `ShellHub`, `backend_state`,
+  `LiveWatch::active`, `WatchState`, `SessionCookies`, `teardown::Phase`, and
+  `sync::flight` never run `write_atomic`/`fsync` while held. Disk persistence
+  runs only under single-file RMW locks (`store::Locks::*`, `SettingsStore::state`,
+  `docs::State`, `consent::State`, `inspector::history::LOCK`) to keep writes to
+  each file strictly ordered.
+- **No JNI / foreign callbacks under `std::sync::Mutex`:**
+  - `ShellHub::update` only bumps `version` and pokes bounded(1) wake channels;
+    each `watch_shell` task clones `Arc<ShellView>` outside the lock before
+    calling `ShellListener::on_shell`.
+  - `ConsentMachine` (`remote/consent.rs`) extracts `PendingEffects` under
+    `Shared::consent` and runs them lock-free.
+  - `LiveWatch` (`remote/backend/live.rs`) drops `backend_state` and
+    `LiveWatch::active` before `LiveListener::on_change`/`on_error`.
+  - `SessionCookies` (`store/cookies.rs`) clones `Arc<dyn SharedCookies>` and
+    drops its mutex before every `CookiePort` HTTP-hop call.
+  - `teardown.rs` calls `SystemPort::on_platform_cleanup` outside `Phase::now`.
+  - **Intentional exception:** `PageWatch::state` (`WatchState` in
+    `rust/vmate-core/src/sync/watch.rs`) is held during
+    `PageListener::on_snapshot` so snapshots stay strictly ordered and none fire
+    after `PageWatch::stop`; Kotlin's `PageListener` must only post to the main
+    `Handler` and never re-enter `PageWatch` synchronously.
+- **Poison recovery:** Every `std::sync::Mutex` in `vmate-core` recovers via
+  `.unwrap_or_else(PoisonError::into_inner)` so an unwound panic at `vmate-ffi`
+  cannot permanently brick the core.
+
+## On-Disk Layout
+
+All JSON writes go through `store::write_atomic` (`<file>.<pid>.<n>.tmp` →
+`sync_all` → `rename` → parent dir `sync_all`); `Core::sweep_temporary` removes
+orphaned `.tmp` files from crashed processes at startup. History files in
+`cacheDir` (`changes.json`, `logs/`, `activity.jsonl`) share a 20 MB cap trimmed
+proportionally to 10 MB by `Core::enforce_store_cap`.
+
+| Root | Path | Owner | Format | Cleared on sign-out |
+| --- | --- | --- | --- | --- |
+| `filesDir` | `account.json` | `vmate-core/src/store/account.rs` | `Stored` JSON (username, regno, rejection flags, Keystore-sealed password) | Yes |
+| `filesDir` | `session.json` | `vmate-core/src/session.rs` | `PersistedVtopSession` JSON (CSRF, regno, timestamps; cookies live in `CookieManager`) | Yes (also cleared by Burn-After-Proving) |
+| `filesDir` | `semesters.json` | `vmate-core/src/lib.rs` | `SemesterData` JSON (`spec::SEMESTERS`) | Yes (`STUDENT_FILES`) |
+| `filesDir` | `semester.json` | `vmate-core/src/semester_choice.rs` | Picked semester ID JSON | Yes (`STUDENT_FILES`) |
+| `filesDir` | `pages/<sem>/<spec>.json`, `pages/<sem>/attendance_detail/<key>.json`, `pages/<sem>/grade_details/<key>.json`, `pages/<sem>/marks_seen.json`, `pages/<sem>/course_page/{classes,plan}/<key>.json`, `pages/biometric/<day>.json`, `pages/{profile,mentor,grade_history,outing_general,outing_weekend}.json` | `vmate-core/src/store.rs`, `pages/*` | Frozen `vtop-proto` JSON (plus `marks_seen.json` first-seen map) | Yes (`remove_dir_all`) |
+| `filesDir` | `route.json` | `vmate-core/src/remote/route.rs` | `{"route":"direct"\|"proxy"}` JSON (legacy `"server"`/`"udp"` → `Direct`) | Yes |
+| `filesDir` | `proxy.json` | `vmate-core/src/remote/route.rs` | Cached `proxy:info` Worker URL + fetched timestamp (6 h TTL) | No |
+| `filesDir` | `consent.json` | `vmate-core/src/remote/consent.rs` | `StoredConsent` JSON (remembered `CookieKind` ticks) | Yes (`STUDENT_FILES`) |
+| `filesDir` | `regno_sharing.json` | `vmate-core/src/remote/regno.rs` | Per-regno `shared`/`declined` map JSON | Emptied (empty file kept) |
+| `filesDir` | `forwarding.json` | `vmate-core/src/remote/forwarding.rs` | `StoredMailbox` JSON (server, mailbox id, address) | Yes (`STUDENT_FILES`; queued to leave) |
+| `filesDir` | `forwarding_progress.json` | `vmate-core/src/remote/forwarding.rs` | Forwarding setup sheet progress JSON | Yes (`STUDENT_FILES`) |
+| `filesDir` | `forwarding_leave.json` | `vmate-core/src/remote/forwarding.rs` | Queued mailbox addresses pending server leave JSON | No (cleared once server leaves) |
+| `filesDir` | `device.json` | `vmate-core/src/device.rs` | Ed25519 seed, X25519 seal keypair, refresh token, cached JWT, FCM token, clock offset | No (refresh/JWT dropped on server sign-out) |
+| `filesDir` | `server_last_student.json` | `vmate-core/src/remote/backend/identity.rs` | `KeptSignOut` refresh token awaiting offline `auth:signOut` | No (removed once revoked) |
+| `filesDir` | `forwarding_server` | `vmate-core/src/remote/edge.rs`, `dev.rs` | Plain-text optional server URL override (Developer → Server) | No |
+| `filesDir` | `settings.json` | `vmate-core/src/settings.rs` | `StoredSettings` JSON (theme, sync, tunables, sync health, last student) | No (student fields reset via `ForgetStudent`) |
+| `filesDir` | `gmail.sealed` | `vmate-core/src/gmail.rs`, `host.rs` | Keystore-sealed `StoredGmailAccount` JSON (BYOK OAuth refresh token & client secret) | Yes (`forget_student`) |
+| `filesDir` | `docs/index.json` | `vmate-core/src/docs.rs` | `StoredDocIndex` JSON (Docs library metadata & sort) | No |
+| `filesDir` | `docs/downloads.json` | `vmate-core/src/docs.rs` | `Vec<StoredSavedFile>` JSON (SAF folder tracking) | No |
+| `filesDir` | `docs/pending.json` | `vmate-core/src/docs.rs` | `Vec<PendingDownload>` JSON (in-flight DownloadManager copies) | No |
+| `filesDir` | `docs/mess.json` | `vmate-core/src/mess_menu.rs` | `StoredMess` JSON (parsed mess-menu sheets & snooze day) | No |
+| `filesDir` | `live_outings.json` | `vmate-core/src/now.rs` | `SeenOutings` JSON (outing statuses for live updates) | No |
+| `filesDir` | `vtop_recent.json` | `vmate-core/src/vtop_recent.rs` | `StoredRecent` JSON (last 6 in-app VTOP URLs per user) | Yes (`STUDENT_FILES`) |
+| `filesDir` | `demo.json` | `vmate-core/src/demo.rs` | Downloaded demo account page bundle JSON | Yes (`STUDENT_FILES`) |
+| `filesDir` | `demo_record.json` | `vmate-core/src/demo.rs` | Debuggable-only recorded pages bundle JSON | No |
+| `filesDir` | `state.json` | `core/src/vitapmate/observability/StateDump.kt` | Debuggable-only `vitapmate.DUMP` snapshot JSON | No |
+| `cacheDir` | `changes.json` | `vmate-core/src/pages/changes.rs` | `ChangeStore` JSON (change inbox & notification watermark) | Yes (`STUDENT_FILES`) |
+| `cacheDir` | `logs/app.jsonl`, `logs/app.jsonl.1` | `vmate-core/src/obs.rs` | Structured JSON-lines log (rolls at 1 MB) | No |
+| `cacheDir` | `activity.jsonl` | `vmate-core/src/inspector/history.rs` | Finished Activity runs JSON-lines | No |
+| `cacheDir` | `guides/<path>`, `guides/<path>.etag` | `vmate-core/src/guides.rs` | Cached help JSON, WebP images & HTTP ETags | No |
 
 ## Tests
 
