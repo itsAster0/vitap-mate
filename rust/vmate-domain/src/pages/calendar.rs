@@ -3,20 +3,10 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
+use vtop_proto::dates::{self, Weekday};
 use vtop_proto::types::{AcademicCalendarData, CalendarEntry};
 
-use crate::pages::records::{CalendarMark, ClassDay, civil_date, epoch_day, weekday};
-
-const WEEKDAYS: [&str; 7] = [
-    "monday",
-    "tuesday",
-    "wednesday",
-    "thursday",
-    "friday",
-    "saturday",
-    "sunday",
-];
-const SUNDAY: i32 = 6;
+use crate::pages::records::{CalendarMark, ClassDay, epoch_day};
 
 /// What a calendar day is.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -135,14 +125,16 @@ impl Entry {
         let plain_note =
             note.is_empty() || note_lower == "workingday" || note_lower == "working day";
         let (kind, mark, title) = if kind == "instructional day" {
-            let follows = day_order(&note_lower).filter(|&order| order != weekday(day));
+            let today_wd = dates::weekday(i64::from(day));
+            let follows =
+                day_order(&note_lower).filter(|&order| order != i32::from(today_wd.mon0()));
             if note_lower.contains("lab fat") {
                 (
                     CalendarKind::LabFat,
                     CalendarMark::LabFat,
                     "Lab FAT".to_string(),
                 )
-            } else if follows.is_some() || weekday(day) == SUNDAY {
+            } else if follows.is_some() || today_wd == Weekday::Sunday {
                 let title = if plain_note { "Working day" } else { note };
                 (
                     CalendarKind::WorkingDay { follows },
@@ -235,12 +227,8 @@ impl Entry {
 fn day_order(note: &str) -> Option<i32> {
     note.split(|c: char| !c.is_ascii_alphabetic())
         .filter(|word| word.len() >= 3)
-        .find_map(|word| {
-            WEEKDAYS
-                .iter()
-                .position(|day| *day == word || (word.len() == 3 && day.starts_with(word)))
-        })
-        .map(|day| day as i32)
+        .find_map(Weekday::parse_word_ascii_ci)
+        .map(|day| i32::from(day.mon0()))
 }
 
 fn is_exam(kind: &str) -> bool {
@@ -336,7 +324,9 @@ impl SemesterCalendar {
                 let start = exams.entry(name.clone()).or_insert(day);
                 *start = (*start).min(day);
             }
-            if entry.kind == CalendarKind::Holiday && weekday(day) != SUNDAY {
+            if entry.kind == CalendarKind::Holiday
+                && dates::weekday(i64::from(day)) != Weekday::Sunday
+            {
                 calendar.holidays.push(day);
             }
             calendar.entries.entry(day).or_default().push(entry);
@@ -416,7 +406,7 @@ impl SemesterCalendar {
         self.follows
             .get(&day)
             .copied()
-            .unwrap_or_else(|| weekday(day))
+            .unwrap_or_else(|| i32::from(dates::weekday(i64::from(day)).mon0()))
     }
 
     /// Whether classes of this kind are held on `day`: on class days, and
@@ -492,7 +482,10 @@ impl SemesterCalendar {
             while start <= last {
                 let next = month_start(start + 31);
                 months.push(CalendarMonth {
-                    month: civil_date(i64::from(start)).chars().take(7).collect(),
+                    month: {
+                        let (year, month, _) = dates::civil_date(i64::from(start));
+                        format!("{year:04}-{month:02}")
+                    },
                     days: (start..next).map(|day| self.day(day)).collect(),
                     events: events
                         .iter()
@@ -522,7 +515,7 @@ impl SemesterCalendar {
         let top = self.entry_on(day);
         CalendarDay {
             day,
-            date: civil_date(i64::from(day)),
+            date: dates::iso_date(i64::from(day)),
             kind: top.map(|entry| entry.kind.clone()),
             mark: top.map(|entry| entry.mark),
             title: top.map_or_default(|entry| entry.title.clone()),
@@ -635,8 +628,8 @@ impl SemesterCalendar {
                 CalendarEvent {
                     first: row.first,
                     last: row.last,
-                    first_date: civil_date(i64::from(row.first)),
-                    last_date: civil_date(i64::from(row.last)),
+                    first_date: dates::iso_date(i64::from(row.first)),
+                    last_date: dates::iso_date(i64::from(row.last)),
                     kind,
                     mark,
                     title,
@@ -658,10 +651,8 @@ impl SemesterCalendar {
 
 /// The 1st of `day`'s month.
 fn month_start(day: i32) -> i32 {
-    let date = civil_date(i64::from(day));
-    date.get(..7)
-        .and_then(|month| epoch_day(&format!("{month}-01")))
-        .unwrap_or(day)
+    let (year, month, _) = dates::civil_date(i64::from(day));
+    dates::day_number(1, month, year) as i32
 }
 
 #[cfg(test)]

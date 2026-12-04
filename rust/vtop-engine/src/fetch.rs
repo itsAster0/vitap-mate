@@ -24,7 +24,6 @@ use vtop_client::{SessionState, VtopClient, VtopError};
 use crate::AppState;
 use crate::engine::require_gateway;
 use crate::error::ApiError;
-use crate::page_pack;
 use crate::pages::{self, Args};
 
 /// How long VTOP gets for one page. Under the app's own 30 s limit, so the
@@ -47,7 +46,7 @@ pub async fn fetch(
     let semester = request.semester.unwrap_or_default();
     let data = page(&client, &request.name, &semester, &request.args).await?;
     if request.dictionary.as_deref() == Some(page_dictionary::id())
-        && let Some(packed) = page_pack::pack(&request.name, &data)
+        && let Some(packed) = page_dictionary::pack(&request.name, &data)
     {
         return Ok((
             [(header::CONTENT_TYPE, page_dictionary::CONTENT_TYPE)],
@@ -112,7 +111,7 @@ pub async fn fetch_batch(
     tracing::info!(pages = data.len(), "batch");
     let data = json!({ "data": data });
     if request.dictionary.as_deref() == Some(page_dictionary::id())
-        && let Some(packed) = page_pack::pack(BATCH, &data["data"])
+        && let Some(packed) = page_dictionary::pack(BATCH, &data["data"])
     {
         return Ok((
             [(header::CONTENT_TYPE, page_dictionary::CONTENT_TYPE)],

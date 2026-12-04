@@ -481,7 +481,7 @@ impl WeekendOutingData {
 /// Saturday it leaves only Monday; tomorrow is added back when it is one of
 /// [`USUAL_WEEKEND_DAYS`].
 pub fn weekend_days(weekdays: &[u8], today: i64) -> Vec<u8> {
-    let tomorrow = weekday(today + 1);
+    let tomorrow = weekday(today + 1).sun0();
     let mut days = weekdays.to_vec();
     if USUAL_WEEKEND_DAYS.contains(&tomorrow) {
         days.push(tomorrow);
@@ -498,7 +498,7 @@ pub fn weekend_dates(rules: &WeekendRules, today: i64) -> Vec<i64> {
     let days = weekend_days(rules.weekdays, today);
     (1..=i64::from(rules.max_days_ahead))
         .map(|i| today + i)
-        .filter(|day| days.contains(&weekday(*day)))
+        .filter(|day| days.contains(&weekday(*day).sun0()))
         .collect()
 }
 

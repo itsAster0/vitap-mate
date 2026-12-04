@@ -44,7 +44,7 @@ pub(crate) const LEAVE_FILE: &str = "forwarding_leave.json";
 /// file and refuse fields they don't know.
 pub(crate) const PROGRESS_FILE: &str = "forwarding_progress.json";
 /// VTOP's OTP sender: the Gmail filter's From.
-pub const VTOP_SENDER: &str = "noreply.sdc@vitap.ac.in";
+pub const VTOP_SENDER: &str = vtop_client::VTOP_OTP_SENDER;
 /// The sign-in's time (VTOP's `Date:` just before it mailed the code) and the mail's `Date:`,
 /// both VTOP's clock in whole seconds: an earlier sign-in's code is older than this.
 const VTOP_SLACK_SECS: i64 = 3;

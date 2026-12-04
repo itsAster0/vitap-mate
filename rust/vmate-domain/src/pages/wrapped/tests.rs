@@ -22,7 +22,7 @@ fn d0() -> i32 {
 }
 
 fn iso(day: i32) -> String {
-    records::civil_date(i64::from(day))
+    vtop_proto::dates::iso_date(i64::from(day))
 }
 
 /// "DD-MM-YYYY", as VTOP dates a history.
@@ -429,7 +429,7 @@ fn streak_runs_across_courses_in_time_order() {
 fn perfect_weeks_need_a_posted_class_and_no_absence() {
     let fixture = Fixture::new("weeks");
     let d = d0();
-    assert_eq!(records::weekday(d), 0);
+    assert_eq!(vtop_proto::dates::weekday(i64::from(d)).mon0(), 0);
     fixture.page(
         ATTENDANCE,
         &attendance("AP2", vec![course("CSE1001", "ETH", 3, 4)]),

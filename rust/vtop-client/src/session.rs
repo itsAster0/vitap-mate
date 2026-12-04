@@ -103,20 +103,16 @@ fn default_path(path: &str) -> &str {
 /// An `Expires` date (`Wed, 21 Oct 2015 07:28:00 GMT`, or with dashes) as
 /// unix seconds.
 fn parse_cookie_date(text: &str) -> Option<u64> {
-    const MONTHS: [&str; 12] = [
-        "jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec",
-    ];
     let (mut day, mut month, mut year, mut time) = (None, None, None, None);
     for token in text
         .split([' ', '-', ','])
         .filter(|token| !token.is_empty())
     {
-        let lower = token.to_ascii_lowercase();
         if token.contains(':') && time.is_none() {
             let mut fields = token.split(':').map(|field| field.parse::<u64>().ok());
             time = Some((fields.next()??, fields.next()??, fields.next()??));
-        } else if let Some(at) = MONTHS.iter().position(|name| lower.starts_with(name)) {
-            month = Some(at as i64 + 1);
+        } else if let Some(parsed) = vtop_proto::dates::parse_month_prefix_ci(token) {
+            month = Some(i64::from(parsed));
         } else if let Ok(number) = token.parse::<i64>() {
             match (token.len(), day) {
                 (1 | 2, None) => day = Some(number),
@@ -127,13 +123,7 @@ fn parse_cookie_date(text: &str) -> Option<u64> {
         }
     }
     let (day, month, year, (hours, minutes, seconds)) = (day?, month?, year?, time?);
-    // Days from civil (Howard Hinnant).
-    let year = if month <= 2 { year - 1 } else { year };
-    let era = year.div_euclid(400);
-    let yoe = year - era * 400;
-    let doy = (153 * (if month > 2 { month - 3 } else { month + 9 }) + 2) / 5 + day - 1;
-    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    let days = era * 146_097 + doe - 719_468;
+    let days = vtop_proto::dates::day_number(day, month, year);
     let seconds = days * 86_400 + (hours * 3600 + minutes * 60 + seconds) as i64;
     Some(seconds.max(0) as u64)
 }

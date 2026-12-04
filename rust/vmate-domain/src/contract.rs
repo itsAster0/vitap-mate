@@ -518,7 +518,13 @@ impl std::error::Error for GmailError {}
 // ---------------------------------------------------------------------------
 
 /// VTOP's OTP sender used in Gmail forwarding filters.
-pub const VTOP_OTP_SENDER: &str = "noreply.sdc@vitap.ac.in";
+pub const VTOP_OTP_SENDER: &str = vtop_proto::VTOP_OTP_SENDER;
+
+/// VTOP's OTP sender address, exposed to shells so they never duplicate the literal.
+#[cfg_attr(feature = "ffi", boltffi::export)]
+pub fn vtop_otp_sender() -> String {
+    VTOP_OTP_SENDER.to_owned()
+}
 
 /// Whose Gmail asked to forward, as far as the app can tell.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

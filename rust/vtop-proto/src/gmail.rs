@@ -10,7 +10,7 @@ use serde::Deserialize;
 use crate::captcha::base64_url;
 
 /// The address VTOP's OTP mails come from.
-pub const SENDER: &str = "noreply.sdc@vitap.ac.in";
+pub const SENDER: &str = crate::VTOP_OTP_SENDER;
 
 /// The fields of a Gmail API message the OTP is read from. No `Debug`: it
 /// holds the mail.

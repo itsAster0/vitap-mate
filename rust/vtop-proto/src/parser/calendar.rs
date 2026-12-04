@@ -10,10 +10,6 @@ use crate::types::CalendarEntry;
 static MONTH_BUTTON: LazyLock<Option<Selector>> = LazyLock::new(|| selector("a[onclick]"));
 static SPAN: LazyLock<Option<Selector>> = LazyLock::new(|| selector("span"));
 
-const MONTHS: [&str; 12] = [
-    "JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC",
-];
-
 /// The `calDate` of every month button on the semester's calendar page
 /// (`getDateForSemesterPreview`), e.g. `01-JUL-2026`, in page order.
 pub fn parse_calendar_months(html: &str) -> Vec<String> {
@@ -77,10 +73,9 @@ pub fn parse_calendar_month(html: &str, cal_date: &str) -> Vec<CalendarEntry> {
 fn month_of(cal_date: &str) -> Option<(u32, u32)> {
     let mut parts = cal_date.split('-');
     let _day = parts.next()?;
-    let month = parts.next()?.to_ascii_uppercase();
+    let month = crate::dates::parse_month_ascii_ci(parts.next()?)?;
     let year = parts.next()?.parse().ok()?;
-    let index = MONTHS.iter().position(|name| *name == month)?;
-    Some((year, index as u32 + 1))
+    Some((year, month))
 }
 
 #[cfg(test)]

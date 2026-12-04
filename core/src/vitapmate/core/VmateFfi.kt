@@ -1530,6 +1530,7 @@ private object Native {
     @JvmStatic external fun boltffi_function_12vmate_domain17sync_hour_choices(): ByteArray?
     @JvmStatic external fun boltffi_function_12vmate_domain8tunables(): ByteArray?
     @JvmStatic external fun boltffi_function_12vmate_domain15vtop_asset_plan(path: java.nio.ByteBuffer, __boltffi_path_len: Int, checked_ms: java.nio.ByteBuffer, __boltffi_checked_ms_len: Int, now_ms: Long): ByteArray?
+    @JvmStatic external fun boltffi_function_12vmate_domain15vtop_otp_sender(): ByteArray?
     @JvmStatic external fun boltffi_function_9vmate_ffi13activity_save(cache_dir: java.nio.ByteBuffer, __boltffi_cache_dir_len: Int, since: Long): Unit
     @JvmStatic external fun boltffi_function_9vmate_ffi13batched_pages(): ByteArray?
     @JvmStatic external fun boltffi_function_9vmate_ffi22biometric_backoff_secs(): Long
@@ -26909,6 +26910,15 @@ fun vtopAssetPlan(path: String, checkedMs: Long?, nowMs: Long): VtopAssetPlan {
         __boltffi_path_wire.close()
         __boltffi_checkedMs_wire.close()
     }
+}
+
+/**
+ * VTOP's OTP sender address, exposed to shells so they never duplicate the literal.
+ */
+fun vtopOtpSender(): String {
+    val __boltffi_result = Native.boltffi_function_12vmate_domain15vtop_otp_sender() ?: throw IllegalStateException("null buffer returned")
+    val __boltffi_reader = WireReader(__boltffi_result)
+    return __boltffi_reader.readString()
 }
 
 fun activitySave(cacheDir: String, since: Long) {

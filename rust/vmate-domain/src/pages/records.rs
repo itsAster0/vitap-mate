@@ -15,9 +15,6 @@ pub use timetable::{next_classes, timetable_days};
 /// Minimum attendance VIT requires, in percent: the one owner of the 75% line.
 pub const THRESHOLD: i32 = 75;
 
-/// VTOP's day names, Monday first.
-const DAYS: [&str; 7] = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"];
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum ClassKind {
@@ -405,11 +402,8 @@ pub struct NextClass {
 /// Unix ms `now_ms` in India (VIT-AP's time zone): days since 1970-01-01 and minutes since
 /// midnight.
 pub fn ist_at(now_ms: i64) -> (i32, i32) {
-    let now = now_ms.div_euclid(1000) + 19_800;
-    (
-        now.div_euclid(86_400) as i32,
-        (now.rem_euclid(86_400) / 60) as i32,
-    )
+    let (day, minute) = dates::ist_day_and_minute(now_ms);
+    (day as i32, minute)
 }
 
 /// Days since 1970-01-01 in India at unix ms `now_ms`.
@@ -477,32 +471,9 @@ fn credits(raw: &str) -> Option<f64> {
     raw.trim().parse().ok()
 }
 
-/// 0 = Monday, for days since 1970-01-01 (a Thursday).
-pub fn weekday(day: i32) -> i32 {
-    (day + 3).rem_euclid(7)
-}
-
 /// Days since 1970-01-01 for a `YYYY-MM-DD`.
 pub fn epoch_day(date: &str) -> Option<i32> {
-    let mut parts = date.trim().splitn(3, '-');
-    let year: i64 = parts.next()?.parse().ok()?;
-    let month: i64 = parts.next()?.parse().ok()?;
-    let day: String = parts
-        .next()?
-        .chars()
-        .take_while(char::is_ascii_digit)
-        .collect();
-    let day: i64 = day.parse().ok()?;
-    if !(1..=12).contains(&month) || !(1..=31).contains(&day) {
-        return None;
-    }
-    Some(dates::day_number(day, month, year) as i32)
-}
-
-/// `YYYY-MM-DD` for days since 1970-01-01.
-pub fn civil_date(days: i64) -> String {
-    let (year, month, day) = dates::civil_date(days);
-    format!("{year:04}-{month:02}-{day:02}")
+    dates::parse_iso_date(date).map(|day| day as i32)
 }
 
 #[cfg(test)]

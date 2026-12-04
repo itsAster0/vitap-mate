@@ -4,6 +4,7 @@
 //! on; the field names are its schema, described in its KDoc.
 
 use serde_json::{Value, json};
+use vtop_client::dates::{civil_date, iso_date};
 
 use crate::Core;
 use crate::now::{self};
@@ -11,7 +12,7 @@ use vmate_domain::contract::AssistantAsk;
 use vmate_domain::contract::ClassUp;
 use vmate_domain::pages::mess_menu::{Meal, MessMenu, read_mess_menu};
 use vmate_domain::pages::outing::OutingKind;
-use vmate_domain::pages::records::{self, ClassKind, ClassSlot};
+use vmate_domain::pages::records::{ClassKind, ClassSlot};
 use vmate_domain::policy::settings_rows::MealWindow;
 
 impl Core {
@@ -68,7 +69,7 @@ impl Core {
                         }
                         papers.push(json!({
                             "exam": g.name, "course": p.name, "code": p.code,
-                            "lab": p.kind == ClassKind::Lab, "date": p.day.map(iso),
+                            "lab": p.kind == ClassKind::Lab, "date": p.day.map(|d| iso_date(i64::from(d))),
                             "start": p.start.map(hhmm), "end": p.end.map(hhmm),
                             "reporting": p.reporting.map(hhmm),
                             "session": p.session.unwrap_or_default(),
@@ -184,12 +185,15 @@ impl Core {
                 days_from_today,
             } => {
                 let day = today + days_from_today;
-                let (year, month, _) = ymd(day);
+                let (year, month, _) = civil_date(i64::from(day));
                 let settings = self.settings();
-                read_mess_menu(tables, name, year, month).map_or(Value::Null, |menu| {
-                    let windows = settings.mess_windows();
-                    mess_day(&menu, settings.mess_sheet.as_deref(), &windows, day)
-                })
+                read_mess_menu(tables, name, year as i32, month as i32).map_or(
+                    Value::Null,
+                    |menu| {
+                        let windows = settings.mess_windows();
+                        mess_day(&menu, settings.mess_sheet.as_deref(), &windows, day)
+                    },
+                )
             }
         };
         answer.to_string()
@@ -222,7 +226,7 @@ impl Core {
                 json!({
                     "course": a.map(|a| a.name.clone()).unwrap_or_default(), "code": code,
                     "lab": o.key.ends_with(".lab"), "until": p.until.unwrap_or_default(),
-                    "untilDate": iso(p.until_day), "attended": p.attended, "held": p.held,
+                    "untilDate": iso_date(i64::from(p.until_day)), "attended": p.attended, "held": p.held,
                     "upcoming": p.upcoming, "unposted": p.unposted,
                     "canMiss": if skips { p.can_miss } else { 0 },
                     "mustAttend": p.must_attend, "bestPercent": p.best_percent,
@@ -243,7 +247,8 @@ fn mess_day(menu: &MessMenu, picked: Option<&str>, windows: &[MealWindow], day: 
     else {
         return Value::Null;
     };
-    let (_, month, dom) = ymd(day);
+    let (_, month, dom) = civil_date(i64::from(day));
+    let (month, dom) = (month as i32, dom as i32);
     if menu.month.is_some_and(|m| m != month) || !sheet.has_day(dom) {
         return Value::Null;
     }
@@ -261,7 +266,7 @@ fn mess_day(menu: &MessMenu, picked: Option<&str>, windows: &[MealWindow], day: 
             })
         })
         .collect();
-    json!({ "date": iso(day), "sheet": sheet.name, "meals": meals })
+    json!({ "date": iso_date(i64::from(day)), "sheet": sheet.name, "meals": meals })
 }
 
 fn class_json(s: &ClassSlot, day: i32) -> Value {
@@ -270,23 +275,10 @@ fn class_json(s: &ClassSlot, day: i32) -> Value {
         .filter(|p| !p.is_empty())
         .collect();
     json!({
-        "course": s.name, "code": s.code, "date": iso(day), "start": hhmm(s.start),
+        "course": s.name, "code": s.code, "date": iso_date(i64::from(day)), "start": hhmm(s.start),
         "end": hhmm(s.end), "room": room.join(" "), "faculty": s.faculty,
         "lab": s.kind == ClassKind::Lab,
     })
-}
-
-/// YYYY-MM-DD.
-fn iso(day: i32) -> String {
-    records::civil_date(i64::from(day))
-}
-
-/// (year, month 1–12, day of month).
-fn ymd(day: i32) -> (i32, i32, i32) {
-    let iso = iso(day);
-    let mut parts = iso.split('-').map(|p| p.parse().unwrap_or(1));
-    let mut next = || parts.next().unwrap_or(1);
-    (next(), next(), next())
 }
 
 /// HH:MM on a 24-hour clock.

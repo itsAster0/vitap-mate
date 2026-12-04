@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-pub const DEFAULT_BASE_URL: &str = "https://vtop.vitap.ac.in";
+pub const DEFAULT_BASE_URL: &str = vtop_proto::VTOP_ORIGIN;
 
 /// Where the client talks to and how patient it is.
 #[derive(Debug, Clone)]

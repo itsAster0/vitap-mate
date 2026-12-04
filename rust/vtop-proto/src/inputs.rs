@@ -124,18 +124,10 @@ impl BiometricDate {
         if day.len() != 2 || month.len() != 2 || year.len() != 4 {
             return Err(Self::invalid());
         }
-        let day = day.parse::<u32>().map_err(|_| Self::invalid())?;
-        let month = month.parse::<u32>().map_err(|_| Self::invalid())?;
-        let year = year.parse::<u32>().map_err(|_| Self::invalid())?;
-        let leap_year =
-            year.is_multiple_of(4) && (!year.is_multiple_of(100) || year.is_multiple_of(400));
-        let days_in_month = match month {
-            1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
-            4 | 6 | 9 | 11 => 30,
-            2 if leap_year => 29,
-            2 => 28,
-            _ => return Err(Self::invalid()),
-        };
+        let day = day.parse::<i64>().map_err(|_| Self::invalid())?;
+        let month = month.parse::<i64>().map_err(|_| Self::invalid())?;
+        let year = year.parse::<i64>().map_err(|_| Self::invalid())?;
+        let days_in_month = crate::dates::days_in_month(year, month).ok_or_else(Self::invalid)?;
         if day == 0 || day > days_in_month {
             return Err(Self::invalid());
         }
@@ -153,10 +145,6 @@ impl BiometricDate {
     }
 }
 
-const MONTHS: [&str; 12] = [
-    "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-];
-
 /// An outing date in the `DD-Mon-YYYY` form the outing forms post
 /// (jQuery UI's `dd-M-yy`), e.g. `11-Oct-2026`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -170,13 +158,9 @@ impl OutingDate {
         else {
             return Err(Self::invalid());
         };
-        let month = MONTHS
-            .iter()
-            .position(|name| *name == month)
-            .ok_or_else(Self::invalid)?;
+        let month = crate::dates::parse_month_exact(month).ok_or_else(Self::invalid)?;
         // Reuse the calendar check rather than repeat it.
-        BiometricDate::parse(&format!("{day}/{:02}/{year}", month + 1))
-            .map_err(|_| Self::invalid())?;
+        BiometricDate::parse(&format!("{day}/{month:02}/{year}")).map_err(|_| Self::invalid())?;
         Ok(Self(raw.to_owned()))
     }
 
@@ -190,8 +174,8 @@ impl OutingDate {
         let day: i64 = parts.next().and_then(|d| d.parse().ok()).unwrap_or(1);
         let month = parts
             .next()
-            .and_then(|m| MONTHS.iter().position(|name| *name == m))
-            .map_or(1, |index| index as i64 + 1);
+            .and_then(crate::dates::parse_month_exact)
+            .map_or(1, i64::from);
         let year: i64 = parts.next().and_then(|y| y.parse().ok()).unwrap_or(1970);
         crate::dates::day_number(day, month, year)
     }

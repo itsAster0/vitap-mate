@@ -37,10 +37,9 @@ use vmate_domain::contract::NowTab;
 use vmate_domain::contract::OutingUpdate;
 use vmate_domain::policy::settings_rows::MealWindow;
 use vmate_domain::policy::settings_rows::Settings;
+use vtop_client::dates::{self, DAY_MS};
 
 const DAY: i32 = 1440;
-const DAY_MS: i64 = 86_400_000;
-const IST_MS: i64 = 19_800_000;
 /// Days ahead the next class and In class look.
 const AHEAD: i32 = 8;
 /// The Mess or exams tab shows a meal from this many minutes before it is served.
@@ -167,8 +166,7 @@ impl Core {
         } else {
             (from..from + count)
                 .map(|day| {
-                    // Slots count weekdays from Monday, `dates::weekday` from Sunday.
-                    let weekday = (i32::from(vtop_client::dates::weekday(i64::from(day))) + 6) % 7;
+                    let weekday = i32::from(dates::weekday(i64::from(day)).mon0());
                     let slots = timetable.slots.iter().filter(|s| s.day == weekday);
                     (day, slots.cloned().collect())
                 })
@@ -480,16 +478,13 @@ fn course_key(slot: &ClassSlot) -> String {
 
 /// Days since 1970 and minutes since midnight in India at `at_ms`.
 pub(crate) fn ist(at_ms: i64) -> (i32, i32) {
-    let ms = at_ms + IST_MS;
-    (
-        ms.div_euclid(DAY_MS) as i32,
-        (ms.rem_euclid(DAY_MS) / 60_000) as i32,
-    )
+    let (day, minute) = dates::ist_day_and_minute(at_ms);
+    (day as i32, minute)
 }
 
 /// Unix ms of `minute` past midnight in India on `day` (a minute past 1440 is a later day).
 pub(crate) fn at(day: i32, minute: i32) -> i64 {
-    i64::from(day) * DAY_MS + i64::from(minute) * 60_000 - IST_MS
+    dates::ist_unix_ms(i64::from(day), minute)
 }
 
 /// Classes, dated papers and runs of marked days (day, mark, title, label), each with its key.

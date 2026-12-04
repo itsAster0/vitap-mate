@@ -3,7 +3,7 @@ use std::time::Duration;
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use tokio::net::UdpSocket;
-use vm1::client::{ClientConfig, fetch};
+use vm1::client::{ClientConfig, MemoryStore, fetch};
 use vm1_gateway::{APP_LOGIN, Config, run};
 use vmate_shared::engine::{BatchPage, FETCH, FETCH_BATCH, UDP_KEYS_INTERNAL, VTOP_LOGIN};
 use vmate_shared::page_dictionary;
@@ -93,17 +93,17 @@ async fn fetches_through_the_engine_and_keeps_the_session() {
         .mount(&engine)
         .await;
     let (port, key) = gateway(&engine).await;
-    let dir = std::env::temp_dir().join(format!("vm1-gateway-test-{}", std::process::id()));
+    let store = MemoryStore::default();
     let cfg = ClientConfig {
         host: "127.0.0.1".into(),
         ports: vec![port],
         server_key: key,
-        state_dir: dir,
         request_in_handshake: true,
     };
 
     // First fetch carries the session.
     let got = fetch(
+        &store,
         &cfg,
         &request(Some(SESSION), SESSION),
         Duration::from_secs(20),
@@ -117,13 +117,19 @@ async fn fetches_through_the_engine_and_keeps_the_session() {
     );
 
     // Later fetches send only its hash.
-    let got = fetch(&cfg, &request(None, SESSION), Duration::from_secs(20))
-        .await
-        .unwrap();
+    let got = fetch(
+        &store,
+        &cfg,
+        &request(None, SESSION),
+        Duration::from_secs(20),
+    )
+    .await
+    .unwrap();
     assert_eq!(WirePageResponse::decode(&got.body).unwrap().status, 200);
 
     // A session the gateway does not hold is asked for, without calling the engine.
     let got = fetch(
+        &store,
         &cfg,
         &request(None, "another session"),
         Duration::from_secs(20),
@@ -154,11 +160,11 @@ async fn a_batch_goes_to_the_engines_batch_route() {
         .mount(&engine)
         .await;
     let (port, key) = gateway(&engine).await;
+    let store = MemoryStore::default();
     let cfg = ClientConfig {
         host: "127.0.0.1".into(),
         ports: vec![port],
         server_key: key,
-        state_dir: std::env::temp_dir().join(format!("vm1-gateway-batch-{}", std::process::id())),
         request_in_handshake: false,
     };
     let pages = [
@@ -183,7 +189,9 @@ async fn a_batch_goes_to_the_engines_batch_route() {
     }
     .encode()
     .unwrap();
-    let got = fetch(&cfg, &body, Duration::from_secs(20)).await.unwrap();
+    let got = fetch(&store, &cfg, &body, Duration::from_secs(20))
+        .await
+        .unwrap();
     let got = WirePageResponse::decode(&got.body).unwrap();
     assert_eq!(got.status, 200);
     assert_eq!(
@@ -196,16 +204,21 @@ async fn a_batch_goes_to_the_engines_batch_route() {
 async fn a_request_newer_than_the_gateway_is_told_to_use_https() {
     let engine = MockServer::start().await;
     let (port, key) = gateway(&engine).await;
+    let store = MemoryStore::default();
     let cfg = ClientConfig {
         host: "127.0.0.1".into(),
         ports: vec![port],
         server_key: key,
-        state_dir: std::env::temp_dir().join(format!("vm1-gateway-newer-{}", std::process::id())),
         request_in_handshake: true,
     };
-    let got = fetch(&cfg, &[0, VERSION + 1, 0, 0, 0, 0], Duration::from_secs(20))
-        .await
-        .unwrap();
+    let got = fetch(
+        &store,
+        &cfg,
+        &[0, VERSION + 1, 0, 0, 0, 0],
+        Duration::from_secs(20),
+    )
+    .await
+    .unwrap();
     assert_eq!(
         WirePageResponse::decode(&got.body).unwrap().status,
         UNSUPPORTED
@@ -216,16 +229,11 @@ async fn a_request_newer_than_the_gateway_is_told_to_use_https() {
 
 /// A sign-in request named by its edge path, after the handshake.
 async fn sign_in(port: u16, key: [u8; 32], path: &str, body: &str) -> WirePageResponse {
-    let dir = std::env::temp_dir().join(format!(
-        "vm1-gateway-sign-in-{}-{}",
-        std::process::id(),
-        path.replace('/', "-")
-    ));
+    let store = MemoryStore::default();
     let cfg = ClientConfig {
         host: "127.0.0.1".into(),
         ports: vec![port],
         server_key: key,
-        state_dir: dir,
         request_in_handshake: false,
     };
     let request = WirePageRequest {
@@ -242,7 +250,7 @@ async fn sign_in(port: u16, key: [u8; 32], path: &str, body: &str) -> WirePageRe
     }
     .encode()
     .unwrap();
-    let got = fetch(&cfg, &request, Duration::from_secs(20))
+    let got = fetch(&store, &cfg, &request, Duration::from_secs(20))
         .await
         .unwrap();
     assert!(got.handshake);
@@ -318,11 +326,11 @@ async fn an_expired_session_is_renewed_in_the_fetch() {
         .mount(&server)
         .await;
     let (port, key) = gateway(&server).await;
+    let store = MemoryStore::default();
     let cfg = ClientConfig {
         host: "127.0.0.1".into(),
         ports: vec![port],
         server_key: key,
-        state_dir: std::env::temp_dir().join(format!("vm1-gateway-renew-{}", std::process::id())),
         request_in_handshake: true,
     };
     let old = r#"{"cookies":"JSESSIONID=old"}"#;
@@ -337,9 +345,14 @@ async fn an_expired_session_is_renewed_in_the_fetch() {
         account: Some("phone-jwt".into()),
     };
 
-    let got = fetch(&cfg, &request.encode().unwrap(), Duration::from_secs(20))
-        .await
-        .unwrap();
+    let got = fetch(
+        &store,
+        &cfg,
+        &request.encode().unwrap(),
+        Duration::from_secs(20),
+    )
+    .await
+    .unwrap();
     let answer = WirePageResponse::decode(&got.body).unwrap();
     assert_eq!(
         (answer.status, answer.body),
@@ -352,9 +365,14 @@ async fn an_expired_session_is_renewed_in_the_fetch() {
     request.session_hash = session_hash(r#"{"cookies":"JSESSIONID=new","csrf_token":null}"#);
     request.session = None;
     request.account = None;
-    let got = fetch(&cfg, &request.encode().unwrap(), Duration::from_secs(20))
-        .await
-        .unwrap();
+    let got = fetch(
+        &store,
+        &cfg,
+        &request.encode().unwrap(),
+        Duration::from_secs(20),
+    )
+    .await
+    .unwrap();
     assert_eq!(WirePageResponse::decode(&got.body).unwrap().status, 200);
 }
 

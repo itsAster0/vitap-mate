@@ -2,11 +2,12 @@
 
 use std::collections::{HashMap, HashSet};
 
+use vtop_proto::dates::{self, Weekday};
 use vtop_proto::types::TimetableData;
 
 use super::{
-    ClassDay, ClassKind, ClassSlot, Course, DAYS, DayClass, ExamStart, NextClass, Timetable,
-    TimetableDay, credits, minutes, person_name, weekday,
+    ClassDay, ClassKind, ClassSlot, Course, DayClass, ExamStart, NextClass, Timetable,
+    TimetableDay, credits, minutes, person_name,
 };
 use crate::pages::calendar::SemesterCalendar;
 
@@ -45,7 +46,10 @@ pub fn timetable_days(
         None => ClassDay::Held,
     };
     let schedule = |day: i32| -> Vec<&ClassSlot> {
-        let weekday = calendar.map_or_else(|| weekday(day), |calendar| calendar.weekday_of(day));
+        let weekday = calendar.map_or_else(
+            || i32::from(dates::weekday(i64::from(day)).mon0()),
+            |calendar| calendar.weekday_of(day),
+        );
         slots.iter().filter(|slot| slot.day == weekday).collect()
     };
     let last_day = calendar.and_then(SemesterCalendar::last_class_day);
@@ -148,7 +152,10 @@ pub fn next_classes(
     let mut next: Vec<NextClass> = Vec::new();
     for days_ahead in 0..=if calendar.is_some() { 28 } else { 7 } {
         let day = today + days_ahead;
-        let order = calendar.map_or_else(|| weekday(day), |calendar| calendar.weekday_of(day));
+        let order = calendar.map_or_else(
+            || i32::from(dates::weekday(i64::from(day)).mon0()),
+            |calendar| calendar.weekday_of(day),
+        );
         let mut meeting: Vec<&ClassSlot> = slots
             .iter()
             .filter(|slot| slot.day == order && (days_ahead > 0 || slot.start > minute))
@@ -194,10 +201,7 @@ impl From<TimetableData> for Timetable {
             .into_iter()
             .filter_map(|slot| {
                 Some(ClassSlot {
-                    day: DAYS
-                        .iter()
-                        .position(|day| slot.day.trim().eq_ignore_ascii_case(day))?
-                        as i32,
+                    day: i32::from(Weekday::parse_short_ascii_ci(slot.day.trim())?.mon0()),
                     start: minutes(&slot.start_time)?,
                     end: minutes(&slot.end_time)?,
                     code: slot.course_code,

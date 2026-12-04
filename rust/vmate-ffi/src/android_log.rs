@@ -47,16 +47,6 @@ mod android {
     }
 }
 
-#[cfg(not(target_os = "android"))]
-struct NoopSink;
-
-#[cfg(not(target_os = "android"))]
-impl LogSink for NoopSink {
-    fn log(&self, _level: &str, _line: &str) {}
-    fn trace_begin(&self, _name: &str) {}
-    fn trace_end(&self) {}
-}
-
 /// Returns the platform's log and trace sink (logcat + ATrace on Android, no-op elsewhere).
 pub(crate) fn platform_sink() -> Arc<dyn LogSink> {
     #[cfg(target_os = "android")]
@@ -65,6 +55,6 @@ pub(crate) fn platform_sink() -> Arc<dyn LogSink> {
     }
     #[cfg(not(target_os = "android"))]
     {
-        Arc::new(NoopSink)
+        Arc::new(vmate_core::obs::NoopSink)
     }
 }

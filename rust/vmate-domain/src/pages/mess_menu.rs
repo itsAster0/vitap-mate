@@ -7,22 +7,7 @@
 use std::collections::BTreeMap;
 use std::fmt;
 
-const MONTHS: [&str; 12] = [
-    "january",
-    "february",
-    "march",
-    "april",
-    "may",
-    "june",
-    "july",
-    "august",
-    "september",
-    "october",
-    "november",
-    "december",
-];
-
-const WEEKDAYS: [&str; 7] = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
+use vtop_proto::dates::{MONTH_NAMES, Weekday, day_number, days_in_month, weekday};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[cfg_attr(feature = "ffi", boltffi::data)]
@@ -331,8 +316,8 @@ fn detect_sheet_month(rows: &[Vec<String>]) -> Option<i32> {
         for cell in row {
             let lower = cell.to_lowercase();
             if month.is_none() && lower.contains("menu") {
-                for (m, label) in MONTHS.iter().enumerate() {
-                    if lower.contains(label) {
+                for (m, label) in MONTH_NAMES.iter().enumerate() {
+                    if lower.contains(&label.to_ascii_lowercase()) {
                         month = Some((m + 1) as i32);
                     }
                 }
@@ -366,8 +351,8 @@ fn parse_sheet(name: &str, rows: &[Vec<String>], year: Option<i32>) -> Option<Me
         for cell in row {
             let lower = cell.to_lowercase();
             if month.is_none() && lower.contains("menu") {
-                for (m, label) in MONTHS.iter().enumerate() {
-                    if lower.contains(label) {
+                for (m, label) in MONTH_NAMES.iter().enumerate() {
+                    if lower.contains(&label.to_ascii_lowercase()) {
                         month = Some((m + 1) as i32);
                     }
                 }
@@ -457,11 +442,11 @@ fn parse_sheet(name: &str, rows: &[Vec<String>], year: Option<i32>) -> Option<Me
 
 /// Keeps each block's dates on its weekday, then gives unlisted dates the block two weeks away.
 fn assign_dates(blocks: &mut [Block], year: i32, month: i32) {
-    let Some(length) = days_in_month(year, month) else {
+    let Some(length) = days_in_month(i64::from(year), i64::from(month)).map(|d| d as i32) else {
         return;
     };
-    let first_iso = first_iso_weekday(year, month);
-    let weekday_of = |day: i32| (first_iso - 1 + day - 1).rem_euclid(7) + 1;
+    let first_day = day_number(1, i64::from(month), i64::from(year));
+    let weekday_of = |day: i32| i32::from(weekday(first_day + i64::from(day - 1)).iso());
 
     for block in blocks.iter_mut() {
         block
@@ -483,37 +468,11 @@ fn assign_dates(blocks: &mut [Block], year: i32, month: i32) {
     }
 }
 
-fn days_in_month(year: i32, month: i32) -> Option<i32> {
-    let leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
-    match month {
-        1 | 3 | 5 | 7 | 8 | 10 | 12 => Some(31),
-        4 | 6 | 9 | 11 => Some(30),
-        2 => Some(if leap { 29 } else { 28 }),
-        _ => None,
-    }
-}
-
-/// ISO weekday (1 = Monday .. 7 = Sunday) of `year`-`month`-01 in the proleptic Gregorian calendar.
-fn first_iso_weekday(year: i32, month: i32) -> i32 {
-    let y = if month <= 2 { year - 1 } else { year };
-    let era = y.div_euclid(400);
-    let yoe = y.rem_euclid(400);
-    let m = if month > 2 { month - 3 } else { month + 9 };
-    let doy = (153 * m + 2) / 5;
-    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    let days_since_epoch = era * 146_097 + doe - 719_468;
-    // 1970-01-01 was a Thursday (ISO weekday 4).
-    (days_since_epoch + 3).rem_euclid(7) + 1
-}
-
 /// Matches `^\s*(mon|tue|wed|thu|fri|sat|sun)[a-z]*\.?[\s,:/-]*((?:\d{1,2}[\s,&and]*)+)$` (ci).
 fn parse_day_cell(trimmed: &str) -> Option<(i32, Vec<i32>)> {
     let lower = trimmed.to_lowercase();
-    let (weekday, mut rest) = WEEKDAYS.iter().enumerate().find_map(|(i, prefix)| {
-        lower
-            .strip_prefix(prefix)
-            .map(|after| ((i + 1) as i32, after))
-    })?;
+    let (weekday, mut rest) = Weekday::strip_prefix_ascii_ci(&lower)?;
+    let weekday = i32::from(weekday.iso());
     rest = rest.trim_start_matches(|c: char| c.is_ascii_lowercase());
     if let Some(after_dot) = rest.strip_prefix('.') {
         rest = after_dot;

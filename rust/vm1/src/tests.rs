@@ -5,7 +5,6 @@
 
 use std::collections::BTreeMap;
 use std::net::SocketAddr;
-use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -13,7 +12,7 @@ use std::time::{Duration, Instant};
 use tokio::net::UdpSocket;
 use tokio::sync::mpsc;
 
-use crate::client::{ClientConfig, WireError, fetch, fetch_over};
+use crate::client::{ClientConfig, MemoryStore, StateStore, WireError, fetch, fetch_over};
 use crate::fec;
 use crate::frame::{Keys, ReplayWindow, T_DATA};
 use crate::gateway::{Gateway, Token};
@@ -260,24 +259,21 @@ async fn spawn_lossy_relay(gateway_port: u16, loss: u64, seed: u64) -> u16 {
     port
 }
 
-fn state_dir(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!(
-        "vm1-{name}-{}-{}",
-        std::process::id(),
-        crate::rand::u32()
-    ));
-    std::fs::create_dir_all(&dir).unwrap();
-    dir
-}
-
-fn config(port: u16, key: [u8; 32], dir: &std::path::Path) -> ClientConfig {
+fn config(port: u16, key: [u8; 32]) -> ClientConfig {
     ClientConfig {
         request_in_handshake: true,
         host: "127.0.0.1".into(),
         ports: vec![port],
         server_key: key,
-        state_dir: dir.to_path_buf(),
     }
+}
+
+fn read_text(store: &MemoryStore, name: &str) -> Option<String> {
+    store
+        .load(name)
+        .ok()
+        .flatten()
+        .and_then(|bytes| String::from_utf8(bytes).ok())
 }
 
 fn ask(size: u16) -> Vec<u8> {
@@ -289,14 +285,14 @@ fn ask(size: u16) -> Vec<u8> {
 #[tokio::test]
 async fn fetches_with_a_handshake_then_on_the_saved_session() {
     let gw = spawn_gateway(None, 0, Duration::ZERO).await;
-    let dir = state_dir("saved");
-    let cfg = config(gw.port, gw.public, &dir);
-    let first = fetch(&cfg, &ask(2000), Duration::from_secs(20))
+    let store = MemoryStore::default();
+    let cfg = config(gw.port, gw.public);
+    let first = fetch(&store, &cfg, &ask(2000), Duration::from_secs(20))
         .await
         .unwrap();
     assert_eq!(first.body, answer(2000));
     assert!(first.handshake);
-    let second = fetch(&cfg, &ask(300), Duration::from_secs(20))
+    let second = fetch(&store, &cfg, &ask(300), Duration::from_secs(20))
         .await
         .unwrap();
     assert_eq!(second.body, answer(300));
@@ -307,9 +303,10 @@ async fn fetches_with_a_handshake_then_on_the_saved_session() {
 #[tokio::test]
 async fn slow_answers_get_working_notices() {
     let gw = spawn_gateway(None, 0, Duration::from_millis(1500)).await;
-    let dir = state_dir("working");
+    let store = MemoryStore::default();
     let got = fetch(
-        &config(gw.port, gw.public, &dir),
+        &store,
+        &config(gw.port, gw.public),
         &ask(1200),
         Duration::from_secs(20),
     )
@@ -323,10 +320,10 @@ async fn slow_answers_get_working_notices() {
 async fn completes_through_30_percent_loss() {
     let gw = spawn_gateway(None, 0, Duration::from_millis(50)).await;
     let relay = spawn_lossy_relay(gw.port, 30, 0x9e37_79b9_7f4a_7c15).await;
-    let dir = state_dir("lossy");
-    let cfg = config(relay, gw.public, &dir);
+    let store = MemoryStore::default();
+    let cfg = config(relay, gw.public);
     for (i, size) in [2000u16, 300, 3000, 800].into_iter().enumerate() {
-        let got = fetch(&cfg, &ask(size), Duration::from_secs(60)).await;
+        let got = fetch(&store, &cfg, &ask(size), Duration::from_secs(60)).await;
         assert_eq!(got.map(|g| g.body), Ok(answer(size as usize)), "fetch {i}");
     }
     gw.task.abort();
@@ -338,11 +335,12 @@ async fn nothing_listening_is_unreachable() {
     let port = sock.local_addr().unwrap().port();
     drop(sock);
     let (_, public) = crate::generate_keypair();
-    let dir = state_dir("unreachable");
+    let store = MemoryStore::default();
     // A long timeout: a gateway that never answers is given up on after `SILENT`.
     let start = Instant::now();
     let got = fetch(
-        &config(port, public, &dir),
+        &store,
+        &config(port, public),
         &ask(10),
         Duration::from_secs(60),
     )
@@ -359,10 +357,11 @@ async fn nothing_listening_is_unreachable() {
 async fn a_wrong_key_is_told_at_once() {
     let gw = spawn_gateway(None, 0, Duration::ZERO).await;
     let (_, other) = crate::generate_keypair();
-    let dir = state_dir("wrong-key");
+    let store = MemoryStore::default();
     let started = Instant::now();
     let got = fetch(
-        &config(gw.port, other, &dir),
+        &store,
+        &config(gw.port, other),
         &ask(10),
         Duration::from_secs(20),
     )
@@ -379,17 +378,19 @@ async fn a_wrong_key_is_told_at_once() {
 async fn last_weeks_key_still_works_after_a_rotation() {
     let (old_private, old_public) = crate::generate_keypair();
     let gw = spawn_rotated_gateway(None, vec![old_private], 0, Duration::ZERO).await;
-    let dir = state_dir("rotated");
+    let store = MemoryStore::default();
     let got = fetch(
-        &config(gw.port, old_public, &dir),
+        &store,
+        &config(gw.port, old_public),
         &ask(100),
         Duration::from_secs(20),
     )
     .await;
     assert_eq!(got.map(|g| g.body), Ok(answer(100)));
-    let dir = state_dir("rotated-new");
+    let store = MemoryStore::default();
     let got = fetch(
-        &config(gw.port, gw.public, &dir),
+        &store,
+        &config(gw.port, gw.public),
         &ask(100),
         Duration::from_secs(20),
     )
@@ -401,16 +402,16 @@ async fn last_weeks_key_still_works_after_a_rotation() {
 #[tokio::test]
 async fn a_restarted_gateway_gets_a_new_handshake() {
     let gw = spawn_gateway(None, 0, Duration::ZERO).await;
-    let dir = state_dir("restart");
-    let cfg = config(gw.port, gw.public, &dir);
-    fetch(&cfg, &ask(100), Duration::from_secs(20))
+    let store = MemoryStore::default();
+    let cfg = config(gw.port, gw.public);
+    fetch(&store, &cfg, &ask(100), Duration::from_secs(20))
         .await
         .unwrap();
     gw.task.abort();
     let _ = gw.task.await;
     // Same key and port, no sessions: the saved session gets a reset.
     let again = spawn_gateway(Some((gw.private, gw.public)), gw.port, Duration::ZERO).await;
-    let got = fetch(&cfg, &ask(100), Duration::from_secs(20))
+    let got = fetch(&store, &cfg, &ask(100), Duration::from_secs(20))
         .await
         .unwrap();
     assert_eq!(got.body, answer(100));
@@ -421,9 +422,10 @@ async fn a_restarted_gateway_gets_a_new_handshake() {
 #[tokio::test]
 async fn a_new_gateway_key_starts_a_new_session() {
     let gw = spawn_gateway(None, 0, Duration::ZERO).await;
-    let dir = state_dir("new-key");
+    let store = MemoryStore::default();
     fetch(
-        &config(gw.port, gw.public, &dir),
+        &store,
+        &config(gw.port, gw.public),
         &ask(100),
         Duration::from_secs(20),
     )
@@ -436,7 +438,8 @@ async fn a_new_gateway_key_starts_a_new_session() {
     let other = spawn_gateway(None, gw.port, Duration::ZERO).await;
     let started = Instant::now();
     let got = fetch(
-        &config(other.port, other.public, &dir),
+        &store,
+        &config(other.port, other.public),
         &ask(100),
         Duration::from_secs(20),
     )
@@ -451,19 +454,17 @@ async fn a_new_gateway_key_starts_a_new_session() {
 #[tokio::test]
 async fn concurrent_fetches_use_separate_sessions() {
     let gw = spawn_gateway(None, 0, Duration::from_millis(300)).await;
-    let dir = state_dir("concurrent");
-    let cfg = config(gw.port, gw.public, &dir);
+    let store = MemoryStore::default();
+    let cfg = config(gw.port, gw.public);
     let (ask_a, ask_b) = (ask(500), ask(700));
     let (a, b) = tokio::join!(
-        fetch(&cfg, &ask_a, Duration::from_secs(20)),
-        fetch(&cfg, &ask_b, Duration::from_secs(20))
+        fetch(&store, &cfg, &ask_a, Duration::from_secs(20)),
+        fetch(&store, &cfg, &ask_b, Duration::from_secs(20))
     );
     assert_eq!(a.unwrap().body, answer(500));
     assert_eq!(b.unwrap().body, answer(700));
     let sessions = (0..4)
-        .filter(|i| {
-            std::fs::read_to_string(dir.join(format!("session.{i}"))).is_ok_and(|t| !t.is_empty())
-        })
+        .filter(|i| read_text(&store, &format!("session.{i}")).is_some_and(|t| !t.is_empty()))
         .count();
     assert_eq!(sessions, 2);
     gw.task.abort();
@@ -472,17 +473,17 @@ async fn concurrent_fetches_use_separate_sessions() {
 #[tokio::test]
 async fn counters_are_reserved_before_use() {
     let gw = spawn_gateway(None, 0, Duration::ZERO).await;
-    let dir = state_dir("counters");
-    let cfg = config(gw.port, gw.public, &dir);
+    let store = MemoryStore::default();
+    let cfg = config(gw.port, gw.public);
     let next = || {
-        let t = std::fs::read_to_string(dir.join("session.0")).unwrap();
+        let t = read_text(&store, "session.0").unwrap();
         t.split_whitespace().nth(3).unwrap().parse::<u32>().unwrap()
     };
-    fetch(&cfg, &ask(100), Duration::from_secs(20))
+    fetch(&store, &cfg, &ask(100), Duration::from_secs(20))
         .await
         .unwrap();
     let after_first = next();
-    fetch(&cfg, &ask(100), Duration::from_secs(20))
+    fetch(&store, &cfg, &ask(100), Duration::from_secs(20))
         .await
         .unwrap();
     assert_eq!(
@@ -496,9 +497,10 @@ async fn counters_are_reserved_before_use() {
 #[tokio::test]
 async fn a_replayed_message_1_runs_nothing() {
     let gw = spawn_gateway(None, 0, Duration::ZERO).await;
-    let dir = state_dir("replay");
+    let store = MemoryStore::default();
     fetch(
-        &config(gw.port, gw.public, &dir),
+        &store,
+        &config(gw.port, gw.public),
         &ask(100),
         Duration::from_secs(20),
     )
@@ -567,9 +569,9 @@ fn reset_tokens_belong_to_one_key_and_session() {
 #[tokio::test]
 async fn a_forged_reset_is_ignored() {
     let gw = spawn_gateway(None, 0, Duration::ZERO).await;
-    let dir = state_dir("forged-reset");
-    let cfg = config(gw.port, gw.public, &dir);
-    fetch(&cfg, &ask(100), Duration::from_secs(20))
+    let store = MemoryStore::default();
+    let cfg = config(gw.port, gw.public);
+    fetch(&store, &cfg, &ask(100), Duration::from_secs(20))
         .await
         .unwrap();
     gw.task.abort();
@@ -592,29 +594,31 @@ async fn a_forged_reset_is_ignored() {
             }
         }
     });
-    let got = fetch(&cfg, &ask(100), Duration::from_secs(4)).await;
+    let got = fetch(&store, &cfg, &ask(100), Duration::from_secs(4)).await;
     impostor.abort();
     assert!(got.is_err());
     assert!(
         !hs1_seen.load(Ordering::SeqCst),
         "the forged reset was believed"
     );
-    let saved = std::fs::read_to_string(dir.join("session.0")).unwrap();
+    let saved = read_text(&store, "session.0").unwrap();
     assert!(!saved.is_empty(), "the session was kept");
 }
 
 #[tokio::test]
 async fn a_secret_request_waits_for_the_handshake() {
     let gw = spawn_gateway(None, 0, Duration::ZERO).await;
-    let dir = state_dir("secret");
+    let store = MemoryStore::default();
     let cfg = ClientConfig {
         request_in_handshake: false,
-        ..config(gw.port, gw.public, &dir)
+        ..config(gw.port, gw.public)
     };
     let mut body = ask(300);
     body.resize(400, 0xcd);
 
-    let got = fetch(&cfg, &body, Duration::from_secs(20)).await.unwrap();
+    let got = fetch(&store, &cfg, &body, Duration::from_secs(20))
+        .await
+        .unwrap();
 
     assert_eq!(got.body, answer(300));
     assert!(got.handshake);
@@ -682,20 +686,22 @@ fn block_on<F: Future>(work: F) -> F::Output {
 #[tokio::test(flavor = "multi_thread")]
 async fn fetches_on_a_runtime_free_net() {
     let gw = spawn_gateway(None, 0, Duration::from_millis(200)).await;
-    let dir = state_dir("blocking");
+    let store = MemoryStore::default();
     let cfg = ClientConfig {
         host: "localhost".into(),
-        ..config(gw.port, gw.public, &dir)
+        ..config(gw.port, gw.public)
     };
     let fetched = std::thread::spawn(move || {
         let first = block_on(fetch_over(
             &Blocking,
+            &store,
             &cfg,
             &ask(3000),
             Duration::from_secs(20),
         ));
         let second = block_on(fetch_over(
             &Blocking,
+            &store,
             &cfg,
             &ask(100),
             Duration::from_secs(20),
@@ -776,35 +782,4 @@ fn known_answers() {
     let mut payload = [0u8; 256];
     let n = responder.read_message(&hs1[..len], &mut payload).unwrap();
     assert_eq!(&payload[..n], b"vm1");
-}
-
-#[test]
-fn state_files_are_replaced_whole_and_leave_no_temporary_file() {
-    let dir = std::env::temp_dir().join(format!("vm1-atomic-{}", std::process::id()));
-    // A leftover from an earlier run, if any.
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("session.key");
-    std::thread::scope(|scope| {
-        for writer in 0..8 {
-            let path = &path;
-            scope.spawn(move || {
-                for _ in 0..20 {
-                    crate::client::state::write_atomic(path, format!("{writer}").as_bytes())
-                        .unwrap();
-                }
-            });
-        }
-    });
-    let last: u32 = std::fs::read_to_string(&path).unwrap().parse().unwrap();
-    assert!(last < 8);
-    // A folder can't be replaced by a file: the failed write cleans up after itself.
-    std::fs::create_dir(dir.join("taken")).unwrap();
-    assert!(crate::client::state::write_atomic(&dir.join("taken"), b"x").is_err());
-    assert_eq!(
-        std::fs::read_dir(&dir).unwrap().count(),
-        2,
-        "a temporary file left"
-    );
-    std::fs::remove_dir_all(&dir).unwrap();
 }

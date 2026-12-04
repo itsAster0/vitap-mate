@@ -1,12 +1,11 @@
 //! What the client needs from the platform ([`Net`], [`Socket`], tokio's by default), the
 //! gateway's address (`gateway.addr`) and the name of the network the phone is on.
 
-use std::fs;
 use std::future::Future;
 use std::net::{IpAddr, SocketAddr};
 use std::time::{Duration, Instant};
 
-use super::state::write_atomic;
+use super::state::{StateStore, load_text};
 use super::{ClientConfig, WireError};
 use crate::msg::now_ms;
 
@@ -87,14 +86,14 @@ const DNS_KEEP_MS: u64 = 7 * 24 * 3600 * 1000;
 /// (and still used if the refresh fails).
 pub(super) async fn resolve(
     net: &impl Net,
+    store: &impl StateStore,
     cfg: &ClientConfig,
     deadline: Instant,
 ) -> Result<IpAddr, WireError> {
     if let Ok(ip) = cfg.host.parse::<IpAddr>() {
         return Ok(ip);
     }
-    let path = cfg.state_dir.join("gateway.addr");
-    let cached = fs::read_to_string(&path).ok().and_then(|t| {
+    let cached = load_text(store, "gateway.addr").and_then(|t| {
         let f: Vec<&str> = t.split_whitespace().collect();
         match f[..] {
             [host, ip, at] if host == cfg.host => {
@@ -122,8 +121,8 @@ pub(super) async fn resolve(
                 clippy::let_underscore_must_use,
                 reason = "the cached address is a fallback: without it the next run resolves again"
             )]
-            let _ = write_atomic(
-                &path,
+            let _ = store.save(
+                "gateway.addr",
                 format!("{} {ip} {}\n", cfg.host, now_ms()).as_bytes(),
             );
             Ok(ip)

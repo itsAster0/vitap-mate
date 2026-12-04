@@ -29,7 +29,7 @@ use vmate_domain::contract::GmailError;
 use vmate_domain::contract::GmailOtp;
 use vmate_domain::policy::settings_rows::{OtpSource, SettingChange};
 
-const SENDER: &str = "noreply.sdc@vitap.ac.in";
+const SENDER: &str = vtop_client::VTOP_OTP_SENDER;
 pub(crate) const SECRET_NAME: &str = "gmail";
 const SECRET_FILE: &str = "gmail.sealed";
 const SCOPE: &str = "https://www.googleapis.com/auth/gmail.modify";

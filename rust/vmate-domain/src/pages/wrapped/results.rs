@@ -289,11 +289,8 @@ pub(super) fn session_month(session: &GradeSession) -> Option<i32> {
 
 /// `day`'s month, as [`session_month`].
 pub(super) fn day_month(day: i32) -> Option<i32> {
-    let date = records::civil_date(i64::from(day));
-    let mut parts = date.split('-');
-    let year: i32 = parts.next()?.parse().ok()?;
-    let month: i32 = parts.next()?.parse().ok()?;
-    Some(year * 12 + month - 1)
+    let (year, month, _) = vtop_proto::dates::civil_date(i64::from(day));
+    Some(year as i32 * 12 + month as i32 - 1)
 }
 
 /// The indices in `history.sessions` of this semester's exam session and of the one before it.

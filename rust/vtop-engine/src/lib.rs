@@ -10,7 +10,6 @@ pub mod fakes;
 pub mod fetch;
 pub mod gmail;
 pub mod login;
-pub mod page_pack;
 pub mod pages;
 pub mod vault;
 pub mod verify;

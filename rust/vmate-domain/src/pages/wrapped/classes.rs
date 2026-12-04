@@ -183,7 +183,7 @@ pub(super) fn streak(classes: &[Taken]) -> Option<WrappedStreak> {
             continue;
         };
         let perfect = weeks
-            .entry(class.day - records::weekday(class.day))
+            .entry(class.day - i32::from(vtop_proto::dates::weekday(i64::from(class.day)).mon0()))
             .or_insert(true);
         *perfect &= status != ClassStatus::Absent;
     }

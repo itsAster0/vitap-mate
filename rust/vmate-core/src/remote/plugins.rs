@@ -57,7 +57,7 @@ pub(crate) trait IdentityProver: Send + Sync {
     fn max_message(&self) -> usize;
 
     /// Extracts VTOP's `JSESSIONID` if its shape can be carried by the prover.
-    fn session_id<'a>(&self, cookies: &'a str) -> Option<&'a str>;
+    fn session_id(&self, cookies: &str) -> Option<String>;
 
     /// Prepares the proof target, roots and statement before opening the WebSocket.
     fn prepare(
@@ -167,7 +167,7 @@ impl IdentityProver for TlsnProver {
         vtop_tlsn::session::MAX_MESSAGE
     }
 
-    fn session_id<'a>(&self, cookies: &'a str) -> Option<&'a str> {
+    fn session_id(&self, cookies: &str) -> Option<String> {
         vtop_tlsn::content::session_id(cookies).ok()
     }
 
@@ -204,7 +204,7 @@ impl IdentityProver for DisabledProver {
         64 << 10
     }
 
-    fn session_id<'a>(&self, _cookies: &'a str) -> Option<&'a str> {
+    fn session_id(&self, _cookies: &str) -> Option<String> {
         None
     }
 
@@ -293,15 +293,73 @@ pub(crate) struct Vm1UdpRoute;
 
 #[cfg(feature = "udp")]
 mod vm1_udp {
+    use std::fs::{self, File, OpenOptions};
+    use std::io::{self, Read, Seek, SeekFrom, Write};
     use std::net::{IpAddr, SocketAddr};
+    use std::path::PathBuf;
     use std::sync::Arc;
     use std::time::{Duration, Instant};
 
-    use vm1::client::{self as wire, ClientConfig, WireError};
+    use vm1::client::{self as wire, ClientConfig, SessionSlot, StateStore, WireError};
 
     use super::{UdpRequest, UdpResponse, UdpRoute, UdpRouteError, Vm1UdpRoute};
     use crate::remote::udp::{UdpFetchError, UdpNetwork, UdpSocket};
+    use crate::store::write_atomic;
     use futures::future::BoxFuture;
+
+    /// On-disk `vm1::client::StateStore` over `udp/*`, using the app's single `write_atomic`
+    /// implementation for key-value files and OS-locked `session.N` files for concurrent runs.
+    pub(super) struct DirStore(pub(super) PathBuf);
+
+    pub(super) struct FileSlot(File);
+
+    impl SessionSlot for FileSlot {
+        fn read(&mut self) -> io::Result<Option<Vec<u8>>> {
+            self.0.seek(SeekFrom::Start(0))?;
+            let mut bytes = Vec::new();
+            self.0.read_to_end(&mut bytes)?;
+            Ok((!bytes.is_empty()).then_some(bytes))
+        }
+
+        fn write(&mut self, bytes: &[u8]) -> io::Result<()> {
+            self.0.set_len(0)?;
+            self.0.seek(SeekFrom::Start(0))?;
+            self.0.write_all(bytes)?;
+            self.0.sync_all()
+        }
+    }
+
+    impl StateStore for DirStore {
+        type Slot = FileSlot;
+
+        fn load(&self, name: &str) -> io::Result<Option<Vec<u8>>> {
+            match fs::read(self.0.join(name)) {
+                Ok(bytes) => Ok(Some(bytes)),
+                Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+                Err(error) => Err(error),
+            }
+        }
+
+        fn save(&self, name: &str, bytes: &[u8]) -> io::Result<()> {
+            fs::create_dir_all(&self.0)?;
+            write_atomic(&self.0.join(name), bytes)
+        }
+
+        fn claim_slot(&self, slots: usize) -> Option<Self::Slot> {
+            fs::create_dir_all(&self.0).ok()?;
+            (0..slots).find_map(|i| {
+                let file = OpenOptions::new()
+                    .read(true)
+                    .write(true)
+                    .create(true)
+                    .truncate(false)
+                    .open(self.0.join(format!("session.{i}")))
+                    .ok()?;
+                file.try_lock().ok()?;
+                Some(FileSlot(file))
+            })
+        }
+    }
 
     struct Foreign(Arc<dyn UdpNetwork>);
 
@@ -322,8 +380,8 @@ mod vm1_udp {
     impl wire::Net for Foreign {
         type Socket = Opened;
 
-        async fn bind(&self, _ipv6: bool) -> std::io::Result<Opened> {
-            self.0.open().map(Opened).map_err(std::io::Error::other)
+        async fn bind(&self, _ipv6: bool) -> io::Result<Opened> {
+            self.0.open().map(Opened).map_err(io::Error::other)
         }
 
         async fn sleep(&self, duration: Duration) {
@@ -338,9 +396,9 @@ mod vm1_udp {
     }
 
     impl wire::Socket for Opened {
-        async fn send_to(&self, packet: &[u8], to: SocketAddr) -> std::io::Result<()> {
+        async fn send_to(&self, packet: &[u8], to: SocketAddr) -> io::Result<()> {
             let sent = self.0.send(to.ip().to_string(), to.port(), packet.to_vec());
-            sent.await.map_err(std::io::Error::other)
+            sent.await.map_err(io::Error::other)
         }
 
         async fn recv_from(&self, buf: &mut [u8], until: Instant) -> Option<(usize, SocketAddr)> {
@@ -365,14 +423,15 @@ mod vm1_udp {
         ) -> BoxFuture<'a, Result<UdpResponse, UdpRouteError>> {
             Box::pin(async move {
                 let net = Foreign(network);
+                let store = DirStore(request.state_dir);
                 let config = ClientConfig {
                     host: request.host,
                     ports: request.ports,
                     server_key: request.server_key,
-                    state_dir: request.state_dir,
                     request_in_handshake: request.request_in_handshake,
                 };
-                match wire::fetch_over(&net, &config, &request.body, request.timeout).await {
+                match wire::fetch_over(&net, &store, &config, &request.body, request.timeout).await
+                {
                     Ok(fetched) => Ok(UdpResponse {
                         body: fetched.body,
                         handshake: fetched.handshake,
@@ -447,6 +506,42 @@ mod tests {
         let core = Core::for_test(std::env::temp_dir());
         let prep_err = prover.prepare(&core, "t", "d", "s".into()).err().unwrap();
         assert!(prep_err.to_string().contains("unavailable"), "{prep_err}");
+    }
+
+    #[cfg(feature = "udp")]
+    #[test]
+    fn dir_store_saves_atomically_and_locks_session_slots() {
+        use vm1::client::{SessionSlot, StateStore};
+
+        let dir = std::env::temp_dir().join(format!(
+            "vmate-dir-store-{}-{}",
+            std::process::id(),
+            crate::obs::mint_flow_id("dir_store")
+        ));
+        let store = vm1_udp::DirStore(dir.clone());
+        assert_eq!(store.load("device.key").unwrap(), None);
+        store.save("device.key", b"abcd").unwrap();
+        assert_eq!(
+            store.load("device.key").unwrap().as_deref(),
+            Some(&b"abcd"[..])
+        );
+
+        let mut first = store.claim_slot(2).expect("first slot");
+        assert_eq!(first.read().unwrap(), None);
+        first.write(b"session-a").unwrap();
+        assert_eq!(first.read().unwrap().as_deref(), Some(&b"session-a"[..]));
+
+        let mut second = store.claim_slot(2).expect("second slot");
+        assert_eq!(second.read().unwrap(), None);
+        assert!(store.claim_slot(2).is_none(), "all slots busy");
+
+        drop(first);
+        let mut reused = store.claim_slot(2).expect("reused first slot");
+        assert_eq!(reused.read().unwrap().as_deref(), Some(&b"session-a"[..]));
+
+        drop(second);
+        drop(reused);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[tokio::test]

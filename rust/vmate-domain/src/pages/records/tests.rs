@@ -426,7 +426,7 @@ fn history_is_newest_first_with_times() {
     let days: Vec<_> = detail.classes.iter().map(|class| class.day).collect();
     // 2026-07-01, 2025-11-19, 2025-11-12.
     assert_eq!(days, [20_635, 20_411, 20_404]);
-    assert_eq!(civil_date(20_411.into()), "2025-11-19");
+    assert_eq!(dates::iso_date(20_411.into()), "2025-11-19");
     let last = &detail.classes[2];
     assert_eq!(
         (last.weekday, last.start, last.end),
@@ -751,14 +751,14 @@ fn a_working_day_follows_the_weekday_it_names() {
 #[test]
 fn epoch_days_round_trip() {
     for day in [-1, 0, 20_759, 20_762, 11_016] {
-        assert_eq!(epoch_day(&civil_date(i64::from(day))), Some(day));
+        assert_eq!(epoch_day(&dates::iso_date(i64::from(day))), Some(day));
     }
-    assert_eq!(civil_date(0), "1970-01-01");
-    assert_eq!(civil_date(20_762), "2026-11-05");
-    assert_eq!(civil_date(-1), "1969-12-31");
+    assert_eq!(dates::iso_date(0), "1970-01-01");
+    assert_eq!(dates::iso_date(20_762), "2026-11-05");
+    assert_eq!(dates::iso_date(-1), "1969-12-31");
     assert_eq!(epoch_day("2026-11-02"), Some(20_759));
     assert_eq!(epoch_day("2026-13-02"), None);
-    assert_eq!(weekday(20_759), 0);
+    assert_eq!(dates::weekday(20_759).mon0(), 0);
 }
 
 #[test]

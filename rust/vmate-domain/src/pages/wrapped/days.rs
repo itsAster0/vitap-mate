@@ -45,8 +45,8 @@ pub(super) fn mosaic(
     if days.values().map(|day| day.1).sum::<i32>() < MOSAIC_MIN {
         return None;
     }
-    let start = first_day - records::weekday(first_day);
-    let end = window_end + 6 - records::weekday(window_end);
+    let start = first_day - i32::from(vtop_proto::dates::weekday(i64::from(first_day)).mon0());
+    let end = window_end + 6 - i32::from(vtop_proto::dates::weekday(i64::from(window_end)).mon0());
     let cells = (start..=end)
         .map(|day| {
             if day < first_day || day > window_end {
@@ -143,10 +143,7 @@ fn exam_spans(calendar: &SemesterCalendar, first_day: i32, window_end: i32) -> V
 
 /// `day`'s month, 1 = January.
 fn month_of(day: i32) -> i32 {
-    records::civil_date(i64::from(day))
-        .get(5..7)
-        .and_then(|month| month.parse().ok())
-        .unwrap_or(1)
+    vtop_proto::dates::civil_date(i64::from(day)).1 as i32
 }
 
 /// None under [`ARC_FROM`] + [`ARC_MIN_AFTER`] counted classes.

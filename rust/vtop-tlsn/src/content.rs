@@ -21,7 +21,7 @@ use crate::{
     statement::Statement,
 };
 
-pub const VTOP_HOST: &str = "vtop.vitap.ac.in";
+pub use vtop_proto::VTOP_HOST;
 pub const CONTENT_PATH: &str = "/vtop/content";
 /// Tomcat's session id: 32 hex digits.
 pub const SESSION_LEN: usize = 32;
@@ -71,12 +71,11 @@ pub fn is_regno(s: &str) -> bool {
 }
 
 /// The `JSESSIONID` of a `Cookie` header, when it is one the statement can carry.
-pub fn session_id(cookie_header: &str) -> Result<&str> {
-    let id = cookie_header
-        .split(';')
-        .filter_map(|c| c.trim().split_once('='))
-        .find(|(n, _)| *n == "JSESSIONID")
-        .map(|(_, v)| v)
+pub fn session_id(cookie_header: &str) -> Result<String> {
+    let id = vtop_proto::http::cookie_pairs(cookie_header)
+        .into_iter()
+        .find(|(name, _)| name == "JSESSIONID")
+        .map(|(_, value)| value)
         .context("no JSESSIONID cookie")?;
     ensure!(
         id.len() == SESSION_LEN && id.bytes().all(|b| b.is_ascii_hexdigit()),

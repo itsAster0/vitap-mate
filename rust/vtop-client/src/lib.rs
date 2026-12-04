@@ -37,7 +37,7 @@ pub use config::VtopConfig;
 pub use session::SessionState;
 pub use vmate_shared::mail_seal;
 pub use vmate_shared::page_dictionary;
-pub use vtop_proto::{VtopError, VtopResult};
+pub use vtop_proto::{VTOP_HOST, VTOP_ORIGIN, VTOP_OTP_SENDER, VtopError, VtopResult};
 pub use vtop_proto::{
     course_pages, dates, error, http, inputs, login, machine, now_unix, otp, outing, pages, parser,
     spec, types,

@@ -14,6 +14,7 @@ import vitapmate.core.GmailClient
 import vitapmate.core.GmailError as CoreGmailException
 import vitapmate.core.SyncResume
 import vitapmate.core.gmailParseClient
+import vitapmate.core.vtopOtpSender
 import vitapmate.observability.Log
 import vitapmate.observability.flow
 
@@ -23,7 +24,7 @@ import vitapmate.observability.flow
  * redirect alive while the student signs in in the browser.
  */
 object Gmail {
-    const val SENDER = "noreply.sdc@vitap.ac.in"
+    val SENDER: String get() = vtopOtpSender()
     private const val CLIENT_SUFFIX = ".apps.googleusercontent.com"
 
     /** A Desktop-app OAuth client from Google Cloud's JSON. No `toString`: it holds the secret. */

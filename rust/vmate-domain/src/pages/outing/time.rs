@@ -1,25 +1,12 @@
 //! Days and times in India as the outing screens show them and VTOP's forms post them:
 //! epoch days and minutes, VTOP's date and slot strings, and their labels.
 
-use vtop_proto::dates;
+use vtop_proto::dates::{self, Weekday};
 use vtop_proto::inputs::{OutingDate, OutingTime};
 use vtop_proto::{VtopError, VtopResult};
 
 use super::OutingMoment;
 use crate::pages::records;
-
-const MONTHS: [&str; 12] = [
-    "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-];
-const DAY_NAMES: [&str; 7] = [
-    "Sundays",
-    "Mondays",
-    "Tuesdays",
-    "Wednesdays",
-    "Thursdays",
-    "Fridays",
-    "Saturdays",
-];
 
 /// VTOP's `YYYY-MM-DD` with an optional `hh:mm AM`, as minutes since 1970.
 pub fn moment(date: &str, time: &str) -> Option<i64> {
@@ -96,14 +83,8 @@ pub fn slot_label(slot: &str) -> String {
 pub fn list_days(days: &[u8], and: &str, short: bool) -> String {
     let names: Vec<&str> = days
         .iter()
-        .filter_map(|d| DAY_NAMES.get(usize::from(*d)))
-        .map(|name| {
-            if short {
-                name.get(..3).unwrap_or(name)
-            } else {
-                name
-            }
-        })
+        .filter_map(|&d| Weekday::from_sun0(d))
+        .map(|day| if short { day.short() } else { day.plural() })
         .collect();
     match names.split_last() {
         None => String::new(),
@@ -112,28 +93,11 @@ pub fn list_days(days: &[u8], and: &str, short: bool) -> String {
     }
 }
 
-/// (year, month 1–12, day) of an epoch day.
-fn ymd(day: i32) -> (i32, usize, i32) {
-    let iso = records::civil_date(i64::from(day));
-    let mut parts = iso.split('-').map(|p| p.parse::<i32>().unwrap_or(1));
-    let (year, month, day) = (
-        parts.next().unwrap_or(1970),
-        parts.next().unwrap_or(1),
-        parts.next().unwrap_or(1),
-    );
-    (year, month.clamp(1, 12) as usize, day)
-}
-
 /// `day` as "EEE d MMM" ("Sat 10 Oct"), "d MMM" or "EEE d MMM yyyy".
 pub fn format_day(day: i32, pattern: &str) -> String {
-    let (year, month, date) = ymd(day);
-    let weekday = DAY_NAMES
-        .get(usize::from(dates::weekday(i64::from(day))))
-        .map_or("", |name| name.get(..3).unwrap_or(name));
-    let month = MONTHS
-        .get(month.saturating_sub(1))
-        .copied()
-        .unwrap_or_default();
+    let (year, month, date) = dates::civil_date(i64::from(day));
+    let weekday = dates::weekday(i64::from(day)).short();
+    let month = dates::month_short(month).unwrap_or_default();
     match pattern {
         "d MMM" => format!("{date} {month}"),
         "EEE d MMM yyyy" => format!("{weekday} {date} {month} {year}"),
@@ -143,7 +107,7 @@ pub fn format_day(day: i32, pattern: &str) -> String {
 
 /// `Sat 10 Oct`, with the year when it is not this year.
 pub fn short_date(day: i32, today: i32) -> String {
-    if ymd(day).0 == ymd(today).0 {
+    if dates::civil_date(i64::from(day)).0 == dates::civil_date(i64::from(today)).0 {
         format_day(day, "EEE d MMM")
     } else {
         format_day(day, "EEE d MMM yyyy")
@@ -170,11 +134,8 @@ pub fn short_clock(minutes: i32) -> String {
 
 /// `11-Oct-2026`, what the outing date fields post.
 pub fn outing_date(day: i32) -> VtopResult<OutingDate> {
-    let (year, month, date) = ymd(day);
-    let month = MONTHS
-        .get(month.saturating_sub(1))
-        .copied()
-        .unwrap_or_default();
+    let (year, month, date) = dates::civil_date(i64::from(day));
+    let month = dates::month_short(month).unwrap_or_default();
     OutingDate::parse(&format!("{date:02}-{month}-{year:04}"))
 }
 

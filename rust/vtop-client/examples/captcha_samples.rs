@@ -18,7 +18,7 @@ use std::time::Duration;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use vtop_client::parser::page;
 
-const BASE: &str = "https://vtop.vitap.ac.in";
+const BASE: &str = vtop_client::VTOP_ORIGIN;
 const CA_PEM: &str = vtop_client::client::VITAP_INTERMEDIATE_CA_PEM;
 
 #[tokio::main]

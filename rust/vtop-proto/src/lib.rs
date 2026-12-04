@@ -34,6 +34,15 @@ pub mod types;
 
 pub use error::{VtopError, VtopResult};
 
+/// VTOP's hostname.
+pub const VTOP_HOST: &str = "vtop.vitap.ac.in";
+
+/// VTOP's origin, without a trailing slash.
+pub const VTOP_ORIGIN: &str = "https://vtop.vitap.ac.in";
+
+/// The address VTOP's OTP mails come from.
+pub const VTOP_OTP_SENDER: &str = "noreply.sdc@vitap.ac.in";
+
 /// Intermediate CA VTOP sometimes fails to send in its chain.
 pub const VITAP_INTERMEDIATE_CA_PEM: &str = include_str!("../assets/sectigo_dv_r36.pem");
 

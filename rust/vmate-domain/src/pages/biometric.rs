@@ -1,10 +1,9 @@
 //! Biometric history: each day's face and fingerprint punches, newest first,
 //! as entries, exits or plain punches with their place.
 
+use vtop_proto::dates;
 use vtop_proto::types::{BiometricData, BiometricRecord};
 use vtop_proto::{VtopError, VtopResult};
-
-use crate::pages::records;
 
 /// The most days a range covers.
 pub const MAX_RANGE_DAYS: i32 = 14;
@@ -59,19 +58,13 @@ pub fn validate_range(from: i32, to: i32) -> VtopResult<std::ops::RangeInclusive
 
 /// Days since 1970-01-01 → VTOP's "DD/MM/YYYY".
 pub fn vtop_date(day: i32) -> String {
-    let iso = records::civil_date(i64::from(day)); // "YYYY-MM-DD"
-    let mut parts = iso.split('-');
-    let (year, month, date) = (
-        parts.next().unwrap_or_default(),
-        parts.next().unwrap_or_default(),
-        parts.next().unwrap_or_default(),
-    );
-    format!("{date}/{month}/{year}")
+    let (year, month, date) = dates::civil_date(i64::from(day));
+    format!("{date:02}/{month:02}/{year:04}")
 }
 
 /// Fetched once `day` was over in India.
 pub fn is_complete(day: i32, data: &BiometricData) -> bool {
-    ((data.update_time as i64 + 19_800).div_euclid(86_400)) > i64::from(day)
+    dates::ist_day_from_secs(data.update_time as i64) > i64::from(day)
 }
 
 impl BiometricDay {

@@ -19,7 +19,9 @@ use sha2::{Digest, Sha256};
 use vtop_client::client::{
     GeneralOutingApplication, OutingKind, WeekendOutingApplication, check_weekend_outing,
 };
-use vtop_client::dates::{self, WEEKDAYS, civil_date, minutes_in_india, today_in_india};
+use vtop_client::dates::{
+    self, civil_date, iso_date, minutes_in_india, month_short, today_in_india,
+};
 use vtop_client::inputs::{ContactNumber, OutingDate, OutingPassId, OutingTime};
 use vtop_client::outing::{
     DayProblem, LeavingProblem, ReturningProblem, TextProblem, check_general, check_weekend, tidy,
@@ -119,24 +121,12 @@ fn outing_time(raw: &str) -> VtopResult<OutingTime> {
     OutingTime::new(hour, minute)
 }
 
-fn weekday(days: i64) -> &'static str {
-    WEEKDAYS[usize::from(dates::weekday(days))]
-}
-
-/// `YYYY-MM-DD`, as the outing records show dates.
-fn iso_date(days: i64) -> String {
-    let (year, month, day) = civil_date(days);
-    format!("{year:04}-{month:02}-{day:02}")
-}
-
 /// `Sunday 11-Oct-2026`, the form the tools take dates in, with the
 /// weekday.
 fn date_label(day: i64) -> String {
     let (year, month, date) = civil_date(day);
-    let month = [
-        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-    ][(month - 1).clamp(0, 11) as usize];
-    format!("{} {date:02}-{month}-{year:04}", weekday(day))
+    let month = month_short(month).unwrap_or("Jan");
+    format!("{} {date:02}-{month}-{year:04}", dates::weekday(day).name())
 }
 
 /// `Sunday 11-Oct-2026 09:30`, for minutes since 1970 in India.
@@ -415,8 +405,8 @@ impl VtopTools {
                 "request": {
                     "place": application.place,
                     "purpose": application.purpose,
-                    "leaving": format!("{} {}, {out_time}", weekday(out), application.out_date.as_str()),
-                    "returning": format!("{} {}, {in_time}", weekday(back), application.in_date.as_str()),
+                    "leaving": format!("{} {}, {out_time}", dates::weekday(out).name(), application.out_date.as_str()),
+                    "returning": format!("{} {}, {in_time}", dates::weekday(back).name(), application.in_date.as_str()),
                 },
                 "for": student_json(student),
                 "confirmation": new_confirmation(&caller.key, action, &fields),
@@ -522,7 +512,7 @@ impl VtopTools {
                 "request": {
                     "place": label(&form.places, &application.place),
                     "purpose": application.purpose,
-                    "date": format!("{} {}", weekday(date), application.date.as_str()),
+                    "date": format!("{} {}", dates::weekday(date).name(), application.date.as_str()),
                     "time_slot": label(&form.time_slots, &application.time_slot),
                     "contact_number": application.contact_number.as_str(),
                 },

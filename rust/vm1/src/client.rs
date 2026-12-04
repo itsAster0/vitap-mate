@@ -1,6 +1,6 @@
 //! The phone side: one request, one response ([`fetch`]).
 //!
-//! What it keeps in `state_dir` between runs:
+//! What it keeps in its [`StateStore`] between runs:
 //! - `device.key`: the install's Noise static key. Not a credential (the
 //!   gateway registers nothing); it ties message 1 timestamps to a device.
 //! - `session.N`: a saved session (keys, next counter). Each run locks one
@@ -25,8 +25,6 @@ mod net;
 mod run;
 pub(crate) mod state;
 
-use std::fs;
-use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use crate::link::Link;
@@ -36,7 +34,8 @@ pub use net::Tokio;
 pub use net::{Net, Socket};
 use net::{network_key, resolve};
 use run::{Outcome, Run};
-use state::{Slot, device_key, write_atomic};
+pub use state::{MemorySlot, MemoryStore, SessionSlot, StateStore};
+use state::{Slot, device_key, load_text};
 
 pub const COUNTER_BLOCK: u32 = 1024;
 pub const REKEY: Duration = Duration::from_secs(24 * 3600);
@@ -49,7 +48,6 @@ pub struct ClientConfig {
     pub host: String,
     pub ports: Vec<u16>,
     pub server_key: [u8; 32],
-    pub state_dir: PathBuf,
     /// Whether a new session's request may ride in handshake message 1,
     /// saving a round trip. Message 1 is not forward-secret (a leaked
     /// gateway key would open recorded ones), so a secret goes after it.
@@ -100,12 +98,13 @@ pub struct Fetched {
 
 /// [`fetch_over`] tokio's sockets.
 #[cfg(feature = "tokio")]
-pub async fn fetch(
+pub async fn fetch<S: StateStore>(
+    store: &S,
     cfg: &ClientConfig,
     body: &[u8],
     timeout: Duration,
 ) -> Result<Fetched, WireError> {
-    fetch_over(&Tokio, cfg, body, timeout).await
+    fetch_over(&Tokio, store, cfg, body, timeout).await
 }
 
 /// [`SILENT`], or three handshakes' worth of this network's measured link if longer.
@@ -119,8 +118,9 @@ fn silent_window(link: &Link) -> Duration {
 
 /// Sends `body` to the gateway and returns its answer; gives up after [`SILENT`] (or longer on a
 /// slow measured link) when the gateway never answers.
-pub async fn fetch_over<N: Net>(
+pub async fn fetch_over<N: Net, S: StateStore>(
     net: &N,
+    store: &S,
     cfg: &ClientConfig,
     body: &[u8],
     timeout: Duration,
@@ -133,16 +133,14 @@ pub async fn fetch_over<N: Net>(
     }
     let start = Instant::now();
     let deadline = start + timeout;
-    fs::create_dir_all(&cfg.state_dir).map_err(io)?;
-    let device = device_key(&cfg.state_dir)?;
-    let ip = resolve(net, cfg, deadline).await?;
-    let mut slot = Slot::claim(&cfg.state_dir);
-    let profile = cfg.state_dir.join(format!(
+    let device = device_key(store)?;
+    let ip = resolve(net, store, cfg, deadline).await?;
+    let mut slot = Slot::claim(store);
+    let profile = format!(
         "link-{}",
         network_key(ip, cfg.ports.first().copied().unwrap_or_default())
-    ));
-    let link = fs::read_to_string(&profile)
-        .ok()
+    );
+    let link = load_text(store, &profile)
         .and_then(|t| Link::parse(&t))
         .unwrap_or_default();
     let sock = net.bind(ip.is_ipv6()).await.map_err(io)?;
@@ -179,7 +177,7 @@ pub async fn fetch_over<N: Net>(
         clippy::let_underscore_must_use,
         reason = "the saved link profile is a hint: without it the next run learns again"
     )]
-    let _ = write_atomic(&profile, run.link.format().as_bytes());
+    let _ = store.save(&profile, run.link.format().as_bytes());
     match result {
         Ok((body, saved, handshake)) => {
             if let Some(slot) = slot.as_mut() {

@@ -196,7 +196,9 @@ pub(super) fn hostel(days: &[BiometricDay]) -> Option<WrappedHostel> {
             if let &[(entry, PunchKind::Entry), (exit, PunchKind::Exit)] = pair
                 && classes.first().is_some_and(|&first| first < entry)
                 && classes.last().is_some_and(|&last| last > exit)
-                && let Some(naps) = naps.get_mut(records::weekday(day.day) as usize)
+                && let Some(naps) = naps.get_mut(usize::from(
+                    vtop_proto::dates::weekday(i64::from(day.day)).mon0(),
+                ))
             {
                 *naps += 1;
             }

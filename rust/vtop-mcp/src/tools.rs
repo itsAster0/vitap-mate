@@ -19,7 +19,7 @@ use vtop_client::dates::{civil_date, day_number};
 use vtop_client::inputs::{BiometricDate, CourseFilePath, CourseId, CourseType, SemesterId};
 use vtop_client::spec::{self, PageSpec, Query};
 use vtop_client::types::StudentProfile;
-use vtop_client::{VtopClient, VtopError, VtopResult};
+use vtop_client::{VTOP_HOST, VTOP_ORIGIN, VtopClient, VtopError, VtopResult};
 
 use crate::bridge::SessionSource;
 
@@ -160,8 +160,6 @@ pub fn mark_current(
     serde_json::json!({ "current_semester_id": current, "semesters": semesters })
 }
 
-const VTOP_HOST: &str = "vtop.vitap.ac.in";
-
 /// A session as browser cookies (Playwright and Puppeteer take this shape)
 /// and as a Cookie header.
 pub fn browser_session(cookie_header: &str) -> serde_json::Value {
@@ -190,7 +188,7 @@ pub fn browser_session(cookie_header: &str) -> serde_json::Value {
         .collect::<Vec<_>>()
         .join("; ");
     serde_json::json!({
-        "url": format!("https://{VTOP_HOST}/vtop/content"),
+        "url": format!("{VTOP_ORIGIN}/vtop/content"),
         "cookie_header": header,
         "cookies": cookies,
     })

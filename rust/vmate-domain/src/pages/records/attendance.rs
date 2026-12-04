@@ -7,7 +7,7 @@ use vtop_proto::types::{self as raw, AttendanceData, FullAttendanceData};
 use super::{
     Attendance, AttendanceCourse, AttendanceDetail, AttendancePlan, AttendanceProjection,
     AttendedClass, ClassDay, ClassKind, ClassSlot, ClassStatus, Debar, GoalSplit, PlanDay,
-    THRESHOLD, TimetableDay, epoch_day, minutes, person_name, split_course_name,
+    THRESHOLD, TimetableDay, minutes, person_name, split_course_name,
 };
 use crate::pages::calendar::{SemesterCalendar, exam_name};
 
@@ -508,7 +508,7 @@ impl AttendanceDetail {
                 let (start, end) = time.split_once('-').unzip();
                 Some(AttendedClass {
                     day,
-                    weekday: (day + 3).rem_euclid(7),
+                    weekday: i32::from(vtop_proto::dates::weekday(i64::from(day)).mon0()),
                     slot: record.slot,
                     start: start.and_then(minutes),
                     end: end.and_then(minutes),
@@ -548,16 +548,16 @@ impl AttendanceDetail {
 
 /// A history date, "19-11-2025" or "01-Jul-2026", as days since 1970-01-01.
 pub fn history_day(raw: &str) -> Option<i32> {
-    const MONTHS: [&str; 12] = [
-        "jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec",
-    ];
     let mut parts = raw.trim().split('-').map(str::trim);
-    let day: u32 = parts.next()?.parse().ok()?;
-    let month = parts.next()?.to_lowercase();
-    let month = match month.parse::<u32>() {
-        Ok(month) => month,
-        Err(_) => MONTHS.iter().position(|name| month.starts_with(name))? as u32 + 1,
+    let day: i64 = parts.next()?.parse().ok()?;
+    let month_part = parts.next()?;
+    let month: i64 = match month_part.parse::<u32>() {
+        Ok(month) => i64::from(month),
+        Err(_) => i64::from(vtop_proto::dates::parse_month_prefix_ci(month_part)?),
     };
-    let year: u32 = parts.next()?.parse().ok()?;
-    epoch_day(&format!("{year:04}-{month:02}-{day:02}"))
+    let year: i64 = parts.next()?.parse().ok()?;
+    if !(1..=12).contains(&month) || !(1..=31).contains(&day) {
+        return None;
+    }
+    Some(vtop_proto::dates::day_number(day, month, year) as i32)
 }

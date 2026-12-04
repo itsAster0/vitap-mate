@@ -39,7 +39,8 @@ pub trait LogSink: Send + Sync {
     fn trace_end(&self);
 }
 
-struct NoopSink;
+/// No-op [`LogSink`] for platforms without a native log/trace backend.
+pub struct NoopSink;
 
 impl LogSink for NoopSink {
     fn log(&self, _level: &str, _line: &str) {}

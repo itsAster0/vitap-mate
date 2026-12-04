@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::net::{IpAddr, SocketAddr};
 use std::time::{Duration, Instant};
 
-use super::state::{Saved, Slot};
+use super::state::{Saved, SessionSlot, Slot};
 use super::{COUNTER_BLOCK, Net, Socket, WireError};
 use crate::fec::{self, DATA_WIRE};
 use crate::frame::{
@@ -99,11 +99,11 @@ impl<N: Net> Run<'_, N> {
     }
 
     /// One request/response on a saved session, or on a new one.
-    pub(super) async fn exchange(
+    pub(super) async fn exchange<L: SessionSlot>(
         &mut self,
         body: &[u8],
         saved: Option<Saved>,
-        slot: Option<&mut Slot>,
+        slot: Option<&mut Slot<L>>,
     ) -> Result<(Vec<u8>, Saved, bool), Outcome> {
         let req_id = crate::rand::u16();
         let mut buf = [0u8; 1500];
@@ -372,11 +372,11 @@ impl<N: Net> Run<'_, N> {
 
     /// [`Self::exchange`] on a new session, the request in message 1 or,
     /// unless `in_handshake`, after the handshake.
-    pub(super) async fn fresh(
+    pub(super) async fn fresh<L: SessionSlot>(
         &mut self,
         body: &[u8],
         in_handshake: bool,
-        slot: Option<&mut Slot>,
+        slot: Option<&mut Slot<L>>,
     ) -> Result<(Vec<u8>, Saved, bool), Outcome> {
         if in_handshake {
             return self.exchange(body, None, slot).await;

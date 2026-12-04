@@ -1241,8 +1241,8 @@ pub(super) fn stamp(r: &WrappedReport) -> String {
         "" => "SEM".to_string(),
         other => other.chars().take(4).collect::<String>().to_uppercase(),
     };
-    let date = records::civil_date(i64::from(r.first_day));
-    format!("{short} '{}", date.get(2..4).unwrap_or("00"))
+    let year = vtop_proto::dates::civil_date(i64::from(r.first_day)).0;
+    format!("{short} '{:02}", year.rem_euclid(100))
 }
 
 /// "Winter" of "Winter Semester 2024-25".
@@ -1337,17 +1337,10 @@ fn hours(minutes: i32) -> i32 {
 }
 
 fn weekday(day: i32) -> Option<&'static str> {
-    [
-        "Monday",
-        "Tuesday",
-        "Wednesday",
-        "Thursday",
-        "Friday",
-        "Saturday",
-        "Sunday",
-    ]
-    .get(usize::try_from(day).ok()?)
-    .copied()
+    u8::try_from(day)
+        .ok()
+        .and_then(vtop_proto::dates::Weekday::from_mon0)
+        .map(vtop_proto::dates::Weekday::name)
 }
 
 /// "1 class", "3 classes".
@@ -1442,10 +1435,6 @@ pub(super) fn short_faculty(name: &str) -> String {
     if out.is_empty() { fit(&name, 14) } else { out }
 }
 
-const MONTHS: [&str; 12] = [
-    "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-];
-
 /// "21 Nov".
 fn day_label(day: i32) -> String {
     let (d, m) = day_parts(day);
@@ -1464,11 +1453,11 @@ pub(super) fn span(from: i32, to: i32) -> String {
 
 /// The day of the month and the month's short name.
 fn day_parts(day: i32) -> (i32, &'static str) {
-    let date = records::civil_date(i64::from(day));
-    let month: usize = date.get(5..7).and_then(|m| m.parse().ok()).unwrap_or(1);
-    let of_month = date.get(8..10).and_then(|d| d.parse().ok()).unwrap_or(1);
-    let name = month.checked_sub(1).and_then(|m| MONTHS.get(m)).copied();
-    (of_month, name.unwrap_or("Jan"))
+    let (_, month, of_month) = vtop_proto::dates::civil_date(i64::from(day));
+    (
+        of_month as i32,
+        vtop_proto::dates::month_short(month).unwrap_or("Jan"),
+    )
 }
 
 /// "GUNTUR" as "Guntur"; text with lower case letters stays.

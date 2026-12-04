@@ -265,8 +265,7 @@ impl Core {
             let (regno, cookies) = checked?;
             let session_id = prover
                 .session_id(&cookies)
-                .ok_or_else(|| failed("VTOP's session cookie is not one the proof can carry"))?
-                .to_string();
+                .ok_or_else(|| failed("VTOP's session cookie is not one the proof can carry"))?;
             Ok::<_, CoreError>((regno, session_id))
         };
         let ticket = async {

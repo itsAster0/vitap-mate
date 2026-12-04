@@ -16,7 +16,7 @@ fn d0() -> i32 {
 }
 
 fn iso(day: i32) -> String {
-    records::civil_date(i64::from(day))
+    vtop_client::dates::iso_date(i64::from(day))
 }
 
 /// "DD-MM-YYYY", as VTOP dates a history.

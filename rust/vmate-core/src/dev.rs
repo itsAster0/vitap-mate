@@ -30,7 +30,7 @@ use vmate_domain::pages::records;
 use vmate_domain::policy::problem::CoreError;
 
 /// The Flutter app's Cookie-Editor domain.
-pub(crate) const COOKIE_DOMAIN: &str = "vtop.vitap.ac.in";
+pub(crate) const COOKIE_DOMAIN: &str = vtop_client::VTOP_HOST;
 
 /// Whether the app said it is debuggable; false without a platform (host tests).
 pub(crate) fn debuggable(shared: &Shared) -> bool {
