@@ -6,7 +6,6 @@
 //! `settings.json` lands on disk.
 
 use std::collections::HashMap;
-use std::fs;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
 
@@ -17,7 +16,7 @@ use vmate_domain::policy::settings_rows::{
 };
 
 use crate::shell::ShellHub;
-use crate::store::write_atomic;
+use crate::store::fs::{FileSystem, RealFs};
 
 const FILE: &str = "settings.json";
 
@@ -50,6 +49,7 @@ fn live_stores() -> &'static Mutex<HashMap<PathBuf, Weak<SettingsStore>>> {
 pub struct SettingsStore {
     dir: PathBuf,
     path: PathBuf,
+    fs: Arc<dyn FileSystem>,
     /// Serialises mutations and `write_atomic`/`fsync` so concurrent writers never interleave
     /// while readers (`get`, `needs_import`) read `state` without stalling on disk I/O.
     write_lock: Mutex<()>,
@@ -65,9 +65,17 @@ impl SettingsStore {
         if let Some(existing) = stores.get(&dir).and_then(Weak::upgrade) {
             return existing;
         }
+        let store = Self::open_with_fs(dir.clone(), Arc::new(RealFs::new()));
+        stores.insert(dir, Arc::downgrade(&store));
+        store
+    }
+
+    /// Opens an isolated `<dir>/settings.json` over `fs`, bypassing the process-global `STORES`
+    /// cache so parallel and simulated tests never share store state.
+    pub(crate) fn open_with_fs(dir: PathBuf, fs: Arc<dyn FileSystem>) -> Arc<Self> {
         let path = dir.join(FILE);
-        let (current, has_file) = if path.is_file() {
-            match fs::read(&path) {
+        let (current, has_file) = if fs.exists(&path) {
+            match fs.read_bytes(&path) {
                 Ok(bytes) => match serde_json::from_slice::<StoredSettings>(&bytes) {
                     Ok(stored) => (Settings::from(stored), true),
                     Err(error) => {
@@ -83,18 +91,17 @@ impl SettingsStore {
         } else {
             (Settings::default(), false)
         };
-        let store = Arc::new(Self {
-            dir: dir.clone(),
+        Arc::new(Self {
+            dir,
             path,
+            fs,
             write_lock: Mutex::new(()),
             state: Mutex::new(State {
                 current,
                 has_file,
                 shells: Vec::new(),
             }),
-        });
-        stores.insert(dir, Arc::downgrade(&store));
-        store
+        })
     }
 
     pub fn get(&self) -> Settings {
@@ -195,12 +202,12 @@ impl SettingsStore {
     }
 
     fn persist(&self, settings: &Settings) -> Result<(), CoreError> {
-        fs::create_dir_all(&self.dir)?;
+        self.fs.create_dir_all(&self.dir)?;
         let stored = StoredSettings::from(settings);
         let bytes = serde_json::to_vec(&stored).map_err(|error| CoreError::Other {
             reason: error.to_string(),
         })?;
-        write_atomic(&self.path, &bytes)?;
+        self.fs.write_atomic(&self.path, &bytes)?;
         Ok(())
     }
 }

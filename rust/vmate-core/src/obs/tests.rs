@@ -255,3 +255,39 @@ fn build_state_dump_matches_state_dump_schema() {
 
     fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn seeded_flow_ids_are_reproducible_and_scoped_per_thread() {
+    let first = with_seeded_flow_ids(42, || {
+        vec![
+            mint_flow_id("sync"),
+            mint_flow_id("sync"),
+            mint_flow_id("page"),
+        ]
+    });
+    let second = with_seeded_flow_ids(42, || {
+        vec![
+            mint_flow_id("sync"),
+            mint_flow_id("sync"),
+            mint_flow_id("page"),
+        ]
+    });
+    let different_seed = with_seeded_flow_ids(99, || {
+        vec![
+            mint_flow_id("sync"),
+            mint_flow_id("sync"),
+            mint_flow_id("page"),
+        ]
+    });
+    assert_eq!(first, second);
+    assert_ne!(first, different_seed);
+    for id in &first {
+        assert_eq!(id.len(), 8);
+        assert!(
+            id.bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)),
+            "unexpected flow id {id}"
+        );
+    }
+    assert_ne!(first[0], first[1]);
+}

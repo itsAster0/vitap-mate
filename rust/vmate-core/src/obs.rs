@@ -92,6 +92,10 @@ pub(crate) fn drop_rolled_log(cache_dir: &Path) {
 
 /// Mints an 8-character lowercase hex flow ID matching Kotlin's `Flow.kt` format.
 pub(crate) fn mint_flow_id(name: &str) -> String {
+    #[cfg(test)]
+    if let Some(id) = test_seeded_flow_id(name) {
+        return id;
+    }
     static NEXT: AtomicU64 = AtomicU64::new(1);
     let seq = NEXT.fetch_add(1, Ordering::Relaxed);
     #[expect(
@@ -104,6 +108,53 @@ pub(crate) fn mint_flow_id(name: &str) -> String {
     let hash = RandomState::new().hash_one((name, seq, nanos));
     let id = ((hash ^ (hash >> 32)) as u32) ^ (seq as u32);
     format!("{id:08x}")
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Per-thread deterministic `(seed, next_seq)` override for [`mint_flow_id`] in simulation
+    /// tests, so parallel tests never share flow-ID counter state.
+    static TEST_FLOW_SEED: std::cell::RefCell<Option<(u64, u64)>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+#[cfg(test)]
+fn test_seeded_flow_id(name: &str) -> Option<String> {
+    TEST_FLOW_SEED.with(|cell| {
+        let mut slot = cell.borrow_mut();
+        let (seed, seq) = slot.as_mut()?;
+        *seq = seq.saturating_add(1);
+        // Deterministic FNV-1a + SplitMix64 avalanche over (seed, seq, name).
+        let mut h = *seed ^ (*seq).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+        for &byte in name.as_bytes() {
+            h ^= u64::from(byte);
+            h = h.wrapping_mul(0x1000_0000_01B3);
+        }
+        h ^= h >> 30;
+        h = h.wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        h ^= h >> 27;
+        h = h.wrapping_mul(0x94D0_49BB_1331_11EB);
+        h ^= h >> 31;
+        let id = ((h ^ (h >> 32)) as u32) ^ (*seq as u32);
+        Some(format!("{id:08x}"))
+    })
+}
+
+/// Runs `work` with [`mint_flow_id`] producing a deterministic 8-hex-char sequence seeded by
+/// `seed` on the current thread, restoring the previous state on exit or panic.
+#[cfg(test)]
+pub(crate) fn with_seeded_flow_ids<T>(seed: u64, work: impl FnOnce() -> T) -> T {
+    struct Restore(Option<(u64, u64)>);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            TEST_FLOW_SEED.with(|cell| {
+                *cell.borrow_mut() = self.0;
+            });
+        }
+    }
+    let prev = TEST_FLOW_SEED.with(|cell| cell.borrow_mut().replace((seed, 0)));
+    let _restore = Restore(prev);
+    work()
 }
 
 /// Inputs for [`build_state_dump`], matching `StateDump.kt`'s JSON layout.

@@ -4,7 +4,8 @@
 //! whose server (`SERVER_FILE`) is one [`serve`] made uses its fake backend.
 
 use std::collections::{HashMap, VecDeque};
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, PoisonError, Weak};
 
 use futures::FutureExt;
 use futures::future::BoxFuture;
@@ -84,14 +85,95 @@ const PUBLIC: [&str; 4] = [
     "guides:forwarding",
 ];
 
-/// The fake server behind every core whose server is one [`serve`] made.
-static EDGES: Mutex<Vec<(String, Arc<Mutex<Edge>>)>> = Mutex::new(Vec::new());
+type EdgeEntry = (u64, String, Weak<Mutex<Edge>>);
 
-/// The fake backend of `server`, if [`serve`] made it.
+/// The fake server behind every core whose server is one [`serve`] or [`BoundEdge`] made.
+/// Weak entries are pruned automatically once a test finishes so parallel tests never leak or
+/// collide across reused ephemeral ports.
+static EDGES: Mutex<Vec<EdgeEntry>> = Mutex::new(Vec::new());
+static NEXT_EDGE_ID: AtomicU64 = AtomicU64::new(1);
+
+fn register_edge(url: String, edge: &Arc<Mutex<Edge>>) -> u64 {
+    let id = NEXT_EDGE_ID.fetch_add(1, Ordering::Relaxed);
+    let mut edges = EDGES.lock().unwrap_or_else(PoisonError::into_inner);
+    edges.retain(|(_, _, weak)| weak.strong_count() > 0);
+    edges.push((id, url, Arc::downgrade(edge)));
+    id
+}
+
+fn unregister_edge(id: u64) {
+    let mut edges = EDGES.lock().unwrap_or_else(PoisonError::into_inner);
+    edges.retain(|(entry_id, _, weak)| *entry_id != id && weak.strong_count() > 0);
+}
+
+/// An isolated fake [`Backend`] backed directly by `edge`, without touching global `EDGES`.
+#[expect(dead_code, reason = "available for instance-scoped simulated tests")]
+pub(crate) fn backend(edge: Arc<Mutex<Edge>>) -> Arc<dyn Backend> {
+    Arc::new(Fake(edge))
+}
+
+/// RAII-bound fake server with a unique per-instance URL; unregisters itself from `EDGES` (and
+/// aborts any TCP listener task) on [`Drop`] so parallel tests never collide.
+pub(crate) struct BoundEdge {
+    id: u64,
+    url: String,
+    edge: Arc<Mutex<Edge>>,
+    task: Option<tokio::task::JoinHandle<()>>,
+}
+
+impl BoundEdge {
+    /// Registers an in-memory fake edge at a unique synthetic URL (no TCP socket bound).
+    pub(crate) fn in_memory(edge: Arc<Mutex<Edge>>) -> Self {
+        let seq = NEXT_EDGE_ID.fetch_add(1, Ordering::Relaxed);
+        let url = format!("https://sim-edge-{}-{seq}.invalid", std::process::id());
+        let id = register_edge(url.clone(), &edge);
+        Self {
+            id,
+            url,
+            edge,
+            task: None,
+        }
+    }
+
+    /// Binds a local HTTP listener and registers the fake edge until this handle is dropped.
+    pub(crate) async fn serve(edge: Arc<Mutex<Edge>>) -> Self {
+        let (url, task) = spawn_http_server(edge.clone()).await;
+        let id = register_edge(url.clone(), &edge);
+        Self {
+            id,
+            url,
+            edge,
+            task: Some(task),
+        }
+    }
+
+    pub(crate) fn url(&self) -> &str {
+        &self.url
+    }
+
+    pub(crate) fn backend(&self) -> Arc<dyn Backend> {
+        Arc::new(Fake(self.edge.clone()))
+    }
+}
+
+impl Drop for BoundEdge {
+    fn drop(&mut self) {
+        if let Some(task) = self.task.take() {
+            task.abort();
+        }
+        unregister_edge(self.id);
+    }
+}
+
+/// The fake backend of `server`, if [`serve`] or [`BoundEdge`] made it.
 pub(crate) fn backend_for(server: &str) -> Option<Arc<dyn Backend>> {
-    let edges = EDGES.lock().unwrap();
-    // The newest: a finished test's port can be handed to a later test's `serve`.
-    let edge = edges.iter().rfind(|(url, _)| url == server)?.1.clone();
+    let mut edges = EDGES.lock().unwrap_or_else(PoisonError::into_inner);
+    edges.retain(|(_, _, weak)| weak.strong_count() > 0);
+    // The newest live registration for this URL.
+    let edge = edges
+        .iter()
+        .rev()
+        .find_map(|(_, url, weak)| (url == server).then(|| weak.upgrade()).flatten())?;
     Some(Arc::new(Fake(edge)))
 }
 
@@ -260,10 +342,15 @@ fn answer(edge: &mut Edge, path: &str, body: &Value) -> Result<Value, CallError>
 /// A fake server: its URL, which also answers VTOP's session check and the public HTTP
 /// actions (from `canned`, by path).
 pub(crate) async fn serve(edge: Arc<Mutex<Edge>>) -> String {
+    let (url, _task) = spawn_http_server(edge.clone()).await;
+    register_edge(url.clone(), &edge);
+    url
+}
+
+async fn spawn_http_server(edge: Arc<Mutex<Edge>>) -> (String, tokio::task::JoinHandle<()>) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
-    EDGES.lock().unwrap().push((url.clone(), edge.clone()));
-    tokio::spawn(async move {
+    let task = tokio::spawn(async move {
         loop {
             let (mut socket, _) = listener.accept().await.unwrap();
             let mut raw = Vec::new();
@@ -348,7 +435,7 @@ pub(crate) async fn serve(edge: Arc<Mutex<Edge>>) -> String {
             socket.write_all(response.as_bytes()).await.unwrap();
         }
     });
-    url
+    (url, task)
 }
 
 fn header<'a>(head: &'a str, name: &str) -> Option<&'a str> {
@@ -450,4 +537,47 @@ pub(crate) fn now() -> i64 {
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
         .as_secs() as i64
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn bound_edges_are_isolated_and_unregister_on_drop() {
+        let edge_a = Arc::new(Mutex::new(Edge::default()));
+        let edge_b = Arc::new(Mutex::new(Edge::default()));
+        edge_a.lock().unwrap().canned.insert(
+            "guides:updates".into(),
+            VecDeque::from([(200, json!({"v": 1}))]),
+        );
+        edge_b.lock().unwrap().canned.insert(
+            "guides:updates".into(),
+            VecDeque::from([(200, json!({"v": 2}))]),
+        );
+
+        let bound_a = BoundEdge::in_memory(edge_a.clone());
+        let bound_b = BoundEdge::serve(edge_b.clone()).await;
+        let url_a = bound_a.url().to_owned();
+        let url_b = bound_b.url().to_owned();
+        assert_ne!(url_a, url_b);
+
+        let (res_a, _) = backend_for(&url_a)
+            .expect("edge_a registered")
+            .run(Kind::Query, "guides:updates", json!({}))
+            .await;
+        let (res_b, _) = bound_b
+            .backend()
+            .run(Kind::Query, "guides:updates", json!({}))
+            .await;
+        assert_eq!(res_a.unwrap(), json!({"v": 1}));
+        assert_eq!(res_b.unwrap(), json!({"v": 2}));
+        assert_eq!(paths(&edge_a), vec!["guides:updates"]);
+        assert_eq!(paths(&edge_b), vec!["guides:updates"]);
+
+        drop(bound_a);
+        drop(bound_b);
+        assert!(backend_for(&url_a).is_none());
+        assert!(backend_for(&url_b).is_none());
+    }
 }

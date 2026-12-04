@@ -1,15 +1,12 @@
 //! The app's files: where each lives, and JSON reads and crash-safe writes.
 
-use std::ffi::OsStr;
-use std::fs::{self, File};
-use std::io::{self, Write};
+use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use serde::Serialize;
 use serde::de::DeserializeOwned;
-use tracing::{debug, info, warn};
+use tracing::{info, warn};
 use vtop_analytics::changes_diff::ChangeStore;
 
 use crate::device::Device;
@@ -18,11 +15,13 @@ use crate::obs;
 use crate::pages::changes;
 use crate::remote::{consent, regno};
 use crate::store::account::AccountFile;
+use crate::store::fs::{FileSystem, RealFs};
 use crate::{Core, PAGES, SELECTED, SEMESTERS};
 
 pub(crate) mod account;
 pub(crate) mod cookies;
 pub(crate) mod decoded;
+pub(crate) mod fs;
 
 /// Each lock serialises the read-modify-write of one of the core's files.
 #[derive(Default)]
@@ -67,7 +66,7 @@ impl Core {
         for file in files {
             self.remove_file(file);
         }
-        match fs::remove_dir_all(self.at(PAGES)) {
+        match self.shared.fs.remove_dir_all(&self.at(PAGES)) {
             Err(error) if error.kind() != io::ErrorKind::NotFound => {
                 warn!(%error, "cached pages not removed");
             }
@@ -82,7 +81,7 @@ impl Core {
     /// Removes `file` and its decoded copy, leaving everything else.
     pub(crate) fn remove_file(&self, file: &str) {
         let path = self.at(file);
-        match fs::remove_file(&path) {
+        match self.shared.fs.remove_file(&path) {
             Err(error) if error.kind() != io::ErrorKind::NotFound => {
                 warn!(file, %error, "not removed");
             }
@@ -111,7 +110,7 @@ impl Core {
     }
 
     pub(crate) fn read<T: DeserializeOwned>(&self, file: &str) -> Option<T> {
-        decode(file, &fs::read(self.at(file)).ok()?)
+        decode(file, &self.shared.fs.read_bytes(&self.at(file)).ok()?)
     }
 
     /// [`Core::read`] for the semester list, the pick and pages, which stay decoded in memory
@@ -132,7 +131,9 @@ impl Core {
         if file.starts_with(&format!("{PAGES}/")) || file == SEMESTERS || file == SELECTED {
             self.shared
                 .decoded
-                .read_arc(&self.at(file), |bytes| decode(file, bytes))
+                .read_arc(&*self.shared.fs, &self.at(file), |bytes| {
+                    decode(file, bytes)
+                })
         } else {
             self.read(file).map(Arc::new)
         }
@@ -173,16 +174,11 @@ impl Core {
     /// Writes raw `bytes` atomically and invalidates any cached decoded entry for `file`.
     pub(crate) fn write_bytes(&self, file: &str, bytes: &[u8]) -> io::Result<()> {
         let path = self.at(file);
-        let result = write_atomic(&path, bytes);
+        let result = self.shared.fs.write_atomic(&path, bytes);
         self.shared.decoded.forget(&path);
         result
     }
 }
-
-/// The largest process id Linux hands out (2^22). A temporary file of [`write_atomic`] carries
-/// its writer's id; Kotlin's (`writeAtomically`) carry a nanosecond clock there, far larger, and
-/// are Kotlin's to clean.
-const PID_MAX: u32 = 1 << 22;
 
 impl Core {
     /// Removes what a write cut short by a crash left: [`write_atomic`]'s
@@ -190,63 +186,11 @@ impl Core {
     /// and the cache folder. They can hold what the file they were replacing holds
     /// (the sealed password, tokens), so they don't stay.
     pub(crate) fn sweep_temporary(&self) {
-        let own = std::process::id();
-        let mut folders = vec![
-            (self.dir.clone(), Sweep::Folder),
-            (self.cache.clone(), Sweep::Folder),
-            (self.at(PAGES), Sweep::Tree),
-        ];
-        let mut removed = 0_u32;
-        while let Some((folder, sweep)) = folders.pop() {
-            let Ok(entries) = fs::read_dir(&folder) else {
-                continue;
-            };
-            for entry in entries.flatten() {
-                let path = entry.path();
-                let name = entry.file_name();
-                let is_dir = entry.file_type().is_ok_and(|kind| kind.is_dir());
-                if is_dir {
-                    if sweep == Sweep::Tree {
-                        folders.push((path, Sweep::Tree));
-                    }
-                } else if orphan(&name, own) {
-                    match fs::remove_file(&path) {
-                        Ok(()) => removed = removed.saturating_add(1),
-                        Err(error) => warn!(%error, "temporary file not removed"),
-                    }
-                }
-            }
-        }
-        if removed > 0 {
-            info!(removed, "temporary files left by a crash removed");
+        self.shared.fs.sweep_orphans(&self.dir);
+        if self.cache != self.dir {
+            self.shared.fs.sweep_orphans(&self.cache);
         }
     }
-}
-
-/// How [`Core::sweep_temporary`] goes through a folder.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Sweep {
-    /// Its own files only.
-    Folder,
-    /// Its files and every folder under it (the cached pages).
-    Tree,
-}
-
-/// Whether `name` is [`write_atomic`]'s temporary file (`<file>.<pid>.<n>.tmp`) from another
-/// process than `own`.
-fn orphan(name: &OsStr, own: u32) -> bool {
-    let Some(rest) = name.to_str().and_then(|name| name.strip_suffix(".tmp")) else {
-        return false;
-    };
-    let mut parts = rest.rsplitn(3, '.');
-    let (Some(count), Some(pid), Some(file)) = (parts.next(), parts.next(), parts.next()) else {
-        return false;
-    };
-    !file.is_empty()
-        && count.parse::<u64>().is_ok()
-        && pid
-            .parse::<u32>()
-            .is_ok_and(|pid| pid != own && pid <= PID_MAX)
 }
 
 /// Writes `bytes` to `path` through a temporary file beside it, synced before it replaces
@@ -254,34 +198,7 @@ fn orphan(name: &OsStr, own: u32) -> bool {
 /// new name survives a power cut too. Each write has a temporary file of its own, so two
 /// writers to one file never trip over each other's.
 pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
-    static NEXT: AtomicU64 = AtomicU64::new(0);
-    let mut temp_name = path
-        .file_name()
-        .map_or_else(Default::default, OsStr::to_os_string);
-    temp_name.push(format!(
-        ".{}.{}.tmp",
-        std::process::id(),
-        NEXT.fetch_add(1, Ordering::Relaxed)
-    ));
-    let temp = path.with_file_name(temp_name);
-    let written = File::create(&temp)
-        .and_then(|mut file| file.write_all(bytes).and_then(|()| file.sync_all()))
-        .and_then(|()| fs::rename(&temp, path));
-    if written.is_err()
-        && let Err(error) = fs::remove_file(&temp)
-        && error.kind() != io::ErrorKind::NotFound
-    {
-        warn!(%error, "temporary file not removed");
-    }
-    // The file is whole either way; a folder that can't be synced (some file systems refuse)
-    // only risks the old copy after a power cut.
-    if written.is_ok()
-        && let Some(folder) = path.parent()
-        && let Err(error) = File::open(folder).and_then(|folder| folder.sync_all())
-    {
-        debug!(%error, "folder not synced");
-    }
-    written
+    RealFs::new().write_atomic(path, bytes)
 }
 
 /// Past this together, the app's history (the change inbox, the saved Activity history and the
@@ -341,6 +258,8 @@ fn decode<T: DeserializeOwned>(file: &str, bytes: &[u8]) -> Option<T> {
         .ok()
 }
 
+#[cfg(test)]
+mod corruption_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]

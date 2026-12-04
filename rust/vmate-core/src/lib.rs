@@ -92,6 +92,7 @@ mod transport;
 mod vtop_recent;
 mod web;
 
+#[cfg(test)]
 use std::fs;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -396,6 +397,9 @@ struct Shared {
     biometric_skipped: Mutex<pages::biometric_job::Skipped>,
     /// This core's file locks and its copy of `device.json`.
     locks: store::Locks,
+    /// Filesystem port for store, decoded cache and settings (`RealFs` in production,
+    /// `InMemoryFs` in deterministic tests).
+    fs: store::fs::Fs,
     /// The semester list, the pick and pages, kept decoded ([`store::decoded`]).
     decoded: store::decoded::Decoded,
     /// The password last sealed or opened ([`store::account`]).
@@ -429,6 +433,47 @@ type TestPages = Arc<
 >;
 
 impl Shared {
+    /// Constructs a `Shared` with zero spawned runtime threads, wired directly to `fs` and
+    /// `runtime` for deterministic single-threaded tests.
+    #[cfg(test)]
+    fn for_sim(fs: Arc<dyn store::fs::FileSystem>, runtime: Arc<runtime::Runtime>) -> Self {
+        Self {
+            route: Mutex::default(),
+            backend: Mutex::default(),
+            identity_turn: futures::lock::Mutex::default(),
+            consent: Mutex::default(),
+            handover: Mutex::default(),
+            regno_ask: futures::lock::Mutex::default(),
+            dev: None,
+            http: None,
+            cookies: store::cookies::Shared::default(),
+            convex: None,
+            ws: Arc::default(),
+            proof: None,
+            label: None,
+            cipher: None,
+            otp: Arc::default(),
+            secrets: None,
+            urls: None,
+            system: None,
+            gmail: Mutex::default(),
+            gmail_lock: futures::lock::Mutex::default(),
+            biometric_skipped: Mutex::default(),
+            locks: store::Locks::default(),
+            fs: store::fs::Fs::new(fs),
+            decoded: store::decoded::Decoded::default(),
+            sealed: store::account::Sealed::default(),
+            account_watch: Mutex::default(),
+            docs: Mutex::default(),
+            events: Arc::default(),
+            runtime,
+            settings: None,
+            #[cfg(feature = "proof")]
+            proof_target: Mutex::default(),
+            test_pages: None,
+        }
+    }
+
     fn from_platform(
         config: PlatformConfig,
         net: Arc<dyn NetPort>,
@@ -589,8 +634,8 @@ impl Core {
             phase: teardown::Phase::default(),
         };
         traced_sync("new", &flow, || {
-            fs::create_dir_all(&core.dir)?;
-            fs::create_dir_all(&core.cache)?;
+            core.shared.fs.create_dir_all(&core.dir)?;
+            core.shared.fs.create_dir_all(&core.cache)?;
             core.sweep_temporary();
             remote::route::load(&core);
             remote::consent::load(&core);
@@ -711,6 +756,68 @@ impl Core {
             me: std::sync::OnceLock::new(),
             phase: teardown::Phase::default(),
         }
+    }
+
+    /// Boots a full [`Core`] over an arbitrary [`store::fs::FileSystem`] and [`runtime::Runtime`]
+    /// without touching process-global `obs` or `SettingsStore` registries.
+    #[cfg(test)]
+    fn open_with_fs_and_runtime(
+        dir: impl Into<PathBuf>,
+        cache: impl Into<PathBuf>,
+        fs: Arc<dyn store::fs::FileSystem>,
+        runtime: Arc<runtime::Runtime>,
+        mut shared: Shared,
+    ) -> Result<Arc<Self>, CoreError> {
+        let dir = dir.into();
+        let cache = cache.into();
+        let settings = SettingsStore::open_with_fs(dir.clone(), fs.clone());
+        let (events, schedule) = events::wired_on(runtime.clone(), settings.clone());
+        shared.fs = store::fs::Fs::new(fs);
+        shared.events = events.clone();
+        shared.otp.set_listener(events.shell.otp_listener());
+        shared.runtime = runtime;
+        shared.settings = Some(settings.clone());
+        let core = Self {
+            dir,
+            cache,
+            slot: Mutex::new(Signed::Out),
+            shared: Arc::new(shared),
+            schedule,
+            events,
+            settings,
+            sync: sync::SyncState::default(),
+            me: std::sync::OnceLock::new(),
+            phase: teardown::Phase::default(),
+        };
+        core.shared.fs.create_dir_all(&core.dir)?;
+        core.shared.fs.create_dir_all(&core.cache)?;
+        core.sweep_temporary();
+        remote::route::load(&core);
+        remote::consent::load(&core);
+        core.upgrade_account();
+        let signed = core.restore_saved()?;
+        *core.slot.lock().unwrap_or_else(PoisonError::into_inner) = signed;
+        core.watch_account();
+        core.push_unseen();
+        core.push_docs();
+        core.push_gmail();
+        core.push_forwarding();
+        Ok(core.into_arc())
+    }
+
+    /// Deterministic single-threaded [`Core`] over [`store::fs::InMemoryFs`] and a zero-thread
+    /// simulated [`runtime::Runtime`], suitable for crash/restart and corruption tests.
+    #[cfg(test)]
+    fn open_simulated(
+        dir: impl Into<PathBuf>,
+        fs: Arc<store::fs::InMemoryFs>,
+        clock: Arc<runtime::ManualClock>,
+    ) -> Result<Arc<Self>, CoreError> {
+        let dir = dir.into();
+        let runtime = Arc::new(runtime::Runtime::simulated(clock));
+        let fs_dyn: Arc<dyn store::fs::FileSystem> = fs;
+        let shared = Shared::for_sim(fs_dyn.clone(), runtime.clone());
+        Self::open_with_fs_and_runtime(dir.clone(), dir, fs_dyn, runtime, shared)
     }
 
     /// Current app settings from [`SettingsStore`].
@@ -995,7 +1102,7 @@ impl Core {
                     clippy::let_underscore_must_use,
                     reason = "a failed mkdir shows up in the write that follows"
                 )]
-                let _ = fs::create_dir_all(parent);
+                let _ = self.shared.fs.create_dir_all(parent);
             }
             self.write(path, &data);
         }

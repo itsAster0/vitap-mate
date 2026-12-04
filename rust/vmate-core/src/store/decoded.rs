@@ -10,11 +10,11 @@
 
 use std::any::{Any, TypeId};
 use std::collections::HashMap;
-use std::fs::{self, File};
-use std::io::Read;
+use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::SystemTime;
+
+use crate::store::fs::{FileStamp, FileSystem};
 
 /// What the decoded copies may add up to, in the JSON bytes they came from; the least recently
 /// used go first (the pages cache on disk has no cap).
@@ -22,42 +22,10 @@ const BUDGET: u64 = 4 << 20;
 /// A bigger file is not kept in the decoded cache.
 const LARGEST: u64 = BUDGET / 4;
 /// Hard safety cap on a single cached file read so a corrupt or hostile file cannot OOM.
-const MAX_READ_BYTES: u64 = 16 << 20;
-
-/// The file as it was before it was read.
-#[derive(Clone, Copy, PartialEq, Eq)]
-struct Stamp {
-    len: u64,
-    modified: Option<SystemTime>,
-    inode: u64,
-}
-
-impl Stamp {
-    fn from_meta(meta: &fs::Metadata) -> Self {
-        #[cfg(unix)]
-        let inode = std::os::unix::fs::MetadataExt::ino(meta);
-        #[cfg(not(unix))]
-        let inode = 0;
-        Self {
-            len: meta.len(),
-            modified: meta.modified().ok(),
-            inode,
-        }
-    }
-
-    fn of(path: &Path) -> Option<Self> {
-        let meta = fs::metadata(path).ok()?;
-        Some(Self::from_meta(&meta))
-    }
-
-    fn of_file(file: &File) -> Option<Self> {
-        let meta = file.metadata().ok()?;
-        Some(Self::from_meta(&meta))
-    }
-}
+const MAX_READ_BYTES: usize = 16 << 20;
 
 struct Entry {
-    stamp: Stamp,
+    stamp: FileStamp,
     value: Arc<dyn Any + Send + Sync>,
     used: u64,
 }
@@ -120,10 +88,11 @@ impl Decoded {
     #[cfg_attr(not(test), expect(dead_code, reason = "used by tests and read_kept"))]
     pub(crate) fn read<T: Clone + Send + Sync + 'static>(
         &self,
+        fs: &dyn FileSystem,
         path: &Path,
         load: impl FnOnce(&[u8]) -> Option<T>,
     ) -> Option<T> {
-        self.read_arc(path, load).map(Arc::unwrap_or_clone)
+        self.read_arc(fs, path, load).map(Arc::unwrap_or_clone)
     }
 
     /// Like [`Decoded::read`], returning an `Arc<T>` directly so callers avoid cloning on hit.
@@ -131,11 +100,12 @@ impl Decoded {
     /// to avoid TOCTOU races and unbounded allocations.
     pub(crate) fn read_arc<T: Send + Sync + 'static>(
         &self,
+        fs: &dyn FileSystem,
         path: &Path,
         load: impl FnOnce(&[u8]) -> Option<T>,
     ) -> Option<Arc<T>> {
         let key = (path.to_path_buf(), TypeId::of::<T>());
-        let Some(path_stamp) = Stamp::of(path) else {
+        let Ok(path_stamp) = fs.stat(path) else {
             self.forget(path);
             return None;
         };
@@ -159,27 +129,16 @@ impl Decoded {
             cache.reads.insert(token, reading);
             Token(self, Some(token))
         };
-        let file = match File::open(path) {
-            Ok(file) => file,
-            Err(_) => {
-                self.forget(path);
+        let (bytes, stamp) = match fs.read_capped_with_stamp(path, MAX_READ_BYTES) {
+            Ok(read) => read,
+            Err(error) => {
+                if error.kind() != io::ErrorKind::InvalidData {
+                    self.forget(path);
+                }
                 return None;
             }
         };
-        // fstat on the open fd itself so the stamp and size check match the exact file we read.
-        let stamp = Stamp::of_file(&file)?;
-        if stamp.len > MAX_READ_BYTES {
-            return None;
-        }
         let cacheable = stamp.len <= LARGEST;
-        let cap = usize::try_from(stamp.len).unwrap_or(0);
-        let mut bytes = Vec::with_capacity(cap);
-        file.take(MAX_READ_BYTES.saturating_add(1))
-            .read_to_end(&mut bytes)
-            .ok()?;
-        if bytes.len() as u64 > MAX_READ_BYTES {
-            return None;
-        }
         let value = Arc::new(load(&bytes)?);
         let mut cache = self.cache();
         let fresh = token

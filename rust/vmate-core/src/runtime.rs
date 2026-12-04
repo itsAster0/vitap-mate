@@ -88,6 +88,8 @@ pub(crate) struct TimedOut;
 pub(crate) struct Runtime {
     executor: Arc<async_executor::Executor<'static>>,
     clock: Arc<dyn Clock>,
+    #[cfg(test)]
+    manual_clock: Option<Arc<ManualClock>>,
     shutdown: Arc<AtomicBool>,
     shutdown_tx: Option<async_channel::Sender<()>>,
     workers: Vec<JoinHandle<()>>,
@@ -138,10 +140,64 @@ impl Runtime {
         Self {
             executor,
             clock,
+            #[cfg(test)]
+            manual_clock: None,
             shutdown,
             shutdown_tx: Some(shutdown_tx),
             workers,
         }
+    }
+
+    /// Single-threaded deterministic test runtime: spawns **zero** OS worker threads and drives
+    /// spawned tasks inline via [`Runtime::step_all`] and [`Runtime::advance_and_step`].
+    #[cfg(test)]
+    pub(crate) fn simulated(clock: Arc<ManualClock>) -> Self {
+        Self {
+            executor: Arc::new(async_executor::Executor::new()),
+            clock: clock.clone(),
+            manual_clock: Some(clock),
+            shutdown: Arc::new(AtomicBool::new(false)),
+            shutdown_tx: None,
+            workers: Vec::new(),
+        }
+    }
+
+    /// Number of OS worker threads owned by this runtime (`0` for [`Runtime::simulated`]).
+    #[cfg(test)]
+    pub(crate) fn worker_count(&self) -> usize {
+        self.workers.len()
+    }
+
+    /// Polls at most one ready task on the calling thread.
+    #[cfg(test)]
+    pub(crate) fn step_once(&self) -> bool {
+        self.executor.try_tick()
+    }
+
+    /// Deterministically runs every ready task on the calling thread until no task can make
+    /// progress, returning the number of ticks executed.
+    #[cfg(test)]
+    pub(crate) fn step_all(&self) -> usize {
+        let mut steps = 0_usize;
+        while self.executor.try_tick() {
+            steps = steps.saturating_add(1);
+        }
+        steps
+    }
+
+    /// Steps ready tasks so pending timers register at the current time, advances the simulated
+    /// [`ManualClock`] by `ms`, then drains all woken tasks deterministically on the calling
+    /// thread.
+    #[cfg(test)]
+    pub(crate) fn advance_and_step(&self, ms: u64) -> usize {
+        let clock = self
+            .manual_clock
+            .as_ref()
+            .expect("advance_and_step requires Runtime::simulated");
+        let mut steps = self.step_all();
+        clock.advance(ms);
+        steps = steps.saturating_add(self.step_all());
+        steps
     }
 
     pub(crate) fn clock(&self) -> &Arc<dyn Clock> {

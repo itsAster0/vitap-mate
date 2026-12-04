@@ -493,3 +493,25 @@ fn set_failure_leaves_in_memory_state_unchanged_and_set_many_coalesces() {
     assert_eq!(shell.view().version, 1, "coalesced into one shell update");
     let _ = fs::remove_dir_all(&dir2);
 }
+
+#[test]
+fn open_with_fs_is_isolated_from_process_global_stores() {
+    use crate::store::fs::InMemoryFs;
+
+    let same_path = PathBuf::from("/sim/isolated-settings");
+    let fs_a = Arc::new(InMemoryFs::new());
+    let fs_b = Arc::new(InMemoryFs::new());
+
+    let store_a = SettingsStore::open_with_fs(same_path.clone(), fs_a);
+    let store_b = SettingsStore::open_with_fs(same_path, fs_b);
+
+    store_a.set(SettingChange::ThemeMode {
+        value: ThemeMode::Dark,
+    });
+    assert_eq!(store_a.get().theme_mode, ThemeMode::Dark);
+    assert_eq!(
+        store_b.get().theme_mode,
+        ThemeMode::System,
+        "isolated stores on the same virtual path must not share global STORES state"
+    );
+}
