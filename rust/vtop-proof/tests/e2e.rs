@@ -15,6 +15,7 @@ use vtop_proof::{
     ProofError, UnixTime,
     content::{Content, binding, session_id},
     fake::{self, HOST, ME, Page, SID, VICTIM, chunked, content_page},
+    http,
     protocol::{MAX_CLIENT_BYTES, MAX_SERVER_BYTES, RevealMessage, decode_scalar, encode_scalar},
     prover::{CapturedProof, RelayTransport, fetch_over_relay},
     statement::Statement,
@@ -562,4 +563,380 @@ async fn prover_rejects_untrusted_server_certificate() {
         matches!(err, ProofError::Prover(_)),
         "expected Prover TLS handshake failure with empty roots, got {err:?}"
     );
+}
+
+#[test]
+fn http_frame_rejects_status_line_bare_lf_cr_chunk_extensions_and_trailers() {
+    // Bare LF in status line smuggling Set-Cookie header.
+    let bare_lf = b"HTTP/1.1 200 OK\nSet-Cookie: JSESSIONID=1\r\nContent-Length: 0\r\n\r\n";
+    let err = http::frame(bare_lf).unwrap_err();
+    assert!(
+        err.to_string().contains("bare CR or LF"),
+        "expected bare CR/LF error, got {err}"
+    );
+
+    // Bare CR in status line.
+    let bare_cr = b"HTTP/1.1 200 OK\rX-Smuggled: 1\r\nContent-Length: 0\r\n\r\n";
+    let err = http::frame(bare_cr).unwrap_err();
+    assert!(
+        err.to_string().contains("bare CR or LF"),
+        "expected bare CR/LF error, got {err}"
+    );
+
+    // Chunk extension (;ext=val).
+    let chunk_ext =
+        b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n4;ext=val\r\ntest\r\n0\r\n\r\n";
+    let err = http::frame(chunk_ext).unwrap_err();
+    assert!(
+        err.to_string().contains("bad chunk size"),
+        "expected bad chunk size for chunk extension, got {err}"
+    );
+
+    // Chunk trailers after terminal 0-size chunk.
+    let chunk_trailer =
+        b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n4\r\ntest\r\n0\r\nX-Trailer: 1\r\n\r\n";
+    let err = http::frame(chunk_trailer).unwrap_err();
+    assert!(
+        err.to_string().contains("chunk trailers"),
+        "expected chunk trailers error, got {err}"
+    );
+}
+
+#[test]
+fn jsessionid_hole_rejects_cookie_injection_and_non_hex() {
+    let s = stmt();
+    let resp = chunked(&content_page(Page::Honest), 4000);
+
+    // 32-byte cookie injection with `; ` and another cookie pair.
+    let injected = "0123456789ABCDEF; EVIL=123456789";
+    assert_eq!(injected.len(), 32);
+    let injected_req = s.render(&[("JSESSIONID", injected)].into()).unwrap();
+    let err = s.check_plain(&injected_req, &resp).unwrap_err();
+    assert!(
+        err.to_string().contains("disallowed bytes"),
+        "expected disallowed bytes error, got {err}"
+    );
+
+    // Non-hex ASCII letters in 32-byte JSESSIONID hole.
+    let non_hex = "ZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZ";
+    let non_hex_req = s.render(&[("JSESSIONID", non_hex)].into()).unwrap();
+    assert!(s.check_plain(&non_hex_req, &resp).is_err());
+}
+
+#[test]
+fn reveal_json_error_is_static_and_never_echoes_input() {
+    let err = RevealMessage::from_json(r#"{"reveal": SUPER_SECRET_TOKEN_XYZ}"#).unwrap_err();
+    assert_eq!(err, ProofError::Protocol("invalid reveal JSON".into()));
+    assert!(!err.to_string().contains("SUPER_SECRET_TOKEN_XYZ"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn prover_caps_consecutive_empty_relay_chunks() {
+    struct EmptyRelay;
+    impl RelayTransport for EmptyRelay {
+        async fn send_bytes(&mut self, _bytes: &[u8]) -> vtop_proof::ProofResult<()> {
+            Ok(())
+        }
+        async fn recv_bytes(&mut self) -> vtop_proof::ProofResult<Option<Vec<u8>>> {
+            Ok(Some(Vec::new()))
+        }
+    }
+    let mut relay = EmptyRelay;
+    let err = fetch_over_relay(&mut relay, &stmt(), SID, &fake::roots())
+        .await
+        .unwrap_err();
+    assert!(
+        err.to_string().contains("empty relay chunks"),
+        "expected empty relay chunks cap error, got {err}"
+    );
+}
+
+/// Extracts the concatenated plaintext handshake payload bytes and record offsets from a
+/// direction's TLS wire transcript, and rebuilds that handshake flight as a single TLS 1.2
+/// handshake record followed by the remaining records (CCS, Finished, AppData).
+fn rewrite_handshake_flight(wire: &[u8], f: impl FnOnce(Vec<u8>) -> Vec<u8>) -> Vec<u8> {
+    let mut pos = 0usize;
+    let mut hs_bytes = Vec::new();
+    while pos + 5 <= wire.len() && wire[pos] == 0x16 {
+        let len = u16::from_be_bytes([wire[pos + 3], wire[pos + 4]]) as usize;
+        hs_bytes.extend_from_slice(&wire[pos + 5..pos + 5 + len]);
+        pos += 5 + len;
+    }
+    let new_hs = f(hs_bytes);
+    let mut out = Vec::with_capacity(5 + new_hs.len() + (wire.len() - pos));
+    out.extend_from_slice(&[0x16, 0x03, 0x03]);
+    out.extend_from_slice(&(new_hs.len() as u16).to_be_bytes());
+    out.extend_from_slice(&new_hs);
+    out.extend_from_slice(&wire[pos..]);
+    out
+}
+
+/// Replaces the body of the `msg_idx`-th handshake message in a concatenated handshake stream.
+fn replace_hs_msg(hs: &[u8], msg_idx: usize, f: impl Fn(&[u8]) -> Vec<u8>) -> Vec<u8> {
+    let mut pos = 0usize;
+    let mut idx = 0usize;
+    let mut out = Vec::new();
+    while pos + 4 <= hs.len() {
+        let msg_type = hs[pos];
+        let len =
+            ((hs[pos + 1] as usize) << 16) | ((hs[pos + 2] as usize) << 8) | (hs[pos + 3] as usize);
+        let body = &hs[pos + 4..pos + 4 + len];
+        if idx == msg_idx {
+            let new_body = f(body);
+            out.push(msg_type);
+            out.push(((new_body.len() >> 16) & 0xff) as u8);
+            out.push(((new_body.len() >> 8) & 0xff) as u8);
+            out.push((new_body.len() & 0xff) as u8);
+            out.extend_from_slice(&new_body);
+        } else {
+            out.extend_from_slice(&hs[pos..pos + 4 + len]);
+        }
+        pos += 4 + len;
+        idx += 1;
+    }
+    out
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn tls12_rejects_missing_ems_duplicate_extensions_and_bad_ske_cke_points() {
+    let (relay, captured) = run_honest(Page::Honest, SID).await;
+    let captured = captured.unwrap();
+
+    // 1. ServerHello missing EMS: rewrite extension type 0x0017 -> 0x9999 in ServerHello.
+    let s2c_no_ems = rewrite_handshake_flight(&relay.s2c, |hs| {
+        replace_hs_msg(&hs, 0, |sh| {
+            let mut sh = sh.to_vec();
+            let sid_len = sh[34] as usize;
+            let exts_start = 35 + sid_len + 3 + 2;
+            let mut p = exts_start;
+            while p + 4 <= sh.len() {
+                let ty = u16::from_be_bytes([sh[p], sh[p + 1]]);
+                let elen = u16::from_be_bytes([sh[p + 2], sh[p + 3]]) as usize;
+                if ty == 0x0017 {
+                    sh[p] = 0x99;
+                    sh[p + 1] = 0x99;
+                }
+                p += 4 + elen;
+            }
+            sh
+        })
+    });
+    let err = tls12::verify(
+        &relay.c2s,
+        &s2c_no_ems,
+        &captured.scalar,
+        &stmt(),
+        &fake::roots(),
+        now_unix(),
+    )
+    .unwrap_err();
+    assert!(
+        matches!(err, ProofError::TlsHandshake(_)) && err.to_string().contains("EMS"),
+        "expected missing EMS error, got {err:?}"
+    );
+
+    // 2. Duplicate extension in ServerHello (append a second 0x0017 EMS extension).
+    let s2c_dup_ext = rewrite_handshake_flight(&relay.s2c, |hs| {
+        replace_hs_msg(&hs, 0, |sh| {
+            let mut sh = sh.to_vec();
+            let sid_len = sh[34] as usize;
+            let exts_len_at = 35 + sid_len + 3;
+            let old_len = u16::from_be_bytes([sh[exts_len_at], sh[exts_len_at + 1]]);
+            let new_len = old_len + 4;
+            sh[exts_len_at..exts_len_at + 2].copy_from_slice(&new_len.to_be_bytes());
+            sh.extend_from_slice(&[0x00, 0x17, 0x00, 0x00]);
+            sh
+        })
+    });
+    let err = tls12::verify(
+        &relay.c2s,
+        &s2c_dup_ext,
+        &captured.scalar,
+        &stmt(),
+        &fake::roots(),
+        now_unix(),
+    )
+    .unwrap_err();
+    assert!(
+        matches!(err, ProofError::TlsHandshake(_)) && err.to_string().contains("duplicate"),
+        "expected duplicate extension error, got {err:?}"
+    );
+
+    // 3. Bad SKE point: flip uncompressed prefix 0x04 -> 0x02 in ServerKeyExchange (msg 2).
+    let s2c_bad_ske = rewrite_handshake_flight(&relay.s2c, |hs| {
+        replace_hs_msg(&hs, 2, |ske| {
+            let mut ske = ske.to_vec();
+            ske[4] = 0x02;
+            ske
+        })
+    });
+    let err = tls12::verify(
+        &relay.c2s,
+        &s2c_bad_ske,
+        &captured.scalar,
+        &stmt(),
+        &fake::roots(),
+        now_unix(),
+    )
+    .unwrap_err();
+    assert!(
+        matches!(err, ProofError::TlsHandshake(_)) && err.to_string().contains("SKE"),
+        "expected bad SKE point error, got {err:?}"
+    );
+
+    // 4. Bad CKE point: flip uncompressed prefix 0x04 -> 0x02 in ClientKeyExchange (msg 1).
+    let c2s_bad_cke = rewrite_handshake_flight(&relay.c2s, |hs| {
+        replace_hs_msg(&hs, 1, |cke| {
+            let mut cke = cke.to_vec();
+            cke[1] = 0x02;
+            cke
+        })
+    });
+    let err = tls12::verify(
+        &c2s_bad_cke,
+        &relay.s2c,
+        &captured.scalar,
+        &stmt(),
+        &fake::roots(),
+        now_unix(),
+    )
+    .unwrap_err();
+    assert!(
+        matches!(err, ProofError::TlsHandshake(_)) && err.to_string().contains("CKE"),
+        "expected bad CKE point error, got {err:?}"
+    );
+
+    // 5. Unnegotiated CertificateStatus (5th message injected without status_request in SH).
+    let s2c_unsolicited_ocsp = rewrite_handshake_flight(&relay.s2c, |hs| {
+        let mut pos = 0usize;
+        let mut idx = 0usize;
+        let mut out = Vec::new();
+        while pos + 4 <= hs.len() {
+            let len = ((hs[pos + 1] as usize) << 16)
+                | ((hs[pos + 2] as usize) << 8)
+                | (hs[pos + 3] as usize);
+            out.extend_from_slice(&hs[pos..pos + 4 + len]);
+            if idx == 1 {
+                // Insert CertificateStatus (0x16) right after Certificate (idx 1).
+                let cs_body = [0x01u8, 0x00, 0x00, 0x03, 0x30, 0x01, 0x00];
+                out.push(0x16);
+                out.push(0);
+                out.push(0);
+                out.push(cs_body.len() as u8);
+                out.extend_from_slice(&cs_body);
+            }
+            pos += 4 + len;
+            idx += 1;
+        }
+        out
+    });
+    let err = tls12::verify(
+        &relay.c2s,
+        &s2c_unsolicited_ocsp,
+        &captured.scalar,
+        &stmt(),
+        &fake::roots(),
+        now_unix(),
+    )
+    .unwrap_err();
+    assert!(
+        matches!(err, ProofError::TlsHandshake(_)) && err.to_string().contains("CertificateStatus"),
+        "expected unsolicited CertificateStatus error, got {err:?}"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn ocsp_stapling_five_handshake_messages_verifies_end_to_end() {
+    use rustls::{
+        ServerConfig, ServerConnection,
+        crypto::ring,
+        pki_types::{CertificateDer, PrivateKeyDer},
+    };
+    use std::io::{Read, Write};
+    use std::sync::Arc;
+    use tokio::net::TcpListener;
+
+    let mut provider = ring::default_provider();
+    provider.cipher_suites = vec![ring::cipher_suite::TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256];
+    provider.kx_groups = vec![ring::kx_group::SECP256R1];
+
+    let server_der = include_bytes!("../assets/fake/server.der");
+    let server_key_der = include_bytes!("../assets/fake/server-key.der");
+    let ocsp_bytes = vec![0x30u8, 0x03, 0x0a, 0x01, 0x00];
+
+    let config = Arc::new(
+        ServerConfig::builder_with_provider(Arc::new(provider))
+            .with_protocol_versions(&[&rustls::version::TLS12])
+            .unwrap()
+            .with_no_client_auth()
+            .with_single_cert_with_ocsp(
+                vec![CertificateDer::from(server_der.to_vec())],
+                PrivateKeyDer::Pkcs8(server_key_der.to_vec().into()),
+                ocsp_bytes,
+            )
+            .unwrap(),
+    );
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        let Ok((mut sock, _)) = listener.accept().await else {
+            return;
+        };
+        let mut conn = ServerConnection::new(config).unwrap();
+        let mut req = Vec::new();
+        let mut wire = [0u8; 4096];
+        let mut plain = [0u8; 4096];
+        while !req.windows(4).any(|w| w == b"\r\n\r\n") {
+            let n = sock.read(&mut wire).await.unwrap();
+            if n == 0 {
+                return;
+            }
+            let mut slice = &wire[..n];
+            while !slice.is_empty() {
+                conn.read_tls(&mut slice).unwrap();
+                conn.process_new_packets().unwrap();
+                while let Ok(k) = conn.reader().read(&mut plain) {
+                    if k == 0 {
+                        break;
+                    }
+                    req.extend_from_slice(&plain[..k]);
+                }
+            }
+            let mut out = Vec::new();
+            while conn.wants_write() {
+                conn.write_tls(&mut out).unwrap();
+            }
+            if !out.is_empty() {
+                sock.write_all(&out).await.unwrap();
+            }
+        }
+        let body = chunked(&content_page(Page::Honest), 4000);
+        conn.writer().write_all(&body).unwrap();
+        conn.send_close_notify();
+        let mut out = Vec::new();
+        while conn.wants_write() {
+            conn.write_tls(&mut out).unwrap();
+        }
+        sock.write_all(&out).await.unwrap();
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "best-effort shutdown in test server"
+        )]
+        let _ = sock.shutdown().await;
+    });
+
+    let mut relay = RecordingRelay::connect(addr).await;
+    let captured = fetch_over_relay(&mut relay, &stmt(), SID, &fake::roots())
+        .await
+        .expect("prover should succeed with OCSP stapling");
+    let verified = tls12::verify(
+        &relay.c2s,
+        &relay.s2c,
+        &captured.scalar,
+        &stmt(),
+        &fake::roots(),
+        now_unix(),
+    )
+    .expect("verifier should accept 5-message OCSP-stapled TLS 1.2 handshake");
+    assert_eq!(verified.page["regno"], ME);
 }

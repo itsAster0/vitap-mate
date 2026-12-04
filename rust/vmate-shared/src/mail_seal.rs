@@ -105,6 +105,9 @@ pub fn seal_with(
     let ephemeral = StaticSecret::from(ephemeral_secret);
     let ephemeral_public = PublicKey::from(&ephemeral).to_bytes();
     let shared = ephemeral.diffie_hellman(&PublicKey::from(recipient));
+    if !shared.was_contributory() {
+        return Err(SealError::Rejected);
+    }
     let ciphertext = cipher(shared.as_bytes(), &ephemeral_public, &recipient)?
         .encrypt(
             &Nonce::from(nonce),
@@ -136,6 +139,9 @@ pub fn open(secret: &str, mailbox_id: &str, sealed: &str) -> Result<Vec<u8>, Sea
         return Err(SealError::Malformed);
     }
     let shared = secret.diffie_hellman(&PublicKey::from(*ephemeral));
+    if !shared.was_contributory() {
+        return Err(SealError::Rejected);
+    }
     cipher(shared.as_bytes(), ephemeral, &recipient)?
         .decrypt(
             &Nonce::from(*nonce),
@@ -292,5 +298,20 @@ mod tests {
                 .encode(PublicKey::from(&StaticSecret::from(key32(&secret).unwrap())).as_bytes()),
             public
         );
+    }
+
+    #[test]
+    fn non_contributory_all_zero_public_key_is_rejected() {
+        let zero_pub = URL_SAFE_NO_PAD.encode([0u8; 32]);
+        assert_eq!(seal(&zero_pub, "abc", b"123456"), Err(SealError::Rejected));
+
+        let (secret, _public) = generate_keypair();
+        let mut forged = Vec::with_capacity(HEADER_LEN + 16);
+        forged.push(VERSION);
+        forged.extend_from_slice(&[0u8; 32]); // all-zero ephemeral public key
+        forged.extend_from_slice(&[0u8; 12]); // nonce
+        forged.extend_from_slice(&[0u8; 16]); // tag-sized ciphertext
+        let encoded = URL_SAFE_NO_PAD.encode(forged);
+        assert_eq!(open(&secret, "abc", &encoded), Err(SealError::Rejected));
     }
 }

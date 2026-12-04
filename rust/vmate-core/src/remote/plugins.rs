@@ -8,7 +8,7 @@ use std::sync::Arc;
 use futures::future::BoxFuture;
 
 use crate::Core;
-use crate::remote::account_proof::{ProofSocket, RelayCounters, failed};
+use crate::remote::account_proof::{ProofSocket, RelayCounters, SecretString, failed};
 use vmate_domain::policy::problem::CoreError;
 
 /// Why an [`IdentityProver`] relay fetch failed.
@@ -45,7 +45,7 @@ pub(crate) trait IdentityProver: Send + Sync {
     fn check_available(&self) -> Result<(), CoreError>;
 
     /// Extracts VTOP's `JSESSIONID` if its shape can be carried by the prover.
-    fn session_id(&self, cookies: &str) -> Option<String>;
+    fn session_id(&self, cookies: &str) -> Option<SecretString>;
 
     /// Prepares the proof target, roots and statement before opening the WebSocket.
     fn prepare(
@@ -53,7 +53,7 @@ pub(crate) trait IdentityProver: Send + Sync {
         core: &Core,
         ticket: &str,
         device: &str,
-        session_id: String,
+        session_id: SecretString,
     ) -> Result<Box<dyn PreparedProof>, CoreError>;
 }
 
@@ -76,7 +76,7 @@ pub(crate) struct BurnProver;
 struct BurnPrepared {
     stmt: vtop_proof::statement::Statement,
     roots: Vec<vtop_proof::CertificateDer<'static>>,
-    session_id: String,
+    session_id: SecretString,
 }
 
 #[cfg(feature = "proof")]
@@ -202,8 +202,10 @@ impl IdentityProver for BurnProver {
         Ok(())
     }
 
-    fn session_id(&self, cookies: &str) -> Option<String> {
-        vtop_proof::content::session_id(cookies).ok()
+    fn session_id(&self, cookies: &str) -> Option<SecretString> {
+        vtop_proof::content::session_id(cookies)
+            .ok()
+            .map(SecretString::new)
     }
 
     fn prepare(
@@ -211,7 +213,7 @@ impl IdentityProver for BurnProver {
         core: &Core,
         ticket: &str,
         device: &str,
-        session_id: String,
+        session_id: SecretString,
     ) -> Result<Box<dyn PreparedProof>, CoreError> {
         let binding = vtop_proof::content::binding(ticket, device);
         let (host, roots) = Self::proof_target(core)?;
@@ -235,7 +237,7 @@ impl IdentityProver for DisabledProver {
         Err(failed("account proof is unavailable in this build"))
     }
 
-    fn session_id(&self, _cookies: &str) -> Option<String> {
+    fn session_id(&self, _cookies: &str) -> Option<SecretString> {
         None
     }
 
@@ -244,7 +246,7 @@ impl IdentityProver for DisabledProver {
         _core: &Core,
         _ticket: &str,
         _device: &str,
-        _session_id: String,
+        _session_id: SecretString,
     ) -> Result<Box<dyn PreparedProof>, CoreError> {
         Err(failed("account proof is unavailable in this build"))
     }
@@ -261,7 +263,10 @@ mod tests {
         assert!(err.to_string().contains("unavailable"), "{err}");
         assert!(prover.session_id("JSESSIONID=abc").is_none());
         let core = Core::for_test(std::env::temp_dir());
-        let prep_err = prover.prepare(&core, "t", "d", "s".into()).err().unwrap();
+        let prep_err = prover
+            .prepare(&core, "t", "d", SecretString::new("s".into()))
+            .err()
+            .unwrap();
         assert!(prep_err.to_string().contains("unavailable"), "{prep_err}");
     }
 }

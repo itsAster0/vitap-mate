@@ -3,7 +3,7 @@
 use std::fmt;
 
 use serde::{Deserialize, Serialize};
-use zeroize::Zeroizing;
+use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 
 use crate::error::{ProofError, ProofResult};
 
@@ -14,12 +14,20 @@ pub const MAX_SERVER_BYTES: usize = 256 * 1024;
 
 /// Final message sent from the phone to the verifier after VTOP logout is confirmed.
 ///
-/// `Debug` redacts the scalar so it never lands in logs.
+/// `Debug` redacts the scalar so it never lands in logs, and `Drop` zeroizes the hex string.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RevealMessage {
     /// 64-char hex encoding of the 32-byte P-256 ephemeral ECDHE scalar.
     pub reveal: String,
 }
+
+impl Drop for RevealMessage {
+    fn drop(&mut self) {
+        self.reveal.zeroize();
+    }
+}
+
+impl ZeroizeOnDrop for RevealMessage {}
 
 impl fmt::Debug for RevealMessage {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -42,12 +50,11 @@ impl RevealMessage {
 
     pub fn to_json(&self) -> ProofResult<String> {
         serde_json::to_string(self)
-            .map_err(|e| ProofError::Protocol(format!("serialize reveal message: {e}")))
+            .map_err(|_| ProofError::Protocol("failed to serialize reveal JSON".into()))
     }
 
     pub fn from_json(text: &str) -> ProofResult<Self> {
-        serde_json::from_str(text)
-            .map_err(|e| ProofError::Protocol(format!("parse reveal message: {e}")))
+        serde_json::from_str(text).map_err(|_| ProofError::Protocol("invalid reveal JSON".into()))
     }
 }
 
@@ -65,6 +72,6 @@ pub fn decode_scalar(hex_str: &str) -> ProofResult<Zeroizing<[u8; 32]>> {
     }
     let mut out = Zeroizing::new([0u8; 32]);
     hex::decode_to_slice(hex_str, &mut *out)
-        .map_err(|e| ProofError::Protocol(format!("invalid reveal scalar hex: {e}")))?;
+        .map_err(|_| ProofError::Protocol("invalid reveal scalar hex".into()))?;
     Ok(out)
 }

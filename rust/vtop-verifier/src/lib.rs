@@ -3,6 +3,17 @@
 //! verdicts and owner hashes are Convex's, and it holds only the proofs in flight and
 //! `VERIFIER_TOKEN`, which Convex takes on its two proof routes only.
 
+#![forbid(unsafe_code)]
+#![cfg_attr(
+    not(test),
+    deny(
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::indexing_slicing,
+        clippy::panic
+    )
+)]
+
 pub mod config;
 pub mod convex;
 pub mod proof;
@@ -15,7 +26,7 @@ use axum::routing::get;
 
 use config::Config;
 use convex::ConvexLink;
-use proof::{ProofGate, ProofTarget};
+use proof::{ProofGate, ProofTarget, ProofTimeouts};
 use queue::Queue;
 
 pub struct AppState {
@@ -26,6 +37,7 @@ pub struct AppState {
     /// Proofs started per client address.
     pub gate: ProofGate,
     pub proxy_hops: usize,
+    pub timeouts: ProofTimeouts,
 }
 
 impl AppState {
@@ -36,6 +48,7 @@ impl AppState {
             queue: Queue::new(config.max_proofs, config.max_queue, config.queue_wait),
             gate: ProofGate::default(),
             proxy_hops: config.proxy_hops,
+            timeouts: ProofTimeouts::default(),
         }
     }
 }

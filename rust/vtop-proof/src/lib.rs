@@ -7,6 +7,15 @@
 //! ([`protocol::RevealMessage`]). The verifier replays the TLS 1.2 key schedule and record
 //! decryption over the recorded transcripts ([`tls12::verify`]) and enforces the `/vtop/content`
 //! statement policy ([`statement::Statement`], [`content::Content`]).
+//!
+//! # Egress trust assumption
+//!
+//! Because the prover knows its own ephemeral ECDHE scalar `x` and therefore derives both
+//! `client_write_key` and `server_write_key`, anyone who can tamper with or spoof the TCP stream
+//! between the verifier and VTOP after the handshake could forge server ApplicationData records
+//! under `server_write_key`. Consequently, **verifier → VTOP TCP and DNS integrity is
+//! security-critical**: the verifier itself must dial the real VTOP endpoint over a trusted
+//! egress path, and the verifier must never accept transcripts recorded by an untrusted relay.
 
 #![forbid(unsafe_code)]
 #![cfg_attr(
@@ -33,3 +42,4 @@ pub mod tls12;
 
 pub use error::{ProofError, ProofResult};
 pub use rustls_pki_types::{CertificateDer, TrustAnchor, UnixTime};
+pub use zeroize::Zeroizing;

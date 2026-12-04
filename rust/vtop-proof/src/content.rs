@@ -116,6 +116,7 @@ impl Content {
             Seg::Hole {
                 name: "JSESSIONID",
                 len: SESSION_LEN..=SESSION_LEN,
+                byte_ok: Some(|b| b.is_ascii_hexdigit()),
             },
             lit("\r\n\r\n"),
         ];

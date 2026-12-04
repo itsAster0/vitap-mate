@@ -21,11 +21,13 @@ use vtop_proof::{ProofError, ProofResult, tls12};
 
 use crate::AppState;
 use crate::convex::{ConvexError, ConvexLink, HttpConvex, PROOF_DONE, PROOF_TICKET, ProofDone};
-use crate::proof::{PER_ADDRESS, ProofGate, ProofTarget, client_address};
+use crate::proof::{
+    MAX_GATE_ENTRIES, PER_ADDRESS, ProofGate, ProofTarget, ProofTimeouts, client_address,
+};
 use crate::queue::{NoSlot, Queue};
 
 const DEVICE: &str = "0123456789abcdef0123456789abcdef";
-const TICKET: &str = "tk_Q2hhbGxlbmdlLXRpY2tldA";
+const TICKET: &str = "aabbccddeeff00112233445566778899";
 const TOKEN: &str = "verifier-token-verifier-token-verifier";
 
 /// Convex's proof routes: [`TICKET`] belongs to [`DEVICE`] once; verdicts are kept.
@@ -64,21 +66,38 @@ impl ConvexLink for FakeConvex {
 /// The verifier on a local port, holding proofs to a fake VTOP, with `queue`'s slots.
 async fn verifier(convex: Arc<FakeConvex>, queue: Queue) -> (SocketAddr, Arc<AppState>) {
     let vtop = fake::serve(Page::Honest).await;
+    verifier_with(convex, queue, vtop.to_string(), ProofTimeouts::default()).await
+}
+
+async fn verifier_with(
+    convex: Arc<FakeConvex>,
+    queue: Queue,
+    vtop_addr: String,
+    timeouts: ProofTimeouts,
+) -> (SocketAddr, Arc<AppState>) {
     let state = Arc::new(AppState {
         convex,
         proof: ProofTarget {
             host: fake::HOST.into(),
-            addr: vtop.to_string(),
+            addr: vtop_addr,
             anchors: tls12::anchors_from_certs(&fake::roots()).unwrap(),
         },
         queue,
         gate: ProofGate::default(),
         proxy_hops: 1,
+        timeouts,
     });
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let app = crate::router(state.clone());
-    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    tokio::spawn(async move {
+        axum::serve(
+            listener,
+            app.into_make_service_with_connect_info::<SocketAddr>(),
+        )
+        .await
+        .unwrap()
+    });
     (addr, state)
 }
 
@@ -364,7 +383,7 @@ async fn a_spent_or_unknown_ticket_is_refused_on_the_socket() {
     let convex = Arc::new(FakeConvex::default());
     convex.spent.lock().unwrap().push(TICKET.into());
     let (addr, _) = verifier(convex.clone(), queue()).await;
-    for ticket in [TICKET, "tk_someone-elses-ticket"] {
+    for ticket in [TICKET, "fedcba9876543210fedcba9876543210"] {
         let ws = open(addr, &format!("ticket={ticket}")).await.unwrap();
         assert_eq!(last_text(ws).await["code"], "challenge_invalid");
     }
@@ -401,8 +420,10 @@ async fn the_route_needs_a_good_ticket_and_room_in_line() {
     for bad in [
         String::new(),
         "ticket=short".into(),
+        "ticket=tk_Q2hhbGxlbmdlLXRpY2tldA".into(),
+        "ticket=AABBCCDDEEFF00112233445566778899".into(),
         "ticket=has%20a%20space-in-it-here".into(),
-        format!("ticket={}", "a".repeat(129)),
+        format!("ticket={}", "a".repeat(33)),
     ] {
         assert_eq!(status(open(addr, &bad).await), 400, "{bad}");
     }
@@ -426,10 +447,315 @@ fn an_address_gets_its_proofs_a_minute_and_the_proxys_entry_counts() {
     assert!(gate.allow("10.0.0.1".into(), start + Duration::from_secs(60)));
     let mut headers = HeaderMap::new();
     headers.insert("x-forwarded-for", "1.2.3.4, 10.0.0.1".parse().unwrap());
-    assert_eq!(client_address(&headers, 1), "10.0.0.1");
-    assert_eq!(client_address(&headers, 2), "1.2.3.4");
-    assert_eq!(client_address(&headers, 3), "1.2.3.4");
-    assert_eq!(client_address(&HeaderMap::new(), 1), "direct");
+    assert_eq!(client_address(&headers, 1, None), "10.0.0.1");
+    assert_eq!(client_address(&headers, 2, None), "1.2.3.4");
+    assert_eq!(client_address(&headers, 3, None), "1.2.3.4");
+    assert_eq!(client_address(&HeaderMap::new(), 1, None), "direct");
+}
+
+#[test]
+fn proof_gate_caps_burst_masks_ipv6_and_uses_peer_ip_when_hops_is_zero() {
+    let gate = ProofGate::default();
+    let start = Instant::now();
+
+    // 1. hops == 0 must use the actual peer IP and ignore X-Forwarded-For.
+    let mut spoofed = HeaderMap::new();
+    spoofed.insert("x-forwarded-for", "9.9.9.9".parse().unwrap());
+    let peer_a: SocketAddr = "203.0.113.10:40000".parse().unwrap();
+    let peer_b: SocketAddr = "203.0.113.11:40001".parse().unwrap();
+    assert_eq!(client_address(&spoofed, 0, Some(peer_a)), "203.0.113.10");
+    assert_eq!(client_address(&spoofed, 0, Some(peer_b)), "203.0.113.11");
+
+    // 2. IPv6 addresses in the same /64 share one rate-limit bucket.
+    let v6_a = "2001:db8:abcd:1234::1".to_string();
+    let v6_b = "2001:db8:abcd:1234:ffff:ffff:ffff:ffff".to_string();
+    for _ in 0..PER_ADDRESS {
+        assert!(gate.allow(v6_a.clone(), start));
+    }
+    assert!(
+        !gate.allow(v6_b, start),
+        "different host in same IPv6 /64 must share rate limit"
+    );
+
+    // 3. Overlong or malformed address strings are normalized and bounded.
+    let mut garbage_headers = HeaderMap::new();
+    garbage_headers.insert("x-forwarded-for", "x".repeat(200).parse().unwrap());
+    assert_eq!(
+        client_address(&garbage_headers, 1, Some(peer_a)),
+        "203.0.113.10"
+    );
+
+    // 4. >10k distinct IP burst: fills up to MAX_GATE_ENTRIES, then fails closed without
+    //    unbounded growth or O(N) retain thrashing, and recovers after the minute window.
+    let burst_gate = ProofGate::default();
+    for i in 0..MAX_GATE_ENTRIES {
+        let ip = format!("10.{}.{}.{}", (i >> 16) & 0xff, (i >> 8) & 0xff, i & 0xff);
+        assert!(burst_gate.allow(ip, start), "entry {i} should fit");
+    }
+    // 10,001st..10,500th unique IPs in the same second fail closed immediately.
+    for i in MAX_GATE_ENTRIES..(MAX_GATE_ENTRIES + 500) {
+        let ip = format!("11.{}.{}.{}", (i >> 16) & 0xff, (i >> 8) & 0xff, i & 0xff);
+        assert!(
+            !burst_gate.allow(ip, start),
+            "burst entry {i} must fail closed at capacity"
+        );
+    }
+    // Existing IP already in the table still works up to PER_ADDRESS.
+    assert!(burst_gate.allow("10.0.0.0".into(), start));
+    // After 61 seconds, stale entries are pruned and new IPs are accepted again.
+    assert!(burst_gate.allow("192.0.2.1".into(), start + Duration::from_secs(61)));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn unknown_ticket_never_dials_vtop() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let vtop_addr = listener.local_addr().unwrap();
+    let dials = Arc::new(AtomicUsize::new(0));
+    let dials_bg = dials.clone();
+    tokio::spawn(async move {
+        while let Ok((_sock, _)) = listener.accept().await {
+            dials_bg.fetch_add(1, Ordering::SeqCst);
+        }
+    });
+
+    let convex = Arc::new(FakeConvex::default());
+    let (addr, _) = verifier_with(
+        convex,
+        queue(),
+        vtop_addr.to_string(),
+        ProofTimeouts::default(),
+    )
+    .await;
+    let ws = open(addr, "ticket=fedcba9876543210fedcba9876543210")
+        .await
+        .unwrap();
+    assert_eq!(last_text(ws).await["code"], "challenge_invalid");
+    assert_eq!(
+        dials.load(Ordering::SeqCst),
+        0,
+        "verifier must not dial VTOP before Convex validates the ticket"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn idle_timeout_fires_and_empty_binary_frames_do_not_reset_it() {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let vtop_addr = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        let Ok((_sock, _)) = listener.accept().await else {
+            return;
+        };
+        tokio::time::sleep(Duration::from_secs(5)).await;
+    });
+
+    let convex = Arc::new(FakeConvex::default());
+    let timeouts = ProofTimeouts {
+        dial: Duration::from_secs(2),
+        relay: Duration::from_secs(5),
+        idle: Duration::from_millis(120),
+        total: Duration::from_secs(5),
+        write: Duration::from_secs(2),
+    };
+    let (addr, state) =
+        verifier_with(convex.clone(), queue(), vtop_addr.to_string(), timeouts).await;
+    let mut ws = open(addr, &format!("ticket={TICKET}")).await.unwrap();
+    // Spam empty binary frames faster than `idle`: they MUST NOT reset the idle timer.
+    for _ in 0..4 {
+        if ws.send(WsMessage::Binary(Vec::new().into())).await.is_err() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(45)).await;
+    }
+    let answer = last_text(ws).await;
+    assert_eq!(answer["code"], "proof_failed");
+    assert!(
+        answer["error"]
+            .as_str()
+            .unwrap()
+            .contains("timed out waiting for prover"),
+        "{answer}"
+    );
+    assert_eq!(state.queue.free(), 4);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn relay_timeout_fires_when_vtop_never_closes() {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let vtop_addr = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        let Ok((_sock, _)) = listener.accept().await else {
+            return;
+        };
+        tokio::time::sleep(Duration::from_secs(5)).await;
+    });
+
+    let convex = Arc::new(FakeConvex::default());
+    let timeouts = ProofTimeouts {
+        dial: Duration::from_secs(2),
+        relay: Duration::from_millis(100),
+        idle: Duration::from_secs(5),
+        total: Duration::from_secs(5),
+        write: Duration::from_secs(2),
+    };
+    let (addr, state) = verifier_with(convex, queue(), vtop_addr.to_string(), timeouts).await;
+    let ws = open(addr, &format!("ticket={TICKET}")).await.unwrap();
+    let answer = last_text(ws).await;
+    assert_eq!(answer["code"], "proof_failed");
+    assert!(
+        answer["error"]
+            .as_str()
+            .unwrap()
+            .contains("VTOP relay timed out"),
+        "{answer}"
+    );
+    assert_eq!(state.queue.free(), 4);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn total_timeout_stops_trickle_peer() {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let vtop_addr = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        let Ok((mut sock, _)) = listener.accept().await else {
+            return;
+        };
+        use tokio::io::AsyncReadExt;
+        let mut buf = [0u8; 64];
+        while let Ok(n) = sock.read(&mut buf).await {
+            if n == 0 {
+                break;
+            }
+        }
+    });
+
+    let convex = Arc::new(FakeConvex::default());
+    let timeouts = ProofTimeouts {
+        dial: Duration::from_secs(2),
+        relay: Duration::from_secs(5),
+        idle: Duration::from_millis(120),
+        total: Duration::from_millis(180),
+        write: Duration::from_secs(2),
+    };
+    let (addr, state) = verifier_with(convex, queue(), vtop_addr.to_string(), timeouts).await;
+    let mut ws = open(addr, &format!("ticket={TICKET}")).await.unwrap();
+    // Trickle 1 byte every 50 ms (faster than `idle = 120ms`) until `total = 180ms` fires.
+    let trickler = tokio::spawn(async move {
+        for _ in 0..8 {
+            if ws.send(WsMessage::Binary(vec![0x16].into())).await.is_err() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        ws
+    });
+    let ws = trickler.await.unwrap();
+    let answer = last_text(ws).await;
+    assert_eq!(answer["code"], "proof_failed");
+    assert!(
+        answer["error"]
+            .as_str()
+            .unwrap()
+            .contains("proof timed out"),
+        "{answer}"
+    );
+    assert_eq!(state.queue.free(), 4);
+}
+
+#[tokio::test(start_paused = true)]
+async fn stalled_queue_ping_writer_times_out_and_frees_queue_place() {
+    use std::pin::Pin;
+    use std::task::{Context, Poll};
+
+    struct StalledSink;
+    impl futures::Sink<()> for StalledSink {
+        type Error = ();
+        fn poll_ready(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<Result<(), ()>> {
+            Poll::Pending
+        }
+        fn start_send(self: Pin<&mut Self>, _item: ()) -> Result<(), ()> {
+            Ok(())
+        }
+        fn poll_flush(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<Result<(), ()>> {
+            Poll::Pending
+        }
+        fn poll_close(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<Result<(), ()>> {
+            Poll::Pending
+        }
+    }
+
+    let queue = Queue::new(1, 8, Duration::from_secs(60));
+    let _held = hold(&queue, 1).await;
+    let mut sink = StalledSink;
+    let started = tokio::time::Instant::now();
+    let outcome = queue.enter(&mut sink, || ()).await.map(|_| ());
+    assert_eq!(outcome, Err(NoSlot::Gone));
+    // Fires at PING_EVERY (10s) + PING_WRITE_TIMEOUT (5s) = 15s, well before queue_wait (60s).
+    assert_eq!(
+        started.elapsed(),
+        crate::queue::PING_EVERY + crate::queue::PING_WRITE_TIMEOUT
+    );
+    assert_eq!(queue.waiting(), 0);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn hops_zero_rate_limits_by_real_peer_ip_ignoring_spoofed_xff() {
+    let vtop = fake::serve(Page::Honest).await;
+    let convex = Arc::new(FakeConvex::default());
+    let state = Arc::new(AppState {
+        convex,
+        proof: ProofTarget {
+            host: fake::HOST.into(),
+            addr: vtop.to_string(),
+            anchors: tls12::anchors_from_certs(&fake::roots()).unwrap(),
+        },
+        queue: Queue::new(1, 0, Duration::from_secs(1)),
+        gate: ProofGate::default(),
+        proxy_hops: 0,
+        timeouts: ProofTimeouts::default(),
+    });
+    let _held = hold(&state.queue, 1).await;
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let app = crate::router(state.clone());
+    tokio::spawn(async move {
+        axum::serve(
+            listener,
+            app.into_make_service_with_connect_info::<SocketAddr>(),
+        )
+        .await
+        .unwrap()
+    });
+
+    // Send PER_ADDRESS + 1 requests with distinct spoofed X-Forwarded-For headers:
+    // the first PER_ADDRESS pass the gate (and hit 503 queue full), and the next MUST hit 429
+    // because hops == 0 keys by the actual peer IP (127.0.0.1), ignoring X-Forwarded-For.
+    for i in 0..=PER_ADDRESS {
+        let req = tungstenite::http::Request::builder()
+            .uri(format!("ws://{addr}/proof?ticket={TICKET}"))
+            .header("host", addr.to_string())
+            .header("connection", "Upgrade")
+            .header("upgrade", "websocket")
+            .header("sec-websocket-version", "13")
+            .header("sec-websocket-key", "dGhlIHNhbXBsZSBub25jZQ==")
+            .header("x-forwarded-for", format!("198.51.100.{}", i + 1))
+            .body(())
+            .unwrap();
+        let code = status(
+            tokio_tungstenite::connect_async(req)
+                .await
+                .map(|(ws, _)| ws),
+        );
+        if i < PER_ADDRESS {
+            assert_eq!(code, 503, "request {i} should pass gate and hit queue full");
+        } else {
+            assert_eq!(
+                code, 429,
+                "request {i} should be rate limited by real peer IP despite rotating XFF"
+            );
+        }
+    }
 }
 
 /// A waiting socket's pings: the sink, and what it got (dropped, the sink fails).

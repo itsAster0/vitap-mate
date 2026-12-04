@@ -10,7 +10,7 @@ description = "The Burn-After-Proving verifier of a phone's account proof: state
 vtop-client = { path = "../vtop-client", features = ["reqwest"] }
 vmate-server = { path = "../vmate-server", features = ["http"] }
 vmate-shared = { path = "../vmate-shared" }
-vtop-proof = { path = "../vtop-proof" }
+vtop-proof = { path = "../vtop-proof", features = ["mozilla-roots"] }
 axum = { version = "0.8", features = ["ws"] }
 tokio = { workspace = true, features = ["rt-multi-thread", "macros", "net", "io-util", "signal", "time", "sync"] }
 tokio-util = { version = "0.7", features = ["rt"] }

@@ -13,19 +13,118 @@ use std::{
 
 use p256::{PublicKey, SecretKey, ecdh::diffie_hellman, elliptic_curve::sec1::ToEncodedPoint};
 use rustls::{
-    ClientConfig, ClientConnection, NamedGroup, RootCertStore,
-    client::Resumption,
-    crypto::{ActiveKeyExchange, SharedSecret, SupportedKxGroup, ring},
-    pki_types::{CertificateDer, ServerName, pem::PemObject},
+    ClientConfig, ClientConnection, DigitallySignedStruct, NamedGroup, SignatureScheme,
+    client::{
+        Resumption,
+        danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier},
+    },
+    crypto::{
+        ActiveKeyExchange, SharedSecret, SupportedKxGroup, WebPkiSupportedAlgorithms, ring,
+        verify_tls12_signature,
+    },
+    pki_types::{CertificateDer, ServerName, TrustAnchor, UnixTime, pem::PemObject},
 };
+use webpki::{ALL_VERIFICATION_ALGS, EndEntityCert, KeyUsage, anchor_from_trusted_cert};
 use zeroize::Zeroizing;
 
 use crate::{
     content::SECTIGO_DV_R36,
     error::{ProofError, ProofResult},
+    pattern,
     protocol::MAX_SERVER_BYTES,
     statement::{Proven, Statement},
+    tls12,
 };
+
+/// Maximum rejection-sampling iterations for P-256 scalar generation.
+const MAX_KEYGEN_ATTEMPTS: usize = 16;
+/// Maximum consecutive empty binary chunks accepted from the relay before aborting.
+const MAX_EMPTY_CHUNKS: usize = 16;
+
+/// Certificate verifier that trusts only `anchors` (the phone's OS trust roots or test roots)
+/// and supplies the bundled Sectigo certificate strictly as an **intermediate** (matching
+/// [`tls12::verify_with_anchors`]), never as a trust anchor.
+#[derive(Debug)]
+struct IntermediateCertVerifier {
+    anchors: Vec<TrustAnchor<'static>>,
+    bundled_intermediate: CertificateDer<'static>,
+    signature_algs: WebPkiSupportedAlgorithms,
+}
+
+impl IntermediateCertVerifier {
+    fn new(roots: &[CertificateDer<'_>]) -> ProofResult<Self> {
+        // Skip unparsable legacy entries from a device's system CA store while strictly
+        // validating the bundled Sectigo intermediate below.
+        let anchors: Vec<TrustAnchor<'static>> = roots
+            .iter()
+            .filter_map(|cert| anchor_from_trusted_cert(cert).ok().map(|a| a.to_owned()))
+            .collect();
+        let bundled_intermediate = CertificateDer::from_pem_slice(SECTIGO_DV_R36.as_bytes())
+            .map_err(|e| ProofError::Certificate(format!("bad bundled intermediate PEM: {e}")))?;
+        Ok(Self {
+            anchors,
+            bundled_intermediate,
+            signature_algs: ring::default_provider().signature_verification_algorithms,
+        })
+    }
+}
+
+impl ServerCertVerifier for IntermediateCertVerifier {
+    fn verify_server_cert(
+        &self,
+        end_entity: &CertificateDer<'_>,
+        intermediates: &[CertificateDer<'_>],
+        server_name: &ServerName<'_>,
+        _ocsp_response: &[u8],
+        now: UnixTime,
+    ) -> Result<ServerCertVerified, rustls::Error> {
+        let cert = EndEntityCert::try_from(end_entity).map_err(|_| {
+            rustls::Error::InvalidCertificate(rustls::CertificateError::BadEncoding)
+        })?;
+        let mut all_intermediates = Vec::with_capacity(intermediates.len() + 1);
+        all_intermediates.extend(intermediates.iter().cloned());
+        all_intermediates.push(self.bundled_intermediate.clone());
+        cert.verify_for_usage(
+            ALL_VERIFICATION_ALGS,
+            &self.anchors,
+            &all_intermediates,
+            now,
+            KeyUsage::server_auth(),
+            None,
+            None,
+        )
+        .map_err(|_| rustls::Error::InvalidCertificate(rustls::CertificateError::UnknownIssuer))?;
+        cert.verify_is_valid_for_subject_name(server_name)
+            .map_err(|_| {
+                rustls::Error::InvalidCertificate(rustls::CertificateError::NotValidForName)
+            })?;
+        Ok(ServerCertVerified::assertion())
+    }
+
+    fn verify_tls12_signature(
+        &self,
+        message: &[u8],
+        cert: &CertificateDer<'_>,
+        dss: &DigitallySignedStruct,
+    ) -> Result<HandshakeSignatureValid, rustls::Error> {
+        verify_tls12_signature(message, cert, dss, &self.signature_algs)
+    }
+
+    fn verify_tls13_signature(
+        &self,
+        _message: &[u8],
+        _cert: &CertificateDer<'_>,
+        _dss: &DigitallySignedStruct,
+    ) -> Result<HandshakeSignatureValid, rustls::Error> {
+        Err(rustls::Error::InvalidMessage(
+            rustls::InvalidMessage::UnknownProtocolVersion,
+        ))
+    }
+
+    fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
+        self.signature_algs.supported_schemes()
+    }
+}
 
 type ScalarSlot = Arc<Mutex<Option<Zeroizing<[u8; 32]>>>>;
 
@@ -67,14 +166,19 @@ struct ActiveP256 {
 impl SupportedKxGroup for CaptureP256 {
     fn start(&self) -> Result<Box<dyn ActiveKeyExchange>, rustls::Error> {
         let mut raw = Zeroizing::new([0u8; 32]);
-        let secret = loop {
+        let mut secret = None;
+        for _ in 0..MAX_KEYGEN_ATTEMPTS {
             getrandom::fill(&mut *raw).map_err(|e| {
                 rustls::Error::General(format!("OS randomness failed for P-256 keygen: {e}"))
             })?;
             if let Ok(sk) = SecretKey::from_slice(&*raw) {
-                break sk;
+                secret = Some(sk);
+                break;
             }
-        };
+        }
+        let secret = secret.ok_or_else(|| {
+            rustls::Error::General("P-256 keygen failed after repeated attempts".into())
+        })?;
         let pub_key = secret
             .public_key()
             .to_encoded_point(false)
@@ -160,17 +264,16 @@ pub async fn fetch_over_relay<R: RelayTransport>(
     roots: &[CertificateDer<'_>],
 ) -> ProofResult<CapturedProof> {
     let values: BTreeMap<&str, &str> = [("JSESSIONID", jsessionid)].into();
-    let request_bytes = statement.render(&values)?;
+    let request_bytes = Zeroizing::new(statement.render(&values)?);
+    let req_match = pattern::match_plain(&request_bytes, &statement.request)
+        .map_err(|e| ProofError::Statement(format!("request: {e}")))?;
+    if req_match.end != request_bytes.len() {
+        return Err(ProofError::Statement(
+            "request has bytes after the pattern".into(),
+        ));
+    }
 
-    let mut root_store = RootCertStore::empty();
-    // Skip unparsable legacy entries from a device's system CA store while strictly validating
-    // the bundled Sectigo intermediate below.
-    let _ = root_store.add_parsable_certificates(roots.iter().cloned());
-    let bundled = CertificateDer::from_pem_slice(SECTIGO_DV_R36.as_bytes())
-        .map_err(|e| ProofError::Certificate(format!("bad bundled intermediate PEM: {e}")))?;
-    root_store
-        .add(bundled)
-        .map_err(|e| ProofError::Certificate(format!("bad bundled intermediate cert: {e}")))?;
+    let verifier = IntermediateCertVerifier::new(roots)?;
 
     let mut provider = ring::default_provider();
     provider.cipher_suites = vec![ring::cipher_suite::TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256];
@@ -179,7 +282,8 @@ pub async fn fetch_over_relay<R: RelayTransport>(
     let mut config = ClientConfig::builder_with_provider(Arc::new(provider))
         .with_protocol_versions(&[&rustls::version::TLS12])
         .map_err(|e| ProofError::Prover(format!("TLS 1.2 config error: {e}")))?
-        .with_root_certificates(root_store)
+        .dangerous()
+        .with_custom_certificate_verifier(Arc::new(verifier))
         .with_no_client_auth();
     config.resumption = Resumption::disabled();
 
@@ -193,18 +297,49 @@ pub async fn fetch_over_relay<R: RelayTransport>(
     })
     .map_err(|e| ProofError::Prover(format!("TLS client init failed: {e}")))?;
 
-    // 1. Complete the TLS 1.2 handshake.
+    // 1. Complete the TLS 1.2 handshake and verify EMS was negotiated before sending any cookie.
     flush_tls(&mut conn, relay).await?;
+    let mut s2c_hs_wire = Vec::new();
+    let mut empty_chunks = 0usize;
     while conn.is_handshaking() {
         let Some(chunk) = relay.recv_bytes().await? else {
             return Err(ProofError::Prover(
                 "relay closed during TLS handshake".into(),
             ));
         };
+        if chunk.is_empty() {
+            empty_chunks += 1;
+            if empty_chunks > MAX_EMPTY_CHUNKS {
+                return Err(ProofError::Prover(
+                    "too many empty relay chunks during TLS handshake".into(),
+                ));
+            }
+            continue;
+        }
+        empty_chunks = 0;
+        if s2c_hs_wire.len().saturating_add(chunk.len()) > MAX_SERVER_BYTES {
+            return Err(ProofError::Oversized {
+                direction: "server",
+                len: s2c_hs_wire.len().saturating_add(chunk.len()),
+                max: MAX_SERVER_BYTES,
+            });
+        }
+        s2c_hs_wire.extend_from_slice(&chunk);
         let mut response_discard = Vec::new();
-        let _ = feed_tls(&mut conn, &slot, &chunk, &mut response_discard)?;
+        let peer_closed = feed_tls(&mut conn, &slot, &chunk, &mut response_discard)?;
+        if !response_discard.is_empty() {
+            return Err(ProofError::Prover(
+                "unexpected coalesced plaintext during TLS handshake".into(),
+            ));
+        }
+        if peer_closed {
+            return Err(ProofError::Prover(
+                "peer closed connection during TLS handshake".into(),
+            ));
+        }
         flush_tls(&mut conn, relay).await?;
     }
+    tls12::verify_server_hello_ems(&s2c_hs_wire)?;
 
     // 2. Send the exact HTTP request.
     conn.writer()
@@ -215,10 +350,21 @@ pub async fn fetch_over_relay<R: RelayTransport>(
     // 3. Read the full HTTP response until close_notify or EOF.
     let mut response_bytes = Vec::new();
     let mut peer_closed = drain_plaintext(&mut conn, &mut response_bytes)?;
+    empty_chunks = 0;
     while !peer_closed {
         let Some(chunk) = relay.recv_bytes().await? else {
             break;
         };
+        if chunk.is_empty() {
+            empty_chunks += 1;
+            if empty_chunks > MAX_EMPTY_CHUNKS {
+                return Err(ProofError::Prover(
+                    "too many empty relay chunks during response".into(),
+                ));
+            }
+            continue;
+        }
+        empty_chunks = 0;
         peer_closed = feed_tls(&mut conn, &slot, &chunk, &mut response_bytes)?;
         if conn.wants_write() {
             flush_tls(&mut conn, relay).await?;

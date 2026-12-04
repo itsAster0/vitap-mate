@@ -332,6 +332,9 @@ impl SessionManager {
     }
 
     pub fn set_cookie_external(&mut self, external: bool) {
+        if !external {
+            self.external_cookie_header = None;
+        }
         let csrf_token = self.csrf_token();
         self.state = match (external, &self.state, csrf_token) {
             (true, _, csrf_token) => AuthState::Restored { csrf_token },
@@ -449,10 +452,13 @@ mod tests {
     #[test]
     fn leaving_external_mode_keeps_an_authenticated_session() {
         let mut session = SessionManager::new();
+        session.set_external_cookie_header("JSESSIONID=stale".to_string());
+        assert_eq!(session.external_cookie_header(), Some("JSESSIONID=stale"));
         session.set_csrf_token("csrf".to_string());
         session.set_authenticated(true);
         session.set_cookie_external(false);
         assert!(session.is_authenticated());
+        assert_eq!(session.external_cookie_header(), None);
     }
 
     #[test]

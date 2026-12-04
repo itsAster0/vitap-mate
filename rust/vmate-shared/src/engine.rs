@@ -15,8 +15,6 @@ pub const LOGIN: &str = "/engine/login";
 /// mail-otp routes: `{cookies}` answers `{ownerHash, registrationNumber}`,
 /// `401` when VTOP refuses it.
 pub const MAIL_OWNER: &str = "/internal/mail-otp/owner";
-/// Legacy engine proof route (superseded by `vtop-verifier`'s Burn-After-Proving `/proof`).
-pub const PROOF_VERIFY: &str = "/engine/proof";
 /// Engine: evicts the MCP server's in-memory session and key caches for the
 /// given SHA-256 hex key hashes.
 pub const MCP_EVICT: &str = "/engine/mcp/evict";
@@ -26,7 +24,9 @@ pub const LOGIN_DONE: &str = "/internal/accounts/login-done";
 pub const OTP_AWAIT: &str = "/internal/mail-otp/await";
 
 /// Either fresh cookies from a client, or an account's cached session.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+///
+/// Custom `Debug` redacts `cookies` and `sealed_session` so session material never lands in logs.
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SessionCheck {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -39,6 +39,21 @@ pub struct SessionCheck {
     /// Whether to seal and return `sealedSession`; omitted defaults to `true`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seal: Option<bool>,
+}
+
+impl std::fmt::Debug for SessionCheck {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("SessionCheck")
+            .field("cookies", &self.cookies.as_ref().map(|_| "<redacted>"))
+            .field(
+                "sealed_session",
+                &self.sealed_session.as_ref().map(|_| "<redacted>"),
+            )
+            .field("account", &self.account)
+            .field("seal", &self.seal)
+            .finish()
+    }
 }
 
 /// Request body of [`MCP_EVICT`]: SHA-256 hex hashes of access keys whose RAM
@@ -58,21 +73,6 @@ pub enum SessionStatus {
     Expired,
     /// VTOP could not be asked.
     Unknown,
-}
-
-/// How a [`PROOF_VERIFY`] ended: the regno it proved and its owner hash, or
-/// why there is no proof (never the session: the engine never sees it).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "status", rename_all = "snake_case")]
-pub enum ProofVerdict {
-    #[serde(rename_all = "camelCase")]
-    Ok {
-        registration_number: String,
-        owner_hash: String,
-    },
-    Failed {
-        reason: String,
-    },
 }
 
 /// No `Debug`: it holds cookies.
@@ -366,5 +366,19 @@ mod tests {
             serde_json::to_value(&check).unwrap(),
             serde_json::json!({"cookies": "A=1"})
         );
+    }
+
+    #[test]
+    fn session_check_debug_redacts_cookies_and_sealed_session() {
+        let check = SessionCheck {
+            cookies: Some("JSESSIONID=super-secret-cookie".into()),
+            sealed_session: Some("sealed-blob-secret".into()),
+            account: Some("acct1".into()),
+            seal: Some(true),
+        };
+        let shown = format!("{check:?}");
+        assert!(!shown.contains("super-secret-cookie"), "{shown}");
+        assert!(!shown.contains("sealed-blob-secret"), "{shown}");
+        assert!(shown.contains("<redacted>"), "{shown}");
     }
 }

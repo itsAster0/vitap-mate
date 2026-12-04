@@ -18,9 +18,11 @@ pub enum Seg {
     /// Zero or more ASCII whitespace bytes.
     Ws,
     /// A run of bytes with a length in `len`. Always followed by a `Lit`.
+    /// When `byte_ok` is `Some`, every byte inside the hole must satisfy it.
     Hole {
         name: &'static str,
         len: RangeInclusive<usize>,
+        byte_ok: Option<ByteOk>,
     },
     /// Bytes, each `byte_ok`, 1 to `max` of them, the whole `ok`.
     /// Followed by a `Lit` whose first byte is not `byte_ok`.
@@ -72,7 +74,7 @@ pub fn validate(segs: &[Seg]) -> ProofResult<()> {
             _ => None,
         };
         match seg {
-            Seg::Hole { name, len } => {
+            Seg::Hole { name, len, .. } => {
                 if next_lit.is_none() {
                     return Err(err(format!("hole {name} must be followed by a literal")));
                 }
@@ -178,7 +180,7 @@ pub fn match_plain(bytes: &[u8], segs: &[Seg]) -> ProofResult<Found> {
                     pos += 1;
                 }
             }
-            Seg::Hole { name, len } => {
+            Seg::Hole { name, len, byte_ok } => {
                 let Some(Seg::Lit(next)) = segs.get(i + 1) else {
                     return Err(err(format!("hole {name} is not followed by a literal")));
                 };
@@ -194,6 +196,13 @@ pub fn match_plain(bytes: &[u8], segs: &[Seg]) -> ProofResult<Found> {
                 let Some(at) = at else {
                     return Err(err(format!("hole {name} has no end within {len:?} bytes")));
                 };
+                if let Some(byte_ok) = byte_ok
+                    && !bytes
+                        .get(start..at)
+                        .is_some_and(|slice| slice.iter().copied().all(*byte_ok))
+                {
+                    return Err(err(format!("hole {name} contains disallowed bytes")));
+                }
                 pos = at;
                 f.holes.push((name, start..pos));
             }
@@ -256,6 +265,7 @@ pub fn template(text: &str, claims: &[Seg], holes: &[&'static str]) -> ProofResu
                             .find(|h| h == name)
                             .ok_or_else(|| err(format!("unknown hole {name}")))?,
                         len: min..=max,
+                        byte_ok: None,
                     });
                 }
                 ["claim", name] => segs.push(

@@ -49,7 +49,14 @@ pub fn frame(bytes: &[u8]) -> ProofResult<Framed> {
     let blank = find(bytes, b"\r\n\r\n", 0).ok_or_else(|| err("no end of response head"))?;
     let head_end = blank + 4;
     let head = ascii_text(bytes, 0..head_end).ok_or_else(|| err("response head is not ASCII"))?;
-    let mut lines = head.get(..blank).unwrap_or_default().split("\r\n");
+    let head_lines = head.get(..blank).unwrap_or_default();
+    if head_lines
+        .split("\r\n")
+        .any(|line| line.contains(['\r', '\n']))
+    {
+        return Err(err("bare CR or LF in the response head"));
+    }
+    let mut lines = head_lines.split("\r\n");
     let status_line = lines.next().unwrap_or("");
     let status = status_line
         .strip_prefix("HTTP/1.1 ")
@@ -61,9 +68,6 @@ pub fn frame(bytes: &[u8]) -> ProofResult<Framed> {
 
     let mut headers: Vec<(String, String)> = Vec::new();
     for line in lines {
-        if line.contains(['\r', '\n']) {
-            return Err(err("bare CR or LF in the response head"));
-        }
         let (name, value) = line
             .split_once(':')
             .ok_or_else(|| err("header without a colon"))?;

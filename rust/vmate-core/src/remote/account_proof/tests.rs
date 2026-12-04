@@ -583,9 +583,10 @@ async fn a_background_proof_out_of_time_fails_and_keeps_nothing() {
         .await
         .unwrap_err();
     assert!(error.to_string().contains("took too long"), "{error}");
-    // The socket waits for VTOP's session check, so the verifier never holds an idle one.
+    // The socket and ticket wait for VTOP's session check, so neither spends a ticket or holds
+    // an idle socket when the budget is already gone.
     assert_eq!(network.opened.lock().unwrap().len(), 0);
-    assert_eq!(paths(&edge), ["auth:proveStart"]);
+    assert!(paths(&edge).is_empty(), "{:?}", paths(&edge));
     assert!(core.device().refresh.is_none());
 }
 
@@ -612,4 +613,349 @@ async fn a_call_started_during_a_background_proof_waits_for_its_jwt() {
             "devices:info"
         ]
     );
+}
+
+type RecordedHops = Arc<Mutex<Vec<(String, String, Option<String>)>>>;
+type HopResult = Result<vtop_client::client::HopResponse, vtop_client::client::TransportError>;
+type HopHandler = Arc<
+    dyn Fn(usize, vtop_client::client::Hop) -> futures::future::BoxFuture<'static, HopResult>
+        + Send
+        + Sync,
+>;
+
+/// Custom VTOP HTTP transport for burn-after-proving regression tests so each hop
+/// (verify_session, logout_session, confirm_logged_out_session) can be scripted deterministically.
+struct ScriptedVtopTransport {
+    hops: RecordedHops,
+    handler: HopHandler,
+}
+
+impl std::fmt::Debug for ScriptedVtopTransport {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("ScriptedVtopTransport")
+    }
+}
+
+impl vtop_client::client::Transport for ScriptedVtopTransport {
+    fn send(&self, hop: vtop_client::client::Hop) -> vtop_client::client::HopFuture<'_> {
+        let cookie = hop
+            .headers
+            .iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case("cookie"))
+            .map(|(_, v)| v.clone());
+        let idx = {
+            let mut hops = self.hops.lock().unwrap();
+            let idx = hops.len();
+            hops.push((hop.method.clone(), hop.url.clone(), cookie));
+            idx
+        };
+        let fut = (self.handler)(idx, hop);
+        Box::pin(fut)
+    }
+}
+
+/// Helper to build a `Core` backed by a scripted VTOP transport + real Burn-After-Proving fake
+/// verifier (`FakeNetwork`), with a seeded `SESSION` file on disk.
+async fn setup_scripted_vtop(
+    name: &str,
+    initial_session: SessionState,
+    handler: impl Fn(usize, vtop_client::client::Hop) -> futures::future::BoxFuture<'static, HopResult>
+    + Send
+    + Sync
+    + 'static,
+) -> (Core, Arc<Mutex<Edge>>, Arc<FakeNetwork>, RecordedHops) {
+    let dir = std::env::temp_dir().join(format!("vmate-core-proof-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let edge = Arc::new(Mutex::new(Edge::default()));
+    let server = serve(edge.clone()).await;
+    std::fs::write(dir.join(crate::remote::edge::SERVER_FILE), &server).unwrap();
+    std::fs::write(dir.join(SESSION), b"{}").unwrap();
+
+    let hops = Arc::new(Mutex::new(Vec::new()));
+    let transport = Arc::new(ScriptedVtopTransport {
+        hops: hops.clone(),
+        handler: Arc::new(handler),
+    });
+    let client = VtopClient::builder()
+        .config(vtop_client::VtopConfig {
+            base_url: "https://vtop.test".into(),
+            ..vtop_client::VtopConfig::default()
+        })
+        .transport(transport)
+        .with_session(&initial_session)
+        .unwrap();
+    let session = crate::Session::for_test(
+        client,
+        crate::Account {
+            username: "22BCE0001".into(),
+            password: "pw".into(),
+            registration_number: None,
+        },
+    );
+    let core = Core::for_test(&dir);
+    core.install(session);
+    crate::remote::regno::tests::shared(&core, "22BCE0001");
+
+    let network = Arc::new(FakeNetwork {
+        vtop: fake::serve(Page::Honest).await,
+        device: core.registration().0,
+        opened: Mutex::default(),
+        reveals_sent: Arc::default(),
+        hang: false,
+        rt: tokio::runtime::Handle::current(),
+        gate: Mutex::default(),
+    });
+    let core = on_network(core, Some(network.clone()));
+    (core, edge, network, hops)
+}
+
+const SIGNED_IN_HTML: &str = r#"<html><input name="_csrf" value="csrf-1"><input type="hidden" name="authorizedIDX" value="22BCE0001"></html>"#;
+
+#[tokio::test(flavor = "multi_thread")]
+async fn burn_ignores_stale_external_cookie_header_and_uses_exact_proven_sid() {
+    let sid = fake::SID;
+    let initial = SessionState {
+        cookies: format!("JSESSIONID={sid}"),
+        csrf_token: Some("csrf-1".into()),
+        registration_number: Some("22BCE0001".into()),
+        otp_issued_at: None,
+        logged_in_at: None,
+    };
+    let (core, edge, network, hops) = setup_scripted_vtop("stale-ext", initial, |idx, hop| {
+        Box::pin(async move {
+            let resp = match idx {
+                0 => vtop_client::client::HopResponse::whole(
+                    200,
+                    vec![("Content-Type".into(), "text/html".into())],
+                    hop.url,
+                    SIGNED_IN_HTML.as_bytes().to_vec(),
+                ),
+                1 | 2 => vtop_client::client::HopResponse::whole(
+                    302,
+                    vec![("Location".into(), "/vtop/login".into())],
+                    hop.url,
+                    Vec::new(),
+                ),
+                other => panic!("unexpected hop #{other}: {}", hop.url),
+            };
+            Ok(resp)
+        })
+    })
+    .await;
+
+    // Seed a stale external cookie header first, then restore the real jar cookie.
+    {
+        let slot = core.current().unwrap();
+        let session = slot.read().await;
+        session
+            .client
+            .import_cookie_header("JSESSIONID=FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF")
+            .unwrap();
+        // Now import the real proven session cookie into the jar; even if an external header was
+        // present before verify_session, burn_proven_session must send the exact proven SID.
+        session
+            .client
+            .import_cookie_header(&format!("JSESSIONID={sid}"))
+            .unwrap();
+    }
+
+    view(&edge);
+    assert!(core.connected_apps("f".into()).await.unwrap().linked);
+    assert_eq!(network.reveals_sent.lock().unwrap().len(), 1);
+    let recorded = hops.lock().unwrap().clone();
+    assert_eq!(recorded.len(), 3);
+    assert_eq!(recorded[1].0, "POST");
+    assert!(recorded[1].1.ends_with("/vtop/logout"));
+    assert_eq!(
+        recorded[1].2.as_deref(),
+        Some(&*format!("JSESSIONID={sid}"))
+    );
+    assert_eq!(recorded[2].0, "GET");
+    assert!(recorded[2].1.ends_with("/vtop/content"));
+    assert_eq!(
+        recorded[2].2.as_deref(),
+        Some(&*format!("JSESSIONID={sid}"))
+    );
+    assert!(!core.at(SESSION).exists());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn burn_with_missing_csrf_and_transient_500_fails_closed_with_zero_reveals() {
+    let sid = fake::SID;
+    let initial = SessionState {
+        cookies: format!("JSESSIONID={sid}"),
+        csrf_token: Some("csrf-1".into()),
+        registration_number: Some("22BCE0001".into()),
+        otp_issued_at: None,
+        logged_in_at: None,
+    };
+    let (core, edge, network, _hops) = setup_scripted_vtop("csrf-none-500", initial, |idx, hop| {
+        Box::pin(async move {
+            let resp = match idx {
+                // verify_session succeeds, returning a page whose csrf is populated, then
+                // POST /vtop/logout returns transient 500 (and if csrf were absent, GET
+                // /vtop/content also returns 500).
+                0 => vtop_client::client::HopResponse::whole(
+                    200,
+                    vec![("Content-Type".into(), "text/html".into())],
+                    hop.url,
+                    SIGNED_IN_HTML.as_bytes().to_vec(),
+                ),
+                _ => vtop_client::client::HopResponse::whole(
+                    500,
+                    Vec::new(),
+                    hop.url,
+                    b"Internal Server Error".to_vec(),
+                ),
+            };
+            Ok(resp)
+        })
+    })
+    .await;
+
+    let error = core.connected_apps("f".into()).await.unwrap_err();
+    assert!(
+        error.to_string().starts_with("Could not prove who you are"),
+        "{error}"
+    );
+    // HARD INVARIANT: 0 reveal frames when logout returns 500.
+    assert!(network.reveals_sent.lock().unwrap().is_empty());
+    assert_eq!(paths(&edge), ["auth:proveStart"]);
+    assert!(core.device().refresh.is_none());
+    // Also directly verify burn_proven_session when csrf is explicitly None + transient 500.
+    {
+        let slot = core.current().unwrap();
+        let session = slot.read().await;
+        session
+            .client
+            .resume_session(&SessionState {
+                cookies: format!("JSESSIONID={sid}"),
+                csrf_token: None,
+                registration_number: Some("22BCE0001".into()),
+                otp_issued_at: None,
+                logged_in_at: None,
+            })
+            .unwrap();
+    }
+    let prover = plugins::identity_prover();
+    let slot = core.current().unwrap();
+    let err = core
+        .burn_proven_session(&slot, sid, prover)
+        .await
+        .unwrap_err();
+    assert!(
+        err.to_string().contains("could not end VTOP session"),
+        "{err}"
+    );
+    // Jar must still hold the cookie (never wiped on a transient 500!).
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "test verifying jar was not cleared on transient 500"
+    )]
+    let kept_cookie = slot.read().await.client.cookie_header();
+    assert_eq!(kept_cookie.as_deref(), Some(&*format!("JSESSIONID={sid}")));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn burn_http_200_error_page_mentioning_login_fails_closed_with_zero_reveals() {
+    let sid = fake::SID;
+    let initial = SessionState {
+        cookies: format!("JSESSIONID={sid}"),
+        csrf_token: Some("csrf-1".into()),
+        registration_number: Some("22BCE0001".into()),
+        otp_issued_at: None,
+        logged_in_at: None,
+    };
+    let (core, edge, network, _hops) =
+        setup_scripted_vtop("200-error-login", initial, |idx, hop| {
+            Box::pin(async move {
+                let resp = match idx {
+                    // 0: verify_session -> signed in
+                    0 => vtop_client::client::HopResponse::whole(
+                        200,
+                        vec![("Content-Type".into(), "text/html".into())],
+                        hop.url,
+                        SIGNED_IN_HTML.as_bytes().to_vec(),
+                    ),
+                    // 1: POST /vtop/logout -> 302
+                    1 => vtop_client::client::HopResponse::whole(
+                        302,
+                        vec![("Location".into(), "/vtop/login".into())],
+                        hop.url,
+                        Vec::new(),
+                    ),
+                    // 2: GET /vtop/content -> HTTP 200 generic error page containing "login"
+                    2 => vtop_client::client::HopResponse::whole(
+                        200,
+                        vec![("Content-Type".into(), "text/html".into())],
+                        hop.url,
+                        b"<html><body><h1>Temporary Error</h1><p>Please login again later.</p></body></html>"
+                            .to_vec(),
+                    ),
+                    other => panic!("unexpected hop #{other}: {}", hop.url),
+                };
+                Ok(resp)
+            })
+        })
+        .await;
+
+    let error = core.connected_apps("f".into()).await.unwrap_err();
+    assert!(
+        error.to_string().starts_with("Could not prove who you are"),
+        "{error}"
+    );
+    // HARD INVARIANT: HTTP 200 error page mentioning "login" MUST NOT be treated as logged out.
+    assert!(
+        network.reveals_sent.lock().unwrap().is_empty(),
+        "must send zero reveal frames on ambiguous 200 error page mentioning 'login'"
+    );
+    assert_eq!(paths(&edge), ["auth:proveStart"]);
+    assert!(core.device().refresh.is_none());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn burn_clears_session_file_even_if_outer_budget_fires_after_logout_succeeded() {
+    let sid = fake::SID;
+    let initial = SessionState {
+        cookies: format!("JSESSIONID={sid}"),
+        csrf_token: Some("csrf-1".into()),
+        registration_number: Some("22BCE0001".into()),
+        otp_issued_at: None,
+        logged_in_at: None,
+    };
+    let (core, _edge, network, _hops) =
+        setup_scripted_vtop("budget-after-logout", initial, |idx, hop| {
+            Box::pin(async move {
+                match idx {
+                    0 => Ok(vtop_client::client::HopResponse::whole(
+                        200,
+                        vec![("Content-Type".into(), "text/html".into())],
+                        hop.url,
+                        SIGNED_IN_HTML.as_bytes().to_vec(),
+                    )),
+                    // Logout succeeds on VTOP...
+                    1 => Ok(vtop_client::client::HopResponse::whole(
+                        302,
+                        vec![("Location".into(), "/vtop/login".into())],
+                        hop.url,
+                        Vec::new(),
+                    )),
+                    // ...then confirm_logged_out_session hangs past the outer budget!
+                    2 => std::future::pending().await,
+                    other => panic!("unexpected hop #{other}: {}", hop.url),
+                }
+            })
+        })
+        .await;
+
+    assert!(core.at(SESSION).exists());
+    let err = core
+        .prove_account("f", Duration::from_millis(400))
+        .await
+        .unwrap_err();
+    assert!(err.to_string().contains("took too long"), "{err}");
+    assert!(network.reveals_sent.lock().unwrap().is_empty());
+    // Even though the outer budget cancelled burn mid-confirm, SESSION must be removed from disk.
+    assert!(!core.at(SESSION).exists());
 }

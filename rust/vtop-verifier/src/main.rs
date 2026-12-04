@@ -1,9 +1,18 @@
+#![forbid(unsafe_code)]
+#![deny(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::indexing_slicing,
+    clippy::panic
+)]
 #![expect(
     clippy::print_stderr,
     reason = "a start-up failure's last line, on stderr before the exit code"
 )]
 
+use std::net::SocketAddr;
 use std::sync::Arc;
+use std::time::Duration;
 
 use vtop_verifier::config::Config;
 use vtop_verifier::convex::HttpConvex;
@@ -20,7 +29,10 @@ async fn main() {
             std::process::exit(2);
         }
     };
-    let http = match vtop_client::client::https_client(&[]).build() {
+    let http = match vtop_client::client::https_client(&[])
+        .connect_timeout(Duration::from_secs(10))
+        .build()
+    {
         Ok(http) => http,
         Err(error) => {
             eprintln!("vtop-verifier: no HTTP client: {error}");
@@ -48,9 +60,12 @@ async fn main() {
             std::process::exit(1);
         }
     };
-    if let Err(error) = axum::serve(listener, router(state))
-        .with_graceful_shutdown(vmate_server::shutdown_signal())
-        .await
+    if let Err(error) = axum::serve(
+        listener,
+        router(state).into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .with_graceful_shutdown(vmate_server::shutdown_signal())
+    .await
     {
         eprintln!("vtop-verifier: {error}");
         std::process::exit(1);

@@ -4,10 +4,15 @@
 //! 1. `auth:proveStart` hands out a one-use ticket; the phone opens `wss://<host>/proof?ticket=`
 //!    and fetches `/vtop/content?n=<binding>` over TLS 1.2 (`P-256` + EMS) through the verifier's
 //!    raw TCP relay while capturing its ephemeral ECDHE scalar `x`.
-//! 2. Before revealing `x`, the phone burns the `JSESSIONID` directly with VTOP over its chosen
-//!    Direct/Proxy route (`POST /vtop/logout` + `confirm_logged_out`). If logout fails or VTOP does
-//!    not affirmatively confirm the session is dead, the prover fails closed: it shuts down the
-//!    socket and drops (zeroizes) `x` without ever sending a reveal frame.
+//! 2. Before revealing `x`, the phone burns the exact proven `JSESSIONID` with VTOP
+//!    (`POST /vtop/logout` + `confirm_logged_out_session` with explicit `Cookie: JSESSIONID=...`).
+//!    When the raw direct HTTP transport (`Shared::http`) is available, burn hops go Direct to
+//!    VTOP so the Cloudflare proxy Worker never sees the proven cookie; only if Direct cannot
+//!    reach VTOP (or in host tests without `Shared::http`) does burn fall back to the session's
+//!    chosen `Routed` transport (which may traverse `vmate-proxy` if the student chose Proxy).
+//!    If logout fails or VTOP does not affirmatively confirm the session is dead, the prover
+//!    fails closed: it shuts down the socket and drops (zeroizes) `x` without ever sending a
+//!    reveal frame.
 //! 3. Only after VTOP confirms the session is dead does the phone send `{"reveal":"<64-hex>"}`.
 //!    The verifier replays the TLS 1.2 transcript in <1 ms, marks the ticket proved, and replies
 //!    with `{"ok":true,"registrationNumber":"..."}`. The phone trades the ticket for its JWT
@@ -21,11 +26,11 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
-use futures::future::{Either, join, select};
+use futures::future::{Either, select};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tracing::{info, warn};
-use vtop_client::VtopError;
+use vtop_client::{SessionState, VtopClient, VtopError};
 
 use crate::device::EdgeError;
 use crate::remote::backend::Kind;
@@ -35,6 +40,37 @@ use crate::{Core, SESSION};
 pub use vmate_domain::host::{ProofFrame, ProofOpened};
 use vmate_domain::policy::problem::CoreError;
 use vmate_domain::policy::server_code::ServerCode;
+
+/// Holds a live VTOP `JSESSIONID` / cookie header and zeroizes its buffer on drop.
+#[cfg(feature = "proof")]
+pub(crate) type SecretString = vtop_proof::Zeroizing<String>;
+
+#[cfg(not(feature = "proof"))]
+#[derive(Clone)]
+pub(crate) struct SecretString(String);
+
+#[cfg(not(feature = "proof"))]
+impl SecretString {
+    pub(crate) fn new(value: String) -> Self {
+        Self(value)
+    }
+}
+
+#[cfg(not(feature = "proof"))]
+impl std::ops::Deref for SecretString {
+    type Target = String;
+
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+#[cfg(not(feature = "proof"))]
+impl Drop for SecretString {
+    fn drop(&mut self) {
+        self.0.clear();
+    }
+}
 
 /// How long opening the socket may take.
 const OPEN_TIMEOUT: Duration = Duration::from_secs(10);
@@ -229,27 +265,12 @@ impl Core {
         prover.check_available()?;
         let network = (self.shared.proof.clone())
             .ok_or_else(|| failed("this app cannot open the proof's connection"))?;
-        let slot = {
-            // A session id of another shape can never be proved: fail before the server.
-            let slot = self.current()?;
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "read here only to check its shape; it never leaves the phone"
-            )]
-            let cookies = slot.read().await.client.cookie_header().unwrap_or_default();
-            if cookies.contains("JSESSIONID=") && prover.session_id(&cookies).is_none() {
-                return Err(failed(
-                    "VTOP's session cookie is not one the proof can carry",
-                ));
-            }
-            slot
-        };
         let device = self.registration().0;
 
-        // VTOP's session is checked (signing in again when it expired) while the ticket comes,
-        // which doesn't need it. The socket opens only after both so a slow or failed check never
-        // spends the ticket.
-        let session = async {
+        // Verify (or re-login) with VTOP *before* capturing `slot`, validating the 32-hex
+        // JSESSIONID, or requesting a rate-limited ticket: a stale or malformed cookie refreshes
+        // via re-login instead of failing early, and an unprovable cookie spends no ticket.
+        let (regno, session_id) = {
             let at = Instant::now();
             #[expect(
                 clippy::disallowed_methods,
@@ -257,23 +278,28 @@ impl Core {
             )]
             let checked = signed_in!(self, |client| async {
                 let regno = client.verify_session().await?;
-                Ok::<_, VtopError>((regno, client.cookie_header().unwrap_or_default()))
+                Ok::<_, VtopError>((
+                    regno,
+                    SecretString::new(client.cookie_header().unwrap_or_default()),
+                ))
             });
             Stats::set(&stats.verify_ms, since(at));
             let (regno, cookies) = checked?;
             let session_id = prover
                 .session_id(&cookies)
                 .ok_or_else(|| failed("VTOP's session cookie is not one the proof can carry"))?;
-            Ok::<_, CoreError>((regno, session_id))
+            (regno, session_id)
         };
-        let ticket = async {
+        let slot = self.current()?;
+
+        let ticket = {
             let at = Instant::now();
             let start = self
                 .signed_call(flow, Kind::Mutation, "auth:proveStart", &json!({}))
                 .await;
             Stats::set(&stats.prove_start_ms, since(at));
             // Only URL-safe characters: it goes in the query as it is.
-            let ticket = start?
+            start?
                 .get("ticket")
                 .and_then(Value::as_str)
                 .filter(|t| {
@@ -282,13 +308,8 @@ impl Core {
                             .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
                 })
                 .ok_or_else(|| failed("the server sent no ticket"))?
-                .to_string();
-            Ok::<_, CoreError>(ticket)
+                .to_string()
         };
-        let (session, ticket) = join(session, ticket).await;
-        // The ticket's error first: a refused ticket says more than a session that went with it.
-        let ticket = ticket?;
-        let (regno, session_id) = session?;
         let prepared = prover.prepare(self, &ticket, &device, session_id.clone())?;
         let shut = {
             let url = format!(
@@ -428,9 +449,16 @@ impl Core {
         Ok(ticket)
     }
 
-    /// Burns the proven VTOP `JSESSIONID` over the student's chosen Direct/Proxy route and confirms
-    /// VTOP invalidated it, clearing local persisted `session.json` so the next VTOP fetch lazily
-    /// re-logs in. Fails closed on any logout or confirmation error.
+    /// Burns the exact proven VTOP `JSESSIONID` and confirms VTOP invalidated it, clearing local
+    /// persisted `session.json` so the next VTOP fetch lazily re-logs in. Fails closed on any
+    /// logout or confirmation error.
+    ///
+    /// Transport policy: when `self.shared.http` (the raw Direct transport, bypassing
+    /// [`crate::remote::route::Routed`]) is available, burn hops go **Direct** to VTOP so the
+    /// Cloudflare proxy Worker never sees the proven `JSESSIONID`. Only when Direct cannot reach
+    /// VTOP (or in host tests where `self.shared.http` is `None`) does burn fall back to
+    /// `session.client` (which uses the student's chosen `Routed` transport; if Proxy is active,
+    /// `vmate-proxy` will see `Cookie: JSESSIONID=...` on the logout/confirm hops).
     async fn burn_proven_session(
         &self,
         slot: &Arc<crate::Slot>,
@@ -440,7 +468,7 @@ impl Core {
         if !self.is_current(slot) {
             return Err(CoreError::NotSignedIn);
         }
-        let session = slot.write().await;
+        let mut session = slot.write().await;
         if !self.is_current(slot) {
             return Err(CoreError::NotSignedIn);
         }
@@ -448,26 +476,100 @@ impl Core {
             clippy::disallowed_methods,
             reason = "read here only to confirm the proven session id is the one being burned"
         )]
-        let current_cookies = session.client.cookie_header().unwrap_or_default();
-        if prover.session_id(&current_cookies).as_deref() != Some(proven_session_id) {
+        let current_cookies = SecretString::new(session.client.cookie_header().unwrap_or_default());
+        if prover
+            .session_id(&current_cookies)
+            .is_none_or(|id| id.as_str() != proven_session_id)
+        {
             return Err(failed("VTOP session changed before logout"));
         }
-        session
-            .client
-            .logout()
-            .await
-            .map_err(|error| failed(format!("could not end VTOP session: {error}")))?;
+
+        // Remove persisted `SESSION` if this future is cancelled (e.g. outer `budget` fires)
+        // after `POST /vtop/logout` was sent or succeeded, so a burned session is never left on
+        // disk. Disarmed only if `logout_session` explicitly fails before ending the session.
+        struct BurnCleanup<'a> {
+            core: &'a Core,
+            armed: bool,
+        }
+        impl Drop for BurnCleanup<'_> {
+            fn drop(&mut self) {
+                if self.armed {
+                    self.core.remove_file(SESSION);
+                }
+            }
+        }
+        let mut cleanup = BurnCleanup {
+            core: self,
+            armed: true,
+        };
+
+        // Prefer burning directly over `self.shared.http` when present so the Cloudflare Proxy
+        // Worker does not observe `JSESSIONID` during logout.
+        if let Some(direct_transport) = self.shared.http.clone() {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "read here only to copy CSRF/regno into a direct VTOP logout client; never sent to our servers"
+            )]
+            let state = session.client.session_state();
+            let snapshot = SessionState {
+                cookies: format!("JSESSIONID={proven_session_id}"),
+                csrf_token: state.csrf_token,
+                registration_number: state.registration_number,
+                otp_issued_at: None,
+                logged_in_at: state.logged_in_at,
+            };
+            if let Ok(mut direct_client) = VtopClient::builder()
+                .config(crate::dev::vtop_config(&self.shared))
+                .transport(direct_transport)
+                .with_session(&snapshot)
+            {
+                match direct_client.logout_session(proven_session_id).await {
+                    Ok(()) => {
+                        self.remove_file(SESSION);
+                        let dead = direct_client
+                            .confirm_logged_out_session(proven_session_id)
+                            .await
+                            .map_err(|error| {
+                                failed(format!("could not confirm VTOP logout: {error}"))
+                            })?;
+                        if !dead {
+                            return Err(failed("VTOP did not confirm the session ended"));
+                        }
+                        session.client.clear_session();
+                        cleanup.armed = false;
+                        return Ok(());
+                    }
+                    Err(VtopError::NetworkError | VtopError::VtopUnavailable(_)) => {
+                        warn!(
+                            route = "proof",
+                            "direct VTOP burn unreachable; falling back to chosen route"
+                        );
+                    }
+                    Err(error) => {
+                        cleanup.armed = false;
+                        return Err(failed(format!("could not end VTOP session: {error}")));
+                    }
+                }
+            }
+        }
+
+        if let Err(error) = session.client.logout_session(proven_session_id).await {
+            cleanup.armed = false;
+            return Err(failed(format!("could not end VTOP session: {error}")));
+        }
+        // VTOP accepted logout: clear `SESSION` immediately so an outer timeout during
+        // confirmation never leaves the burned session on disk.
+        self.remove_file(SESSION);
         let dead = session
             .client
-            .confirm_logged_out()
+            .confirm_logged_out_session(proven_session_id)
             .await
             .map_err(|error| failed(format!("could not confirm VTOP logout: {error}")))?;
         if !dead {
             return Err(failed("VTOP did not confirm the session ended"));
         }
-        // `confirm_logged_out` already cleared the client's auth state and shared cookie jar;
-        // remove the persisted session file so the next VTOP fetch lazily signs in afresh.
-        self.remove_file(SESSION);
+        // `confirm_logged_out_session` already cleared the client's auth state and shared cookie jar.
+        cleanup.armed = false;
         Ok(())
     }
 }

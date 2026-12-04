@@ -14,6 +14,8 @@ use tokio::time::Instant;
 
 /// How often a waiting socket is pinged, so neither the phone nor a proxy takes it for dead.
 pub const PING_EVERY: Duration = Duration::from_secs(10);
+/// Longest time writing a single keepalive ping to a queued peer may take before dropping it.
+pub const PING_WRITE_TIMEOUT: Duration = Duration::from_secs(5);
 
 pub struct Queue {
     slots: Arc<Semaphore>,
@@ -85,18 +87,20 @@ impl Queue {
         let mut deadline = pin!(tokio::time::sleep(self.wait));
         let mut pings = tokio::time::interval_at(started + PING_EVERY, PING_EVERY);
         let outcome = loop {
-            tokio::select! {
+            let should_ping = tokio::select! {
                 slot = &mut slot => break slot.map_err(|_| NoSlot::Gone),
                 () = &mut deadline => break Err(NoSlot::TimedOut),
-                _ = pings.tick() => {
-                    if peer.send(ping()).await.is_err() {
-                        break Err(NoSlot::Gone);
-                    }
+                _ = pings.tick() => true,
+            };
+            if should_ping {
+                match tokio::time::timeout(PING_WRITE_TIMEOUT, peer.send(ping())).await {
+                    Ok(Ok(())) => {}
+                    Ok(Err(_)) | Err(_) => break Err(NoSlot::Gone),
                 }
             }
         };
         let ms = started.elapsed().as_millis() as u64;
-        tracing::info!(ms, waiting = self.waiting() - 1, outcome = ?outcome.as_ref().map(|_| ()), "proof: waited {ms} ms for a slot");
+        tracing::info!(ms, waiting = self.waiting().saturating_sub(1), outcome = ?outcome.as_ref().map(|_| ()), "proof: waited {ms} ms for a slot");
         outcome
     }
 }
