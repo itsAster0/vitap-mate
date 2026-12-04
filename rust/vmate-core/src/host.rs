@@ -13,7 +13,6 @@ use tracing::warn;
 use vmate_shared::base64::{Engine as _, engine::general_purpose::STANDARD};
 
 use crate::Core;
-use crate::convex::{ConvexNetwork, ConvexSocket, ConvexSocketListener};
 use crate::events::{SecretBox, SecretError, UrlOpener};
 use crate::remote::account_proof::{
     ProofFrame, ProofNetwork, ProofOpened, ProofSocket, ProofSocketOpened,
@@ -22,6 +21,7 @@ use crate::remote::udp::{Datagram, UdpNetwork, UdpSocket};
 use crate::store::account::{Opening, PasswordCipher, Sealing};
 use crate::store::cookies::SharedCookies;
 use crate::transport::{Header, HttpRequest, HttpResponse, HttpTransport, TransportError};
+use convex_client::{ConvexNetwork, ConvexSocket, ConvexSocketListener};
 use vmate_domain::contract::ProofConnectivity;
 pub use vmate_domain::contract::{PlatformCleanup, PlatformConfig, SecretOpen};
 

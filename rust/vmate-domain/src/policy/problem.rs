@@ -29,8 +29,8 @@ pub enum ForwardingOffKind {
     DeviceRemoved,
 }
 
-/// Why a call failed. The text field is `reason`, not `message`: Kotlin
-/// exceptions already have a `message` and UniFFI would declare it twice.
+/// Why a call failed. The text field is `reason`, not `message`, so it never
+/// clashes with Kotlin `Exception.message` across the FFI boundary.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "ffi", boltffi::error)]
 pub enum CoreError {

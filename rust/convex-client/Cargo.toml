@@ -1,0 +1,20 @@
+[package]
+name = "convex-client"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+description = "Runtime-agnostic Convex WebSocket sync client over a caller-supplied socket"
+
+[dependencies]
+base64 = "0.23.1"
+futures = "0.3"
+serde = { workspace = true }
+serde_json = { workspace = true }
+tracing = "0.1"
+
+[dev-dependencies]
+tracing-subscriber = { version = "0.3", default-features = false, features = ["registry", "std"] }
+
+[lints]
+workspace = true

@@ -8,6 +8,7 @@ description = "VTOP MCP tools, served by the engine (vtop-engine) behind the edg
 
 [dependencies]
 vtop-client = { path = "../vtop-client", features = ["reqwest"] }
+vmate-server = { path = "../vmate-server", features = ["http"] }
 axum = "0.8"
 tokio = { workspace = true, features = ["rt-multi-thread", "macros", "net", "signal", "time", "sync"] }
 reqwest = { workspace = true }

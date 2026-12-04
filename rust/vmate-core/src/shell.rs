@@ -114,8 +114,8 @@ impl ShellHub {
 pub struct ShellWatch(Mutex<Option<smol::Task<()>>>);
 
 impl ShellWatch {
-    /// No push starts after this returns. (Not `close`: UniFFI's Kotlin objects have one that frees the
-    /// handle.)
+    /// No push starts after this returns. (Named `stop` rather than `close` to avoid clashing
+    /// with host-language `AutoCloseable.close`.)
     pub fn stop(&self) {
         let task = self.0.lock().unwrap_or_else(PoisonError::into_inner).take();
         drop(task);

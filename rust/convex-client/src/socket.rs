@@ -19,8 +19,8 @@ pub trait ConvexSocket: Send + Sync {
     /// Queues a text frame; false when the socket is closing or closed. Must not call the
     /// listener synchronously.
     fn send(&self, text: String) -> bool;
-    /// Starts closing. Must not call the listener synchronously. (Not `close`: UniFFI's Kotlin
-    /// objects already have one.)
+    /// Starts closing. Must not call the listener synchronously. (Named `disconnect` rather than
+    /// `close` to avoid clashing with host-language `AutoCloseable.close`.)
     fn disconnect(&self);
 }
 

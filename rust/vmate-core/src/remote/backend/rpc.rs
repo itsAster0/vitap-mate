@@ -12,8 +12,8 @@ use vmate_shared::device_sig;
 
 use super::{Backend, Kind};
 use crate::Core;
-use crate::convex::{CallError, ConvexClient, Served};
 use crate::device::EdgeError;
+use convex_client::{CallError, ConvexClient, Served};
 use vmate_domain::policy::problem::CoreError;
 use vmate_domain::policy::server_code::ServerCode;
 

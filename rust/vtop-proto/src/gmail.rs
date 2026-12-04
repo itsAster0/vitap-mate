@@ -12,6 +12,17 @@ use crate::captcha::base64_url;
 /// The address VTOP's OTP mails come from.
 pub const SENDER: &str = crate::VTOP_OTP_SENDER;
 
+/// The address Gmail's forwarding confirmation mails come from.
+pub const GMAIL_FORWARDING_SENDER: &str = "forwarding-noreply@google.com";
+
+/// A Gmail forwarding confirmation email parsed from [`GMAIL_FORWARDING_SENDER`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GmailConfirm {
+    pub code: Option<String>,
+    pub link: Option<String>,
+    pub requester: Option<String>,
+}
+
 /// The fields of a Gmail API message the OTP is read from. No `Debug`: it
 /// holds the mail.
 #[derive(Deserialize, Default)]
@@ -48,20 +59,60 @@ pub struct Body {
 /// The OTP in `message` when VTOP sent it at or after `since` (unix
 /// seconds); `None` for an older mail, another sender or no code.
 pub fn otp(message: &Message, since: u64) -> Option<String> {
-    let received_ms = message
-        .internal_date
-        .as_deref()
-        .and_then(|value| value.parse::<u64>().ok())
-        .unwrap_or(0);
-    if received_ms < since.saturating_mul(1000) || !from_vtop(message) {
+    if !received_since(message, since) || !from_sender(message, SENDER) {
         return None;
     }
     first_six_digit_code(&message_text(message))
 }
 
-/// A `From` header (any case) whose address is exactly [`SENDER`] (any
-/// case).
-fn from_vtop(message: &Message) -> bool {
+/// The forwarding confirmation in `message` when Google sent it at or after
+/// `since` (unix seconds); `None` for an older mail, another sender, or a
+/// message with neither a code nor a valid Google confirmation link.
+pub fn gmail_confirm(message: &Message, since: u64) -> Option<GmailConfirm> {
+    if !received_since(message, since) || !from_sender(message, GMAIL_FORWARDING_SENDER) {
+        return None;
+    }
+    let subject = header_value(message, "subject").unwrap_or_default();
+    let text = format!("{subject}\n{}", message_text(message));
+    let code = digits_after(&text, "confirmation code:").or_else(|| digits_after(&text, "(#"));
+    let link = confirm_link(&text);
+    if code.is_none() && link.is_none() {
+        return None;
+    }
+    Some(GmailConfirm {
+        code,
+        link,
+        requester: requester(subject),
+    })
+}
+
+fn received_since(message: &Message, since: u64) -> bool {
+    let received_ms = message
+        .internal_date
+        .as_deref()
+        .and_then(|value| value.parse::<u64>().ok())
+        .unwrap_or(0);
+    received_ms >= since.saturating_mul(1000)
+}
+
+fn header_value<'a>(message: &'a Message, name: &str) -> Option<&'a str> {
+    message
+        .payload
+        .as_ref()
+        .and_then(|payload| payload.headers.as_deref())
+        .unwrap_or_default()
+        .iter()
+        .find(|header| {
+            header
+                .name
+                .as_deref()
+                .is_some_and(|h| h.eq_ignore_ascii_case(name))
+        })
+        .and_then(|header| header.value.as_deref())
+}
+
+/// A `From` header (any case) whose address is exactly `expected` (any case).
+fn from_sender(message: &Message, expected: &str) -> bool {
     message
         .payload
         .as_ref()
@@ -76,7 +127,7 @@ fn from_vtop(message: &Message) -> bool {
                 && header
                     .value
                     .as_deref()
-                    .is_some_and(|value| address(value).eq_ignore_ascii_case(SENDER))
+                    .is_some_and(|value| address(value).eq_ignore_ascii_case(expected))
         })
 }
 
@@ -142,12 +193,12 @@ fn html_text(html: &str) -> String {
             tag.split_once('>').map(|(_, after)| after)
         };
         let Some(after) = after else {
-            return out;
+            return out.replace("&nbsp;", " ").replace("&amp;", "&");
         };
         rest = after;
     }
     out.push_str(rest);
-    out
+    out.replace("&nbsp;", " ").replace("&amp;", "&")
 }
 
 /// What follows the first `</name ...>` (any case) in `html`.
@@ -193,10 +244,86 @@ fn hex(byte: u8) -> Option<u8> {
 }
 
 /// The first run of exactly six ASCII digits.
-fn first_six_digit_code(text: &str) -> Option<String> {
+pub fn first_six_digit_code(text: &str) -> Option<String> {
     text.split(|c: char| !c.is_ascii_digit())
         .find(|run| run.len() == 6)
         .map(str::to_string)
+}
+
+/// Digits immediately following `label` (case-insensitive), after optional whitespace.
+fn digits_after(text: &str, label: &str) -> Option<String> {
+    let lower = text.to_ascii_lowercase();
+    let start = lower.find(label)?;
+    let after = text.get(start + label.len()..)?.trim_start();
+    let digits: String = after.chars().take_while(char::is_ascii_digit).collect();
+    (!digits.is_empty()).then_some(digits)
+}
+
+/// Extracts an `https://(<subdomain>.)*google.com/mail/vf-<token>` confirmation URL.
+fn confirm_link(text: &str) -> Option<String> {
+    const SCHEME: &str = "https://";
+    const PATH_PREFIX: &str = "mail/vf-";
+    let lower = text.to_ascii_lowercase();
+    let mut offset = 0;
+    while let Some(rel) = lower.get(offset..)?.find(SCHEME) {
+        let start = offset + rel;
+        offset = start + SCHEME.len();
+        let after_scheme = lower.get(offset..)?;
+        let Some((host, after_host)) = after_scheme.split_once('/') else {
+            continue;
+        };
+        if !is_google_host(host) {
+            continue;
+        }
+        let Some(after_vf) = after_host.strip_prefix(PATH_PREFIX) else {
+            continue;
+        };
+        let token_len = after_vf
+            .bytes()
+            .take_while(|b| {
+                b.is_ascii_alphanumeric() || matches!(b, b'%' | b'.' | b'_' | b'~' | b'-')
+            })
+            .count();
+        if token_len == 0 {
+            continue;
+        }
+        if let Some(next) = after_vf.get(token_len..).and_then(|s| s.chars().next())
+            && !next.is_whitespace()
+            && !matches!(next, '"' | '\'' | '<' | '>')
+        {
+            continue;
+        }
+        let total_len = SCHEME.len() + host.len() + 1 + PATH_PREFIX.len() + token_len;
+        return text.get(start..start + total_len).map(str::to_owned);
+    }
+    None
+}
+
+fn is_google_host(host: &str) -> bool {
+    if host == "google.com" {
+        return true;
+    }
+    let Some(prefix) = host.strip_suffix(".google.com") else {
+        return false;
+    };
+    !prefix.is_empty()
+        && prefix.split('.').all(|label| {
+            !label.is_empty()
+                && label
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+        })
+}
+
+fn requester(subject: &str) -> Option<String> {
+    const LABEL: &str = "receive mail from ";
+    let lower = subject.to_ascii_lowercase();
+    let start = lower.find(LABEL)?;
+    let word = subject
+        .get(start + LABEL.len()..)?
+        .split_whitespace()
+        .next()?;
+    word.contains('@').then(|| word.to_owned())
 }
 
 #[cfg(test)]
@@ -390,5 +517,109 @@ mod tests {
             Some("654321")
         );
         assert_eq!(first_six_digit_code("no code 12345"), None);
+    }
+
+    #[test]
+    fn otp_mail_golden_vectors() {
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Vectors {
+            sender: String,
+            gmail_forwarding_sender: String,
+            six_digit_codes: Vec<SixDigitCase>,
+            otp: Vec<OtpCase>,
+            gmail_confirm: Vec<ConfirmCase>,
+        }
+        #[derive(Deserialize)]
+        struct SixDigitCase {
+            name: String,
+            text: String,
+            expected: Option<String>,
+        }
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct OtpCase {
+            name: String,
+            from: String,
+            subject: String,
+            content_type: String,
+            #[expect(dead_code, reason = "vector schema field used by MIME builders")]
+            quoted_printable: bool,
+            body: String,
+            expected: Option<String>,
+        }
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct ConfirmCase {
+            name: String,
+            from: String,
+            subject: String,
+            content_type: String,
+            #[expect(dead_code, reason = "vector schema field used by MIME builders")]
+            quoted_printable: bool,
+            body: String,
+            expected: Option<ExpectedConfirm>,
+        }
+        #[derive(Deserialize)]
+        struct ExpectedConfirm {
+            code: Option<String>,
+            link: Option<String>,
+            requester: Option<String>,
+        }
+
+        let vectors: Vectors =
+            serde_json::from_str(include_str!("../../vmate-shared/vectors/otp_mail.json")).unwrap();
+
+        assert_eq!(SENDER, vectors.sender);
+        assert_eq!(GMAIL_FORWARDING_SENDER, vectors.gmail_forwarding_sender);
+
+        assert_eq!(vectors.six_digit_codes.len(), 8);
+        for case in &vectors.six_digit_codes {
+            assert_eq!(
+                first_six_digit_code(&case.text),
+                case.expected,
+                "{}",
+                case.name
+            );
+        }
+
+        let build_message =
+            |from: &str, subject: &str, content_type: &str, body: &str| -> Message {
+                serde_json::from_value(serde_json::json!({
+                    "id": "v1",
+                    "internalDate": "1763700000000",
+                    "snippet": "",
+                    "payload": {
+                        "mimeType": "multipart/alternative",
+                        "headers": [
+                            {"name": "Subject", "value": subject},
+                            {"name": "From", "value": from}
+                        ],
+                        "body": {"size": 0},
+                        "parts": [{
+                            "mimeType": content_type,
+                            "body": {"data": encode(body)}
+                        }]
+                    }
+                }))
+                .unwrap()
+            };
+
+        assert_eq!(vectors.otp.len(), 13);
+        for case in &vectors.otp {
+            let msg = build_message(&case.from, &case.subject, &case.content_type, &case.body);
+            assert_eq!(otp(&msg, SINCE), case.expected, "{}", case.name);
+        }
+
+        assert_eq!(vectors.gmail_confirm.len(), 10);
+        for case in &vectors.gmail_confirm {
+            let msg = build_message(&case.from, &case.subject, &case.content_type, &case.body);
+            let expected = case.expected.as_ref().map(|e| GmailConfirm {
+                code: e.code.clone(),
+                link: e.link.clone(),
+                requester: e.requester.clone(),
+            });
+            assert_eq!(gmail_confirm(&msg, SINCE), expected, "{}", case.name);
+        }
     }
 }

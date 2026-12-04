@@ -10,10 +10,7 @@ pub mod queue;
 
 use std::sync::Arc;
 
-use axum::Json;
 use axum::Router;
-use axum::http::header;
-use axum::response::IntoResponse;
 use axum::routing::get;
 
 use config::Config;
@@ -45,17 +42,9 @@ impl AppState {
 
 pub fn router(state: Arc<AppState>) -> Router {
     Router::new()
-        .route("/healthz", get(healthz))
+        .route("/healthz", vmate_server::healthz("vtop-verifier"))
         .route(proof::PROOF_PUBLIC, get(proof::public))
         .with_state(state)
-}
-
-/// Nothing is stored here, so up is healthy.
-async fn healthz() -> impl IntoResponse {
-    (
-        [(header::CACHE_CONTROL, "no-store")],
-        Json(serde_json::json!({ "status": "ok", "service": "vtop-verifier" })),
-    )
 }
 
 #[cfg(test)]

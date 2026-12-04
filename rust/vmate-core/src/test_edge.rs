@@ -14,9 +14,9 @@ use tokio::net::TcpListener;
 use vmate_shared::device_sig;
 
 use crate::Core;
-use crate::convex::{CallError, Served};
 use crate::remote::backend::identity::Refresh;
 use crate::remote::backend::{Backend, Kind};
+use convex_client::{CallError, Served};
 use vmate_domain::policy::server_code::ServerCode;
 
 /// One call the fake server got.

@@ -769,6 +769,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "convex-client"
+version = "0.1.0"
+dependencies = [
+ "base64 0.23.1",
+ "futures",
+ "serde",
+ "serde_json",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
 name = "cookie"
 version = "0.18.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4862,8 +4874,8 @@ dependencies = [
  "serde_json",
  "tokio",
  "tracing",
- "tracing-subscriber",
  "vm1",
+ "vmate-server",
  "vmate-shared",
  "webpki-roots",
  "wiremock",
@@ -4875,6 +4887,7 @@ name = "vmate-core"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "convex-client",
  "futures",
  "serde",
  "serde_json",
@@ -4911,6 +4924,19 @@ dependencies = [
  "futures",
  "vmate-core",
  "vmate-domain",
+]
+
+[[package]]
+name = "vmate-server"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "http-body-util",
+ "serde_json",
+ "tokio",
+ "tower",
+ "tracing",
+ "tracing-subscriber",
 ]
 
 [[package]]
@@ -4969,6 +4995,7 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "url",
+ "vmate-server",
  "vmate-shared",
  "vtop-client",
  "vtop-mcp",
@@ -4991,6 +5018,7 @@ dependencies = [
  "tokio",
  "tower",
  "tracing",
+ "vmate-server",
  "vtop-client",
  "wiremock",
 ]
@@ -5038,7 +5066,7 @@ dependencies = [
  "tokio-tungstenite",
  "tokio-util",
  "tracing",
- "tracing-subscriber",
+ "vmate-server",
  "vmate-shared",
  "vtop-client",
  "vtop-tlsn",

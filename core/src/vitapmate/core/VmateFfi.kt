@@ -15747,8 +15747,8 @@ enum class CookiePayload(val value: Int) {
 
 
 /**
- * Why a call failed. The text field is `reason`, not `message`: Kotlin
- * exceptions already have a `message` and UniFFI would declare it twice.
+ * Why a call failed. The text field is `reason`, not `message`, so it never
+ * clashes with Kotlin `Exception.message` across the FFI boundary.
  */
 sealed class CoreError : Exception() {
     internal abstract fun wireSize(): Int

@@ -7,26 +7,17 @@
 //! address the app sends UDP to), `UDP_PORTS` (comma-separated), `BIND` (the
 //! address to listen on) and `GATEWAY_DATA_DIR` (where its keys are kept).
 
-use tracing_subscriber::EnvFilter;
 use vm1_gateway::{Config, bind, run};
+use vmate_server::EnvConfig;
 
 #[tokio::main]
 async fn main() {
-    tracing_subscriber::fmt()
-        .with_env_filter(
-            EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")),
-        )
-        // Plain text when stdout is a log collector (Docker).
-        .with_ansi(std::io::IsTerminal::is_terminal(&std::io::stdout()))
-        .init();
-    let var = |name: &str| {
-        std::env::var(name)
-            .ok()
-            .filter(|value| !value.trim().is_empty())
-            .ok_or_else(|| format!("{name} is not set"))
-    };
+    vmate_server::init_tracing();
+    let env = EnvConfig::from_env();
     let bound = async {
-        let ports: Vec<u16> = var("UDP_PORTS")?
+        let ports: Vec<u16> = env
+            .required("UDP_PORTS")
+            .map_err(|e| e.0)?
             .split(',')
             .map(|s| {
                 s.trim()
@@ -35,15 +26,15 @@ async fn main() {
             })
             .collect::<Result<_, _>>()?;
         let config = Config {
-            engine_url: var("ENGINE_URL")?,
-            edge_url: var("CONVEX_URL")?,
+            engine_url: env.http_url("ENGINE_URL").map_err(|e| e.0)?,
+            edge_url: env.http_url("CONVEX_URL").map_err(|e| e.0)?,
             login_poll: std::time::Duration::from_secs(2),
-            token: var("GATEWAY_TOKEN")?,
-            host: var("UDP_HOST")?,
-            data_dir: var("GATEWAY_DATA_DIR")?.into(),
+            token: env.required("GATEWAY_TOKEN").map_err(|e| e.0)?,
+            host: env.required("UDP_HOST").map_err(|e| e.0)?,
+            data_dir: env.required("GATEWAY_DATA_DIR").map_err(|e| e.0)?.into(),
             ports,
         };
-        let sockets = bind(&var("BIND")?, &config.ports).await?;
+        let sockets = bind(&env.required("BIND").map_err(|e| e.0)?, &config.ports).await?;
         Ok::<_, String>((config, sockets))
     };
     match bound.await {

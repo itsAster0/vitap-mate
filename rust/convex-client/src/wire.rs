@@ -9,9 +9,9 @@ use std::ops::Deref;
 use std::path::{Component, PathBuf};
 use std::str::FromStr;
 
+use base64::{Engine as _, engine::general_purpose::STANDARD};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Value as JsonValue, json};
-use vmate_shared::base64::{Engine as _, engine::general_purpose::STANDARD};
 
 const MAX_IDENTIFIER_LEN: usize = 64;
 
@@ -561,10 +561,6 @@ impl StateVersion {
     }
 }
 
-#[expect(
-    clippy::enum_variant_names,
-    reason = "matches Convex sync protocol wire variant names"
-)]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum StateModification<V> {
     QueryUpdated {
@@ -1324,7 +1320,7 @@ mod tests {
     use serde_json::{Value as JsonValue, json};
 
     use super::*;
-    use crate::convex::value::ConvexValue;
+    use crate::value::ConvexValue;
 
     const UUID_STR: &str = "01234567-89ab-4def-8123-456789abcdef";
 

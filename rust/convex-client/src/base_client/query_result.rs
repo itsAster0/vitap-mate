@@ -7,8 +7,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::SubscriberId;
-use crate::convex::value::{ConvexError, ConvexValue as Value};
-use crate::convex::wire::{ErrorPayload, QueryId};
+use crate::value::{ConvexError, ConvexValue as Value};
+use crate::wire::{ErrorPayload, QueryId};
 
 /// Result of a Convex function (query/mutation/action).
 ///
@@ -80,16 +80,19 @@ impl QueryResults {
     }
 
     /// Get the size of the map.
+    #[cfg(test)]
     pub fn len(&self) -> usize {
         self.subscribers.len()
     }
 
     /// Test whether the map is empty.
+    #[cfg(test)]
     pub fn is_empty(&self) -> bool {
         self.subscribers.is_empty()
     }
 
     /// Get an iterator over the subscriber_id/query_result pairs of the map.
+    #[cfg(test)]
     pub fn iter(&self) -> impl Iterator<Item = (&SubscriberId, Option<&FunctionResult>)> {
         self.subscribers.iter().map(|s| (s, self.results.get(&s.0)))
     }

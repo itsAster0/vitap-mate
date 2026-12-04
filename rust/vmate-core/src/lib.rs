@@ -27,7 +27,6 @@
 mod macros;
 
 mod assistant;
-mod convex;
 mod demo;
 mod dev;
 mod device;
@@ -372,7 +371,7 @@ struct Shared {
     cookies: store::cookies::Shared,
     /// Without one, the UDP route fails and falls back to HTTPS.
     udp: Option<Arc<dyn remote::udp::UdpNetwork>>,
-    convex: Option<Arc<dyn convex::ConvexNetwork>>,
+    convex: Option<Arc<dyn convex_client::ConvexNetwork>>,
     /// Routes handle-ID Convex WebSocket callbacks from [`Core::ws_on_open`]/`ws_on_text`/`ws_on_closed`.
     ws: Arc<host::WsHub>,
     proof: Option<Arc<dyn remote::account_proof::ProofNetwork>>,

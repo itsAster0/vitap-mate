@@ -40,7 +40,7 @@ const MAX_TIMER_WAIT: Duration = Duration::from_secs(5);
 
 /// Why a call has no value. Never holds arguments; `Convex` holds what the function threw.
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) enum CallError {
+pub enum CallError {
     /// The client closed before the answer came.
     Closed,
     /// The function failed without a `ConvexError` (a bug, or a bad path or arguments).
@@ -71,11 +71,11 @@ impl Clock for SystemClock {
 
 /// One subscriber's handle, for [`ConvexClient::unsubscribe`].
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
-pub(crate) struct SubscriptionId(pub(crate) u64);
+pub struct SubscriptionId(pub u64);
 
 /// Where a call's answer came from, for its log line.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
-pub(crate) enum Served {
+pub enum Served {
     /// A query a live watch already holds: answered here, nothing sent.
     Local,
     Server,
@@ -220,7 +220,7 @@ struct State {
     auth_changed: bool,
 }
 
-pub(crate) struct ConvexClient {
+pub struct ConvexClient {
     url: String,
     network: Arc<dyn ConvexNetwork>,
     on_auth_error: Box<dyn Fn() + Send + Sync>,
@@ -233,7 +233,7 @@ pub(crate) struct ConvexClient {
 
 impl ConvexClient {
     /// A client for the deployment at `url`, connecting at once on its own timer thread.
-    pub(crate) fn new(
+    pub fn new(
         url: &str,
         network: Arc<dyn ConvexNetwork>,
         on_auth_error: impl Fn() + Send + Sync + 'static,
@@ -433,7 +433,7 @@ impl ConvexClient {
 
     /// Sends `jwt` as this client's identity from now on, on this socket and every later one;
     /// None signs out.
-    pub(crate) fn set_auth(&self, jwt: Option<String>) {
+    pub fn set_auth(&self, jwt: Option<String>) {
         let _entered = self.span.enter();
         let mut state = self.state();
         let token = jwt.map_or(AuthenticationToken::None, AuthenticationToken::User);
@@ -605,7 +605,7 @@ impl ConvexClient {
                             state.backoff_ms = INITIAL_BACKOFF_MS;
                             state.auth_changed = false;
                         }
-                        if updated.is_some() {
+                        if updated {
                             queue_updates(&mut state);
                         }
                     }
@@ -632,7 +632,7 @@ impl ConvexClient {
 
     /// Follows the query `path(args)`; `on_update` gets each new result, on the socket's thread
     /// (or this one, for a result already known).
-    pub(crate) fn subscribe(
+    pub fn subscribe(
         &self,
         path: &str,
         args: Value,
@@ -695,7 +695,7 @@ impl ConvexClient {
         (id, served)
     }
 
-    pub(crate) fn unsubscribe(&self, id: SubscriptionId) {
+    pub fn unsubscribe(&self, id: SubscriptionId) {
         let _entered = self.span.enter();
         let mut state = self.state();
         if let Some(subscription) = state.subscriptions.remove(&id) {
@@ -712,7 +712,7 @@ impl ConvexClient {
     }
 
     /// A query's current result: followed until its first result, then dropped.
-    pub(crate) async fn query(&self, path: &str, args: Value) -> (Update, Served) {
+    pub async fn query(&self, path: &str, args: Value) -> (Update, Served) {
         let (sender, receiver) = oneshot::channel();
         let sender = Mutex::new(Some(sender));
         let (id, served) = self.subscribe_served(path, args, move |update| {
@@ -734,12 +734,12 @@ impl ConvexClient {
     }
 
     /// Runs a mutation; it resolves once the server's state includes it.
-    pub(crate) async fn mutation(&self, path: &str, args: Value) -> Update {
+    pub async fn mutation(&self, path: &str, args: Value) -> Update {
         self.request(path, args, false).await
     }
 
     /// Runs an action; it resolves on its response.
-    pub(crate) async fn action(&self, path: &str, args: Value) -> Update {
+    pub async fn action(&self, path: &str, args: Value) -> Update {
         self.request(path, args, true).await
     }
 
@@ -780,7 +780,7 @@ impl ConvexClient {
     }
 
     /// Closes the socket, fails pending calls and stops the timer thread.
-    pub(crate) fn close(&self) {
+    pub fn close(&self) {
         let _entered = self.span.enter();
         let mut state = self.state();
         if state.link.is_closed() {

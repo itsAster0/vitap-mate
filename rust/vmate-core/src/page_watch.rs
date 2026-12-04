@@ -407,8 +407,8 @@ impl PageWatch {
         self.core.schedule.flight.shown(self.page.name(), on);
     }
 
-    /// The screen went: nothing more is told, and its fetch runs on in the queue alone. (Not
-    /// `close`: UniFFI's Kotlin objects have one that frees the handle.)
+    /// The screen went: nothing more is told, and its fetch runs on in the queue alone. (Named
+    /// `stop` rather than `close` to avoid clashing with host-language `AutoCloseable.close`.)
     pub fn stop(&self) {
         let (tasks, shown, close_tx) = {
             let mut state = self.lock();

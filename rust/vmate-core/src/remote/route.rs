@@ -685,7 +685,7 @@ pub(crate) fn unpacked(name: &str, packed: &[u8]) -> Option<Value> {
 /// A `vtop:fetch*` answer's `data`: a packed page comes as bytes (an `ArrayBuffer`), anything
 /// else as `{ data }`. None for packed bytes that don't unpack.
 pub(crate) fn page_data(name: &str, mut answer: Value) -> Option<Value> {
-    match crate::convex::value::bytes(&answer) {
+    match convex_client::value::bytes(&answer) {
         Some(packed) => unpacked(name, &packed),
         None => Some(answer.get_mut("data").map_or_default(Value::take)),
     }

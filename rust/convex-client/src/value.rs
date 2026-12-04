@@ -5,8 +5,8 @@
 
 use std::collections::BTreeMap;
 
+use base64::{Engine as _, engine::general_purpose::STANDARD};
 use serde_json::Value;
-use vmate_shared::base64::{Engine as _, engine::general_purpose::STANDARD};
 
 use super::wire::WireError;
 
@@ -84,7 +84,7 @@ fn check(value: &Value) -> Result<(), WireError> {
 }
 
 /// The bytes of a `{"$bytes": base64}` value; None for any other value.
-pub(crate) fn bytes(value: &Value) -> Option<Vec<u8>> {
+pub fn bytes(value: &Value) -> Option<Vec<u8>> {
     let Value::Object(fields) = value else {
         return None;
     };

@@ -8,6 +8,7 @@ description = "The TLSNotary verifier of a phone's account proof: stateless, it 
 
 [dependencies]
 vtop-client = { path = "../vtop-client", features = ["reqwest"] }
+vmate-server = { path = "../vmate-server", features = ["http"] }
 vmate-shared = { path = "../vmate-shared" }
 vtop-tlsn = { path = "../vtop-tlsn", features = ["mozilla-certs"] }
 axum = { version = "0.8", features = ["ws"] }
@@ -19,7 +20,6 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 async-trait = "0.1"
 tracing = "0.1"
-tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
 
 [dev-dependencies]
 vtop-tlsn = { path = "../vtop-tlsn", features = ["fake-vtop"] }

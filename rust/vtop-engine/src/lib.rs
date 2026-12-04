@@ -18,12 +18,11 @@ pub mod vtop_login;
 use std::sync::Arc;
 use std::time::Instant;
 
+use axum::Router;
 use axum::extract::{DefaultBodyLimit, MatchedPath, Request};
-use axum::http::header;
 use axum::middleware::{self, Next};
-use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
-use axum::{Json, Router};
+use axum::response::Response;
+use axum::routing::post;
 use tower_http::compression::CompressionLayer;
 use tower_http::compression::predicate::{DefaultPredicate, NotForContentType, Predicate};
 use tracing::Instrument;
@@ -87,7 +86,7 @@ impl AppState {
 
 pub fn router(state: Arc<AppState>) -> Router {
     Router::new()
-        .route("/healthz", get(healthz))
+        .route("/healthz", vmate_server::healthz("vtop-engine"))
         .route(vmate_shared::engine::MAIL_OWNER, post(engine::owner_check))
         .route(vmate_shared::engine::SESSION, post(engine::session))
         .route(vmate_shared::engine::SEAL, post(engine::seal))
@@ -181,12 +180,4 @@ pub fn trace_value(value: Option<&axum::http::HeaderValue>, max: usize) -> Optio
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b':'));
     fits.then(|| text.to_owned())
-}
-
-/// Nothing is stored here, so up is healthy.
-async fn healthz() -> impl IntoResponse {
-    (
-        [(header::CACHE_CONTROL, "no-store")],
-        Json(serde_json::json!({ "status": "ok", "service": "vtop-engine" })),
-    )
 }

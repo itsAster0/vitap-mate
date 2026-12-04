@@ -6,7 +6,6 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use tracing_subscriber::EnvFilter;
 use vtop_engine::config::Config;
 use vtop_engine::gmail::{DEFAULT_TOKEN_URL, GoogleOAuthRefresher};
 use vtop_engine::login::CoreLogin;
@@ -15,13 +14,7 @@ use vtop_engine::{AppState, Parts, router};
 
 #[tokio::main]
 async fn main() {
-    tracing_subscriber::fmt()
-        .with_env_filter(
-            EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")),
-        )
-        // Plain text when stdout is a log collector (Railway, Docker).
-        .with_ansi(std::io::IsTerminal::is_terminal(&std::io::stdout()))
-        .init();
+    vmate_server::init_tracing();
 
     let config = match Config::from_env() {
         Ok(config) => config,
@@ -60,16 +53,7 @@ async fn main() {
     );
     tracing::info!("starting vtop-engine on {listen}");
 
-    // Hosts without IPv6 (some containers) refuse `[::]`; take IPv4 there.
-    let ipv4 = std::net::SocketAddr::from((std::net::Ipv4Addr::UNSPECIFIED, listen.port()));
-    let bound = match tokio::net::TcpListener::bind(listen).await {
-        Err(error) if listen.is_ipv6() => {
-            tracing::info!("cannot bind {listen} ({error}); using {ipv4}");
-            tokio::net::TcpListener::bind(ipv4).await
-        }
-        bound => bound,
-    };
-    let listener = match bound {
+    let listener = match vmate_server::bind_dual_stack(listen).await {
         Ok(listener) => listener,
         Err(error) => {
             eprintln!("vtop-engine: cannot bind {listen}: {error}");
@@ -78,36 +62,11 @@ async fn main() {
     };
     let app = router(state).merge(mcp);
     if let Err(error) = axum::serve(listener, app)
-        .with_graceful_shutdown(shutdown_signal())
+        .with_graceful_shutdown(vmate_server::shutdown_signal())
         .await
     {
         eprintln!("vtop-engine: {error}");
         std::process::exit(1);
-    }
-}
-
-async fn shutdown_signal() {
-    let ctrl_c = async {
-        #[expect(
-            clippy::let_underscore_must_use,
-            reason = "an error ends the wait, as a ctrl-c would"
-        )]
-        let _ = tokio::signal::ctrl_c().await;
-    };
-    #[cfg(unix)]
-    let terminate = async {
-        match tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
-            Ok(mut signal) => {
-                signal.recv().await;
-            }
-            Err(_) => std::future::pending::<()>().await,
-        }
-    };
-    #[cfg(not(unix))]
-    let terminate = std::future::pending::<()>();
-    tokio::select! {
-        () = ctrl_c => {},
-        () = terminate => {},
     }
 }
 

@@ -79,7 +79,8 @@ pub trait ProofSocket: Send + Sync {
     async fn send(&self, data: Vec<u8>) -> Result<(), TransportError>;
     /// The next message; None once the socket closed.
     async fn receive(&self) -> Result<Option<ProofFrame>, TransportError>;
-    /// Closes the socket (not `close`: UniFFI objects already have one).
+    /// Closes the socket (named `shutdown` rather than `close` to avoid clashing with
+    /// host-language `AutoCloseable.close`).
     fn shutdown(&self);
 }
 

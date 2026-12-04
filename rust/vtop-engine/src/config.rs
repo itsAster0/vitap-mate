@@ -4,6 +4,8 @@ use std::net::SocketAddr;
 use std::time::Duration;
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
+pub use vmate_server::ConfigError;
+use vmate_server::EnvConfig;
 
 /// No `Debug`: it holds the vault key and the shared secret.
 #[derive(Clone)]
@@ -22,81 +24,35 @@ pub struct Config {
     pub listen: SocketAddr,
 }
 
-#[derive(Debug, PartialEq, Eq)]
-pub struct ConfigError(pub String);
-
-impl std::fmt::Display for ConfigError {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.write_str(&self.0)
-    }
-}
-
-impl std::error::Error for ConfigError {}
-
 impl Config {
     pub fn from_env() -> Result<Self, ConfigError> {
-        Self::from_lookup(|name| std::env::var(name).ok().filter(|value| !value.is_empty()))
+        Self::from_env_config(&EnvConfig::from_env())
     }
 
     /// Reads settings through `lookup`, so tests need not touch the process
     /// environment.
     pub fn from_lookup(lookup: impl Fn(&str) -> Option<String>) -> Result<Self, ConfigError> {
-        let required = |name: &str| {
-            lookup(name)
-                .map(|value| value.trim().to_string())
-                .filter(|value| !value.is_empty())
-                .ok_or_else(|| ConfigError(format!("{name} is required")))
-        };
+        Self::from_env_config(&EnvConfig::from_lookup(lookup))
+    }
 
+    fn from_env_config<F: Fn(&str) -> Option<String>>(
+        env: &EnvConfig<F>,
+    ) -> Result<Self, ConfigError> {
         let vault_key = STANDARD
-            .decode(required("VAULT_KEY")?)
+            .decode(env.required("VAULT_KEY")?)
             .ok()
             .and_then(|bytes| <[u8; 32]>::try_from(bytes).ok())
             .ok_or_else(|| ConfigError("VAULT_KEY must be 32 bytes, base64".into()))?;
 
-        let edge_url = required("CONVEX_URL")?.trim_end_matches('/').to_string();
-        if !edge_url.starts_with("https://") && !edge_url.starts_with("http://") {
-            return Err(ConfigError("CONVEX_URL must be an HTTP(S) URL".into()));
-        }
-
-        let internal_token = required("INTERNAL_TOKEN")?;
-        if internal_token.len() < 32 {
-            return Err(ConfigError(
-                "INTERNAL_TOKEN must be at least 32 characters".into(),
-            ));
-        }
-
-        let gateway_token = required("GATEWAY_TOKEN")?;
-        if gateway_token.len() < 32 {
-            return Err(ConfigError(
-                "GATEWAY_TOKEN must be at least 32 characters".into(),
-            ));
-        }
-
-        let otp_wait = Duration::from_secs(parse(&lookup, "OTP_WAIT_SECS")?);
-        let port: u16 = parse(&lookup, "PORT")?;
         Ok(Self {
             vault_key,
-            edge_url,
-            internal_token,
-            gateway_token,
-            otp_wait,
-            listen: SocketAddr::from((std::net::Ipv6Addr::UNSPECIFIED, port)),
+            edge_url: env.http_url("CONVEX_URL")?,
+            internal_token: env.token("INTERNAL_TOKEN")?,
+            gateway_token: env.token("GATEWAY_TOKEN")?,
+            otp_wait: Duration::from_secs(env.parse("OTP_WAIT_SECS")?),
+            listen: env.listen_port("PORT")?,
         })
     }
-}
-
-/// Every setting is required: the deploy's env files hold each value, so there is one place to
-/// read what a service runs with.
-fn parse<T: std::str::FromStr>(
-    lookup: &impl Fn(&str) -> Option<String>,
-    name: &str,
-) -> Result<T, ConfigError> {
-    lookup(name)
-        .ok_or_else(|| ConfigError(format!("{name} is required")))?
-        .trim()
-        .parse()
-        .map_err(|_| ConfigError(format!("{name} has an invalid value")))
 }
 
 #[cfg(test)]

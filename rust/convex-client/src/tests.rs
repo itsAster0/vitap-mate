@@ -620,7 +620,7 @@ struct Captured(Arc<Mutex<String>>);
 
 impl Visit for Captured {
     fn record_debug(&mut self, field: &Field, value: &dyn std::fmt::Debug) {
-        let _ = writeln!(self.0.lock().unwrap(), "{}={value:?}", field.name());
+        writeln!(self.0.lock().unwrap(), "{}={value:?}", field.name()).unwrap();
     }
 }
 

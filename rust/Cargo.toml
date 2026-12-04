@@ -2,7 +2,7 @@
 # 2: dev-dependency features (vmate-core's tests turn on vtop-client/reqwest)
 # stay out of the app build.
 resolver = "2"
-members = ["vmate-shared", "vtop-proto", "vtop-client", "vtop-engine", "vtop-mcp", "vm1", "vm1-gateway", "vtop-tlsn", "vtop-verifier", "vmate-domain", "vmate-core", "vmate-ffi", "vendor/mpz-circuits-data"]
+members = ["convex-client", "vmate-shared", "vtop-proto", "vtop-client", "vmate-server", "vtop-engine", "vtop-mcp", "vm1", "vm1-gateway", "vtop-tlsn", "vtop-verifier", "vmate-domain", "vmate-core", "vmate-ffi", "vendor/mpz-circuits-data"]
 # The parser fuzzer builds on nightly with its own workspace (`mise run fuzz`).
 exclude = ["vtop-proto/fuzz"]
 
@@ -21,8 +21,8 @@ log = "0.4"
 # Every crate opts in with `[lints] workspace = true`. Clippy's settings for
 # these are in clippy.toml. unwrap_used, expect_used, indexing_slicing, panic and string_slice
 # stay in the `#![cfg_attr(not(test), deny(...))]` header of the crates that ship to phones
-# (vmate-shared, vtop-proto, vtop-client, vm1, vmate-domain, vmate-core, vmate-ffi), since the
-# server crates differ.
+# (convex-client, vmate-shared, vtop-proto, vtop-client, vm1, vmate-domain, vmate-core,
+# vmate-ffi), since the server crates differ.
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"
 unused_qualifications = "warn"
@@ -39,7 +39,7 @@ let_underscore_must_use = "deny"
 
 # The app library is size-optimised. The server builds with `--profile server`.
 [profile.release]
-panic = "unwind" # A panic fails the one call (UniFFI turns it into an exception) instead of closing the app
+panic = "unwind" # A panic fails the one FFI call (BoltFFI turns it into an exception) instead of closing the app
 codegen-units = 1 # Compile crates one after another so the compiler can optimize better
 lto = true # Enables link to optimizations
 opt-level = "z" # Optimize more aggressively for binary size

@@ -1,31 +1,17 @@
-// Copied from convex 0.10.2 (https://github.com/get-convex/convex-rs), src/base_client/mod.rs.
+// Adapted from convex 0.10.2 (https://github.com/get-convex/convex-rs), src/base_client/mod.rs.
 // Copyright 2024 Convex, Inc. Licensed under the Apache License, Version 2.0
 // (http://www.apache.org/licenses/LICENSE-2.0); see NOTICE at the repo root.
 // Modified for vitapmate: futures' oneshot instead of tokio's, `ConvexValue` (JSON) instead of
-// `convex::Value`, std's sets instead of imbl's, no proptest derives, a local `convex_logs!`,
+// `convex::Value`, std's sets instead of imbl's, no optimistic updates, a local `convex_logs!`,
 // and `cancel_requests`.
 
-#![allow(
-    dead_code,
-    clippy::collapsible_if,
-    clippy::unnecessary_sort_by,
-    clippy::expect_used,
-    clippy::unwrap_used,
-    clippy::panic,
-    reason = "kept as upstream wrote it: its asserts are protocol invariants"
-)]
-//! The synchronous state machine for Convex. It's
-//! recommended to use the higher level [`ConvexClient`] unless you are building
-//! a framework.
-//!
-//! See docs for [`BaseConvexClient`].
-use std::{
-    cmp,
-    collections::{BTreeMap, BTreeSet, VecDeque},
-};
+//! The synchronous state machine for Convex, driven by [`super::client::ConvexClient`].
+
+use std::cmp;
+use std::collections::{BTreeMap, VecDeque};
 
 use futures::channel::oneshot;
-use serde_json::json;
+use serde_json::{Value as JsonValue, json};
 
 use super::value::{ConvexError, ConvexValue as Value};
 use super::wire::{
@@ -46,12 +32,11 @@ macro_rules! convex_logs {
     };
 }
 
-mod request_manager;
-use request_manager::{RequestId, RequestManager};
 mod query_result;
-pub use query_result::{FunctionResult, QueryResults};
+mod request_manager;
 
-use self::request_manager::RequestType;
+pub use query_result::{FunctionResult, QueryResults};
+use request_manager::{RequestId, RequestManager, RequestType};
 
 #[derive(Clone, Eq, PartialEq, PartialOrd, Ord, Debug)]
 struct QueryToken(String);
@@ -61,19 +46,11 @@ struct LocalQuery {
     id: QueryId,
     canonicalized_udf_path: CanonicalizedUdfPath,
     args: BTreeMap<String, Value>,
-    num_subscribers: usize, // TODO: remove
     /// A unique index value for each subscription to this query.
     ///
     /// Must be incremented each time a new subscription is added, and never
     /// decremented.
     subscription_index: usize,
-}
-
-#[derive(Clone, Debug)]
-struct Query {
-    result: FunctionResult,
-    _udf_path: CanonicalizedUdfPath,
-    _args: BTreeMap<String, Value>,
 }
 
 /// An identifier for a single subscriber to a query.
@@ -82,12 +59,16 @@ pub struct SubscriberId(QueryId, usize);
 
 fn serialize_path_and_args(udf_path: UdfPath, args: BTreeMap<String, Value>) -> QueryToken {
     let json_path: String = udf_path.canonicalize().into();
-    let json_args: serde_json::Value = Value::array(vec![Value::object(args)]).into();
+    let json_args: JsonValue = Value::array(vec![Value::object(args)]).into();
     let json = json!({
         "udfPath": json_path,
         "args": json_args,
     });
     QueryToken(json.to_string())
+}
+
+fn encode_args(args: BTreeMap<String, Value>) -> SerializedArgs {
+    SerializedArgs(JsonValue::Array(vec![Value::object(args).into()]))
 }
 
 #[derive(Clone, Default)]
@@ -111,13 +92,9 @@ impl LocalSyncState {
         let query_token = serialize_path_and_args(udf_path.clone(), args.clone());
 
         if let Some(existing_entry) = self.query_set.get_mut(&query_token) {
-            // This is a new subscription to an existing query.
-            existing_entry.num_subscribers += 1;
             existing_entry.subscription_index += 1;
-            let query_id = existing_entry.id;
-            let subscription = SubscriberId(query_id, existing_entry.subscription_index);
-            let fresh = self.latest_results.subscribers.insert(subscription);
-            assert!(fresh, "INTERNAL BUG: Subscriber ID already taken.");
+            let subscription = SubscriberId(existing_entry.id, existing_entry.subscription_index);
+            self.latest_results.subscribers.insert(subscription);
             return (None, subscription);
         }
 
@@ -130,8 +107,7 @@ impl LocalSyncState {
         let add = QuerySetModification::Add(wire::Query {
             query_id,
             udf_path,
-            args: SerializedArgs::from_args(vec![Value::object(args.clone()).into()])
-                .expect("Could not serialize query arguments"),
+            args: encode_args(args.clone()),
             journal: None,
             component_path: None,
         });
@@ -145,40 +121,34 @@ impl LocalSyncState {
             id: query_id,
             canonicalized_udf_path,
             args,
-            num_subscribers: 1,
             subscription_index: 0,
         };
 
         self.query_set.insert(query_token.clone(), query);
-        self.query_id_to_token.insert(query_id, query_token.clone());
+        self.query_id_to_token.insert(query_id, query_token);
         let subscription = SubscriberId(query_id, 0);
-        let fresh = self.latest_results.subscribers.insert(subscription);
-        assert!(fresh, "INTERNAL BUG: Subscriber ID already taken.");
+        self.latest_results.subscribers.insert(subscription);
         (Some(message), subscription)
     }
 
     fn remove_subscriber(&mut self, subscriber_id: SubscriberId) -> Option<ClientMessage> {
-        assert!(
-            self.latest_results.subscribers.remove(&subscriber_id),
-            "INTERNAL BUG: Dropped unknown Subscriber ID"
-        );
-        let query_id = subscriber_id.0;
-        let query_token = match self.query_token(query_id) {
-            None => panic!("INTERNAL BUG: Unknown query id {query_id}"),
-            Some(t) => t,
-        };
-        let local_query = match self.query_set.get_mut(&query_token) {
-            None => panic!("INTERNAL BUG: No query found for query token {query_token:?}",),
-            Some(q) => q,
-        };
-
-        // Update local state
-        if local_query.num_subscribers > 1 {
-            local_query.num_subscribers -= 1;
+        if !self.latest_results.subscribers.remove(&subscriber_id) {
             return None;
         }
+        let query_id = subscriber_id.0;
+        let still_subscribed = self
+            .latest_results
+            .subscribers
+            .range(SubscriberId(query_id, 0)..=SubscriberId(query_id, usize::MAX))
+            .next()
+            .is_some();
+        if still_subscribed {
+            return None;
+        }
+
+        let query_token = self.query_id_to_token.remove(&query_id)?;
         self.query_set.remove(&query_token);
-        self.query_id_to_token.remove(&query_id);
+        self.latest_results.results.remove(&query_id);
 
         let base_version = self.query_set_version;
         self.query_set_version += 1;
@@ -190,28 +160,6 @@ impl LocalSyncState {
             new_version,
             modifications: vec![remove],
         })
-    }
-
-    fn query_token(&self, query_id: QueryId) -> Option<QueryToken> {
-        self.query_id_to_token.get(&query_id).cloned()
-    }
-
-    fn query_args(&self, query_id: QueryId) -> Option<BTreeMap<String, Value>> {
-        Some(
-            self.query_set
-                .get(&self.query_token(query_id)?)?
-                .args
-                .clone(),
-        )
-    }
-
-    fn query_path(&self, query_id: QueryId) -> Option<CanonicalizedUdfPath> {
-        Some(
-            self.query_set
-                .get(&self.query_token(query_id)?)?
-                .canonicalized_udf_path
-                .clone(),
-        )
     }
 
     fn set_auth(&mut self, token: AuthenticationToken) -> ClientMessage {
@@ -230,14 +178,11 @@ impl LocalSyncState {
             let add = QuerySetModification::Add(wire::Query {
                 query_id: local_query.id,
                 udf_path: local_query.canonicalized_udf_path.clone().into(),
-                args: SerializedArgs::from_args(vec![
-                    Value::object(local_query.args.clone()).into(),
-                ])
-                .expect("Could not serialize query arguments"),
+                args: encode_args(local_query.args.clone()),
                 journal: None,
                 component_path: None,
             });
-            modifications.push(add)
+            modifications.push(add);
         }
         self.query_set_version = 1;
 
@@ -250,7 +195,7 @@ impl LocalSyncState {
         self.identity_version = 0;
         if self.auth_token == AuthenticationToken::None {
             return vec![query_set];
-        };
+        }
         let authenticate = ClientMessage::Authenticate {
             base_version: 0,
             token: self.auth_token.clone(),
@@ -270,21 +215,16 @@ impl RemoteQuerySet {
     fn new() -> Self {
         Self {
             version: StateVersion::initial(),
-            remote_query_set: Default::default(),
+            remote_query_set: BTreeMap::new(),
         }
     }
 
-    fn transition(&mut self, transition: ServerMessage) -> Result<(), ReconnectProtocolReason> {
-        let ServerMessage::Transition {
-            start_version,
-            end_version,
-            modifications,
-            client_clock_skew: _,
-            server_ts: _,
-        } = transition
-        else {
-            panic!("not transition");
-        };
+    fn transition(
+        &mut self,
+        start_version: StateVersion,
+        end_version: StateVersion,
+        modifications: Vec<StateModification<Value>>,
+    ) -> Result<(), ReconnectProtocolReason> {
         if start_version != self.version {
             tracing::error!(
                 "INTERNAL BUG: Protocol Error start_version {:?} is different from self.version \
@@ -337,111 +277,10 @@ impl RemoteQuerySet {
     }
 }
 
-#[derive(Default, Debug)]
-struct OptimisticQueryResults {
-    query_results: BTreeMap<QueryId, Query>,
-}
-
-impl OptimisticQueryResults {
-    fn ingest_query_results_from_server(
-        &mut self,
-        server_query_results: BTreeMap<QueryId, Query>,
-        _optimistic_updates_to_drop: BTreeSet<RequestId>,
-    ) -> BTreeMap<QueryId, FunctionResult> {
-        // TODO: use optimistic_updates_to_drop
-        let old_query_results = self.query_results.clone();
-        self.query_results = server_query_results;
-        let mut changed_queries = BTreeMap::new();
-        for (query_id, query) in self.query_results.iter() {
-            let old_query = old_query_results.get(query_id);
-            if match old_query {
-                Some(old_query) => old_query.result != query.result,
-                None => true,
-            } {
-                let result = query.result.clone();
-                changed_queries.insert(*query_id, result);
-            }
-        }
-        changed_queries
-    }
-
-    fn query_result(&self, query_id: QueryId) -> Option<FunctionResult> {
-        self.query_results.get(&query_id).map(|q| q.result.clone())
-    }
-}
-
-/// The synchronous state machine for the `ConvexClient`. It's recommended to
-/// use the higher level `ConvexClient` unless you are building a framework.
-///
-/// This struct should be used instead of the `ConvexClient` when you want the
-/// ability to build consistent client views. For example, in order to use your
-/// own websocket manager or make a client compatible with another language
-/// (e.g. Swift or Python).
-///
-/// For the latter use case, we strongly recommend you to take a look at the
-/// implementation of the `ConvexClient`. The recommended pattern to use an
-/// [`BaseConvexClient`] is to create a background thread to manage actions on
-/// queries/mutations and incoming websocket connections, and use that to
-/// advance the BaseConvexClient's state.
-///
-/// ## Managing Convex State
-/// The main methods, [`subscribe`](Self::subscribe()),
-/// [`unsubscribe`](Self::unsubscribe()), and
-/// [`mutation`](Self::mutation()) directly correspond to its
-/// equivalent for the external [ConvexClient].
-///
-/// The only different method is [`get_query`](Self::get_query()), which
-/// returns the current value for a query given its query id. This method can be
-/// used to synchronously request the current value, as opposed to a stream of
-/// values in [`subscribe`](crate::ConvexClient::subscribe()).
-///
-/// **Note: these methods have the side effect of
-/// adding messages to be sent to the server, so you would need to flush all
-/// outgoing messages by looping on
-/// [`pop_next_message`](Self::pop_next_message()) after each call of the above
-/// functions.**
-///
-/// ## Watching for consistent updates to queries
-/// To watch for consistent changes in query values, you can add the following
-/// code to the background thread:
-/// ```ignore
-/// use convex::base_client::BaseConvexClient;
-/// use convex::Value;
-/// use crate::convex::wire::ServerMessage;
-///
-/// fn on_receive_server_message(mut base_client: BaseConvexClient, msg: ServerMessage<Value>) {
-///     let res = base_client.receive_message(msg).expect("Base client error");
-///     if let Some(latest_result_map) = res {
-///         for (subscriber_id, function_result) in latest_result_map.iter() {
-///             // Notify components of the updated_value
-///         }
-///     }
-/// }
-/// ```
-///
-/// ## Managing Web Socket States
-/// To manage websocket messages, use
-/// [`receive_message`](Self::receive_message()) (for incoming messages from the
-/// server) and [`pop_next_message`](Self::pop_next_message()) (for outgoing
-/// messages to send to the server). **The [`BaseConvexClient`] does not
-/// send these messages, so you will have to regularly monitor if there are
-/// messages to be sent by calling
-/// [`pop_next_message`](Self::pop_next_message()).**
-///
-/// Additionally, when the websocket reconnects, you should call
-/// [`resend_ongoing_queries_mutations`](Self::resend_ongoing_queries_mutations()) and loop on
-/// [`pop_next_message`](Self::pop_next_message()) to resend requests to the
-/// Server to resubscribe to queries and perform ongoing mutations.
-///
-/// #### [`pop_next_message`](Self::pop_next_message()) should be called after the following methods:
-/// - [`resend_ongoing_queries_mutations`](Self::resend_ongoing_queries_mutations())
-/// - [`subscribe`](Self::unsubscribe())
-/// - [`unsubscribe`](Self::unsubscribe())
-/// - [`mutation`](Self::unsubscribe())
+/// The synchronous state machine for [`super::client::ConvexClient`].
 pub struct BaseConvexClient {
     state: LocalSyncState,
     remote_query_set: RemoteQuerySet,
-    optimistic_query_results: OptimisticQueryResults,
     request_manager: RequestManager,
     next_request_id: SessionRequestSeqNumber,
     outgoing_message_queue: VecDeque<ClientMessage>,
@@ -451,29 +290,17 @@ pub struct BaseConvexClient {
 impl BaseConvexClient {
     /// Construct a new [`BaseConvexClient`].
     pub fn new() -> Self {
-        let request_manager = RequestManager::new();
-        let state = LocalSyncState::default();
-        let remote_query_set = RemoteQuerySet::new();
-        let optimistic_query_results: OptimisticQueryResults = Default::default();
-        let next_request_id: SessionRequestSeqNumber = 0;
-
-        BaseConvexClient {
-            request_manager,
-            state,
-            remote_query_set,
-            optimistic_query_results,
-            next_request_id,
+        Self {
+            request_manager: RequestManager::new(),
+            state: LocalSyncState::default(),
+            remote_query_set: RemoteQuerySet::new(),
+            next_request_id: 0,
             outgoing_message_queue: VecDeque::new(),
             max_observed_timestamp: None,
         }
     }
 
-    /// Update state to be subscribed to a query and add subscription request to
-    /// the outgoing message queue.
-    ///
-    /// After calling this, it is highly recommended to loop on
-    /// [`pop_next_message`](Self::pop_next_message()) to flush websocket
-    /// messages to the server.
+    /// Update state to be subscribed to a query and enqueue any subscription message.
     pub fn subscribe(&mut self, udf_path: UdfPath, args: BTreeMap<String, Value>) -> SubscriberId {
         let (modification, subscription) = self.state.subscribe(udf_path, args);
         if let Some(modification) = modification {
@@ -482,30 +309,14 @@ impl BaseConvexClient {
         subscription
     }
 
-    /// Update state to be unsubscribed to a query and add unsubscription
-    /// request to the outgoing message queue.
-    ///
-    /// After calling this, it is highly recommended to loop on
-    /// [`pop_next_message`](Self::pop_next_message()) to flush websocket
-    /// messages to the server.
+    /// Update state to be unsubscribed from a query and enqueue any removal message.
     pub fn unsubscribe(&mut self, subscriber_id: SubscriberId) {
-        let unsubscribe_message = self.state.remove_subscriber(subscriber_id);
-
-        if let Some(message) = unsubscribe_message {
+        if let Some(message) = self.state.remove_subscriber(subscriber_id) {
             self.outgoing_message_queue.push_back(message);
         }
     }
 
-    /// Return the local value of a query.
-    pub fn get_query(&self, query_id: QueryId) -> Option<FunctionResult> {
-        self.local_query_result(query_id)
-    }
-
-    /// Track mutation and add mutation request to the outgoing message queue.
-    ///
-    /// After calling this, it is highly recommended to loop on
-    /// [`pop_next_message`](Self::pop_next_message()) to flush websocket
-    /// messages to the server.
+    /// Track a mutation and enqueue its request message.
     pub fn mutation(
         &mut self,
         udf_path: UdfPath,
@@ -517,8 +328,7 @@ impl BaseConvexClient {
         let message = ClientMessage::Mutation {
             request_id,
             udf_path,
-            args: SerializedArgs::from_args(vec![Value::object(args).into()])
-                .expect("Failed to serialize arguments"),
+            args: encode_args(args),
             component_path: None,
         };
 
@@ -531,11 +341,7 @@ impl BaseConvexClient {
         result_receiver
     }
 
-    /// Track action and add action request to the outgoing message queue.
-    ///
-    /// After calling this, it is highly recommended to loop on
-    /// [`pop_next_message`](Self::pop_next_message()) to flush websocket
-    /// messages to the server.
+    /// Track an action and enqueue its request message.
     pub fn action(
         &mut self,
         udf_path: UdfPath,
@@ -547,7 +353,7 @@ impl BaseConvexClient {
         let message = ClientMessage::Action {
             request_id,
             udf_path,
-            args: SerializedArgs::from_args(vec![Value::object(args).into()]).unwrap(),
+            args: encode_args(args),
             component_path: None,
         };
 
@@ -567,20 +373,15 @@ impl BaseConvexClient {
     }
 
     /// Pop the next message from the outgoing message queue.
-    ///
-    /// Note that this does not *send* the message because the Internal client
-    /// has no awareness of websockets. After popping the next message, it is
-    /// the caller's responsibility to actually send it.
     pub fn pop_next_message(&mut self) -> Option<ClientMessage> {
         self.outgoing_message_queue.pop_front()
     }
 
     fn observe_timestamp(&mut self, ts: Timestamp) {
-        if let Some(max_observed_timestamp) = self.max_observed_timestamp {
-            self.max_observed_timestamp = Some(cmp::max(ts, max_observed_timestamp));
-        } else {
-            self.max_observed_timestamp = Some(ts);
-        }
+        self.max_observed_timestamp = Some(match self.max_observed_timestamp {
+            Some(max_observed_timestamp) => cmp::max(ts, max_observed_timestamp),
+            None => ts,
+        });
     }
 
     /// Returns the maximum timestamp observed by the client.
@@ -588,23 +389,26 @@ impl BaseConvexClient {
         self.max_observed_timestamp
     }
 
-    /// Given a message from a Server, update the base state accordingly.
+    /// Apply a server message. Returns `Ok(true)` when a transition updated [`Self::latest_results`].
     pub fn receive_message(
         &mut self,
         message: ServerMessage,
-    ) -> Result<Option<QueryResults>, ReconnectProtocolReason> {
+    ) -> Result<bool, ReconnectProtocolReason> {
         match message {
-            ServerMessage::Transition { end_version, .. } => {
+            ServerMessage::Transition {
+                start_version,
+                end_version,
+                modifications,
+                client_clock_skew: _,
+                server_ts: _,
+            } => {
                 self.observe_timestamp(end_version.ts);
-                self.remote_query_set.transition(message)?;
-                let completed_requests = self
-                    .request_manager
+                self.remote_query_set
+                    .transition(start_version, end_version, modifications)?;
+                self.request_manager
                     .remove_and_notify_completed(end_version.ts);
-                let changed_query_ids = self.on_query_result_changes(completed_requests)?;
-                for (id, result) in changed_query_ids {
-                    self.state.latest_results.results.insert(id, result);
-                }
-                return Ok(Some(self.state.latest_results.clone()));
+                self.sync_latest_results();
+                return Ok(true);
             }
             ServerMessage::MutationResponse {
                 request_id,
@@ -660,16 +464,14 @@ impl BaseConvexClient {
                     None,
                 )?;
             }
-            ServerMessage::Ping => {
-                // Do nothing
-            }
+            ServerMessage::Ping => {}
             ServerMessage::TransitionChunk { .. } => {
                 // The Rust client should never receive TransitionChunk messages
                 // as this feature is only enabled for npm clients
                 return Err("Unexpected TransitionChunk message received".to_string());
             }
         }
-        Ok(None)
+        Ok(false)
     }
 
     /// Drops every ongoing mutation and action, so their receivers see `Canceled`
@@ -683,8 +485,7 @@ impl BaseConvexClient {
         &self.state.latest_results
     }
 
-    /// Resend all subscribed queries and ongoing mutations. Should be used once
-    /// the websocket closes and reconnects.
+    /// Resend all subscribed queries and ongoing mutations after a reconnect.
     pub fn resend_ongoing_queries_mutations(&mut self) {
         let state_restart_messages = self.state.restart();
         let mut ongoing_mutation_messages = self.request_manager.restart();
@@ -697,37 +498,23 @@ impl BaseConvexClient {
             .append(&mut ongoing_mutation_messages);
     }
 
-    fn on_query_result_changes(
-        &mut self,
-        completed_requests: BTreeSet<RequestId>,
-    ) -> Result<BTreeMap<QueryId, FunctionResult>, ReconnectProtocolReason> {
-        let remote_query_results = &self.remote_query_set.remote_query_set;
-        let mut query_id_to_value = BTreeMap::new();
-        for (query_id, result) in remote_query_results.iter() {
-            let Some(_udf_path) = self.state.query_path(*query_id) else {
+    fn sync_latest_results(&mut self) {
+        let remote = &self.remote_query_set.remote_query_set;
+        self.state.latest_results.results.retain(|id, _| {
+            remote.contains_key(id) && self.state.query_id_to_token.contains_key(id)
+        });
+        for (query_id, result) in remote {
+            if !self.state.query_id_to_token.contains_key(query_id) {
                 // It's possible that we've already unsubscribed to this query but
                 // the server hasn't learned about that yet. If so, ignore this one.
                 continue;
-            };
-            let _args = self
-                .state
-                .query_args(*query_id)
-                .expect("INTERNAL BUG: Query args exist, but not query path.");
-            query_id_to_value.insert(
-                *query_id,
-                Query {
-                    result: result.clone(),
-                    _udf_path,
-                    _args,
-                },
-            );
+            }
+            if self.state.latest_results.results.get(query_id) != Some(result) {
+                self.state
+                    .latest_results
+                    .results
+                    .insert(*query_id, result.clone());
+            }
         }
-        Ok(self
-            .optimistic_query_results
-            .ingest_query_results_from_server(query_id_to_value, completed_requests))
-    }
-
-    fn local_query_result(&self, query_id: QueryId) -> Option<FunctionResult> {
-        self.optimistic_query_results.query_result(query_id)
     }
 }

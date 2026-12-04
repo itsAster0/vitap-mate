@@ -10,9 +10,9 @@ use tracing::{info, warn};
 
 use super::Backend;
 use super::rpc::edge_error;
-use crate::convex::CallError;
 use crate::device::EdgeError;
 use crate::{Core, Shared};
+use convex_client::CallError;
 use vmate_domain::contract::LiveError;
 use vmate_domain::contract::LiveTopic;
 use vmate_domain::policy::problem::CoreError;

@@ -83,12 +83,7 @@ pub(crate) fn require_gateway(state: &AppState, headers: &HeaderMap) -> Result<(
 }
 
 fn check_token(headers: &HeaderMap, accepted: &[Option<&String>]) -> Result<(), ApiError> {
-    let presented = headers
-        .get(axum::http::header::AUTHORIZATION)
-        .and_then(|value| value.to_str().ok())
-        .and_then(|value| value.strip_prefix("Bearer "))
-        .unwrap_or_default()
-        .trim();
+    let presented = vmate_server::bearer_token(headers).unwrap_or_default();
     let presented = tokens::hash(presented);
     if !accepted
         .iter()

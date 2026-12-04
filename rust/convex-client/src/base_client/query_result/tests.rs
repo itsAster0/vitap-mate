@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::json;
 
-use crate::convex::{
+use crate::{
     base_client::{FunctionResult, QueryResults, SubscriberId},
     value::ConvexValue as Value,
     wire::QueryId,

@@ -27,7 +27,7 @@ ignore = [
 
 [licenses]
 # What the dependency tree uses today, all permissive (MPL-2.0 is file-level copyleft:
-# fine for using unchanged crates such as uniffi and cssparser). A new licence fails the
+# fine for using unchanged crates such as cssparser). A new licence fails the
 # check, so it gets a look before it lands.
 allow = [
   "0BSD",

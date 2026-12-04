@@ -14,6 +14,7 @@ proof = ["dep:vtop-tlsn"]
 udp = ["dep:vm1"]
 
 [dependencies]
+convex-client = { path = "../convex-client" }
 vmate-domain = { path = "../vmate-domain" }
 vtop-client = { path = "../vtop-client" }
 vmate-shared = { path = "../vmate-shared" }

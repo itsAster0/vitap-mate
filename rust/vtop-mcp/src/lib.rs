@@ -101,13 +101,7 @@ async fn require_bearer(
 ) -> Response {
     // The key comes from `Authorization: Bearer`, or from the path
     // (`/mcp/<key>`) for agents that only take a URL. The header wins.
-    let from_header = request
-        .headers()
-        .get(header::AUTHORIZATION)
-        .and_then(|value| value.to_str().ok())
-        .and_then(|value| value.strip_prefix("Bearer "))
-        .map(str::trim)
-        .filter(|key| !key.is_empty());
+    let from_header = vmate_server::bearer_token(request.headers());
     let from_path = request
         .uri()
         .path()

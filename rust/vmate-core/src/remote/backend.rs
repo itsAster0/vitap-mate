@@ -5,8 +5,8 @@
 //!   pure state machine in [`auth`];
 //! - [`live`]: [`Core::live_watch`] subscriptions and their single JWT renewal coordinator.
 //!
-//! The exported calls (identity checks, the background proof, live watches) stay here: UniFFI
-//! orders a type's methods by module, so moving one would reorder the Kotlin bindings.
+//! The public entry points (identity checks, the background proof, live watches) stay here so
+//! callers have one entry module for backend operations.
 //!
 //! Every call carries the flow id (`flow`). Arguments, answers, tokens and JWTs are never
 //! logged.
@@ -27,8 +27,8 @@ use futures::future::BoxFuture;
 use serde_json::{Value, json};
 use tracing::info;
 
-use crate::convex::{CallError, ConvexClient, Served, SubscriptionId};
 use crate::{Core, Shared};
+use convex_client::{CallError, ConvexClient, Served, SubscriptionId};
 use vmate_domain::policy::problem::CoreError;
 
 use auth::{AuthMachine, Effect};

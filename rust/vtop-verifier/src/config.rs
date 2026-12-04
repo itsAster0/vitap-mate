@@ -3,6 +3,9 @@
 use std::net::SocketAddr;
 use std::time::Duration;
 
+pub use vmate_server::ConfigError;
+use vmate_server::EnvConfig;
+
 /// No `Debug`: it holds the token.
 #[derive(Clone)]
 pub struct Config {
@@ -24,67 +27,29 @@ pub struct Config {
     pub listen: SocketAddr,
 }
 
-#[derive(Debug, PartialEq, Eq)]
-pub struct ConfigError(pub String);
-
-impl std::fmt::Display for ConfigError {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.write_str(&self.0)
-    }
-}
-
-impl std::error::Error for ConfigError {}
-
 impl Config {
     pub fn from_env() -> Result<Self, ConfigError> {
-        Self::from_lookup(|name| std::env::var(name).ok().filter(|value| !value.is_empty()))
+        Self::from_env_config(&EnvConfig::from_env())
     }
 
     /// Reads settings through `lookup`, so tests need not touch the process environment.
     pub fn from_lookup(lookup: impl Fn(&str) -> Option<String>) -> Result<Self, ConfigError> {
-        let required = |name: &str| {
-            lookup(name)
-                .map(|value| value.trim().to_string())
-                .filter(|value| !value.is_empty())
-                .ok_or_else(|| ConfigError(format!("{name} is required")))
-        };
-        let convex_url = required("CONVEX_URL")?.trim_end_matches('/').to_string();
-        if !convex_url.starts_with("https://") && !convex_url.starts_with("http://") {
-            return Err(ConfigError("CONVEX_URL must be an HTTP(S) URL".into()));
-        }
-        let token = required("VERIFIER_TOKEN")?;
-        if token.len() < 32 {
-            return Err(ConfigError(
-                "VERIFIER_TOKEN must be at least 32 characters".into(),
-            ));
-        }
-        let at_least_one = |name: &str| match parse(&lookup, name)? {
-            0 => Err(ConfigError(format!("{name} must be at least 1"))),
-            value => Ok(value),
-        };
+        Self::from_env_config(&EnvConfig::from_lookup(lookup))
+    }
+
+    fn from_env_config<F: Fn(&str) -> Option<String>>(
+        env: &EnvConfig<F>,
+    ) -> Result<Self, ConfigError> {
         Ok(Self {
-            convex_url,
-            token,
-            max_proofs: at_least_one("MAX_PROOFS")?,
-            max_queue: parse(&lookup, "MAX_QUEUE")?,
-            queue_wait: Duration::from_secs(parse(&lookup, "QUEUE_WAIT_SECS")?),
-            proxy_hops: at_least_one("PROXY_HOPS")?,
-            listen: SocketAddr::from((std::net::Ipv6Addr::UNSPECIFIED, parse(&lookup, "PORT")?)),
+            convex_url: env.http_url("CONVEX_URL")?,
+            token: env.token("VERIFIER_TOKEN")?,
+            max_proofs: env.at_least_one("MAX_PROOFS")?,
+            max_queue: env.parse("MAX_QUEUE")?,
+            queue_wait: Duration::from_secs(env.parse("QUEUE_WAIT_SECS")?),
+            proxy_hops: env.at_least_one("PROXY_HOPS")?,
+            listen: env.listen_port("PORT")?,
         })
     }
-}
-
-/// Every setting is required: the deploy's env files hold each value, so there is one place to
-/// read what a service runs with.
-fn parse<T: std::str::FromStr>(
-    lookup: &impl Fn(&str) -> Option<String>,
-    name: &str,
-) -> Result<T, ConfigError> {
-    lookup(name)
-        .ok_or_else(|| ConfigError(format!("{name} is required")))?
-        .trim()
-        .parse()
-        .map_err(|_| ConfigError(format!("{name} has an invalid value")))
 }
 
 #[cfg(test)]
