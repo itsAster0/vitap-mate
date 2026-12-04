@@ -1,5 +1,5 @@
-//! Shared boilerplate for server binaries (`vtop-engine`, `vtop-verifier`, `vm1-gateway`,
-//! `vtop-mcp`). Never depended on by phone/Android crates.
+//! Shared boilerplate for server crates (`vtop-engine`, `vtop-verifier`, `vtop-mcp`). Never
+//! depended on by phone/Android crates.
 
 #![forbid(unsafe_code)]
 

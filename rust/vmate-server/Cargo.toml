@@ -13,7 +13,7 @@ http = ["dep:axum", "dep:serde_json"]
 [dependencies]
 axum = { version = "0.8", optional = true }
 serde_json = { workspace = true, optional = true }
-tokio = { workspace = true, features = ["net", "signal"] }
+tokio = { workspace = true, features = ["macros", "net", "signal"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
 

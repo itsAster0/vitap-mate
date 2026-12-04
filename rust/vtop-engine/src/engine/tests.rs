@@ -758,3 +758,219 @@ fn trace_value_takes_only_short_plain_values() {
     }
     assert_eq!(crate::trace_value(None, 64), None);
 }
+
+#[tokio::test]
+async fn mcp_inherits_body_limit_compression_and_access_log() {
+    use async_trait::async_trait;
+    use std::time::Duration;
+    use vtop_mcp::bridge::{Identity, SessionSource};
+
+    const MCP_KEY: &str = "vtm_secret_key_must_not_appear_in_logs";
+
+    struct OkSource;
+    #[async_trait]
+    impl SessionSource for OkSource {
+        async fn whoami(&self, key: &str) -> Result<Option<Identity>, String> {
+            Ok((key == MCP_KEY).then(|| Identity {
+                registration_number: REG.into(),
+                key_label: None,
+                semester_id: None,
+                outings: false,
+                session: false,
+            }))
+        }
+        async fn session(&self, _key: &str, _ip: Option<&str>) -> Result<SessionState, String> {
+            Err("unused".into())
+        }
+        async fn expire(&self, _key: &str) -> Result<(), String> {
+            Ok(())
+        }
+    }
+
+    let (_, state) = engine_app(FakeLogin::default());
+    let mcp = vtop_mcp::mcp_router(Arc::new(OkSource), Duration::from_secs(60));
+    let app = crate::router_with_mcp(state, mcp);
+
+    // 1. Valid MCP request works and gets brotli compression when accepted.
+    let tools_list_body = json!({
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "tools/list",
+        "params": {
+            "_meta": {
+                "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+                "io.modelcontextprotocol/clientInfo": { "name": "test", "version": "1.0" },
+                "io.modelcontextprotocol/clientCapabilities": {}
+            }
+        }
+    })
+    .to_string();
+    let request = Request::builder()
+        .method("POST")
+        .uri("/mcp")
+        .header("content-type", "application/json")
+        .header("accept", "application/json, text/event-stream")
+        .header("accept-encoding", "br, gzip")
+        .header("host", "mcp.example")
+        .header("mcp-protocol-version", "2026-07-28")
+        .header("mcp-method", "tools/list")
+        .header("authorization", format!("Bearer {MCP_KEY}"))
+        .body(Body::from(tools_list_body.clone()))
+        .unwrap();
+    let response = app.clone().oneshot(request).await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response.headers()["content-encoding"], "br");
+
+    // 2. Oversized body (> 64 KiB) on `/mcp` is rejected with 413 Payload Too Large.
+    let oversized = "a".repeat(crate::MAX_BODY_BYTES + 1);
+    let request = Request::builder()
+        .method("POST")
+        .uri("/mcp")
+        .header("content-type", "application/json")
+        .header("accept", "application/json, text/event-stream")
+        .header("authorization", format!("Bearer {MCP_KEY}"))
+        .body(Body::from(oversized))
+        .unwrap();
+    let response = app.clone().oneshot(request).await.unwrap();
+    assert_eq!(response.status(), StatusCode::PAYLOAD_TOO_LARGE);
+
+    // 3. `/mcp/<key>` goes through `access_log` and never logs the secret key.
+    let _ = access_line(&[]).await;
+    CAPTURED.with_borrow_mut(|captured| *captured = Some(Vec::new()));
+    let request = Request::builder()
+        .method("POST")
+        .uri(format!("/mcp/{MCP_KEY}"))
+        .header("content-type", "application/json")
+        .header("accept", "application/json, text/event-stream")
+        .header("host", "mcp.example")
+        .header("mcp-protocol-version", "2026-07-28")
+        .header("mcp-method", "tools/list")
+        .body(Body::from(tools_list_body))
+        .unwrap();
+    let response = app.oneshot(request).await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let bytes = CAPTURED.with_borrow_mut(Option::take).unwrap_or_default();
+    let line = String::from_utf8(bytes).unwrap();
+    assert!(line.contains("POST "), "{line}");
+    assert!(line.contains(" 200 "), "{line}");
+    assert!(
+        !line.contains(MCP_KEY),
+        "access log must never contain the MCP key: {line}"
+    );
+}
+
+#[tokio::test]
+async fn concurrency_limit_and_request_timeout_protect_the_router() {
+    use async_trait::async_trait;
+    use std::time::Duration;
+    use tokio::sync::Notify;
+
+    struct BlockingVerifier {
+        entered: Arc<Notify>,
+        release: Arc<Notify>,
+    }
+
+    #[async_trait]
+    impl crate::verify::SessionVerifier for BlockingVerifier {
+        async fn registration_number(
+            &self,
+            _session: &SessionState,
+        ) -> Result<String, VerifyError> {
+            self.entered.notify_one();
+            self.release.notified().await;
+            Ok(REG.into())
+        }
+    }
+
+    let entered = Arc::new(Notify::new());
+    let release = Arc::new(Notify::new());
+    let config = Config::from_lookup(|name| match name {
+        "VAULT_KEY" => Some("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=".into()),
+        "CONVEX_URL" => Some("https://edge.example".into()),
+        "INTERNAL_TOKEN" => Some(RELAY.into()),
+        "OTP_WAIT_SECS" => Some("2".into()),
+        "PORT" => Some("8080".into()),
+        _ => None,
+    })
+    .unwrap();
+    let state = Arc::new(AppState::new(
+        config,
+        Parts {
+            forwarded_login: Arc::new(FakeLogin::default()),
+            verifier: Arc::new(BlockingVerifier {
+                entered: entered.clone(),
+                release: release.clone(),
+            }),
+            gmail: Arc::new(FakeRefresher::default()),
+        },
+    ));
+
+    // Concurrency limit of 1 rejects a second concurrent request with 503.
+    let limited = crate::build_router(
+        state.clone(),
+        None,
+        crate::RouterLimits {
+            max_body_bytes: crate::MAX_BODY_BYTES,
+            max_in_flight: 1,
+            request_timeout: Duration::from_secs(5),
+        },
+    );
+    let first_app = limited.clone();
+    let first = tokio::spawn(async move {
+        post(
+            &first_app,
+            vmate_shared::engine::SESSION,
+            RELAY,
+            json!({ "cookies": "REG=22BCE0001" }),
+        )
+        .await
+    });
+    entered.notified().await;
+
+    let second = limited
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/healthz")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(second.status(), StatusCode::SERVICE_UNAVAILABLE);
+
+    release.notify_one();
+    assert_eq!(first.await.unwrap().0, StatusCode::OK);
+
+    // After the permit is released, the next request succeeds.
+    let after = limited
+        .oneshot(
+            Request::builder()
+                .uri("/healthz")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(after.status(), StatusCode::OK);
+
+    // Outer timeout returns 504 Gateway Timeout on a stalled handler.
+    let timed = crate::build_router(
+        state,
+        None,
+        crate::RouterLimits {
+            max_body_bytes: crate::MAX_BODY_BYTES,
+            max_in_flight: 4,
+            request_timeout: Duration::from_millis(30),
+        },
+    );
+    let (status, body) = post(
+        &timed,
+        vmate_shared::engine::SESSION,
+        RELAY,
+        json!({ "cookies": "REG=22BCE0001" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::GATEWAY_TIMEOUT);
+    assert_eq!(body["code"], "request_timeout");
+}

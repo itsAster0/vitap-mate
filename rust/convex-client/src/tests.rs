@@ -12,7 +12,9 @@ use tracing::span::Attributes;
 use tracing::{Event, Id, Subscriber};
 use tracing_subscriber::layer::{Context, Layer, SubscriberExt};
 
-use super::client::{CallError, Clock, ConvexClient, Served};
+use super::client::{
+    CallError, Clock, ConvexClient, MAX_FRAME_BYTES, MAX_ONGOING_REQUESTS, Served,
+};
 use super::value::{self, ConvexValue};
 use super::wire::{
     AuthenticationToken, ClientMessage, ErrorPayload, LogLinesMessage, QueryId,
@@ -859,4 +861,151 @@ fn auth_error_reconnects_immediately_without_inflating_backoff() {
     assert_eq!(harness.opens(), 4);
     harness.advance(1);
     assert_eq!(harness.opens(), 5);
+}
+
+#[test]
+fn completed_mutation_waits_for_transition_ts_fence() {
+    let harness = Harness::new();
+    harness.connect();
+    harness.push(transition(version(0, 0, 0), version(1, 1, 5), vec![]));
+    let mut sending = std::pin::pin!(
+        harness
+            .client
+            .mutation("messages:send", json!({ "body": "ryw" })),
+    );
+    assert!(sending.as_mut().now_or_never().is_none());
+    harness.push(mutation_response(0, json!("id1"), 20));
+    // Transitions below the mutation's commit timestamp must not resolve it early.
+    harness.push(transition(version(1, 1, 5), version(1, 1, 10), vec![]));
+    assert!(
+        sending.as_mut().now_or_never().is_none(),
+        "must not resolve at ts 10 < 20"
+    );
+    harness.push(transition(version(1, 1, 10), version(1, 1, 19), vec![]));
+    assert!(
+        sending.as_mut().now_or_never().is_none(),
+        "must not resolve at ts 19 < 20"
+    );
+    harness.push(transition(version(1, 1, 19), version(1, 1, 20), vec![]));
+    assert_eq!(sending.as_mut().now_or_never(), Some(Ok(json!("id1"))));
+}
+
+#[test]
+fn completed_mutation_is_not_resent_on_reconnect_and_resolves_after_transition() {
+    let harness = Harness::new();
+    harness.connect();
+    harness.push(transition(version(0, 0, 0), version(1, 1, 5), vec![]));
+    let mut first = std::pin::pin!(harness.client.mutation("messages:send", json!({ "n": 0 })));
+    let mut second = std::pin::pin!(harness.client.mutation("messages:send", json!({ "n": 1 })));
+    let mut third = std::pin::pin!(harness.client.mutation("messages:send", json!({ "n": 2 })));
+    assert!(first.as_mut().now_or_never().is_none());
+    assert!(second.as_mut().now_or_never().is_none());
+    assert!(third.as_mut().now_or_never().is_none());
+
+    // Mutation 0 commits at ts=20, but the socket drops before a transition arrives.
+    harness.push(mutation_response(0, json!("done-0"), 20));
+    assert!(first.as_mut().now_or_never().is_none());
+    harness.listener(0).on_closed("dropped".into());
+    harness.run_until_opens(2);
+    harness.connect();
+
+    let sent = harness.sent(1);
+    match &sent[0] {
+        ClientMessage::Connect {
+            max_observed_timestamp,
+            ..
+        } => assert_eq!(
+            *max_observed_timestamp,
+            Some(Timestamp::try_from(20u64).unwrap())
+        ),
+        other => panic!("first frame {other:?}"),
+    }
+    // Completed mutation 0 must not be re-executed; uncompleted 1 and 2 resend in order.
+    assert_eq!(mutations(&sent), vec![1, 2]);
+
+    // Still waits for ts >= 20 after reconnect, then resolves with its saved result.
+    harness.push(transition(version(0, 0, 0), version(1, 1, 19), vec![]));
+    assert!(first.as_mut().now_or_never().is_none());
+    harness.push(transition(version(1, 1, 19), version(1, 1, 20), vec![]));
+    assert_eq!(first.as_mut().now_or_never(), Some(Ok(json!("done-0"))));
+
+    harness.push(mutation_response(1, json!("done-1"), 25));
+    harness.push(mutation_response(2, json!("done-2"), 26));
+    harness.push(transition(version(1, 1, 20), version(1, 1, 26), vec![]));
+    assert_eq!(second.as_mut().now_or_never(), Some(Ok(json!("done-1"))));
+    assert_eq!(third.as_mut().now_or_never(), Some(Ok(json!("done-2"))));
+}
+
+#[test]
+fn oversized_frame_drops_socket_before_parsing() {
+    let harness = Harness::new();
+    harness.connect();
+    let huge = "x".repeat(MAX_FRAME_BYTES + 1);
+    harness.listener(0).on_text(huge);
+    assert!(harness.socket(0).closed.load(Ordering::SeqCst));
+    harness.run_until_opens(2);
+    harness.connect();
+    match &harness.sent(1)[0] {
+        ClientMessage::Connect {
+            last_close_reason, ..
+        } => assert_eq!(last_close_reason, "FrameTooLarge"),
+        other => panic!("first frame {other:?}"),
+    }
+}
+
+#[test]
+fn value_caps_json_nesting_depth() {
+    let nest_array = |depth: usize| {
+        let mut value = json!(1.0);
+        for _ in 0..depth {
+            value = Value::Array(vec![value]);
+        }
+        value
+    };
+    let nest_object = |depth: usize| {
+        let mut value = json!(true);
+        for _ in 0..depth {
+            let mut map = serde_json::Map::new();
+            map.insert("k".into(), value);
+            value = Value::Object(map);
+        }
+        value
+    };
+
+    assert!(ConvexValue::try_from(nest_array(64)).is_ok());
+    let err = ConvexValue::try_from(nest_array(65)).unwrap_err();
+    assert!(err.to_string().contains("depth"), "{err}");
+
+    assert!(ConvexValue::try_from(nest_object(64)).is_ok());
+    assert!(ConvexValue::try_from(nest_object(65)).is_err());
+}
+
+#[test]
+fn ongoing_request_limit_rejects_excess_calls() {
+    let harness = Harness::new();
+    harness.connect();
+    let mut in_flight = Vec::with_capacity(MAX_ONGOING_REQUESTS);
+    for i in 0..MAX_ONGOING_REQUESTS {
+        let mut fut = Box::pin(harness.client.mutation("messages:send", json!({ "n": i })));
+        assert!(fut.as_mut().now_or_never().is_none());
+        in_flight.push(fut);
+    }
+    let overflow = harness
+        .client
+        .mutation("messages:send", json!({ "n": MAX_ONGOING_REQUESTS }))
+        .now_or_never();
+    assert!(
+        matches!(overflow, Some(Err(CallError::Message(ref msg))) if msg.contains("too many")),
+        "{overflow:?}"
+    );
+    // Completing one request frees a slot.
+    harness.push(mutation_response(0, json!("ok"), 1));
+    harness.push(transition(version(0, 0, 0), version(1, 0, 1), vec![]));
+    assert_eq!(in_flight[0].as_mut().now_or_never(), Some(Ok(json!("ok"))));
+    let mut next = std::pin::pin!(
+        harness
+            .client
+            .mutation("messages:send", json!({ "n": 999 })),
+    );
+    assert!(next.as_mut().now_or_never().is_none());
 }

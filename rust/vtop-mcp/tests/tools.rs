@@ -282,24 +282,32 @@ async fn whoami_maps_401_to_unknown() {
     assert_eq!(client(&server).whoami("vtm_other").await.unwrap(), None);
 }
 
-/// Railway: the first request to a sleeping bridge may get a 502.
+/// Idempotent `GET` calls retry once after a waking 502 without a bridge error body.
 #[tokio::test]
 async fn bridge_client_retries_once_after_a_502() {
     let server = MockServer::start().await;
-    Mock::given(method("POST"))
+    Mock::given(method("GET"))
+        .and(path("/v1/whoami"))
         .respond_with(ResponseTemplate::new(502))
         .up_to_n_times(1)
         .mount(&server)
         .await;
-    Mock::given(method("POST"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(
-            serde_json::json!({ "status": "ready", "session": { "cookies": "A=1" } }),
-        ))
+    Mock::given(method("GET"))
+        .and(path("/v1/whoami"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_json(serde_json::json!({ "registrationNumber": "22BCE0001" })),
+        )
         .mount(&server)
         .await;
     assert_eq!(
-        client(&server).session(KEY, None).await.unwrap().cookies,
-        "A=1"
+        client(&server)
+            .whoami(KEY)
+            .await
+            .unwrap()
+            .unwrap()
+            .registration_number,
+        "22BCE0001"
     );
     assert_eq!(server.received_requests().await.unwrap().len(), 2);
 }

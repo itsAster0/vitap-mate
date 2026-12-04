@@ -92,16 +92,16 @@ impl LocalSyncState {
         let query_token = serialize_path_and_args(udf_path.clone(), args.clone());
 
         if let Some(existing_entry) = self.query_set.get_mut(&query_token) {
-            existing_entry.subscription_index += 1;
+            existing_entry.subscription_index = existing_entry.subscription_index.saturating_add(1);
             let subscription = SubscriberId(existing_entry.id, existing_entry.subscription_index);
             self.latest_results.subscribers.insert(subscription);
             return (None, subscription);
         }
 
         let query_id = self.next_query_id;
-        self.next_query_id = QueryId::new(self.next_query_id.get_id() + 1);
+        self.next_query_id = QueryId::new(self.next_query_id.get_id().saturating_add(1));
         let base_version = self.query_set_version;
-        self.query_set_version += 1;
+        self.query_set_version = self.query_set_version.saturating_add(1);
         let new_version = self.query_set_version;
 
         let add = QuerySetModification::Add(wire::Query {
@@ -151,7 +151,7 @@ impl LocalSyncState {
         self.latest_results.results.remove(&query_id);
 
         let base_version = self.query_set_version;
-        self.query_set_version += 1;
+        self.query_set_version = self.query_set_version.saturating_add(1);
         let new_version = self.query_set_version;
 
         let remove = QuerySetModification::Remove { query_id };
@@ -165,7 +165,7 @@ impl LocalSyncState {
     fn set_auth(&mut self, token: AuthenticationToken) -> ClientMessage {
         self.auth_token = token.clone();
         let base_version = self.identity_version;
-        self.identity_version += 1;
+        self.identity_version = self.identity_version.saturating_add(1);
         ClientMessage::Authenticate {
             base_version,
             token,
@@ -200,7 +200,7 @@ impl LocalSyncState {
             base_version: 0,
             token: self.auth_token.clone(),
         };
-        self.identity_version += 1;
+        self.identity_version = self.identity_version.saturating_add(1);
         vec![authenticate, query_set]
     }
 }
@@ -323,7 +323,7 @@ impl BaseConvexClient {
         args: BTreeMap<String, Value>,
     ) -> oneshot::Receiver<FunctionResult> {
         let request_id = self.next_request_id;
-        self.next_request_id = request_id + 1;
+        self.next_request_id = request_id.saturating_add(1);
         tracing::info!("Starting mutation {udf_path} with id {request_id}");
         let message = ClientMessage::Mutation {
             request_id,
@@ -348,7 +348,7 @@ impl BaseConvexClient {
         args: BTreeMap<String, Value>,
     ) -> oneshot::Receiver<FunctionResult> {
         let request_id = self.next_request_id;
-        self.next_request_id = request_id + 1;
+        self.next_request_id = request_id.saturating_add(1);
         tracing::info!("Starting action {udf_path:?} with id {request_id:?}");
         let message = ClientMessage::Action {
             request_id,
@@ -364,6 +364,11 @@ impl BaseConvexClient {
         );
         self.outgoing_message_queue.push_back(message);
         result_receiver
+    }
+
+    /// Number of tracked ongoing mutations and actions.
+    pub fn ongoing_request_count(&self) -> usize {
+        self.request_manager.len()
     }
 
     /// Set auth on the sync protocol.

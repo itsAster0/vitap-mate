@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 #![expect(
     clippy::print_stderr,
     reason = "a start-up failure's last line, on stderr before the exit code"
@@ -10,7 +11,9 @@ use vtop_engine::config::Config;
 use vtop_engine::gmail::{DEFAULT_TOKEN_URL, GoogleOAuthRefresher};
 use vtop_engine::login::CoreLogin;
 use vtop_engine::verify::CoreVerifier;
-use vtop_engine::{AppState, Parts, router};
+use vtop_engine::{AppState, Parts, router_with_mcp};
+
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 
 #[tokio::main]
 async fn main() {
@@ -23,6 +26,13 @@ async fn main() {
             std::process::exit(2);
         }
     };
+    let http = match build_http_client() {
+        Ok(client) => client,
+        Err(error) => {
+            eprintln!("vtop-engine: cannot build HTTP client: {error}");
+            std::process::exit(1);
+        }
+    };
     let listen = config.listen;
     // The MCP tools run here too, with sessions from the edge under each
     // caller's own key; the edge sends `/mcp` on to this service.
@@ -30,7 +40,7 @@ async fn main() {
     // (and VTOP, to check it) once.
     let sessions = Arc::new(vtop_mcp::bridge::CachedSessions::new(
         Arc::new(
-            vtop_mcp::bridge::BridgeClient::new(https(), config.edge_url.clone())
+            vtop_mcp::bridge::BridgeClient::new(http.clone(), config.edge_url.clone())
                 .with_internal_token(config.internal_token.clone()),
         ),
         Duration::from_secs(300),
@@ -46,7 +56,7 @@ async fn main() {
                 verifier: Arc::new(CoreVerifier {
                     config: vtop_client::VtopConfig::default(),
                 }),
-                gmail: Arc::new(GoogleOAuthRefresher::new(https(), DEFAULT_TOKEN_URL.into())),
+                gmail: Arc::new(GoogleOAuthRefresher::new(http, DEFAULT_TOKEN_URL.into())),
             },
         )
         .with_mcp_evictor(mcp_evictor),
@@ -60,7 +70,7 @@ async fn main() {
             std::process::exit(1);
         }
     };
-    let app = router(state).merge(mcp);
+    let app = router_with_mcp(state, mcp);
     if let Err(error) = axum::serve(listener, app)
         .with_graceful_shutdown(vmate_server::shutdown_signal())
         .await
@@ -70,8 +80,8 @@ async fn main() {
     }
 }
 
-fn https() -> reqwest::Client {
+fn build_http_client() -> Result<reqwest::Client, reqwest::Error> {
     vtop_client::client::https_client(&[])
+        .connect_timeout(CONNECT_TIMEOUT)
         .build()
-        .expect("HTTP client")
 }

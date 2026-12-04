@@ -2,6 +2,8 @@
 //! whose a session is, seals saved credentials, signs in with them (the OTP
 //! from forwarded mail, or from Gmail) and serves the MCP tools. See `engine`.
 
+#![forbid(unsafe_code)]
+
 pub mod config;
 pub mod engine;
 pub mod error;
@@ -12,13 +14,16 @@ pub mod vault;
 pub mod verify;
 
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
-use axum::Router;
-use axum::extract::{DefaultBodyLimit, MatchedPath, Request};
+use axum::body::Body;
+use axum::extract::{DefaultBodyLimit, MatchedPath, Request, State};
+use axum::http::{StatusCode, header};
 use axum::middleware::{self, Next};
-use axum::response::Response;
+use axum::response::{IntoResponse, Response};
 use axum::routing::post;
+use axum::{Json, Router};
+use tokio::sync::Semaphore;
 use tower_http::compression::CompressionLayer;
 use tracing::Instrument;
 
@@ -71,7 +76,36 @@ impl AppState {
 }
 
 pub fn router(state: Arc<AppState>) -> Router {
-    Router::new()
+    build_router(state, None, RouterLimits::DEFAULT)
+}
+
+/// Engine routes merged with `/mcp`, with shared body limits, compression,
+/// concurrency/timeout guards, and access logging applied to every route.
+pub fn router_with_mcp(state: Arc<AppState>, mcp: Router) -> Router {
+    build_router(state, Some(mcp), RouterLimits::DEFAULT)
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct RouterLimits {
+    pub(crate) max_body_bytes: usize,
+    pub(crate) max_in_flight: usize,
+    pub(crate) request_timeout: Duration,
+}
+
+impl RouterLimits {
+    const DEFAULT: Self = Self {
+        max_body_bytes: MAX_BODY_BYTES,
+        max_in_flight: MAX_IN_FLIGHT,
+        request_timeout: REQUEST_TIMEOUT,
+    };
+}
+
+pub(crate) fn build_router(
+    state: Arc<AppState>,
+    mcp: Option<Router>,
+    limits: RouterLimits,
+) -> Router {
+    let mut app = Router::new()
         .route("/healthz", vmate_server::healthz("vtop-engine"))
         .route(vmate_shared::engine::MAIL_OWNER, post(engine::owner_check))
         .route(vmate_shared::engine::SESSION, post(engine::session))
@@ -79,14 +113,99 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route(vmate_shared::engine::LOGIN, post(engine::login))
         .route(vmate_shared::engine::MCP_EVICT, post(engine::mcp_evict))
         .route(engine::OWNER_HASH, post(engine::owner_hash_of))
-        .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
+        .with_state(state);
+    if let Some(mcp) = mcp {
+        app = app.merge(mcp);
+    }
+    let guard = RequestGuard {
+        in_flight: Arc::new(Semaphore::new(limits.max_in_flight)),
+        timeout: limits.request_timeout,
+    };
+    app.layer(DefaultBodyLimit::max(limits.max_body_bytes))
+        .layer(middleware::from_fn_with_state(
+            limits.max_body_bytes,
+            enforce_body_limit,
+        ))
         .layer(CompressionLayer::new())
+        .layer(middleware::from_fn_with_state(guard, limit_and_timeout))
         .layer(middleware::from_fn(access_log))
-        .with_state(state)
 }
 
 /// Request bodies are small JSON objects; refuse anything bigger.
 const MAX_BODY_BYTES: usize = 64 * 1024;
+/// Bound concurrent in-flight HTTP requests so slow upstreams cannot exhaust memory.
+const MAX_IN_FLIGHT: usize = 64;
+/// Outer request deadline covering login OTP waits and MCP tool calls.
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(90);
+
+#[derive(Clone)]
+struct RequestGuard {
+    in_flight: Arc<Semaphore>,
+    timeout: Duration,
+}
+
+fn payload_too_large() -> Response {
+    (
+        StatusCode::PAYLOAD_TOO_LARGE,
+        Json(serde_json::json!({
+            "code": "payload_too_large",
+            "error": "request body exceeds size limit"
+        })),
+    )
+        .into_response()
+}
+
+/// Enforces `max_bytes` for all routes, including nested Tower services like `/mcp`
+/// that read the raw body instead of Axum's `DefaultBodyLimit`-aware extractors.
+async fn enforce_body_limit(
+    State(max_bytes): State<usize>,
+    request: Request,
+    next: Next,
+) -> Response {
+    if let Some(len) = request
+        .headers()
+        .get(header::CONTENT_LENGTH)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.parse::<usize>().ok())
+        && len > max_bytes
+    {
+        return payload_too_large();
+    }
+    let (parts, body) = request.into_parts();
+    let Ok(bytes) = axum::body::to_bytes(body, max_bytes).await else {
+        return payload_too_large();
+    };
+    next.run(Request::from_parts(parts, Body::from(bytes)))
+        .await
+}
+
+async fn limit_and_timeout(
+    State(guard): State<RequestGuard>,
+    request: Request,
+    next: Next,
+) -> Response {
+    let Ok(_permit) = guard.in_flight.clone().try_acquire_owned() else {
+        return (
+            StatusCode::SERVICE_UNAVAILABLE,
+            Json(serde_json::json!({
+                "code": "overloaded",
+                "error": "server is busy; try again"
+            })),
+        )
+            .into_response();
+    };
+    match tokio::time::timeout(guard.timeout, next.run(request)).await {
+        Ok(response) => response,
+        Err(_) => (
+            StatusCode::GATEWAY_TIMEOUT,
+            Json(serde_json::json!({
+                "code": "request_timeout",
+                "error": "request timed out"
+            })),
+        )
+            .into_response(),
+    }
+}
 
 /// Logs method, route, status and latency, inside a `request` span that
 /// carries the caller's `flow` and `regno` (Convex sends them as

@@ -29,23 +29,34 @@ impl ConvexValue {
     }
 }
 
+/// Maximum container nesting depth accepted in a [`ConvexValue`].
+const MAX_VALUE_DEPTH: usize = 64;
+
 impl TryFrom<Value> for ConvexValue {
     type Error = WireError;
 
     fn try_from(mut value: Value) -> Result<Self, WireError> {
-        check(&value)?;
-        whole_numbers(&mut value);
+        check(&value, 0)?;
+        whole_numbers(&mut value, 0);
         Ok(Self(value))
     }
 }
 
 /// Convex numbers are float64 and arrive as `1.0`, which serde won't read into an integer field:
 /// a whole float that an f64 holds exactly becomes an integer.
-fn whole_numbers(value: &mut Value) {
+fn whole_numbers(value: &mut Value, depth: usize) {
     const EXACT: f64 = 9_007_199_254_740_992.0; // 2^53
+    debug_assert!(depth <= MAX_VALUE_DEPTH);
+    if depth > MAX_VALUE_DEPTH {
+        return;
+    }
     match value {
-        Value::Array(items) => items.iter_mut().for_each(whole_numbers),
-        Value::Object(fields) => fields.values_mut().for_each(whole_numbers),
+        Value::Array(items) => items
+            .iter_mut()
+            .for_each(|item| whole_numbers(item, depth + 1)),
+        Value::Object(fields) => fields
+            .values_mut()
+            .for_each(|item| whole_numbers(item, depth + 1)),
         Value::Number(number) if !number.is_i64() && !number.is_u64() => {
             if let Some(float) = number.as_f64()
                 && float.fract() == 0.0
@@ -66,9 +77,14 @@ impl From<ConvexValue> for Value {
     }
 }
 
-fn check(value: &Value) -> Result<(), WireError> {
+fn check(value: &Value, depth: usize) -> Result<(), WireError> {
+    if depth > MAX_VALUE_DEPTH {
+        return Err(WireError::from(format!(
+            "Convex value exceeds maximum nesting depth of {MAX_VALUE_DEPTH}"
+        )));
+    }
     match value {
-        Value::Array(items) => items.iter().try_for_each(check),
+        Value::Array(items) => items.iter().try_for_each(|item| check(item, depth + 1)),
         Value::Object(fields) => {
             if fields.len() == 1
                 && let Some(key) = fields.keys().next()
@@ -77,7 +93,7 @@ fn check(value: &Value) -> Result<(), WireError> {
             {
                 return Err(WireError::from(format!("unsupported Convex value {key}")));
             }
-            fields.values().try_for_each(check)
+            fields.values().try_for_each(|item| check(item, depth + 1))
         }
         Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) => Ok(()),
     }

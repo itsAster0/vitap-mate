@@ -37,6 +37,12 @@ const SILENCE_MS: u64 = 30_000;
 const IDLE_MS: u64 = 60_000;
 /// The timer thread looks again at least this often (and lets go of a dropped client).
 const MAX_TIMER_WAIT: Duration = Duration::from_secs(5);
+/// Cap an incoming WebSocket frame before JSON parsing so a malformed payload cannot OOM.
+pub(crate) const MAX_FRAME_BYTES: usize = 16 * 1024 * 1024;
+/// Cap queued socket calls and subscriber updates so a stuck socket cannot OOM.
+pub(crate) const MAX_IO_QUEUE: usize = 1024;
+/// Cap concurrent tracked mutations/actions so a runaway caller cannot OOM.
+pub(crate) const MAX_ONGOING_REQUESTS: usize = 256;
 
 /// Why a call has no value. Never holds arguments; `Convex` holds what the function threw.
 #[derive(Clone, Debug, PartialEq)]
@@ -191,6 +197,49 @@ impl Link {
             _ => None,
         }
     }
+
+    fn debug_assert_invariants(&self) {
+        debug_assert!(
+            !matches!(
+                self,
+                Self::Opening {
+                    opened: true,
+                    socket: Some(_),
+                    ..
+                }
+            ),
+            "opening link with both socket and opened must transition to Open"
+        );
+    }
+}
+
+/// Pushes an `Io` item onto `io`, keeping its length at or below [`MAX_IO_QUEUE`].
+///
+/// Returns `false` when an `Io::Send` cannot fit even after pruning stale epochs (the caller
+/// drops the stuck socket), or when an `Io::Update` had to be shed.
+fn push_io(io: &mut VecDeque<Io>, current_epoch: Option<u64>, item: Io) -> bool {
+    if io.len() >= MAX_IO_QUEUE {
+        io.retain(|entry| match entry {
+            Io::Send { epoch, .. } | Io::Open { epoch } => Some(*epoch) == current_epoch,
+            Io::Close(_) | Io::Update(..) | Io::AuthError => true,
+        });
+    }
+    if io.len() >= MAX_IO_QUEUE {
+        if matches!(item, Io::Send { .. }) {
+            return false;
+        }
+        if let Some(pos) = io.iter().position(|entry| matches!(entry, Io::Update(..))) {
+            io.remove(pos);
+        } else if matches!(item, Io::Update(..)) {
+            warn!(queued = io.len(), "convex io queue full; dropping update");
+            return false;
+        } else {
+            io.pop_front();
+        }
+    }
+    io.push_back(item);
+    debug_assert!(io.len() <= MAX_IO_QUEUE);
+    true
 }
 
 struct State {
@@ -218,6 +267,25 @@ struct State {
     /// A new identity was sent and no transition has come since: a cached failure may be the
     /// old identity's (an expired JWT's `unauthenticated`), so it isn't handed out.
     auth_changed: bool,
+}
+
+impl State {
+    fn push_io(&mut self, item: Io) -> bool {
+        push_io(&mut self.io, self.link.epoch(), item)
+    }
+
+    fn debug_assert_invariants(&self) {
+        self.link.debug_assert_invariants();
+        debug_assert!(self.io.len() <= MAX_IO_QUEUE);
+        debug_assert!(self.base.ongoing_request_count() <= MAX_ONGOING_REQUESTS);
+        if let Some(epoch) = self.link.epoch() {
+            debug_assert!(epoch <= self.next_epoch);
+        }
+        if self.link.is_closed() {
+            debug_assert!(self.subscriptions.is_empty());
+            debug_assert_eq!(self.base.ongoing_request_count(), 0);
+        }
+    }
 }
 
 pub struct ConvexClient {
@@ -304,6 +372,7 @@ impl ConvexClient {
     }
 
     fn finish_quietly(&self, mut state: MutexGuard<'_, State>, wake: bool) {
+        state.debug_assert_invariants();
         state.woken |= wake;
         let drain = !state.draining && !state.io.is_empty();
         state.draining |= drain;
@@ -318,8 +387,8 @@ impl ConvexClient {
 
     /// Runs queued socket calls and updates in order, without the lock, until none are left.
     fn drain(&self) {
-        /// A foreign call that panics must not leave the queue to a thread that is gone.
-        /// Only under `panic = "unwind"` (tests): the release build aborts on a panic.
+        /// A foreign call that panics must not leave `draining` stuck on a thread that unwound
+        /// (the workspace builds with `panic = "unwind"`).
         struct Draining<'a>(&'a ConvexClient);
         impl Drop for Draining<'_> {
             fn drop(&mut self) {
@@ -358,8 +427,10 @@ impl ConvexClient {
                                 // the transition now that the socket handle is stored.
                                 state.link = Link::Open { epoch, socket };
                                 self.enter_open(&mut state);
+                                state.debug_assert_invariants();
                             } else {
                                 *slot = Some(socket);
+                                state.debug_assert_invariants();
                             }
                         }
                         _ => {
@@ -408,11 +479,11 @@ impl ConvexClient {
         if state.link.is_closed() {
             return None;
         }
-        if state.link.is_live() && now >= state.last_server_ms + SILENCE_MS {
+        if state.link.is_live() && now >= state.last_server_ms.saturating_add(SILENCE_MS) {
             self.drop_socket(&mut state, now, "InactiveServer".into());
         }
         let busy = state.pending > 0 || !state.subscriptions.is_empty();
-        if state.link.is_open() && !busy && now >= state.last_used_ms + IDLE_MS {
+        if state.link.is_open() && !busy && now >= state.last_used_ms.saturating_add(IDLE_MS) {
             info!("convex socket idle");
             Self::close_socket(&mut state, Link::Idle);
             state.last_close_reason = "Idle".into();
@@ -423,9 +494,10 @@ impl ConvexClient {
         let silence = state
             .link
             .is_live()
-            .then_some(state.last_server_ms + SILENCE_MS);
+            .then_some(state.last_server_ms.saturating_add(SILENCE_MS));
         let reconnect = state.link.reconnect_at();
-        let idle = (state.link.is_open() && !busy).then_some(state.last_used_ms + IDLE_MS);
+        let idle =
+            (state.link.is_open() && !busy).then_some(state.last_used_ms.saturating_add(IDLE_MS));
         let next = silence.into_iter().chain(reconnect).chain(idle).min();
         self.finish_quietly(state, false);
         next
@@ -454,21 +526,21 @@ impl ConvexClient {
 
     fn next_backoff(&self, state: &mut State) -> u64 {
         let delay = self.clock.jitter(state.backoff_ms);
-        state.backoff_ms = (state.backoff_ms * 2).min(MAX_BACKOFF_MS);
+        state.backoff_ms = state.backoff_ms.saturating_mul(2).min(MAX_BACKOFF_MS);
         delay
     }
 
     /// Queues the next socket's opening.
     fn open_socket(&self, state: &mut State, now: u64) {
-        state.next_epoch += 1;
+        state.next_epoch = state.next_epoch.saturating_add(1);
         let epoch = state.next_epoch;
         info!(connection = state.connection_count, "convex socket opening");
-        state.io.push_back(Io::Open { epoch });
         state.link = Link::Opening {
             epoch,
             socket: None,
             opened: false,
         };
+        state.push_io(Io::Open { epoch });
         state.last_server_ms = now;
     }
 
@@ -476,7 +548,12 @@ impl ConvexClient {
     fn drop_socket(&self, state: &mut State, now: u64, reason: String) {
         info!(%reason, "convex socket closed");
         let delay = self.next_backoff(state);
-        Self::close_socket(state, Link::Backoff { at_ms: now + delay });
+        Self::close_socket(
+            state,
+            Link::Backoff {
+                at_ms: now.saturating_add(delay),
+            },
+        );
         state.last_close_reason = reason;
     }
 
@@ -489,11 +566,16 @@ impl ConvexClient {
     }
 
     fn close_socket(state: &mut State, next: Link) {
-        if let Some(socket) = state.link.take_socket() {
-            state.io.push_back(Io::Close(socket));
-        }
-        state.next_epoch += 1;
+        let socket = state.link.take_socket();
+        state.next_epoch = state.next_epoch.saturating_add(1);
         state.link = next;
+        // Drop queued frames/opens for dead epochs before queuing Close.
+        state
+            .io
+            .retain(|entry| !matches!(entry, Io::Send { .. } | Io::Open { .. }));
+        if let Some(socket) = socket {
+            state.push_io(Io::Close(socket));
+        }
         // Whatever was queued is sent again after the next Connect.
         while state.base.pop_next_message().is_some() {}
     }
@@ -501,17 +583,22 @@ impl ConvexClient {
     /// Sends what the base client queued, while the socket is open.
     fn flush(&self, state: &mut State) {
         if !state.link.is_open() {
+            // Rebuilt from canonical state in `enter_open` on the next socket.
+            while state.base.pop_next_message().is_some() {}
             return;
         }
         while let Some(message) = state.base.pop_next_message() {
-            Self::send(state, message);
+            if !self.send(state, message) {
+                return;
+            }
         }
     }
 
-    /// Queues `message` for the current socket.
-    fn send(state: &mut State, message: ClientMessage) {
+    /// Queues `message` for the current socket. Returns `false` if the queue overflowed and the
+    /// socket was dropped.
+    fn send(&self, state: &mut State, message: ClientMessage) -> bool {
         let Some(epoch) = state.link.epoch() else {
-            return;
+            return false;
         };
         let kind: &str = message.as_ref();
         let kind = kind.to_owned();
@@ -519,10 +606,19 @@ impl ConvexClient {
             Ok(json) => json.to_string(),
             Err(error) => {
                 warn!(%kind, %error, "convex frame not written");
-                return;
+                return true;
             }
         };
-        state.io.push_back(Io::Send { epoch, text });
+        if !state.push_io(Io::Send { epoch, text }) {
+            warn!(
+                queued = state.io.len(),
+                "convex io queue full; dropping socket"
+            );
+            let now = self.clock.now_ms();
+            self.drop_socket(state, now, "IoQueueFull".into());
+            return false;
+        }
+        true
     }
 
     /// Runs the Convex `Connect` handshake and flushes ongoing work once `state.link` is `Open`.
@@ -537,7 +633,7 @@ impl ConvexClient {
             max_observed_timestamp: state.base.max_observed_timestamp(),
             client_ts: Some(unix_ms()),
         };
-        state.connection_count += 1;
+        state.connection_count = state.connection_count.saturating_add(1);
         // A watch that failed (its JWT ran out while offline) hears the same error again on
         // this socket, so its owner renews instead of waiting on a change that never comes.
         for subscription in state.subscriptions.values_mut() {
@@ -545,7 +641,9 @@ impl ConvexClient {
                 subscription.last = None;
             }
         }
-        Self::send(state, connect);
+        if !self.send(state, connect) {
+            return;
+        }
         state.base.resend_ongoing_queries_mutations();
         self.flush(state);
     }
@@ -579,6 +677,12 @@ impl ConvexClient {
         }
         let now = self.clock.now_ms();
         state.last_server_ms = now;
+        if text.len() > MAX_FRAME_BYTES {
+            warn!(bytes = text.len(), "convex frame too large");
+            self.drop_socket(&mut state, now, "FrameTooLarge".into());
+            self.finish(state);
+            return;
+        }
         let message = serde_json::from_str::<Value>(&text)
             .map_err(WireError::from)
             .and_then(ServerMessage::try_from);
@@ -594,7 +698,7 @@ impl ConvexClient {
                 warn!("convex token rejected");
                 state.base.set_auth(AuthenticationToken::None);
                 self.reconnect_now(&mut state, now, "AuthError".into());
-                state.io.push_back(Io::AuthError);
+                state.push_io(Io::AuthError);
             }
             Ok(message) => {
                 let transition = matches!(message, ServerMessage::Transition { .. });
@@ -651,7 +755,7 @@ impl ConvexClient {
         let _entered = self.span.enter();
         let mut state = self.state();
         let id = SubscriptionId(state.next_subscription);
-        state.next_subscription += 1;
+        state.next_subscription = state.next_subscription.saturating_add(1);
         let on_update: Callback = Arc::new(on_update);
         let request = match state.link.is_closed() {
             true => Err(CallError::Closed),
@@ -660,7 +764,7 @@ impl ConvexClient {
         let (path, args) = match request {
             Ok(request) => request,
             Err(error) => {
-                state.io.push_back(Io::Update(on_update, Err(error)));
+                state.push_io(Io::Update(on_update, Err(error)));
                 self.finish(state);
                 return (id, Served::Local);
             }
@@ -680,7 +784,7 @@ impl ConvexClient {
         };
         if let Some(result) = &last {
             let update = Io::Update(on_update.clone(), outcome_of(result.clone()));
-            state.io.push_back(update);
+            state.push_io(update);
         }
         state.subscriptions.insert(
             id,
@@ -752,13 +856,20 @@ impl ConvexClient {
             if state.link.is_closed() {
                 return Err(CallError::Closed);
             }
+            if state.base.ongoing_request_count() >= MAX_ONGOING_REQUESTS {
+                warn!(
+                    ongoing = state.base.ongoing_request_count(),
+                    "convex ongoing request limit reached"
+                );
+                return Err(CallError::Message("too many ongoing requests".into()));
+            }
             let receiver = if action {
                 state.base.action(path, args)
             } else {
                 state.base.mutation(path, args)
             };
             self.use_now(&mut state);
-            state.pending += 1;
+            state.pending = state.pending.saturating_add(1);
             self.flush(&mut state);
             self.finish(state);
             receiver
@@ -791,7 +902,7 @@ impl ConvexClient {
         state.base.cancel_requests();
         for subscription in mem::take(&mut state.subscriptions).into_values() {
             let update = Io::Update(subscription.on_update, Err(CallError::Closed));
-            state.io.push_back(update);
+            state.push_io(update);
         }
         self.finish(state);
     }
@@ -807,8 +918,7 @@ impl Drop for ConvexClient {
 }
 
 /// Ticks on time until the client closes or is dropped. A foreign callback that panics is
-/// logged and tried again after the backoff.
-/// The catch only acts under `panic = "unwind"` (tests): the release build aborts on a panic.
+/// caught (the workspace builds with `panic = "unwind"`), logged, and retried after the backoff.
 fn run_timer(client: Weak<ConvexClient>) {
     loop {
         let Some(client) = client.upgrade() else {
@@ -819,7 +929,12 @@ fn run_timer(client: Weak<ConvexClient>) {
                 .span
                 .in_scope(|| warn!("convex timer: a callback panicked"));
             let mut state = client.state();
-            Some(client.clock.now_ms() + client.next_backoff(&mut state))
+            Some(
+                client
+                    .clock
+                    .now_ms()
+                    .saturating_add(client.next_backoff(&mut state)),
+            )
         });
         let mut state = client.state();
         if state.link.is_closed() {
@@ -841,6 +956,7 @@ fn run_timer(client: Weak<ConvexClient>) {
 
 /// Queues an update for each subscription whose result changed.
 fn queue_updates(state: &mut State) {
+    let current_epoch = state.link.epoch();
     let State {
         base,
         subscriptions,
@@ -853,10 +969,11 @@ fn queue_updates(state: &mut State) {
             continue;
         };
         if subscription.last.as_ref() != Some(result) {
-            io.push_back(Io::Update(
-                subscription.on_update.clone(),
-                outcome_of(result.clone()),
-            ));
+            push_io(
+                io,
+                current_epoch,
+                Io::Update(subscription.on_update.clone(), outcome_of(result.clone())),
+            );
             subscription.last = Some(result.clone());
         }
     }

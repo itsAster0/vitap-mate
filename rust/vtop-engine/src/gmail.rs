@@ -95,7 +95,12 @@ impl GmailCodes {
     /// Trashes or marks read the email of the last code handed out (the
     /// one VTOP took). Best effort.
     pub async fn tidy_up(&self) {
-        let last = self.handed_out.lock().unwrap().last().cloned();
+        let last = self
+            .handed_out
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .last()
+            .cloned();
         if let Some((_, message_id)) = last {
             gmail::tidy_up(&self.access, &message_id).await;
         }
@@ -113,7 +118,7 @@ impl OtpCodes for GmailCodes {
         let skip: HashSet<String> = self
             .handed_out
             .lock()
-            .unwrap()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .iter()
             .filter(|(code, _)| tried.contains(code))
             .map(|(_, message_id)| message_id.clone())
@@ -122,7 +127,7 @@ impl OtpCodes for GmailCodes {
             Ok(found) => {
                 self.handed_out
                     .lock()
-                    .unwrap()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
                     .push((found.code.clone(), found.message_id));
                 Some(found.code)
             }

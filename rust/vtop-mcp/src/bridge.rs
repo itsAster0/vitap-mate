@@ -1,5 +1,7 @@
 //! Sessions from vtop-engine, fetched with the caller's own access key.
 
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
@@ -41,6 +43,7 @@ pub const PHONE_TIMEOUT_ERROR: &str = "Your phone didn't answer in time. Open VI
 pub struct BridgeClient {
     http: reqwest::Client,
     base_url: String,
+    call_timeout: Duration,
     pending_wait: Duration,
     /// `INTERNAL_TOKEN`, so Convex believes the caller's address this states.
     internal_token: Option<String>,
@@ -74,6 +77,7 @@ impl BridgeClient {
         Self {
             http,
             base_url: base_url.trim_end_matches('/').to_string(),
+            call_timeout: CALL_TIMEOUT,
             pending_wait: PENDING_WAIT,
             internal_token: None,
         }
@@ -90,16 +94,23 @@ impl BridgeClient {
         self
     }
 
-    /// Sends a request with the key. A connection error, or a 502/503
-    /// without a bridge error body (Railway waking a sleeping service), is
-    /// tried once more. Returns the status and JSON body.
+    #[cfg(test)]
+    fn with_call_timeout(mut self, call_timeout: Duration) -> Self {
+        self.call_timeout = call_timeout;
+        self
+    }
+
+    /// Sends a request with the key. Only idempotent (`GET`) calls retry once on
+    /// non-timeout transport errors or a waking 502/503 without a bridge error
+    /// body. Non-idempotent calls (`POST /v1/session`, `/v1/session/expire`) and
+    /// timeouts are never retried.
     async fn call(
         &self,
         method: reqwest::Method,
         path: &str,
         key: &str,
     ) -> Result<(StatusCode, Value), String> {
-        self.call_with_timeout(method, path, key, &[], CALL_TIMEOUT)
+        self.call_with_timeout(method, path, key, &[], self.call_timeout)
             .await
     }
 
@@ -111,6 +122,7 @@ impl BridgeClient {
         headers: &[(&str, &str)],
         timeout: Duration,
     ) -> Result<(StatusCode, Value), String> {
+        let idempotent = method == reqwest::Method::GET;
         let mut attempt = 0;
         loop {
             attempt += 1;
@@ -127,16 +139,39 @@ impl BridgeClient {
             let sent = request.send().await;
             let response = match sent {
                 Ok(response) => response,
-                Err(_) if attempt == 1 => continue,
+                Err(error)
+                    if idempotent
+                        && attempt == 1
+                        && !error.is_timeout()
+                        && (error.is_connect() || error.is_request()) =>
+                {
+                    continue;
+                }
                 Err(error) => return Err(format!("bridge unreachable: {}", error.without_url())),
             };
             let status = response.status();
-            let body: Value = response.json().await.unwrap_or(Value::Null);
-            let waking = matches!(status.as_u16(), 502 | 503) && body.get("code").is_none();
-            if waking && attempt == 1 {
+            let bytes = response
+                .bytes()
+                .await
+                .map_err(|error| format!("bridge response unreadable: {}", error.without_url()))?;
+            let parsed = if status == StatusCode::NO_CONTENT && bytes.is_empty() {
+                Ok(Value::Null)
+            } else {
+                serde_json::from_slice::<Value>(&bytes)
+            };
+            let waking = matches!(status.as_u16(), 502 | 503)
+                && parsed
+                    .as_ref()
+                    .ok()
+                    .and_then(|body| body.get("code"))
+                    .is_none();
+            if waking && idempotent && attempt == 1 {
                 tokio::time::sleep(Duration::from_millis(500)).await;
                 continue;
             }
+            let body = parsed.map_err(|error| {
+                format!("bridge returned invalid JSON (HTTP {status}): {error}")
+            })?;
             return Ok((status, body));
         }
     }
@@ -187,7 +222,7 @@ impl SessionSource for BridgeClient {
                 "/v1/session",
                 key,
                 &asker,
-                CALL_TIMEOUT,
+                self.call_timeout,
             )
             .await?;
         match status {
@@ -223,7 +258,7 @@ impl SessionSource for BridgeClient {
                     &path,
                     key,
                     &engine,
-                    remaining.min(CALL_TIMEOUT),
+                    remaining.min(self.call_timeout),
                 )
                 .await
             {
@@ -259,6 +294,20 @@ impl SessionSource for BridgeClient {
     }
 }
 
+const MAX_CACHED_SESSIONS: usize = 256;
+
+struct CachedEntry {
+    inserted_at: Instant,
+    last_used: u64,
+    session: SessionState,
+}
+
+#[derive(Default)]
+struct SessionCacheState {
+    entries: HashMap<String, CachedEntry>,
+    clock: u64,
+}
+
 /// Keeps each key's session in RAM for `ttl`, so tools called one after another
 /// skip the trip to the edge (and the edge's VTOP check of its cached
 /// session). Keyed by SHA-256 hex of the access key so the backend can evict
@@ -266,26 +315,34 @@ impl SessionSource for BridgeClient {
 /// a kept session, the tools call `expire`, which drops it here too and fetches
 /// a fresh one.
 pub struct CachedSessions {
-    inner: std::sync::Arc<dyn SessionSource>,
+    inner: Arc<dyn SessionSource>,
     ttl: Duration,
-    kept: tokio::sync::Mutex<std::collections::HashMap<String, (Instant, SessionState)>>,
+    max_entries: usize,
+    kept: Mutex<SessionCacheState>,
 }
 
 impl CachedSessions {
-    pub fn new(inner: std::sync::Arc<dyn SessionSource>, ttl: Duration) -> Self {
+    pub fn new(inner: Arc<dyn SessionSource>, ttl: Duration) -> Self {
         Self {
             inner,
             ttl,
-            kept: Default::default(),
+            max_entries: MAX_CACHED_SESSIONS,
+            kept: Mutex::new(SessionCacheState::default()),
         }
     }
 
+    #[cfg(test)]
+    fn with_max_entries(mut self, max_entries: usize) -> Self {
+        self.max_entries = max_entries;
+        self
+    }
+
     /// Drops cached sessions for the given SHA-256 hex key hashes.
-    pub async fn evict_hashes(&self, key_hashes: &[String]) -> usize {
-        let mut kept = self.kept.lock().await;
+    pub fn evict_hashes(&self, key_hashes: &[String]) -> usize {
+        let mut kept = self.kept.lock().unwrap_or_else(PoisonError::into_inner);
         let mut removed = 0;
         for hash in key_hashes {
-            if kept.remove(hash).is_some() {
+            if kept.entries.remove(hash).is_some() {
                 removed += 1;
             }
         }
@@ -302,25 +359,58 @@ impl SessionSource for CachedSessions {
     async fn session(&self, key: &str, ip: Option<&str>) -> Result<SessionState, String> {
         let hash = crate::hex_sha256(key);
         {
-            let mut kept = self.kept.lock().await;
-            kept.retain(|_, (at, _)| at.elapsed() < self.ttl);
-            if let Some((_, session)) = kept.get(&hash) {
-                return Ok(session.clone());
+            let mut kept = self.kept.lock().unwrap_or_else(PoisonError::into_inner);
+            kept.entries
+                .retain(|_, entry| entry.inserted_at.elapsed() < self.ttl);
+            if kept.entries.contains_key(&hash) {
+                kept.clock = kept.clock.saturating_add(1);
+                let tick = kept.clock;
+                if let Some(entry) = kept.entries.get_mut(&hash) {
+                    entry.last_used = tick;
+                    return Ok(entry.session.clone());
+                }
             }
         }
         let session = self.inner.session(key, ip).await?;
         // Only a signed-in session is worth reusing, not one waiting on an OTP.
-        if session.otp_issued_at.is_none() {
-            self.kept
-                .lock()
-                .await
-                .insert(hash, (Instant::now(), session.clone()));
+        if session.otp_issued_at.is_none() && self.max_entries > 0 {
+            let mut kept = self.kept.lock().unwrap_or_else(PoisonError::into_inner);
+            kept.entries
+                .retain(|_, entry| entry.inserted_at.elapsed() < self.ttl);
+            if !kept.entries.contains_key(&hash) {
+                while kept.entries.len() >= self.max_entries {
+                    let Some(lru_key) = kept
+                        .entries
+                        .iter()
+                        .min_by_key(|(_, entry)| entry.last_used)
+                        .map(|(k, _)| k.clone())
+                    else {
+                        break;
+                    };
+                    kept.entries.remove(&lru_key);
+                }
+            }
+            kept.clock = kept.clock.saturating_add(1);
+            let tick = kept.clock;
+            kept.entries.insert(
+                hash,
+                CachedEntry {
+                    inserted_at: Instant::now(),
+                    last_used: tick,
+                    session: session.clone(),
+                },
+            );
+            debug_assert!(kept.entries.len() <= self.max_entries);
         }
         Ok(session)
     }
 
     async fn expire(&self, key: &str) -> Result<(), String> {
-        self.kept.lock().await.remove(&crate::hex_sha256(key));
+        self.kept
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .entries
+            .remove(&crate::hex_sha256(key));
         self.inner.expire(key).await
     }
 }
@@ -392,7 +482,7 @@ mod tests {
         assert_eq!(cached.session("vtm_a", None).await.unwrap(), a1);
         assert_eq!(inner.sessions.load(Ordering::SeqCst), 2);
 
-        let removed = cached.evict_hashes(&[crate::hex_sha256("vtm_a")]).await;
+        let removed = cached.evict_hashes(&[crate::hex_sha256("vtm_a")]);
         assert_eq!(removed, 1);
         assert_eq!(cached.session("vtm_b", None).await.unwrap(), b1);
         assert_ne!(cached.session("vtm_a", None).await.unwrap(), a1);
@@ -451,5 +541,77 @@ mod tests {
         let client = BridgeClient::new(http, server.uri());
         let err = client.session("vtm_k", None).await.unwrap_err();
         assert_eq!(err, PHONE_TIMEOUT_ERROR);
+    }
+
+    #[tokio::test]
+    async fn post_session_and_expire_are_never_retried_on_502_or_timeout() {
+        let server = wiremock::MockServer::start().await;
+        wiremock::Mock::given(wiremock::matchers::method("POST"))
+            .and(wiremock::matchers::path("/v1/session"))
+            .respond_with(wiremock::ResponseTemplate::new(502))
+            .mount(&server)
+            .await;
+        wiremock::Mock::given(wiremock::matchers::method("POST"))
+            .and(wiremock::matchers::path("/v1/session/expire"))
+            .respond_with(
+                wiremock::ResponseTemplate::new(204).set_delay(Duration::from_millis(120)),
+            )
+            .mount(&server)
+            .await;
+        wiremock::Mock::given(wiremock::matchers::method("GET"))
+            .and(wiremock::matchers::path("/v1/whoami"))
+            .respond_with(
+                wiremock::ResponseTemplate::new(200)
+                    .set_body_json(serde_json::json!({ "registrationNumber": "22BCE0001" }))
+                    .set_delay(Duration::from_millis(120)),
+            )
+            .mount(&server)
+            .await;
+
+        let http = vtop_client::client::https_client(&[]).build().unwrap();
+        let client =
+            BridgeClient::new(http, server.uri()).with_call_timeout(Duration::from_millis(40));
+
+        assert!(client.session("vtm_k", None).await.is_err());
+        assert!(client.expire("vtm_k").await.is_err());
+        // Even idempotent GET must not retry on timeout.
+        assert!(client.whoami("vtm_k").await.is_err());
+
+        let requests = server.received_requests().await.unwrap();
+        assert_eq!(requests.len(), 3, "no retries on POST or timeouts");
+    }
+
+    #[tokio::test]
+    async fn invalid_json_response_returns_error_instead_of_null() {
+        let server = wiremock::MockServer::start().await;
+        wiremock::Mock::given(wiremock::matchers::method("GET"))
+            .and(wiremock::matchers::path("/v1/whoami"))
+            .respond_with(wiremock::ResponseTemplate::new(200).set_body_string("<html>oops</html>"))
+            .mount(&server)
+            .await;
+
+        let http = vtop_client::client::https_client(&[]).build().unwrap();
+        let client = BridgeClient::new(http, server.uri());
+        let err = client.whoami("vtm_k").await.unwrap_err();
+        assert!(err.contains("invalid JSON"), "{err}");
+    }
+
+    #[tokio::test]
+    async fn cached_sessions_evicts_least_recently_used_at_capacity() {
+        let inner = Arc::new(Counting::default());
+        let cached =
+            CachedSessions::new(inner.clone(), Duration::from_secs(60)).with_max_entries(2);
+        let a1 = cached.session("a", None).await.unwrap();
+        let b1 = cached.session("b", None).await.unwrap();
+        // Touch "a" so "b" becomes least recently used.
+        assert_eq!(cached.session("a", None).await.unwrap(), a1);
+        let _c1 = cached.session("c", None).await.unwrap();
+        assert_eq!(inner.sessions.load(Ordering::SeqCst), 3);
+
+        // "a" is still cached, "b" was evicted and must refetch.
+        assert_eq!(cached.session("a", None).await.unwrap(), a1);
+        assert_eq!(inner.sessions.load(Ordering::SeqCst), 3);
+        assert_ne!(cached.session("b", None).await.unwrap(), b1);
+        assert_eq!(inner.sessions.load(Ordering::SeqCst), 4);
     }
 }

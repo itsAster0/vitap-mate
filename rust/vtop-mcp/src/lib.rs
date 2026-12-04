@@ -1,6 +1,8 @@
 //! MCP server for VTOP: Claude Code calls tools here; sessions come from
 //! vtop-engine, data from vtop-client. Never sees a password.
 
+#![forbid(unsafe_code)]
+
 pub mod analytics;
 pub mod bridge;
 pub mod outings;
@@ -8,14 +10,13 @@ pub mod prompts;
 pub mod tools;
 
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use axum::extract::{Request, State};
 use axum::http::{StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
-use axum::routing::get;
 use axum::{Json, Router};
 use rmcp::transport::streamable_http_server::session::never::NeverSessionManager;
 use rmcp::transport::streamable_http_server::{StreamableHttpServerConfig, StreamableHttpService};
@@ -23,46 +24,83 @@ use rmcp::transport::streamable_http_server::{StreamableHttpServerConfig, Stream
 use bridge::SessionSource;
 use tools::{Caller, VtopTools};
 
+const MAX_KNOWN_KEYS: usize = 1_024;
+
+struct KeyEntry {
+    checked_at: Instant,
+    order: u64,
+}
+
+#[derive(Default)]
+struct KeyCacheState {
+    known: HashMap<String, KeyEntry>,
+    clock: u64,
+}
+
 /// Key checks answered by the bridge, kept for a while so each tool call
 /// does not ask again. Lost on sleep, which costs one call.
 struct KeyCache {
     source: Arc<dyn SessionSource>,
     ttl: Duration,
-    known: Mutex<HashMap<String, Instant>>,
+    max_entries: usize,
+    state: Mutex<KeyCacheState>,
 }
 
 impl KeyCache {
+    fn new(source: Arc<dyn SessionSource>, ttl: Duration, max_entries: usize) -> Self {
+        Self {
+            source,
+            ttl,
+            max_entries,
+            state: Mutex::new(KeyCacheState::default()),
+        }
+    }
+
     async fn check(&self, key: &str) -> Result<bool, String> {
         let hash = hex_sha256(key);
         let now = Instant::now();
         {
-            let mut known = self
+            let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+            state
                 .known
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
-            known.retain(|_, checked| now.duration_since(*checked) < self.ttl);
-            if known.contains_key(&hash) {
+                .retain(|_, entry| now.duration_since(entry.checked_at) < self.ttl);
+            if state.known.contains_key(&hash) {
                 return Ok(true);
             }
         }
         let valid = self.source.whoami(key).await?.is_some();
-        if valid {
-            self.known
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner())
-                .insert(hash, now);
+        if valid && self.max_entries > 0 {
+            let checked_at = Instant::now();
+            let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+            state
+                .known
+                .retain(|_, entry| checked_at.duration_since(entry.checked_at) < self.ttl);
+            if !state.known.contains_key(&hash) {
+                while state.known.len() >= self.max_entries {
+                    let Some(oldest) = state
+                        .known
+                        .iter()
+                        .min_by_key(|(_, entry)| entry.order)
+                        .map(|(k, _)| k.clone())
+                    else {
+                        break;
+                    };
+                    state.known.remove(&oldest);
+                }
+            }
+            state.clock = state.clock.saturating_add(1);
+            let order = state.clock;
+            state.known.insert(hash, KeyEntry { checked_at, order });
+            debug_assert!(state.known.len() <= self.max_entries);
         }
         Ok(valid)
     }
 
     fn evict_hashes(&self, key_hashes: &[String]) -> usize {
-        let mut known = self
-            .known
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
         let mut removed = 0;
         for hash in key_hashes {
-            if known.remove(hash).is_some() {
+            if state.known.remove(hash).is_some() {
                 removed += 1;
             }
         }
@@ -81,7 +119,7 @@ impl McpEvictor {
     pub async fn evict(&self, key_hashes: &[String]) -> usize {
         let mut removed = self.keys.evict_hashes(key_hashes);
         if let Some(sessions) = &self.sessions {
-            removed += sessions.evict_hashes(key_hashes).await;
+            removed += sessions.evict_hashes(key_hashes);
         }
         removed
     }
@@ -155,10 +193,7 @@ pub fn router(source: Arc<dyn SessionSource>) -> Router {
 
 pub fn router_with_cache(source: Arc<dyn SessionSource>, key_ttl: Duration) -> Router {
     Router::new()
-        .route(
-            "/health",
-            get(|| async { Json(serde_json::json!({ "status": "ok", "service": "vtop-mcp" })) }),
-        )
+        .route("/health", vmate_server::healthz("vtop-mcp"))
         .merge(mcp_router(source, key_ttl))
 }
 
@@ -182,11 +217,7 @@ fn mcp_router_inner(
     sessions: Option<Arc<bridge::CachedSessions>>,
     key_ttl: Duration,
 ) -> (Router, McpEvictor) {
-    let cache = Arc::new(KeyCache {
-        source: source.clone(),
-        ttl: key_ttl,
-        known: Mutex::new(HashMap::new()),
-    });
+    let cache = Arc::new(KeyCache::new(source.clone(), key_ttl, MAX_KNOWN_KEYS));
     let evictor = McpEvictor {
         keys: cache.clone(),
         sessions,
@@ -209,4 +240,59 @@ fn mcp_router_inner(
         // Only `/mcp`: other paths of a service that merges this stay 404.
         .route_layer(middleware::from_fn_with_state(cache, require_bearer));
     (router, evictor)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use async_trait::async_trait;
+    use vtop_client::SessionState;
+
+    use super::*;
+    use crate::bridge::Identity;
+
+    #[derive(Default)]
+    struct CountingWhoami {
+        calls: AtomicUsize,
+    }
+
+    #[async_trait]
+    impl SessionSource for CountingWhoami {
+        async fn whoami(&self, _key: &str) -> Result<Option<Identity>, String> {
+            self.calls.fetch_add(1, Ordering::SeqCst);
+            Ok(Some(Identity {
+                registration_number: "22BCE0001".into(),
+                key_label: None,
+                semester_id: None,
+                outings: false,
+                session: false,
+            }))
+        }
+        async fn session(&self, _key: &str, _ip: Option<&str>) -> Result<SessionState, String> {
+            Err("unused".into())
+        }
+        async fn expire(&self, _key: &str) -> Result<(), String> {
+            Ok(())
+        }
+    }
+
+    #[tokio::test]
+    async fn key_cache_caps_entries_by_evicting_oldest() {
+        let source = Arc::new(CountingWhoami::default());
+        let cache = KeyCache::new(source.clone(), Duration::from_secs(60), 2);
+        assert!(cache.check("k1").await.unwrap());
+        assert!(cache.check("k2").await.unwrap());
+        assert_eq!(source.calls.load(Ordering::SeqCst), 2);
+        // Inserting k3 evicts the oldest entry (k1).
+        assert!(cache.check("k3").await.unwrap());
+        assert_eq!(source.calls.load(Ordering::SeqCst), 3);
+        // k2 and k3 remain cached.
+        assert!(cache.check("k2").await.unwrap());
+        assert!(cache.check("k3").await.unwrap());
+        assert_eq!(source.calls.load(Ordering::SeqCst), 3);
+        // k1 was evicted and requires a fresh whoami call.
+        assert!(cache.check("k1").await.unwrap());
+        assert_eq!(source.calls.load(Ordering::SeqCst), 4);
+    }
 }
