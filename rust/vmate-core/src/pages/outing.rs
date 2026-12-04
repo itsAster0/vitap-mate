@@ -1,7 +1,7 @@
 //! Outings: applying, cancelling and the pass, over the records and checks in
 //! [`vmate_domain::pages::outing`].
 //!
-//! Writes go to VTOP once (vtop-core never retries a post) and change
+//! Writes go to VTOP once (vtop-client never retries a post) and change
 //! nothing here: the screen fetches the list again afterwards and shows what
 //! VTOP has. Logs carry counts and outcomes only, never places, purposes,
 //! phone numbers or ids.
@@ -10,14 +10,14 @@ use tracing::info;
 use vmate_domain::pages::outing::form::{general_check, weekend_check};
 use vmate_domain::pages::outing::time::{outing_date, outing_time};
 use vmate_domain::pages::outing::*;
-use vtop_core::VtopError;
-use vtop_core::client::{
+use vtop_client::VtopError;
+use vtop_client::client::{
     GeneralOutingApplication, OutingKind as VtopOutingKind, WeekendOutingApplication,
 };
-use vtop_core::inputs::{ContactNumber, OutingPassId};
-use vtop_core::outing::tidy;
-use vtop_core::spec;
-use vtop_core::types::{GeneralOutingData, OutingCancelResult, WeekendOutingData};
+use vtop_client::inputs::{ContactNumber, OutingPassId};
+use vtop_client::outing::tidy;
+use vtop_client::spec;
+use vtop_client::types::{GeneralOutingData, OutingCancelResult, WeekendOutingData};
 
 use vmate_domain::pages::course_page::FileLink;
 
@@ -75,7 +75,7 @@ impl Core {
     }
 
     /// Sends a general outing application once. Checked first against the
-    /// saved form as the app's sheet checks it, then by vtop-core against a
+    /// saved form as the app's sheet checks it, then by vtop-client against a
     /// fresh copy of VTOP's form; nothing is sent when either says no.
     pub async fn apply_general_outing(
         &self,
@@ -147,7 +147,7 @@ impl Core {
     }
 
     /// Cancels a request VTOP still lets the student delete (`cancel_id`
-    /// from its list). vtop-core checks a fresh copy of the list first, so an
+    /// from its list). vtop-client checks a fresh copy of the list first, so an
     /// approved request is never touched.
     pub async fn cancel_outing(
         &self,

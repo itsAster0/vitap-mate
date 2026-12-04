@@ -24,7 +24,7 @@ fn convex_errors_keep_their_code_and_text() {
 #[tokio::test]
 async fn refresh_refused_with_device_removed_reaches_caller_as_device_removed() {
     let dir = std::env::temp_dir().join(format!(
-        "vtop-ffi-rpc-device-removed-{}",
+        "vmate-core-rpc-device-removed-{}",
         std::process::id()
     ));
     let _ = std::fs::remove_dir_all(&dir);

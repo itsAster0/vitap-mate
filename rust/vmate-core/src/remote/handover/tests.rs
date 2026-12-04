@@ -97,7 +97,8 @@ fn data(pairs: &[(&str, &str)]) -> HashMap<String, String> {
 }
 
 fn core(name: &str) -> Core {
-    let dir = std::env::temp_dir().join(format!("vtop-ffi-handover-{name}-{}", std::process::id()));
+    let dir =
+        std::env::temp_dir().join(format!("vmate-core-handover-{name}-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     Core::for_test(dir)

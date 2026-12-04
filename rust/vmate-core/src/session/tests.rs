@@ -4,7 +4,8 @@ use super::*;
 
 #[tokio::test]
 async fn keep_regno_skips_saving_while_session_awaits_otp() {
-    let dir = std::env::temp_dir().join(format!("vtop-ffi-keep-regno-otp-{}", std::process::id()));
+    let dir =
+        std::env::temp_dir().join(format!("vmate-core-keep-regno-otp-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     let core = crate::test_edge::signed_in(&dir, "http://127.0.0.1:9".into());

@@ -2,8 +2,8 @@ use std::collections::VecDeque;
 use std::fs;
 use std::sync::{Arc, Mutex};
 
-use vtop_core::SessionState;
-use vtop_core::types::{AcademicCalendarData, BiometricData, CalendarEntry};
+use vtop_client::SessionState;
+use vtop_client::types::{AcademicCalendarData, BiometricData, CalendarEntry};
 
 use super::*;
 use crate::runtime::ManualClock;
@@ -50,10 +50,10 @@ fn setup(
     class_days_dates: &[u32],
     replies: Vec<Result<HttpResponse, TransportError>>,
 ) -> (Core, ManualClock, Arc<ScriptedHttp>) {
-    let dir = std::env::temp_dir().join(format!("vtop-ffi-biojob-{name}-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("vmate-core-biojob-{name}-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(dir.join(PAGES).join(SEM)).unwrap();
-    fs::create_dir_all(dir.join(PAGES).join(vtop_core::spec::BIOMETRIC.file)).unwrap();
+    fs::create_dir_all(dir.join(PAGES).join(vtop_client::spec::BIOMETRIC.file)).unwrap();
 
     let clock = ManualClock::default();
     // Set clock to 2026-07-20 12:00 IST (well after July 10..15).
@@ -142,7 +142,7 @@ async fn skips_complete_days() {
     let (core, _clock, http) = setup("skips-complete", &[10, 11], vec![Ok(bio_html())]);
     let completed_at = (i64::from(DAY0 + 2) * 86_400) as u64;
     core.write(
-        &format!("{PAGES}/{}/{DAY0}.json", vtop_core::spec::BIOMETRIC.file),
+        &format!("{PAGES}/{}/{DAY0}.json", vtop_client::spec::BIOMETRIC.file),
         &BiometricData {
             records: Vec::new(),
             requested_date: "10/07/2026".into(),

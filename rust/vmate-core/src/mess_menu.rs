@@ -11,7 +11,7 @@ use std::fs;
 
 use serde::{Deserialize, Serialize};
 use tracing::info;
-use vtop_core::dates::{civil_date, day_number};
+use vtop_client::dates::{civil_date, day_number};
 
 use vmate_domain::pages::mess_menu::{
     Meal, MessMenu, MessSheet, MessTable, detect_mess_menu_month, mess_menu_year, parse_mess_menu,

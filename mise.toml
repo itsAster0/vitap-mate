@@ -7,7 +7,7 @@ kotlin-toolchain = { version = "0.13.0", bin = "kotlin", checksum_url = "https:/
 ruby = "3.4.12"
 
 [tasks.rust-android]
-description = "Build libvtop_ffi.so (arm64: phones and Apple-silicon emulators; armeabi-v7a: phones on 32-bit Android) into app/jniLibs and generate the Kotlin bindings"
+description = "Build libvmate_ffi.so (arm64: phones and Apple-silicon emulators; armeabi-v7a: phones on 32-bit Android) into app/jniLibs and generate the Kotlin bindings"
 dir = "rust"
 run = [
   # API 28 = the app's minSdk (ATrace needs 23+). armeabi-v7a: budget phones with a 64-bit
@@ -28,7 +28,7 @@ run = [
     --cargo-arg -Zbuild-std=std,panic_unwind \
     --cargo-arg -Zbuild-std-features=panic-unwind,backtrace,optimize_for_size
   ''',
-  "cp target/boltffi/kotlin/vitapmate/core/VtopFfi.kt ../core/src/vitapmate/core/VtopFfi.kt",
+  "cp target/boltffi/kotlin/vitapmate/core/VmateFfi.kt ../core/src/vitapmate/core/VmateFfi.kt",
   # The Kotlin toolchain doesn't see changes in app/jniLibs, so an APK built
   # earlier would keep the old library: drop the cached Android builds.
   "rm -rf ../build/tasks/_app_buildAndroidDebug ../build/tasks/_app_buildAndroidRelease ../build/tasks/_app_bundleAndroid",
@@ -49,7 +49,7 @@ run = [
   CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS="-Zfmt-debug=shallow" \
     boltffi --overlay boltffi.dev.toml pack android --release --deny-skipped
   ''',
-  "cp target/boltffi/kotlin/vitapmate/core/VtopFfi.kt ../core/src/vitapmate/core/VtopFfi.kt",
+  "cp target/boltffi/kotlin/vitapmate/core/VmateFfi.kt ../core/src/vitapmate/core/VmateFfi.kt",
   "rm -rf ../build/tasks/_app_buildAndroidDebug ../build/tasks/_app_buildAndroidRelease ../build/tasks/_app_bundleAndroid",
 ]
 
@@ -201,7 +201,7 @@ run = 'bun fastlane/notes.ts "${usage_since:-}"'
 
 [tasks.detekt]
 description = "Lint the Kotlin with detekt (brew install detekt): detekt.yml on top of the defaults, as CI runs it"
-run = "detekt --input app/src,core/src,design/src,features --excludes '**/VtopFfi.kt' --config detekt.yml --build-upon-default-config"
+run = "detekt --input app/src,core/src,design/src,features --excludes '**/VmateFfi.kt' --config detekt.yml --build-upon-default-config"
 
 # The adb tasks below use the SDK's adb ($ANDROID_HOME, else ~/Library/Android/sdk), which
 # talks to the device in $ANDROID_SERIAL when it is set.

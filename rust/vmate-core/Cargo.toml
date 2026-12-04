@@ -10,15 +10,15 @@ description = "OS-neutral vitap-mate core runtime, orchestration, store, sync an
 default = ["proof", "udp"]
 # Account proof via TLSNotary (disable in fast dev builds).
 proof = ["dep:vtop-tlsn"]
-# UDP route via vtop-wire (disable in minimal builds).
-udp = ["dep:vtop-wire"]
+# UDP route via vm1 (disable in minimal builds).
+udp = ["dep:vm1"]
 
 [dependencies]
 vmate-domain = { path = "../vmate-domain" }
-vtop-core = { path = "../vtop-core" }
-vtop-shared = { path = "../vtop-shared" }
+vtop-client = { path = "../vtop-client" }
+vmate-shared = { path = "../vmate-shared" }
 # The UDP route; its client runs on the app's sockets (`udp::UdpNetwork`), not tokio's.
-vtop-wire = { path = "../vtop-wire", default-features = false, optional = true }
+vm1 = { path = "../vm1", default-features = false, optional = true }
 # The account proof's prover; it runs on any executor, so no tokio here either.
 vtop-tlsn = { path = "../vtop-tlsn", optional = true }
 futures = "0.3"
@@ -34,9 +34,9 @@ tracing-subscriber = { version = "0.3", default-features = false, features = ["r
 tracing-log = { version = "0.2", default-features = false, features = ["log-tracer", "std"] }
 
 [dev-dependencies]
-# Host tests have no app transport: vtop-core's reqwest one stands in (resolver 2 keeps this
+# Host tests have no app transport: vtop-client's reqwest one stands in (resolver 2 keeps this
 # feature out of the app build).
-vtop-core = { path = "../vtop-core", features = ["reqwest"] }
+vtop-client = { path = "../vtop-client", features = ["reqwest"] }
 tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread", "net", "io-util", "time", "sync"] }
 vtop-tlsn = { path = "../vtop-tlsn", features = ["fake-vtop"] }
 tokio-util = { version = "0.7", features = ["compat"] }

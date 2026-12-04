@@ -5,8 +5,8 @@ use tracing::{info, warn};
 use vmate_domain::pages::grades_plan::{
     GradeDetails, GradeHistory, Grades, PlanCourse, plan_courses,
 };
-use vtop_core::spec;
-use vtop_core::types::{
+use vtop_client::spec;
+use vtop_client::types::{
     GradeDetailsData, GradeHistoryData, GradeViewData, SemesterData, TimetableData,
 };
 

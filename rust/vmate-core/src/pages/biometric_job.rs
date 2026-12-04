@@ -8,7 +8,7 @@ use std::sync::{Arc, PoisonError};
 
 use futures::future::join_all;
 use tracing::{info, warn};
-use vtop_core::types::AcademicCalendarData;
+use vtop_client::types::AcademicCalendarData;
 
 use crate::schedule::{RunOpts, asking};
 use crate::{CALENDAR, Core, PAGES, traced};

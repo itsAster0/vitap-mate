@@ -5,13 +5,13 @@
 
 use tracing::info;
 use vmate_domain::pages::biometric::{BiometricDay, is_complete, validate_range, vtop_date};
-use vtop_core::types::BiometricData;
+use vtop_client::types::BiometricData;
 
 use crate::{Core, PAGES, traced, traced_sync};
 use vmate_domain::policy::page_state::PageId;
 use vmate_domain::policy::problem::CoreError;
 
-const DIR: &str = vtop_core::spec::BIOMETRIC.file;
+const DIR: &str = vtop_client::spec::BIOMETRIC.file;
 
 impl Core {
     /// `day`'s cached punches (days since 1970-01-01, in India).
@@ -100,7 +100,7 @@ impl Core {
         let text = vtop_date(day);
         self.saved_as(
             Some(self.run_key(PageId::Biometric, day.to_string())),
-            &vtop_core::spec::BIOMETRIC,
+            &vtop_client::spec::BIOMETRIC,
             None,
             &[("date", &text)],
             Some(format!("{PAGES}/{DIR}/{day}.json")),

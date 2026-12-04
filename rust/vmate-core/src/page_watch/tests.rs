@@ -152,7 +152,7 @@ struct Lab {
 }
 
 fn lab(name: &str) -> Lab {
-    let dir = std::env::temp_dir().join(format!("vtop-ffi-watch-{name}-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("vmate-core-watch-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let clock = ManualClock::default();
     let core = Core::for_test(&dir);
@@ -735,7 +735,7 @@ fn grade_details_wait_for_a_lane() {
         }
     });
     let key = RunKey::Spec {
-        name: vtop_core::spec::GRADE_DETAILS.name,
+        name: vtop_client::spec::GRADE_DETAILS.name,
         args: "AP2025261000123".into(),
         semester: Some(semester.into()),
     };
@@ -775,20 +775,20 @@ fn hold_lane_with_a_page(
 fn every_spec_has_a_page_row_or_a_reason() {
     let without_row = [
         // The semester list: read with the timetable's machine, not a page on screen.
-        vtop_core::spec::SEMESTERS.name,
+        vtop_client::spec::SEMESTERS.name,
         // Pages with arguments, reached through a row's item: AttendanceDetail, Grades (the
         // semester), Biometric (the day), CoursePageCourse (classes and plans).
-        vtop_core::spec::FULL_ATTENDANCE.name,
-        vtop_core::spec::GRADES.name,
-        vtop_core::spec::BIOMETRIC.name,
-        vtop_core::spec::COURSE_PAGE_CLASSES.name,
-        vtop_core::spec::COURSE_PAGE_DETAIL.name,
+        vtop_client::spec::FULL_ATTENDANCE.name,
+        vtop_client::spec::GRADES.name,
+        vtop_client::spec::BIOMETRIC.name,
+        vtop_client::spec::COURSE_PAGE_CLASSES.name,
+        vtop_client::spec::COURSE_PAGE_DETAIL.name,
         // One course's breakdown, fetched when it is opened in Grades.
-        vtop_core::spec::GRADE_DETAILS.name,
+        vtop_client::spec::GRADE_DETAILS.name,
         // Saved by Profile's fetch.
-        vtop_core::spec::MENTOR.name,
+        vtop_client::spec::MENTOR.name,
     ];
-    for name in vtop_core::spec::names() {
+    for name in vtop_client::spec::names() {
         assert_ne!(
             super::of_spec(name).is_some(),
             without_row.contains(&name),

@@ -1,6 +1,6 @@
 //! App settings with no I/O: the model, its defaults, validation, the SharedPreferences import,
 //! `settings.json`'s stored shape ([`StoredSettings`]) and the Settings screen's rows ([`rows`]).
-//! The store that reads and writes the file is in vtop-ffi (`settings.rs`).
+//! The store that reads and writes the file is in vmate-core (`settings.rs`).
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 

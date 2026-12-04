@@ -61,7 +61,7 @@ const engineEnv = Effect.gen(function* () {
     GATEWAY_TOKEN: yield* convexEnv("GATEWAY_TOKEN"),
     // The v2 engine's key: vaults and sessions sealed on v2 still open.
     VAULT_KEY: yield* Config.Redacted("VAULT_KEY"),
-    RUST_LOG: "warn,vtop_bridge=info",
+    RUST_LOG: "warn,vtop_engine=info",
   };
 });
 

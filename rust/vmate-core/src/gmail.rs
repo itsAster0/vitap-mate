@@ -17,10 +17,10 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tracing::{info, warn};
-use vtop_core::client::{Hop, Transport, TransportError};
-use vtop_core::gmail as proto_gmail;
-use vtop_shared::base64::Engine as _;
-use vtop_shared::base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use vmate_shared::base64::Engine as _;
+use vmate_shared::base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use vtop_client::client::{Hop, Transport, TransportError};
+use vtop_client::gmail as proto_gmail;
 
 use crate::{Core, Shared, traced, traced_sync};
 use vmate_domain::contract::GmailAccount;
@@ -1030,7 +1030,7 @@ fn email_from_id_token(id_token: &str) -> Option<String> {
 }
 
 fn random_b64(bytes: usize) -> String {
-    let seed = vtop_shared::device_sig::generate_seed();
+    let seed = vmate_shared::device_sig::generate_seed();
     if bytes == 32 {
         return seed;
     }
@@ -1040,7 +1040,7 @@ fn random_b64(bytes: usize) -> String {
 }
 
 fn pkce_s256(verifier: &str) -> String {
-    let hex_hash = vtop_shared::tokens::hash(verifier);
+    let hex_hash = vmate_shared::tokens::hash(verifier);
     let bytes = hex_decode(&hex_hash);
     URL_SAFE_NO_PAD.encode(bytes)
 }

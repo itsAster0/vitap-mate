@@ -1,8 +1,8 @@
 //! The server route over UDP (vm1): a page request goes to the UDP gateway, which fetches it
 //! through the engine's `/engine/fetch` and answers with the page's JSON. The client is
-//! vtop-wire's, run on the app's sockets: Kotlin implements [`UdpNetwork`] (`VtopUdp.kt`), so
+//! vm1's, run on the app's sockets: Kotlin implements [`UdpNetwork`] (`VtopUdp.kt`), so
 //! the library needs no tokio. Where the gateway listens and its keys come from the server's
-//! `udp:keys`, kept in [`GATEWAY`]; vtop-wire keeps its sessions in [`WIRE_DIR`].
+//! `udp:keys`, kept in [`GATEWAY`]; vm1 keeps its sessions in [`WIRE_DIR`].
 
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Arc;
@@ -12,9 +12,9 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tracing::{info, warn};
-use vtop_shared::engine::PageFetch;
-use vtop_shared::mail_seal;
-use vtop_shared::wire_page::{NEED_SESSION, WirePageRequest, WirePageResponse, session_hash};
+use vmate_shared::engine::PageFetch;
+use vmate_shared::mail_seal;
+use vmate_shared::wire_page::{NEED_SESSION, WirePageRequest, WirePageResponse, session_hash};
 
 use crate::Core;
 use crate::remote::backend::Kind;
@@ -29,7 +29,7 @@ pub(crate) const WIRE_DIR: &str = "udp";
 /// Asked again after this, or at once when no key is current or the gateway has another.
 const GATEWAY_KEEP_SECS: i64 = 6 * 3600;
 /// The whole UDP attempt, the engine's VTOP time in it; the route falls back to HTTPS after it.
-/// A gateway that never answers is given up on sooner (vtop-wire's `SILENT`, 5 s).
+/// A gateway that never answers is given up on sooner (vm1's `SILENT`, 5 s).
 const TIMEOUT: Duration = Duration::from_secs(30);
 
 /// Why a UDP fetch gave no page, read once from the gateway's answer.
@@ -309,7 +309,7 @@ impl Core {
     /// The session the gateway signed in again with, from now on this phone's too: otherwise
     /// the next fetch sends the expired one back and the gateway signs in on every fetch.
     pub(crate) async fn adopt_renewed(&self, renewed: &str, started: Option<&Arc<crate::Slot>>) {
-        let Ok(state) = serde_json::from_str::<vtop_core::SessionState>(renewed) else {
+        let Ok(state) = serde_json::from_str::<vtop_client::SessionState>(renewed) else {
             warn!("udp: renewed session unreadable");
             return;
         };

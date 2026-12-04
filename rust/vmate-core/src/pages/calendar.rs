@@ -2,8 +2,8 @@
 
 use tracing::info;
 use vmate_domain::pages::calendar::{AcademicCalendar, SemesterCalendar};
-use vtop_core::spec;
-use vtop_core::types::AcademicCalendarData;
+use vtop_client::spec;
+use vtop_client::types::AcademicCalendarData;
 
 use crate::{CALENDAR, Core, traced, traced_sync};
 use vmate_domain::policy::page_state::PageId;

@@ -18,7 +18,7 @@ import vitapmate.observability.flow
 /**
  * One security-OTP prompt for VTOP's [vtopMessage] and the code mailed at [issuedAt] (unix
  * seconds). Its countdown, what may be submitted or resent, how VTOP's answer moves it on and its
- * auto-fill are Rust's [OtpEntry] (`rust/vtop-ffi/src/otp_entry.rs`), mirrored in [view]; this
+ * auto-fill are Rust's [OtpEntry] (`rust/vmate-core/src/otp_entry.rs`), mirrored in [view]; this
  * keeps the code being typed and whether the sheet is collapsed. Flows are `<prefix>.submit_otp` /
  * `<prefix>.resend_otp` and lines go to [src]; the sheet adds `<prefix>.minimize_otp` /
  * `<prefix>.reopen_otp` (src `ui.otp`). With mail forwarding or Gmail set up, [autofill] fills in

@@ -1,5 +1,5 @@
 //! VTOP's sign-in OTP in a Gmail API message (`users.messages.get` with
-//! `format=full`), without I/O. The app (Kotlin, over FFI) and vtop-core
+//! `format=full`), without I/O. The app (Kotlin, over FFI) and vtop-client
 //! fetch the message and hand it here, so both read it the same way: a mail
 //! from [`SENDER`] received after the OTP was issued, and the first
 //! standalone 6-digit number in its snippet or body parts (HTML parts as

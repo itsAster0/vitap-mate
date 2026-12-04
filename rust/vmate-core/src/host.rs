@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use tracing::warn;
-use vtop_shared::base64::{Engine as _, engine::general_purpose::STANDARD};
+use vmate_shared::base64::{Engine as _, engine::general_purpose::STANDARD};
 
 use crate::Core;
 use crate::convex::{ConvexNetwork, ConvexSocket, ConvexSocketListener};

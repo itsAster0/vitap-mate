@@ -1,5 +1,5 @@
 //! MCP server for VTOP: Claude Code calls tools here; sessions come from
-//! vtop-bridge, data from vtop-core. Never sees a password.
+//! vtop-engine, data from vtop-client. Never sees a password.
 
 pub mod bridge;
 pub mod outings;

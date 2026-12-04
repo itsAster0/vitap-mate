@@ -13,8 +13,8 @@ use tracing::{info, warn};
 use crate::pages::exams::EXAMS;
 use crate::pages::marks::MARKS;
 
-use vtop_core::VtopConfig;
-use vtop_core::types::{
+use vtop_client::VtopConfig;
+use vtop_client::types::{
     AttendanceData, ExamScheduleData, FullAttendanceData, MarksData, PersistedVtopSession,
     TimetableData,
 };

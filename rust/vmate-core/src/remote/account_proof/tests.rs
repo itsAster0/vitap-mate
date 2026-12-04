@@ -155,7 +155,7 @@ impl ProofNetwork for FakeNetwork {
 /// account proofs going to the fake VTOP through a [`FakeNetwork`].
 #[cfg(feature = "proof")]
 async fn setup(name: &str, page: Page) -> (Core, Arc<Mutex<Edge>>, String, Arc<FakeNetwork>) {
-    let dir = std::env::temp_dir().join(format!("vtop-ffi-proof-{name}-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("vmate-core-proof-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let edge = Arc::new(Mutex::new(Edge::default()));

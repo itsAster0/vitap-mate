@@ -1,6 +1,6 @@
 use std::fs;
 
-use vtop_core::types::{AttendanceData, AttendanceRecord};
+use vtop_client::types::{AttendanceData, AttendanceRecord};
 
 use super::*;
 use crate::{ATTENDANCE, PAGES, SELECTED};
@@ -63,7 +63,7 @@ fn notification_watermark_uses_24h_default_filters_kinds_and_advances_only_after
     use crate::runtime::{Clock, ManualClock};
     use vmate_domain::policy::settings_rows::SettingChange;
 
-    let dir = std::env::temp_dir().join(format!("vtop-ffi-notify-wm-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("vmate-core-notify-wm-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     let clock = ManualClock::default();

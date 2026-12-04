@@ -8,10 +8,10 @@ use tracing::info;
 use vmate_domain::pages::course_page::{
     CoursePage, CoursePart, CourseSection, CourseView, FileLink, is_lab, my_class,
 };
-use vtop_core::VtopError;
-use vtop_core::inputs::{CourseFilePath, SemesterId};
-use vtop_core::spec;
-use vtop_core::types::{CoursePageClasses, CoursePageCourses, CoursePageDetail, TimetableData};
+use vtop_client::VtopError;
+use vtop_client::inputs::{CourseFilePath, SemesterId};
+use vtop_client::spec;
+use vtop_client::types::{CoursePageClasses, CoursePageCourses, CoursePageDetail, TimetableData};
 
 use crate::{Core, TIMETABLE, traced, traced_sync};
 use vmate_domain::policy::problem::CoreError;
@@ -147,7 +147,7 @@ impl Core {
         traced("course_plan_link", &flow, async {
             self.current()?;
             let semester = self
-                .read_kept::<vtop_core::types::SemesterData>(crate::SEMESTERS)
+                .read_kept::<vtop_client::types::SemesterData>(crate::SEMESTERS)
                 .and_then(|list| self.pick(&list))
                 .ok_or(CoreError::SemesterNeeded)?;
             let semester = SemesterId::parse(&semester)?;
@@ -224,7 +224,7 @@ impl Core {
 }
 
 /// `link` with VTOP's name, else `fallback`; its type without parameters.
-pub(crate) fn file_link(link: vtop_core::client::FileLink, fallback: &str) -> FileLink {
+pub(crate) fn file_link(link: vtop_client::client::FileLink, fallback: &str) -> FileLink {
     let mime = link
         .content_type
         .split(';')

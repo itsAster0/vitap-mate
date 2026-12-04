@@ -52,7 +52,8 @@ impl PasswordCipher for Fake {
 }
 
 fn dir(name: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("vtop-ffi-account-{name}-{}", std::process::id()));
+    let dir =
+        std::env::temp_dir().join(format!("vmate-core-account-{name}-{}", std::process::id()));
     // A leftover from an earlier run, if any.
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
@@ -497,7 +498,7 @@ fn the_stored_form_roundtrips_and_an_empty_password_is_none() {
 
 #[tokio::test]
 async fn a_regno_vtop_gives_is_saved_with_the_account() {
-    let dir = std::env::temp_dir().join(format!("vtop-ffi-keep-regno-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("vmate-core-keep-regno-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     // Signed in, VTOP's regno known to the session, an account saved without one.

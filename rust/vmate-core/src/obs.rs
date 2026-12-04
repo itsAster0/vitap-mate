@@ -2,7 +2,7 @@
 //! `<dir>/logs/app.jsonl` (the app passes its cache folder; fields `t l src msg flow regno`, plus
 //! span fields and `ms` on span close; rolled to `.1` past [`MAX_BYTES`]), forwarded to the
 //! platform [`LogSink`] (registered by the shell via [`init`] or [`set_sink`]; no-op by default).
-//! `vtop-core`'s `log` records are bridged in. Lines before [`init`]/[`obs_init`] reach the
+//! `vtop-client`'s `log` records are bridged in. Lines before [`init`]/[`obs_init`] reach the
 //! platform sink only.
 
 use std::collections::HashMap;
@@ -448,12 +448,11 @@ impl<S: Subscriber + for<'a> LookupSpan<'a>> Layer<S> for Pipeline {
         let mut fields = Map::new();
         event.record(&mut Fields(&mut fields));
         let msg = fields.remove("message").as_ref().map_or_default(plain);
-        // Our own events take the call's src; vtop-core's keep their target.
+        // Our own events take the call's src; vtop-client's keep their target.
         let src = match (fields.remove("src"), span_src) {
             (Some(src), _) => plain(&src),
             (None, Some(src))
                 if meta.target().starts_with("vmate_core")
-                    || meta.target().starts_with("vtop_ffi")
                     || meta.target().starts_with("vmate_ffi") =>
             {
                 plain(&src)

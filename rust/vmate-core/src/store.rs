@@ -157,7 +157,7 @@ impl Core {
 const PID_MAX: u32 = 1 << 22;
 
 impl Core {
-    /// Removes what a write cut short by a crash left: [`write_atomic`]'s (and vtop-wire's)
+    /// Removes what a write cut short by a crash left: [`write_atomic`]'s (and vm1's)
     /// temporary files from another process, in the data folder, the cached pages, the UDP
     /// sessions and the cache folder. They can hold
     /// what the file they were replacing holds (the sealed password, tokens), so they don't stay.
@@ -203,7 +203,7 @@ enum Sweep {
     Folder,
     /// Its files and every folder under it (the cached pages).
     Tree,
-    /// vtop-wire's sessions, which also had temporary files of an older name.
+    /// vm1's sessions, which also had temporary files of an older name.
     Wire,
 }
 
@@ -224,8 +224,8 @@ fn orphan(name: &OsStr, own: u32) -> bool {
             .is_ok_and(|pid| pid != own && pid <= PID_MAX)
 }
 
-/// Whether `name` is the temporary file older vtop-wire versions wrote (`<stem>.tmp<pid>`).
-/// None is being written now, whatever its pid: vtop-wire writes [`orphan`]'s name instead.
+/// Whether `name` is the temporary file older vm1 versions wrote (`<stem>.tmp<pid>`).
+/// None is being written now, whatever its pid: vm1 writes [`orphan`]'s name instead.
 fn old_wire_temp(name: &OsStr) -> bool {
     name.to_str()
         .and_then(|name| name.rsplit_once(".tmp"))

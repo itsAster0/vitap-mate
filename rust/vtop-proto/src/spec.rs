@@ -1,6 +1,6 @@
 //! Every signed-in read page, once: its name and arguments (as the app sends them to the
 //! engine's `POST /engine/fetch`), the app's cache file, and how to fetch and parse it. A new
-//! read page is one [`PageSpec`] here, listed in [`each`], plus its parser: vtop-core runs it
+//! read page is one [`PageSpec`] here, listed in [`each`], plus its parser: vtop-client runs it
 //! (`VtopClient::fetch`), the engine serves everything in [`each`], and the app fetches and
 //! caches it by its spec. Names, arguments and files are what old apps and the deployed
 //! engine already use; never rename one.

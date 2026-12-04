@@ -1,6 +1,6 @@
 //! Optional transport and cryptography plugins behind Cargo features (`proof`, `udp`).
 //!
-//! Keeping `vtop-tlsn` and `vtop-wire` behind traits here lets the rest of `remote` compile
+//! Keeping `vtop-tlsn` and `vm1` behind traits here lets the rest of `remote` compile
 //! and type-check cleanly with `--no-default-features` while keeping default builds identical.
 
 use std::path::PathBuf;
@@ -144,7 +144,7 @@ impl PreparedProof for TlsnPrepared {
                 &self.stmt,
                 &fill,
                 self.roots,
-                vtop_core::sync::sleep,
+                vtop_client::sync::sleep,
                 done,
             ));
             proved.await.map(drop).map_err(|error| ProveError {
@@ -262,7 +262,7 @@ pub(crate) enum UdpRouteError {
     Transport(String),
 }
 
-/// UDP gateway transport plugin (vm1 over `vtop-wire` when `feature = "udp"`, unavailable stub
+/// UDP gateway transport plugin (vm1 over `vm1` when `feature = "udp"`, unavailable stub
 /// otherwise).
 pub(crate) trait UdpRoute: Send + Sync {
     /// Fails immediately when the UDP route is disabled in this build.
@@ -292,12 +292,12 @@ pub(crate) fn udp_route() -> &'static dyn UdpRoute {
 pub(crate) struct Vm1UdpRoute;
 
 #[cfg(feature = "udp")]
-mod vm1 {
+mod vm1_udp {
     use std::net::{IpAddr, SocketAddr};
     use std::sync::Arc;
     use std::time::{Duration, Instant};
 
-    use vtop_wire::client::{self as wire, ClientConfig, WireError};
+    use vm1::client::{self as wire, ClientConfig, WireError};
 
     use super::{UdpRequest, UdpResponse, UdpRoute, UdpRouteError, Vm1UdpRoute};
     use crate::remote::udp::{UdpFetchError, UdpNetwork, UdpSocket};
@@ -327,7 +327,7 @@ mod vm1 {
         }
 
         async fn sleep(&self, duration: Duration) {
-            vtop_core::sync::sleep(duration).await;
+            vtop_client::sync::sleep(duration).await;
         }
 
         async fn resolve(&self, host: &str, _port: u16, until: Instant) -> Vec<IpAddr> {

@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex};
 
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
-use vtop_core::{SessionState, VtopClient, VtopConfig};
+use vtop_client::{SessionState, VtopClient, VtopConfig};
 
 use super::*;
 use crate::{Account, Session};
@@ -127,7 +127,7 @@ fn respond(path: &str) -> (&'static str, String) {
 
 async fn core_on(mock: &MockVtop, name: &str) -> (Core, PathBuf) {
     let base = mock.start().await;
-    let dir = std::env::temp_dir().join(format!("vtop-ffi-outing-{name}-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("vmate-core-outing-{name}-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     let client = VtopClient::builder()

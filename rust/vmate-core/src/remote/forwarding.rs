@@ -1,6 +1,6 @@
 //! Mail forwarding (the Flutter app's `mail_forwarding_service.dart`): Gmail forwards VTOP's OTP
 //! mail to `otp+<id>@<domain>`; the edge Worker reads it, seals the code to this install's
-//! X25519 seal key (`device.json`, see [`crate::device`]; `vtop_shared::mail_seal`, the mailbox
+//! X25519 seal key (`device.json`, see [`crate::device`]; `vmate_shared::mail_seal`, the mailbox
 //! id as associated data) and the server keeps the latest box for 5 minutes, which the app reads
 //! from `mail:inbox`. Every call goes as the student this install proved to be
 //! ([`Core::account_call`]); a mailbox belongs to their regno from the start and the server knows
@@ -18,10 +18,10 @@ use std::sync::{Arc, PoisonError};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tracing::{debug, info, warn};
-use vtop_shared::mail_seal;
+use vmate_shared::mail_seal;
 
-use vtop_core::spec;
-use vtop_core::types::StudentProfile;
+use vtop_client::spec;
+use vtop_client::types::StudentProfile;
 
 use crate::remote::backend::Kind;
 use crate::{Core, PAGES, Slot, traced, traced_sync};

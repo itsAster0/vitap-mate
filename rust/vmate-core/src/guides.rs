@@ -14,7 +14,7 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 use tracing::{Instrument, info, warn};
-use vtop_core::client::Hop;
+use vtop_client::client::Hop;
 
 use crate::store::write_atomic;
 use crate::{Core, span};

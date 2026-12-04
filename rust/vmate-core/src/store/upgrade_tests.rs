@@ -6,8 +6,8 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
-use vtop_core::types::PersistedVtopSession;
-use vtop_shared::{device_sig, mail_seal};
+use vmate_shared::{device_sig, mail_seal};
+use vtop_client::types::PersistedVtopSession;
 
 use crate::inspector::LogView;
 use crate::pages::changes::FILE as CHANGES_FILE;
@@ -48,7 +48,7 @@ impl UpgradeDir {
     fn new(name: &str) -> Self {
         let n = SEQ.fetch_add(1, Ordering::Relaxed);
         let root = std::env::temp_dir().join(format!(
-            "vtop-ffi-upgrade-{name}-{}-{n}",
+            "vmate-core-upgrade-{name}-{}-{n}",
             std::process::id()
         ));
         let _ = fs::remove_dir_all(&root);

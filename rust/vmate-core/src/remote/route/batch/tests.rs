@@ -127,6 +127,6 @@ async fn a_page_without_a_batch_is_refused_on_its_own() {
 
 #[test]
 fn batched_pages_are_engine_pages() {
-    let names = vtop_core::spec::names();
+    let names = vtop_client::spec::names();
     assert!(BATCHED.iter().all(|name| names.contains(name)));
 }

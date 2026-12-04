@@ -1,6 +1,6 @@
 use std::fs;
 
-use vtop_core::spec;
+use vtop_client::spec;
 
 use super::*;
 
@@ -20,7 +20,7 @@ fn keys_name_semester_and_args() {
 
 #[tokio::test]
 async fn demo_reads_sample_pages_and_never_calls_vtop() {
-    let dir = std::env::temp_dir().join(format!("vtop-ffi-demo-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("vmate-core-demo-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     let bundle = r#"{"schema":1,"pages":{
@@ -103,7 +103,7 @@ async fn read<T: DeserializeOwned>(core: &Core, spec: &spec::PageSpec<T>, key: &
 
 #[tokio::test]
 async fn edge_demo_signs_in_and_every_page_reads() {
-    let dir = std::env::temp_dir().join(format!("vtop-ffi-edge-demo-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("vmate-core-edge-demo-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     let data = dir.to_string_lossy().to_string();
     let cache = crate::tests::shared_cache();

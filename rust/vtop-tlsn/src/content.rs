@@ -31,7 +31,7 @@ pub const SECTIGO_DV_R36: &str = vtop_proto::VITAP_INTERMEDIATE_CA_PEM;
 /// markup only, no holes.
 const CONTENT_TEMPLATE: &str = include_str!("../assets/content.tmpl");
 
-/// The fixed headers after `Host`: vtop-core's, with identity encoding (a compressed body
+/// The fixed headers after `Host`: vtop-client's, with identity encoding (a compressed body
 /// cannot be revealed in part) and `Connection: close` (one request per connection). Changing
 /// one changes the statement, so the app and the engine must change together.
 pub const HEADERS: &[(&str, &str)] = &[

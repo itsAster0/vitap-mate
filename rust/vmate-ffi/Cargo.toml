@@ -1,0 +1,34 @@
+[package]
+name = "vmate-ffi"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+description = "BoltFFI shell for vitap-mate over vmate-core and vmate-domain"
+
+[lib]
+name = "vmate_ffi"
+crate-type = ["staticlib"]
+
+[features]
+default = ["proof", "udp"]
+# Account proof via TLSNotary (disable in fast dev builds).
+proof = ["vmate-core/proof"]
+# UDP route via vm1 (disable in minimal builds).
+udp = ["vmate-core/udp"]
+
+[dependencies]
+vmate-core = { path = "../vmate-core", default-features = false }
+vmate-domain = { path = "../vmate-domain", features = ["ffi"] }
+# No tokio: async exports run on the futures Kotlin polls.
+boltffi = "0.32.1"
+# BoltFFI's foreign async traits (NetPort) need it.
+async-trait = "0.1"
+# For FutureExt::catch_unwind on async FFI exports.
+futures = "0.3"
+
+[target.'cfg(target_os = "android")'.dependencies]
+android_log-sys = "0.3"
+
+[lints]
+workspace = true

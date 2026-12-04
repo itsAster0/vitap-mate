@@ -8,7 +8,7 @@ use futures::FutureExt;
 use futures::future::{Either, select};
 use serde_json::{Value, json};
 use tracing::{info, warn};
-use vtop_shared::device_sig;
+use vmate_shared::device_sig;
 
 use super::{Backend, Kind};
 use crate::Core;
@@ -85,7 +85,7 @@ async fn within<T>(
     work: impl Future<Output = Result<T, CallError>>,
 ) -> Result<T, CallError> {
     let work = std::pin::pin!(work);
-    let late = std::pin::pin!(vtop_core::sync::sleep(timeout));
+    let late = std::pin::pin!(vtop_client::sync::sleep(timeout));
     match select(work, late).await {
         Either::Left((done, _)) => done,
         Either::Right(_) => Err(CallError::Closed),

@@ -1,4 +1,4 @@
-// vm1 signatures, as vtop-shared's `device_sig` makes them. Over HTTP the
+// vm1 signatures, as vmate-shared's `device_sig` makes them. Over HTTP the
 // message is built from the request; on the socket a `signed` function uses
 // `METHOD = "CALL"`, `path = "/" + functionName` and `body = payload`, so the
 // phone signs with the same code either way.

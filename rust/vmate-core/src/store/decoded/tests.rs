@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn a_copy_forgotten_while_parsing_is_not_kept() {
-    let dir = std::env::temp_dir().join(format!("vtop-ffi-decoded-gen-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("vmate-core-decoded-gen-{}", std::process::id()));
     fs::create_dir_all(&dir).unwrap();
     let path = dir.join("page.json");
     fs::write(&path, "1").unwrap();

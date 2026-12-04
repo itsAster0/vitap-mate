@@ -45,7 +45,7 @@ impl BatchCandidate {
     fn engine_name(self) -> &'static str {
         self.0
             .and_then(crate::page_watch::spec_name)
-            .unwrap_or(vtop_core::spec::SEMESTERS.name)
+            .unwrap_or(vtop_client::spec::SEMESTERS.name)
     }
 
     fn run_key(self, semester: Option<String>) -> RunKey {

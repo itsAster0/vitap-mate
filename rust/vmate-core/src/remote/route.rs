@@ -26,11 +26,11 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tracing::{info, warn};
-use vtop_core::client::{Hop, HopFuture, Transport};
-use vtop_core::config::DEFAULT_BASE_URL;
-use vtop_core::{SessionState, VtopError};
-use vtop_shared::engine::PageFetch;
-use vtop_shared::page_dictionary;
+use vmate_shared::engine::PageFetch;
+use vmate_shared::page_dictionary;
+use vtop_client::client::{Hop, HopFuture, Transport};
+use vtop_client::config::DEFAULT_BASE_URL;
+use vtop_client::{SessionState, VtopError};
 
 use crate::device::EdgeError;
 use crate::remote::backend::Kind;
@@ -276,7 +276,7 @@ impl Routed {
         &self,
         hop: &Hop,
         proxy: &str,
-    ) -> Option<Result<vtop_core::client::HopResponse, vtop_core::client::TransportError>> {
+    ) -> Option<Result<vtop_client::client::HopResponse, vtop_client::client::TransportError>> {
         let mut proxied = copy(hop);
         proxied.url = reorigin(&hop.url, DEFAULT_BASE_URL, proxy);
         for (name, value) in &mut proxied.headers {

@@ -1,4 +1,4 @@
-// Sealed boxes for forwarded OTP mail, the format of vtop-shared's
+// Sealed boxes for forwarded OTP mail, the format of vmate-shared's
 // `mail_seal` byte for byte (the test vector in mailSeal.test.ts), so the
 // app and the engine open them as they open the old edge's.
 //

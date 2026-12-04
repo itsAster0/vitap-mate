@@ -16,18 +16,18 @@ use rmcp::model::CallToolResult;
 use rmcp::{schemars, tool, tool_router};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
-use vtop_core::client::{
+use vtop_client::client::{
     GeneralOutingApplication, OutingKind, WeekendOutingApplication, check_weekend_outing,
 };
-use vtop_core::dates::{self, WEEKDAYS, civil_date, minutes_in_india, today_in_india};
-use vtop_core::inputs::{ContactNumber, OutingDate, OutingPassId, OutingTime};
-use vtop_core::outing::{
+use vtop_client::dates::{self, WEEKDAYS, civil_date, minutes_in_india, today_in_india};
+use vtop_client::inputs::{ContactNumber, OutingDate, OutingPassId, OutingTime};
+use vtop_client::outing::{
     DayProblem, LeavingProblem, ReturningProblem, TextProblem, check_general, check_weekend, tidy,
     weekend_dates,
 };
-use vtop_core::spec::{self, Query};
-use vtop_core::types::{GeneralOutingData, OutingStudent, WeekendOutingData};
-use vtop_core::{VtopError, VtopResult, now_unix};
+use vtop_client::spec::{self, Query};
+use vtop_client::types::{GeneralOutingData, OutingStudent, WeekendOutingData};
+use vtop_client::{VtopError, VtopResult, now_unix};
 
 use crate::tools::{Caller, VtopTools, file_result, input, json_result, tool_error, with_retry};
 
@@ -510,7 +510,7 @@ impl VtopTools {
             {
                 return tool_error(format!("VTOP would not take this request: {problem}"));
             }
-            let label = |options: &[vtop_core::types::OutingOption], value: &str| {
+            let label = |options: &[vtop_client::types::OutingOption], value: &str| {
                 options
                     .iter()
                     .find(|option| option.value == value)
@@ -629,7 +629,7 @@ impl VtopTools {
         if let Err(message) = check_confirmation(&code, &caller.key, action, &fields) {
             return tool_error(message);
         }
-        // vtop-core checks a fresh copy of the page before cancelling.
+        // vtop-client checks a fresh copy of the page before cancelling.
         let result = with_retry(self.source.as_ref(), &caller, |client| {
             let id = id.clone();
             async move {

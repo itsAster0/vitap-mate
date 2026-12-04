@@ -1,5 +1,5 @@
 // JSON contract between the Convex backend and the Rust engine. Mirrors
-// vtop-shared's `engine` module; a field renamed there must be renamed here.
+// vmate-shared's `engine` module; a field renamed there must be renamed here.
 // Every call carries `Authorization: Bearer <INTERNAL_TOKEN>`.
 
 /** Engine: whose session this is, or whether a cached one still works. */

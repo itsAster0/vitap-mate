@@ -13,7 +13,7 @@ import vitapmate.core.SettingChange
 import vitapmate.core.decodeMealWindows
 
 // Spreadsheet zip/XML decoding stays in Kotlin (`Spreadsheet.kt`); parsing, dates, dishes and
-// meal windows are Rust's (`rust/vtop-ffi/src/mess_menu.rs`).
+// meal windows are Rust's (`rust/vmate-core/src/mess_menu.rs`).
 
 /** [doc]'s sheets, decoded for Rust (name and rows of cell text, in workbook order). Disk: off the main thread. */
 fun messTables(doc: Doc): List<MessTable> = Docs.withFile(doc, ::readSpreadsheet).map { (name, rows) -> MessTable(name, rows) }

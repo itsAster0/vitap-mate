@@ -2,8 +2,8 @@
 //! histories to fetch again.
 
 use tracing::info;
-use vtop_core::spec;
-use vtop_core::types::{AcademicCalendarData, AttendanceData, FullAttendanceData, TimetableData};
+use vtop_client::spec;
+use vtop_client::types::{AcademicCalendarData, AttendanceData, FullAttendanceData, TimetableData};
 
 use vmate_domain::pages::calendar::SemesterCalendar;
 use vmate_domain::pages::records;

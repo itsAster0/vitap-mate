@@ -5,7 +5,7 @@ use std::fs;
 use std::sync::Mutex;
 
 use serde_json::{Value, json};
-use vtop_core::SessionState;
+use vtop_client::SessionState;
 
 use super::*;
 use crate::events::SecretBox;
@@ -57,7 +57,7 @@ pub(crate) struct Lab {
 impl Lab {
     pub(crate) async fn new(name: &str) -> Self {
         let dir =
-            std::env::temp_dir().join(format!("vtop-ffi-autofill-{name}-{}", std::process::id()));
+            std::env::temp_dir().join(format!("vmate-core-autofill-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         let edge = Arc::new(Mutex::new(Edge::default()));
@@ -183,7 +183,7 @@ fn session(otp_issued_at: Option<u64>) -> SessionState {
 
 #[test]
 fn a_solve_without_autofill_set_up_stops_at_once() {
-    let dir = std::env::temp_dir().join(format!("vtop-ffi-solve-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("vmate-core-solve-{}", std::process::id()));
     fs::create_dir_all(&dir).unwrap();
     let core = Core::for_test(&dir).into_arc();
     assert_eq!(

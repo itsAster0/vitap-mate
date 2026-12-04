@@ -1,10 +1,10 @@
-// The shared test vectors in rust/vtop-shared/vectors: the app, the engine and
+// The shared test vectors in rust/vmate-shared/vectors: the app, the engine and
 // the backend agree byte for byte only while these pass on every side.
 
 import { describe, expect, it } from "vitest";
-import deviceSig from "../../../rust/vtop-shared/vectors/device_sig.json";
-import mailSeal from "../../../rust/vtop-shared/vectors/mail_seal.json";
-import tokens from "../../../rust/vtop-shared/vectors/tokens.json";
+import deviceSig from "../../../rust/vmate-shared/vectors/device_sig.json";
+import mailSeal from "../../../rust/vmate-shared/vectors/mail_seal.json";
+import tokens from "../../../rust/vmate-shared/vectors/tokens.json";
 import { fromBase64Url, toBase64Url } from "./base64";
 import { deviceIdFor, hashesEqual, hexToBytes, sha256Hex } from "./crypto";
 import { isPublicKey, open, publicKeyOf, seal, sealWith } from "./mailSeal";
@@ -64,7 +64,7 @@ describe("mail seal", () => {
 });
 
 describe("tokens", () => {
-  it("hashes and makes account ids as vtop-shared does", async () => {
+  it("hashes and makes account ids as vmate-shared does", async () => {
     for (const v of tokens.hashes) expect(await sha256Hex(v.secret)).toBe(v.hash);
     for (const v of tokens.accountIds) expect(accountId(v.registrationNumber)).toBe(v.id);
     expect(hashesEqual("ab", "ab")).toBe(true);

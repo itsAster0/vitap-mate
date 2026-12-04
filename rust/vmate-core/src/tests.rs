@@ -6,7 +6,7 @@
 use std::collections::HashMap;
 
 use serde_json::Value;
-use vtop_core::types::AttendanceData;
+use vtop_client::types::AttendanceData;
 
 use super::*;
 use vmate_domain::pages::calendar::CalendarKind;
@@ -21,13 +21,13 @@ use vmate_domain::policy::handover_board::HandoverAsk;
 /// process-wide ([`obs::obs_init`]): the first core's cache folder gets the one log file, so
 /// these tests share it, and never remove it.
 pub(crate) fn shared_cache() -> String {
-    let dir = std::env::temp_dir().join(format!("vtop-ffi-cache-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("vmate-core-cache-{}", std::process::id()));
     dir.to_string_lossy().into()
 }
 
 #[tokio::test]
 async fn calls_log_ms_and_outcome_without_secrets() {
-    let dir = std::env::temp_dir().join(format!("vtop-ffi-obs-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("vmate-core-obs-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     let account = r#"{"username":"STUDENT","password":"pw-secret-1"}"#;
@@ -69,7 +69,7 @@ async fn calls_log_ms_and_outcome_without_secrets() {
         .collect();
     let line = |flow: &str| lines.iter().rfind(|line| line["flow"] == flow).unwrap();
     assert_eq!(line("f-new")["outcome"], "ok");
-    // vtop-core's `log` lines carry the flow and the registration number (not the username).
+    // vtop-client's `log` lines carry the flow and the registration number (not the username).
     let restore = lines
         .iter()
         .find(|line| line["src"] == "rust.auth" && line["flow"] == "f-new")
@@ -89,7 +89,7 @@ async fn calls_log_ms_and_outcome_without_secrets() {
 
 #[test]
 fn pages_follow_the_selected_semester() {
-    let dir = std::env::temp_dir().join(format!("vtop-ffi-sem-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("vmate-core-sem-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     let list = r#"{"semesters":[{"id":"AP2026","name":"Fall 2026"},{"id":"AP2025","name":"Winter 2025"}],"update_time":7}"#;
@@ -136,7 +136,7 @@ fn pages_follow_the_selected_semester() {
 
 #[tokio::test]
 async fn pages_wait_for_a_picked_semester() {
-    let dir = std::env::temp_dir().join(format!("vtop-ffi-need-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("vmate-core-need-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     let list = r#"{"semesters":[{"id":"AP2026","name":"Fall Semester 2026-27"}],"update_time":7}"#;
@@ -165,7 +165,7 @@ async fn pages_wait_for_a_picked_semester() {
 
 #[test]
 fn attendance_detail_reads_the_course_history() {
-    let dir = std::env::temp_dir().join(format!("vtop-ffi-detail-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("vmate-core-detail-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     let pages = dir.join(PAGES).join("AP2025262");
     fs::create_dir_all(pages.join(ATTENDANCE_DETAIL)).unwrap();
@@ -216,7 +216,7 @@ fn attendance_detail_reads_the_course_history() {
 
 #[test]
 fn the_cached_calendar_shapes_the_agenda() {
-    let dir = std::env::temp_dir().join(format!("vtop-ffi-cal-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("vmate-core-cal-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(dir.join(PAGES).join("AP1")).unwrap();
     fs::write(
@@ -260,7 +260,7 @@ fn the_cached_calendar_shapes_the_agenda() {
 
 #[test]
 fn outlook_plans_every_saved_course() {
-    let dir = std::env::temp_dir().join(format!("vtop-ffi-outlook-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("vmate-core-outlook-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     let pages = dir.join(PAGES).join("AP1");
     fs::create_dir_all(&pages).unwrap();
@@ -300,7 +300,7 @@ fn outlook_plans_every_saved_course() {
 
 #[test]
 fn missing_or_behind_histories_are_mismatched() {
-    let dir = std::env::temp_dir().join(format!("vtop-ffi-mismatch-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("vmate-core-mismatch-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     let pages = dir.join(PAGES).join("AP1");
     fs::create_dir_all(pages.join(ATTENDANCE_DETAIL)).unwrap();
@@ -359,7 +359,7 @@ fn missing_or_behind_histories_are_mismatched() {
 
 #[tokio::test]
 async fn another_student_signing_in_drops_the_last_ones_pages() {
-    let dir = std::env::temp_dir().join(format!("vtop-ffi-switch-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("vmate-core-switch-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(dir.join(PAGES).join("AP2026")).unwrap();
     let cached = |dir: &PathBuf| {
@@ -415,7 +415,7 @@ async fn another_student_signing_in_drops_the_last_ones_pages() {
 
 #[tokio::test]
 async fn a_cancelled_otp_makes_the_next_relogin_start_fresh() {
-    use vtop_core::SessionState;
+    use vtop_client::SessionState;
 
     let account = Account {
         username: "21BCE0001".into(),
@@ -423,7 +423,7 @@ async fn a_cancelled_otp_makes_the_next_relogin_start_fresh() {
         registration_number: None,
     };
     let core =
-        Core::for_test(std::env::temp_dir().join(format!("vtop-ffi-otp-{}", std::process::id())));
+        Core::for_test(std::env::temp_dir().join(format!("vmate-core-otp-{}", std::process::id())));
     let slot = core.install(Session::new(account, &core.shared).unwrap());
     let waiting = |cookies: &str, otp: Option<u64>| SessionState {
         cookies: cookies.into(),
@@ -510,8 +510,8 @@ async fn a_cancelled_otp_makes_the_next_relogin_start_fresh() {
 #[tokio::test]
 async fn saved_cookies_move_to_the_shared_store_once_and_stay_there() {
     let (memory, cookies) = cookies::tests::with_shared();
-    let vtop = format!("{}/vtop", vtop_core::config::DEFAULT_BASE_URL);
-    let dir = std::env::temp_dir().join(format!("vtop-ffi-jar-{}", std::process::id()));
+    let vtop = format!("{}/vtop", vtop_client::config::DEFAULT_BASE_URL);
+    let dir = std::env::temp_dir().join(format!("vmate-core-jar-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     // As an install before the shared store saved it: the cookies in the file.
@@ -577,8 +577,8 @@ async fn saved_cookies_move_to_the_shared_store_once_and_stay_there() {
 #[tokio::test]
 async fn clearing_the_session_empties_the_shared_store() {
     let (memory, cookies) = cookies::tests::with_shared();
-    let vtop = format!("{}/vtop", vtop_core::config::DEFAULT_BASE_URL);
-    let dir = std::env::temp_dir().join(format!("vtop-ffi-jar-clear-{}", std::process::id()));
+    let vtop = format!("{}/vtop", vtop_client::config::DEFAULT_BASE_URL);
+    let dir = std::env::temp_dir().join(format!("vmate-core-jar-clear-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     let account = Account {
@@ -699,9 +699,9 @@ fn base64(bytes: &[u8]) -> String {
 
 /// A core on `base`'s VTOP whose session signed in `age` seconds ago.
 fn core_signed_in_ago(base: String, name: &str, age: u64) -> (Core, Arc<Slot>, PathBuf) {
-    use vtop_core::{SessionState, VtopClient, VtopConfig};
+    use vtop_client::{SessionState, VtopClient, VtopConfig};
 
-    let dir = std::env::temp_dir().join(format!("vtop-ffi-fresh-{name}-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("vmate-core-fresh-{name}-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     let core = Core::for_test(&dir);
@@ -775,7 +775,7 @@ async fn stale_session_needing_otp_returns_otp_required() {
 
 #[test]
 fn sign_out_forgets_the_connection_choice() {
-    let dir = std::env::temp_dir().join(format!("vtop-ffi-route-out-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("vmate-core-route-out-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     let dir_s = dir.to_string_lossy().into();
@@ -796,7 +796,7 @@ fn sign_out_forgets_the_connection_choice() {
 
 #[test]
 fn sign_out_leaves_only_the_phone_files() {
-    let dir = std::env::temp_dir().join(format!("vtop-ffi-sign-out-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("vmate-core-sign-out-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(dir.join(PAGES).join("AP1")).unwrap();
     fs::write(dir.join(PAGES).join("AP1").join(ATTENDANCE), "{}").unwrap();
@@ -841,7 +841,7 @@ fn sign_out_leaves_only_the_phone_files() {
 /// A core on `name`'s folder with semesters AP1 (picked) and AP0, each with `courses`
 /// attendance courses coded `<semester>-<n>`.
 fn kept_fixture(name: &str, courses: usize) -> (Core, PathBuf) {
-    let dir = std::env::temp_dir().join(format!("vtop-ffi-{name}-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("vmate-core-{name}-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     fs::write(
@@ -1044,7 +1044,7 @@ fn each_core_keeps_its_own_copies() {
     let _ = fs::remove_dir_all(&other_dir);
 }
 
-/// `cargo test --release -p vtop-ffi cached_page_bench -- --ignored --nocapture`
+/// `cargo test --release -p vmate-core cached_page_bench -- --ignored --nocapture`
 #[test]
 #[ignore = "timing, run by hand"]
 fn cached_page_bench() {

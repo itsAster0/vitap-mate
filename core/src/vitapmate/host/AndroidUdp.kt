@@ -19,7 +19,7 @@ import vitapmate.core.TransportError
 import vitapmate.core.Datagram
 
 /**
- * UDP sockets and DNS on the active Android network, backing [AndroidNetPort] (Rust's vtop-wire
+ * UDP sockets and DNS on the active Android network, backing [AndroidNetPort] (Rust's vm1
  * client runs on them; blocking calls run on [Dispatchers.IO]). Sockets are tracked by opaque
  * [ULong] handle IDs so no callback socket objects cross FFI.
  */

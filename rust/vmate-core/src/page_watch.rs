@@ -17,7 +17,7 @@ use futures::FutureExt;
 use futures::channel::oneshot;
 use futures::future::{BoxFuture, Shared};
 use tracing::warn;
-use vtop_core::spec;
+use vtop_client::spec;
 
 use vmate_domain::policy::page_state::{
     PageActivity, PageData, PageEvent, PageId, PageStatus, Seen, Wake, next, refresh_trigger,

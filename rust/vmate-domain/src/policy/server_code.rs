@@ -1,6 +1,6 @@
 //! The codes our server answers with (`{ code, error }`, `backend/convex/lib/errors.ts`), read
 //! once into [`ServerCode`] where the answer comes in, so callers match variants, not strings.
-//! `vtop-shared/vectors/server_codes.json` lists every code matched here; a cargo test and a
+//! `vmate-shared/vectors/server_codes.json` lists every code matched here; a cargo test and a
 //! vitest keep it, this enum and the backend in step.
 
 /// A code from the server (or the engine behind it), or one the phone gives a failure that
@@ -177,7 +177,7 @@ mod tests {
     #[test]
     fn the_shared_list_names_every_code() {
         let json: serde_json::Value = serde_json::from_str(include_str!(
-            "../../../vtop-shared/vectors/server_codes.json"
+            "../../../vmate-shared/vectors/server_codes.json"
         ))
         .unwrap();
         let listed: BTreeSet<&str> = ["backend", "engine", "phone"]

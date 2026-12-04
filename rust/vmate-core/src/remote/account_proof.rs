@@ -19,7 +19,7 @@ use futures::{StreamExt, channel::mpsc};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tracing::{info, warn};
-use vtop_core::VtopError;
+use vtop_client::VtopError;
 
 use crate::Core;
 use crate::device::EdgeError;
@@ -210,7 +210,7 @@ impl Core {
         let stats = Stats::default();
         let started = Instant::now();
         let proving = std::pin::pin!(self.prove_with(flow, &stats));
-        let deadline = std::pin::pin!(vtop_core::sync::sleep(budget));
+        let deadline = std::pin::pin!(vtop_client::sync::sleep(budget));
         let (out, outcome) = match select(proving, deadline).await {
             Either::Left((out, _)) => {
                 let outcome = match &out {

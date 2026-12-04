@@ -1,5 +1,5 @@
 use vmate_domain::pages::records;
-use vtop_core::types::{CourseLecture, CourseMaterial, CoursePageClass, TimetableSlot};
+use vtop_client::types::{CourseLecture, CourseMaterial, CoursePageClass, TimetableSlot};
 
 use std::fs;
 use std::path::PathBuf;
@@ -44,7 +44,7 @@ fn timetable(slots: &[(&str, &str, &str)]) -> TimetableData {
 
 #[test]
 fn view_picks_the_asked_then_mine_then_the_only_one() {
-    let dir = std::env::temp_dir().join(format!("vtop-ffi-course-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("vmate-core-course-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(dir.join("pages/AP1")).unwrap();
     fs::write(
@@ -180,8 +180,8 @@ async fn serve(head: &'static str, body: Vec<u8>) -> String {
 }
 
 fn signed_in_core(base: String, name: &str) -> (Core, PathBuf) {
-    use vtop_core::{SessionState, VtopClient, VtopConfig};
-    let dir = std::env::temp_dir().join(format!("vtop-ffi-file-{name}-{}", std::process::id()));
+    use vtop_client::{SessionState, VtopClient, VtopConfig};
+    let dir = std::env::temp_dir().join(format!("vmate-core-file-{name}-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     let client = VtopClient::builder()
@@ -251,7 +251,7 @@ async fn a_file_link_carries_the_session_and_never_its_secrets_in_debug() {
 fn a_file_link_without_a_type_has_none() {
     let link = |file_name: &str, content_type: &str| {
         file_link(
-            vtop_core::client::FileLink {
+            vtop_client::client::FileLink {
                 url: "u".into(),
                 cookie: "c".into(),
                 file_name: file_name.into(),

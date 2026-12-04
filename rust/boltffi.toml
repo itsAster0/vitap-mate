@@ -1,6 +1,6 @@
 [package]
-name = "vtop_ffi"
-crate = "vtop-ffi"
+name = "vmate_ffi"
+crate = "vmate-ffi"
 
 [targets.android]
 enabled = true
@@ -11,7 +11,7 @@ architectures = ["arm64", "armv7"]
 package = "vitapmate.core"
 desktop_loader = "none"
 output = "target/boltffi/kotlin"
-library_name = "vtop_ffi"
+library_name = "vmate_ffi"
 
 [targets.android.header]
 output = "target/boltffi/include"

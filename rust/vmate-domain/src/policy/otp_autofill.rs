@@ -3,7 +3,7 @@
 //! its setup but is never read. With nobody watching (background sync), [`Solve`] gets VTOP's
 //! code accepted from it: it pulls every few seconds until the code expires and submits each new
 //! one; when none came (VTOP mails late at times) it asks once for a new code and waits its full
-//! lifetime too. `vtop-ffi`'s `otp_autofill.rs` drives it.
+//! lifetime too. `vmate-core`'s `otp_autofill.rs` drives it.
 
 use std::collections::HashSet;
 

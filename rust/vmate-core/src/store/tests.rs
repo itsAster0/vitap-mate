@@ -6,7 +6,7 @@ use crate::{Core, PAGES};
 
 #[tokio::test]
 async fn dropping_the_last_students_token_keeps_the_pages() {
-    let dir = std::env::temp_dir().join(format!("vtop-ffi-last-pages-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("vmate-core-last-pages-{}", std::process::id()));
     // A leftover from an earlier run, if any.
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(dir.join(PAGES).join("AP1")).unwrap();
@@ -29,7 +29,7 @@ async fn dropping_the_last_students_token_keeps_the_pages() {
 }
 
 fn scratch(name: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("vtop-ffi-{name}-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("vmate-core-{name}-{}", std::process::id()));
     // A leftover from an earlier run, if any.
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
@@ -73,7 +73,7 @@ fn opening_removes_temporary_files_a_crash_left() {
         dir.join(format!("account.json.{other}.0.tmp")),
         dir.join(format!("account_token.json.{other}.7.tmp")),
         pages.join(format!("CSE1001.json.{other}.3.tmp")),
-        // vtop-wire's own name before it took this one (`<stem>.tmp<pid>`), any pid.
+        // vm1's own name before it took this one (`<stem>.tmp<pid>`), any pid.
         wire.join(format!("session.tmp{other}")),
         wire.join(format!("session.tmp{own}")),
     ];
@@ -86,7 +86,7 @@ fn opening_removes_temporary_files_a_crash_left() {
         dir.join("account.json"),
         wire.join("session.json"),
         wire.join("session.tmpx"),
-        // The old vtop-wire name only counts in its own folder.
+        // The old vm1 name only counts in its own folder.
         dir.join(format!("account.tmp{other}")),
     ];
     for path in orphans.iter().chain(&kept) {

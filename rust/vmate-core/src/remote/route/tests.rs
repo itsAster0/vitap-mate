@@ -2,7 +2,7 @@ use std::fs;
 use std::sync::Mutex;
 
 use serde_json::Value;
-use vtop_core::client::HopResponse;
+use vtop_client::client::HopResponse;
 
 use super::*;
 use crate::test_edge::{Edge, serve};
@@ -53,7 +53,7 @@ fn route_and_proxy_files_keep_their_format() {
 
 /// A signed-in core on `route`, its server the test edge.
 pub(super) async fn core_on(name: &str, route: Route) -> (Core, Arc<Mutex<Edge>>) {
-    let dir = std::env::temp_dir().join(format!("vtop-ffi-route-{name}-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("vmate-core-route-{name}-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     let edge = Arc::new(Mutex::new(Edge::default()));

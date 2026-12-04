@@ -201,7 +201,8 @@ pub(crate) fn remember(core: &Core, kind: CookieKind) {
 }
 
 fn core(name: &str) -> Core {
-    let dir = std::env::temp_dir().join(format!("vtop-ffi-consent-{name}-{}", std::process::id()));
+    let dir =
+        std::env::temp_dir().join(format!("vmate-core-consent-{name}-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     let core = Core::for_test(dir);

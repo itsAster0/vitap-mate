@@ -17,7 +17,7 @@ import vitapmate.observability.flow
 /**
  * One OTP auto-fill at a time: the student picks mail forwarding or Gmail ([Settings.otpSource])
  * in the OTP auto-fill sheet, and only that one fills in the code. Rust's rules
- * ([AutofillState]) and solver (`rust/vtop-ffi/src/otp_autofill.rs`) decide; this mirrors their
+ * ([AutofillState]) and solver (`rust/vmate-core/src/otp_autofill.rs`) decide; this mirrors their
  * input for the settings screens and tells the server the method for its saved password.
  */
 object OtpAutofill {

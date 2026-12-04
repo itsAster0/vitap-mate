@@ -1,11 +1,11 @@
-//! Sessions from vtop-bridge, fetched with the caller's own access key.
+//! Sessions from vtop-engine, fetched with the caller's own access key.
 
 use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
 use reqwest::StatusCode;
 use serde_json::Value;
-use vtop_core::SessionState;
+use vtop_client::SessionState;
 
 /// Who a key belongs to.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
@@ -420,7 +420,7 @@ mod tests {
             .mount(&server)
             .await;
 
-        let http = vtop_core::client::https_client(&[]).build().unwrap();
+        let http = vtop_client::client::https_client(&[]).build().unwrap();
         let client =
             BridgeClient::new(http, server.uri()).with_pending_wait(Duration::from_millis(35));
         let err = client.session("vtm_k", None).await.unwrap_err();
@@ -447,7 +447,7 @@ mod tests {
             .mount(&server)
             .await;
 
-        let http = vtop_core::client::https_client(&[]).build().unwrap();
+        let http = vtop_client::client::https_client(&[]).build().unwrap();
         let client = BridgeClient::new(http, server.uri());
         let err = client.session("vtm_k", None).await.unwrap_err();
         assert_eq!(err, PHONE_TIMEOUT_ERROR);

@@ -3,8 +3,8 @@
 use std::sync::Arc;
 
 use tracing::{info, warn};
-use vtop_core::VtopError;
-use vtop_core::types::PersistedVtopSession;
+use vtop_client::VtopError;
+use vtop_client::types::PersistedVtopSession;
 
 use crate::remote::route;
 use crate::store::account::{AccountFile, SavedPassword};

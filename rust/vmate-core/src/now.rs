@@ -168,7 +168,7 @@ impl Core {
             (from..from + count)
                 .map(|day| {
                     // Slots count weekdays from Monday, `dates::weekday` from Sunday.
-                    let weekday = (i32::from(vtop_core::dates::weekday(i64::from(day))) + 6) % 7;
+                    let weekday = (i32::from(vtop_client::dates::weekday(i64::from(day))) + 6) % 7;
                     let slots = timetable.slots.iter().filter(|s| s.day == weekday);
                     (day, slots.cloned().collect())
                 })

@@ -6,7 +6,7 @@
 use std::collections::BTreeMap;
 
 use serde_json::Value;
-use vtop_shared::base64::{Engine as _, engine::general_purpose::STANDARD};
+use vmate_shared::base64::{Engine as _, engine::general_purpose::STANDARD};
 
 use super::wire::WireError;
 

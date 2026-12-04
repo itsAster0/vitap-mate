@@ -103,7 +103,7 @@ impl Vtop {
 
 /// A core on `clock`, signed in with [`SEMESTER`] picked, over [`Vtop`].
 pub(crate) fn signed_in(name: &str, clock: &ManualClock) -> (Arc<Core>, Vtop) {
-    let dir = std::env::temp_dir().join(format!("vtop-ffi-vtop-{name}-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("vmate-core-vtop-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let (tell, entered) = smol::channel::unbounded();

@@ -4,11 +4,11 @@ use std::sync::Mutex;
 
 use serde_json::json;
 #[cfg(feature = "udp")]
-use vtop_shared::engine::BatchPage;
+use vm1::gateway::Gateway as WireGateway;
 #[cfg(feature = "udp")]
-use vtop_shared::wire_page::{BATCH, batch_args, batch_pages};
+use vmate_shared::engine::BatchPage;
 #[cfg(feature = "udp")]
-use vtop_wire::gateway::Gateway as WireGateway;
+use vmate_shared::wire_page::{BATCH, batch_args, batch_pages};
 
 use super::*;
 use crate::test_edge::{Edge, serve};
@@ -127,7 +127,7 @@ fn spawn_gateway() -> (u16, String) {
 #[cfg(feature = "udp")]
 #[tokio::test]
 async fn fetches_a_page_over_udp() {
-    let dir = std::env::temp_dir().join(format!("vtop-ffi-udp-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("vmate-core-udp-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let core = with_network(&dir);
@@ -182,7 +182,7 @@ async fn fetches_a_page_over_udp() {
 #[cfg(feature = "udp")]
 #[tokio::test]
 async fn gateway_key_uses_server_adjusted_time_when_clock_is_skewed() {
-    let dir = std::env::temp_dir().join(format!("vtop-ffi-udp-skew-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("vmate-core-udp-skew-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let core = with_network(&dir);
@@ -276,7 +276,7 @@ fn can_keys(edge: &Arc<Mutex<Edge>>, server_time: i64, udp_port: u16, public: &s
 #[cfg(feature = "udp")]
 #[tokio::test]
 async fn udp_keys_come_from_the_server_and_go_by_its_clock() {
-    let dir = std::env::temp_dir().join(format!("vtop-ffi-udp-keys-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("vmate-core-udp-keys-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let core = with_network(&dir);
@@ -319,7 +319,7 @@ async fn udp_keys_come_from_the_server_and_go_by_its_clock() {
 
 #[tokio::test]
 async fn udp_keys_the_server_refuses_are_a_clear_error() {
-    let dir = std::env::temp_dir().join(format!("vtop-ffi-udp-keys-no-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("vmate-core-udp-keys-no-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let core = Core::for_test(&dir);
@@ -338,14 +338,14 @@ async fn udp_keys_the_server_refuses_are_a_clear_error() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// Against the deployed edge and gateway: `cargo test -p vtop-ffi live_udp -- --ignored`.
+/// Against the deployed edge and gateway: `cargo test -p vmate-core live_udp -- --ignored`.
 /// Registers a throwaway install; the made-up session makes the engine refuse the page, which
 /// still crosses the whole route (edge keys, handshake, gateway, engine).
 #[cfg(feature = "udp")]
 #[tokio::test]
 #[ignore = "needs the network, the live edge and the gateway"]
 async fn live_udp() {
-    let dir = std::env::temp_dir().join(format!("vtop-ffi-live-udp-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("vmate-core-live-udp-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let core = with_network(&dir);

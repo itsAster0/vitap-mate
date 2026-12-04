@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use futures::future::{Either, select};
 use tracing::info;
-use vtop_core::sync::sleep;
+use vtop_client::sync::sleep;
 
 use crate::remote::consent;
 use crate::{Core, Shared, traced, traced_sync};

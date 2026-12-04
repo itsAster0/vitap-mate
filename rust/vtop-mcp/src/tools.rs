@@ -13,13 +13,13 @@ use rmcp::model::{
 };
 use rmcp::{ServerHandler, prompt_handler, schemars, tool, tool_handler, tool_router};
 use serde::{Deserialize, Serialize};
-use vtop_core::client::CourseFile;
-use vtop_core::course_pages::plain_id;
-use vtop_core::dates::{civil_date, day_number};
-use vtop_core::inputs::{BiometricDate, CourseFilePath, CourseId, CourseType, SemesterId};
-use vtop_core::spec::{self, PageSpec, Query};
-use vtop_core::types::StudentProfile;
-use vtop_core::{VtopClient, VtopError, VtopResult};
+use vtop_client::client::CourseFile;
+use vtop_client::course_pages::plain_id;
+use vtop_client::dates::{civil_date, day_number};
+use vtop_client::inputs::{BiometricDate, CourseFilePath, CourseId, CourseType, SemesterId};
+use vtop_client::spec::{self, PageSpec, Query};
+use vtop_client::types::StudentProfile;
+use vtop_client::{VtopClient, VtopError, VtopResult};
 
 use crate::bridge::SessionSource;
 
@@ -139,7 +139,7 @@ pub struct NoArgs {}
 /// The semester list with the current one marked: the semester picked in
 /// the student's app, else the newest (VTOP lists newest first).
 pub fn mark_current(
-    data: vtop_core::types::SemesterData,
+    data: vtop_client::types::SemesterData,
     picked: Option<&str>,
 ) -> serde_json::Value {
     let current = picked

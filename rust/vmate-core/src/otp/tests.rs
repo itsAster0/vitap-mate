@@ -29,7 +29,7 @@ const ASKED: &str = "Additional verification is required.";
 /// A signed-in core whose session waits for the OTP, with a gate saying whether flows are
 /// watched and a listener for the prompt.
 fn awaiting(name: &str, attended: bool) -> (Core, Arc<Slot>, Arc<Told>) {
-    let dir = std::env::temp_dir().join(format!("vtop-ffi-otp-{name}-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("vmate-core-otp-{name}-{}", std::process::id()));
     let core = Core::for_test(dir);
     let account = Account {
         username: "21BCE0001".into(),
@@ -154,7 +154,7 @@ async fn sign_out_or_a_rejected_password_ends_the_wait() {
 #[tokio::test]
 async fn a_rejected_password_never_signs_in_afresh_for_a_code() {
     let dir = std::env::temp_dir().join(format!(
-        "vtop-ffi-otp-rejected-fresh-{}",
+        "vmate-core-otp-rejected-fresh-{}",
         std::process::id()
     ));
     let core = Core::for_test(dir);
@@ -243,8 +243,8 @@ async fn resend_vtop(date: &'static str) -> String {
 
 #[tokio::test]
 async fn a_resent_code_shows_on_the_open_prompt() {
-    use vtop_core::inputs::{Password, Username};
-    use vtop_core::{SessionState, VtopClient, VtopConfig};
+    use vtop_client::inputs::{Password, Username};
+    use vtop_client::{SessionState, VtopClient, VtopConfig};
 
     let base = resend_vtop("Wed, 25 Nov 2026 10:00:00 GMT").await;
     let client = VtopClient::builder()
@@ -272,7 +272,7 @@ async fn a_resent_code_shows_on_the_open_prompt() {
         registration_number: None,
     };
     let core = Core::for_test(
-        std::env::temp_dir().join(format!("vtop-ffi-otp-resent-{}", std::process::id())),
+        std::env::temp_dir().join(format!("vmate-core-otp-resent-{}", std::process::id())),
     );
     let slot = core.install(Session::for_test(client, account));
     let told = Arc::new(Told::default());

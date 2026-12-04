@@ -2,13 +2,13 @@
 
 use tracing::info;
 use vmate_domain::pages::exams::Exams;
-use vtop_core::types::ExamScheduleData;
+use vtop_client::types::ExamScheduleData;
 
 use crate::{Core, traced, traced_sync};
 use vmate_domain::policy::page_state::PageId;
 use vmate_domain::policy::problem::CoreError;
 
-pub(crate) const EXAMS: &str = vtop_core::spec::EXAM_SCHEDULE.file;
+pub(crate) const EXAMS: &str = vtop_client::spec::EXAM_SCHEDULE.file;
 
 impl Core {
     /// `semester_id`'s cached exam schedule (empty: the selected semester's).
@@ -28,7 +28,11 @@ impl Core {
     pub async fn fetch_exams(&self, flow: String, semester_id: String) -> Result<Exams, CoreError> {
         traced("fetch_exams", &flow, async {
             let data = self
-                .fetch_in(PageId::Exams, &vtop_core::spec::EXAM_SCHEDULE, &semester_id)
+                .fetch_in(
+                    PageId::Exams,
+                    &vtop_client::spec::EXAM_SCHEDULE,
+                    &semester_id,
+                )
                 .await?;
             Ok(logged(Exams::new(data, self.ist_now())))
         })

@@ -1,0 +1,37 @@
+[package]
+name = "vtop-client"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+description = "VTOP client, session handling and HTML parsers, with no FFI dependencies"
+
+[dependencies]
+vmate-shared = { path = "../vmate-shared" }
+vtop-proto = { path = "../vtop-proto" }
+# The server's transport and the Gmail OTP reader. The app (vmate-core) leaves
+# it off and passes its own transport.
+reqwest = { workspace = true, optional = true }
+rustls = { workspace = true, optional = true }
+webpki-roots = { workspace = true, optional = true }
+serde = { workspace = true }
+serde_json = { workspace = true, optional = true }
+# The server's timers (Gmail polling, retry pauses); the app has none (see `sync`).
+tokio = { workspace = true, features = ["time"], optional = true }
+log = { workspace = true }
+base64 = { version = "0.23.1", optional = true }
+
+[features]
+reqwest = ["dep:reqwest", "dep:rustls", "dep:webpki-roots", "dep:base64", "dep:serde_json", "dep:tokio"]
+
+[[example]]
+name = "captcha_samples"
+required-features = ["reqwest"]
+
+[dev-dependencies]
+serde_json = { workspace = true }
+httpdate = "1"
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "net", "io-util", "time"] }
+
+[lints]
+workspace = true

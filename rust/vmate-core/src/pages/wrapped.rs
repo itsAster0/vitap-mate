@@ -11,7 +11,7 @@ use vmate_domain::pages::wrapped::{
     WrappedInputs, WrappedReport, WrappedStale, build, missing_biometric_days, previous_semester,
     wrapped_stale,
 };
-use vtop_core::types::{
+use vtop_client::types::{
     AcademicCalendarData, AttendanceData, GeneralOutingData, SemesterData, TimetableData,
     WeekendOutingData,
 };
@@ -84,7 +84,7 @@ impl Core {
             }
             let data = self
                 .saved(
-                    &vtop_core::spec::ATTENDANCE,
+                    &vtop_client::spec::ATTENDANCE,
                     Some(&previous),
                     &[],
                     Some(path),

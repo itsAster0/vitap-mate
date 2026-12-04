@@ -3,8 +3,8 @@
 
 use tracing::{info, warn};
 use vmate_domain::pages::profile::Profile;
-use vtop_core::spec;
-use vtop_core::types::StudentProfile;
+use vtop_client::spec;
+use vtop_client::types::StudentProfile;
 
 use crate::{Core, PAGES, traced, traced_sync};
 use vmate_domain::policy::problem::CoreError;

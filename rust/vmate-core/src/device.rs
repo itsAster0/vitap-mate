@@ -1,5 +1,5 @@
 //! This install as the server knows it: an Ed25519 seed that signs `signed` calls
-//! (`vtop_shared::device_sig`; the server's id for it is derived from its key), the X25519 key
+//! (`vmate_shared::device_sig`; the server's id for it is derived from its key), the X25519 key
 //! forwarded OTPs are sealed to, the refresh token `auth:token` gave it, and the FCM token. All in
 //! `device.json`; nothing of it is ever logged. Calls go through [`crate::remote::backend`].
 
@@ -8,7 +8,7 @@ use std::sync::{MutexGuard, PoisonError};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tracing::info;
-use vtop_shared::{device_sig, mail_seal};
+use vmate_shared::{device_sig, mail_seal};
 
 use crate::remote::backend::Jwt;
 use crate::remote::backend::Kind;

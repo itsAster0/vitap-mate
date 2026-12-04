@@ -1,6 +1,6 @@
 use std::sync::{Arc, Mutex};
 
-use vtop_shared::device_sig;
+use vmate_shared::device_sig;
 
 use super::*;
 use crate::remote::consent;
@@ -52,7 +52,7 @@ fn last_otp_at(forwarding: &Forwarding) -> Option<i64> {
 
 #[tokio::test]
 async fn sets_up_checks_fetches_and_turns_off() {
-    let dir = std::env::temp_dir().join(format!("vtop-ffi-fwd-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("vmate-core-fwd-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     let edge = Arc::new(Mutex::new(Edge::default()));
@@ -190,7 +190,7 @@ async fn sets_up_checks_fetches_and_turns_off() {
 
 #[tokio::test]
 async fn forwarding_setup_without_a_token_or_proof_sends_nothing() {
-    let dir = std::env::temp_dir().join(format!("vtop-ffi-fwd-deny-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("vmate-core-fwd-deny-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     let edge = Arc::new(Mutex::new(Edge::default()));
@@ -209,7 +209,7 @@ async fn forwarding_setup_without_a_token_or_proof_sends_nothing() {
 
 #[tokio::test]
 async fn check_shows_the_confirmation_the_edge_kept() {
-    let dir = std::env::temp_dir().join(format!("vtop-ffi-fwd-kept-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("vmate-core-fwd-kept-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     let edge = Arc::new(Mutex::new(Edge::default()));
@@ -278,7 +278,7 @@ async fn check_shows_the_confirmation_the_edge_kept() {
 
 #[tokio::test]
 async fn signed_calls_are_this_installs() {
-    let dir = std::env::temp_dir().join(format!("vtop-ffi-fwd-sig-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("vmate-core-fwd-sig-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     let edge = Arc::new(Mutex::new(Edge::default()));
@@ -306,7 +306,7 @@ async fn signed_calls_are_this_installs() {
 
 #[tokio::test]
 async fn old_file_reads_as_no_address() {
-    let dir = std::env::temp_dir().join(format!("vtop-ffi-fwd-old-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("vmate-core-fwd-old-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     let old = json!({
@@ -321,7 +321,7 @@ async fn old_file_reads_as_no_address() {
 
 #[tokio::test]
 async fn set_up_needs_a_vtop_sign_in() {
-    let dir = std::env::temp_dir().join(format!("vtop-ffi-fwd-nosign-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("vmate-core-fwd-nosign-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     let core = Core::for_test(&dir);
@@ -334,7 +334,7 @@ async fn set_up_needs_a_vtop_sign_in() {
 
 #[tokio::test]
 async fn offline_keeps_the_address() {
-    let dir = std::env::temp_dir().join(format!("vtop-ffi-fwd-off-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("vmate-core-fwd-off-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     let core = Core::for_test(&dir);
@@ -386,7 +386,7 @@ fn otps_are_six_digits_and_recent() {
 
 #[tokio::test]
 async fn sign_out_leaves_the_address_on_the_edge() {
-    let dir = std::env::temp_dir().join(format!("vtop-ffi-fwd-leave-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("vmate-core-fwd-leave-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     let edge = Arc::new(Mutex::new(Edge::default()));
@@ -429,7 +429,7 @@ async fn sign_out_leaves_the_address_on_the_edge() {
 }
 
 async fn forwarding_core(name: &str) -> (Core, Arc<Mutex<Edge>>, std::path::PathBuf, String) {
-    let dir = std::env::temp_dir().join(format!("vtop-ffi-fwd-{name}-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("vmate-core-fwd-{name}-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     let edge = Arc::new(Mutex::new(Edge::default()));
@@ -581,7 +581,7 @@ fn tells_who_confirmed() {
 
 #[tokio::test]
 async fn an_address_kept_from_v2_is_rejoined_once() {
-    let dir = std::env::temp_dir().join(format!("vtop-ffi-fwd-keep-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("vmate-core-fwd-keep-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     let edge = Arc::new(Mutex::new(Edge::default()));
@@ -645,7 +645,7 @@ async fn an_address_kept_from_v2_is_rejoined_once() {
 
 #[tokio::test]
 async fn a_phone_moved_to_the_students_old_address_follows_it() {
-    let dir = std::env::temp_dir().join(format!("vtop-ffi-fwd-moved-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("vmate-core-fwd-moved-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     let edge = Arc::new(Mutex::new(Edge::default()));
@@ -1039,7 +1039,7 @@ async fn a_setup_finished_after_a_sign_out_is_queued_to_leave() {
 
 #[tokio::test]
 async fn a_phone_removed_on_the_server_forgets_its_address() {
-    let dir = std::env::temp_dir().join(format!("vtop-ffi-fwd-removed-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("vmate-core-fwd-removed-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     let edge = Arc::new(Mutex::new(Edge::default()));
@@ -1531,7 +1531,7 @@ async fn mail_regno_falls_back_without_keystore_and_unknown_identity_is_not_said
         ConfirmFrom::NotSaid
     );
 
-    let dir = std::env::temp_dir().join(format!("vtop-ffi-fwd-regno-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("vmate-core-fwd-regno-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     let edge = Arc::new(Mutex::new(Edge::default()));
@@ -1658,7 +1658,7 @@ async fn mail_regno_falls_back_without_keystore_and_unknown_identity_is_not_said
 
 #[tokio::test]
 async fn needs_rejoin_promotes_on_inbox_leaves_unauth_locally_and_rejoins_on_check() {
-    let dir = std::env::temp_dir().join(format!("vtop-ffi-fwd-rejoin-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("vmate-core-fwd-rejoin-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     let edge = Arc::new(Mutex::new(Edge::default()));
@@ -1875,7 +1875,7 @@ async fn save_new_mailbox_clears_progress_and_mark_done_refuses_at_confirm() {
 
 #[tokio::test]
 async fn forwarding_phones_keeps_address_on_not_found_while_rejoining() {
-    let dir = std::env::temp_dir().join(format!("vtop-ffi-fwd-b8-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("vmate-core-fwd-b8-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     let edge = Arc::new(Mutex::new(Edge::default()));
@@ -1912,15 +1912,15 @@ async fn forwarding_phones_keeps_address_on_not_found_while_rejoining() {
 
 #[tokio::test]
 async fn demo_account_refuses_set_up_forwarding() {
-    let dir = std::env::temp_dir().join(format!("vtop-ffi-fwd-demo-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("vmate-core-fwd-demo-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     let edge = Arc::new(Mutex::new(Edge::default()));
     let url = serve(edge.clone()).await;
     fs::write(dir.join(SERVER_FILE), &url).unwrap();
     let core = Core::for_test(&dir);
-    let client = vtop_core::VtopClient::builder()
-        .with_session(&vtop_core::SessionState {
+    let client = vtop_client::VtopClient::builder()
+        .with_session(&vtop_client::SessionState {
             cookies: String::new(),
             csrf_token: None,
             registration_number: None,

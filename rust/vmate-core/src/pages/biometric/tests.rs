@@ -1,6 +1,6 @@
 use std::fs;
 
-use vtop_core::types::BiometricRecord;
+use vtop_client::types::BiometricRecord;
 
 use super::*;
 
@@ -26,7 +26,7 @@ fn data(records: Vec<BiometricRecord>, update_time: u64) -> BiometricData {
 
 #[test]
 fn ranges_read_the_days_cached() {
-    let dir = std::env::temp_dir().join(format!("vtop-ffi-bio-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("vmate-core-bio-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(dir.join(PAGES).join(DIR)).unwrap();
     // Not `Core::new`: it would point the log at this directory.

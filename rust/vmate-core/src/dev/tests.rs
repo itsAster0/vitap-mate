@@ -2,7 +2,7 @@ use super::*;
 use crate::{ACCOUNT, SEMESTERS};
 
 fn core(name: &str) -> (Core, std::path::PathBuf) {
-    let dir = std::env::temp_dir().join(format!("vtop-ffi-dev-{name}-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("vmate-core-dev-{name}-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     let list = r#"{"semesters":[{"id":"AP1","name":"Fall"},{"id":"AP2","name":"Winter"}],"update_time":7}"#;

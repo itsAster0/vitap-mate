@@ -177,7 +177,7 @@ struct Lab {
 }
 
 fn lab(name: &str) -> Lab {
-    let dir = std::env::temp_dir().join(format!("vtop-ffi-sweep-{name}-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("vmate-core-sweep-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let clock = ManualClock::default();
     // Start well past epoch so cached updated_at values are positive.

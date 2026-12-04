@@ -11,7 +11,7 @@ use std::str::FromStr;
 
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Value as JsonValue, json};
-use vtop_shared::base64::{Engine as _, engine::general_purpose::STANDARD};
+use vmate_shared::base64::{Engine as _, engine::general_purpose::STANDARD};
 
 const MAX_IDENTIFIER_LEN: usize = 64;
 

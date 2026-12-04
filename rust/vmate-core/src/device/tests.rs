@@ -3,7 +3,7 @@ use std::fs;
 use super::*;
 
 fn dir(name: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("vtop-ffi-device-{name}-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("vmate-core-device-{name}-{}", std::process::id()));
     // A leftover from an earlier run, if any.
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();

@@ -2,7 +2,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use async_trait::async_trait;
-use vtop_core::{SessionState, VtopError};
+use vtop_client::{SessionState, VtopError};
 use vtop_mcp::bridge::{BridgeClient, Identity, SessionSource};
 use vtop_mcp::tools::{Caller, with_retry};
 use wiremock::matchers::{header, method, path};
@@ -125,7 +125,7 @@ fn caller() -> Caller {
 
 fn client(server: &MockServer) -> BridgeClient {
     BridgeClient::new(
-        vtop_core::client::https_client(&[]).build().unwrap(),
+        vtop_client::client::https_client(&[]).build().unwrap(),
         server.uri(),
     )
 }
@@ -379,11 +379,11 @@ fn instructions_explain_the_tools_to_an_agent() {
     }
 }
 
-fn semesters() -> vtop_core::types::SemesterData {
-    vtop_core::types::SemesterData {
+fn semesters() -> vtop_client::types::SemesterData {
+    vtop_client::types::SemesterData {
         semesters: ["AP2026273", "AP2026272", "AP2025264"]
             .iter()
-            .map(|id| vtop_core::types::SemesterInfo {
+            .map(|id| vtop_client::types::SemesterInfo {
                 id: id.to_string(),
                 name: format!("Semester {id}"),
             })

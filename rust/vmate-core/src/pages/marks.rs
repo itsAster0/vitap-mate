@@ -2,13 +2,13 @@
 
 use tracing::info;
 use vmate_domain::pages::marks::{Marks, note_posted};
-use vtop_core::types::MarksData;
+use vtop_client::types::MarksData;
 
 use crate::{Core, PAGES, traced, traced_sync};
 use vmate_domain::policy::page_state::PageId;
 use vmate_domain::policy::problem::CoreError;
 
-pub(crate) const MARKS: &str = vtop_core::spec::MARKS.file;
+pub(crate) const MARKS: &str = vtop_client::spec::MARKS.file;
 
 /// When the app first saw each assessment posted (`<course key>/<title>` →
 /// Unix seconds), next to the marks: `pages/<semester>/marks_seen.json`.
@@ -34,7 +34,7 @@ impl Core {
     pub async fn fetch_marks(&self, flow: String, semester_id: String) -> Result<Marks, CoreError> {
         traced("fetch_marks", &flow, async {
             let data = self
-                .fetch_in(PageId::Marks, &vtop_core::spec::MARKS, &semester_id)
+                .fetch_in(PageId::Marks, &vtop_client::spec::MARKS, &semester_id)
                 .await?;
             let path = format!("{PAGES}/{}/{SEEN}", data.semester_id);
             let mut seen = self.read_kept(&path).unwrap_or_default();

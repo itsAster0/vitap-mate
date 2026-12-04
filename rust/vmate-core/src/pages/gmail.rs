@@ -1,9 +1,9 @@
 //! VTOP's OTP in a Gmail message the app fetched itself (OAuth and HTTP
-//! stay in Kotlin, `Gmail.kt`), read by the same parser vtop-core's Gmail
-//! poll uses ([`vtop_core::gmail`]). Pure: nothing is logged, least of all
+//! stay in Kotlin, `Gmail.kt`), read by the same parser vtop-client's Gmail
+//! poll uses ([`vtop_client::gmail`]). Pure: nothing is logged, least of all
 //! the code or the mail.
 
-use vtop_core::gmail;
+use vtop_client::gmail;
 
 /// The OTP in a Gmail API message (`users.messages.get`, `format=full`, as
 /// JSON) when VTOP sent it at or after `since` (unix seconds); None for an

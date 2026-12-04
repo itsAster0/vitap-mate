@@ -39,7 +39,7 @@ describe("parseMail", () => {
     expect(idFromAddress("otp+k3f9x2ab7l@vmate.aster0.dev")).toBeNull();
   });
 
-  it("reads six-digit codes as vtop-core does", () => {
+  it("reads six-digit codes as vtop-client does", () => {
     expect(firstSixDigitCode("Your OTP is 401295. Valid 5 min")).toBe("401295");
     expect(firstSixDigitCode("ref 12345678 then 654321")).toBe("654321");
     expect(firstSixDigitCode("no code 12345")).toBeNull();

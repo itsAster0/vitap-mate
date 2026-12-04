@@ -11,7 +11,7 @@ use futures::future::BoxFuture;
 use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
-use vtop_shared::device_sig;
+use vmate_shared::device_sig;
 
 use crate::Core;
 use crate::convex::{CallError, Served};
@@ -329,16 +329,16 @@ fn header<'a>(head: &'a str, name: &str) -> Option<&'a str> {
     })
 }
 
-/// Runs `vtop-core`'s default reqwest transport on a Tokio runtime handle so futures polled from
+/// Runs `vtop-client`'s default reqwest transport on a Tokio runtime handle so futures polled from
 /// `smol` (`vtop-rt`) threads still have a Tokio reactor.
 #[derive(Debug)]
 struct TokioTransport {
     rt: tokio::runtime::Handle,
-    inner: Arc<dyn vtop_core::client::Transport>,
+    inner: Arc<dyn vtop_client::client::Transport>,
 }
 
-impl vtop_core::client::Transport for TokioTransport {
-    fn send(&self, hop: vtop_core::client::Hop) -> vtop_core::client::HopFuture<'_> {
+impl vtop_client::client::Transport for TokioTransport {
+    fn send(&self, hop: vtop_client::client::Hop) -> vtop_client::client::HopFuture<'_> {
         let rt = self.rt.clone();
         let inner = self.inner.clone();
         Box::pin(async move {
@@ -348,12 +348,12 @@ impl vtop_core::client::Transport for TokioTransport {
                 let headers = response.headers.clone();
                 let url = response.url.clone();
                 let body = response.bytes().await?;
-                Ok::<_, vtop_core::client::TransportError>(vtop_core::client::HopResponse::whole(
-                    status, headers, url, body,
-                ))
+                Ok::<_, vtop_client::client::TransportError>(
+                    vtop_client::client::HopResponse::whole(status, headers, url, body),
+                )
             });
             task.await
-                .map_err(|e| vtop_core::client::TransportError::Other(e.to_string()))?
+                .map_err(|e| vtop_client::client::TransportError::Other(e.to_string()))?
         })
     }
 }
@@ -361,7 +361,7 @@ impl vtop_core::client::Transport for TokioTransport {
 /// A core signed in to VTOP at `base` (the mock server also answers VTOP's session check),
 /// whose server is `base` too.
 pub(crate) fn signed_in(dir: &std::path::Path, base: String) -> Core {
-    use vtop_core::{SessionState, VtopClient, VtopConfig};
+    use vtop_client::{SessionState, VtopClient, VtopConfig};
     std::fs::write(dir.join(crate::remote::edge::SERVER_FILE), &base).unwrap();
     let config = VtopConfig {
         base_url: base,
@@ -369,7 +369,7 @@ pub(crate) fn signed_in(dir: &std::path::Path, base: String) -> Core {
     };
     let mut builder = VtopClient::builder().config(config.clone());
     if let Ok(rt) = tokio::runtime::Handle::try_current() {
-        let inner = vtop_core::client::default_transport(&config).unwrap();
+        let inner = vtop_client::client::default_transport(&config).unwrap();
         builder = builder.transport(Arc::new(TokioTransport { rt, inner }));
     }
     let client = builder

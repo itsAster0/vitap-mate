@@ -17,7 +17,7 @@ use std::time::Duration;
 
 use futures::future::{Either, select};
 use tracing::{info, warn};
-use vtop_core::sync::sleep;
+use vtop_client::sync::sleep;
 
 use crate::{Core, Slot, traced};
 pub use vmate_domain::contract::OtpChallenge;

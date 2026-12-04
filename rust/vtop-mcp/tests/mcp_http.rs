@@ -6,7 +6,7 @@ use axum::http::{Request, StatusCode};
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
 use tower::ServiceExt;
-use vtop_core::SessionState;
+use vtop_client::SessionState;
 use vtop_mcp::bridge::{Identity, SessionSource};
 use vtop_mcp::router;
 

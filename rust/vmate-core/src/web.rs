@@ -4,8 +4,8 @@
 //! `vtop_webview_cookie_service.dart` (`loadVtopWebviewSession`), less its cookie copying.
 
 use tracing::info;
-use vtop_core::VtopError;
-use vtop_core::config::DEFAULT_BASE_URL;
+use vtop_client::VtopError;
+use vtop_client::config::DEFAULT_BASE_URL;
 
 use crate::{Core, traced};
 use vmate_domain::contract::WebSession;

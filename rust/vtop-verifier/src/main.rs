@@ -27,7 +27,7 @@ async fn main() {
             std::process::exit(2);
         }
     };
-    let http = match vtop_core::client::https_client(&[]).build() {
+    let http = match vtop_client::client::https_client(&[]).build() {
         Ok(http) => http,
         Err(error) => {
             eprintln!("vtop-verifier: no HTTP client: {error}");

@@ -37,7 +37,7 @@ fn heard(gate: Option<Receiver<()>>, panics: bool) -> (Arc<Heard>, Receiver<u64>
 
 /// A core of its own, so no other test's settings reach its shell.
 fn core(name: &str) -> Core {
-    let dir = std::env::temp_dir().join(format!("vtop-ffi-shell-{name}-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("vmate-core-shell-{name}-{}", std::process::id()));
     Core::for_test(dir)
 }
 

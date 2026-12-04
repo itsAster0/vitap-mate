@@ -4838,6 +4838,39 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
+name = "vm1"
+version = "0.1.0"
+dependencies = [
+ "chacha20poly1305",
+ "getrandom 0.4.3",
+ "log",
+ "reed-solomon-simd",
+ "snow",
+ "tokio",
+ "x25519-dalek",
+ "zeroize",
+]
+
+[[package]]
+name = "vm1-gateway"
+version = "0.1.0"
+dependencies = [
+ "base64 0.23.1",
+ "reqwest",
+ "rustls",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+ "vm1",
+ "vmate-shared",
+ "webpki-roots",
+ "wiremock",
+ "x25519-dalek",
+]
+
+[[package]]
 name = "vmate-core"
 version = "0.1.0"
 dependencies = [
@@ -4851,11 +4884,11 @@ dependencies = [
  "tracing",
  "tracing-log",
  "tracing-subscriber",
+ "vm1",
  "vmate-domain",
- "vtop-core",
- "vtop-shared",
+ "vmate-shared",
+ "vtop-client",
  "vtop-tlsn",
- "vtop-wire",
 ]
 
 [[package]]
@@ -4869,7 +4902,53 @@ dependencies = [
 ]
 
 [[package]]
-name = "vtop-bridge"
+name = "vmate-ffi"
+version = "0.1.0"
+dependencies = [
+ "android_log-sys",
+ "async-trait",
+ "boltffi",
+ "futures",
+ "vmate-core",
+ "vmate-domain",
+]
+
+[[package]]
+name = "vmate-shared"
+version = "0.1.0"
+dependencies = [
+ "aes-gcm 0.11.1",
+ "base64 0.23.1",
+ "brotli-decompressor",
+ "ed25519-dalek",
+ "getrandom 0.4.3",
+ "hex",
+ "hkdf 0.13.0",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "x25519-dalek",
+]
+
+[[package]]
+name = "vtop-client"
+version = "0.1.0"
+dependencies = [
+ "base64 0.23.1",
+ "httpdate",
+ "log",
+ "reqwest",
+ "rustls",
+ "serde",
+ "serde_json",
+ "tokio",
+ "vmate-shared",
+ "vtop-proto",
+ "webpki-roots",
+]
+
+[[package]]
+name = "vtop-engine"
 version = "0.1.0"
 dependencies = [
  "aes-gcm 0.11.1",
@@ -4888,58 +4967,10 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "url",
- "vtop-core",
+ "vmate-shared",
+ "vtop-client",
  "vtop-mcp",
- "vtop-shared",
  "wiremock",
-]
-
-[[package]]
-name = "vtop-core"
-version = "0.1.0"
-dependencies = [
- "base64 0.23.1",
- "httpdate",
- "log",
- "reqwest",
- "rustls",
- "serde",
- "serde_json",
- "tokio",
- "vtop-proto",
- "vtop-shared",
- "webpki-roots",
-]
-
-[[package]]
-name = "vtop-ffi"
-version = "0.1.0"
-dependencies = [
- "android_log-sys",
- "async-trait",
- "boltffi",
- "futures",
- "vmate-core",
- "vmate-domain",
-]
-
-[[package]]
-name = "vtop-gateway"
-version = "0.1.0"
-dependencies = [
- "base64 0.23.1",
- "reqwest",
- "rustls",
- "serde",
- "serde_json",
- "tokio",
- "tracing",
- "tracing-subscriber",
- "vtop-shared",
- "vtop-wire",
- "webpki-roots",
- "wiremock",
- "x25519-dalek",
 ]
 
 [[package]]
@@ -4958,7 +4989,7 @@ dependencies = [
  "tokio",
  "tower",
  "tracing",
- "vtop-core",
+ "vtop-client",
  "wiremock",
 ]
 
@@ -4973,23 +5004,6 @@ dependencies = [
  "serde_json",
  "thiserror 2.0.21",
  "urlencoding",
-]
-
-[[package]]
-name = "vtop-shared"
-version = "0.1.0"
-dependencies = [
- "aes-gcm 0.11.1",
- "base64 0.23.1",
- "brotli-decompressor",
- "ed25519-dalek",
- "getrandom 0.4.3",
- "hex",
- "hkdf 0.13.0",
- "serde",
- "serde_json",
- "sha2 0.11.3",
- "x25519-dalek",
 ]
 
 [[package]]
@@ -5023,24 +5037,10 @@ dependencies = [
  "tokio-util",
  "tracing",
  "tracing-subscriber",
- "vtop-core",
- "vtop-shared",
+ "vmate-shared",
+ "vtop-client",
  "vtop-tlsn",
  "wiremock",
-]
-
-[[package]]
-name = "vtop-wire"
-version = "0.1.0"
-dependencies = [
- "chacha20poly1305",
- "getrandom 0.4.3",
- "log",
- "reed-solomon-simd",
- "snow",
- "tokio",
- "x25519-dalek",
- "zeroize",
 ]
 
 [[package]]

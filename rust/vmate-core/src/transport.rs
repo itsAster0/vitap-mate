@@ -1,12 +1,12 @@
 //! VTOP traffic through the app's HTTP stack (OkHttp): Kotlin implements
-//! [`HttpTransport`] for one hop; vtop-core follows redirects, decides retries and reads and
+//! [`HttpTransport`] for one hop; vtop-client follows redirects, decides retries and reads and
 //! writes the cookies (in the app's `CookieManager`, see [`crate::store::cookies`]). Mail forwarding sends its edge calls through it too. Without one set (host tests),
-//! vtop-core's default transport.
+//! vtop-client's default transport.
 
 use std::cell::RefCell;
 use std::sync::Arc;
 
-use vtop_core::client::{Hop, HopFuture, HopResponse, Transport};
+use vtop_client::client::{Hop, HopFuture, HopResponse, Transport};
 
 use crate::Shared;
 pub use vmate_domain::contract::{Header, HttpRequest, HttpResponse, TransportError};
@@ -43,7 +43,7 @@ impl std::fmt::Debug for Foreign {
 impl Transport for Foreign {
     fn send(&self, hop: Hop) -> HopFuture<'_> {
         Box::pin(async move {
-            use vtop_core::client::TransportError as Core;
+            use vtop_client::client::TransportError as Core;
             let header = |(name, value)| Header { name, value };
             let mut headers: Vec<Header> = hop.headers.into_iter().map(header).collect();
             let has_id = headers
@@ -81,12 +81,12 @@ impl Transport for Foreign {
     }
 }
 
-/// The app's transport ([`crate::Platform::http`]), else vtop-core's default (none in the app
-/// build: vtop-core comes without reqwest), behind the route switch ([`crate::remote::route::Routed`]).
-pub(crate) fn current(shared: &Arc<Shared>) -> vtop_core::VtopResult<Arc<dyn Transport>> {
+/// The app's transport ([`crate::Platform::http`]), else vtop-client's default (none in the app
+/// build: vtop-client comes without reqwest), behind the route switch ([`crate::remote::route::Routed`]).
+pub(crate) fn current(shared: &Arc<Shared>) -> vtop_client::VtopResult<Arc<dyn Transport>> {
     let inner = match &shared.http {
         Some(transport) => transport.clone(),
-        None => vtop_core::client::default_transport(&crate::dev::vtop_config(shared))?,
+        None => vtop_client::client::default_transport(&crate::dev::vtop_config(shared))?,
     };
     Ok(Arc::new(crate::remote::route::Routed(
         inner,
@@ -96,7 +96,7 @@ pub(crate) fn current(shared: &Arc<Shared>) -> vtop_core::VtopResult<Arc<dyn Tra
 
 /// The intermediate CA VTOP leaves out of its chain (PEM), for the app's TLS to trust too.
 pub fn vtop_intermediate_ca() -> String {
-    vtop_core::client::VITAP_INTERMEDIATE_CA_PEM.to_string()
+    vtop_client::client::VITAP_INTERMEDIATE_CA_PEM.to_string()
 }
 
 #[cfg(test)]

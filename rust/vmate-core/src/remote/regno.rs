@@ -157,7 +157,7 @@ impl Core {
             .flatten()
             .and_then(|saved| {
                 saved.registration_number.or_else(|| {
-                    self.read::<vtop_core::types::PersistedVtopSession>(crate::SESSION)
+                    self.read::<vtop_client::types::PersistedVtopSession>(crate::SESSION)
                         .filter(|session| session.username.eq_ignore_ascii_case(&saved.username))
                         .and_then(|session| session.registration_number)
                 })

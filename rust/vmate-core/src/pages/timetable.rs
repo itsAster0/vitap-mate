@@ -3,8 +3,8 @@
 use std::collections::HashMap;
 
 use tracing::info;
-use vtop_core::spec;
-use vtop_core::types::{AcademicCalendarData, AttendanceData, TimetableData};
+use vtop_client::spec;
+use vtop_client::types::{AcademicCalendarData, AttendanceData, TimetableData};
 
 use vmate_domain::pages::calendar::SemesterCalendar;
 use vmate_domain::pages::exams::fill_papers;

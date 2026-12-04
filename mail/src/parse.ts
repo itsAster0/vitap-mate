@@ -44,7 +44,7 @@ export function idFromAddress(recipient: string): string | null {
   return isId(id) ? id : null;
 }
 
-/** The first run of exactly six digits, as vtop-core's Gmail reader. */
+/** The first run of exactly six digits, as vtop-client's Gmail reader. */
 export function firstSixDigitCode(text: string): string | null {
   return text.split(/[^0-9]/).find((run) => run.length === 6) ?? null;
 }

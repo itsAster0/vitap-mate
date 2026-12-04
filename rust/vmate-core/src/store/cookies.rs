@@ -1,6 +1,6 @@
 //! VTOP's cookies in the app's one cookie store: Android's `CookieManager`, which the web view
 //! uses too, so both are one VTOP session (no copying). Kotlin implements [`SharedCookies`]
-//! over it; vtop-core reads the `Cookie` header from it before each hop and stores each hop's
+//! over it; vtop-client reads the `Cookie` header from it before each hop and stores each hop's
 //! `Set-Cookie` in it, so a redirect's cookies land before the next hop.
 //!
 //! The store is the core's (the app's one), sessions are not: a sign-in runs on a jar of its own until it is
@@ -11,7 +11,7 @@
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 
 use tracing::info;
-use vtop_core::session::{CookieStore, ResettableJar};
+use vtop_client::session::{CookieStore, ResettableJar};
 
 /// Internal cookie-store adapter (bridged from [`crate::CookiePort`]). Called off the main thread.
 pub trait SharedCookies: Send + Sync {

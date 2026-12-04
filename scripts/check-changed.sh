@@ -20,7 +20,7 @@ while IFS= read -r f; do
     backend/*) backend=true ;;
     mail/* | proxy/*) workers=true ;;
     deploy/*) deploy=true ;;
-    rust/vtop-shared/vectors/*) backend=true crates+=("vtop-shared") ;;
+    rust/vmate-shared/vectors/*) backend=true crates+=("vmate-shared") ;;
     rust/vtop-convex/* | rust/vps/* | rust/*.md) ;;
     rust/Cargo.toml | rust/Cargo.lock | rust/deny.toml) whole=true deny=true ;;
     rust/.cargo/*) whole=true ;;

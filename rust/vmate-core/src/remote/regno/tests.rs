@@ -19,7 +19,7 @@ pub(crate) fn shared(core: &Core, regno: &str) {
 
 /// A signed-in core that was never asked, on a fake server.
 async fn setup(name: &str) -> (Core, Arc<Mutex<Edge>>, String) {
-    let dir = std::env::temp_dir().join(format!("vtop-ffi-regno-{name}-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("vmate-core-regno-{name}-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     let edge = Arc::new(Mutex::new(Edge::default()));
@@ -477,7 +477,7 @@ async fn signed_in_without_known_regno_fails_closed_while_signed_out_stays_open(
     {
         let mut session = slot.write().await;
         session.account.registration_number = None;
-        let state = vtop_core::SessionState {
+        let state = vtop_client::SessionState {
             cookies: String::new(),
             csrf_token: None,
             registration_number: None,
@@ -542,7 +542,7 @@ impl crate::PasswordCipher for CountingCipher {
 #[test]
 fn migration_uses_session_regno_for_same_username_without_opening_keystore() {
     let dir = std::env::temp_dir().join(format!(
-        "vtop-ffi-regno-migrate-session-{}",
+        "vmate-core-regno-migrate-session-{}",
         std::process::id()
     ));
     let _ = fs::remove_dir_all(&dir);

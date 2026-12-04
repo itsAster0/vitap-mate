@@ -15,7 +15,8 @@ use vmate_domain::contract::LiveTopic;
 use vmate_domain::policy::problem::CoreError;
 
 async fn setup(name: &str) -> (Core, Arc<Mutex<Edge>>, String) {
-    let dir = std::env::temp_dir().join(format!("vtop-ffi-backend-{name}-{}", std::process::id()));
+    let dir =
+        std::env::temp_dir().join(format!("vmate-core-backend-{name}-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     let edge = Arc::new(Mutex::new(Edge::default()));
@@ -117,7 +118,7 @@ async fn the_demo_account_asks_for_a_demo_jwt() {
     {
         let slot = core.current().unwrap();
         let session = slot.write().await;
-        let state = vtop_core::SessionState {
+        let state = vtop_client::SessionState {
             cookies: String::new(),
             csrf_token: None,
             registration_number: None,

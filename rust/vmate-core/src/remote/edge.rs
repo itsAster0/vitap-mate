@@ -2,7 +2,7 @@
 
 use std::fs;
 
-use vtop_core::{VtopClient, VtopError};
+use vtop_client::{VtopClient, VtopError};
 
 use crate::Core;
 use crate::remote::consent;

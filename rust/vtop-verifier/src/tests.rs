@@ -392,7 +392,7 @@ async fn http_convex_speaks_convexs_proof_routes() {
         .mount(&server)
         .await;
     let convex = HttpConvex {
-        http: vtop_core::client::https_client(&[]).build().unwrap(),
+        http: vtop_client::client::https_client(&[]).build().unwrap(),
         base_url: server.uri(),
         token: TOKEN.into(),
     };

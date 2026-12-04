@@ -34,7 +34,8 @@ impl SystemPort for Told {
 }
 
 fn core(name: &str) -> (Arc<Core>, Arc<Told>, std::path::PathBuf) {
-    let dir = std::env::temp_dir().join(format!("vtop-ffi-teardown-{name}-{}", std::process::id()));
+    let dir =
+        std::env::temp_dir().join(format!("vmate-core-teardown-{name}-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     let told = Arc::new(Told::default());

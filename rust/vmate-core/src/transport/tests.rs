@@ -6,7 +6,7 @@ struct Echo;
 #[async_trait::async_trait]
 impl HttpTransport for Echo {
     async fn send(&self, request: HttpRequest) -> Result<HttpResponse, TransportError> {
-        vtop_core::sync::sleep(std::time::Duration::from_millis(5)).await;
+        vtop_client::sync::sleep(std::time::Duration::from_millis(5)).await;
         let id = request.headers.iter().find(|h| h.name == "x-request-id");
         Ok(HttpResponse {
             status: 200,

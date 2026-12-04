@@ -24,7 +24,7 @@ use vmate_domain::pages::changes_diff::{
     kind_name, prime, trim, upgraded,
 };
 use vmate_domain::pages::records::Attendance;
-use vtop_core::types::{AttendanceData, TimetableData};
+use vtop_client::types::{AttendanceData, TimetableData};
 
 use crate::pages::grades::GRADES;
 use crate::pages::outing::{GENERAL, WEEKEND};

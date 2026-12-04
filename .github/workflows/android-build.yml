@@ -9,9 +9,9 @@ on:
       - "mail/**"
       - "proxy/**"
       - "deploy/**"
-      - "rust/vtop-bridge/**"
+      - "rust/vtop-engine/**"
       - "rust/vtop-mcp/**"
-      - "rust/vtop-gateway/**"
+      - "rust/vm1-gateway/**"
       - "rust/vps/**"
       - "rust/Dockerfile.*"
       - "extension/**"
@@ -28,9 +28,9 @@ on:
       - "mail/**"
       - "proxy/**"
       - "deploy/**"
-      - "rust/vtop-bridge/**"
+      - "rust/vtop-engine/**"
       - "rust/vtop-mcp/**"
-      - "rust/vtop-gateway/**"
+      - "rust/vm1-gateway/**"
       - "rust/vps/**"
       - "rust/Dockerfile.*"
       - "extension/**"
@@ -72,7 +72,7 @@ jobs:
         run: |
           curl -fLo detekt.jar "https://github.com/detekt/detekt/releases/download/v$DETEKT/detekt-cli-$DETEKT-all.jar"
           java -jar detekt.jar --input app/src,core/src,design/src,features \
-            --excludes '**/VtopFfi.kt' --config detekt.yml --build-upon-default-config
+            --excludes '**/VmateFfi.kt' --config detekt.yml --build-upon-default-config
   build-apk:
     name: Build APK
     runs-on: ubuntu-latest
@@ -110,7 +110,7 @@ jobs:
         with:
           workspaces: rust
           cache-on-failure: true
-      # libvtop_ffi.so into app/jniLibs and the Kotlin bindings into core/src.
+      # libvmate_ffi.so into app/jniLibs and the Kotlin bindings into core/src.
       - name: Build Rust library
         env:
           ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
@@ -118,8 +118,8 @@ jobs:
       # The committed bindings must match the Rust API the build just generated them from.
       - name: Check Kotlin bindings are committed
         run: |
-          git diff --exit-code -- core/src/vitapmate/core/VtopFfi.kt || {
-            echo "::error file=core/src/vitapmate/core/VtopFfi.kt::The Kotlin bindings are out of date. Run \`mise run rust-android\` and commit core/src/vitapmate/core/VtopFfi.kt."
+          git diff --exit-code -- core/src/vitapmate/core/VmateFfi.kt || {
+            echo "::error file=core/src/vitapmate/core/VmateFfi.kt::The Kotlin bindings are out of date. Run \`mise run rust-android\` and commit core/src/vitapmate/core/VmateFfi.kt."
             exit 1
           }
       # Firebase values (push), as in the release; skipped where ENV_JSON isn't set (forks).

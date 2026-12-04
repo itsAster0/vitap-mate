@@ -1,4 +1,4 @@
-# The UDP gateway alone (vtop-gateway), for the VPS (deployed by deploy/alchemy.run.ts),
+# The UDP gateway alone (vm1-gateway), for the VPS (deployed by deploy/alchemy.run.ts),
 # with this folder as context. The engine runs elsewhere (Railway); the
 # gateway reaches it at ENGINE_URL. alchemy.run.ts builds it on nest, an
 # x86_64 machine, so rustc runs natively.
@@ -13,11 +13,11 @@ COPY . .
 RUN --mount=type=cache,id=gateway-cargo-registry,target=/usr/local/cargo/registry \
     --mount=type=cache,id=gateway-cargo-git,target=/usr/local/cargo/git \
     --mount=type=cache,id=gateway-target,target=/src/target \
-    cargo build --locked --profile server --package vtop-gateway --bin vtop-gateway \
-    && cp target/server/vtop-gateway /vtop-gateway
+    cargo build --locked --profile server --package vm1-gateway --bin vm1-gateway \
+    && cp target/server/vm1-gateway /vm1-gateway
 
 FROM debian:bookworm-slim
 # TLS uses rustls with built-in roots: no system certificates needed.
-COPY --from=build /vtop-gateway /usr/local/bin/vtop-gateway
+COPY --from=build /vm1-gateway /usr/local/bin/vm1-gateway
 ENV RUST_LOG=info GATEWAY_DATA_DIR=/data
-CMD ["vtop-gateway"]
+CMD ["vm1-gateway"]

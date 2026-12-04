@@ -8,7 +8,7 @@ description = "Pure vitap-mate app domain logic, state machines, view models and
 
 [features]
 default = []
-# Enabled only by vtop-ffi so pure domain tests compile with zero BoltFFI overhead.
+# Enabled only by vmate-ffi so pure domain tests compile with zero BoltFFI overhead.
 ffi = ["dep:boltffi"]
 
 [dependencies]

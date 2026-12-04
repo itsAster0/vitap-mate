@@ -8,7 +8,7 @@ use crate::test_edge::{Edge, keep_token, paths, serve, signed_in};
 use vmate_domain::contract::ServerStorage;
 
 fn core(name: &str) -> Core {
-    let dir = std::env::temp_dir().join(format!("vtop-ffi-keys-{name}-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("vmate-core-keys-{name}-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     Core::for_test(dir)

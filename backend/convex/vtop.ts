@@ -14,7 +14,7 @@ import { type Trace, log, logError, logWarn, now } from "./lib/util";
 
 /** Bodies are a session and a page name, or a username and password. */
 const MAX_BODY_BYTES = 64 * 1024;
-/** A page packed with the page dictionary (`vtop_shared::page_dictionary`): Brotli already,
+/** A page packed with the page dictionary (`vmate_shared::page_dictionary`): Brotli already,
  * which only the phone can unpack. */
 export const PACKED_PAGE = "application/vnd.vmate.page+br";
 /** Over the engine's own VTOP limits (25 s a page, 28 s a sign-in), so the phone hears the
@@ -66,7 +66,7 @@ async function phoneCall(ctx: ActionCtx, args: Record<string, Value>, enginePath
   return passToEngine(enginePath, JSON.stringify(body), trace);
 }
 
-/** Matches `vtop_core::SessionState` as `rust/vtop-ffi` serialises it. */
+/** Matches `vtop_client::SessionState` as `rust/vmate-core` serialises it. */
 const sessionState = v.object({
   cookies: v.string(),
   csrf_token: v.optional(v.union(v.string(), v.null())),

@@ -76,11 +76,11 @@ use vmate_domain::policy::page_state::PageId;
 use vmate_domain::policy::problem::CoreError;
 use vmate_domain::policy::queue::RunKey;
 use vmate_domain::policy::settings_rows::Settings;
-use vtop_core::inputs::{Password, Username};
-use vtop_core::spec::{self, PageSpec, Query};
-use vtop_core::sync::RwLock;
-use vtop_core::types::{PersistedVtopSession, SemesterData};
-use vtop_core::{VtopClient, VtopError};
+use vtop_client::inputs::{Password, Username};
+use vtop_client::spec::{self, PageSpec, Query};
+use vtop_client::sync::RwLock;
+use vtop_client::types::{PersistedVtopSession, SemesterData};
+use vtop_client::{VtopClient, VtopError};
 
 pub use events::{AppEvents, SecretBox, SecretError, UrlOpener};
 pub use gmail::gmail_parse_client;
@@ -310,7 +310,7 @@ impl Session {
     }
 
     pub(crate) fn mark_password_rejected(&mut self) {
-        vtop_core::session::CookieStore::clear(self.cookies.as_ref());
+        vtop_client::session::CookieStore::clear(self.cookies.as_ref());
         self.phase = SessionPhase::PasswordRejected;
         self.otp.close(self.otp_session);
     }
@@ -365,8 +365,8 @@ struct Shared {
     /// ([`remote::regno`]).
     regno_ask: futures::lock::Mutex<Option<String>>,
     dev: Option<vmate_domain::contract::DevConfig>,
-    /// Without one (host tests), vtop-core's own.
-    http: Option<Arc<dyn vtop_core::client::Transport>>,
+    /// Without one (host tests), vtop-client's own.
+    http: Option<Arc<dyn vtop_client::client::Transport>>,
     /// The shared cookie store and which session's cookies it holds.
     cookies: store::cookies::Shared,
     /// Without one, the UDP route fails and falls back to HTTPS.

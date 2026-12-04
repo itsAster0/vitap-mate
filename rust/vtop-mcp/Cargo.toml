@@ -4,10 +4,10 @@ version = "0.1.0"
 edition = "2024"
 license = "MIT"
 publish = false
-description = "VTOP MCP tools, served by the engine (vtop-bridge) behind the edge's /mcp"
+description = "VTOP MCP tools, served by the engine (vtop-engine) behind the edge's /mcp"
 
 [dependencies]
-vtop-core = { path = "../vtop-core", features = ["reqwest"] }
+vtop-client = { path = "../vtop-client", features = ["reqwest"] }
 axum = "0.8"
 tokio = { workspace = true, features = ["rt-multi-thread", "macros", "net", "signal", "time", "sync"] }
 reqwest = { workspace = true }

@@ -35,7 +35,7 @@ services:
       interval: 10s
       start_period: 20s
 
-  # The engine (rust/vtop-bridge), on hawk's NetBird address only: Convex's container (its
+  # The engine (rust/vtop-engine), on hawk's NetBird address only: Convex's container (its
   # ENGINE_URL) and the gateway reach it there.
   engine:
     image: ${ENGINE_IMAGE:?}
@@ -48,7 +48,7 @@ services:
     environment:
       PORT: "8080"
       OTP_WAIT_SECS: "45"
-      RUST_LOG: warn,vtop_bridge=info
+      RUST_LOG: warn,vtop_engine=info
     logging: &logs
       driver: json-file
       options: { max-size: 10m, max-file: "3" }
@@ -77,7 +77,7 @@ services:
       RUST_LOG: warn,vtop_verifier=info
     logging: *logs
 
-  # The UDP gateway (rust/vtop-gateway): host networking, so it sees each phone's real address
+  # The UDP gateway (rust/vm1-gateway): host networking, so it sees each phone's real address
   # (its Noise sessions are keyed by it). Caddy holds UDP 443 and nginx 50000-50200, so it takes
   # 3478-3481 (open in the Linode and host firewalls).
   gateway:
@@ -98,7 +98,7 @@ services:
       BIND: 0.0.0.0
       UDP_PORTS: 3478,3479,3480,3481
       GATEWAY_DATA_DIR: /data
-      RUST_LOG: warn,vtop_gateway=info
+      RUST_LOG: warn,vm1_gateway=info
     logging: *logs
 
 volumes:
