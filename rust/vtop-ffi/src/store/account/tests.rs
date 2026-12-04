@@ -93,19 +93,30 @@ fn account(password: &str) -> Account {
     }
 }
 
-/// What the listener heard, in order.
-#[derive(Default)]
-struct Heard(Mutex<Vec<AccountStatus>>);
-
-impl AccountListener for Heard {
-    fn changed(&self, status: AccountStatus) {
-        self.0.lock().unwrap().push(status);
-    }
+/// The status in the shell, as it changes ([`Core::watch_account`] follows it).
+struct Heard {
+    shell: Arc<crate::shell::ShellHub>,
+    last: Mutex<Option<AccountStatus>>,
 }
 
 impl Heard {
+    fn watch(core: &Core) -> Self {
+        core.watch_account();
+        Self {
+            shell: core.events.shell.clone(),
+            last: Mutex::default(),
+        }
+    }
+
+    /// The status when it changed since the last take.
     fn take(&self) -> Vec<AccountStatus> {
-        std::mem::take(&mut *self.0.lock().unwrap())
+        let now = self.shell.view().account.clone();
+        let mut last = self.last.lock().unwrap();
+        if last.as_ref() == Some(&now) {
+            return Vec::new();
+        }
+        *last = Some(now.clone());
+        vec![now]
     }
 }
 
@@ -129,8 +140,7 @@ async fn the_status_is_heard_on_each_change_and_survives_a_restart() {
     let cipher = Fake::new("phone-a");
     let dir = dir("status");
     let core = open(&dir, &cipher);
-    let heard = Arc::new(Heard::default());
-    core.watch_account("f".into(), heard.clone());
+    let heard = Heard::watch(&core);
     assert_eq!(heard.take(), [AccountStatus::SignedOut]);
     // Signed out, the server's push has nothing to flag.
     core.password_rejected_on_server("f".into());
@@ -176,8 +186,7 @@ async fn the_status_is_heard_on_each_change_and_survives_a_restart() {
 #[tokio::test]
 async fn a_sign_in_counts_once_its_account_is_saved() {
     let core = core("status-pending", &Fake::new("phone-a"));
-    let heard = Arc::new(Heard::default());
-    core.watch_account("f".into(), heard.clone());
+    let heard = Heard::watch(&core);
     assert_eq!(heard.take(), [AccountStatus::SignedOut]);
     // Waiting for its first OTP: the login screen stays.
     let slot = core.install(crate::Session::new(account("pw-1"), &core.shared).unwrap());
@@ -241,9 +250,9 @@ impl PasswordCipher for SignOutWhileSealing {
 /// Tells `to` once it hears the student signed out.
 struct HearsSignOut(Mutex<std::sync::mpsc::Sender<()>>);
 
-impl AccountListener for HearsSignOut {
-    fn changed(&self, status: AccountStatus) {
-        if status == AccountStatus::SignedOut {
+impl crate::shell::ShellListener for HearsSignOut {
+    fn on_shell(&self, view: crate::shell::ShellView) {
+        if view.account == AccountStatus::SignedOut {
             // The test may have stopped listening; nothing else waits on it.
             let _ = self.0.lock().unwrap().send(());
         }
@@ -269,7 +278,8 @@ async fn a_sign_out_during_a_save_still_ends_signed_out_on_disk() {
     .into_arc();
     let session = crate::Session::new(account("pw-1"), &core.shared).unwrap();
     let slot = core.install(session);
-    core.watch_account("f".into(), Arc::new(HearsSignOut(Mutex::new(told))));
+    core.watch_account();
+    core.watch_shell_for_test(Arc::new(HearsSignOut(Mutex::new(told))));
     *cipher.core.lock().unwrap() = Some(Arc::downgrade(&core));
 
     core.save(&slot, &*slot.read().await);
@@ -429,8 +439,7 @@ fn a_locked_password_that_turns_out_gone_is_heard_as_signed_out() {
     first.write_account(&account("pw-1"), false);
     cipher.set_down(true);
     let core = open(&first.dir, &cipher);
-    let heard = Arc::new(Heard::default());
-    core.watch_account("f".into(), heard.clone());
+    let heard = Heard::watch(&core);
     assert_eq!(
         heard.take(),
         [signed_in(Standing::Good)],

@@ -47,7 +47,7 @@ private fun thing(label: String) = label.removePrefix("Refreshing ").removePrefi
 fun TabBarLead() {
     var activity by rememberSaveable { mutableStateOf(false) }
     val now by rememberNow()
-    val work by Activity.state.collectAsState()
+    val work = Activity.state
     val running = work.running.lastOrNull()
     val label = running?.let { thing(it.label) + (work.running.size - 1).let { more -> if (more > 0) " +$more" else "" } }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -89,7 +89,7 @@ fun TabBarLead() {
 @Composable
 fun ActivityTitle(title: String) {
     var activity by rememberSaveable { mutableStateOf(false) }
-    val work by Activity.state.collectAsState()
+    val work = Activity.state
     val running = work.running.lastOrNull()?.label?.let(::thing)
     Box(Modifier.clip(MaterialTheme.shapes.large).clickable(onClickLabel = "show activity") { activity = true }.testTag("bar.activity")) {
         AnimatedContent(
@@ -124,7 +124,7 @@ fun AccountButton(feature: Feature?, onClick: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     val pdf = feature?.pdf
     val otp by OtpPrompt.challenge.collectAsState()
-    val work by Activity.state.collectAsState()
+    val work = Activity.state
     val dot = when {
         otp != null -> tones.accentTone.base
         work.offline || work.recent.firstOrNull()?.problem != null -> tones.warning.base

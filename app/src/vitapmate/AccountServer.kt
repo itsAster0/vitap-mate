@@ -1,6 +1,8 @@
 package vitapmate
 
 import androidx.compose.foundation.layout.*
+import vitapmate.data.AppStore
+import vitapmate.data.demo
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -20,7 +22,6 @@ import vitapmate.domain.LinkedPhone
 import vitapmate.domain.RegnoSharing
 import vitapmate.domain.ServerAccount
 import vitapmate.domain.ServerLink
-import vitapmate.data.AccountWatch
 import vitapmate.data.AppScope
 import vitapmate.data.RegnoConsent
 import vitapmate.data.coreFlow
@@ -48,7 +49,7 @@ internal class AccountServer(private val scope: CoroutineScope, val actions: Ser
     var phase by mutableStateOf<ServerLoad<ServerAccount>>(ServerLoad.Loading)
         private set
 
-    val shown get() = !AccountWatch.demo && sharing != null
+    val shown get() = !AppStore.view.account.demo && sharing != null
     val shared get() = shown && sharing == RegnoSharing.SHARED
     val linked get() = shared && phase.ready?.link is ServerLink.Linked
 
@@ -98,7 +99,7 @@ internal fun rememberAccountServer(): AccountServer {
     val actions = rememberServerActions(accountCall)
     val server = remember(scope, actions) { AccountServer(scope, actions) }
     // Read again after each "Share your registration number?" sheet.
-    val sheetOpen = RegnoConsent.pending.collectAsState().value != null
+    val sheetOpen = RegnoConsent.pending != null
     LaunchedEffect(sheetOpen) { if (!sheetOpen) server.readSharing() }
     val change by rememberLive(LiveTopic.ACCOUNT, server.phase is ServerLoad.Ready)
     LaunchedEffect(change) { if (change > 0) server.load() }

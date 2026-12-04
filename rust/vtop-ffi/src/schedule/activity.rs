@@ -54,12 +54,13 @@ impl ActivityState {
         )
     }
 
-    /// Running first, then recent: what [`crate::AppEvents::on_activity`] gets.
+    /// Running first, then recent: what the shell shows.
     fn entries(&self) -> Vec<ActivityEntry> {
         self.running.iter().chain(&self.recent).cloned().collect()
     }
 }
 
+/// Told every change under the tracker's lock, so it must not call back into it.
 pub(crate) type ActivityPush = Arc<dyn Fn(Vec<ActivityEntry>) + Send + Sync>;
 
 #[derive(Default)]
@@ -171,15 +172,16 @@ impl Activity {
     }
 
     fn change(&self, next: impl FnOnce(ActivityState) -> ActivityState) {
-        let (entries, waiters) = {
+        let waiters = {
             let mut tracker = self.lock();
             tracker.state = next(std::mem::take(&mut tracker.state));
-            let waiters = if tracker.state.running.is_empty() {
+            // Under the lock, so the shell gets two changes in their order.
+            (self.push)(tracker.state.entries());
+            if tracker.state.running.is_empty() {
                 std::mem::take(&mut tracker.idle_waiters)
             } else {
                 Vec::new()
-            };
-            (tracker.state.entries(), waiters)
+            }
         };
         for tx in waiters {
             #[expect(
@@ -188,7 +190,6 @@ impl Activity {
             )]
             let _ = tx.send(());
         }
-        (self.push)(entries);
     }
 }
 

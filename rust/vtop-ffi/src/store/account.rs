@@ -65,16 +65,11 @@ struct Stored {
     sealed: Option<String>,
 }
 
-/// Hears every change of [`AccountStatus`]; Kotlin implements it. Called off the main thread.
-#[uniffi::export(with_foreign)]
-pub trait AccountListener: Send + Sync {
-    fn changed(&self, status: AccountStatus);
-}
-
-/// The listener and the status it heard last, so it hears each change once.
+/// Whether the status is followed ([`Core::watch_account`]), and the status the shell heard
+/// last, so it hears each change once.
 #[derive(Default)]
 pub(crate) struct Watch {
-    listener: Option<Arc<dyn AccountListener>>,
+    on: bool,
     pub(crate) heard: Option<AccountStatus>,
 }
 
@@ -351,7 +346,7 @@ impl Core {
         self.write(ACCOUNT, &stored);
     }
 
-    /// Where the account stands now, as the listener would hear it.
+    /// Where the account stands now, as the shell would hear it.
     #[cfg(test)]
     pub(crate) fn account_status(&self) -> AccountStatus {
         let watch = self
@@ -392,7 +387,7 @@ impl Core {
         AccountStatus::SignedIn { username, standing }
     }
 
-    /// Tells the listener the status, when it changed since it last heard. The watch's lock is
+    /// Puts the status in the shell, when it changed since it last heard. The watch's lock is
     /// held throughout, so two changes reach it in order.
     pub(crate) fn account_changed(&self) {
         let mut watch = self
@@ -400,42 +395,36 @@ impl Core {
             .account_watch
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
-        let Some(listener) = watch.listener.clone() else {
+        if !watch.on {
             return;
-        };
+        }
         let status = self.account_status_after(watch.heard.as_ref());
         if watch.heard.as_ref() != Some(&status) {
             info!(?status, "account status");
             watch.heard = Some(status.clone());
             self.account_heard(&status);
-            listener.changed(status);
+            self.events
+                .shell
+                .update(|view| view.account = status.clone());
         }
+    }
+
+    /// Follows the [`AccountStatus`] in the shell, from the status now (the core does at open).
+    pub(crate) fn watch_account(&self) {
+        *self
+            .shared
+            .account_watch
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = Watch {
+            on: true,
+            heard: None,
+        };
+        self.account_changed();
     }
 }
 
 #[uniffi::export]
 impl Core {
-    /// Sends `listener` the [`AccountStatus`] now and on every change after; one listener, the
-    /// last one given.
-    pub fn watch_account(&self, flow: String, listener: Arc<dyn AccountListener>) {
-        #[expect(
-            clippy::let_underscore_must_use,
-            reason = "traced_sync already logs the error"
-        )]
-        let _ = traced_sync("watch_account", &flow, || {
-            *self
-                .shared
-                .account_watch
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner) = Watch {
-                listener: Some(listener),
-                heard: None,
-            };
-            self.account_changed();
-            Ok(())
-        });
-    }
-
     /// VTOP rejected the password the server keeps (its `credentials_rejected` push): kept with
     /// the account, so Settings flags it after a restart too, until the student signs in again.
     pub fn password_rejected_on_server(&self, flow: String) {

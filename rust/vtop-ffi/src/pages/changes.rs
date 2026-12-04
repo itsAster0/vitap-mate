@@ -261,14 +261,16 @@ impl Core {
         self.write_plain(FILE, &store);
         let unseen = store.unseen_count();
         self.events
-            .tell("unseen", |listener| listener.on_unseen_changes(unseen));
+            .shell
+            .update(|view| view.unseen_changes = unseen);
     }
 
-    /// Tells the app the inbox's unseen count ([`crate::events::AppEvents::on_unseen_changes`]).
+    /// Puts the inbox's unseen count in the shell (at open).
     pub(crate) fn push_unseen(&self) {
         let unseen = self.store().unseen_count();
         self.events
-            .tell("unseen", |listener| listener.on_unseen_changes(unseen));
+            .shell
+            .update(|view| view.unseen_changes = unseen);
     }
 }
 

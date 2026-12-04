@@ -1,6 +1,7 @@
 package vitapmate
 
 import androidx.compose.runtime.*
+import vitapmate.data.AppStore
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -12,20 +13,19 @@ import vitapmate.data.OtpPrompt
 import vitapmate.domain.SyncKind
 import vitapmate.domain.SyncOutcome
 import vitapmate.data.AppCore
-import vitapmate.data.FetchAllState
 import vitapmate.data.StoreCap
 import vitapmate.observability.flow
 
 /**
  * More → Fetch all: every VTOP page fetched now, in the foreground (`Core.sync`, Fetch all).
  * Rust deduplicates concurrent runs under `RunKey.FetchAll` and reports [running] via
- * [FetchAllState]; when VTOP asks for the OTP, the usual prompt opens (auto-fill fills it when set
+ * [AppStore]; when VTOP asks for the OTP, the usual prompt opens (auto-fill fills it when set
  * up) and the run goes on once the code is accepted, or stops if the prompt is dismissed. [status]
  * is the row's subtitle. Flow `sync.all`.
  */
 object FetchAll {
-    /** Mirrors Rust's `RunKey.FetchAll` state ([FetchAllState]). */
-    val running: Boolean get() = FetchAllState.running
+    /** Rust's `RunKey.FetchAll` state ([AppStore]). */
+    val running: Boolean get() = AppStore.view.fetchAllRunning
 
     /** What the row says: the page being fetched, or how the last run went. */
     var status by mutableStateOf<String?>(null)
@@ -36,7 +36,7 @@ object FetchAll {
         AppScope.launch {
             // The page being fetched, from the activity entries the sync adds, or the OTP its sign-in waits for.
             val follow = launch {
-                Activity.state.map { s -> s.running.lastOrNull { it.label.startsWith(LABEL) }?.label }.distinctUntilChanged().combine(OtpPrompt.challenge) { label, otp ->
+                AppStore.flow.map { Activity.of(it.activity) }.map { s -> s.running.lastOrNull { it.label.startsWith(LABEL) }?.label }.distinctUntilChanged().combine(OtpPrompt.challenge) { label, otp ->
                     if (otp != null) "Waiting for the OTP…" else label?.let { "Fetching ${it.substringAfter(": ").replace('_', ' ')}…" }
                 }.collect { text -> text?.let { status = it } }
             }

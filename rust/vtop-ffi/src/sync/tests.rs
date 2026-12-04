@@ -10,17 +10,13 @@ use smol::future::block_on;
 
 use super::{HISTORY_RETRY_MS, SyncPage, SyncSource, biometric_days, next_after};
 use crate::Core;
-use crate::events::{AppEvents, Events};
-use crate::remote::consent::ConsentAsk;
+use crate::events::Events;
 use crate::runtime::{ManualClock, Runtime};
-use vmate_domain::contract::ActivityEntry;
 use vmate_domain::contract::SyncKind;
 use vmate_domain::contract::SyncOutcome;
 use vmate_domain::contract::SyncResult;
-use vmate_domain::policy::handover_board::HandoverStatus;
 use vmate_domain::policy::page_state::PageId;
 use vmate_domain::policy::problem::CoreError;
-use vmate_domain::policy::problem::Problem;
 use vmate_domain::policy::queue::RunKey;
 use vmate_domain::policy::settings_rows::{SettingChange, TunableKey};
 use vmate_domain::policy::sync_health::{PauseReason, SyncHealth};
@@ -481,29 +477,10 @@ fn sync_joins_in_flight_page_fetch_without_second_request() {
 }
 
 #[test]
-fn fetch_all_second_caller_joins_running_one_and_pushes_state() {
-    #[derive(Default)]
-    struct HeardFetchAll(Mutex<Vec<bool>>);
-    impl AppEvents for HeardFetchAll {
-        fn on_background_problem(&self, _problem: Problem) {}
-        fn on_activity(&self, _entries: Vec<ActivityEntry>) {}
-        fn on_consent(&self, _ask: ConsentAsk) {}
-        fn on_handover_status(&self, _flow: String, _request_id: String, _status: HandoverStatus) {}
-        fn is_flow_unattended(&self, _flow: String) -> bool {
-            false
-        }
-        fn on_semesters(&self, _state: vmate_domain::contract::SemesterState) {}
-        fn on_sync_health(&self, _health: SyncHealth, _paused: Option<String>) {}
-        fn on_fetch_all(&self, running: bool) {
-            self.0.lock().unwrap().push(running);
-        }
-        fn on_unseen_changes(&self, _count: u32) {}
-        fn on_phase(&self, _phase: vmate_domain::foundations::session_phase::AppPhase) {}
-    }
-
+fn fetch_all_second_caller_joins_running_one_and_shows_it() {
     let lab = lab("fetch-all-join");
-    let heard = Arc::new(HeardFetchAll::default());
-    lab.core.set_events(heard.clone());
+    let running = || lab.core.events.shell.view().fetch_all_running;
+    assert!(!running());
     // Works even with a single page-fetch lane: RunKey::FetchAll must not occupy a lane.
     lab.core.settings.set(SettingChange::Tunable {
         key: TunableKey::FetchLanesMax,
@@ -518,6 +495,7 @@ fn fetch_all_second_caller_joins_running_one_and_pushes_state() {
     block_on(entered_rx.recv()).unwrap();
     let second = lab.spawn(SyncKind::FetchAll, None, lab.otp(true));
     block_on(joined.recv()).unwrap();
+    assert!(running());
     release_tx.close();
 
     let r1 = first.join().unwrap();
@@ -532,8 +510,7 @@ fn fetch_all_second_caller_joins_running_one_and_pushes_state() {
             .count(),
         1
     );
-    // Initial set_events push (false), then true on start, then false on finish.
-    assert_eq!(*heard.0.lock().unwrap(), vec![false, true, false]);
+    assert!(!running());
 }
 
 #[test]

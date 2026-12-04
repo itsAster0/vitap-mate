@@ -51,6 +51,7 @@ mod schedule;
 mod semester_choice;
 mod session;
 mod settings;
+mod shell;
 mod store;
 mod sync;
 mod sync_health;
@@ -89,8 +90,9 @@ pub use obs::log_event;
 pub use page_watch::{PageListener, PageWatch};
 pub use pages::biometric_job::{BiometricStallNext, biometric_after_stall};
 pub use remote::consent::{ConsentAnswer, ConsentAsk};
-pub use settings::{SettingsListener, SettingsStore};
-pub use store::account::{AccountListener, Opening, PasswordCipher, Sealing};
+pub use settings::SettingsStore;
+pub use shell::{ShellListener, ShellView, ShellWatch, shell_boot};
+pub use store::account::{Opening, PasswordCipher, Sealing};
 pub use store::cookies::SharedCookies;
 
 uniffi::setup_scaffolding!();
@@ -335,14 +337,12 @@ enum Signed {
     },
 }
 
-/// What the app hands [`Core::new`]: its 4 platform I/O ports ([`Host`]), OTP prompt,
-/// Developer config and this phone's name. One record, so the app can't leave a piece out.
+/// What the app hands [`Core::new`]: its 4 platform I/O ports ([`Host`]), Developer config and
+/// this phone's name. One record, so the app can't leave a piece out.
 #[derive(uniffi::Record)]
 pub struct Platform {
     /// Network, cookies, secrets, and OS integration ports.
     pub host: Host,
-    /// Shows the OTP prompt ([`otp`]).
-    pub otp: Arc<dyn otp::OtpListener>,
     pub dev: vmate_domain::contract::DevConfig,
     /// The name the server shows for this phone ("OnePlus CPH2573").
     pub device_label: String,
@@ -441,7 +441,7 @@ impl Shared {
             secrets,
             system,
         } = platform.host;
-        let shared = Self {
+        Self {
             dev: Some(platform.dev),
             http: Some(Arc::new(transport::Foreign(host::http_transport(
                 net.clone(),
@@ -456,9 +456,7 @@ impl Shared {
             urls: Some(host::url_opener(system.clone())),
             system: Some(system),
             ..Self::default()
-        };
-        shared.otp.set_listener(platform.otp);
-        shared
+        }
     }
 }
 
@@ -560,6 +558,7 @@ impl Core {
         ))));
         let (events, schedule) = events::wired_on(runtime.clone(), settings.clone());
         shared.events = events.clone();
+        shared.otp.set_listener(events.shell.otp_listener());
         shared.runtime = runtime;
         shared.settings = Some(settings.clone());
         let core = Self {
@@ -583,6 +582,8 @@ impl Core {
             core.upgrade_account();
             let signed = core.restore_saved()?;
             *core.slot.lock().unwrap_or_else(PoisonError::into_inner) = signed;
+            core.watch_account();
+            core.push_unseen();
             Ok(())
         })?;
         Ok(core.into_arc())
@@ -648,6 +649,7 @@ impl Core {
         let settings = SettingsStore::open(dir.to_string_lossy().into_owned());
         let (events, schedule) = events::wired(settings.clone());
         shared.events = events.clone();
+        shared.otp.set_listener(events.shell.otp_listener());
         shared.runtime = schedule.runtime.clone();
         shared.settings = Some(settings.clone());
         Self {
@@ -676,6 +678,7 @@ impl Core {
         let runtime = Arc::new(runtime::Runtime::new(clock));
         let (events, schedule) = events::wired_on(runtime.clone(), settings.clone());
         shared.events = events.clone();
+        shared.otp.set_listener(events.shell.otp_listener());
         shared.runtime = runtime;
         shared.settings = Some(settings.clone());
         Self {

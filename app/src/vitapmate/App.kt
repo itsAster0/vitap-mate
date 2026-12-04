@@ -1,6 +1,8 @@
 package vitapmate
 
 import androidx.activity.compose.BackHandler
+import vitapmate.data.AppStore
+import vitapmate.data.username
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
@@ -9,11 +11,9 @@ import androidx.compose.ui.*
 import androidx.compose.ui.semantics.*
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.TriangleAlert
-import vitapmate.data.AccountWatch
 import kotlinx.coroutines.launch
 import vitapmate.data.AppCore
 import vitapmate.data.AppScope
-import vitapmate.data.SessionPhase
 import vitapmate.data.coreFlow
 import vitapmate.domain.AppPhase
 import vitapmate.data.InspectorOpener
@@ -30,14 +30,14 @@ import vitapmate.ui.LocalSignIn
 import vitapmate.ui.ToastHost
 
 /**
- * Rust's [AppPhase] ([SessionPhase]), following who is signed in: signed out, the login screen;
+ * Rust's [AppPhase] ([AppStore]), following who is signed in: signed out, the login screen;
  * signed in without a semester picked: [ChooseSemester] (the first time, [Onboarding] after it);
  * then the shell. Any screen's "Details" opens a flow here.
  */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun App() {
-    val session = SessionPhase.phase
+    val session = AppStore.view.phase
     val user = session.user
     val signedIn = user != null
     val nav = rememberNav()
@@ -49,7 +49,7 @@ fun App() {
     // down), they are fixed on the Account page in place, so the cache stays; signed out, the
     // login screen is already up.
     val signIn: () -> Unit = {
-        if (AccountWatch.username != null) {
+        if (AppStore.view.account.username != null) {
             Log.info("ui.shell", "update password")
             nav.push(Route.Screen(ACCOUNT))
         } else {

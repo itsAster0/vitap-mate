@@ -1,5 +1,5 @@
 //! VTOP's semesters and the one pages show ([`SemesterState`]). Rust keeps the pick and a cache
-//! per semester; the app mirrors the state ([`crate::AppEvents::on_semesters`]). Nothing is
+//! per semester; the shell shows the state ([`crate::shell::ShellView::semesters`]). Nothing is
 //! guessed: with no pick the app shows the picker, as the Flutter app's onboarding.
 
 use std::collections::HashMap;
@@ -87,7 +87,7 @@ impl Default for Choice {
 }
 
 impl Core {
-    /// Applies `event` and tells the app, under the lock so pushes keep their order.
+    /// Applies `event` and puts it in the shell, under the lock so changes keep their order.
     fn on_semesters(&self, event: SemesterEvent) -> SemesterState {
         let mut state = self
             .sync
@@ -98,7 +98,8 @@ impl Core {
         *state = next(std::mem::replace(&mut *state, SemesterState::None), event);
         let now = state.clone();
         self.events
-            .tell("on_semesters", |events| events.on_semesters(now.clone()));
+            .shell
+            .update(|view| view.semesters = now.clone());
         self.pick_changed(&now);
         now
     }

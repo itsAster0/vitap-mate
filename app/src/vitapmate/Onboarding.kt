@@ -1,6 +1,8 @@
 package vitapmate
 
 import androidx.compose.foundation.*
+import vitapmate.data.AppStore
+import vitapmate.data.demo
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -10,7 +12,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Sparkles
-import vitapmate.data.AccountWatch
 import vitapmate.data.SemesterChoice
 import vitapmate.data.Settings
 import vitapmate.ui.Space
@@ -50,7 +51,7 @@ fun Onboarding(onDone: () -> Unit) {
                 ClassModeSetting()
                 LiveUpdatesSetting()
                 // Check for changes signs in while the app is closed, so OTP auto-fill comes first.
-                if (!AccountWatch.demo) {
+                if (!AppStore.view.account.demo) {
                     ListGroup("OTP auto-fill", footer = "Fills in VTOP's code for you, so the app can check for changes while it's closed.") { OtpAutofillSetting() }
                 }
                 BackgroundSyncSetting {}

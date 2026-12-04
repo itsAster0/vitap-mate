@@ -1,6 +1,7 @@
 package vitapmate
 
 import vitapmate.data.offMain
+import vitapmate.data.AppStore
 import vitapmate.data.attempt
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -32,7 +33,6 @@ import kotlinx.coroutines.withContext
 import vitapmate.domain.Change
 import vitapmate.domain.ChangeKind
 import vitapmate.core.Core
-import vitapmate.data.UnseenChanges
 import vitapmate.data.AppCore
 import vitapmate.data.coreFlow
 import vitapmate.data.epochDayOf
@@ -69,7 +69,7 @@ suspend fun pageOpened(page: String) {
 
 /** The unread count Rust pushes (More's card and Changes row). */
 @Composable
-fun rememberUnseenChanges(): Int = UnseenChanges.count
+fun rememberUnseenChanges(): Int = AppStore.view.unseenChanges.toInt()
 
 /** More → Changes: the unread [count] beside it; opens the inbox. */
 @Composable

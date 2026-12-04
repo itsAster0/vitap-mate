@@ -13,7 +13,6 @@ use super::{
 };
 use crate::convex::{ConvexSocket, ConvexSocketListener};
 use crate::events::SecretError;
-use crate::otp::{OtpChallenge, OtpListener};
 use crate::remote::account_proof::ProofOpened;
 use crate::remote::udp::{Datagram, UdpSocket};
 use crate::store::account::{Opening, Sealing};
@@ -239,12 +238,6 @@ impl SystemPort for FakeSystemPort {
     }
 }
 
-struct NoopOtp;
-
-impl OtpListener for NoopOtp {
-    fn on_challenge(&self, _challenge: Option<OtpChallenge>) {}
-}
-
 struct NoopConvexListener;
 
 impl ConvexSocketListener for NoopConvexListener {
@@ -417,7 +410,6 @@ fn core_new_wires_host_ports_and_flow_ctx() {
             secrets: Arc::new(FakeSecretPort::new(b"k1")),
             system: Arc::new(FakeSystemPort::new()),
         },
-        otp: Arc::new(NoopOtp),
         dev: DevConfig {
             session_reuse_minutes: 30,
             request_timeout_s: 30,

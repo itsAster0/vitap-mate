@@ -7,13 +7,14 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import vitapmate.core.Core
 import vitapmate.core.OtpChallenge
-import vitapmate.core.OtpListener
 import vitapmate.domain.PageId
 import vitapmate.core.PageListener
 import vitapmate.domain.PageStatus
@@ -226,27 +227,16 @@ fun <T> rememberPage(page: PageId, cached: (core: Core, flow: String) -> T?, ite
  * The OTP prompt Rust opens when a sign-in the student watches wants the emailed code (Rust's
  * `otp.rs`): the calls wait there for its outcome, so nothing here retries. The login feature's
  * sheet shows [challenge] while it is set; a code accepted anywhere (the sheet, auto-fill,
- * another route) closes it from Rust, and [cancel] closes it for the student. Told on Rust's
- * threads, read anywhere.
+ * another route) closes it from Rust, and [cancel] closes it for the student.
  */
-object OtpPrompt : OtpListener {
-    private val shown = MutableStateFlow<OtpChallenge?>(null)
+object OtpPrompt {
+    /** The prompt the student closed: hidden at once, before Rust hears. */
+    private val dismissed = MutableStateFlow<ULong?>(null)
 
-    /** The challenge the sheet shows; null while none is open. */
-    val challenge: StateFlow<OtpChallenge?> = shown.asStateFlow()
-
-    /** Rust's prompt, and the one the student closed (hidden at once, before Rust hears). */
-    private var told: OtpChallenge? = null
-    private var dismissed: ULong? = null
-
-    override fun onChallenge(challenge: OtpChallenge?) = synchronized(this) {
-        told = challenge
-        publish()
-    }
-
-    private fun publish() {
-        shown.value = told?.takeIf { it.id != dismissed }
-    }
+    /** The challenge the sheet shows ([AppStore]'s); null while none is open. */
+    val challenge: StateFlow<OtpChallenge?> =
+        combine(AppStore.flow, dismissed) { view, closed -> view.otp?.takeIf { it.id != closed } }
+            .stateIn(AppScope, SharingStarted.Eagerly, AppStore.flow.value.otp)
 
     /** Whether a prompt is open. */
     val pending: Boolean get() = challenge.value != null
@@ -263,10 +253,7 @@ object OtpPrompt : OtpListener {
      * drops the pending challenge, so that retry signs in afresh and VTOP mails a new code.
      */
     fun cancel() {
-        synchronized(this) {
-            dismissed = told?.id
-            publish()
-        }
+        dismissed.value = AppStore.flow.value.otp?.id
         // Outlives the prompt, which closes as soon as it is cancelled.
         AppScope.launch {
             // A failure (signed out meanwhile, or nothing pending) is in the log already.

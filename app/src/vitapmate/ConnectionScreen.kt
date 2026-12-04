@@ -87,7 +87,7 @@ fun ConnectionScreen() {
     }
     // Read again after each VTOP run (the route it took, one skipped after failing), and when
     // the soonest skip ends. Keyed on the run itself: a long flow can hold more than one.
-    val lastRun = Activity.state.collectAsState().value.recent.firstOrNull()
+    val lastRun = Activity.state.recent.firstOrNull()
     LaunchedEffect(lastRun) { load() }
     LaunchedEffect(status) {
         delay((status?.retryInSecs ?: return@LaunchedEffect) * 1000)

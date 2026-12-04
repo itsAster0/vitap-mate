@@ -1,7 +1,8 @@
 package vitapmate
 
-import vitapmate.data.AccountWatch
 import androidx.compose.foundation.background
+import vitapmate.data.AppStore
+import vitapmate.data.rejected
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -38,12 +39,12 @@ fun ProfileHeader(user: String?, name: String?, vtopPhoto: String?, regno: Strin
     val scheme = MaterialTheme.colorScheme
     val tones = AppTheme.tones
     val semester = SemesterChoice.semesters?.let { list -> list.items.firstOrNull { it.id == list.selected } }
-    val work by Activity.state.collectAsState()
+    val work = Activity.state
     val number = regno?.takeIf { it.isNotBlank() && !it.equals(user, ignoreCase = true) }
     val otp by OtpPrompt.challenge.collectAsState()
     val (state, tone) = when {
         user == null -> "Not signed in" to tones.warning
-        AccountWatch.rejected -> "Needs attention" to tones.warning
+        AppStore.view.account.rejected -> "Needs attention" to tones.warning
         otp != null -> "OTP waiting" to tones.danger
         work.offline -> "Offline" to tones.warning
         else -> "Signed in" to tones.success

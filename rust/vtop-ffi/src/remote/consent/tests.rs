@@ -12,8 +12,8 @@ use tracing_subscriber::layer::{Context, Layer, SubscriberExt};
 use super::*;
 use crate::events::AppEvents;
 use crate::runtime::ManualClock;
+use crate::shell::{ShellListener, ShellView};
 use crate::{ACCOUNT, Account, Session};
-use vmate_domain::contract::ActivityEntry;
 use vmate_domain::policy::problem::Problem;
 
 /// Runs `future` on this thread.
@@ -58,17 +58,14 @@ pub(crate) struct TestGate {
     /// What the approve sheet was asked (answered like `ask`), and the statuses it heard.
     pub(crate) handover_asks: Mutex<Vec<HandoverAsk>>,
     pub(crate) statuses: Mutex<Vec<HandoverStatus>>,
+    /// The prompt it saw last, so each is answered once.
+    seen: Mutex<ConsentAsk>,
 }
 
 impl TestGate {
     pub(crate) fn asks(&self) -> u32 {
         self.asks.load(Ordering::SeqCst)
     }
-}
-
-impl AppEvents for TestGate {
-    fn on_background_problem(&self, _problem: Problem) {}
-    fn on_activity(&self, _entries: Vec<ActivityEntry>) {}
 
     fn on_consent(&self, ask: ConsentAsk) {
         let Some(shared) = self.shared.upgrade() else {
@@ -132,6 +129,19 @@ impl AppEvents for TestGate {
             ConsentAsk::Handover { .. } => {}
         }
     }
+}
+
+impl ShellListener for TestGate {
+    fn on_shell(&self, view: ShellView) {
+        let ask = view.consent;
+        if std::mem::replace(&mut *self.seen.lock().unwrap(), ask.clone()) != ask {
+            self.on_consent(ask);
+        }
+    }
+}
+
+impl AppEvents for TestGate {
+    fn on_background_problem(&self, _problem: Problem) {}
 
     fn on_handover_status(&self, _flow: String, _request_id: String, status: HandoverStatus) {
         self.statuses.lock().unwrap().push(status);
@@ -140,16 +150,6 @@ impl AppEvents for TestGate {
     fn is_flow_unattended(&self, _flow: String) -> bool {
         !self.attended.load(Ordering::SeqCst)
     }
-    fn on_semesters(&self, _state: vmate_domain::contract::SemesterState) {}
-    fn on_sync_health(
-        &self,
-        _health: vmate_domain::policy::sync_health::SyncHealth,
-        _paused: Option<String>,
-    ) {
-    }
-    fn on_fetch_all(&self, _running: bool) {}
-    fn on_unseen_changes(&self, _count: u32) {}
-    fn on_phase(&self, _phase: vmate_domain::foundations::session_phase::AppPhase) {}
 }
 
 /// Gives `core` a fresh gate (and no remembered kinds).
@@ -165,10 +165,12 @@ pub(crate) fn install(core: &Core, attended: bool, deny: bool) -> Arc<TestGate> 
         regno_asks: AtomicU32::new(0),
         handover_asks: Mutex::default(),
         statuses: Mutex::default(),
+        seen: Mutex::default(),
     });
     *core.shared.consent() = State::default();
     core.events.set_shown_for_test(attended);
     core.set_events(gate.clone());
+    core.watch_shell_for_test(gate.clone());
     gate
 }
 
@@ -459,48 +461,44 @@ fn ticks_replace_the_file_instead_of_rewriting_it_in_place() {
     let _ = fs::remove_dir_all(&core.dir);
 }
 
-/// Captures pushed [`ConsentAsk`]s without answering them, for interactive prompt tests.
-#[derive(Default)]
+/// Shows prompts without answering them, for interactive prompt tests: reads them from the
+/// shell, each step in order.
 struct ManualEvents {
-    pushed: Mutex<Vec<ConsentAsk>>,
+    shell: Arc<crate::shell::ShellHub>,
     unattended: Mutex<BTreeSet<String>>,
 }
 
 impl ManualEvents {
     fn current(&self) -> ConsentAsk {
-        self.pushed
-            .lock()
-            .unwrap()
-            .last()
-            .cloned()
-            .unwrap_or(ConsentAsk::None)
+        self.shell.view().consent.clone()
+    }
+
+    /// Each prompt shown, in order (a change of prompt counts once).
+    fn pushed(&self) -> Vec<ConsentAsk> {
+        let mut pushed: Vec<ConsentAsk> = Vec::new();
+        for view in self.shell.history() {
+            if pushed.last().unwrap_or(&ConsentAsk::None) != &view.consent {
+                pushed.push(view.consent.clone());
+            }
+        }
+        pushed
     }
 
     fn count(&self) -> usize {
-        self.pushed.lock().unwrap().len()
+        self.pushed().len()
     }
+}
+
+impl ShellListener for ManualEvents {
+    fn on_shell(&self, _view: ShellView) {}
 }
 
 impl AppEvents for ManualEvents {
     fn on_background_problem(&self, _problem: Problem) {}
-    fn on_activity(&self, _entries: Vec<ActivityEntry>) {}
-    fn on_consent(&self, ask: ConsentAsk) {
-        self.pushed.lock().unwrap().push(ask);
-    }
     fn on_handover_status(&self, _flow: String, _request_id: String, _status: HandoverStatus) {}
     fn is_flow_unattended(&self, flow: String) -> bool {
         self.unattended.lock().unwrap().contains(&flow)
     }
-    fn on_semesters(&self, _state: vmate_domain::contract::SemesterState) {}
-    fn on_sync_health(
-        &self,
-        _health: vmate_domain::policy::sync_health::SyncHealth,
-        _paused: Option<String>,
-    ) {
-    }
-    fn on_fetch_all(&self, _running: bool) {}
-    fn on_unseen_changes(&self, _count: u32) {}
-    fn on_phase(&self, _phase: vmate_domain::foundations::session_phase::AppPhase) {}
 }
 
 fn manual_core() -> (Core, ManualClock, Arc<ManualEvents>) {
@@ -510,8 +508,12 @@ fn manual_core() -> (Core, ManualClock, Arc<ManualEvents>) {
         Shared::default(),
         Arc::new(clock.clone()),
     );
-    let events = Arc::new(ManualEvents::default());
+    let events = Arc::new(ManualEvents {
+        shell: core.events.shell.clone(),
+        unattended: Mutex::default(),
+    });
     core.set_events(events.clone());
+    core.watch_shell_for_test(events.clone());
     (core, clock, events)
 }
 
@@ -558,9 +560,7 @@ async fn concurrent_asks_for_same_flow_and_kind_coalesce_into_one_prompt() {
     assert!(second.await.unwrap());
     assert_eq!(events.current(), ConsentAsk::None);
     let cookie_pushes = events
-        .pushed
-        .lock()
-        .unwrap()
+        .pushed()
         .iter()
         .filter(|a| matches!(a, ConsentAsk::Cookie { .. }))
         .count();

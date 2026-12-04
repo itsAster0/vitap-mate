@@ -1,7 +1,7 @@
 //! Consent before the VTOP session (cookies, and the password where a path sends it) goes to
 //! our servers, plus the registration-number and connected-app approve prompts.
 //!
-//! Every send asks [`allowed`] first, which fails closed: no events listener, no flow, a flow
+//! Every send asks [`allowed`] first, which fails closed: no shell watching, no flow, a flow
 //! nobody watches (the app not shown, a background run) all count as no, except that a background
 //! run follows the chosen route once the student ticked "don't ask again" for [`CookieKind::Route`]
 //! (they chose that route and said not to ask). A "don't ask again" tick is kept per [`CookieKind`]
@@ -10,7 +10,7 @@
 //!
 //! Rust owns the pending prompts, coalescing of identical cookie asks, timeouts (`TunableKey::CookieAsk`
 //! on `Runtime`), and cancellation when the app leaves the screen (`Core::app_shown(_, false)`).
-//! Prompts are pushed through [`crate::AppEvents::on_consent`] as [`ConsentAsk`], and answered
+//! Prompts show in the shell ([`crate::shell::ShellView::consent`]) as [`ConsentAsk`], and answered
 //! through [`Core::consent_answer`].
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -37,7 +37,7 @@ pub(crate) const FILE: &str = "consent.json";
 const FLOW_GRANT_S: i64 = 120;
 const DEFAULT_WAIT_SECS: i32 = 60;
 
-/// The consent prompt to show now, pushed through [`crate::AppEvents::on_consent`].
+/// The consent prompt to show now, in the shell.
 #[derive(Debug, Default, Clone, PartialEq, Eq, uniffi::Enum)]
 pub enum ConsentAsk {
     #[default]
@@ -190,19 +190,8 @@ impl Shared {
 
 fn push_consent(shared: &Shared, ask: Option<ConsentAsk>) {
     if let Some(ask) = ask {
-        shared.events.tell("consent", |e| e.on_consent(ask));
+        shared.events.shell.update(|view| view.consent = ask);
     }
-}
-
-/// Pushes the active prompt (if any) when a new [`crate::AppEvents`] listener attaches.
-pub(crate) fn push_current(shared: &Shared) {
-    let ask = {
-        let mut state = shared.consent();
-        let current = state.current_ask();
-        state.last_pushed = current.clone();
-        (current != ConsentAsk::None).then_some(current)
-    };
-    push_consent(shared, ask);
 }
 
 fn wait_ms(shared: &Shared) -> u64 {
@@ -311,10 +300,10 @@ fn drop_handover_prompt(shared: &Shared, prompt_id: u64) {
     push_consent(shared, push);
 }
 
-/// Whether `flow` has the student on screen (no events listener, no flow, backgrounded or
+/// Whether `flow` has the student on screen (no shell watching, no flow, backgrounded or
 /// unattended: no).
 pub(crate) fn attended(shared: &Shared, flow: &str) -> bool {
-    if flow.is_empty() || !shared.events.has_listener() || !shared.events.on_screen() {
+    if flow.is_empty() || !shared.events.shell.watching() || !shared.events.on_screen() {
         return false;
     }
     if shared.consent().unattended.contains(flow) {
@@ -738,7 +727,7 @@ async fn decide(
             let mut state = shared.consent();
             let now = shared.unix_now();
             state.answered.retain(|_, (at, _)| now - *at < FLOW_GRANT_S);
-            if flow.is_empty() || !shared.events.has_listener() {
+            if flow.is_empty() || !shared.events.shell.watching() {
                 return Denied(DeniedWhy::NoGate);
             }
         }
@@ -826,7 +815,7 @@ async fn decide(
 pub(crate) async fn allowed_handover(shared: &Shared, flow: &str, ask: HandoverAsk) -> bool {
     use ConsentDecision::{Denied, Sent};
     let kind = CookieKind::Handover;
-    let decision = if flow.is_empty() || !shared.events.has_listener() {
+    let decision = if flow.is_empty() || !shared.events.shell.watching() {
         Denied(DeniedWhy::NoGate)
     } else if !attended(shared, flow) {
         Denied(DeniedWhy::Unattended)

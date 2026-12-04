@@ -36,7 +36,7 @@ fun WrappedCard() {
     val nav = LocalNav.current
     // Read again after each VTOP run (a calendar that arrives while More is open), like the
     // Changes count; Settings.wrappedSeen is state, so opening Wrapped turns the card into the row.
-    val last = Activity.state.collectAsState().value.recent.firstOrNull()?.flow
+    val last = Activity.state.recent.firstOrNull()?.flow
     val report by produceState<WrappedReport?>(null, SemesterChoice.selected, last) {
         value = attempt {
             coreFlow("more.wrapped", Core::cachedWrapped)

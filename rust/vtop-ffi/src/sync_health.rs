@@ -1,6 +1,6 @@
 //! How background sync stands ([`SyncHealth`]): kept in the settings store as
-//! `sync_paused` (a [`PauseReason`] id) and `sync_otp_misses`, and pushed to the app on every
-//! change ([`crate::AppEvents::on_sync_health`]).
+//! `sync_paused` (a [`PauseReason`] id) and `sync_otp_misses`, so the shell shows it with the
+//! settings ([`crate::shell::ShellView::sync_health`]).
 
 use std::sync::PoisonError;
 
@@ -11,7 +11,7 @@ use vmate_domain::policy::settings_rows::SettingChange;
 use vmate_domain::policy::sync_health::{PauseReason, SyncHealth, SyncResume};
 
 impl Core {
-    /// Changes the health with `next`, saves and pushes it when it changed; the new one.
+    /// Changes the health with `next` and saves it when it changed; the new one.
     pub(crate) fn change_sync_health(
         &self,
         flow: &str,
@@ -30,14 +30,8 @@ impl Core {
             self.settings
                 .set(SettingChange::SyncHealth { paused, otp_misses });
             span("sync_health", flow).in_scope(|| info!(health = ?now, "sync health"));
-            self.tell_sync_health(now.clone());
         }
         now
-    }
-
-    /// Tells the app the current health (when it starts listening).
-    pub(crate) fn push_sync_health(&self) {
-        self.tell_sync_health(self.sync_health());
     }
 
     /// After a run's OTP auto-fill ([`SyncHealth::after_otp`]).
@@ -56,16 +50,6 @@ impl Core {
             );
         }
         self.change_sync_health(&flow, |health| health.after_otp(why))
-    }
-
-    fn tell_sync_health(&self, now: SyncHealth) {
-        let paused = match &now {
-            SyncHealth::Paused { reason } => Some(reason.text()),
-            SyncHealth::Active { .. } => None,
-        };
-        self.events.tell("on_sync_health", |events| {
-            events.on_sync_health(now, paused)
-        });
     }
 }
 

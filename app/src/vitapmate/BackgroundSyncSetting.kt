@@ -1,6 +1,7 @@
 package vitapmate
 
 import vitapmate.data.offMain
+import vitapmate.data.AppStore
 import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -24,7 +25,6 @@ import vitapmate.domain.ChangeKind
 import vitapmate.domain.syncHourChoices
 import vitapmate.data.Settings
 import vitapmate.domain.SyncHealth
-import vitapmate.data.SyncHealthState
 import vitapmate.data.coreFlow
 import vitapmate.features.login.MailForwarding
 import vitapmate.features.login.OtpAutofillSheet
@@ -33,7 +33,7 @@ import vitapmate.ui.AppTheme
 import vitapmate.ui.ConnectedChoice
 
 /** Why background sync is paused, while it is on (also in Settings' "Needs you"); null otherwise. */
-fun syncPaused(): String? = SyncHealthState.pausedText?.takeIf { Settings.backgroundSync && BackgroundSync.available() }
+fun syncPaused(): String? = AppStore.view.syncPaused?.takeIf { Settings.backgroundSync && BackgroundSync.available() }
 
 private fun syncSummary(available: Boolean, on: Boolean, paused: String?): String = when {
     !available -> "Set up OTP auto-fill first"
@@ -67,7 +67,7 @@ fun BackgroundSyncSetting(details: @Composable ColumnScope.(on: Boolean) -> Unit
         if (value && Build.VERSION.SDK_INT >= 33) ask.launch(Manifest.permission.POST_NOTIFICATIONS)
         scope.logAction("settings.background_sync", "ui.settings", "background sync ${if (value) "on" else "off"}", mapOf("hours" to "${Settings.syncHours}"))
     }
-    val paused = SyncHealthState.pausedText?.takeIf { on }
+    val paused = AppStore.view.syncPaused?.takeIf { on }
     val tones = AppTheme.tones
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).clip(MaterialTheme.shapes.extraLarge)

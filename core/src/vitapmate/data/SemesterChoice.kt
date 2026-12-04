@@ -11,14 +11,13 @@ import vitapmate.observability.Log
 import vitapmate.observability.flow
 
 /**
- * VTOP's semesters and the one pages show, as Rust last told it
- * ([vitapmate.core.AppEvents.onSemesters]; Rust keeps the pick and a cache per semester). Pages
- * are keyed on [selected], so picking another semester reloads every open page. Nothing is
- * guessed: while [selected] is null the app shows the picker, as the Flutter app's onboarding.
+ * VTOP's semesters and the one pages show, from Rust's shell ([AppStore]; Rust keeps the pick and
+ * a cache per semester). Pages are keyed on [selected], so picking another semester reloads every
+ * open page. Nothing is guessed: while [selected] is null the app shows the picker, as the
+ * Flutter app's onboarding.
  */
 object SemesterChoice {
-    var state by mutableStateOf<SemesterState>(SemesterState.None)
-        private set
+    val state: SemesterState get() = AppStore.view.semesters
 
     val semesters: Semesters? get() = (state as? SemesterState.Ready)?.semesters
 
@@ -36,15 +35,12 @@ object SemesterChoice {
             SemesterState.None, SemesterState.Loading -> null
         }
 
-    /** Rust's state; told in order, from Rust's threads (snapshot state takes writes from any). */
-    internal fun mirror(now: SemesterState) {
-        state = now
-    }
-
-    /** The cached list and pick (a page fetch caches the list too), without the network. */
-    suspend fun readCache(flow: String) {
-        offMain("ui.semesters", "read cache", flow) { AppCore.await().semesterReadCache(flow) }
-    }
+    /**
+     * The cached list and pick (a page fetch caches the list too), without the network; returned
+     * too, since [state] shows it only once Rust's push lands.
+     */
+    suspend fun readCache(flow: String): Semesters? =
+        (offMain("ui.semesters", "read cache", flow) { AppCore.await().semesterReadCache(flow) } as? SemesterState.Ready)?.semesters
 
     /** Fetches the list from VTOP; a failure is kept in [state], never thrown. */
     suspend fun refresh(trigger: String) = flow("semesters.refresh") { f ->

@@ -9,13 +9,12 @@ use vmate_domain::policy::problem::CoreError;
 #[derive(Default)]
 struct Told(Mutex<Vec<Option<OtpChallenge>>>);
 
-impl OtpListener for Told {
-    fn on_challenge(&self, challenge: Option<OtpChallenge>) {
-        self.0.lock().unwrap().push(challenge);
-    }
-}
-
 impl Told {
+    fn listener(self: &Arc<Self>) -> OtpListener {
+        let told = self.clone();
+        Arc::new(move |challenge| told.0.lock().unwrap().push(challenge))
+    }
+
     fn all(&self) -> Vec<Option<OtpChallenge>> {
         self.0.lock().unwrap().clone()
     }
@@ -40,7 +39,7 @@ fn awaiting(name: &str, attended: bool) -> (Core, Arc<Slot>, Arc<Told>) {
     let slot = core.install(Session::new(account, &core.shared).unwrap());
     consent::tests::install(&core, attended, false);
     let told = Arc::new(Told::default());
-    core.shared.otp.set_listener(told.clone());
+    core.shared.otp.set_listener(told.listener());
     futures::executor::block_on(slot.write()).begin_otp(OtpVia::Phone, ASKED.into(), 7);
     (core, slot, told)
 }
@@ -279,7 +278,7 @@ async fn a_resent_code_shows_on_the_open_prompt() {
     let told = Arc::new(Told::default());
     {
         let mut session = slot.write().await;
-        session.otp.set_listener(told.clone());
+        session.otp.set_listener(told.listener());
         session.begin_otp(OtpVia::Phone, ASKED.into(), 100);
         // A waiting call opened the prompt.
         session.otp.prompt(session.otp_session, ASKED, 100);

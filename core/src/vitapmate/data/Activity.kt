@@ -2,9 +2,6 @@ package vitapmate.data
 
 import androidx.compose.runtime.Immutable
 import kotlin.coroutines.cancellation.CancellationException
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import vitapmate.domain.ActivityEntry
 import vitapmate.domain.ActivityRun
 import vitapmate.domain.TrackEnd
@@ -12,7 +9,7 @@ import vitapmate.domain.TrackEnd
 /**
  * Work that talks to VTOP, for the app bar ("Refreshing attendance…") and its recent-activity
  * sheet, like the Flutter app's queue. Rust keeps the list (page fetches and the runs [track]
- * hands it); this mirrors it ([mirror]). Each entry is one flow, so "Details" opens it in the
+ * hands it), in [AppStore]; [state] reads it. Each entry is one flow, so "Details" opens it in the
  * Inspector.
  */
 object Activity {
@@ -33,14 +30,12 @@ object Activity {
         val offline: Boolean get() = recent.firstOrNull()?.problem?.kind == ProblemKind.OFFLINE
     }
 
-    private val now = MutableStateFlow(State())
+    /** Rust's list (running entries first, then finished ones), split; Compose state. */
+    val state: State get() = of(AppStore.view.activity)
 
-    val state: StateFlow<State> = now.asStateFlow()
-
-    /** Rust's list: running entries first, then finished ones. */
-    internal fun mirror(entries: List<ActivityEntry>) {
+    fun of(entries: List<ActivityEntry>): State {
         val (running, recent) = entries.partition { it.run is ActivityRun.Running }
-        now.value = State(running.map(::entry), recent.map(::entry))
+        return State(running.map(::entry), recent.map(::entry))
     }
 
     private fun entry(e: ActivityEntry) = when (val run = e.run) {
@@ -66,7 +61,7 @@ object Activity {
     }
 
     /** For the state dump. */
-    fun snapshot(): Map<String, Any?> = state.value.let { s ->
+    fun snapshot(): Map<String, Any?> = state.let { s ->
         mapOf(
             "running" to s.running.map { it.label },
             "recent" to s.recent.take(5).map { mapOf("label" to it.label, "ms" to it.ms, "problem" to it.problem?.kind?.name, "flow" to it.flow) },

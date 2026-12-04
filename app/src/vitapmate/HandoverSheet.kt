@@ -45,7 +45,7 @@ private const val SENT_CLOSE_MS = 2_500L
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalComposeUiApi::class)
 @Composable
 fun HandoverSheet() {
-    val current by HandoverConsent.sheet.collectAsState()
+    val current = HandoverConsent.sheet
     val shown = current ?: return
     val haptics = rememberHaptics()
     val scheme = MaterialTheme.colorScheme

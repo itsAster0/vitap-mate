@@ -1,6 +1,5 @@
 use std::collections::HashMap;
 use std::fs;
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 
 use serde_json::{Value, json};
@@ -8,8 +7,8 @@ use serde_json::{Value, json};
 use super::*;
 use crate::events::AppEvents;
 use crate::remote::consent::{self, ConsentAsk};
+use crate::shell::{ShellListener, ShellView};
 use crate::test_edge::{Edge, keep_token, serve};
-use vmate_domain::contract::ActivityEntry;
 use vmate_domain::policy::handover_board::{
     AskerIp, HandoverAsker, KeyKind, Request, Wake, notification_id, push_asker,
 };
@@ -176,39 +175,28 @@ async fn an_expired_request_is_not_answered() {
 }
 
 /// Shows the consent dialog and never answers it.
-struct Unanswered(AtomicU32);
+struct Unanswered;
+
+impl ShellListener for Unanswered {
+    fn on_shell(&self, _view: ShellView) {}
+}
 
 impl AppEvents for Unanswered {
     fn on_background_problem(&self, _problem: Problem) {}
-    fn on_activity(&self, _entries: Vec<ActivityEntry>) {}
-    fn on_consent(&self, ask: ConsentAsk) {
-        if !matches!(ask, ConsentAsk::None) {
-            self.0.fetch_add(1, Ordering::SeqCst);
-        }
-    }
     fn on_handover_status(&self, _flow: String, _request_id: String, _status: HandoverStatus) {}
     fn is_flow_unattended(&self, _flow: String) -> bool {
         false
     }
-    fn on_semesters(&self, _state: vmate_domain::contract::SemesterState) {}
-    fn on_sync_health(
-        &self,
-        _health: vmate_domain::policy::sync_health::SyncHealth,
-        _paused: Option<String>,
-    ) {
-    }
-    fn on_fetch_all(&self, _running: bool) {}
-    fn on_unseen_changes(&self, _count: u32) {}
-    fn on_phase(&self, _phase: vmate_domain::foundations::session_phase::AppPhase) {}
 }
 
 #[tokio::test]
 async fn past_its_limit_the_answer_is_dropped_and_only_the_timeout_sent() {
     let (core, edge) = answering("timeout").await;
     consent::tests::signed_in(&core);
-    let gate = Arc::new(Unanswered(AtomicU32::new(0)));
+    let gate = Arc::new(Unanswered);
     core.events.set_shown_for_test(true);
     core.set_events(gate.clone());
+    core.watch_shell_for_test(gate.clone());
     let attempt = on_screen(&core, "r1");
 
     let answered = core
@@ -220,7 +208,14 @@ async fn past_its_limit_the_answer_is_dropped_and_only_the_timeout_sent() {
             reason: TIMEOUT.into()
         })
     );
-    assert_eq!(gate.0.load(Ordering::SeqCst), 1, "the student was asked");
+    assert!(
+        core.events
+            .shell
+            .history()
+            .iter()
+            .any(|view| matches!(view.consent, ConsentAsk::Handover { .. })),
+        "the student was asked"
+    );
     // The server hears it as any other reason the phone has no words of its own for.
     let error = format!("The phone couldn't get a session: {TIMEOUT}");
     assert_eq!(
@@ -246,7 +241,9 @@ async fn an_answer_the_app_cancels_frees_the_request() {
     let (core, edge) = answering("cancelled").await;
     consent::tests::signed_in(&core);
     core.events.set_shown_for_test(true);
-    core.set_events(Arc::new(Unanswered(AtomicU32::new(0))));
+    let gate = Arc::new(Unanswered);
+    core.set_events(gate.clone());
+    core.watch_shell_for_test(gate);
     let attempt = on_screen(&core, "r1");
     {
         let answer = core.answer_handover("f".into(), "r1".into(), attempt, 60);

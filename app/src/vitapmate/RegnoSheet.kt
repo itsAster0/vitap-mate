@@ -35,7 +35,7 @@ import vitapmate.ui.AppSheet
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalComposeUiApi::class)
 @Composable
 fun RegnoSheet() {
-    val pending by RegnoConsent.pending.collectAsState()
+    val pending = RegnoConsent.pending
     val request = pending ?: return
     val sheet = rememberAppSheetState()
     val scope = rememberCoroutineScope()

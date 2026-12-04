@@ -1,5 +1,5 @@
-//! Students coming and going: the app's phase ([`AppPhase`], pushed as
-//! [`crate::AppEvents::on_phase`]) follows who is signed in, and what was kept for a student who
+//! Students coming and going: the app's phase ([`AppPhase`], shown as
+//! [`crate::shell::ShellView::phase`]) follows who is signed in, and what was kept for a student who
 //! signed out or was replaced leaves the phone, beyond the session, pages and forwarding that
 //! [`Core::sign_out`] and a sign-in as someone else already drop.
 
@@ -44,7 +44,7 @@ impl Default for Phase {
 }
 
 impl Core {
-    /// The phase after `event`, told to the app under the lock so pushes keep their order.
+    /// The phase after `event`, put in the shell under the lock so changes keep their order.
     pub(crate) fn step_phase(&self, event: SessionEvent) -> AppPhase {
         let (before, now) = {
             let mut phase = self
@@ -56,8 +56,7 @@ impl Core {
             *phase = session_phase::next(before.clone(), event);
             if *phase != before {
                 info!(phase = ?*phase, "app phase");
-                let now = phase.clone();
-                self.events.tell("on_phase", |events| events.on_phase(now));
+                self.events.shell.update(|view| view.phase = phase.clone());
             }
             (before, phase.clone())
         };
@@ -69,17 +68,6 @@ impl Core {
                 .set(SettingChange::OnboardingPending { value: true });
         }
         now
-    }
-
-    /// Tells the app the phase now (a new listener).
-    pub(crate) fn push_phase(&self) {
-        let phase = self
-            .phase
-            .now
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        let now = phase.clone();
-        self.events.tell("on_phase", |events| events.on_phase(now));
     }
 
     /// The semester list or pick changed: the picker or the shell follows.

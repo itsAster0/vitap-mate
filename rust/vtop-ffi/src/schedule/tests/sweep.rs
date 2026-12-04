@@ -8,9 +8,8 @@ use smol::future::{block_on, poll_once};
 
 use super::*;
 use crate::events::AppEvents;
-use crate::remote::consent::ConsentAsk;
 use crate::runtime::{Clock, ManualClock, Runtime};
-use vmate_domain::contract::{ActivityEntry, TrackEnd};
+use vmate_domain::contract::TrackEnd;
 use vmate_domain::policy::handover_board::HandoverStatus;
 use vmate_domain::policy::problem::Problem;
 use vmate_domain::policy::settings_rows::SettingChange;
@@ -164,18 +163,6 @@ impl AppEvents for HeardProblems {
     fn on_background_problem(&self, problem: Problem) {
         self.0.lock().unwrap().push(problem);
     }
-    fn on_activity(&self, _entries: Vec<ActivityEntry>) {}
-    fn on_semesters(&self, _state: vmate_domain::contract::SemesterState) {}
-    fn on_sync_health(
-        &self,
-        _health: vmate_domain::policy::sync_health::SyncHealth,
-        _paused: Option<String>,
-    ) {
-    }
-    fn on_fetch_all(&self, _running: bool) {}
-    fn on_unseen_changes(&self, _count: u32) {}
-    fn on_phase(&self, _phase: vmate_domain::foundations::session_phase::AppPhase) {}
-    fn on_consent(&self, _ask: ConsentAsk) {}
     fn on_handover_status(&self, _flow: String, _request_id: String, _status: HandoverStatus) {}
     fn is_flow_unattended(&self, _flow: String) -> bool {
         false

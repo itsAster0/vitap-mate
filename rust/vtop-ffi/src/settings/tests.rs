@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::fs;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use super::*;
 use vmate_domain::policy::settings_rows::ChangeKind;
@@ -309,16 +309,10 @@ fn tunable_clamps_to_range() {
 fn set_persists_then_reopen_reads_it() {
     let dir = scratch("persist");
     let path = dir.to_string_lossy().into_owned();
-    let heard = Arc::new(Mutex::new(Vec::<Settings>::new()));
-    struct Spy(Arc<Mutex<Vec<Settings>>>);
-    impl SettingsListener for Spy {
-        fn on_settings(&self, settings: Settings) {
-            self.0.lock().unwrap().push(settings);
-        }
-    }
+    let shell = Arc::new(ShellHub::default());
     {
         let store = SettingsStore::open(path.clone());
-        store.set_listener(Arc::new(Spy(heard.clone())));
+        store.watch(&shell);
         store.set(SettingChange::ThemeMode {
             value: ThemeMode::Dark,
         });
@@ -334,7 +328,9 @@ fn set_persists_then_reopen_reads_it() {
             value: Some(24),
         });
     }
-    assert_eq!(heard.lock().unwrap().len(), 4);
+    // The shell heard each change.
+    assert_eq!(shell.view().version, 4);
+    assert_eq!(shell.view().settings.theme_mode, ThemeMode::Dark);
 
     let reopened = SettingsStore::open(path);
     assert!(!reopened.needs_import());

@@ -13,7 +13,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import vitapmate.core.Core
-import vitapmate.domain.AppPhase
 import vitapmate.domain.DevConfig
 import vitapmate.core.Host
 import vitapmate.core.Platform
@@ -87,15 +86,14 @@ object AppCore {
                 )
                 val platform = Platform(
                     host = host,
-                    otp = OtpPrompt,
                     dev = DevConfig(Settings.tunable(TunableKey.SESSION_REUSE).toUInt(), Settings.tunable(TunableKey.VTOP_TIMEOUT).toUInt(), debuggable, clockShiftMin),
                     deviceLabel = if (Build.MODEL.startsWith(Build.MANUFACTURER, ignoreCase = true)) Build.MODEL else "${Build.MANUFACTURER} ${Build.MODEL}",
                 )
                 runBlocking {
                     flow("core_init") { id ->
                         Core(id, dir, app.cacheDir.path, platform).also { created ->
-                            created.watchAccount(id, AccountWatch)
                             created.setEvents(AppEventsBridge)
+                            AppStore.follow(created)
                             runCatching { Gmail.load(created, id) }
                                 .onFailure { Log.warn("core.gmail", "load failed: ${it::class.simpleName}") }
                         }
@@ -103,7 +101,7 @@ object AppCore {
                 }
             }.fold(core::complete) { e ->
                 Log.error("core", "init failed: $e")
-                SessionPhase.phase = AppPhase.BootFailed("$e")
+                AppStore.bootFailed("$e")
                 core.completeExceptionally(e)
             }
             // History kept past the log roll-over, then the 20 MB cap; never in the way of start.

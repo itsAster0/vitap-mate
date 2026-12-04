@@ -1,6 +1,8 @@
 package vitapmate
 
 import androidx.compose.animation.AnimatedContent
+import vitapmate.data.AppStore
+import vitapmate.data.rejected
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -32,7 +34,6 @@ import kotlinx.coroutines.withContext
 import vitapmate.core.Core
 import vitapmate.domain.CoreException
 import vitapmate.domain.SignIn
-import vitapmate.data.AccountWatch
 import vitapmate.data.AppCore
 import vitapmate.data.OtpPrompt
 import vitapmate.domain.SyncResume
@@ -60,7 +61,7 @@ var accountVersion by mutableIntStateOf(0)
 /**
  * The saved username and password (the Flutter app's Update Credentials). Save signs in to VTOP
  * with them, the OTP prompt included, and keeps them only once VTOP accepts; a new password also
- * clears the "VTOP rejected the saved password" stop ([AccountWatch]). Opened from Settings or
+ * clears the "VTOP rejected the saved password" stop ([AppStore]). Opened from Settings or
  * from a sign-in problem's "Update password", without the screen lock: typing a new password
  * needs none, and the saved one is filled in and shown only after it ([DeviceAuth]). Another
  * username is another account. Below: the server account ([AccountServer]), and signing out.
@@ -76,7 +77,7 @@ fun AccountScreen() {
     var username by remember(saved) { mutableStateOf(saved) }
     var password by remember { mutableStateOf("") }
     var saving by remember { mutableStateOf(false) }
-    val rejected = AccountWatch.rejected
+    val rejected = AppStore.view.account.rejected
     val deviceAuth = rememberDeviceAuth()
     // The saved password: read only after the screen lock, then filled in and shown.
     var savedPassword by remember { mutableStateOf<String?>(null) }

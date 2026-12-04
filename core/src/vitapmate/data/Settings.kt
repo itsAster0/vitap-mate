@@ -1,20 +1,15 @@
 package vitapmate.data
 
 import android.content.Context
-import android.os.Handler
-import android.os.Looper
-import androidx.compose.runtime.mutableStateOf
 import androidx.core.content.edit
 import vitapmate.domain.ChangeKind
 import vitapmate.domain.OtpSource
 import vitapmate.domain.PrefValue
 import vitapmate.domain.SettingChange
-import vitapmate.core.SettingsListener
 import vitapmate.core.SettingsStore
 import vitapmate.domain.ThemeMode
 import vitapmate.domain.TimetableViewMode
 import vitapmate.domain.TunableKey
-import vitapmate.domain.defaultSettings
 import vitapmate.domain.legacyPrefKeys
 import vitapmate.domain.navTabsNormalize
 import vitapmate.domain.settingsPrefKeys
@@ -23,39 +18,40 @@ import vitapmate.observability.Log
 import vitapmate.domain.Settings as RustSettings
 
 /**
- * App settings as Compose-observable state, mirroring Rust's [SettingsStore] (`files/settings.json`).
- * Rust is the single owner; this object holds a view of the last snapshot and forwards every write.
+ * App settings, read from the shell ([AppStore]) as Compose state; every write goes to Rust's
+ * [SettingsStore] (`files/settings.json`), which owns them.
  */
 object Settings {
     @Volatile private var store: SettingsStore? = null
-    private val state = mutableStateOf(defaultSettings())
+
+    private val state: RustSettings get() = AppStore.view.settings
 
     const val WALLPAPER = "wallpaper"
 
     private fun applyChange(change: SettingChange, fallback: (RustSettings) -> RustSettings) {
         val s = store
-        state.value = if (s != null) s.set(change) else fallback(state.value)
+        AppStore.settings(if (s != null) s.set(change) else fallback(state))
     }
 
     /** Whether attendance shows how many classes can be skipped. */
     var showSkipAdvice: Boolean
-        get() = state.value.showSkipAdvice
+        get() = state.showSkipAdvice
         set(value) = applyChange(SettingChange.ShowSkipAdvice(value)) { it.copy(showSkipAdvice = value) }
 
     /** Whether app-computed totals, GPAs, projections, cross-page joins and calculators are shown. */
     var calculatedInsights: Boolean
-        get() = state.value.calculatedInsights
+        get() = state.calculatedInsights
         set(value) = applyChange(SettingChange.CalculatedInsights(value)) { it.copy(calculatedInsights = value) }
 
     /** Whether skip advice is active: requires [calculatedInsights] to be on too. */
-    val effectiveSkipAdvice: Boolean get() = state.value.effectiveSkipAdvice()
+    val effectiveSkipAdvice: Boolean get() = state.effectiveSkipAdvice()
 
     /**
      * Whether Connected apps' note "storage stayed on because you saved your password" was read
      * (or the student chose storage there): it shows once.
      */
     var storageNoteSeen: Boolean
-        get() = state.value.storageNoteSeen
+        get() = state.storageNoteSeen
         set(value) = applyChange(SettingChange.StorageNoteSeen(value)) { it.copy(storageNoteSeen = value) }
 
     /**
@@ -63,12 +59,12 @@ object Settings {
      * with "Use this for OTPs"; null before either is. The other stays set up, on standby.
      */
     var otpSource: OtpSource?
-        get() = state.value.otpSource
+        get() = state.otpSource
         set(value) = applyChange(SettingChange.OtpSource(value)) { it.copy(otpSource = value) }
 
     /** Haptic feedback on taps, toggles, refreshes and results (the system's touch feedback setting still applies). */
     var haptics: Boolean
-        get() = state.value.haptics
+        get() = state.haptics
         set(value) = applyChange(SettingChange.Haptics(value)) { it.copy(haptics = value) }
 
     /**
@@ -76,49 +72,49 @@ object Settings {
      * the app, the open-app sweep). Off, only a page with nothing saved fetches by itself.
      */
     var autoRefresh: Boolean
-        get() = state.value.autoRefresh
+        get() = state.autoRefresh
         set(value) = applyChange(SettingChange.AutoRefresh(value)) { it.copy(autoRefresh = value) }
 
     /** Failures of work the student didn't ask for (auto refresh, the sweep) show as toasts too; off, they only log. */
     var showBackgroundErrors: Boolean
-        get() = state.value.showBackgroundErrors
+        get() = state.showBackgroundErrors
         set(value) = applyChange(SettingChange.ShowBackgroundErrors(value)) { it.copy(showBackgroundErrors = value) }
 
     /** The timetable's view; the Flutter app's key and values (anything else, like the removed "daily" view, opens the agenda). */
     var timetableView: TimetableViewMode
-        get() = state.value.timetableView
+        get() = state.timetableView
         set(value) = applyChange(SettingChange.TimetableView(value)) { it.copy(timetableView = value) }
 
     /** Light, dark, or as the phone is set. */
     var themeMode: ThemeMode
-        get() = state.value.themeMode
+        get() = state.themeMode
         set(value) = applyChange(SettingChange.ThemeMode(value)) { it.copy(themeMode = value) }
 
     /** The colours: [WALLPAPER], a palette's name (the design module's `Palette`), or null for the default. */
     var colorChoice: String?
-        get() = state.value.colorChoice
+        get() = state.colorChoice
         set(value) = applyChange(SettingChange.ColorChoice(value)) { it.copy(colorChoice = value) }
 
     /** Black backgrounds in dark mode (OLED screens). */
     var pureBlack: Boolean
-        get() = state.value.pureBlack
+        get() = state.pureBlack
         set(value) = applyChange(SettingChange.PureBlack(value)) { it.copy(pureBlack = value) }
 
     /** Settings → Appearance → Display size: one of Rust's `displaySizes()`. */
     var displaySize: Int
-        get() = state.value.displaySize
+        get() = state.displaySize
         set(value) = applyChange(SettingChange.DisplaySize(value)) { it.copy(displaySize = value) }
 
     /** The student's chosen avatar photo (a file in the app's private files), or null for the initial. */
     var avatarPath: String?
-        get() = state.value.avatarPath
+        get() = state.avatarPath
         set(value) = applyChange(SettingChange.AvatarPath(value)) { it.copy(avatarPath = value) }
 
     /**
      * The nav bar's tabs, feature ids in order (Rust's rules: at most 5, always "more").
      * Ids of features that no longer exist may be in it; the app skips them.
      */
-    val navTabs: List<String> get() = state.value.navTabs
+    val navTabs: List<String> get() = state.navTabs
 
     fun setNavTabs(ids: List<String>) = applyChange(SettingChange.NavTabs(ids)) { it.copy(navTabs = navTabsNormalize(ids)) }
 
@@ -127,12 +123,12 @@ object Settings {
      * off from the switch at the top of Developer. Kept across launches.
      */
     var developerEnabled: Boolean
-        get() = state.value.developerEnabled
+        get() = state.developerEnabled
         set(value) = applyChange(SettingChange.DeveloperEnabled(value)) { it.copy(developerEnabled = value) }
 
     /** Developer → Inspect Traffic: from the next launch, VTOP requests use the Wi-Fi proxy and trust user CAs. */
     var inspectTraffic: Boolean
-        get() = state.value.inspectTraffic
+        get() = state.inspectTraffic
         set(value) = applyChange(SettingChange.InspectTraffic(value)) { it.copy(inspectTraffic = value) }
 
     /**
@@ -141,7 +137,7 @@ object Settings {
      * (HTTP/3 where the server offers it); otherwise the platform's HttpURLConnection.
      */
     var httpEngine: Boolean
-        get() = state.value.httpEngine
+        get() = state.httpEngine
         set(value) = applyChange(SettingChange.HttpEngine(value)) { it.copy(httpEngine = value) }
 
     /**
@@ -149,32 +145,32 @@ object Settings {
      * auto-fill works, since nobody can type a code in the background.
      */
     var backgroundSync: Boolean
-        get() = state.value.backgroundSync
+        get() = state.backgroundSync
         set(value) = applyChange(SettingChange.BackgroundSync(value)) { it.copy(backgroundSync = value) }
 
     /** Live updates (Android 16+): the class on now and outing requests as promoted notifications; off by default. */
     var liveUpdates: Boolean
-        get() = state.value.liveUpdates
+        get() = state.liveUpdates
         set(value) = applyChange(SettingChange.LiveUpdates(value)) { it.copy(liveUpdates = value) }
 
     /** In class: Do Not Disturb while a class or exam is on (ClassMode); off by default. */
     var classMode: Boolean
-        get() = state.value.classMode
+        get() = state.classMode
         set(value) = applyChange(SettingChange.ClassMode(value)) { it.copy(classMode = value) }
 
     /** Assistant (Android 16+): the saved timetable and attendance for Android's app functions; off by default. */
     var assistant: Boolean
-        get() = state.value.assistant
+        get() = state.assistant
         set(value) = applyChange(SettingChange.Assistant(value)) { it.copy(assistant = value) }
 
     /** Calendar: classes, exams and the academic calendar in a calendar on the phone (app's CalendarSync); off by default. */
     var calendarSync: Boolean
-        get() = state.value.calendarSync
+        get() = state.calendarSync
         set(value) = applyChange(SettingChange.CalendarSync(value)) { it.copy(calendarSync = value) }
 
     /** Semester ids whose Wrapped was opened. */
     var wrappedSeen: Set<String>
-        get() = state.value.wrappedSeen.toSet()
+        get() = state.wrappedSeen.toSet()
         set(value) {
             val sorted = value.sorted()
             applyChange(SettingChange.WrappedSeen(sorted)) { it.copy(wrappedSeen = sorted) }
@@ -182,7 +178,7 @@ object Settings {
 
     /** Semester ids whose Wrapped share images hide grades and marks. */
     var wrappedHideGrades: Set<String>
-        get() = state.value.wrappedHideGrades.toSet()
+        get() = state.wrappedHideGrades.toSet()
         set(value) {
             val sorted = value.sorted()
             applyChange(SettingChange.WrappedHideGrades(sorted)) { it.copy(wrappedHideGrades = sorted) }
@@ -190,21 +186,21 @@ object Settings {
 
     /** Wrapped share images leave out the first name. */
     var wrappedHideName: Boolean
-        get() = state.value.wrappedHideName
+        get() = state.wrappedHideName
         set(value) = applyChange(SettingChange.WrappedHideName(value)) { it.copy(wrappedHideName = value) }
 
     /** Wrapped share images leave out hostel times and outings. */
     var wrappedHideHostel: Boolean
-        get() = state.value.wrappedHideHostel
+        get() = state.wrappedHideHostel
         set(value) = applyChange(SettingChange.WrappedHideHostel(value)) { it.copy(wrappedHideHostel = value) }
 
     /** Hours between background syncs, one of Rust's `syncHourChoices()`. */
     var syncHours: Int
-        get() = state.value.syncHours
+        get() = state.syncHours
         set(value) = applyChange(SettingChange.SyncHours(value)) { it.copy(syncHours = value) }
 
     /** Whether background sync notifies about changes of [kind]. */
-    fun notifies(kind: ChangeKind): Boolean = kind !in state.value.notifyOff
+    fun notifies(kind: ChangeKind): Boolean = kind !in state.notifyOff
 
     fun setNotifies(kind: ChangeKind, on: Boolean) = applyChange(SettingChange.Notifies(kind, on)) { current ->
         val next = if (on) current.notifyOff - kind else (current.notifyOff + kind).distinct()
@@ -212,19 +208,19 @@ object Settings {
     }
 
     /** [key]'s value, in its unit. */
-    fun tunable(key: TunableKey): Int = state.value.tunable(key)
+    fun tunable(key: TunableKey): Int = state.tunable(key)
 
     /** The whole snapshot, for Rust's settings rows. */
-    val current: RustSettings get() = state.value
+    val current: RustSettings get() = state
 
     /** Reads Rust's settings now, for a caller that needs a change Rust made itself before its push lands. */
     fun refresh() {
-        store?.let { state.value = it.get() }
+        store?.let { AppStore.settings(it.get()) }
     }
 
     /** Applies [change] (a settings row's switch or number); nothing before the store opens. */
     fun set(change: SettingChange) {
-        store?.let { state.value = it.set(change) }
+        store?.let { AppStore.settings(it.set(change)) }
     }
 
     /**
@@ -247,7 +243,7 @@ object Settings {
             }
             runCatching { s.import(map) }
                 .onSuccess { imported ->
-                    state.value = imported
+                    AppStore.boot(imported)
                     // Clear only keys owned by Settings so other screens sharing "settings" prefs keep theirs.
                     val ownedKeys = settingsPrefKeys()
                     p.edit { ownedKeys.forEach(::remove) }
@@ -255,22 +251,12 @@ object Settings {
                 }
                 .onFailure { e ->
                     Log.warn("settings", "import failed: ${e::class.simpleName}")
-                    state.value = s.get()
+                    AppStore.boot(s.get())
                 }
         } else {
-            state.value = s.get()
+            AppStore.boot(s.get())
         }
         importLegacy(app, s)
-        val main = Handler(Looper.getMainLooper())
-        s.setListener(object : SettingsListener {
-            override fun onSettings(settings: RustSettings) {
-                if (Looper.myLooper() == Looper.getMainLooper()) {
-                    state.value = settings
-                } else {
-                    main.post { state.value = settings }
-                }
-            }
-        })
         // Set last: once [store] is visible, every value has been read.
         store = s
     }
@@ -284,7 +270,7 @@ object Settings {
         if (found.isEmpty()) return
         runCatching { s.importLegacy(found) }
             .onSuccess { imported ->
-                state.value = imported
+                AppStore.boot(imported)
                 found.keys.groupBy({ it.substringBefore('/') }, { it.substringAfter('/') }).forEach { (file, names) ->
                     app.getSharedPreferences(file, Context.MODE_PRIVATE).edit { names.forEach(::remove) }
                 }
@@ -295,7 +281,7 @@ object Settings {
     /** Every value, for the state dump. */
     fun snapshot(): Map<String, Any?> =
         mapOf("calculatedInsights" to calculatedInsights, "showSkipAdvice" to showSkipAdvice, "themeMode" to themeMode.name.lowercase().replaceFirstChar { it.uppercase() }, "timetableView" to timetableView.name.lowercase().replaceFirstChar { it.uppercase() }, "colors" to colorChoice, "pureBlack" to pureBlack, "displaySize" to displaySize, "navTabs" to navTabs, "avatar" to (avatarPath != null)) +
-            mapOf("backgroundSync" to backgroundSync, "liveUpdates" to liveUpdates, "classMode" to classMode, "assistant" to assistant, "calendarSync" to calendarSync, "syncHours" to syncHours, "syncPaused" to (SyncHealthState.pausedText != null), "notifyOff" to state.value.notifyOff.map { it.name.lowercase() }.sorted()) +
+            mapOf("backgroundSync" to backgroundSync, "liveUpdates" to liveUpdates, "classMode" to classMode, "assistant" to assistant, "calendarSync" to calendarSync, "syncHours" to syncHours, "syncPaused" to (AppStore.view.syncPaused != null), "notifyOff" to state.notifyOff.map { it.name.lowercase() }.sorted()) +
             mapOf("autoRefresh" to autoRefresh, "haptics" to haptics, "showBackgroundErrors" to showBackgroundErrors, "inspectTraffic" to inspectTraffic, "httpEngine" to httpEngine) + tunables().associate { it.prefKey to tunable(it.key) }
 }
 

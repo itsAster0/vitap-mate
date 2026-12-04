@@ -43,7 +43,7 @@ app/                  shell: feature registry (Features.kt), nav, More, Settings
                       res/, jniLibs/ (built, gitignored)
 core/                 vitapmate.core: generated UniFFI bindings (vtop_ffi.kt, do not edit)
                       vitapmate.data: platform services and mirrors of Rust's state: AppCore,
-                      AppEventsBridge, rememberPage (over Rust's page watch), Settings (a mirror),
+                      AppStore (Rust's ShellView push), rememberPage (over Rust's page watch),
                       the HTTP, WebSocket and UDP transports (VtopHttp, VtopHttpEngine, VtopUdp),
                       Secrets (Keystore), Downloads and Docs (file I/O only)
                       vitapmate.observability: Log, flow(), activity history, state dump
@@ -203,11 +203,12 @@ crosses a seam updates its guard in the same change.
   or recomputes domain state. New rules, timers, retries, queues, persistence
   formats and calculations go in Rust, even when a Kotlin version would be
   shorter. Kotlin's state holders
-  (`Settings`, `Activity`, `SemesterChoice`, `SyncHealth`, `PageHandle`) only
-  mirror what Rust pushes and send changes back; they decide nothing.
-- Rust calls Kotlin listeners (`AppEvents`, `PageListener`, ...) on its own
-  threads: hop to the main thread before touching Compose state
-  (`AppEventsBridge` does). A listener that throws is caught and logged in
+  (`AppStore`, which `Settings`, `Activity` and `SemesterChoice` read, and
+  `PageHandle`) only mirror what Rust pushes and send changes back; they decide
+  nothing.
+- Rust calls Kotlin listeners (`ShellListener`, `AppEvents`, `PageListener`, ...)
+  on its own threads: hop to the main thread before touching Compose state
+  (`AppEventsBridge` does; `AppStore` writes snapshot state, which any thread may). A listener that throws is caught and logged in
   Rust; it never stops a Rust task.
 - Make invalid states unrepresentable: model mutually exclusive phases as Rust
   enums with data (Kotlin sealed classes through UniFFI) and Kotlin sealed

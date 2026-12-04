@@ -1,6 +1,6 @@
 //! The OTP prompt. When a sign-in a student watches needs the emailed code, the call waits here
 //! for the prompt's outcome instead of failing: the app's sheet shows the [`OtpChallenge`]
-//! ([`OtpListener`]), and a code accepted anywhere (the sheet, auto-fill, another route) lets
+//! (the shell's `otp`), and a code accepted anywhere (the sheet, auto-fill, another route) lets
 //! every waiting call go on. A call nobody watches (background sync, the open-app sweep) gets
 //! `OtpRequired` at once, as before, and opens no prompt.
 //!
@@ -38,12 +38,9 @@ pub struct OtpChallenge {
     pub issued_at: u64,
 }
 
-/// Told the prompt as it opens, changes and closes (None), outside any lock. The app sets one
-/// ([`crate::Platform`]); it is told the current one when set.
-#[uniffi::export(with_foreign)]
-pub trait OtpListener: Send + Sync {
-    fn on_challenge(&self, challenge: Option<OtpChallenge>);
-}
+/// Told the prompt as it opens, changes and closes (None), under the board's lock so changes
+/// arrive in order: it must not call back into the board. The core's puts it in its shell.
+pub(crate) type OtpListener = Arc<dyn Fn(Option<OtpChallenge>) + Send + Sync>;
 
 /// The open prompt, if any, and a counter of session changes waiting calls wake on.
 #[derive(Default)]
@@ -57,7 +54,7 @@ struct State {
     next_id: u64,
     next_session: u64,
     wakers: Vec<Waker>,
-    listener: Option<Arc<dyn OtpListener>>,
+    listener: Option<OtpListener>,
 }
 
 /// The prompt and the session ([`crate::Session::otp_session`]) it is for.
@@ -78,33 +75,30 @@ impl Board {
         state.next_session
     }
 
-    pub(crate) fn set_listener(&self, listener: Arc<dyn OtpListener>) {
-        let shown = {
-            let mut state = self.state();
-            state.listener = Some(listener.clone());
-            state.challenge()
-        };
-        listener.on_challenge(shown);
+    /// Tells `listener` the prompt now and on every change.
+    pub(crate) fn set_listener(&self, listener: OtpListener) {
+        let mut state = self.state();
+        listener(state.challenge());
+        state.listener = Some(listener);
     }
 
     /// `change`d, the version bumped and waiting calls woken; the listener told when the
     /// prompt changed.
     fn update(&self, change: impl FnOnce(&mut State)) {
-        let (wakers, told) = {
+        let wakers = {
             let mut state = self.state();
             let before = state.challenge();
             change(&mut state);
             state.version += 1;
             let after = state.challenge();
-            let told = (before != after)
-                .then(|| state.listener.clone().map(|l| (l, after)))
-                .flatten();
-            (std::mem::take(&mut state.wakers), told)
+            if before != after
+                && let Some(listener) = &state.listener
+            {
+                listener(after);
+            }
+            std::mem::take(&mut state.wakers)
         };
         wakers.into_iter().for_each(Waker::wake);
-        if let Some((listener, challenge)) = told {
-            listener.on_challenge(challenge);
-        }
     }
 
     /// A session's phase changed: waiting calls look again.

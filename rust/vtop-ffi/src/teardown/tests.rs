@@ -1,41 +1,18 @@
 use std::fs;
 use std::sync::{Arc, Mutex};
 
-use crate::events::AppEvents;
 use crate::host::{PlatformCleanup, SystemPort};
-use crate::remote::consent::ConsentAsk;
 use crate::{Core, Shared};
-use vmate_domain::contract::{ActivityEntry, ProofConnectivity, SemesterState};
+use vmate_domain::contract::{ProofConnectivity, SemesterState};
 use vmate_domain::foundations::session_phase::AppPhase;
 use vmate_domain::pages::records::Semesters;
-use vmate_domain::policy::handover_board::HandoverStatus;
 use vmate_domain::policy::page_state::PageActivity;
-use vmate_domain::policy::problem::Problem;
 use vmate_domain::policy::settings_rows::SettingChange;
-use vmate_domain::policy::sync_health::SyncHealth;
 
-/// What the app was told: each phase, and each cleanup asked of the platform.
+/// Each cleanup asked of the platform.
 #[derive(Default)]
 struct Told {
-    phases: Mutex<Vec<AppPhase>>,
     cleanups: Mutex<Vec<PlatformCleanup>>,
-}
-
-impl AppEvents for Told {
-    fn on_background_problem(&self, _problem: Problem) {}
-    fn on_activity(&self, _entries: Vec<ActivityEntry>) {}
-    fn on_consent(&self, _ask: ConsentAsk) {}
-    fn on_handover_status(&self, _flow: String, _request_id: String, _status: HandoverStatus) {}
-    fn is_flow_unattended(&self, _flow: String) -> bool {
-        false
-    }
-    fn on_semesters(&self, _state: SemesterState) {}
-    fn on_sync_health(&self, _health: SyncHealth, _paused: Option<String>) {}
-    fn on_fetch_all(&self, _running: bool) {}
-    fn on_unseen_changes(&self, _count: u32) {}
-    fn on_phase(&self, phase: AppPhase) {
-        self.phases.lock().unwrap().push(phase);
-    }
 }
 
 impl SystemPort for Told {
@@ -68,7 +45,6 @@ fn core(name: &str) -> (Arc<Core>, Arc<Told>, std::path::PathBuf) {
             ..Shared::default()
         },
     ));
-    core.set_events(told.clone());
     (core, told, dir)
 }
 
@@ -78,12 +54,17 @@ fn user(user: &str) -> String {
 
 #[test]
 fn a_first_sign_in_picks_onboards_and_signing_out_ends_it() {
-    let (core, told, dir) = core("phase");
+    let (core, _told, dir) = core("phase");
+    let phase = || core.events.shell.view().phase.clone();
+    assert_eq!(phase(), AppPhase::Booting);
     smol::block_on(core.clone().on_account(Some(user("22BCE1"))));
-    let picking = AppPhase::PickingSemester {
-        user: user("22BCE1"),
-        first_time: true,
-    };
+    assert_eq!(
+        phase(),
+        AppPhase::PickingSemester {
+            user: user("22BCE1"),
+            first_time: true,
+        }
+    );
     assert_eq!(core.settings().student.as_deref(), Some("22BCE1"));
     let ready = |selected: Option<&str>| SemesterState::Ready {
         semesters: Semesters {
@@ -95,33 +76,32 @@ fn a_first_sign_in_picks_onboards_and_signing_out_ends_it() {
     };
     core.pick_changed(&ready(Some("s1")));
     assert!(core.settings().onboarding_pending);
+    assert_eq!(
+        phase(),
+        AppPhase::Onboarding {
+            user: user("22BCE1")
+        }
+    );
     core.onboarding_done("f".into());
     let s = core.settings();
     assert_eq!((s.onboarded, s.onboarding_pending), (true, false));
+    assert_eq!(
+        phase(),
+        AppPhase::Ready {
+            user: user("22BCE1")
+        }
+    );
     // A forgotten pick opens the picker again, not the setup page.
     core.pick_changed(&ready(None));
-    smol::block_on(core.clone().on_account(None));
     assert_eq!(
-        *told.phases.lock().unwrap(),
-        [
-            AppPhase::Booting,
-            AppPhase::LoadingAccount {
-                user: user("22BCE1")
-            },
-            picking,
-            AppPhase::Onboarding {
-                user: user("22BCE1")
-            },
-            AppPhase::Ready {
-                user: user("22BCE1")
-            },
-            AppPhase::PickingSemester {
-                user: user("22BCE1"),
-                first_time: false,
-            },
-            AppPhase::SignedOut,
-        ]
+        phase(),
+        AppPhase::PickingSemester {
+            user: user("22BCE1"),
+            first_time: false,
+        }
     );
+    smol::block_on(core.clone().on_account(None));
+    assert_eq!(phase(), AppPhase::SignedOut);
     let _ = fs::remove_dir_all(&dir);
 }
 

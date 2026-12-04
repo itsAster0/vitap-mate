@@ -37,8 +37,8 @@ fun ChooseSemester() {
     val problem = SemesterChoice.problem
     LaunchedEffect(Unit) {
         flow("semesters.choose") { f ->
-            SemesterChoice.readCache(f)
-            Log.info("ui.semesters", "choose open", f, mapOf("cached" to "${SemesterChoice.semesters?.items?.size ?: 0}"))
+            val cached = SemesterChoice.readCache(f)
+            Log.info("ui.semesters", "choose open", f, mapOf("cached" to "${cached?.items?.size ?: 0}"))
         }
         SemesterChoice.refresh("choose")
     }

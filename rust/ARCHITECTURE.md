@@ -64,7 +64,8 @@ A few design points:
 | --- | --- |
 | `lib.rs` | `Core`, `CoreError`, the shared types and the session slot |
 | `session.rs` | sign-in, the OTP prompt, signing in again, sign-out |
-| `otp.rs` | the OTP prompt the app's sheet shows (`OtpListener`); a re-login the student watches waits there for the code instead of failing |
+| `shell.rs` | `ShellView`, the app-wide state the shell draws, kept by `ShellHub` and pushed by `Core::watch_shell` (coalesced, in version order) |
+| `otp.rs` | the OTP prompt the app's sheet shows (the shell's `otp`); a re-login the student watches waits there for the code instead of failing |
 | `pages/` | one file per feature (`attendance.rs`, `timetable.rs`, `marks.rs`, `exams.rs`, `outing.rs`, ...) with its own `#[uniffi::export] impl Core` block and ready-to-draw records (`records.rs`), the change inbox (`changes.rs`) and Gmail's OTP (`gmail.rs`) |
 | `remote/` | everything that talks to our servers: `backend.rs` (its exported calls; + `backend/`: Convex calls in `rpc.rs`, auth state machine in `auth.rs`, identity lifecycle in `identity.rs`, live watches in `live.rs`), `edge.rs` (the edge's URL and the session cookies sent to it), `route.rs` (+ `route/`), `udp.rs`, `consent.rs`, `keys.rs` (Connected apps), `handover.rs` (+ `handover/`: a connected app's session request, from arrival to its one answer), `forwarding.rs` and `server.rs` (the server account: Account, Connected apps' storage, the OTP sheet's phones, Developer) |
 | `store.rs` (+ `store/`) | the file reads and writes; `decoded.rs` (decoded copies) and `cookies.rs` (the shared cookie store) |
@@ -112,7 +113,7 @@ Every call takes the caller's flow id first. `mise run rust-android` builds
   student signs in again). Kotlin hears who is signed in and where their account
   stands (`AccountStatus`: signed out, or the installed student's username once
   their account is saved, with a `Standing`: good, demo, password rejected by the
-  phone or the server) from `Core::watch_account` (`AccountWatch.kt`) and keeps no
+  phone or the server) from the shell's `account` (`Core::watch_shell`) and keeps no
   copy of its own: the app's phase follows it, and another username lets go of the
   last student's Kotlin things (`AccountTeardown.follow`). A sign-in still waiting
   for its first OTP changes nothing it reports. Kotlin gets the plain text only from `saved_password`, for the

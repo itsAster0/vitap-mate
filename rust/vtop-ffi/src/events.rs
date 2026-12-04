@@ -1,52 +1,31 @@
-//! What the app hears from the core without asking ([`AppEvents`]), the platform services the
-//! core calls ([`SecretBox`], [`UrlOpener`]), and whether the app is on screen
-//! ([`Core::app_shown`]).
+//! What the app hears from the core without asking: the [`crate::shell::ShellView`] and the
+//! events that are no state ([`AppEvents`]); the platform services the core calls
+//! ([`SecretBox`], [`UrlOpener`]), and whether the app is on screen ([`Core::app_shown`]).
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use tracing::{info, warn};
 
-use crate::remote::consent::ConsentAsk;
 use crate::schedule::Schedule;
+use crate::shell::ShellHub;
 use crate::{Core, span};
-use vmate_domain::contract::ActivityEntry;
-use vmate_domain::contract::SemesterState;
-use vmate_domain::foundations::session_phase::AppPhase;
 use vmate_domain::policy::handover_board::HandoverStatus;
 use vmate_domain::policy::problem::Problem;
-use vmate_domain::policy::queue::RunKey;
-use vmate_domain::policy::sync_health::SyncHealth;
 
-/// App-wide pushes; Kotlin implements it. Called on the core's threads, never the main one: the
-/// app hops to its main thread before touching UI state. A call that panics or throws is logged
+/// Events the shell hears one by one, where coalescing state would drop some (a toast, a
+/// notification's steps); the state itself is the [`crate::shell::ShellView`]. Kotlin implements
+/// it. Called on the core's threads, never the main one. A call that panics or throws is logged
 /// and dropped ([`Events::tell`]).
 #[uniffi::export(with_foreign)]
 pub trait AppEvents: Send + Sync {
     /// A failure of automatic work with no screen of its own (the sweep, the calendar and
     /// exam-day refreshes).
     fn on_background_problem(&self, problem: Problem);
-    /// The tracked runs: running ones oldest first, then finished ones newest first.
-    fn on_activity(&self, entries: Vec<ActivityEntry>);
-    /// The consent prompt to show now, or [`ConsentAsk::None`] when none is open.
-    fn on_consent(&self, ask: ConsentAsk);
     /// How an approved connected-app handover is going, for its notification.
     fn on_handover_status(&self, flow: String, request_id: String, status: HandoverStatus);
     /// Whether `flow` is a background (unattended) flow started in Kotlin (`flow(..., unattended = true)`).
     fn is_flow_unattended(&self, flow: String) -> bool;
-    /// The semester list and pick, after every change.
-    fn on_semesters(&self, state: SemesterState);
-    /// How background sync stands, after every change and when the app starts listening;
-    /// `paused`: why, as shown ("Paused: …").
-    fn on_sync_health(&self, health: SyncHealth, paused: Option<String>);
-    /// Whether a foreground "Fetch all" sync (`RunKey::FetchAll`) is running.
-    fn on_fetch_all(&self, running: bool);
-    /// How many changes came after the inbox (or their page) was last seen, after every change
-    /// to the inbox and when the app starts listening.
-    fn on_unseen_changes(&self, count: u32);
-    /// Where the app is between start and the shell, after every change and when the app
-    /// starts listening.
-    fn on_phase(&self, phase: AppPhase);
 }
 
 /// Why a [`SecretBox`] call failed (the Keystore didn't answer); never holds the secret.
@@ -135,27 +114,34 @@ pub(crate) fn wired_on(
     runtime: Arc<crate::runtime::Runtime>,
     settings: Arc<crate::settings::SettingsStore>,
 ) -> (Arc<Events>, Schedule) {
-    let events = Arc::new(Events::default());
-    let pushing = events.clone();
+    let events = Arc::new(Events {
+        shell: Arc::new(ShellHub::new(settings.get())),
+        ..Events::default()
+    });
+    settings.watch(&events.shell);
+    let shell = events.shell.clone();
     let schedule = Schedule::on(
         runtime,
-        Arc::new(move |entries| {
-            pushing.tell("activity", |listener| listener.on_activity(entries));
-        }),
+        Arc::new(move |entries| shell.update(|view| view.activity = entries)),
         settings,
     );
     (events, schedule)
 }
 
-/// [`Core`]'s listener and [`Shown`].
+/// [`Core`]'s listener, its shell and [`Shown`].
 #[derive(Default)]
 pub(crate) struct Events {
     listener: Mutex<Option<Arc<dyn AppEvents>>>,
+    /// The state the shell shows ([`Core::watch_shell`]).
+    pub(crate) shell: Arc<ShellHub>,
     shown: Mutex<Shown>,
     /// Page watches, told each time the app comes back ([`Events::resumed`]).
     resumed: Mutex<Vec<smol::channel::Sender<()>>>,
     /// Flows Rust runs unattended itself (background sync), whatever Kotlin says.
     unattended: Mutex<std::collections::HashSet<String>>,
+    /// A test's shell watch ([`Core::watch_shell_for_test`]), stopped when replaced.
+    #[cfg(test)]
+    pub(crate) test_watch: Mutex<Option<Arc<crate::shell::ShellWatch>>>,
 }
 
 impl Events {
@@ -171,13 +157,6 @@ impl Events {
         if catch_unwind(AssertUnwindSafe(|| push(listener.as_ref()))).is_err() {
             warn!(event = what, "app listener failed");
         }
-    }
-
-    pub(crate) fn has_listener(&self) -> bool {
-        self.listener
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .is_some()
     }
 
     pub(crate) fn set_listener(&self, events: Arc<dyn AppEvents>) {
@@ -272,16 +251,9 @@ impl Events {
 
 #[uniffi::export]
 impl Core {
-    /// Who hears the app-wide pushes; one listener, the last one given.
+    /// Who hears the [`AppEvents`]; one listener, the last one given.
     pub fn set_events(&self, events: Arc<dyn AppEvents>) {
         self.events.set_listener(events);
-        crate::remote::consent::push_current(&self.shared);
-        self.push_sync_health();
-        let running = self.schedule.flight.is_running(&RunKey::FetchAll);
-        self.events
-            .tell("fetch_all", |listener| listener.on_fetch_all(running));
-        self.push_unseen();
-        self.push_phase();
     }
 
     /// An activity started (`shown`) or stopped.

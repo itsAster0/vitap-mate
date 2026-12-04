@@ -34,14 +34,6 @@ impl AppEvents for Panics {
         panic!("listener threw");
     }
 
-    fn on_activity(&self, _entries: Vec<ActivityEntry>) {
-        panic!("listener threw");
-    }
-
-    fn on_consent(&self, _ask: ConsentAsk) {
-        panic!("listener threw");
-    }
-
     fn on_handover_status(&self, _flow: String, _request_id: String, _status: HandoverStatus) {
         panic!("listener threw");
     }
@@ -49,20 +41,6 @@ impl AppEvents for Panics {
     fn is_flow_unattended(&self, _flow: String) -> bool {
         panic!("listener threw");
     }
-
-    fn on_semesters(&self, _state: SemesterState) {
-        panic!("listener threw");
-    }
-
-    fn on_sync_health(&self, _health: SyncHealth, _paused: Option<String>) {
-        panic!("listener threw");
-    }
-
-    fn on_fetch_all(&self, _running: bool) {
-        panic!("listener threw");
-    }
-    fn on_unseen_changes(&self, _count: u32) {}
-    fn on_phase(&self, _phase: AppPhase) {}
 }
 
 struct Counts(Mutex<u32>);
@@ -72,23 +50,11 @@ impl AppEvents for Counts {
         *self.0.lock().unwrap() += 1;
     }
 
-    fn on_activity(&self, _entries: Vec<ActivityEntry>) {}
-
-    fn on_consent(&self, _ask: ConsentAsk) {}
-
     fn on_handover_status(&self, _flow: String, _request_id: String, _status: HandoverStatus) {}
 
     fn is_flow_unattended(&self, _flow: String) -> bool {
         false
     }
-
-    fn on_semesters(&self, _state: SemesterState) {}
-
-    fn on_sync_health(&self, _health: SyncHealth, _paused: Option<String>) {}
-
-    fn on_fetch_all(&self, _running: bool) {}
-    fn on_unseen_changes(&self, _count: u32) {}
-    fn on_phase(&self, _phase: AppPhase) {}
 }
 
 fn offline() -> Problem {

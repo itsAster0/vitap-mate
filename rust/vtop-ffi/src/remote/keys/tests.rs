@@ -381,7 +381,21 @@ async fn the_sheet_shows_who_asked_and_a_no_sends_no_status() {
     let gate = consent::tests::no(&core);
     let answered = core.answer_session_request("f", "r1").await;
     assert_eq!(answered, Err(CoreError::ConsentDenied));
-    let asks = gate.handover_asks.lock().unwrap().clone();
+    // From the shell's every step: the sheet may expire before the gate looks.
+    let asks: Vec<_> = core
+        .events
+        .shell
+        .history()
+        .iter()
+        .filter_map(|view| match &view.consent {
+            consent::ConsentAsk::Handover {
+                ask,
+                phase: vmate_domain::policy::prompt_board::HandoverSheetPhase::Asking,
+                ..
+            } => Some(ask.clone()),
+            _ => None,
+        })
+        .collect();
     assert_eq!(asks.len(), 1);
     assert_eq!(asks[0].asked_at, Some(1_000));
     assert_eq!(asks[0].expires_at, Some(121_000));

@@ -474,14 +474,15 @@ impl Drop for Unattended<'_> {
     }
 }
 
-/// Pushes `on_fetch_all(false)` when a `FetchAll` run ends or is cancelled.
+/// Shows the shell a `FetchAll` run ended or was cancelled.
 struct FetchAllEvent<'a>(&'a Core);
 
 impl Drop for FetchAllEvent<'_> {
     fn drop(&mut self) {
         self.0
             .events
-            .tell("fetch_all", |listener| listener.on_fetch_all(false));
+            .shell
+            .update(|view| view.fetch_all_running = false);
     }
 }
 
@@ -515,7 +516,8 @@ impl Core {
                         .lock()
                         .unwrap_or_else(PoisonError::into_inner) = counts.clone();
                     core.events
-                        .tell("fetch_all", |listener| listener.on_fetch_all(true));
+                        .shell
+                        .update(|view| view.fetch_all_running = true);
                     let _done = FetchAllEvent(&core);
                     Ok(core
                         .clone()

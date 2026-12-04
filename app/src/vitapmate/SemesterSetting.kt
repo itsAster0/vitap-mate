@@ -19,9 +19,9 @@ import vitapmate.ui.shortSemesterName
 fun SemesterSetting() {
     var open by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(Unit) {
-        flow("semesters.open") { SemesterChoice.readCache(it) }
+        val cached = flow("semesters.open") { SemesterChoice.readCache(it) }
         // As the Flutter app's account card: fresh on every visit with Auto Refresh on.
-        if (SemesterChoice.semesters == null || Settings.autoRefresh) SemesterChoice.refresh("settings")
+        if (cached == null || Settings.autoRefresh) SemesterChoice.refresh("settings")
     }
     val list = SemesterChoice.semesters
     val hint = when {

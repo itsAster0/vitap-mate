@@ -1,9 +1,6 @@
 package vitapmate.data
 
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import vitapmate.core.ConsentAnswer
@@ -11,23 +8,18 @@ import vitapmate.core.ConsentAsk
 import vitapmate.domain.RegnoAnswer
 
 /**
- * UI mirror for Rust's "Share your registration number?" sheet (`regno.rs` / `consent.rs`):
- * Rust owns pending asks, timeouts and app-left dismissal, pushing through [AppEventsBridge].
+ * Rust's "Share your registration number?" sheet (`regno.rs` / `consent.rs`), from [AppStore]:
+ * Rust owns pending asks, timeouts and app-left dismissal.
  */
 object RegnoConsent {
-    class Request(val id: ULong, val flow: String)
+    data class Request(val id: ULong, val flow: String)
 
-    private val pendingState = MutableStateFlow<Request?>(null)
-
-    /** The active registration-number sheet, mirrored from Rust. */
-    val pending: StateFlow<Request?> = pendingState.asStateFlow()
-
-    internal fun onConsent(ask: ConsentAsk) {
-        pendingState.value = when (ask) {
+    /** The active registration-number sheet; Compose state. */
+    val pending: Request?
+        get() = when (val ask = AppStore.view.consent) {
             is ConsentAsk.Regno -> Request(ask.id, ask.flow)
             else -> null
         }
-    }
 
     /** Sends the student's answer (or Dismissed) to Rust. */
     fun answer(request: Request, answer: RegnoAnswer) {

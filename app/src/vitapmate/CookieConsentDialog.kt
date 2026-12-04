@@ -29,7 +29,7 @@ import vitapmate.ui.rememberHaptics
  */
 @Composable
 fun CookieConsentDialog() {
-    val pending by CookieConsent.pending.collectAsState()
+    val pending = CookieConsent.pending
     val request = pending.firstOrNull() ?: return
     var remember by remember(request) { mutableStateOf(true) }
     val answer = { send: Boolean -> CookieConsent.answer(request, if (send) CookieAnswer.Allow(remember) else CookieAnswer.Deny) }
@@ -83,7 +83,7 @@ fun CookieAskSetting(kind: CookieKind, title: String, tag: String) {
     val scope = rememberCoroutineScope()
     val haptics = rememberHaptics()
     var version by remember { mutableIntStateOf(0) }
-    val pending by CookieConsent.pending.collectAsState()
+    val pending = CookieConsent.pending
     // Read again after each dialog (a tick may have added the kind) and after a change here.
     val remembered by produceState<Boolean?>(null, version, pending.size) {
         value = orNull { coreFlow("consent.read") { c, f -> c.cookieConsentRemembered(f) } }?.contains(kind)

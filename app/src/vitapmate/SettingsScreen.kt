@@ -1,6 +1,9 @@
 package vitapmate
 
 import android.Manifest
+import vitapmate.data.AppStore
+import vitapmate.data.demo
+import vitapmate.data.rejected
 import android.content.pm.ApplicationInfo
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -32,7 +35,6 @@ import vitapmate.domain.SettingsHost
 import vitapmate.domain.SettingsPage
 import vitapmate.domain.SwitchKey
 import vitapmate.domain.settingsRows
-import vitapmate.data.AccountWatch
 import vitapmate.data.Downloads
 import vitapmate.data.SemesterChoice
 import vitapmate.data.Settings
@@ -85,9 +87,9 @@ fun SettingsScreen() {
     val promotable by rememberOnResume(true) { LiveUpdates.promotable(context) }
     // What already shows as a warning on a row, repeated at the top; each does what its row does.
     val needs = buildList {
-        if (AccountWatch.rejected) add(Need("Your account", "VTOP rejected the saved password", "account") { nav.push(Route.Screen(ACCOUNT)) })
+        if (AppStore.view.account.rejected) add(Need("Your account", "VTOP rejected the saved password", "account") { nav.push(Route.Screen(ACCOUNT)) })
         syncPaused()?.let { add(Need("Check for changes", "Paused: $it", "sync") { nav.push(Route.Settings(SettingsPage.NOTIFICATIONS)) }) }
-        if (!AccountWatch.demo) otpWarning()?.let { add(Need("OTP auto-fill", it, "otp") { otpSheet = true }) }
+        if (!AppStore.view.account.demo) otpWarning()?.let { add(Need("OTP auto-fill", it, "otp") { otpSheet = true }) }
         if (ClassMode.supported() && Settings.classMode && !dndAccess) add(Need("Allow Do Not Disturb access", "Nothing is silenced until you allow vitapmate", "class_mode") { ClassMode.allow(context) })
         if (LiveUpdates.supported() && Settings.liveUpdates && !promotable) add(Need("Allow Live updates", "Android shows them as plain notifications until you allow it", "live_updates") { allowLiveUpdates(context) })
     }
@@ -253,15 +255,15 @@ fun rememberSettingsRows(page: SettingsPage): List<SettingRow> {
     val livePromoted by rememberOnResume(true) { LiveUpdates.promotable(context) }
     val semesters = SemesterChoice.semesters
     val host = SettingsHost(
-        demo = AccountWatch.demo,
-        rejected = AccountWatch.rejected,
+        demo = AppStore.view.account.demo,
+        rejected = AppStore.view.account.rejected,
         liveUpdates = LiveUpdates.supported(),
         classMode = ClassMode.supported(),
         assistant = Build.VERSION.SDK_INT >= 36,
         httpEngine = Build.VERSION.SDK_INT >= 34,
         debuggable = context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0,
         otpReady = BackgroundSync.available(),
-        otpWarning = if (AccountWatch.demo) null else otpWarning(),
+        otpWarning = if (AppStore.view.account.demo) null else otpWarning(),
         dndAccess = dndAccess,
         livePromoted = livePromoted,
         semester = semesters?.items?.firstOrNull { it.id == semesters.selected }?.let(::shortSemesterName),

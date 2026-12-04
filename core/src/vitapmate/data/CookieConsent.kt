@@ -1,9 +1,6 @@
 package vitapmate.data
 
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import vitapmate.core.ConsentAnswer
@@ -13,11 +10,11 @@ import vitapmate.domain.CookieKind
 import vitapmate.domain.CookiePayload
 
 /**
- * UI mirror for Rust's cookie consent dialog (`consent.rs`): Rust owns pending prompts, coalescing,
- * timeouts and app-left cancellation, pushing the active prompt through [AppEventsBridge].
+ * Rust's cookie consent dialog (`consent.rs`), from [AppStore]: Rust owns pending prompts,
+ * coalescing, timeouts and app-left cancellation.
  */
 object CookieConsent {
-    class Request(
+    data class Request(
         val id: ULong,
         val flow: String,
         val kind: CookieKind,
@@ -26,17 +23,12 @@ object CookieConsent {
         val server: String,
     )
 
-    private val pendingState = MutableStateFlow<List<Request>>(emptyList())
-
-    /** The active cookie dialog (at most one), mirrored from Rust. */
-    val pending: StateFlow<List<Request>> = pendingState.asStateFlow()
-
-    internal fun onConsent(ask: ConsentAsk) {
-        pendingState.value = when (ask) {
+    /** The active cookie dialog (at most one); Compose state. */
+    val pending: List<Request>
+        get() = when (val ask = AppStore.view.consent) {
             is ConsentAsk.Cookie -> listOf(Request(ask.id, ask.flow, ask.kind, ask.payload, ask.action, ask.server))
             else -> emptyList()
         }
-    }
 
     /** Sends the student's answer (or Cancel) to Rust. */
     fun answer(request: Request, answer: CookieAnswer) {

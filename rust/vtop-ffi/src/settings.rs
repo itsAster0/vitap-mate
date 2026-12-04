@@ -7,7 +7,6 @@
 
 use std::collections::HashMap;
 use std::fs;
-use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
 
@@ -17,20 +16,28 @@ use vmate_domain::policy::settings_rows::{
     PrefValue, SettingChange, Settings, StoredSettings, apply_legacy, from_prefs,
 };
 
+use crate::shell::ShellHub;
 use crate::store::write_atomic;
 
 const FILE: &str = "settings.json";
 
-/// Hears every persisted change from [`SettingsStore`].
-#[uniffi::export(with_foreign)]
-pub trait SettingsListener: Send + Sync {
-    fn on_settings(&self, settings: Settings);
-}
-
 struct State {
     current: Settings,
     has_file: bool,
-    listener: Option<Arc<dyn SettingsListener>>,
+    /// The shells of the cores on this directory, told every change under the lock, in order.
+    shells: Vec<Weak<ShellHub>>,
+}
+
+impl State {
+    fn tell_shells(&mut self) {
+        self.shells.retain(|shell| match shell.upgrade() {
+            Some(shell) => {
+                shell.update(|view| view.set_settings(self.current.clone()));
+                true
+            }
+            None => false,
+        });
+    }
 }
 
 /// Process-wide cache of live stores keyed by directory, so `Settings.load` and `Core::open`
@@ -82,7 +89,7 @@ impl SettingsStore {
             state: Mutex::new(State {
                 current,
                 has_file,
-                listener: None,
+                shells: Vec::new(),
             }),
         });
         stores.insert(dir, Arc::downgrade(&store));
@@ -106,28 +113,18 @@ impl SettingsStore {
             .has_file
     }
 
-    pub fn set_listener(&self, listener: Arc<dyn SettingsListener>) {
-        self.state
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .listener = Some(listener);
-    }
-
-    /// Applies `change`, persists `settings.json` atomically, notifies the listener and returns
-    /// the updated snapshot.
+    /// Applies `change`, persists `settings.json` atomically, tells the shells and returns the
+    /// updated snapshot.
     pub fn set(&self, change: SettingChange) -> Settings {
-        let (snapshot, listener) = {
-            let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
-            state.current.apply(change);
-            let snapshot = state.current.clone();
-            if let Err(error) = self.persist(&snapshot) {
-                warn!(file = FILE, %error, "not saved");
-            } else {
-                state.has_file = true;
-            }
-            (snapshot, state.listener.clone())
-        };
-        notify(listener.as_deref(), snapshot.clone());
+        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        state.current.apply(change);
+        let snapshot = state.current.clone();
+        if let Err(error) = self.persist(&snapshot) {
+            warn!(file = FILE, %error, "not saved");
+        } else {
+            state.has_file = true;
+        }
+        state.tell_shells();
         snapshot
     }
 
@@ -135,15 +132,12 @@ impl SettingsStore {
     /// updates in-memory state if the disk write succeeds.
     pub fn import(&self, prefs: HashMap<String, PrefValue>) -> Result<Settings, CoreError> {
         let imported = from_prefs(&prefs);
-        let (snapshot, listener) = {
-            let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
-            self.persist(&imported)?;
-            state.current = imported.clone();
-            state.has_file = true;
-            (imported, state.listener.clone())
-        };
-        notify(listener.as_deref(), snapshot.clone());
-        Ok(snapshot)
+        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        self.persist(&imported)?;
+        state.current = imported.clone();
+        state.has_file = true;
+        state.tell_shells();
+        Ok(imported)
     }
 }
 
@@ -152,21 +146,27 @@ impl SettingsStore {
     /// Applies the `LEGACY_PREF_KEYS` values Kotlin found over the current settings and saves
     /// them; memory changes only once the file is written.
     pub fn import_legacy(&self, prefs: HashMap<String, PrefValue>) -> Result<Settings, CoreError> {
-        let (snapshot, listener) = {
-            let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
-            let mut next = state.current.clone();
-            apply_legacy(&mut next, &prefs);
-            self.persist(&next)?;
-            state.current = next.clone();
-            state.has_file = true;
-            (next, state.listener.clone())
-        };
-        notify(listener.as_deref(), snapshot.clone());
-        Ok(snapshot)
+        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut next = state.current.clone();
+        apply_legacy(&mut next, &prefs);
+        self.persist(&next)?;
+        state.current = next.clone();
+        state.has_file = true;
+        state.tell_shells();
+        Ok(next)
     }
 }
 
 impl SettingsStore {
+    /// Tells `shell` every change from now on (it starts with [`SettingsStore::get`]).
+    pub(crate) fn watch(&self, shell: &Arc<ShellHub>) {
+        self.state
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .shells
+            .push(Arc::downgrade(shell));
+    }
+
     fn persist(&self, settings: &Settings) -> Result<(), CoreError> {
         fs::create_dir_all(&self.dir)?;
         let stored = StoredSettings::from(settings);
@@ -175,15 +175,6 @@ impl SettingsStore {
         })?;
         write_atomic(&self.path, &bytes)?;
         Ok(())
-    }
-}
-
-fn notify(listener: Option<&dyn SettingsListener>, settings: Settings) {
-    let Some(listener) = listener else {
-        return;
-    };
-    if catch_unwind(AssertUnwindSafe(|| listener.on_settings(settings))).is_err() {
-        warn!("settings listener panicked");
     }
 }
 
