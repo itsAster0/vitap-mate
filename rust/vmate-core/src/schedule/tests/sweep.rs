@@ -564,13 +564,13 @@ fn batch_uses_only_batched_pages() {
     let done = lab.core.schedule.sweep.wait_done();
     lab.clock.wait_for_sleepers(1);
     // While sweep runs, its flow is marked unattended in consent.
-    if !lab.core.shared.consent().unattended.is_empty() {
+    if lab.core.shared.consent().machine.has_unattended() {
         ran_unattended.store(true, Ordering::SeqCst);
     }
     lab.clock.advance(QUIET_MS);
     assert_eq!(block_on(done).unwrap(), Step::Continue);
     assert!(ran_unattended.load(Ordering::SeqCst));
-    assert!(lab.core.shared.consent().unattended.is_empty());
+    assert!(!lab.core.shared.consent().machine.has_unattended());
     assert_eq!(
         lab.fake.batch_calls(),
         vec![vec!["attendance".to_owned(), "marks".to_owned()]]

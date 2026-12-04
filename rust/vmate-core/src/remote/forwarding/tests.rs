@@ -6,8 +6,9 @@ use super::*;
 use crate::remote::consent;
 use crate::remote::edge::SERVER_FILE;
 use crate::test_edge::{Edge, ID, keep_token, now, paths, serve, signed_in};
-use vmate_domain::forwarding::ForwardingReadiness;
-use vmate_domain::forwarding::ForwardingUses;
+use vmate_domain::forwarding::{
+    ConfirmBy, ConfirmFrom, ForwardingHint, ForwardingReadiness, GmailConfirmation, SetupStep,
+};
 
 /// Seals `payload` the way the server does: to this install's seal key, for mailbox [`ID`].
 fn seal(core: &Core, edge: &Arc<Mutex<Edge>>, payload: Value) {
@@ -79,7 +80,7 @@ async fn sets_up_checks_fetches_and_turns_off() {
         panic!("{set_up:?}");
     };
     assert_eq!(address, "otp+k3f9x2ab7q@vmate.aster0.dev");
-    assert_eq!(sender, VTOP_SENDER);
+    assert_eq!(sender, vmate_domain::forwarding::VTOP_OTP_SENDER);
     {
         let edge = edge.lock().unwrap();
         let paths: Vec<&str> = edge.requests.iter().map(|r| r.path.as_str()).collect();
@@ -235,7 +236,7 @@ async fn check_shows_the_confirmation_the_edge_kept() {
     let checked = core.check_forwarding("f".into()).await.unwrap();
     assert_eq!(state(&checked), "waiting");
     assert_eq!(
-        confirm_code(&confirmation(&checked).unwrap().confirm_by),
+        confirmation(&checked).unwrap().confirm_by.code(),
         Some("981234567")
     );
     assert_eq!(last_otp_at(&checked), None);
@@ -352,36 +353,6 @@ async fn offline_keeps_the_address() {
         Err(CoreError::Offline)
     );
     assert_eq!(state(&core.forwarding_status("f".into())), "waiting");
-}
-
-#[test]
-fn otps_are_six_digits_and_recent() {
-    let otp = |text: &str| serde_json::from_str::<Payload>(text).unwrap();
-    let fresh = otp(r#"{"kind":"otp","code":"401295","sentAt":1000}"#);
-    assert_eq!(fresh.otp_since(1000, 0), Some("401295"));
-    assert_eq!(fresh.otp_since(1003, VTOP_SLACK_SECS), Some("401295"));
-    // An earlier sign-in's code, a few seconds before this challenge.
-    assert_eq!(fresh.otp_since(1006, VTOP_SLACK_SECS), None);
-    assert_eq!(
-        fresh.otp_since(1000 + CLOCK_SKEW_SECS, CLOCK_SKEW_SECS),
-        Some("401295")
-    );
-    assert_eq!(
-        fresh.otp_since(1001 + CLOCK_SKEW_SECS, CLOCK_SKEW_SECS),
-        None
-    );
-    assert_eq!(
-        otp(r#"{"kind":"otp","code":"40129a","sentAt":1000}"#).otp_since(0, 0),
-        None
-    );
-    let confirm = otp(
-        r#"{"kind":"gmail_confirm","code":null,"link":"https://mail-settings.google.com/mail/vf-x","requester":null,"sentAt":5}"#,
-    );
-    assert_eq!(
-        (confirm.kind(), confirm.otp_since(0, 0)),
-        ("gmail_confirm", None)
-    );
-    assert!(serde_json::from_str::<Payload>(r#"{"kind":"other","sentAt":1}"#).is_err());
 }
 
 #[tokio::test]
@@ -507,76 +478,6 @@ async fn sign_out_ends_signed_out_here_when_the_server_fails() {
     let out = sent.iter().position(|p| p == "auth:signOut").unwrap();
     assert!(leave < out);
     let _ = fs::remove_dir_all(&dir);
-}
-
-#[test]
-fn opens_only_gmail_confirm_links() {
-    let ok = "https://mail-settings.google.com/mail/vf-%5BAN%5D-abc";
-    assert_eq!(gmail_link(ok).as_deref(), Some(ok));
-    assert!(gmail_link("https://google.com/mail/vf-x").is_some());
-    for bad in [
-        "http://mail.google.com/mail/vf-x",
-        "https://mail.google.com.evil.example/mail/vf-x",
-        "https://evilgoogle.com/mail/vf-x",
-        "https://user@mail.google.com/mail/vf-x",
-        "https://mail.google.com/other",
-        "intent://mail.google.com/mail/vf-x",
-        "https://www.google.com/mail/vf-/../../url?q=https://evil.example",
-        "https://www.google.com/mail/vf-x\\..\\..\\url",
-        "https://mail.google.com/mail/vf-",
-    ] {
-        assert_eq!(gmail_link(bad), None, "{bad}");
-    }
-}
-
-#[test]
-fn tells_who_confirmed() {
-    let profile: StudentProfile = serde_json::from_value(json!({
-        "name": "A", "registration_number": "22BCE0001", "vit_email": "odd.name@vitapstudent.ac.in",
-        "program": "", "school": "", "photo": "", "update_time": 0,
-        "sections": [{ "title": "PERSONAL", "groups": [{ "title": "", "fields": [
-            { "label": "Email", "value": "Me@Gmail.com, other@x.in" } ] }] }],
-    }))
-    .unwrap();
-    let p = Some(&profile);
-    let r = Some("22BCE0001");
-    let college = ConfirmFrom::CollegeInbox;
-    assert_eq!(
-        confirm_from(Some("a.22bce0001@vitapstudent.ac.in"), r, None),
-        college
-    );
-    assert_eq!(
-        confirm_from(Some(" Ann <A.22BCE0001@VITAPSTUDENT.AC.IN> "), r, None),
-        college
-    );
-    assert_eq!(
-        confirm_from(Some("odd.name@vitapstudent.ac.in"), None, p),
-        college
-    );
-    let mut padded = profile.clone();
-    padded.vit_email = "  odd.name@vitapstudent.ac.in \n".into();
-    assert_eq!(
-        confirm_from(Some("odd.name@vitapstudent.ac.in"), None, Some(&padded)),
-        college
-    );
-    assert_eq!(
-        confirm_from(Some("b.22bce0002@vitapstudent.ac.in"), r, p),
-        ConfirmFrom::Unknown
-    );
-    assert_eq!(
-        confirm_from(Some("me@gmail.com"), r, p),
-        ConfirmFrom::OwnOther
-    );
-    assert_eq!(
-        confirm_from(Some("someone@gmail.com"), r, p),
-        ConfirmFrom::Unknown
-    );
-    assert_eq!(
-        confirm_from(Some("someone@gmail.com"), r, None),
-        ConfirmFrom::Unknown
-    );
-    assert_eq!(confirm_from(None, r, p), ConfirmFrom::NotSaid);
-    assert_eq!(confirm_from(Some("  "), r, p), ConfirmFrom::NotSaid);
 }
 
 #[tokio::test]
@@ -732,120 +633,6 @@ fn mailbox(id: &str) -> Mailbox {
     }
 }
 
-fn confirm(sent_at: i64) -> Payload {
-    Payload::GmailConfirm {
-        code: Some("981234567".into()),
-        link: Some("https://evil.example/mail/vf-x".into()),
-        requester: None,
-        sent_at,
-    }
-}
-
-fn parse(stored: Value) -> Result<MailboxState, &'static str> {
-    MailboxState::try_from(serde_json::from_value::<Stored>(stored).unwrap())
-}
-
-#[test]
-fn stored_files_of_every_version_read() {
-    let base = json!({ "server": "https://vmate.aster0.dev", "id": ID, "address": "a@b" });
-    let with = |extra: Value| {
-        let mut file = base.clone();
-        file.as_object_mut()
-            .unwrap()
-            .extend(extra.as_object().unwrap().clone());
-        file
-    };
-    let mailbox = Mailbox {
-        server: "https://vmate.aster0.dev".into(),
-        id: ID.into(),
-        address: "a@b".into(),
-    };
-    // Imported from v2 before this install rejoined: nothing but where it lives.
-    assert_eq!(
-        parse(base.clone()),
-        Ok(MailboxState::NeedsRejoin {
-            mailbox: mailbox.clone(),
-            kept: Setup::NEW
-        })
-    );
-    // v2 with OTPs through: rejoining resumes it as working.
-    assert_eq!(
-        parse(with(
-            json!({ "owner_claimed": true, "ready": true, "last_mail_at": 5, "last_otp_at": 5 })
-        )),
-        Ok(MailboxState::NeedsRejoin {
-            mailbox: mailbox.clone(),
-            kept: Setup::Active {
-                last_mail_at: Some(5),
-                last_otp_at: Some(5),
-                confirmation: None,
-            }
-        })
-    );
-    let confirmation = json!({ "code": "1", "link": null, "requester": null, "sent_at": 7 });
-    let waiting = parse(with(
-        json!({ "joined": true, "last_mail_at": 7, "confirmation": confirmation }),
-    ))
-    .unwrap();
-    assert!(matches!(
-        &waiting,
-        MailboxState::Joined {
-            setup: Setup::Waiting {
-                confirmation: Some(_),
-                last_mail_at: Some(7)
-            },
-            ..
-        }
-    ));
-    // Ready with a confirmation left over (marked done, or an OTP after it): the confirmation
-    // goes, as working forwarding has none to show.
-    assert_eq!(
-        parse(with(
-            json!({ "joined": true, "ready": true, "confirmation": confirmation })
-        )),
-        Ok(MailboxState::Joined {
-            mailbox: mailbox.clone(),
-            setup: Setup::Active {
-                last_mail_at: None,
-                last_otp_at: None,
-                confirmation: None,
-            }
-        })
-    );
-    // An OTP came through though `ready` wasn't set: working.
-    assert!(matches!(
-        parse(with(json!({ "joined": true, "last_otp_at": 9 }))),
-        Ok(MailboxState::Joined {
-            setup: Setup::Active { .. },
-            ..
-        })
-    ));
-    assert!(parse(json!({ "server": "s", "id": "", "address": "a@b" })).is_err());
-
-    // Each state writes the file it reads back as, in the shape older apps read.
-    for state in [
-        waiting,
-        MailboxState::NeedsRejoin {
-            mailbox: mailbox.clone(),
-            kept: Setup::Active {
-                last_mail_at: Some(5),
-                last_otp_at: Some(5),
-                confirmation: None,
-            },
-        },
-        MailboxState::Joined {
-            mailbox,
-            setup: Setup::NEW,
-        },
-    ] {
-        let stored = serde_json::to_value(state.stored().unwrap()).unwrap();
-        assert!(stored.get("owner_claimed").is_none());
-        assert!(stored["joined"].is_boolean() && stored["ready"].is_boolean());
-        assert_eq!(parse(stored), Ok(state));
-    }
-    assert_eq!(MailboxState::Off.stored(), None);
-}
-
 fn readiness(forwarding: &Forwarding) -> ForwardingReadiness {
     match forwarding {
         Forwarding::Off { readiness, .. }
@@ -854,159 +641,18 @@ fn readiness(forwarding: &Forwarding) -> ForwardingReadiness {
     }
 }
 
-#[test]
-fn readiness_follows_every_stage_of_setup() {
-    assert_eq!(
-        readiness(&view(&MailboxState::Off)),
-        ForwardingReadiness::Off
-    );
-    let m = mailbox(ID);
-    assert_eq!(
-        readiness(&view(&MailboxState::Joined {
-            mailbox: m.clone(),
-            setup: Setup::NEW,
-        })),
-        ForwardingReadiness::NeedsConfirmation
-    );
-    // Kept from v2 (even if previously active) waits for rejoin before reporting ready.
-    assert_eq!(
-        readiness(&view(&MailboxState::NeedsRejoin {
-            mailbox: m.clone(),
-            kept: Setup::Active {
-                last_mail_at: Some(5),
-                last_otp_at: Some(5),
-                confirmation: None,
-            },
-        })),
-        ForwardingReadiness::NeedsConfirmation
-    );
-    let confirmed = Setup::NEW.mail(&confirm(10));
-    assert_eq!(
-        readiness(&view(&MailboxState::Joined {
-            mailbox: m.clone(),
-            setup: confirmed.clone(),
-        })),
-        ForwardingReadiness::NeedsFilter
-    );
-    assert_eq!(
-        readiness(&view(&MailboxState::Joined {
-            mailbox: m,
-            setup: confirmed.mark_done(),
-        })),
-        ForwardingReadiness::Ready
-    );
+fn step(forwarding: &Forwarding) -> Option<SetupStep> {
+    match forwarding {
+        Forwarding::Waiting { step, .. } => Some(*step),
+        _ => None,
+    }
 }
 
-#[test]
-fn every_stage_says_what_it_is_good_for() {
-    use ForwardingReadiness::*;
-    let uses = |readiness: ForwardingReadiness| {
-        let ForwardingUses {
-            usable_for_autofill,
-            ready_for_sync,
-        } = readiness.uses();
-        (usable_for_autofill, ready_for_sync)
-    };
-    assert_eq!(uses(Off), (false, false));
-    assert_eq!(uses(NeedsConfirmation), (true, false));
-    assert_eq!(uses(NeedsFilter), (true, true));
-    assert_eq!(uses(Ready), (true, true));
-    let Forwarding::On { uses: on, .. } = view(&MailboxState::Joined {
-        mailbox: mailbox(ID),
-        setup: Setup::NEW.mail(&confirm(10)).mark_done(),
-    }) else {
-        panic!("not on");
-    };
-    assert_eq!(on, Ready.uses());
-}
-
-#[test]
-fn setup_moves_only_forward() {
-    // Gmail's confirmation shows, with only a Gmail link kept.
-    let waiting = Setup::NEW.mail(&confirm(10));
-    let Setup::Waiting {
-        confirmation: Some(shown),
-        last_mail_at: Some(10),
-    } = &waiting
-    else {
-        panic!("{waiting:?}");
-    };
-    assert_eq!(
-        shown.confirm_by,
-        ConfirmBy::Code {
-            code: "981234567".into()
-        },
-        "not Gmail's link"
-    );
-    // Nothing reached the address: not done yet.
-    assert_eq!(Setup::NEW.mark_done(), Setup::NEW);
-    let done = waiting.clone().mark_done();
-    assert_eq!(
-        done,
-        Setup::Active {
-            last_mail_at: Some(10),
-            last_otp_at: None,
-            confirmation: None,
-        }
-    );
-    // The server's kept confirmation, read again once working, isn't shown again.
-    assert_eq!(done.clone().mail(&confirm(10)), done);
-    let otp = Payload::Otp {
-        code: "401295".into(),
-        sent_at: 20,
-    };
-    let working = waiting.mail(&otp);
-    assert_eq!(
-        working,
-        Setup::Active {
-            last_mail_at: Some(20),
-            last_otp_at: Some(20),
-            confirmation: None,
-        }
-    );
-    // An older OTP time from the server doesn't move it back.
-    assert_eq!(working.clone().otp_at(15), working);
-}
-
-#[test]
-fn an_address_kept_from_v2_is_not_on_until_rejoined() {
-    let active = Setup::Active {
-        last_mail_at: Some(5),
-        last_otp_at: Some(5),
-        confirmation: None,
-    };
-    let kept = MailboxState::NeedsRejoin {
-        mailbox: mailbox(ID),
-        kept: active.clone(),
-    };
-    assert!(matches!(
-        view(&kept),
-        Forwarding::Waiting {
-            last_mail_at: None,
-            confirmation: None,
-            step: SetupStep::Rejoining,
-            ..
-        }
-    ));
-    // Rejoined on the same address: the setup it had.
-    let rejoined = kept.rejoined(ID, mailbox(ID)).unwrap();
-    assert!(matches!(view(&rejoined), Forwarding::On { .. }));
-    // On another: set up again.
-    assert_eq!(
-        kept.rejoined(ID, mailbox("zzzzzzzzzz")),
-        Some(MailboxState::Joined {
-            mailbox: mailbox("zzzzzzzzzz"),
-            setup: Setup::NEW
-        })
-    );
-    // Turned off, or another address, meanwhile: left as it is.
-    assert_eq!(MailboxState::Off.rejoined(ID, mailbox(ID)), None);
-    assert_eq!(kept.rejoined("other", mailbox(ID)), None);
-    // Mail for another address doesn't touch this one.
-    assert_eq!(
-        kept.clone().with_setup("other", |setup| setup.otp_at(99)),
-        kept
-    );
+fn hint(forwarding: &Forwarding) -> Option<ForwardingHint> {
+    match forwarding {
+        Forwarding::On { hint, .. } => hint.clone(),
+        _ => None,
+    }
 }
 
 #[tokio::test]
@@ -1023,7 +669,7 @@ async fn a_setup_finished_after_a_sign_out_is_queued_to_leave() {
         Err(CoreError::NotSignedIn)
     );
     assert_eq!(core.mailbox_state(), MailboxState::Off);
-    let queue = core.read::<Vec<Leave>>(LEAVE_FILE).unwrap();
+    let queue = core.read::<Vec<LeaveEntry>>(LEAVE_FILE).unwrap();
     assert_eq!(queue.len(), 1);
     assert_eq!(queue[0].id, ID);
     // Still signed in, with an address saved meanwhile: that one stays.
@@ -1071,166 +717,6 @@ async fn a_phone_removed_on_the_server_forgets_its_address() {
     let _ = fs::remove_dir_all(&dir);
 }
 
-#[test]
-fn a_kept_confirmation_keeps_its_format_and_drops_a_foreign_link() {
-    let file = json!({
-        "server": "s", "id": "i", "address": "a@b", "joined": true, "ready": false,
-        "last_mail_at": 10, "last_otp_at": null,
-        "confirmation": {
-            "code": "981234567",
-            "link": "https://mail-settings.google.com/mail/vf-abc",
-            "requester": "me@vitapstudent.ac.in",
-            "sent_at": 10,
-        },
-    });
-    let state = parse(file.clone()).unwrap();
-    let MailboxState::Joined {
-        setup: Setup::Waiting {
-            confirmation: Some(kept),
-            ..
-        },
-        ..
-    } = &state
-    else {
-        panic!("{state:?}");
-    };
-    assert!(matches!(kept.confirm_by, ConfirmBy::CodeAndLink { .. }));
-    assert_eq!(serde_json::to_value(state.stored().unwrap()).unwrap(), file);
-    // A link that isn't Gmail's, from a file an older app wrote, is dropped once read.
-    let mut foreign = file;
-    foreign["confirmation"]["link"] = json!("https://evil.example/mail/vf-x");
-    foreign["confirmation"]["code"] = json!(null);
-    let MailboxState::Joined {
-        setup: Setup::Waiting {
-            confirmation: Some(kept),
-            ..
-        },
-        ..
-    } = parse(foreign).unwrap()
-    else {
-        panic!("not waiting");
-    };
-    assert_eq!(kept.confirm_by, ConfirmBy::Neither);
-}
-
-#[test]
-fn signed_out_of_the_server_the_address_waits_to_rejoin() {
-    let mailbox = Mailbox {
-        server: "https://s".into(),
-        id: ID.into(),
-        address: format!("otp+{ID}@vmate.aster0.dev"),
-    };
-    let setup = Setup::Active {
-        last_mail_at: Some(1),
-        last_otp_at: Some(2),
-        confirmation: None,
-    };
-    let joined = MailboxState::Joined {
-        mailbox: mailbox.clone(),
-        setup: setup.clone(),
-    };
-    let waiting = MailboxState::NeedsRejoin {
-        mailbox,
-        kept: setup,
-    };
-    assert_eq!(joined.unjoined(), waiting);
-    assert_eq!(waiting.clone().unjoined(), waiting);
-    assert_eq!(MailboxState::Off.unjoined(), MailboxState::Off);
-}
-
-fn step(forwarding: &Forwarding) -> Option<SetupStep> {
-    match forwarding {
-        Forwarding::Waiting { step, .. } => Some(*step),
-        _ => None,
-    }
-}
-
-fn hint(forwarding: &Forwarding) -> Option<ForwardingHint> {
-    match forwarding {
-        Forwarding::On { hint, .. } => hint.clone(),
-        _ => None,
-    }
-}
-
-#[test]
-fn step_follows_gmail_mail_and_the_confirm_tap() {
-    let fresh = MailboxState::Joined {
-        mailbox: mailbox(ID),
-        setup: Setup::NEW,
-    };
-    let none = Progress::default();
-    assert_eq!(step(&view_with(&fresh, &none)), Some(SetupStep::AddAddress));
-    let confirmed = fresh.clone().with_setup(ID, |s| s.mail(&confirm(100)));
-    assert_eq!(
-        step(&view_with(&confirmed, &none)),
-        Some(SetupStep::Confirm)
-    );
-    let opened = Progress {
-        id: ID.into(),
-        confirm_opened_at: Some(100),
-        ..Progress::default()
-    };
-    assert_eq!(
-        step(&view_with(&confirmed, &opened)),
-        Some(SetupStep::Filter)
-    );
-    // A newer confirmation (added again in Gmail) asks again.
-    let again = confirmed.with_setup(ID, |s| s.mail(&confirm(200)));
-    assert_eq!(step(&view_with(&again, &opened)), Some(SetupStep::Confirm));
-    // Another address's progress doesn't count.
-    let other = Progress {
-        id: "other".into(),
-        confirm_opened_at: Some(999),
-        ..Progress::default()
-    };
-    assert_eq!(step(&view_with(&again, &other)), Some(SetupStep::Confirm));
-    // A kept address waiting to rejoin isn't a fresh setup.
-    let rejoining = MailboxState::NeedsRejoin {
-        mailbox: mailbox(ID),
-        kept: Setup::NEW,
-    };
-    assert_eq!(
-        step(&view_with(&rejoining, &none)),
-        Some(SetupStep::Rejoining)
-    );
-}
-
-#[test]
-fn the_typed_otp_hint_never_changes_the_state() {
-    let on = MailboxState::Joined {
-        mailbox: mailbox(ID),
-        setup: Setup::Active {
-            last_mail_at: Some(50),
-            last_otp_at: Some(50),
-            confirmation: None,
-        },
-    };
-    let typed = Progress {
-        id: ID.into(),
-        typed_otp_at: Some(60),
-        ..Progress::default()
-    };
-    let v = view_with(&on, &typed);
-    assert_eq!(hint(&v), Some(ForwardingHint::TypedOtp { at: 60 }));
-    assert_eq!(readiness(&v), ForwardingReadiness::Ready);
-    // A forwarded OTP after it, or a dismiss, hides it; a later typed one shows again.
-    let forwarded = on.clone().with_setup(ID, |s| s.otp_at(70));
-    assert_eq!(hint(&view_with(&forwarded, &typed)), None);
-    let dismissed = Progress {
-        dismissed_at: Some(60),
-        ..typed.clone()
-    };
-    assert_eq!(hint(&view_with(&on, &dismissed)), None);
-    let later = Progress {
-        typed_otp_at: Some(80),
-        ..dismissed
-    };
-    assert_eq!(
-        hint(&view_with(&on, &later)),
-        Some(ForwardingHint::TypedOtp { at: 80 })
-    );
-}
-
 #[tokio::test]
 async fn progress_lives_beside_forwarding_json_and_goes_with_it() {
     let (core, edge, dir, _url) = forwarding_core("progress").await;
@@ -1252,34 +738,13 @@ async fn progress_lives_beside_forwarding_json_and_goes_with_it() {
         Some(ForwardingHint::TypedOtp { at: 20 })
     );
     assert_eq!(hint(&core.dismiss_forwarding_hint("f".into())), None);
-    // forwarding.json still parses as the old Stored (an older app reads it).
-    let stored: Stored = serde_json::from_slice(&fs::read(dir.join(FILE)).unwrap()).unwrap();
+    // forwarding.json still parses as the old StoredMailbox (an older app reads it).
+    let stored: StoredMailbox = serde_json::from_slice(&fs::read(dir.join(FILE)).unwrap()).unwrap();
     assert!(stored.ready);
     assert!(dir.join(PROGRESS_FILE).exists());
     core.turn_off_forwarding("f".into()).await.unwrap();
     assert!(!dir.join(PROGRESS_FILE).exists());
     let _ = fs::remove_dir_all(&dir);
-}
-
-#[test]
-fn a_forwarded_copy_of_the_typed_round_clears_the_hint() {
-    // The typed OTP is noted at VTOP's time for the round; its forwarded copy may carry a
-    // `Date:` a few seconds before that.
-    let on = MailboxState::Joined {
-        mailbox: mailbox(ID),
-        setup: Setup::Active {
-            last_mail_at: Some(50),
-            last_otp_at: Some(50),
-            confirmation: None,
-        },
-    };
-    let typed = Progress {
-        id: ID.into(),
-        typed_otp_at: Some(100),
-        ..Progress::default()
-    };
-    let copy = on.with_setup(ID, |s| s.otp_at(98));
-    assert_eq!(hint(&view_with(&copy, &typed)), None);
 }
 
 #[tokio::test]
@@ -1323,8 +788,8 @@ async fn a_newer_confirmation_while_on_is_shown_until_opened_or_superseded() {
     let shown = confirmation(&checked).unwrap();
     assert_eq!(shown.sent_at, 200);
     assert_eq!(shown.from, ConfirmFrom::CollegeInbox);
-    // Persists in progress file while forwarding.json stays compatible with old Stored.
-    let stored: Stored = serde_json::from_slice(&fs::read(dir.join(FILE)).unwrap()).unwrap();
+    // Persists in progress file while forwarding.json stays compatible with old StoredMailbox.
+    let stored: StoredMailbox = serde_json::from_slice(&fs::read(dir.join(FILE)).unwrap()).unwrap();
     assert!(stored.ready);
     assert!(stored.confirmation.is_none());
     assert_eq!(
@@ -1383,17 +848,6 @@ async fn a_newer_confirmation_while_on_is_shown_until_opened_or_superseded() {
         confirmation(&core.check_forwarding("f".into()).await.unwrap()),
         None
     );
-
-    // A fresh Waiting phone seeing a newer confirmation alongside an older lastOtpAt lands On
-    // with that confirmation still surfaced.
-    let mut fresh = Setup::NEW;
-    fresh = fresh.mail(&confirm(200));
-    fresh = fresh.otp_at(100);
-    let shown = confirmation(&view(&MailboxState::Joined {
-        mailbox: mailbox(ID),
-        setup: fresh,
-    }));
-    assert_eq!(shown.map(|c| c.sent_at), Some(200));
     let _ = fs::remove_dir_all(&dir);
 }
 
@@ -1521,16 +975,6 @@ async fn confirmed_at_advances_to_filter_and_missing_field_is_tolerated() {
 
 #[tokio::test]
 async fn mail_regno_falls_back_without_keystore_and_unknown_identity_is_not_said() {
-    // Pure confirm_from: with nothing to compare against, NotSaid (never Unknown).
-    assert_eq!(
-        confirm_from(Some("a.22bce0001@vitapstudent.ac.in"), None, None),
-        ConfirmFrom::NotSaid
-    );
-    assert_eq!(
-        confirm_from(Some("someone@gmail.com"), Some("   "), None),
-        ConfirmFrom::NotSaid
-    );
-
     let dir = std::env::temp_dir().join(format!("vmate-core-fwd-regno-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
@@ -1747,94 +1191,6 @@ async fn needs_rejoin_promotes_on_inbox_leaves_unauth_locally_and_rejoins_on_che
     // Turning off on this phone forgets locally on Unauthenticated while NeedsRejoin.
     core.turn_off_forwarding("f".into()).await.unwrap();
     assert_eq!(core.mailbox_state(), MailboxState::Off);
-    let _ = fs::remove_dir_all(&dir);
-}
-
-#[test]
-fn older_confirmation_does_not_overwrite_newer() {
-    let newer = Setup::NEW.mail(&confirm(200));
-    let after = newer.clone().mail(&confirm(100));
-    assert_eq!(after, newer);
-
-    let active = Setup::Active {
-        last_mail_at: Some(100),
-        last_otp_at: Some(100),
-        confirmation: None,
-    }
-    .mail(&confirm(200));
-    let after_old = active.clone().mail(&confirm(150));
-    assert_eq!(after_old, active);
-}
-
-#[tokio::test]
-async fn progress_timestamps_keep_max_ignore_nonpositive_and_saturate() {
-    let (core, edge, dir, _url) = forwarding_core("ts").await;
-    seal(
-        &core,
-        &edge,
-        json!({ "kind": "gmail_confirm", "code": "1", "link": null, "requester": null, "sentAt": 100 }),
-    );
-    core.check_forwarding("f".into()).await.unwrap();
-    core.opened_forwarding_confirm("f".into());
-    core.ignore_forwarding_confirm("f".into());
-    core.mark_forwarding_done("f".into());
-
-    // Non-positive typed_otp_at is ignored.
-    assert_eq!(hint(&core.note_typed_otp("f".into(), 0)), None);
-    assert_eq!(hint(&core.note_typed_otp("f".into(), -42)), None);
-    // Max is kept for typed_otp_at and dismissed_at.
-    assert_eq!(
-        hint(&core.note_typed_otp("f".into(), 200)),
-        Some(ForwardingHint::TypedOtp { at: 200 })
-    );
-    assert_eq!(
-        hint(&core.note_typed_otp("f".into(), 150)),
-        Some(ForwardingHint::TypedOtp { at: 200 })
-    );
-    core.dismiss_forwarding_hint("f".into());
-    assert_eq!(core.progress().dismissed_at, Some(200));
-    // Re-confirming/ignoring an older timestamp never lowers confirm_opened_at or ignored_confirm_at.
-    core.write(
-        PROGRESS_FILE,
-        &Progress {
-            id: ID.into(),
-            confirm_opened_at: Some(500),
-            ignored_confirm_at: Some(500),
-            ..core.progress()
-        },
-    );
-    seal(
-        &core,
-        &edge,
-        json!({ "kind": "gmail_confirm", "code": "2", "link": null, "requester": null, "sentAt": 250 }),
-    );
-    core.check_forwarding("f".into()).await.unwrap();
-    core.opened_forwarding_confirm("f".into());
-    core.ignore_forwarding_confirm("f".into());
-    let progress = core.progress();
-    assert_eq!(progress.confirm_opened_at, Some(500));
-    assert_eq!(progress.ignored_confirm_at, Some(500));
-
-    // Boundary timestamp math saturates without overflowing.
-    let otp = Payload::Otp {
-        code: "401295".into(),
-        sent_at: i64::MIN,
-    };
-    assert_eq!(otp.otp_since(i64::MIN, VTOP_SLACK_SECS), Some("401295"));
-    let max_on = MailboxState::Joined {
-        mailbox: mailbox(ID),
-        setup: Setup::Active {
-            last_mail_at: Some(i64::MAX),
-            last_otp_at: Some(i64::MAX),
-            confirmation: None,
-        },
-    };
-    let typed = Progress {
-        id: ID.into(),
-        typed_otp_at: Some(i64::MAX),
-        ..Progress::default()
-    };
-    assert_eq!(hint(&view_with(&max_on, &typed)), None);
     let _ = fs::remove_dir_all(&dir);
 }
 

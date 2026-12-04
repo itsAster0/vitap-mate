@@ -70,7 +70,7 @@ pub(crate) fn report_background_problem(core: &Core, error: &CoreError, flow: &s
 
 /// One Rust-initiated flow (`<src>.calendar`, `<src>.exams`, `sync.stale`): logs `start`, `done`,
 /// or `cancelled` (on drop) as Kotlin's `flow()` does, and registers unattended flows in
-/// [`crate::remote::consent::State::unattended`] until it ends or is dropped.
+/// [`crate::remote::consent::State::machine`] until it ends or is dropped.
 pub(crate) struct FlowRun<'a> {
     core: &'a Core,
     name: String,
@@ -90,7 +90,7 @@ impl<'a> FlowRun<'a> {
         let name = name.into();
         let started_ms = core.schedule.runtime.clock().now_ms();
         if unattended {
-            core.shared.consent().unattended.insert(id.clone());
+            core.shared.consent().machine.mark_unattended(id.clone());
         }
         log(
             "info",
@@ -116,7 +116,11 @@ impl<'a> FlowRun<'a> {
     pub(crate) fn done(mut self) {
         self.armed = false;
         if self.unattended {
-            self.core.shared.consent().unattended.remove(&self.id);
+            self.core
+                .shared
+                .consent()
+                .machine
+                .unmark_unattended(&self.id);
         }
         let ms = (self.core.schedule.runtime.clock().now_ms() - self.started_ms).to_string();
         log(
@@ -140,7 +144,11 @@ impl Drop for FlowRun<'_> {
             return;
         }
         if self.unattended {
-            self.core.shared.consent().unattended.remove(&self.id);
+            self.core
+                .shared
+                .consent()
+                .machine
+                .unmark_unattended(&self.id);
         }
         let ms = (self.core.schedule.runtime.clock().now_ms() - self.started_ms).to_string();
         log(

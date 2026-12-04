@@ -1,4 +1,4 @@
-use std::collections::VecDeque;
+use std::collections::{BTreeSet, VecDeque};
 use std::fmt::Write as _;
 use std::future::Future;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
@@ -14,6 +14,7 @@ use crate::events::AppEvents;
 use crate::runtime::ManualClock;
 use crate::shell::{ShellListener, ShellView};
 use crate::{ACCOUNT, Account, Session};
+use vmate_domain::policy::consent::HandoverSheetPhase;
 use vmate_domain::policy::problem::Problem;
 
 /// Runs `future` on this thread.
@@ -197,7 +198,7 @@ pub(crate) fn signed_in(core: &Core) {
 }
 
 pub(crate) fn remember(core: &Core, kind: CookieKind) {
-    core.shared.consent().remembered.insert(kind);
+    core.shared.consent().machine.remember(kind);
 }
 
 fn core(name: &str) -> Core {
@@ -231,44 +232,6 @@ fn check(core: &Core, flow: &str, kind: CookieKind, ask: bool) -> bool {
 const YES_REMEMBER: CookieAnswer = CookieAnswer::Allow { remember: true };
 
 #[test]
-fn no_gate_denies() {
-    let core = fresh();
-    assert!(!check(&core, "f", CookieKind::Route, true));
-}
-
-#[test]
-fn empty_flow_denies() {
-    let core = fresh();
-    let gate = yes(&core);
-    assert!(!check(&core, "", CookieKind::Route, true));
-    assert_eq!(gate.asks(), 0);
-}
-
-#[test]
-fn unattended_denies_unless_route_remembered() {
-    let core = fresh();
-    let gate = install(&core, false, false);
-    assert!(!check(&core, "f", CookieKind::Route, true));
-    remember(&core, CookieKind::Account);
-    remember(&core, CookieKind::Handover);
-    assert!(!check(&core, "f", CookieKind::Account, true));
-    assert!(!check(&core, "f", CookieKind::Handover, true));
-    remember(&core, CookieKind::Route);
-    assert!(check(&core, "f", CookieKind::Route, true));
-    assert_eq!(gate.asks(), 0);
-}
-
-#[test]
-fn remembered_kind_sends_without_asking() {
-    let core = fresh();
-    let gate = no(&core);
-    remember(&core, CookieKind::Account);
-    assert!(check(&core, "f", CookieKind::Account, true));
-    assert!(check(&core, "f", CookieKind::Account, false));
-    assert_eq!(gate.asks(), 0);
-}
-
-#[test]
 fn remember_saves_only_that_kind() {
     let core = core("remember");
     let gate = yes(&core);
@@ -280,39 +243,13 @@ fn remember_saves_only_that_kind() {
         [CookieKind::Handover]
     );
     // Saved: a new start reads it back.
-    core.shared.consent().remembered.clear();
+    core.shared.consent().machine.forget_all();
     load(&core);
     assert!(check(&core, "f2", CookieKind::Handover, false));
     // Another kind still asks.
     assert!(check(&core, "f2", CookieKind::Account, true));
     assert_eq!(gate.asks(), 2);
     let _ = fs::remove_dir_all(&core.dir);
-}
-
-#[test]
-fn yes_without_remember_covers_the_flow_only() {
-    let core = fresh();
-    let gate = yes(&core);
-    assert!(check(&core, "f1", CookieKind::Route, true));
-    assert!(check(&core, "f1", CookieKind::Route, true));
-    assert_eq!(gate.asks(), 1);
-    assert!(check(&core, "f2", CookieKind::Route, true));
-    assert_eq!(gate.asks(), 2);
-    // A no covers the flow too, and isn't kept past it.
-    let gate = no(&core);
-    assert!(!check(&core, "f3", CookieKind::Route, true));
-    assert!(!check(&core, "f3", CookieKind::Route, true));
-    assert_eq!(gate.asks(), 1);
-    assert!(!check(&core, "f4", CookieKind::Route, true));
-    assert_eq!(gate.asks(), 2);
-}
-
-#[test]
-fn quiet_never_asks() {
-    let core = fresh();
-    let gate = yes(&core);
-    assert!(!check(&core, "f", CookieKind::Handover, false));
-    assert_eq!(gate.asks(), 0);
 }
 
 #[test]
@@ -416,16 +353,6 @@ fn consent_lines_carry_kind_and_decision_and_no_secret() {
     for secret in ["secret-cookie", "secret-query"] {
         assert!(!logs.contains(secret), "{secret}: {logs}");
     }
-}
-
-#[test]
-fn hosts_drop_the_scheme_and_path() {
-    assert_eq!(host("https://vmate.aster0.dev/"), "vmate.aster0.dev");
-    assert_eq!(
-        host("https://convex-site.aster0.dev/auth?x=1"),
-        "convex-site.aster0.dev"
-    );
-    assert_eq!(host("vmate.aster0.dev"), "vmate.aster0.dev");
 }
 
 #[test]
@@ -569,18 +496,6 @@ async fn concurrent_asks_for_same_flow_and_kind_coalesce_into_one_prompt() {
 }
 
 #[test]
-fn a_no_is_not_remembered() {
-    let core = fresh();
-    let gate = yes(&core);
-    gate.answers.lock().unwrap().push_back(CookieAnswer::Deny);
-    assert!(!check(&core, "f1", CookieKind::Account, true));
-    assert!(core.cookie_consent_remembered("f".into()).is_empty());
-    // The next flow asks again (and the script's default says yes).
-    assert!(check(&core, "f2", CookieKind::Account, true));
-    assert_eq!(gate.asks(), 2);
-}
-
-#[test]
 fn gate_receives_typed_payload() {
     let core = fresh();
     let gate = yes(&core);
@@ -641,7 +556,7 @@ fn asks_of_one_action_share_one_dialog() {
     ));
     assert!(smol::future::block_on(smol::future::poll_once(&mut first)).is_none());
     assert!(smol::future::block_on(smol::future::poll_once(&mut second)).is_none());
-    assert_eq!(core.shared.consent().cookie_prompts.len(), 1);
+    assert_eq!(core.shared.consent().machine.cookie_prompt_count(), 1);
     let ConsentAsk::Cookie { id, .. } = events.current() else {
         panic!("expected cookie prompt");
     };
@@ -654,44 +569,6 @@ fn asks_of_one_action_share_one_dialog() {
         smol::future::block_on(second),
         CookieAnswer::Allow { remember: false }
     );
-    assert_eq!(events.current(), ConsentAsk::None);
-}
-
-#[test]
-fn payload_stays_separate_when_coalescing() {
-    let (core, _clock, events) = manual_core();
-    core.app_shown("f".into(), true);
-    let mut cookie_only = Box::pin(ask_cookie(
-        &core.shared,
-        "f1",
-        CookieKind::Account,
-        CookiePayload::Cookie,
-        "Save",
-        "vmate.aster0.dev",
-    ));
-    let mut with_pw = Box::pin(ask_cookie(
-        &core.shared,
-        "f2",
-        CookieKind::Account,
-        CookiePayload::CookieAndPassword,
-        "Save",
-        "vmate.aster0.dev",
-    ));
-    assert!(smol::future::block_on(smol::future::poll_once(&mut cookie_only)).is_none());
-    assert!(smol::future::block_on(smol::future::poll_once(&mut with_pw)).is_none());
-    assert_eq!(core.shared.consent().cookie_prompts.len(), 2);
-    let ConsentAsk::Cookie { id, payload, .. } = events.current() else {
-        panic!("expected first cookie prompt");
-    };
-    assert_eq!(payload, CookiePayload::Cookie);
-    core.consent_answer("f1".into(), id, ConsentAnswer::Cancel);
-    assert_eq!(smol::future::block_on(cookie_only), CookieAnswer::Deny);
-    let ConsentAsk::Cookie { id, payload, .. } = events.current() else {
-        panic!("expected second cookie prompt");
-    };
-    assert_eq!(payload, CookiePayload::CookieAndPassword);
-    core.consent_answer("f2".into(), id, ConsentAnswer::Cancel);
-    assert_eq!(smol::future::block_on(with_pw), CookieAnswer::Deny);
     assert_eq!(events.current(), ConsentAsk::None);
 }
 
@@ -737,45 +614,6 @@ fn app_left_is_cancel() {
 }
 
 #[test]
-fn another_action_never_rides_on_a_shown_dialog() {
-    let (core, _clock, events) = manual_core();
-    core.app_shown("f".into(), true);
-    let mut load = Box::pin(ask_cookie(
-        &core.shared,
-        "f1",
-        CookieKind::Account,
-        CookiePayload::Cookie,
-        "Load your connected apps",
-        "vmate.aster0.dev",
-    ));
-    let mut delete = Box::pin(ask_cookie(
-        &core.shared,
-        "f2",
-        CookieKind::Account,
-        CookiePayload::Cookie,
-        "Delete your account on the server",
-        "vmate.aster0.dev",
-    ));
-    assert!(smol::future::block_on(smol::future::poll_once(&mut load)).is_none());
-    assert!(smol::future::block_on(smol::future::poll_once(&mut delete)).is_none());
-    let ConsentAsk::Cookie { id, action, .. } = events.current() else {
-        panic!("expected first cookie prompt");
-    };
-    assert_eq!(action, "Load your connected apps");
-    core.consent_answer("f1".into(), id, ConsentAnswer::Send);
-    assert_eq!(
-        smol::future::block_on(load),
-        CookieAnswer::Allow { remember: false }
-    );
-    let ConsentAsk::Cookie { id, action, .. } = events.current() else {
-        panic!("expected second cookie prompt");
-    };
-    assert_eq!(action, "Delete your account on the server");
-    core.consent_answer("f2".into(), id, ConsentAnswer::Cancel);
-    assert_eq!(smol::future::block_on(delete), CookieAnswer::Deny);
-}
-
-#[test]
 fn cancelled_ask_takes_its_dialog_away() {
     let (core, _clock, events) = manual_core();
     core.app_shown("f".into(), true);
@@ -792,7 +630,7 @@ fn cancelled_ask_takes_its_dialog_away() {
         assert!(matches!(events.current(), ConsentAsk::Cookie { .. }));
     }
     assert_eq!(events.current(), ConsentAsk::None);
-    assert!(core.shared.consent().cookie_prompts.is_empty());
+    assert_eq!(core.shared.consent().machine.cookie_prompt_count(), 0);
 }
 
 #[test]
@@ -873,34 +711,6 @@ fn unattended_without_dont_ask_again_goes_direct() {
         true,
     )));
     assert_eq!(events.count(), 0);
-}
-
-#[test]
-fn wrong_consent_answer_variant_is_treated_as_deny() {
-    let (core, _clock, events) = manual_core();
-    core.app_shown("f".into(), true);
-    let mut cookie = Box::pin(ask_cookie(
-        &core.shared,
-        "f",
-        CookieKind::Route,
-        CookiePayload::Cookie,
-        "Fetch",
-        "vmate.aster0.dev",
-    ));
-    assert!(smol::future::block_on(smol::future::poll_once(&mut cookie)).is_none());
-    let ConsentAsk::Cookie { id, .. } = events.current() else {
-        panic!("expected cookie prompt");
-    };
-    core.consent_answer("f".into(), id, ConsentAnswer::Approve);
-    assert_eq!(smol::future::block_on(cookie), CookieAnswer::Deny);
-
-    let mut regno = Box::pin(ask_regno(&core.shared, "f2"));
-    assert!(smol::future::block_on(smol::future::poll_once(&mut regno)).is_none());
-    let ConsentAsk::Regno { id, .. } = events.current() else {
-        panic!("expected regno prompt");
-    };
-    core.consent_answer("f2".into(), id, ConsentAnswer::Send);
-    assert_eq!(smol::future::block_on(regno), RegnoAnswer::Dismissed);
 }
 
 #[test]

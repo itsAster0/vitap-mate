@@ -1,12 +1,19 @@
-//! The consent and sharing types the prompts use: which cookie a server route asks for, what the
-//! student answered, the stored consent and the decision a send was made under.
+//! The consent and sharing types and pure state machine: which cookie a server route asks for,
+//! what the student answered, prompt queuing/coalescing, flow-grant expiry, remembered kinds,
+//! handover sheet phases and the decision a send was made under.
 
-use std::collections::BTreeSet;
+use std::collections::btree_map::Entry;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
-use super::handover_board::HandoverAsk;
+use super::handover_board::{HandoverAsk, HandoverStatus, KeyKind};
+
+/// How long an answer covers the rest of its flow (one screen's pages, `sync.all`).
+pub const FLOW_GRANT_S: i64 = 120;
+/// Default consent prompt timeout in seconds when no tunable is configured.
+pub const DEFAULT_WAIT_SECS: i32 = 60;
 
 /// Why the VTOP session would leave the phone; each kind is remembered independently.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -217,61 +224,771 @@ impl fmt::Display for ConsentDecision {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
+/// The host of `url`, for the consent dialog ("vmate.aster0.dev").
+pub fn host(url: &str) -> String {
+    let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
+    rest.split(['/', '?']).next().unwrap_or(rest).to_owned()
+}
 
-    #[test]
-    fn stored_consent_json_roundtrips_with_snake_case_kinds() {
-        let wire = r#"{"remembered":["route","account","handover"]}"#;
-        let parsed: StoredConsent = serde_json::from_str(wire).unwrap();
-        assert_eq!(
-            parsed.remembered,
-            BTreeSet::from([CookieKind::Route, CookieKind::Account, CookieKind::Handover])
-        );
-        let reencoded = serde_json::to_string(&parsed).unwrap();
-        assert_eq!(
-            serde_json::from_str::<StoredConsent>(&reencoded).unwrap(),
-            parsed
-        );
-    }
+/// Converts the `CookieAsk` tunable (seconds) into a bounded wait duration in milliseconds.
+pub fn wait_ms(tunable_secs: i32) -> u64 {
+    u64::try_from(tunable_secs.max(1)).unwrap_or(60) * 1000
+}
 
-    #[test]
-    fn stored_format_roundtrips() {
-        let json = r#"{"remembered":["route","account","handover"]}"#;
-        let stored: StoredConsent = serde_json::from_str(json).unwrap();
-        assert_eq!(
-            stored.remembered,
-            BTreeSet::from([CookieKind::Route, CookieKind::Account, CookieKind::Handover])
-        );
-        assert_eq!(serde_json::to_string(&stored).unwrap(), json);
-        assert_eq!(
-            serde_json::from_str::<StoredConsent>(r#"{"remembered":[]}"#).unwrap(),
-            StoredConsent::default()
-        );
-    }
+/// Caps the handover sheet wait time against the request's `expires_at` (unix ms).
+pub fn handover_timeout_ms(wait_ms: u64, expires_at: Option<i64>, now_ms: i64) -> u64 {
+    expires_at.map_or(wait_ms, |exp| {
+        wait_ms.min(u64::try_from((exp - now_ms).max(0)).unwrap_or(0))
+    })
+}
 
-    #[test]
-    fn decisions_log_their_old_names_and_only_sent_sends() {
-        use ConsentDecision::{Denied, Sent};
-        let all = [
-            (
-                Sent(SentWhy::RememberedUnattended),
-                "sent_remembered_unattended",
-            ),
-            (Sent(SentWhy::Remembered), "sent_remembered"),
-            (Sent(SentWhy::Flow), "sent_flow"),
-            (Sent(SentWhy::Asked), "sent_asked"),
-            (Denied(DeniedWhy::NoGate), "denied_no_gate"),
-            (Denied(DeniedWhy::Unattended), "denied_unattended"),
-            (Denied(DeniedWhy::Flow), "denied_flow"),
-            (Denied(DeniedWhy::Quiet), "denied_quiet"),
-            (Denied(DeniedWhy::Asked), "denied_asked"),
-            (Denied(DeniedWhy::Error), "denied_error"),
-        ];
-        for (decision, name) in all {
-            assert_eq!(decision.to_string(), name);
-            assert_eq!(decision.is_sent(), name.starts_with("sent"));
-        }
+/// Maps a shell [`ConsentAnswer`] to a [`CookieAnswer`]; flags unexpected answer variants.
+pub fn map_cookie_answer(answer: ConsentAnswer) -> (CookieAnswer, bool) {
+    match answer {
+        ConsentAnswer::Send => (CookieAnswer::Allow { remember: false }, false),
+        ConsentAnswer::DontAskAgain => (CookieAnswer::Allow { remember: true }, false),
+        ConsentAnswer::Cancel => (CookieAnswer::Deny, false),
+        _ => (CookieAnswer::Deny, true),
     }
 }
+
+/// Maps a shell [`ConsentAnswer`] to a [`RegnoAnswer`]; flags unexpected answer variants.
+pub fn map_regno_answer(answer: ConsentAnswer) -> (RegnoAnswer, bool) {
+    match answer {
+        ConsentAnswer::Share => (RegnoAnswer::Share, false),
+        ConsentAnswer::NotNow => (RegnoAnswer::NotNow, false),
+        ConsentAnswer::Cancel => (RegnoAnswer::Dismissed, false),
+        _ => (RegnoAnswer::Dismissed, true),
+    }
+}
+
+/// Maps a shell [`ConsentAnswer`] to a handover approval boolean; flags unexpected variants.
+pub fn map_handover_answer(answer: ConsentAnswer) -> (bool, bool) {
+    match answer {
+        ConsentAnswer::Approve => (true, false),
+        ConsentAnswer::Deny | ConsentAnswer::Cancel => (false, false),
+        _ => (false, true),
+    }
+}
+
+/// Structured UI/audit log events emitted by [`ConsentMachine`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ConsentUiLog {
+    CookieShown {
+        flow: String,
+        kind: CookieKind,
+    },
+    CookieAnswered {
+        flow: String,
+        kind: CookieKind,
+        send: bool,
+        remember: bool,
+    },
+    RegnoShown {
+        flow: String,
+    },
+    RegnoAnswered {
+        flow: String,
+        answer: RegnoAnswer,
+    },
+    HandoverShown {
+        flow: String,
+        via: &'static str,
+        ip_seen: String,
+    },
+    HandoverAnswered {
+        flow: String,
+        approve: bool,
+    },
+    HandoverStatus {
+        flow: String,
+        status: &'static str,
+    },
+    UnexpectedAnswer {
+        id: u64,
+        prompt: &'static str,
+        answer: ConsentAnswer,
+    },
+}
+
+/// Effects returned by [`ConsentMachine`] transitions for the shell/runtime driver to execute.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ConsentEffect {
+    /// Push the updated prompt view to the shell.
+    Push(ConsentAsk),
+    /// Resolve all waiters attached to a cookie prompt.
+    ResolveCookie {
+        waiter_ids: Vec<u64>,
+        answer: CookieAnswer,
+    },
+    /// Resolve the waiter attached to a regno prompt.
+    ResolveRegno { prompt_id: u64, answer: RegnoAnswer },
+    /// Resolve the waiter attached to a handover prompt.
+    ResolveHandover { prompt_id: u64, approved: bool },
+    /// Emit a structured UI event or warning log.
+    Log(ConsentUiLog),
+}
+
+/// Result of evaluating a cookie send gate before prompting.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CookieGateCheck {
+    Decided(ConsentDecision),
+    WaitInFlight { waiter_id: u64 },
+    AskLeader,
+}
+
+/// Result of completing a leader cookie prompt in [`ConsentMachine::finish_cookie_check`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CookieCheckFinished {
+    pub leader_decision: ConsentDecision,
+    pub waiter_decision: ConsentDecision,
+    pub waiter_ids: Vec<u64>,
+    pub save_remembered: bool,
+}
+
+/// Result of evaluating a handover send gate before prompting.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HandoverGateCheck {
+    Decided(ConsentDecision),
+    Ask,
+}
+
+/// Result of opening (or coalescing into) a cookie prompt.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OpenedCookiePrompt {
+    pub prompt_id: u64,
+    pub waiter_id: u64,
+    pub effects: Vec<ConsentEffect>,
+}
+
+/// Result of opening a regno or handover prompt.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OpenedPrompt {
+    pub prompt_id: u64,
+    pub effects: Vec<ConsentEffect>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct PendingCookiePrompt {
+    id: u64,
+    flow: String,
+    kind: CookieKind,
+    payload: CookiePayload,
+    action: String,
+    server: String,
+    waiters: Vec<u64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct PendingRegnoPrompt {
+    id: u64,
+    flow: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct PendingHandoverPrompt {
+    id: u64,
+    flow: String,
+    ask: HandoverAsk,
+    phase: HandoverSheetPhase,
+    awaiting_answer: bool,
+}
+
+/// Pure consent state machine: prompt queue, coalescing, waiter bookkeeping, flow grants,
+/// remembered kinds and `ConsentAsk` projection. Zero I/O, zero locks, zero clocks.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct ConsentMachine {
+    remembered: BTreeSet<CookieKind>,
+    /// The answer in a flow, and when (unix seconds).
+    answered: BTreeMap<(String, CookieKind), (i64, bool)>,
+    /// Waiter ids for an in-flight `ask_cookie` of `(flow, kind)`, so concurrent calls share one prompt.
+    in_flight: BTreeMap<(String, CookieKind), Vec<u64>>,
+    /// Rust-marked unattended flows (background sync, sweep, tests).
+    unattended: BTreeSet<String>,
+    next_id: u64,
+    next_waiter: u64,
+    cookie_prompts: Vec<PendingCookiePrompt>,
+    regno_prompt: Option<PendingRegnoPrompt>,
+    handover_prompt: Option<PendingHandoverPrompt>,
+    last_pushed: ConsentAsk,
+}
+
+impl ConsentMachine {
+    fn alloc_id(&mut self) -> u64 {
+        self.next_id = self.next_id.saturating_add(1);
+        self.next_id
+    }
+
+    fn alloc_waiter(&mut self) -> u64 {
+        self.next_waiter = self.next_waiter.saturating_add(1);
+        self.next_waiter
+    }
+
+    /// Replaces the remembered set loaded from disk (`consent.json`).
+    pub fn load_remembered(&mut self, remembered: BTreeSet<CookieKind>) {
+        self.remembered = remembered;
+    }
+
+    /// Snapshot of the remembered kinds for persisting to `consent.json`.
+    pub fn stored(&self) -> StoredConsent {
+        StoredConsent {
+            remembered: self.remembered.clone(),
+        }
+    }
+
+    pub fn remembered(&self) -> Vec<CookieKind> {
+        self.remembered.iter().copied().collect()
+    }
+
+    pub fn is_remembered(&self, kind: CookieKind) -> bool {
+        self.remembered.contains(&kind)
+    }
+
+    pub fn remember(&mut self, kind: CookieKind) {
+        self.remembered.insert(kind);
+    }
+
+    pub fn forget_kind(&mut self, kind: CookieKind) {
+        self.remembered.remove(&kind);
+        self.answered.retain(|(_, answered), _| *answered != kind);
+    }
+
+    pub fn forget_all(&mut self) {
+        self.remembered.clear();
+        self.answered.clear();
+    }
+
+    pub fn mark_unattended(&mut self, flow: String) {
+        self.unattended.insert(flow);
+    }
+
+    pub fn unmark_unattended(&mut self, flow: &str) {
+        self.unattended.remove(flow);
+    }
+
+    pub fn is_unattended(&self, flow: &str) -> bool {
+        self.unattended.contains(flow)
+    }
+
+    pub fn has_unattended(&self) -> bool {
+        !self.unattended.is_empty()
+    }
+
+    /// Whether `flow` has the student on screen.
+    pub fn is_attended(
+        &self,
+        flow: &str,
+        shell_watching: bool,
+        on_screen: bool,
+        shell_unattended: bool,
+    ) -> bool {
+        !flow.is_empty()
+            && shell_watching
+            && on_screen
+            && !self.unattended.contains(flow)
+            && !shell_unattended
+    }
+
+    pub fn cookie_prompt_count(&self) -> usize {
+        self.cookie_prompts.len()
+    }
+
+    /// Highest-priority consent prompt to show now:
+    /// active handover asking > first cookie prompt > regno prompt > non-asking handover sheet.
+    pub fn current_ask(&self) -> ConsentAsk {
+        if let Some(handover) = &self.handover_prompt
+            && handover.phase == HandoverSheetPhase::Asking
+        {
+            return ConsentAsk::Handover {
+                id: handover.id,
+                flow: handover.flow.clone(),
+                ask: handover.ask.clone(),
+                phase: handover.phase.clone(),
+            };
+        }
+        if let Some(cookie) = self.cookie_prompts.first() {
+            return ConsentAsk::Cookie {
+                id: cookie.id,
+                flow: cookie.flow.clone(),
+                kind: cookie.kind,
+                payload: cookie.payload,
+                action: cookie.action.clone(),
+                server: cookie.server.clone(),
+            };
+        }
+        if let Some(regno) = &self.regno_prompt {
+            return ConsentAsk::Regno {
+                id: regno.id,
+                flow: regno.flow.clone(),
+            };
+        }
+        if let Some(handover) = &self.handover_prompt {
+            return ConsentAsk::Handover {
+                id: handover.id,
+                flow: handover.flow.clone(),
+                ask: handover.ask.clone(),
+                phase: handover.phase.clone(),
+            };
+        }
+        ConsentAsk::None
+    }
+
+    fn push_if_changed(&mut self, effects: &mut Vec<ConsentEffect>) {
+        let now = self.current_ask();
+        if now != self.last_pushed {
+            self.last_pushed = now.clone();
+            effects.push(ConsentEffect::Push(now));
+        }
+    }
+
+    /// Evaluates whether a cookie send for `(flow, kind)` is decided immediately, should wait on
+    /// an in-flight leader for the same `(flow, kind)`, or becomes the leader that asks.
+    pub fn begin_cookie_check(
+        &mut self,
+        flow: &str,
+        kind: CookieKind,
+        ask: bool,
+        shell_watching: bool,
+        is_attended: bool,
+        now_s: i64,
+    ) -> CookieGateCheck {
+        use ConsentDecision::{Denied, Sent};
+        self.answered
+            .retain(|_, (at, _)| now_s - *at < FLOW_GRANT_S);
+        if flow.is_empty() || !shell_watching {
+            return CookieGateCheck::Decided(Denied(DeniedWhy::NoGate));
+        }
+        if !is_attended {
+            // Only the route: account checks and handovers always have the student watching.
+            return CookieGateCheck::Decided(
+                if kind == CookieKind::Route && self.remembered.contains(&kind) {
+                    Sent(SentWhy::RememberedUnattended)
+                } else {
+                    Denied(DeniedWhy::Unattended)
+                },
+            );
+        }
+        if self.remembered.contains(&kind) {
+            return CookieGateCheck::Decided(Sent(SentWhy::Remembered));
+        }
+        let key = (flow.to_owned(), kind);
+        // Checked before `!ask`: a quiet call rides on a yes earlier in its flow. That holds
+        // while one flow sends for one action only.
+        match self.answered.get(&key) {
+            Some((_, true)) => return CookieGateCheck::Decided(Sent(SentWhy::Flow)),
+            Some((_, false)) => return CookieGateCheck::Decided(Denied(DeniedWhy::Flow)),
+            None => {}
+        }
+        if !ask {
+            return CookieGateCheck::Decided(Denied(DeniedWhy::Quiet));
+        }
+        match self.in_flight.entry(key) {
+            Entry::Occupied(mut entry) => {
+                let waiter_id = self.next_waiter.saturating_add(1);
+                self.next_waiter = waiter_id;
+                entry.get_mut().push(waiter_id);
+                CookieGateCheck::WaitInFlight { waiter_id }
+            }
+            Entry::Vacant(entry) => {
+                entry.insert(Vec::new());
+                CookieGateCheck::AskLeader
+            }
+        }
+    }
+
+    /// Records the leader's cookie prompt result and wakes any coalesced followers.
+    pub fn finish_cookie_check(
+        &mut self,
+        flow: &str,
+        kind: CookieKind,
+        answer: CookieAnswer,
+        now_s: i64,
+    ) -> CookieCheckFinished {
+        use ConsentDecision::{Denied, Sent};
+        let key = (flow.to_owned(), kind);
+        let send = matches!(answer, CookieAnswer::Allow { .. });
+        self.answered.insert(key.clone(), (now_s, send));
+        let save_remembered = if let CookieAnswer::Allow { remember: true } = answer {
+            self.remembered.insert(kind);
+            true
+        } else {
+            false
+        };
+        let waiter_ids = self.in_flight.remove(&key).unwrap_or_default();
+        let (leader_decision, waiter_decision) = if send {
+            (Sent(SentWhy::Asked), Sent(SentWhy::Flow))
+        } else {
+            (Denied(DeniedWhy::Asked), Denied(DeniedWhy::Flow))
+        };
+        CookieCheckFinished {
+            leader_decision,
+            waiter_decision,
+            waiter_ids,
+            save_remembered,
+        }
+    }
+
+    /// Frees the in-flight leader slot after the leader was cancelled before answering; returns
+    /// any queued follower waiter ids so their channels drop and they re-evaluate.
+    pub fn cancel_cookie_check(&mut self, flow: &str, kind: CookieKind) -> Vec<u64> {
+        self.in_flight
+            .remove(&(flow.to_owned(), kind))
+            .unwrap_or_default()
+    }
+
+    /// Evaluates whether a connected-app handover is already decided or needs the approve sheet.
+    pub fn check_handover(
+        &self,
+        flow: &str,
+        shell_watching: bool,
+        is_attended: bool,
+    ) -> HandoverGateCheck {
+        use ConsentDecision::{Denied, Sent};
+        if flow.is_empty() || !shell_watching {
+            HandoverGateCheck::Decided(Denied(DeniedWhy::NoGate))
+        } else if !is_attended {
+            HandoverGateCheck::Decided(Denied(DeniedWhy::Unattended))
+        } else if self.remembered.contains(&CookieKind::Handover) {
+            HandoverGateCheck::Decided(Sent(SentWhy::Remembered))
+        } else {
+            HandoverGateCheck::Ask
+        }
+    }
+
+    /// Enqueues a cookie prompt (coalescing identical `(kind, payload, action, server)` asks).
+    pub fn open_cookie_prompt(
+        &mut self,
+        flow: &str,
+        kind: CookieKind,
+        payload: CookiePayload,
+        action: &str,
+        server: &str,
+    ) -> OpenedCookiePrompt {
+        let waiter_id = self.alloc_waiter();
+        let mut effects = Vec::new();
+        let prompt_id = if let Some(existing) = self.cookie_prompts.iter_mut().find(|p| {
+            p.kind == kind && p.payload == payload && p.action == action && p.server == server
+        }) {
+            existing.waiters.push(waiter_id);
+            existing.id
+        } else {
+            let id = self.alloc_id();
+            self.cookie_prompts.push(PendingCookiePrompt {
+                id,
+                flow: flow.to_owned(),
+                kind,
+                payload,
+                action: action.to_owned(),
+                server: server.to_owned(),
+                waiters: vec![waiter_id],
+            });
+            effects.push(ConsentEffect::Log(ConsentUiLog::CookieShown {
+                flow: flow.to_owned(),
+                kind,
+            }));
+            id
+        };
+        self.push_if_changed(&mut effects);
+        OpenedCookiePrompt {
+            prompt_id,
+            waiter_id,
+            effects,
+        }
+    }
+
+    /// Removes a cancelled cookie waiter; closes the prompt if it was the last waiter.
+    pub fn drop_cookie_waiter(&mut self, prompt_id: u64, waiter_id: u64) -> Vec<ConsentEffect> {
+        if let Some(pos) = self.cookie_prompts.iter().position(|p| p.id == prompt_id)
+            && let Some(prompt) = self.cookie_prompts.get_mut(pos)
+        {
+            prompt.waiters.retain(|wid| *wid != waiter_id);
+            if prompt.waiters.is_empty() {
+                self.cookie_prompts.remove(pos);
+            }
+        }
+        let mut effects = Vec::new();
+        self.push_if_changed(&mut effects);
+        effects
+    }
+
+    /// Opens the registration-number prompt, dismissing any earlier open regno prompt.
+    pub fn open_regno_prompt(&mut self, flow: &str) -> OpenedPrompt {
+        let id = self.alloc_id();
+        let mut effects = Vec::new();
+        if let Some(old) = self.regno_prompt.replace(PendingRegnoPrompt {
+            id,
+            flow: flow.to_owned(),
+        }) {
+            effects.push(ConsentEffect::Log(ConsentUiLog::RegnoAnswered {
+                flow: old.flow,
+                answer: RegnoAnswer::Dismissed,
+            }));
+            effects.push(ConsentEffect::ResolveRegno {
+                prompt_id: old.id,
+                answer: RegnoAnswer::Dismissed,
+            });
+        }
+        effects.push(ConsentEffect::Log(ConsentUiLog::RegnoShown {
+            flow: flow.to_owned(),
+        }));
+        self.push_if_changed(&mut effects);
+        OpenedPrompt {
+            prompt_id: id,
+            effects,
+        }
+    }
+
+    /// Removes the regno prompt if `prompt_id` is still active.
+    pub fn drop_regno_prompt(&mut self, prompt_id: u64) -> Vec<ConsentEffect> {
+        if self
+            .regno_prompt
+            .as_ref()
+            .is_some_and(|p| p.id == prompt_id)
+        {
+            self.regno_prompt = None;
+        }
+        let mut effects = Vec::new();
+        self.push_if_changed(&mut effects);
+        effects
+    }
+
+    /// Opens a handover approve sheet, resolving any replaced asking prompt as denied.
+    pub fn open_handover_prompt(&mut self, flow: &str, ask: HandoverAsk) -> OpenedPrompt {
+        let id = self.alloc_id();
+        let via = ask.asker.as_ref().map_or("-", |a| match a.via {
+            KeyKind::Browser => "browser",
+            KeyKind::Mcp => "mcp",
+        });
+        let ip_seen = ask
+            .asker
+            .as_ref()
+            .and_then(|a| a.ip.as_ref())
+            .map_or_else(|| "null".to_owned(), |ip| ip.seen.to_string());
+        let mut effects = Vec::new();
+        if let Some(old) = self.handover_prompt.replace(PendingHandoverPrompt {
+            id,
+            flow: flow.to_owned(),
+            ask,
+            phase: HandoverSheetPhase::Asking,
+            awaiting_answer: true,
+        }) && old.awaiting_answer
+        {
+            effects.push(ConsentEffect::ResolveHandover {
+                prompt_id: old.id,
+                approved: false,
+            });
+        }
+        effects.push(ConsentEffect::Log(ConsentUiLog::HandoverShown {
+            flow: flow.to_owned(),
+            via,
+            ip_seen,
+        }));
+        self.push_if_changed(&mut effects);
+        OpenedPrompt {
+            prompt_id: id,
+            effects,
+        }
+    }
+
+    /// Removes an asking handover prompt if `prompt_id` is still in `Asking`.
+    pub fn drop_handover_prompt(&mut self, prompt_id: u64) -> Vec<ConsentEffect> {
+        if self
+            .handover_prompt
+            .as_ref()
+            .is_some_and(|p| p.id == prompt_id && p.phase == HandoverSheetPhase::Asking)
+        {
+            self.handover_prompt = None;
+        }
+        let mut effects = Vec::new();
+        self.push_if_changed(&mut effects);
+        effects
+    }
+
+    /// Moves a timed-out asking handover prompt to [`HandoverSheetPhase::Expired`].
+    pub fn expire_handover_prompt(&mut self, prompt_id: u64) -> Vec<ConsentEffect> {
+        if let Some(prompt) = self.handover_prompt.as_mut()
+            && prompt.id == prompt_id
+            && prompt.phase == HandoverSheetPhase::Asking
+        {
+            prompt.awaiting_answer = false;
+            prompt.phase = HandoverSheetPhase::Expired;
+        }
+        let mut effects = Vec::new();
+        self.push_if_changed(&mut effects);
+        effects
+    }
+
+    /// Updates the handover sheet phase for `request_id` after approval.
+    pub fn update_handover_status(
+        &mut self,
+        flow: &str,
+        request_id: &str,
+        status: &HandoverStatus,
+    ) -> Vec<ConsentEffect> {
+        let status_name = match status {
+            HandoverStatus::Fetching { .. } => "fetching",
+            HandoverStatus::Sent => "sent",
+            HandoverStatus::Failed { .. } => "failed",
+        };
+        let mut effects = vec![ConsentEffect::Log(ConsentUiLog::HandoverStatus {
+            flow: flow.to_owned(),
+            status: status_name,
+        })];
+        if let Some(prompt) = self.handover_prompt.as_mut()
+            && prompt.phase != HandoverSheetPhase::Asking
+            && prompt.ask.request_id == request_id
+        {
+            prompt.phase = match status {
+                HandoverStatus::Fetching { .. } => HandoverSheetPhase::Sending,
+                HandoverStatus::Sent => HandoverSheetPhase::Sent,
+                HandoverStatus::Failed { reason } => HandoverSheetPhase::Failed {
+                    reason: reason.clone(),
+                },
+            };
+        }
+        self.push_if_changed(&mut effects);
+        effects
+    }
+
+    /// Delivers the student's answer to prompt `id` (or closes a finished handover sheet).
+    pub fn answer(&mut self, id: u64, answer: ConsentAnswer) -> Vec<ConsentEffect> {
+        let mut effects = Vec::new();
+        if let Some(pos) = self.cookie_prompts.iter().position(|p| p.id == id) {
+            let prompt = self.cookie_prompts.remove(pos);
+            let (mapped, unexpected) = map_cookie_answer(answer);
+            if unexpected {
+                effects.push(ConsentEffect::Log(ConsentUiLog::UnexpectedAnswer {
+                    id,
+                    prompt: "cookie",
+                    answer,
+                }));
+            }
+            let (send, remember) = match mapped {
+                CookieAnswer::Allow { remember } => (true, remember),
+                CookieAnswer::Deny => (false, false),
+            };
+            effects.push(ConsentEffect::Log(ConsentUiLog::CookieAnswered {
+                flow: prompt.flow,
+                kind: prompt.kind,
+                send,
+                remember,
+            }));
+            effects.push(ConsentEffect::ResolveCookie {
+                waiter_ids: prompt.waiters,
+                answer: mapped,
+            });
+        } else if self.regno_prompt.as_ref().is_some_and(|p| p.id == id) {
+            if let Some(prompt) = self.regno_prompt.take() {
+                let (mapped, unexpected) = map_regno_answer(answer);
+                if unexpected {
+                    effects.push(ConsentEffect::Log(ConsentUiLog::UnexpectedAnswer {
+                        id,
+                        prompt: "regno",
+                        answer,
+                    }));
+                }
+                effects.push(ConsentEffect::Log(ConsentUiLog::RegnoAnswered {
+                    flow: prompt.flow,
+                    answer: mapped,
+                }));
+                effects.push(ConsentEffect::ResolveRegno {
+                    prompt_id: prompt.id,
+                    answer: mapped,
+                });
+            }
+        } else if self.handover_prompt.as_ref().is_some_and(|p| p.id == id) {
+            let asking = self
+                .handover_prompt
+                .as_ref()
+                .is_some_and(|p| p.phase == HandoverSheetPhase::Asking);
+            if asking {
+                let (approve, unexpected) = map_handover_answer(answer);
+                if unexpected {
+                    effects.push(ConsentEffect::Log(ConsentUiLog::UnexpectedAnswer {
+                        id,
+                        prompt: "handover",
+                        answer,
+                    }));
+                }
+                if approve {
+                    if let Some(prompt) = self.handover_prompt.as_mut() {
+                        prompt.phase = HandoverSheetPhase::Sending;
+                        let flow = prompt.flow.clone();
+                        let prompt_id = prompt.id;
+                        let resolve = std::mem::replace(&mut prompt.awaiting_answer, false);
+                        effects.push(ConsentEffect::Log(ConsentUiLog::HandoverAnswered {
+                            flow,
+                            approve: true,
+                        }));
+                        if resolve {
+                            effects.push(ConsentEffect::ResolveHandover {
+                                prompt_id,
+                                approved: true,
+                            });
+                        }
+                    }
+                } else if let Some(prompt) = self.handover_prompt.take() {
+                    effects.push(ConsentEffect::Log(ConsentUiLog::HandoverAnswered {
+                        flow: prompt.flow,
+                        approve: false,
+                    }));
+                    if prompt.awaiting_answer {
+                        effects.push(ConsentEffect::ResolveHandover {
+                            prompt_id: prompt.id,
+                            approved: false,
+                        });
+                    }
+                }
+            } else if matches!(answer, ConsentAnswer::Cancel | ConsentAnswer::Deny) {
+                self.handover_prompt = None;
+            }
+        }
+        self.push_if_changed(&mut effects);
+        effects
+    }
+
+    /// Cancels every open question when the app leaves the screen. A sending/finished handover
+    /// sheet stays for its result.
+    pub fn on_app_left(&mut self) -> Vec<ConsentEffect> {
+        let mut effects = Vec::new();
+        for prompt in self.cookie_prompts.drain(..) {
+            effects.push(ConsentEffect::Log(ConsentUiLog::CookieAnswered {
+                flow: prompt.flow,
+                kind: prompt.kind,
+                send: false,
+                remember: false,
+            }));
+            effects.push(ConsentEffect::ResolveCookie {
+                waiter_ids: prompt.waiters,
+                answer: CookieAnswer::Deny,
+            });
+        }
+        if let Some(prompt) = self.regno_prompt.take() {
+            effects.push(ConsentEffect::Log(ConsentUiLog::RegnoAnswered {
+                flow: prompt.flow,
+                answer: RegnoAnswer::Dismissed,
+            }));
+            effects.push(ConsentEffect::ResolveRegno {
+                prompt_id: prompt.id,
+                answer: RegnoAnswer::Dismissed,
+            });
+        }
+        if self
+            .handover_prompt
+            .as_ref()
+            .is_some_and(|p| p.phase == HandoverSheetPhase::Asking)
+            && let Some(prompt) = self.handover_prompt.take()
+            && prompt.awaiting_answer
+        {
+            effects.push(ConsentEffect::ResolveHandover {
+                prompt_id: prompt.id,
+                approved: false,
+            });
+        }
+        self.push_if_changed(&mut effects);
+        effects
+    }
+}
+
+#[cfg(test)]
+mod tests;

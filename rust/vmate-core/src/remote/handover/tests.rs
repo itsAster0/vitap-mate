@@ -232,8 +232,8 @@ async fn past_its_limit_the_answer_is_dropped_and_only_the_timeout_sent() {
         !core
             .shared
             .consent()
-            .remembered
-            .contains(&CookieKind::Handover)
+            .machine
+            .is_remembered(CookieKind::Handover)
     );
 }
 
