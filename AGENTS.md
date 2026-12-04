@@ -6,13 +6,15 @@ caches them on the phone. The UI is Compose Multiplatform, built with the Kotlin
 Toolchain (no Gradle), over a Rust core through BoltFFI (JNI, no JNA). It runs
 on Android only.
 
-**Rust is the app; Kotlin is a shell.** Pure domain models, calculations and
-state machines live in `rust/vmate-domain`; OS-neutral runtime orchestration,
-cache, page state, fetch queue, open-app sweep, sync, settings, consent, OTP
-auto-fill, teardown, Gmail and docs live in `rust/vmate-core`; `rust/vmate-ffi`
-exposes them over BoltFFI (`libvmate_ffi.so`, `VmateFfi.kt`, Swift-ready).
-Kotlin draws screens, holds temporary UI state, and supplies 4 coarse host ports
-(`NetPort`, `CookiePort`, `SecretPort`, `SystemPort`) plus platform listeners.
+**Rust is the app; Kotlin is a shell.** Pure VIT-AP academic calculations and
+view models live in `rust/vtop-analytics` (shared with `vtop-mcp`); pure app
+domain models and state machines live in `rust/vmate-domain`; OS-neutral runtime
+orchestration, cache, delta-aware page watches, fetch queue, open-app sweep,
+sync, settings, consent, OTP auto-fill, teardown, Gmail and docs live in
+`rust/vmate-core`; `rust/vmate-ffi` exposes them over BoltFFI 0.32.1
+(`libvmate_ffi.so`, `VmateFfi.kt` ~1.0 MiB, Swift-ready). Kotlin draws screens,
+holds temporary UI state, and supplies 4 coarse host ports (`NetPort`,
+`CookiePort`, `SecretPort`, `SystemPort`) plus platform listeners.
 
 Read `rust/ARCHITECTURE.md` (the crates, the routes from the phone, UDP mode,
 deploys) and `backend/README.md` (the Convex functions) before you change the
@@ -39,48 +41,83 @@ Agents never open PRs or issues, push, or deploy unless asked.
 ```
 project.yaml          Kotlin Toolchain project: one module per layer and feature
 kotlin kotlin.bat     toolchain wrapper (./kotlin build, run, test)
-app/                  shell: feature registry (Features.kt), nav, More, Settings, Connection,
-                      Account, Connected apps, About, Developer, Inspector, MainActivity;
-                      res/, jniLibs/ (built, gitignored)
-core/                 vitapmate.core: generated BoltFFI bindings (VmateFfi.kt, do not edit)
+app/                  thin composition root (27 Kotlin files): feature registry (Features.kt),
+                      Nav.kt, Shell.kt, MoreScreen.kt, MainActivity.kt, background sync/push/
+                      live updates, proguard-rules.pro (BoltFFI JNI keep rules); res/, jniLibs/
+                      (built, gitignored)
+widgets/              Android home-screen widgets (AttendanceWidget, ExamsWidget, MessWidget,
+                      TimetableWidget, Widgets)
+core/                 vitapmate.core: generated BoltFFI bindings (VmateFfi.kt, ~1.0 MiB, do not edit)
                       vitapmate.host: Android implementations of the 4 host ports
                       (AndroidNetPort, AndroidHttp, AndroidHttpEngine, AndroidUdp,
                       AndroidSecretPort, AndroidSystemPort)
-                      vitapmate.data: mirrors and I/O helpers: AppCore, AppStore
-                      (Rust's ShellView push), AppEventsBridge, rememberPage (over
-                      Rust's page watch), VtopCookies (CookiePort), Downloads and Docs
-                      (file I/O only)
-                      vitapmate.observability: Log, flow(), activity history, state dump
+                      vitapmate.data: lean mirrors reading AppStore.view directly and I/O
+                      helpers: AppCore, AppStore (Rust's ShellView push including docs/gmail/
+                      forwarding), rememberPage (over delta-aware PageSnapshot), Consent,
+                      VtopCookies (CookiePort), Downloads and Docs (SAF/file I/O only)
+                      vitapmate.observability: Log, flow(), Inspector, StateDump, StateRegistry
 design/               vitapmate.ui: theme, shared components, PageScaffold, Feature type
-features/<name>/      one feature per module (module.yaml + src/vitapmate/features/<name>/)
-rust/                 12-crate Cargo workspace
-  vtop-proto/         sans-I/O parsers, types, VITAP_INTERMEDIATE_CA_PEM (sectigo_dv_r36.pem)
-                      and HTTP shapes as page machines
-  vtop-client/        VTOP client that runs vtop-proto's machines over a Transport
-                      (#![forbid(unsafe_code)], async_lock::RwLock, optional reqwest feature)
-  vmate-shared/       formats the app, engine and backend share (device_sig, mail_seal,
-                      tokens, page_dictionary) and golden vectors
-  vtop-tlsn/          TLSNotary account proof of /vtop/content (prover in app, verifier in vtop-verifier)
-  vm1/                Noise IK + Reed-Solomon UDP transport for slow, lossy links (0 VTOP logic)
-  vm1-gateway/        UDP-to-HTTPS relay on the Linode fedora-in-maa
-  vtop-engine/        the engine binary: sign-in, CAPTCHA, fetch and parse; on hawk (deploy/hawk)
-  vtop-verifier/      stateless TLSNotary verifier binary
-  vtop-mcp/           MCP tools the engine serves behind the backend's /mcp
-  vmate-domain/       pure app domain (0 I/O, 0 async, 0 SystemTime, clippy.toml-enforced,
-                      #![cfg_attr(not(feature = "ffi"), forbid(unsafe_code))]): redacting
-                      secret newtypes (foundations/secret.rs), page models, calculators,
-                      wrapped, policy, settings, docs, session_phase, otp_autofill, consent,
-                      contract; optional ffi feature for BoltFFI
-  vmate-core/         OS-neutral app runtime and orchestration (0 FFI, 0 target_os cfg,
-                      #![forbid(unsafe_code)]): Core, cache, session, routes (remote/route.rs),
-                      UDP (remote/udp.rs), server account (remote/server.rs), Convex wire codec
-                      (convex/wire.rs), ShellHub (shell.rs), PageWatch (page_watch.rs), WsHub
-                      (host.rs), otp_autofill.rs, teardown.rs, schedule/, obs.rs, optional
-                      proof and udp features
-  vmate-ffi/          thin BoltFFI 0.32.1 staticlib (libvmate_ffi.so, VmateFfi.kt,
-                      rust/boltffi.toml + rust/boltffi.dev.toml), calling only vmate-core's
-                      public API (lauxlib rule), async catch_unwind wrappers, Android LogSink /
-                      Perfetto ATrace (android_log.rs)
+features/<name>/      17 feature modules (module.yaml + src/vitapmate/features/<name>/):
+                      settings, account, developer, plus 14 VTOP/app feature modules
+rust/                 15-crate Cargo workspace
+  vtop-proto/         sans-I/O VTOP HTML parsers, page machines, PageSpec, frozen cache/wire
+                      types, VITAP_INTERMEDIATE_CA_PEM (assets/sectigo_dv_r36.pem), canonical
+                      dates (MONTHS, Weekday, iso_date, IST math), VTOP_HOST/VTOP_ORIGIN/
+                      VTOP_OTP_SENDER, gmail parser locked to vmate-shared/vectors/otp_mail.json
+  vtop-analytics/     pure VIT-AP academic calculations & view models (attendance 75% buffers/
+                      outlook, timetable/next-class, GPA/grade planner, marks weights, exams,
+                      calendar, outings, biometric, course page, profile, wrapped, changes diff);
+                      depends only on vtop-proto, optional ffi feature,
+                      #![cfg_attr(not(feature = "ffi"), forbid(unsafe_code))], clippy.toml
+                      banning I/O/clock; consumed by phone (vmate-domain/vmate-core/vmate-ffi)
+                      and server (vtop-mcp)
+  vtop-client/        VTOP HTTP/session/auth/OTP client + unified transport-agnostic
+                      gmail::GmailClient over Transport, async_lock::RwLock in sync.rs,
+                      #![forbid(unsafe_code)], optional reqwest feature
+  vtop-tlsn/          TLSNotary account proof of /vtop/content (using vtop_proto::http::cookie_pairs
+                      and VITAP_INTERMEDIATE_CA_PEM; prover in app, verifier in vtop-verifier)
+  vtop-mcp/           MCP tools served by vtop-engine behind the backend's /mcp, enriched with
+                      vtop-analytics (precomputed attendance buffers, GPA, merged timetable
+                      slots, outings, etc.)
+  vtop-engine/        server engine binary: sign-in, CAPTCHA, fetch and parse; on hawk
+                      (deploy/hawk), using vmate-server, vtop-client, vtop-mcp, and
+                      vmate-shared (with compress feature)
+  vtop-verifier/      stateless TLSNotary verifier binary (uses vmate-server)
+  vmate-server/       server-only shared boilerplate: init_tracing, EnvConfig, bind_dual_stack,
+                      shutdown_signal, optional http feature (healthz, bearer_token);
+                      #![forbid(unsafe_code)]; never compiled for Android
+  vmate-shared/       shared app↔engine↔backend crypto/envelopes (device_sig, mail_seal,
+                      tokens, account, engine, mailbox, wire_page), page_dictionary (optional
+                      compress feature for brotli pack/unpack), and golden vectors
+                      (device_sig, mail_seal, tokens, engine, server_codes, otp_mail)
+  vm1/                Noise IK + Reed-Solomon UDP transport for slow, lossy links
+                      (filesystem-free via StateStore trait, 0 workspace deps)
+  vm1-gateway/        UDP-to-HTTPS relay binary on the Linode fedora-in-maa (uses vmate-server,
+                      no axum)
+  convex-client/      standalone typed Convex WebSocket/JSON sync client (0 workspace deps,
+                      #![forbid(unsafe_code)], pruned of unused optimistic-update machinery)
+  vmate-domain/       pure app domain (0 I/O/async/clock, clippy.toml-enforced,
+                      #![cfg_attr(not(feature = "ffi"), forbid(unsafe_code))], optional ffi
+                      feature): modularized into account, activity, biometric_job, dev,
+                      forwarding (MailboxState/Progress reducers), gmail, guides, host, now,
+                      server, shell, foundations/ (redacting secret newtypes in secret.rs,
+                      docs.rs, session_phase.rs), pages/ (app_files, mess_menu, nav_tabs,
+                      vtop_assets), and policy/ (including pure ConsentMachine)
+  vmate-core/         OS-neutral app runtime & orchestration (#![forbid(unsafe_code)], 0 FFI,
+                      0 target_os cfg): Core, cache, session, routes (remote/route.rs), UDP
+                      (remote/udp.rs, DirStore over sole store::write_atomic), server account
+                      (remote/server.rs), cohesive otp/ and sync/ behind PageFetcher, ShellHub
+                      pushing ShellView (including docs/gmail/forwarding), delta-aware PageWatch
+                      pushing PageSnapshot { status, content: Option<PageContent> }, WsHub
+                      (host.rs), teardown.rs, obs.rs, optional proof and udp plugins
+  vmate-ffi/          thin BoltFFI 0.32.1 staticlib split by domain (lib.rs, pages.rs,
+                      account.rs, remote.rs, tools.rs, host.rs, android_log.rs): 174 exports
+                      with typed action enums (DocAction, DownloadAction, DevAction,
+                      ForwardingAction, KeyAction, ServerAction, OutingAction, ChangesAction),
+                      VmateFfi.kt (~1.0 MiB), lauxlib rule (calling only vmate-core's public
+                      API), async catch_unwind wrappers, Android LogSink / Perfetto ATrace
+packages/edge-kit/    @vmate/edge-kit: zero-dep Web-Standard TypeScript shared by backend/,
+                      mail/, proxy/, extension/ (errors.ts, http.ts, mailbox.ts, vtop.ts)
 backend/              self-hosted Convex (TypeScript, bun): all server state; the phone's one socket
 mail/                 Cloudflare Email Worker: hands forwarded mail to the backend, keeps nothing
 proxy/                Cloudflare Worker vmate-proxy: VTOP behind a compressing proxy (the Proxy route)
@@ -94,17 +131,18 @@ keystore/             release keystore (gitignored; never read or print it)
 
 | Change | Place |
 |---|---|
-| New VTOP page | Parser in `rust/vtop-proto/src/parser/`, its machine in `rust/vtop-proto/src/pages.rs`, and a `PageSpec` (name, args, cache file, machine) in `rust/vtop-proto/src/spec.rs`, listed in `spec::each`. `vtop-client` runs it with `VtopClient::fetch(&spec, &query)` and `vtop-engine` serves everything in `spec::each`, so a read page needs nothing in `vtop-client` or `vtop-engine` (writes and downloads keep a method in `rust/vtop-client/src/client/`). Pure view records and calculations go in `rust/vmate-domain/src/pages/` (`#[cfg_attr(feature = "ffi", boltffi::data)]`); `cached_x` and `fetch_x` go in `rust/vmate-core/src/pages/<feature>.rs` (`fetch_x` calls `Core::fetch(&spec::X, ...)` to cache under the picked semester, `Core::page` for uncached, `cached_x` reads with `read_page`); typed `#[boltffi::export]` forwarders on `Core` (flow id first) go in `rust/vmate-ffi/src/lib.rs`. Both go by the chosen route, so the server routes fetch it too. Never rename a spec's name, args or file: old apps and the deployed engine use them. Then run `mise run rust-android`. |
-| Use a VTOP page in a feature | `rememberPage(PageId.X, { c, f -> c.cachedX(f) })` in the screen, drawn with `PageScaffold` (see `core/src/vitapmate/data/Page.kt`). Rust's page watch decides when to fetch; a new page adds its `PageId` variant in `rust/vmate-domain/src/policy/page_state.rs` and its fetch and cached time row in `rust/vmate-core/src/page_watch.rs`. |
+| New VTOP page | Parser in `rust/vtop-proto/src/parser/`, its machine in `rust/vtop-proto/src/pages.rs`, and a `PageSpec` (name, args, cache file, machine) in `rust/vtop-proto/src/spec.rs`, listed in `spec::each`. `vtop-client` runs it with `VtopClient::fetch(&spec, &query)` and `vtop-engine` serves everything in `spec::each`, so a read page needs nothing in `vtop-client` or `vtop-engine` (writes and downloads keep a method in `rust/vtop-client/src/client/`). Pure academic calculations and view records go in `rust/vtop-analytics/src/` (`#[cfg_attr(feature = "ffi", boltffi::data)]`); app-only models go in `rust/vmate-domain/src/pages/`; `cached_x` and `fetch_x` go in `rust/vmate-core/src/pages/<feature>.rs` (`fetch_x` calls `Core::fetch(&spec::X, ...)` to cache under the picked semester, `Core::page` for uncached, `cached_x` reads with `read_page`); typed `#[boltffi::export]` forwarders on `Core` (flow id first) go in `rust/vmate-ffi/src/pages.rs` (or the domain's file in `rust/vmate-ffi/src/`). Both go by the chosen route, so the server routes fetch it too. Never rename a spec's name, args or file: old apps and the deployed engine use them. Then run `mise run rust-android`. |
+| Use a VTOP page in a feature | `rememberPage<T>(PageId.X)` in the screen, drawn with `PageScaffold` (see `core/src/vitapmate/data/Page.kt`). Rust's delta-aware `PageWatch` decides when to fetch and pushes `PageSnapshot { status, content: Option<PageContent> }`; a new page adds its `PageId` and `PageContent` variants in `rust/vmate-domain/src/policy/page_state.rs` and its fetch/cache row in `rust/vmate-core/src/sync/watch.rs`. |
 | New screen | `features/<name>/` with a `module.yaml` that depends on `//design` only, and `src/vitapmate/features/<name>/` exposing `val <name>Feature: Feature`. Add one line each to `project.yaml`, `app/module.yaml` (`- //features/<name>` under `dependencies`) and `app/src/vitapmate/Features.kt`. A feature never imports another; code two features share moves to `design` (UI) or `core` (data). |
-| Shared widget | `design/src/vitapmate/ui/`, one widget per file. |
-| Shell, nav, Settings, Developer, Inspector UI | `app/src/vitapmate/`. |
-| Pure rules, view models, state machines, calculations | `rust/vmate-domain/src/` (0 I/O, 0 async, 0 `SystemTime`, enforced by `rust/vmate-domain/clippy.toml`). |
-| Runtime orchestration, timers, background work, storage, settings | `rust/vmate-core/src/` (OS-neutral, `#![forbid(unsafe_code)]`). Work that outlives its caller runs on `Runtime` (`smol`; never `tokio`), with time from its `Clock` so tests use `ManualClock`. App-wide state reaches Kotlin as one `ShellView` push (`ShellHub` → `Core::watch_shell` → `AppStore`, plus synchronous `shellBoot(settings)`); non-coalescable events (`on_background_problem`, handover statuses) use `AppEvents`. |
+| Shared widget / home-screen widget | Shared Compose widgets in `design/src/vitapmate/ui/`, one widget per file. Android home-screen widgets in `widgets/src/vitapmate/`. |
+| Shell, nav, composition root | `app/src/vitapmate/` (thin composition root); Settings, Account/Connected apps/Connection, and Developer/Inspector screens live in `features/settings/`, `features/account/`, and `features/developer/`. |
+| Pure academic calculations & view models | `rust/vtop-analytics/src/` (depends only on `vtop-proto`, 0 I/O/async/clock, enforced by `rust/vtop-analytics/clippy.toml`; shared by the app and `vtop-mcp`). |
+| Pure app domain rules & state machines | `rust/vmate-domain/src/` (0 I/O, 0 async, 0 `SystemTime`, enforced by `rust/vmate-domain/clippy.toml`). |
+| Runtime orchestration, timers, background work, storage, settings | `rust/vmate-core/src/` (OS-neutral, `#![forbid(unsafe_code)]`, cohesive `sync/` behind `PageFetcher` and `otp/`). Work that outlives its caller runs on `Runtime` (`smol`; never `tokio`), with time from its `Clock` so tests use `ManualClock`. App-wide state reaches Kotlin as one `ShellView` push (`ShellHub` → `Core::watch_shell` → `AppStore`, including `docs`, `gmail` and `forwarding`, plus synchronous `shellBoot(settings)`); non-coalescable events (`on_background_problem`, handover statuses) use `AppEvents`. |
 | A platform service (HTTP, sockets, Keystore, files, URLs, jobs, notifications) | One of the 4 coarse `Host` ports (`NetPort`, `CookiePort`, `SecretPort`, `SystemPort` in `rust/vmate-core/src/host.rs`, bridged through `rust/vmate-ffi/src/host.rs`), implemented in `core/src/vitapmate/host/` and `core/src/vitapmate/data/VtopCookies.kt`. Keep it I/O only: no decisions in the Kotlin side. |
 | How the app reaches VTOP | `rust/vmate-core/src/remote/route.rs` (Direct, Proxy, Server, Udp); the policy (which route to try, the 5-minute skip after a failure, a server fetch's steps) is pure, in `rust/vmate-domain/src/policy/route_plan.rs`. |
 | Logging | Kotlin: `core/src/vitapmate/observability/` (`Log`, `flow()`). Rust: `tracing`, with the OS-neutral pipeline in `rust/vmate-core/src/obs.rs` and Android `LogSink` / Perfetto `ATrace` in `rust/vmate-ffi/src/android_log.rs`. |
-| Server-side state | Convex in `backend/convex/`, never the engine or the gateway. A read the app shows is a query it can watch live (`LiveTopic`); queries take no `flow` argument, so the same read shares the watch's subscription. List new functions in `backend/README.md`. |
+| Server-side state & shared server helpers | Convex in `backend/convex/`, never the engine or the gateway. A read the app shows is a query it can watch live (`LiveTopic`); queries take no `flow` argument, so the same read shares the watch's subscription. List new functions in `backend/README.md`. Shared Rust server bootstrap/HTTP helpers live in `rust/vmate-server/src/`; shared Web-Standard TS helpers live in `packages/edge-kit/src/`. |
 
 ### Touch every surface
 
@@ -141,9 +179,9 @@ crosses a seam updates its guard in the same change.
 
 | Seam | Contract | Guard |
 |---|---|---|
-| Kotlin ↔ Rust | BoltFFI records and enums in `rust/vmate-domain` (feature `ffi`) and typed `Core` exports in `rust/vmate-ffi`, never `vtop-proto` types | `mise run rust-android`, `./kotlin build` |
+| Kotlin ↔ Rust | BoltFFI records and enums in `rust/vtop-analytics` and `rust/vmate-domain` (feature `ffi`), typed `Core` exports in `rust/vmate-ffi` (`VmateFfi.kt`), and JNI keep rules in `app/proguard-rules.pro`; never `vtop-proto` types | `mise run rust-android`, `./kotlin build` |
 | App ↔ engine, the phone's cache, demo data | `PageSpec` names and args, and the page types in `rust/vtop-proto/src/types.rs` | `rust/vtop-proto/tests/spec_contract.txt`, parser snapshots, `rust/vmate-core/src/demo/tests.rs` |
-| App, engine ↔ backend formats | `rust/vmate-shared` (`device_sig`, `mail_seal`, `tokens`) | `rust/vmate-shared/vectors`, `backend/convex/lib/vectors.test.ts` |
+| App, engine ↔ backend formats | `rust/vmate-shared` (`device_sig`, `mail_seal`, `tokens`, `engine`, `server_codes`, `otp_mail`) and `packages/edge-kit` (`@vmate/edge-kit`) | `rust/vmate-shared/vectors`, `backend/convex/lib/vectors.test.ts`, `backend/convex/lib/serverCodes.test.ts`, `mail/src/parse.test.ts`, `mise run check-edge-kit` |
 | Extension, MCP clients, engine ↔ backend | `backend/API.md` | `cd backend && bunx vitest run` |
 
 ## Rules
@@ -169,7 +207,7 @@ crosses a seam updates its guard in the same change.
 - Make a new primitive at the third real use, not before.
 - When cases share one shape, put them in a table and write one loop over it,
   so a new case is a new row, not a new branch. The repo's tables are
-  `spec::each`, `ROWS` in `rust/vmate-core/src/page_watch.rs`, `TunableKey`,
+  `spec::each`, `ROWS` in `rust/vmate-core/src/sync/watch.rs`, `TunableKey`,
   `app/src/vitapmate/Features.kt`, `spec_contract.txt`,
   `backend/guides/updates.json` and `backend/guides/demo.json`. Keep a rule's
   numbers (the 75% line, grade points, mark weights) in one Rust table and send
@@ -177,18 +215,19 @@ crosses a seam updates its guard in the same change.
   per row. Screens and flows differ in shape, so they stay code. Don't hide
   BoltFFI exports behind a macro or a generic call that returns any page:
   Kotlin needs the typed functions, and `rg` needs to find them.
-- Give each concept one owner: one time module, and one page format per
-  boundary.
+- Give each concept one owner: one time module (`rust/vtop-proto/src/dates.rs`),
+  and one page format per boundary.
 - Don't split a function only because it is long.
 - The page types in `rust/vtop-proto/src/types.rs` are also a disk and wire
   format. The phone's cache, the engine's answers to older apps, and
   `backend/guides/demo.json` all use them. Make a new field an `Option` or
   give it `#[serde(default)]`. Never rename or remove a field.
 - Never expose a `vtop-proto` type over BoltFFI. Map it to a record in
-  `rust/vmate-domain`, as the `From` impls in `rust/vmate-domain/src/pages/` do.
+  `rust/vtop-analytics` or `rust/vmate-domain`.
 - Domain logic reads the time from the runtime's `Clock`. Don't call
-  `SystemTime::now` there (`rust/vmate-domain/clippy.toml` forbids it). Network
-  timeouts and log timestamps may call it.
+  `SystemTime::now` there (`rust/vtop-analytics/clippy.toml` and
+  `rust/vmate-domain/clippy.toml` forbid it). Network timeouts and log
+  timestamps may call it.
 - When something could be done better, ask and say what you will do by
   default, then carry on.
 - Call Rust off the main thread, once per screen state.
@@ -211,7 +250,8 @@ crosses a seam updates its guard in the same change.
   `flow(name, unattended = true)` and send it only over the chosen route
   with its "Don't ask again" ticked (else they fetch Direct).
 - Rust follows the Google Rust style guide. New crates use edition 2024.
-  `vtop-client`, `vmate-core` and `vmate-domain` (without `ffi`) enforce
+  `vtop-client`, `vmate-server`, `convex-client`, `vmate-core`, and
+  `vtop-analytics` / `vmate-domain` (without `ffi`) enforce
   `#![forbid(unsafe_code)]`; `vmate-ffi` follows the `lauxlib` rule (calling
   only `vmate-core`'s public API).
 - No `let _ =` on a fallible call without a comment saying why the error
@@ -228,10 +268,10 @@ crosses a seam updates its guard in the same change.
   (permissions, Keystore, the password manager). A Kotlin screen never copies
   or recomputes domain state. New rules, timers, retries, queues, persistence
   formats and calculations go in Rust, even when a Kotlin version would be
-  shorter. Kotlin's state holders
-  (`AppStore`, which `Settings`, `Activity` and `SemesterChoice` read, and
-  `PageHandle`) only mirror what Rust pushes and send changes back; they decide
-  nothing. Docs, Gmail and forwarding are still read by Kotlin.
+  shorter. Kotlin's state holders (`AppStore`, whose `ShellView` includes
+  `docs`, `gmail` and `forwarding` and is read directly by lean `vitapmate.data`
+  mirrors, plus delta-aware `PageHandle`) only mirror what Rust pushes and send
+  changes back; they decide nothing.
 - Rust calls Kotlin listeners (`ShellListener`, `AppEvents`, `PageListener`, ...)
   on its own threads: hop to the main thread before touching Compose state
   (`AppEventsBridge` and `AppStore` both hop to main). A listener that throws
@@ -266,7 +306,7 @@ mise installs the toolchains in `mise.toml`: Java, the Kotlin Toolchain and
 bun. The backend, the Workers, the deploy and the extension use bun.
 
 ```sh
-mise run rust-android        # after changing vmate-domain/vmate-core/vmate-ffi: boltffi pack android (arm64 + armv7) -> app/jniLibs & VmateFfi.kt
+mise run rust-android        # after changing vtop-analytics/vmate-domain/vmate-core/vmate-ffi: boltffi pack android (arm64 + armv7) -> app/jniLibs & VmateFfi.kt
 mise run rust-android-dev    # the same, arm64 only and without full LTO / -Zbuild-std (boltffi.dev.toml), for quick runs
 ./kotlin build
 ./kotlin test                # every module's tests (core, design, features)
@@ -280,7 +320,7 @@ cd rust && cargo fmt && cargo clippy --workspace --all-targets -- -D warnings &&
 cd backend && bunx tsc -p . --noEmit && bunx vitest run
 cd backend && bunx convex deploy -y && bun run smoke   # prod: needs an OK
 cd extension && bun run test && bun run build
-mise run check               # all of what CI runs; or check-rust, check-kotlin, check-backend, check-workers, check-deploy, check-ext
+mise run check               # all of what CI runs; or check-rust, check-kotlin, check-edge-kit, check-backend, check-workers, check-deploy, check-ext
 ```
 
 Run `mise run check` (or the part you touched) before saying you're done.
@@ -340,16 +380,19 @@ Use Conventional Commits with a subject under 72 characters.
 ## Testing
 
 Test on the emulator or a connected phone, not only with a build. Parser tests
-are in `rust/vtop-proto/tests`, client tests in
-`rust/vtop-client/src/client/tests.rs`, pure domain tests in
-`rust/vmate-domain/src/`, core tests in
+are in `rust/vtop-proto/tests`, analytics tests in `rust/vtop-analytics/src/`,
+client tests in `rust/vtop-client/src/client/tests.rs`, Convex client tests in
+`rust/convex-client/src/`, server helper tests in `rust/vmate-server/src/`, pure
+domain tests in `rust/vmate-domain/src/`, core tests in
 `rust/vmate-core/src/tests.rs` and next to each module (including
-`rust/vmate-core/src/store/upgrade_tests.rs`), `vm1` tests in
-`rust/vm1/src/tests.rs`, the backend's in `backend/convex/*.test.ts`,
-and Kotlin's in `core/test/` and `features/<name>/test/`. Logic is tested in
-Rust (pure domain rules in `vmate-domain`; page watch, queue, sweep, settings,
-consent, teardown, OTP auto-fill and sync next to their modules in `vmate-core`);
-Kotlin tests cover only the shell.
+`rust/vmate-core/src/sync/tests/` and `rust/vmate-core/src/store/upgrade_tests.rs`),
+`vm1` tests in `rust/vm1/src/tests.rs`, shared TS tests in
+`packages/edge-kit/test/`, the backend's in `backend/convex/*.test.ts`, and
+Kotlin's in `core/test/`, `design/test/`, and `features/<name>/test/`. Logic is
+tested in Rust (pure analytics in `vtop-analytics`, pure domain rules in
+`vmate-domain`; page watch, queue, sweep, settings, consent, teardown, OTP
+auto-fill and sync next to their modules in `vmate-core`); Kotlin tests cover
+only the shell.
 
 - Extend an existing test before adding one, and test at the lowest layer that
   shows the bug (a parser or domain test over a client test over a core test).

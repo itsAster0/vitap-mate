@@ -3,14 +3,16 @@ on:
   push:
     branches: [main]
     # Parts of the repo the app is not built from: the backend, the Workers, the deploy, the
-    # engine's crates, the gateway, the browser extension and docs.
+    # server-only crates (engine, verifier, gateway, vmate-server), the browser extension and docs.
     paths-ignore:
       - "packages/edge-kit/**"
       - "backend/**"
       - "mail/**"
       - "proxy/**"
       - "deploy/**"
+      - "rust/vmate-server/**"
       - "rust/vtop-engine/**"
+      - "rust/vtop-verifier/**"
       - "rust/vtop-mcp/**"
       - "rust/vm1-gateway/**"
       - "rust/vps/**"
@@ -30,7 +32,9 @@ on:
       - "mail/**"
       - "proxy/**"
       - "deploy/**"
+      - "rust/vmate-server/**"
       - "rust/vtop-engine/**"
+      - "rust/vtop-verifier/**"
       - "rust/vtop-mcp/**"
       - "rust/vm1-gateway/**"
       - "rust/vps/**"

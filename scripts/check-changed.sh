@@ -15,22 +15,31 @@ else
 fi
 
 crates=() whole=false deny=false kotlin=false edge_kit=false backend=false workers=false deploy=false ext=false
+add_crate() {
+  local c=$1
+  [[ " ${crates[*]-} " == *" $c "* ]] || crates+=("$c")
+}
 while IFS= read -r f; do
   case "$f" in
     packages/edge-kit/*) edge_kit=true backend=true workers=true ext=true ;;
     backend/*) backend=true ;;
     mail/* | proxy/*) workers=true ;;
     deploy/*) deploy=true ;;
-    rust/vmate-shared/vectors/*) backend=true workers=true crates+=("vmate-shared") ;;
+    rust/vmate-shared/vectors/*)
+      backend=true workers=true
+      add_crate vmate-shared
+      add_crate vtop-proto
+      add_crate vmate-domain
+      ;;
     rust/vtop-convex/* | rust/vps/* | rust/*.md) ;;
     rust/Cargo.toml | rust/Cargo.lock | rust/deny.toml) whole=true deny=true ;;
-    rust/.cargo/*) whole=true ;;
+    rust/.cargo/* | rust/clippy.toml | rust/rust-toolchain.toml) whole=true ;;
     rust/*/*)
       crate=${f#rust/}
       crate=${crate%%/*}
       # Workspace members' package names are their directory names.
       if [ -f "rust/$crate/Cargo.toml" ]; then
-        [[ " ${crates[*]-} " == *" $crate "* ]] || crates+=("$crate")
+        add_crate "$crate"
         [ "$f" = "rust/$crate/Cargo.toml" ] && deny=true
       fi
       ;;
