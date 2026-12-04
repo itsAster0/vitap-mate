@@ -17,12 +17,12 @@ use crate::host::PlatformCleanup;
 use crate::otp_autofill::{PullError, Wake};
 use crate::runtime::Runtime;
 use crate::schedule::{flow_id, log};
-use vmate_domain::contract::GmailOtp;
-pub use vmate_domain::contract::{AutofillStep, OtpEntryView};
+use vmate_domain::gmail::GmailOtp;
 use vmate_domain::policy::otp_autofill::OTP_LIFETIME_S;
 use vmate_domain::policy::problem::Problem;
 use vmate_domain::policy::problem::{CoreError, OtpRejection};
 use vmate_domain::policy::settings_rows::{OtpSource, TunableKey};
+pub use vmate_domain::shell::{AutofillStep, OtpEntryView};
 
 #[expect(clippy::cast_possible_truncation, reason = "three minutes fit a u32")]
 const LIFETIME_S: u32 = OTP_LIFETIME_S as u32;

@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 
 use vtop_proto::types::{MarksData, MarksRecord, MarksRecordEach};
 
-use crate::pages::records::ClassKind;
+use crate::records::ClassKind;
 
 /// How an assessment, or a course so far, went.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

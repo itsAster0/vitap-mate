@@ -3,11 +3,12 @@ use std::sync::{Arc, Mutex};
 
 use crate::host::{PlatformCleanup, SystemPort};
 use crate::{Core, Shared};
-use vmate_domain::contract::{ProofConnectivity, SemesterState};
+use vmate_domain::account::SemesterState;
 use vmate_domain::foundations::session_phase::AppPhase;
-use vmate_domain::pages::records::Semesters;
 use vmate_domain::policy::page_state::PageActivity;
 use vmate_domain::policy::settings_rows::SettingChange;
+use vmate_domain::server::ProofConnectivity;
+use vtop_analytics::records::Semesters;
 
 /// Each cleanup asked of the platform.
 #[derive(Default)]

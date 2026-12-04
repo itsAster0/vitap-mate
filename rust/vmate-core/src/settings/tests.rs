@@ -4,8 +4,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use super::*;
-use vmate_domain::policy::settings_rows::ChangeKind;
 use vmate_domain::policy::settings_rows::*;
+use vtop_analytics::changes_diff::ChangeKind;
 
 fn scratch(name: &str) -> PathBuf {
     let dir =

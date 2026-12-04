@@ -9,7 +9,7 @@ use std::sync::Arc;
 use vtop_client::client::{Hop, HopFuture, HopResponse, Transport};
 
 use crate::Shared;
-pub use vmate_domain::contract::{Header, HttpRequest, HttpResponse, TransportError};
+pub use vmate_domain::host::{Header, HttpRequest, HttpResponse, TransportError};
 
 thread_local! {
     /// The flow of the [`crate::traced`] call being polled on this thread, sent as

@@ -41,9 +41,9 @@ async fn demo_reads_sample_pages_and_never_calls_vtop() {
 
     assert_eq!(
         core.account_status(),
-        vmate_domain::contract::AccountStatus::SignedIn {
+        vmate_domain::account::AccountStatus::SignedIn {
             username: USERNAME.into(),
-            standing: vmate_domain::contract::Standing::Demo
+            standing: vmate_domain::account::Standing::Demo
         }
     );
     let semesters = core.fetch_semesters("demo-semesters".into()).await.unwrap();
@@ -117,9 +117,9 @@ async fn edge_demo_signs_in_and_every_page_reads() {
     assert_eq!(signed, Ok(SignIn::Done));
     assert_eq!(
         core.account_status(),
-        vmate_domain::contract::AccountStatus::SignedIn {
+        vmate_domain::account::AccountStatus::SignedIn {
             username: USERNAME.into(),
-            standing: vmate_domain::contract::Standing::Demo
+            standing: vmate_domain::account::Standing::Demo
         }
     );
 

@@ -1,8 +1,8 @@
-//! The student's profile and mentor, read and fetched; [`vmate_domain::pages::profile`]
+//! The student's profile and mentor, read and fetched; [`vtop_analytics::profile`]
 //! builds the record.
 
 use tracing::{info, warn};
-use vmate_domain::pages::profile::Profile;
+use vtop_analytics::profile::Profile;
 use vtop_client::spec;
 use vtop_client::types::StudentProfile;
 

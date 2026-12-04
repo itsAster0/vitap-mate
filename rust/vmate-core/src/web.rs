@@ -8,7 +8,7 @@ use vtop_client::VtopError;
 use vtop_client::config::DEFAULT_BASE_URL;
 
 use crate::{Core, traced};
-use vmate_domain::contract::WebSession;
+use vmate_domain::dev::WebSession;
 use vmate_domain::policy::problem::CoreError;
 
 /// The page the Flutter app opens first: VTOP's signed-in dashboard.

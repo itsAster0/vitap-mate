@@ -19,11 +19,11 @@ use std::sync::PoisonError;
 
 use serde::de::DeserializeOwned;
 use tracing::info;
-use vmate_domain::pages::changes_diff::{
+use vtop_analytics::changes_diff::{
     Change, ChangeKind, ChangeStore, Context, NotificationBatch, Version, add, compared, detect,
     kind_name, prime, trim, upgraded,
 };
-use vmate_domain::pages::records::Attendance;
+use vtop_analytics::records::Attendance;
 use vtop_client::types::{AttendanceData, TimetableData};
 
 use crate::pages::grades::GRADES;

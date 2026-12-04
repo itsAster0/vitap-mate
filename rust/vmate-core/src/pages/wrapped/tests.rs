@@ -3,9 +3,9 @@ use std::path::PathBuf;
 
 use serde_json::{Value, json};
 
-use vmate_domain::pages::grades_plan::GradeCount;
-use vmate_domain::pages::records;
-use vmate_domain::pages::wrapped::*;
+use vtop_analytics::grades_plan::GradeCount;
+use vtop_analytics::records;
+use vtop_analytics::wrapped::*;
 
 use super::*;
 use crate::ATTENDANCE_DETAIL;

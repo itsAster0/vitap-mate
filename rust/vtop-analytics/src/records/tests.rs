@@ -193,7 +193,7 @@ fn debar_status_names_the_exam() {
 
 #[test]
 fn plans_count_classes_left_by_the_calendar() {
-    use crate::pages::calendar::{SemesterCalendar, tests::fall_2026};
+    use crate::calendar::{SemesterCalendar, tests::fall_2026};
     let calendar = SemesterCalendar::of(&fall_2026());
     let slot = |day, start, kind| ClassSlot {
         day,
@@ -274,7 +274,7 @@ fn slot_of(code: &str, day: i32, start: i32, kind: ClassKind, name: &str) -> Cla
 
 #[test]
 fn next_classes_follow_the_calendar() {
-    use crate::pages::calendar::{SemesterCalendar, tests::fall_2026};
+    use crate::calendar::{SemesterCalendar, tests::fall_2026};
     let calendar = SemesterCalendar::of(&fall_2026());
     let slots = [
         slot_of("LAB1", 1, 660, ClassKind::Lab, "L1+L2"),
@@ -344,7 +344,7 @@ fn held_classes_take_their_posted_status() {
 // not on VTOP yet: "1+1 left" on Thursday morning.
 #[test]
 fn classes_held_after_the_summary_count_as_not_posted() {
-    use crate::pages::calendar::{SemesterCalendar, tests::fall_2026};
+    use crate::calendar::{SemesterCalendar, tests::fall_2026};
     let calendar = SemesterCalendar::of(&fall_2026());
     let slots = [
         slot_of("SWE1002", 2, 480, ClassKind::Theory, "A1"),
@@ -660,7 +660,7 @@ fn class(day: i32, start: i32, code: &str, kind: ClassKind) -> ClassSlot {
 
 #[test]
 fn the_calendar_shapes_timetable_days() {
-    use crate::pages::calendar::{SemesterCalendar, tests::fall_2026};
+    use crate::calendar::{SemesterCalendar, tests::fall_2026};
     let slots = [
         class(1, 600, "CSE1001", ClassKind::Lab),
         class(3, 480, "CSE1001", ClassKind::Theory),
@@ -721,7 +721,7 @@ fn the_calendar_shapes_timetable_days() {
 
 #[test]
 fn a_working_day_follows_the_weekday_it_names() {
-    use crate::pages::calendar::{SemesterCalendar, tests::entry};
+    use crate::calendar::{SemesterCalendar, tests::entry};
     let data = raw::AcademicCalendarData {
         entries: vec![
             entry("2026-11-13", "Instructional Day", "WorkingDay"),

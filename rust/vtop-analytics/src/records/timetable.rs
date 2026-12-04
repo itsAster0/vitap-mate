@@ -9,7 +9,7 @@ use super::{
     ClassDay, ClassKind, ClassSlot, Course, DayClass, ExamStart, NextClass, Timetable,
     TimetableDay, credits, minutes, person_name,
 };
-use crate::pages::calendar::SemesterCalendar;
+use crate::calendar::SemesterCalendar;
 
 /// `count` days of the weekly timetable from epoch day `from_day`, shaped by
 /// the academic calendar when there is one (holidays and exams have no

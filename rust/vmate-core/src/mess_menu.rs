@@ -19,16 +19,16 @@ use vmate_domain::pages::mess_menu::{
 
 use crate::now::ist;
 use crate::{Core, traced_sync};
-use vmate_domain::contract::MealSample;
-use vmate_domain::contract::MessIssue;
-use vmate_domain::contract::MessKind;
-use vmate_domain::contract::MessPhase;
-use vmate_domain::contract::MessPreview;
-use vmate_domain::contract::MessReplaces;
-use vmate_domain::contract::MessSheetPreview;
-use vmate_domain::contract::MessSource;
-use vmate_domain::contract::MessToday;
 use vmate_domain::foundations::docs::{Doc, DocKind, kind_of};
+use vmate_domain::pages::mess_menu::MealSample;
+use vmate_domain::pages::mess_menu::MessIssue;
+use vmate_domain::pages::mess_menu::MessKind;
+use vmate_domain::pages::mess_menu::MessPhase;
+use vmate_domain::pages::mess_menu::MessPreview;
+use vmate_domain::pages::mess_menu::MessReplaces;
+use vmate_domain::pages::mess_menu::MessSheetPreview;
+use vmate_domain::pages::mess_menu::MessSource;
+use vmate_domain::pages::mess_menu::MessToday;
 use vmate_domain::policy::settings_rows::SettingChange;
 
 const FILE: &str = "docs/mess.json";

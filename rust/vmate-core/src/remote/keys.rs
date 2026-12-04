@@ -14,18 +14,18 @@ use crate::remote::backend::Kind;
 use crate::remote::consent;
 use crate::remote::server::{PhoneWire, unexpected};
 use crate::{Core, dev, traced};
-use vmate_domain::contract::AccessKey;
-use vmate_domain::contract::ConnectedApps;
-use vmate_domain::contract::KeyOwner;
-use vmate_domain::contract::KeyPhone;
-use vmate_domain::contract::KeyUse;
-use vmate_domain::contract::NewKey;
-use vmate_domain::contract::PairApp;
-use vmate_domain::contract::ServerPush;
-use vmate_domain::contract::SessionRequest;
 use vmate_domain::policy::handover_board::{AskerIp, HandoverAsk, HandoverAsker, HandoverStatus};
 use vmate_domain::policy::problem::CoreError;
 use vmate_domain::policy::server_code::ServerCode;
+use vmate_domain::server::AccessKey;
+use vmate_domain::server::ConnectedApps;
+use vmate_domain::server::KeyOwner;
+use vmate_domain::server::KeyPhone;
+use vmate_domain::server::KeyUse;
+use vmate_domain::server::NewKey;
+use vmate_domain::server::PairApp;
+use vmate_domain::server::ServerPush;
+use vmate_domain::server::SessionRequest;
 
 /// The label of a key made by pairing the browser extension; [`KeyKind`] is read from it.
 pub const BROWSER_LABEL: &str = "Browser";

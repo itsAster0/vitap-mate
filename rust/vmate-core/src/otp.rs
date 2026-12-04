@@ -20,8 +20,8 @@ use tracing::{info, warn};
 use vtop_client::sync::sleep;
 
 use crate::{Core, Slot, traced};
-pub use vmate_domain::contract::OtpChallenge;
 use vmate_domain::policy::problem::CoreError;
+pub use vmate_domain::shell::OtpChallenge;
 
 /// How long a call waits on an open prompt before it gives up with `OtpRequired` (the prompt
 /// stays open, and the page's retry goes through once the code is in).

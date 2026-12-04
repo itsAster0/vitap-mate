@@ -71,11 +71,11 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use tracing::field::Empty;
 use tracing::{Instrument, Span, info, info_span, warn};
-use vmate_domain::pages::records::{Semester, Semesters};
 use vmate_domain::policy::page_state::PageId;
 use vmate_domain::policy::problem::CoreError;
 use vmate_domain::policy::queue::RunKey;
 use vmate_domain::policy::settings_rows::Settings;
+use vtop_analytics::records::{Semester, Semesters};
 use vtop_client::inputs::{Password, Username};
 use vtop_client::spec::{self, PageSpec, Query};
 use vtop_client::sync::RwLock;
@@ -364,7 +364,7 @@ struct Shared {
     /// One registration-number sheet at a time, and the flow that last said "Not now"
     /// ([`remote::regno`]).
     regno_ask: futures::lock::Mutex<Option<String>>,
-    dev: Option<vmate_domain::contract::DevConfig>,
+    dev: Option<vmate_domain::dev::DevConfig>,
     /// Without one (host tests), vtop-client's own.
     http: Option<Arc<dyn vtop_client::client::Transport>>,
     /// The shared cookie store and which session's cookies it holds.

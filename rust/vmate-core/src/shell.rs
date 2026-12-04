@@ -9,8 +9,8 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use tracing::warn;
 
 use crate::Core;
-pub use vmate_domain::contract::{ShellView, shell_boot};
 use vmate_domain::policy::settings_rows::Settings;
+pub use vmate_domain::shell::{ShellView, shell_boot};
 
 /// Hears the [`ShellView`] on the core's threads, never the main one. A call that panics (a
 /// Kotlin throw arrives as one) is logged and the watch goes on.

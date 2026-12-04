@@ -18,12 +18,12 @@ use vtop_client::client::Hop;
 
 use crate::store::write_atomic;
 use crate::{Core, span};
-use vmate_domain::contract::GuideError;
-use vmate_domain::contract::GuideNote;
-use vmate_domain::contract::GuidePage;
-use vmate_domain::contract::GuideRelease;
-use vmate_domain::contract::GuideSection;
-use vmate_domain::contract::UpdatesGuide;
+use vmate_domain::guides::GuideError;
+use vmate_domain::guides::GuideNote;
+use vmate_domain::guides::GuidePage;
+use vmate_domain::guides::GuideRelease;
+use vmate_domain::guides::GuideSection;
+use vmate_domain::guides::UpdatesGuide;
 
 /// The JSON shape this app reads; the server bumps `schema` only for a change old apps can't read.
 const SCHEMA: i64 = 1;

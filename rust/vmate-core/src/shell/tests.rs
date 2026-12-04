@@ -3,9 +3,10 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 
 use super::*;
-use vmate_domain::contract::{ActivityRun, OtpChallenge};
+use vmate_domain::activity::ActivityRun;
 use vmate_domain::policy::settings_rows::{SettingChange, ThemeMode};
 use vmate_domain::policy::sync_health::{PauseReason, SyncHealth};
+use vmate_domain::shell::OtpChallenge;
 
 /// Sends each view's version; the first call waits for `gate` (when given) or panics (`panics`).
 struct Heard {
@@ -101,7 +102,7 @@ fn each_change_reaches_the_view() {
 
     let run = core.track_start("f".into(), "Refreshing calendar".into());
     assert!(matches!(view().activity[..], [ref entry] if entry.run == ActivityRun::Running));
-    core.track_end("f".into(), run, vmate_domain::contract::TrackEnd::Done);
+    core.track_end("f".into(), run, vmate_domain::activity::TrackEnd::Done);
     assert!(!matches!(view().activity[0].run, ActivityRun::Running));
 
     let challenge = OtpChallenge {

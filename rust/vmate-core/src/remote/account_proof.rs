@@ -26,7 +26,7 @@ use crate::device::EdgeError;
 use crate::remote::backend::Kind;
 use crate::remote::plugins::{self, ProofPhase};
 use crate::transport::{Header, TransportError};
-pub use vmate_domain::contract::{ProofFrame, ProofOpened};
+pub use vmate_domain::host::{ProofFrame, ProofOpened};
 use vmate_domain::policy::problem::CoreError;
 use vmate_domain::policy::server_code::ServerCode;
 

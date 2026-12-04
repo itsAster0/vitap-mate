@@ -12,16 +12,16 @@ use vtop_client::types::AcademicCalendarData;
 
 use crate::schedule::{RunOpts, asking};
 use crate::{CALENDAR, Core, PAGES, traced};
-use vmate_domain::contract::BiometricRun;
-use vmate_domain::contract::BiometricRunEnd;
-use vmate_domain::contract::BiometricStep;
-use vmate_domain::pages::biometric::is_complete;
-use vmate_domain::pages::calendar::SemesterCalendar;
-use vmate_domain::pages::records;
+use vmate_domain::biometric_job::BiometricRun;
+use vmate_domain::biometric_job::BiometricRunEnd;
+use vmate_domain::biometric_job::BiometricStep;
 use vmate_domain::policy::problem::CoreError;
 use vmate_domain::policy::problem::{Problem, ProblemKind};
 use vmate_domain::policy::queue::RunSource;
 use vmate_domain::policy::settings_rows::TunableKey;
+use vtop_analytics::biometric::is_complete;
+use vtop_analytics::calendar::SemesterCalendar;
+use vtop_analytics::records;
 
 /// Maximum inclusive days per cached biometric range window (matches `biometric::MAX_RANGE_DAYS`).
 #[cfg(test)]

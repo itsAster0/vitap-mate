@@ -12,8 +12,8 @@ use crate::{
     ACCOUNT, Account, Core, OtpVia, SESSION, STUDENT_FILES, Session, Slot, demo, obs, traced,
     traced_sync,
 };
-use vmate_domain::contract::SavedAccount;
-use vmate_domain::contract::SignIn;
+use vmate_domain::account::SavedAccount;
+use vmate_domain::account::SignIn;
 use vmate_domain::policy::problem::{CoreError, OtpRejection};
 
 impl Core {
@@ -30,7 +30,7 @@ impl Core {
 
     /// The saved username and the registration number VTOP gave (the Gmail sign-in checks the
     /// college account against it). The password is [`Core::saved_password`]'s, and whether
-    /// VTOP rejected it the [`vmate_domain::contract::AccountStatus`].
+    /// VTOP rejected it the [`vmate_domain::account::AccountStatus`].
     pub fn saved_account(&self, flow: String) -> Option<SavedAccount> {
         traced_sync("saved_account", &flow, || Ok(self.read_account()))
             .ok()

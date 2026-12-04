@@ -17,7 +17,7 @@ use vmate_shared::wire_page::{BATCH, WirePageRequest, batch_args};
 use super::page_data;
 use crate::remote::udp::UdpFetchError;
 use crate::{Core, SEMESTERS, SemesterData, traced};
-use vmate_domain::contract::PageFetched;
+use vmate_domain::activity::PageFetched;
 use vmate_domain::policy::problem::CoreError;
 use vmate_domain::policy::route_plan::Route;
 use vmate_domain::policy::route_plan::ServerError;

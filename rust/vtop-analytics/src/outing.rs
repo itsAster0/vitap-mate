@@ -7,7 +7,7 @@ pub mod view;
 
 use vtop_proto::types::{OutingApplyResult, OutingCancelResult};
 
-use crate::pages::records;
+use crate::records;
 use form::{default_return, earliest_leaving, general_check, weekend_check};
 
 /// How far after leaving the return date picker goes (VTOP's own longest

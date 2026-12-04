@@ -13,7 +13,7 @@ use vtop_proto::types::{
     GradeViewData, TimetableData,
 };
 
-use crate::pages::marks::{ScoreBand, is_reevaluation, normalized, strip_reevaluation};
+use crate::marks::{ScoreBand, is_reevaluation, normalized, strip_reevaluation};
 
 /// Grades in the order the app lists them; others follow.
 const ORDER: [&str; 9] = ["S", "A", "B", "C", "D", "E", "F", "N", "P"];

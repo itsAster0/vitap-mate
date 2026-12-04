@@ -12,9 +12,9 @@ use serde::{Deserialize, Serialize};
 use tracing::{info, warn};
 
 use crate::{ACCOUNT, Account, Core, Slot, demo, traced_sync};
-use vmate_domain::contract::AccountStatus;
-use vmate_domain::contract::RejectedBy;
-use vmate_domain::contract::Standing;
+use vmate_domain::account::AccountStatus;
+use vmate_domain::account::RejectedBy;
+use vmate_domain::account::Standing;
 
 /// [`PasswordCipher::seal`]'s answer.
 pub enum Sealing {

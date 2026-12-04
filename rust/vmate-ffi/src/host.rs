@@ -2,14 +2,15 @@
 
 use std::sync::Arc;
 
-use vmate_domain::contract::{
-    AutofillStep, Datagram, Header, HttpRequest, HttpResponse, LiveError, OtpEntryView,
-    PlatformCleanup, ProofConnectivity, ProofFrame, ProofOpened, SecretError, SecretOpen,
-    ShellView, TransportError,
+use vmate_domain::host::{
+    Datagram, Header, HttpRequest, HttpResponse, PlatformCleanup, ProofFrame, ProofOpened,
+    SecretError, SecretOpen, TransportError,
 };
 use vmate_domain::policy::handover_board::HandoverStatus;
 use vmate_domain::policy::page_state::PageStatus;
 use vmate_domain::policy::problem::Problem;
+use vmate_domain::server::{LiveError, ProofConnectivity};
+use vmate_domain::shell::{AutofillStep, OtpEntryView, ShellView};
 
 /// Network transport port: HTTP hops, Convex WebSockets, account-proof WebSockets, and UDP.
 #[boltffi::export]

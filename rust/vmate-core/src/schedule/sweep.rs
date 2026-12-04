@@ -21,7 +21,7 @@ use futures::future::{BoxFuture, Shared};
 use super::flight::{FlightError, RunOpts};
 use super::freshness::{FlowRun, flow_id, log, report_background_problem};
 use crate::Core;
-use vmate_domain::contract::PageFetched;
+use vmate_domain::activity::PageFetched;
 use vmate_domain::policy::page_state::PageId;
 use vmate_domain::policy::problem::CoreError;
 use vmate_domain::policy::queue::RunKey;

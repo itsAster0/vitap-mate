@@ -5,7 +5,7 @@
 //! `course_page_service.dart`).
 
 use tracing::info;
-use vmate_domain::pages::course_page::{
+use vtop_analytics::course_page::{
     CoursePage, CoursePart, CourseSection, CourseView, FileLink, is_lab, my_class,
 };
 use vtop_client::VtopError;

@@ -11,13 +11,14 @@ use tracing::{info, warn};
 use crate::Core;
 use crate::host::PlatformCleanup;
 use crate::remote::backend::LiveListener;
-use vmate_domain::contract::{GmailError, GmailOtp, LiveError, LiveTopic};
+use vmate_domain::gmail::{GmailError, GmailOtp};
 use vmate_domain::policy::otp_autofill::{
     AutofillState, PullFailure, Solve, SolveEffect, SolveEvent, next,
 };
 use vmate_domain::policy::problem::{CoreError, ForwardingOffKind};
 use vmate_domain::policy::settings_rows::OtpSource;
 use vmate_domain::policy::sync_health::PauseReason;
+use vmate_domain::server::{LiveError, LiveTopic};
 
 /// A wait woken by forwarded mail still ends this soon, so the loop can check its deadline.
 const BACKSTOP_MS: u64 = 30_000;

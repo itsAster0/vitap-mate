@@ -3,7 +3,7 @@
 //! Inspector.
 
 use std::sync::{Arc, Mutex, PoisonError};
-use vmate_domain::contract::{ActivityEntry, ActivityRun, TrackEnd};
+use vmate_domain::activity::{ActivityEntry, ActivityRun, TrackEnd};
 
 use futures::channel::oneshot;
 

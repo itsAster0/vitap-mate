@@ -17,15 +17,15 @@ use futures::future::BoxFuture;
 use crate::Core;
 use crate::runtime::TimedOut;
 use crate::schedule::{FlightError, RunOpts};
-use vmate_domain::contract::SyncKind;
-use vmate_domain::contract::SyncOutcome;
-use vmate_domain::contract::SyncResult;
-use vmate_domain::pages::outing::OutingStanding;
+use vmate_domain::activity::SyncKind;
+use vmate_domain::activity::SyncOutcome;
+use vmate_domain::activity::SyncResult;
 use vmate_domain::policy::page_state::PageId;
 use vmate_domain::policy::problem::CoreError;
 use vmate_domain::policy::queue::{RunKey, RunSource};
 use vmate_domain::policy::settings_rows::SettingChange;
 use vmate_domain::policy::sync_health::{PauseReason, SyncHealth};
+use vtop_analytics::outing::OutingStanding;
 
 /// One page a run fetches: the semester list, or a page with its item (see [`PageId`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -419,8 +419,7 @@ impl Run {
         pages.extend(selected.map(|semester| SyncPage::Page(PageId::Grades, semester)));
         pages.push(SyncPage::of(PageId::GradeHistory));
         // Recent biometric days not final yet, so campus times build up over the semester.
-        let today =
-            vmate_domain::pages::records::ist_day(self.core.schedule.runtime.clock().now_ms());
+        let today = vtop_analytics::records::ist_day(self.core.schedule.runtime.clock().now_ms());
         let complete = self.source.complete_days(flow, today - 13, today);
         let days = self
             .core

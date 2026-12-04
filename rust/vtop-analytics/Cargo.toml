@@ -1,0 +1,21 @@
+[package]
+name = "vtop-analytics"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+description = "Pure VIT-AP academic calculators, view models, diffs and wrapped analytics (zero I/O, zero async)"
+
+[features]
+default = []
+# Enabled only by vmate-ffi (directly and via vmate-domain/ffi) so pure analytics tests compile with zero BoltFFI overhead.
+ffi = ["dep:boltffi"]
+
+[dependencies]
+vtop-proto = { path = "../vtop-proto" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+boltffi = { version = "0.32.1", optional = true }
+
+[lints]
+workspace = true

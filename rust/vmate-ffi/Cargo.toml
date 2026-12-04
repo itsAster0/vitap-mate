@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2024"
 license = "MIT"
 publish = false
-description = "BoltFFI shell for vitap-mate over vmate-core and vmate-domain"
+description = "BoltFFI shell for vitap-mate over vmate-core, vmate-domain and vtop-analytics"
 
 [lib]
 name = "vmate_ffi"
@@ -20,6 +20,7 @@ udp = ["vmate-core/udp"]
 [dependencies]
 vmate-core = { path = "../vmate-core", default-features = false }
 vmate-domain = { path = "../vmate-domain", features = ["ffi"] }
+vtop-analytics = { path = "../vtop-analytics", features = ["ffi"] }
 # No tokio: async exports run on the futures Kotlin polls.
 boltffi = "0.32.1"
 # BoltFFI's foreign async traits (NetPort) need it.

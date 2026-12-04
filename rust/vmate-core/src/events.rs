@@ -10,7 +10,7 @@ use tracing::{info, warn};
 use crate::schedule::Schedule;
 use crate::shell::ShellHub;
 use crate::{Core, span};
-pub use vmate_domain::contract::SecretError;
+pub use vmate_domain::host::SecretError;
 use vmate_domain::policy::handover_board::HandoverStatus;
 use vmate_domain::policy::problem::Problem;
 

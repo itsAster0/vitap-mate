@@ -1,10 +1,10 @@
-//! Biometric history, read and fetched; [`vmate_domain::pages::biometric`] builds the days.
+//! Biometric history, read and fetched; [`vtop_analytics::biometric`] builds the days.
 //! Cached per account and day (`pages/biometric/<epoch day>.json`; signing out removes
 //! `pages/`), so a range reuses the days it already has. Port of the Flutter app's
 //! `lib/features/biometric/` (`biometric_history_page.dart`).
 
 use tracing::info;
-use vmate_domain::pages::biometric::{BiometricDay, is_complete, validate_range, vtop_date};
+use vtop_analytics::biometric::{BiometricDay, is_complete, validate_range, vtop_date};
 use vtop_client::types::BiometricData;
 
 use crate::{Core, PAGES, traced, traced_sync};

@@ -21,7 +21,7 @@ use crate::remote::backend::Kind;
 use crate::remote::plugins::{self, UdpRequest, UdpRouteError};
 use crate::remote::route::unpacked;
 use crate::transport::TransportError;
-pub use vmate_domain::contract::Datagram;
+pub use vmate_domain::host::Datagram;
 use vmate_domain::policy::server_code::ServerCode;
 
 const GATEWAY: &str = "udp-gateway.json";

@@ -116,3 +116,16 @@ fn labels() {
     assert_eq!(type_label("pjt"), "Project");
     assert!(is_lab("Embedded Lab") && !is_lab("ETH"));
 }
+
+#[test]
+fn file_link_redacts_url_and_cookie_in_debug() {
+    let file_link = FileLink {
+        url: "https://vtop.vitap.ac.in/download?csrf=csrf-secret-999".into(),
+        cookie: "JSESSIONID=cookie-secret-999".into(),
+        name: "syllabus.pdf".into(),
+        mime: Some("application/pdf".into()),
+    };
+    let link_dbg = format!("{file_link:?}");
+    assert!(!link_dbg.contains("csrf-secret-999"));
+    assert!(!link_dbg.contains("cookie-secret-999"));
+}

@@ -4,7 +4,7 @@ use smol::future::{block_on, poll_once};
 
 use crate::runtime::{Clock, ManualClock};
 use crate::schedule::activity::{Activity, ActivityState, KEEP};
-use vmate_domain::contract::{ActivityEntry, ActivityRun};
+use vmate_domain::activity::{ActivityEntry, ActivityRun};
 use vmate_domain::policy::problem::CoreError;
 use vmate_domain::policy::problem::{Problem, ProblemKind};
 

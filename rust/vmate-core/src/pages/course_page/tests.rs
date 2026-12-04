@@ -1,4 +1,4 @@
-use vmate_domain::pages::records;
+use vtop_analytics::records;
 use vtop_client::types::{CourseLecture, CourseMaterial, CoursePageClass, TimetableSlot};
 
 use std::fs;

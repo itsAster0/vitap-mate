@@ -22,8 +22,9 @@ use crate::store::account::{Opening, PasswordCipher, Sealing};
 use crate::store::cookies::SharedCookies;
 use crate::transport::{Header, HttpRequest, HttpResponse, HttpTransport, TransportError};
 use convex_client::{ConvexNetwork, ConvexSocket, ConvexSocketListener};
-use vmate_domain::contract::ProofConnectivity;
-pub use vmate_domain::contract::{PlatformCleanup, PlatformConfig, SecretOpen};
+pub use vmate_domain::dev::PlatformConfig;
+pub use vmate_domain::host::{PlatformCleanup, SecretOpen};
+use vmate_domain::server::ProofConnectivity;
 
 /// Keystore alias for the saved VTOP password in `account.json`.
 /// Must remain `"account.password"` (Keystore key `"vitapmate.account.password"`) for compatibility

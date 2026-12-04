@@ -29,7 +29,7 @@ use crate::remote::consent;
 use crate::test_edge::{CHALLENGE, Edge, paths, serve, signed_in};
 #[cfg(feature = "proof")]
 use crate::transport::Header;
-use vmate_domain::contract::ProofConnectivity;
+use vmate_domain::server::ProofConnectivity;
 
 /// The engine's part, for one proof per open.
 #[cfg(feature = "proof")]

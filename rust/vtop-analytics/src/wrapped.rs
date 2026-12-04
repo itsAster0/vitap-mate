@@ -8,15 +8,15 @@ use vtop_proto::types::{
     WeekendOutingData,
 };
 
-use crate::pages::biometric::{BiometricDay, Punch, PunchKind};
-use crate::pages::calendar::{SemesterCalendar, exam_name};
-use crate::pages::exams::Exams;
-use crate::pages::grades_plan::{
+use crate::biometric::{BiometricDay, Punch, PunchKind};
+use crate::calendar::{SemesterCalendar, exam_name};
+use crate::exams::Exams;
+use crate::grades_plan::{
     GradeCount, GradeHistory, GradeSession, Grades, counts, grade_points, semester_summary,
 };
-use crate::pages::marks::{Assessment, Marks};
-use crate::pages::outing::{self, OutingStanding};
-use crate::pages::records::{
+use crate::marks::{Assessment, Marks};
+use crate::outing::{self, OutingStanding};
+use crate::records::{
     self, Attendance, AttendanceCourse, AttendedClass, ClassKind, ClassSlot, ClassStatus, Timetable,
 };
 
@@ -229,6 +229,8 @@ pub struct WrappedPoint {
     pub day: i32,
     /// Exact, not rounded.
     pub percent: f64,
+    /// Rounded up as VTOP rounds: `(percent - 1e-9).ceil() as i32`.
+    pub shown_percent: i32,
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]

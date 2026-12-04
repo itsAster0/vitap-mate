@@ -6,7 +6,7 @@ use vtop_proto::inputs::{OutingDate, OutingTime};
 use vtop_proto::{VtopError, VtopResult};
 
 use super::OutingMoment;
-use crate::pages::records;
+use crate::records;
 
 /// VTOP's `YYYY-MM-DD` with an optional `hh:mm AM`, as minutes since 1970.
 pub fn moment(date: &str, time: &str) -> Option<i64> {

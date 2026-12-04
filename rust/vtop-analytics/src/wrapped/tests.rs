@@ -7,7 +7,7 @@ use vtop_proto::types::{
 };
 
 use super::*;
-use crate::pages::records::AttendanceDetail;
+use crate::records::AttendanceDetail;
 
 const PAGES: &str = "pages";
 const ATTENDANCE: &str = spec::ATTENDANCE.file;
@@ -2389,6 +2389,7 @@ fn arc_follows_the_line_between_the_cats() {
     let drop = arc.drop.unwrap();
     assert_eq!((drop.from.day, drop.to.day), (d + 9, d + 22));
     assert!((drop.to.percent - 1500.0 / 23.0).abs() < 1e-9);
+    assert_eq!((drop.from.shown_percent, drop.to.shown_percent), (100, 66));
     // 36 days from the 10th class, thinned to 20 with the peak and low kept.
     assert!(arc.points.len() <= ARC_POINTS + 2, "{}", arc.points.len());
     assert_eq!(arc.points.first().map(|p| p.day), Some(d + 9));
@@ -2412,6 +2413,8 @@ fn arc_without_cats_has_no_phases() {
     assert!(arc.phases.is_empty());
     // 100% down to 80% (20 of 25), ending at 83.3%: a slide, not a comeback.
     assert_eq!(arc.shape, WrappedArcShape::Slide);
+    assert_eq!(arc.low.shown_percent, 80);
+    assert_eq!(arc.points.last().map(|p| p.shown_percent), Some(84));
 }
 
 #[test]

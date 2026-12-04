@@ -1,7 +1,7 @@
-//! The academic calendar, read and fetched; [`vmate_domain::pages::calendar`] builds the months.
+//! The academic calendar, read and fetched; [`vtop_analytics::calendar`] builds the months.
 
 use tracing::info;
-use vmate_domain::pages::calendar::{AcademicCalendar, SemesterCalendar};
+use vtop_analytics::calendar::{AcademicCalendar, SemesterCalendar};
 use vtop_client::spec;
 use vtop_client::types::AcademicCalendarData;
 

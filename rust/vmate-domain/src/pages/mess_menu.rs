@@ -7,6 +7,7 @@
 use std::collections::BTreeMap;
 use std::fmt;
 
+use crate::foundations::docs::Doc;
 use vtop_proto::dates::{MONTH_NAMES, Weekday, day_number, days_in_month, weekday};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -746,6 +747,98 @@ fn parse_20xx(word: &str) -> Option<i32> {
     } else {
         None
     }
+}
+
+/// Mess sheet category, for its icon.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "ffi", boltffi::data)]
+pub enum MessKind {
+    Regular,
+    Special,
+    Veg,
+}
+
+/// One meal's dishes on a preview sample day.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "ffi", boltffi::data)]
+pub struct MealSample {
+    pub meal: Meal,
+    pub items: Vec<MessItem>,
+}
+
+/// One sheet of a mess menu file being imported.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "ffi", boltffi::data)]
+pub struct MessSheetPreview {
+    pub name: String,
+    pub kind: MessKind,
+    pub days: i32,
+    pub sample_day: i32,
+    pub sample: Vec<MealSample>,
+}
+
+/// Why a file can't be saved as a table menu, or a warning before saving.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "ffi", boltffi::data)]
+pub enum MessIssue {
+    NotAMenu,
+    NotXlsx,
+    Document,
+    OldMonth { menu_month: i32 },
+}
+
+/// The existing menu being replaced.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "ffi", boltffi::data)]
+pub struct MessReplaces {
+    pub month: Option<i32>,
+}
+
+/// Preview of an imported mess menu before saving.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "ffi", boltffi::data)]
+pub struct MessPreview {
+    pub month: Option<i32>,
+    pub year: i32,
+    pub days: i32,
+    pub sheets: Vec<MessSheetPreview>,
+    pub suggested: u32,
+    pub sample_today: bool,
+    pub replaces: Option<MessReplaces>,
+    pub issue: Option<MessIssue>,
+}
+
+/// Source of the active mess menu.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "ffi", boltffi::data)]
+pub enum MessSource {
+    Table { menu: MessMenu, sheet: u32 },
+    Document,
+}
+
+/// Where the active dated mess menu stands relative to today.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "ffi", boltffi::data)]
+pub enum MessPhase {
+    Ready,
+    EndsSoon { days_left: i32, last_day: i32 },
+    Ended { menu_month: i32, remind: bool },
+    NotStarted { starts_day: i32 },
+}
+
+/// The active mess menu state at a moment.
+#[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "ffi", boltffi::data)]
+pub enum MessToday {
+    NoMenu,
+    Unread {
+        doc: Doc,
+    },
+    Set {
+        doc: Doc,
+        source: MessSource,
+        phase: MessPhase,
+    },
 }
 
 #[cfg(test)]

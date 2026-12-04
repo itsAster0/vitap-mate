@@ -13,10 +13,10 @@ use super::rpc::edge_error;
 use crate::device::EdgeError;
 use crate::{Core, Shared};
 use convex_client::CallError;
-use vmate_domain::contract::LiveError;
-use vmate_domain::contract::LiveTopic;
 use vmate_domain::policy::problem::CoreError;
 use vmate_domain::policy::server_code::ServerCode;
+use vmate_domain::server::LiveError;
+use vmate_domain::server::LiveTopic;
 
 /// Hears a [`Core::live_watch`], on the socket's threads.
 pub trait LiveListener: Send + Sync {

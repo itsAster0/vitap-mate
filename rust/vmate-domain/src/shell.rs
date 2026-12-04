@@ -1,0 +1,122 @@
+//! App shell snapshot (`ShellView`, `shell_boot`) and OTP prompt view models.
+
+use crate::account::{AccountStatus, SemesterState};
+use crate::activity::ActivityEntry;
+use crate::foundations::session_phase::AppPhase;
+use crate::policy::consent::ConsentAsk;
+use crate::policy::settings_rows::Settings;
+use crate::policy::sync_health::SyncHealth;
+
+/// The security-OTP challenge the app's sheet shows.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "ffi", boltffi::data)]
+pub struct OtpChallenge {
+    /// The prompt's: the same while it stays open, through a resent code or a fresh sign-in.
+    pub id: u64,
+    /// VTOP's text.
+    pub message: String,
+    /// When the current code was mailed (unix seconds): VTOP's time for it, else when the
+    /// challenge began or the code was resent. Auto-fill takes mail from then on.
+    pub issued_at: u64,
+}
+
+/// What the OTP sheet draws.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "ffi", boltffi::data)]
+pub struct OtpEntryView {
+    /// Seconds the code stays good.
+    pub remaining: u32,
+    pub submitting: bool,
+    pub resending: bool,
+    pub can_resend: bool,
+    /// A 6-digit code can be submitted now.
+    pub takes_code: bool,
+    /// VTOP took a code.
+    pub done: bool,
+    /// The code expiring asks VTOP for a new one by itself.
+    pub will_auto_resend: bool,
+    pub message: String,
+    pub error: Option<String>,
+    /// When the current code was mailed (unix seconds).
+    pub issued_at: u64,
+    /// Bumps on each resent code.
+    pub round: u32,
+    /// What filled in the code, or what auto-fill watches for it.
+    pub source: Option<String>,
+}
+
+/// What OTP auto-fill asks of the sheet.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "ffi", boltffi::data)]
+pub enum AutofillStep {
+    /// It watches the mail: the sheet stays its pill until a code comes or the wait ends.
+    Watching,
+    /// Put `code` in the field and submit it.
+    Fill { code: String },
+    /// It stopped watching this round. `open`: nothing more will come by itself, so the sheet
+    /// opens for the student to type the code.
+    Ended { open: bool },
+}
+
+/// What the shell shows of the core, as one snapshot.
+#[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "ffi", boltffi::data)]
+pub struct ShellView {
+    /// Bumped on every change; a watch only ever delivers a higher one.
+    pub version: u64,
+    /// Where the app is between start and the shell.
+    pub phase: AppPhase,
+    /// Who is signed in, and where their account stands.
+    pub account: AccountStatus,
+    pub settings: Settings,
+    /// The semester list and pick.
+    pub semesters: SemesterState,
+    /// How background sync stands, read from `settings`.
+    pub sync_health: SyncHealth,
+    /// Why it is paused, as shown ("Paused: …"); None while active.
+    pub sync_paused: Option<String>,
+    /// A foreground "Fetch all" (`RunKey::FetchAll`) runs.
+    pub fetch_all_running: bool,
+    /// The tracked runs: running ones oldest first, then finished ones newest first.
+    pub activity: Vec<ActivityEntry>,
+    /// Changes that came after the inbox (or their page) was last seen.
+    pub unseen_changes: u32,
+    /// The consent prompt open now.
+    pub consent: ConsentAsk,
+    /// The OTP prompt open now.
+    pub otp: Option<OtpChallenge>,
+}
+
+/// The shell before the core started: `settings` (read from disk), and nothing else yet.
+#[cfg_attr(feature = "ffi", boltffi::export)]
+pub fn shell_boot(settings: Settings) -> ShellView {
+    let mut view = ShellView {
+        version: 0,
+        phase: AppPhase::Booting,
+        account: AccountStatus::SignedOut,
+        settings: Settings::default(),
+        semesters: SemesterState::None,
+        sync_health: SyncHealth::Active { otp_misses: 0 },
+        sync_paused: None,
+        fetch_all_running: false,
+        activity: Vec::new(),
+        unseen_changes: 0,
+        consent: ConsentAsk::None,
+        otp: None,
+    };
+    view.set_settings(settings);
+    view
+}
+
+impl ShellView {
+    /// `settings`, and the sync health they hold.
+    pub fn set_settings(&mut self, settings: Settings) {
+        self.sync_health =
+            SyncHealth::parse(settings.sync_paused.as_deref(), settings.sync_otp_misses);
+        self.sync_paused = match &self.sync_health {
+            SyncHealth::Paused { reason } => Some(reason.text()),
+            SyncHealth::Active { .. } => None,
+        };
+        self.settings = settings;
+    }
+}

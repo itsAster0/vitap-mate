@@ -6,11 +6,11 @@ use std::collections::HashMap;
 use std::sync::{Mutex, PoisonError};
 
 use crate::Core;
-use vmate_domain::contract::SemesterState;
-use vmate_domain::pages::records::Semesters;
+use vmate_domain::account::SemesterState;
 use vmate_domain::policy::page_state::PageActivity;
 use vmate_domain::policy::problem::CoreError;
 use vmate_domain::policy::problem::Problem;
+use vtop_analytics::records::Semesters;
 
 #[derive(Debug, Clone)]
 pub(crate) enum SemesterEvent {

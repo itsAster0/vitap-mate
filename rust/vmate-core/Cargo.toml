@@ -16,6 +16,7 @@ udp = ["dep:vm1"]
 [dependencies]
 convex-client = { path = "../convex-client" }
 vmate-domain = { path = "../vmate-domain" }
+vtop-analytics = { path = "../vtop-analytics" }
 vtop-client = { path = "../vtop-client" }
 vmate-shared = { path = "../vmate-shared" }
 # The UDP route; its client runs on the app's sockets (`udp::UdpNetwork`), not tokio's.

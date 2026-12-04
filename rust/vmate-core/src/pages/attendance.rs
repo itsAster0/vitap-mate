@@ -5,9 +5,9 @@ use tracing::info;
 use vtop_client::spec;
 use vtop_client::types::{AcademicCalendarData, AttendanceData, FullAttendanceData, TimetableData};
 
-use vmate_domain::pages::calendar::SemesterCalendar;
-use vmate_domain::pages::records;
-use vmate_domain::pages::records::{
+use vtop_analytics::calendar::SemesterCalendar;
+use vtop_analytics::records;
+use vtop_analytics::records::{
     Attendance, AttendanceCourse, AttendanceDetail, AttendancePlan, AttendedClass, ClassDay,
     ClassKind, ClassSlot, CourseOutlook, Timetable,
 };

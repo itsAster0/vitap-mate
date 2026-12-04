@@ -5,25 +5,12 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use serde::{Deserialize, Serialize};
+use vtop_analytics::changes_diff::ChangeKind;
 
 use crate::pages::mess_menu::default_meal_windows;
 
 pub mod rows;
 use rows::SwitchKey;
-
-/// What a change is about, for the inbox and the per-kind notification switches.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
-#[cfg_attr(feature = "ffi", boltffi::data)]
-pub enum ChangeKind {
-    Attendance,
-    Marks,
-    Timetable,
-    Exams,
-    Grades,
-    Outing,
-    Files,
-    Calendar,
-}
 
 /// A meal's serving hours, minutes since midnight.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

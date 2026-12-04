@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use vtop_proto::dates::{self, Weekday};
 use vtop_proto::types::{AcademicCalendarData, CalendarEntry};
 
-use crate::pages::records::{CalendarMark, ClassDay, epoch_day};
+use crate::records::{CalendarMark, ClassDay, epoch_day};
 
 /// What a calendar day is.
 #[derive(Debug, Clone, PartialEq, Eq)]

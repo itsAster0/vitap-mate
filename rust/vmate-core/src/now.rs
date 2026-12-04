@@ -12,29 +12,27 @@ use serde::{Deserialize, Serialize};
 use tracing::info;
 
 use crate::{Core, traced_sync};
-use vmate_domain::pages::calendar_diff::{CalendarDiff, CalendarRow, SyncEvent, calendar_diff};
-use vmate_domain::pages::exams::{ExamGroup, ScheduledPaper};
 use vmate_domain::pages::mess_menu::{Meal, current_or_next_meal, window_at as window};
-use vmate_domain::pages::outing::{OutingRequest, OutingStanding};
-use vmate_domain::pages::records::{
-    AttendanceCourse, CalendarMark, ClassDay, ClassKind, ClassSlot,
-};
+use vtop_analytics::calendar_diff::{CalendarDiff, CalendarRow, SyncEvent, calendar_diff};
+use vtop_analytics::exams::{ExamGroup, ScheduledPaper};
+use vtop_analytics::outing::{OutingRequest, OutingStanding};
+use vtop_analytics::records::{AttendanceCourse, CalendarMark, ClassDay, ClassKind, ClassSlot};
 
 impl Core {
-    /// [`ist_at`](vmate_domain::pages::records::ist_at) now, by the runtime's clock.
+    /// [`ist_at`](vtop_analytics::records::ist_at) now, by the runtime's clock.
     pub(crate) fn ist_now(&self) -> (i32, i32) {
-        vmate_domain::pages::records::ist_at(self.shared.runtime.clock().now_ms())
+        vtop_analytics::records::ist_at(self.shared.runtime.clock().now_ms())
     }
 }
-use vmate_domain::contract::ClassAdvice;
-use vmate_domain::contract::ClassUp;
-use vmate_domain::contract::ExamNow;
-use vmate_domain::contract::LiveClass;
-use vmate_domain::contract::MealNow;
-use vmate_domain::contract::Now;
-use vmate_domain::contract::NowPaper;
-use vmate_domain::contract::NowTab;
-use vmate_domain::contract::OutingUpdate;
+use vmate_domain::now::ClassAdvice;
+use vmate_domain::now::ClassUp;
+use vmate_domain::now::ExamNow;
+use vmate_domain::now::LiveClass;
+use vmate_domain::now::MealNow;
+use vmate_domain::now::Now;
+use vmate_domain::now::NowPaper;
+use vmate_domain::now::NowTab;
+use vmate_domain::now::OutingUpdate;
 use vmate_domain::policy::settings_rows::MealWindow;
 use vmate_domain::policy::settings_rows::Settings;
 use vtop_client::dates::{self, DAY_MS};

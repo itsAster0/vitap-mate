@@ -8,7 +8,7 @@ mod tests;
 use serde::{Deserialize, Serialize};
 
 use crate::{Core, traced_sync};
-use vmate_domain::contract::VtopRecentPage;
+use vmate_domain::dev::VtopRecentPage;
 
 pub(crate) const FILE: &str = "vtop_recent.json";
 const KEEP: usize = 6;

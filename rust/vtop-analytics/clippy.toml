@@ -1,0 +1,16 @@
+allow-print-in-tests = true
+allow-dbg-in-tests = true
+
+disallowed-types = [
+    { path = "std::time::SystemTime", reason = "vtop-analytics is pure: pass timestamps in from Clock" },
+    { path = "std::time::Instant", reason = "vtop-analytics is pure: pass monotonic ms in from Clock" },
+    { path = "std::fs::File", reason = "vtop-analytics has no filesystem I/O" },
+    { path = "std::net::TcpStream", reason = "vtop-analytics has no network I/O" },
+    { path = "std::net::UdpSocket", reason = "vtop-analytics has no network I/O" },
+]
+
+disallowed-methods = [
+    { path = "std::fs::read", reason = "vtop-analytics has no filesystem I/O" },
+    { path = "std::fs::read_to_string", reason = "vtop-analytics has no filesystem I/O" },
+    { path = "std::fs::write", reason = "vtop-analytics has no filesystem I/O" },
+]

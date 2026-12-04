@@ -1,13 +1,13 @@
 //! Semester Wrapped: reads the selected semester's cached pages for
-//! [`vmate_domain::pages::wrapped::build`]. Logs say which facts exist, never their values.
+//! [`vtop_analytics::wrapped::build`]. Logs say which facts exist, never their values.
 
 use std::collections::HashMap;
 
 use tracing::info;
-use vmate_domain::pages::biometric::BiometricDay;
-use vmate_domain::pages::calendar::SemesterCalendar;
-use vmate_domain::pages::records::Attendance;
-use vmate_domain::pages::wrapped::{
+use vtop_analytics::biometric::BiometricDay;
+use vtop_analytics::calendar::SemesterCalendar;
+use vtop_analytics::records::Attendance;
+use vtop_analytics::wrapped::{
     WrappedInputs, WrappedReport, WrappedStale, build, missing_biometric_days, previous_semester,
     wrapped_stale,
 };

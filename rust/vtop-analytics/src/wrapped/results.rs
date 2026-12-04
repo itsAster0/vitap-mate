@@ -1,7 +1,7 @@
 //! Wrapped's results slides: marks, assessments, exams, grades and CGPA.
 
 use super::*;
-use crate::pages::grades_plan::HistoryCourse;
+use crate::grades_plan::HistoryCourse;
 
 /// Assessment kinds, in the order [`assessment_kind`] tries them.
 pub(super) const KINDS: [&str; 8] = [
@@ -192,7 +192,7 @@ pub(super) fn assessments(marks: &Marks) -> Option<WrappedAssessments> {
 
 /// Papers dated before `today`: the ones already sat.
 pub(super) fn exams(exams: &Exams, today: i32) -> Option<WrappedExams> {
-    let sat = |group: &'_ crate::pages::exams::ExamGroup| {
+    let sat = |group: &'_ crate::exams::ExamGroup| {
         group
             .papers
             .iter()

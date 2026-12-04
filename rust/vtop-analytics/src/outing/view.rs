@@ -17,7 +17,7 @@ use super::{
     GeneralOuting, GeneralOutingRules, OutingChoice, OutingFact, OutingKind, OutingRequest,
     OutingStanding, OutingWhen, WeekendOuting, WeekendOutingRules,
 };
-use crate::pages::records;
+use crate::records;
 
 impl From<&GeneralOutingData> for GeneralOutingRules {
     fn from(data: &GeneralOutingData) -> Self {

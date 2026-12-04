@@ -1,7 +1,7 @@
-//! The exam schedule, read and fetched; [`vmate_domain::pages::exams`] builds the groups.
+//! The exam schedule, read and fetched; [`vtop_analytics::exams`] builds the groups.
 
 use tracing::info;
-use vmate_domain::pages::exams::Exams;
+use vtop_analytics::exams::Exams;
 use vtop_client::types::ExamScheduleData;
 
 use crate::{Core, traced, traced_sync};

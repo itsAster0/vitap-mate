@@ -365,8 +365,7 @@ impl Freshness {
             if !core.settings().auto_refresh {
                 return false;
             }
-            let today =
-                vmate_domain::pages::records::ist_day(core.schedule.runtime.clock().now_ms());
+            let today = vtop_analytics::records::ist_day(core.schedule.runtime.clock().now_ms());
             if !source.has_exam_on("", today) {
                 return false;
             }
@@ -393,7 +392,7 @@ impl Freshness {
                 FlowRun::start_with_id(&core_run, format!("{src_owned}.exams"), id_run, false);
             let id = flow.id().to_owned();
             let today =
-                vmate_domain::pages::records::ist_day(core_run.schedule.runtime.clock().now_ms());
+                vtop_analytics::records::ist_day(core_run.schedule.runtime.clock().now_ms());
             if !source.has_exam_on(&id, today) {
                 flow.done();
                 return Ok(false);

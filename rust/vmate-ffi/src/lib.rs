@@ -24,34 +24,18 @@ use std::sync::Arc;
 
 use futures::FutureExt;
 
-use vmate_domain::contract::{
-    AssistantAsk, BiometricRun, BiometricRunEnd, BiometricStep, CacheScope, ConnectedApps,
-    Forwarding, GmailAccount, GmailClient, GmailError, GmailGrant, GmailOtp, GuideError, GuidePage,
-    LiveTopic, MailPhone, MessPreview, MessToday, NewKey, Now, NowTab, OtpEntryView, OutingUpdate,
-    PageFetched, PairApp, PlatformConfig, ProofConnectivity, SavedAccount, SemesterState,
-    ServerAccount, ServerDevice, ServerSignIn, SessionRequest, SignIn, SyncKind, SyncOutcome,
-    SyncResult, TrackEnd, UpdatesGuide, VaultOptions, VtopRecentPage, WebSession,
-};
+use vmate_domain::account::{SavedAccount, SemesterState, SignIn};
+use vmate_domain::activity::{PageFetched, SyncKind, SyncOutcome, SyncResult, TrackEnd};
+use vmate_domain::biometric_job::{BiometricRun, BiometricRunEnd, BiometricStep};
+use vmate_domain::dev::{CacheScope, PlatformConfig, VtopRecentPage, WebSession};
+use vmate_domain::forwarding::Forwarding;
 use vmate_domain::foundations::docs::{
     Doc, DocKind, DocReconcile, DocSort, FolderFile, PendingDownload, StoredSavedFile,
 };
-use vmate_domain::pages::biometric::BiometricDay;
-use vmate_domain::pages::calendar::AcademicCalendar;
-use vmate_domain::pages::calendar_diff::{CalendarDiff, CalendarRow};
-use vmate_domain::pages::changes_diff::{Change, NotificationBatch};
-use vmate_domain::pages::course_page::{CoursePage, CourseView, FileLink};
-use vmate_domain::pages::exams::Exams;
-use vmate_domain::pages::grades_plan::{GradeDetails, GradeHistory, Grades, PlanCourse};
-use vmate_domain::pages::marks::Marks;
-use vmate_domain::pages::mess_menu::MessTable;
-use vmate_domain::pages::outing::{
-    GeneralOuting, GeneralOutingForm, OutingKind, OutingResult, WeekendOuting, WeekendOutingForm,
-};
-use vmate_domain::pages::profile::Profile;
-use vmate_domain::pages::records::{
-    Attendance, AttendanceDetail, CourseOutlook, NextClass, Semesters, Timetable, TimetableDay,
-};
-use vmate_domain::pages::wrapped::{WrappedReport, WrappedStale};
+use vmate_domain::gmail::{GmailAccount, GmailClient, GmailError, GmailGrant, GmailOtp};
+use vmate_domain::guides::{GuideError, GuidePage, UpdatesGuide};
+use vmate_domain::now::{AssistantAsk, Now, NowTab, OutingUpdate};
+use vmate_domain::pages::mess_menu::{MessPreview, MessTable, MessToday};
 use vmate_domain::policy::consent::{
     ConsentAnswer, CookieKind, RegnoAnswer, RegnoAsk, RegnoSharing,
 };
@@ -60,8 +44,29 @@ use vmate_domain::policy::inspector_runs::{FlowDetail, FlowSummary, LogLevel, Ru
 use vmate_domain::policy::page_state::PageId;
 use vmate_domain::policy::problem::{CoreError, Problem};
 use vmate_domain::policy::route_plan::{Route, RouteStatus};
-use vmate_domain::policy::settings_rows::{ChangeKind, PrefValue, SettingChange, Settings};
+use vmate_domain::policy::settings_rows::{PrefValue, SettingChange, Settings};
 use vmate_domain::policy::sync_health::{SyncHealth, SyncResume};
+use vmate_domain::server::{
+    ConnectedApps, LiveTopic, MailPhone, NewKey, PairApp, ProofConnectivity, ServerAccount,
+    ServerDevice, ServerSignIn, SessionRequest, VaultOptions,
+};
+use vmate_domain::shell::OtpEntryView;
+use vtop_analytics::biometric::BiometricDay;
+use vtop_analytics::calendar::AcademicCalendar;
+use vtop_analytics::calendar_diff::{CalendarDiff, CalendarRow};
+use vtop_analytics::changes_diff::{Change, ChangeKind, NotificationBatch};
+use vtop_analytics::course_page::{CoursePage, CourseView, FileLink};
+use vtop_analytics::exams::Exams;
+use vtop_analytics::grades_plan::{GradeDetails, GradeHistory, Grades, PlanCourse};
+use vtop_analytics::marks::Marks;
+use vtop_analytics::outing::{
+    GeneralOuting, GeneralOutingForm, OutingKind, OutingResult, WeekendOuting, WeekendOutingForm,
+};
+use vtop_analytics::profile::Profile;
+use vtop_analytics::records::{
+    Attendance, AttendanceDetail, CourseOutlook, NextClass, Semesters, Timetable, TimetableDay,
+};
+use vtop_analytics::wrapped::{WrappedReport, WrappedStale};
 
 pub use host::{
     AppEvents, BiometricProgress, CookiePort, LiveListener, NetPort, OtpEntryListener,

@@ -1,7 +1,7 @@
-//! Marks, read and fetched; [`vmate_domain::pages::marks`] builds the courses.
+//! Marks, read and fetched; [`vtop_analytics::marks`] builds the courses.
 
 use tracing::info;
-use vmate_domain::pages::marks::{Marks, note_posted};
+use vtop_analytics::marks::{Marks, note_posted};
 use vtop_client::types::MarksData;
 
 use crate::{Core, PAGES, traced, traced_sync};

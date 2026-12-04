@@ -6,15 +6,15 @@ use tracing::info;
 use vtop_client::spec;
 use vtop_client::types::{AcademicCalendarData, AttendanceData, TimetableData};
 
-use vmate_domain::pages::calendar::SemesterCalendar;
-use vmate_domain::pages::exams::fill_papers;
-use vmate_domain::pages::records;
+use vtop_analytics::calendar::SemesterCalendar;
+use vtop_analytics::exams::fill_papers;
+use vtop_analytics::records;
 
 use crate::pages::exams::EXAMS;
-use vmate_domain::pages::records::{
+use vmate_domain::policy::problem::CoreError;
+use vtop_analytics::records::{
     Attendance, AttendedClass, ClassKind, NextClass, Timetable, TimetableDay,
 };
-use vmate_domain::policy::problem::CoreError;
 
 use crate::{ATTENDANCE, CALENDAR, Core, TIMETABLE, traced, traced_sync};
 

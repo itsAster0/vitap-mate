@@ -13,8 +13,8 @@ use vtop_proto::types::{
     TimetableData, TimetableSlot, WeekendOutingData,
 };
 
-use crate::pages::outing::time::format_day;
-use crate::pages::records::{Attendance, AttendanceCourse, ClassKind, epoch_day};
+use crate::outing::time::format_day;
+use crate::records::{Attendance, AttendanceCourse, ClassKind, epoch_day};
 
 const ATTENDANCE: &str = spec::ATTENDANCE.file;
 const ATTENDANCE_DETAIL: &str = spec::FULL_ATTENDANCE.file;
@@ -39,7 +39,19 @@ pub const FIRST_NOTIFY_WINDOW_MS: i64 = 86_400_000;
 /// The title-is-the-subject format of [`Change`].
 pub const FORMAT: u8 = 1;
 
-pub use crate::policy::settings_rows::ChangeKind;
+/// What a change is about, for the inbox and the per-kind notification switches.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[cfg_attr(feature = "ffi", boltffi::data)]
+pub enum ChangeKind {
+    Attendance,
+    Marks,
+    Timetable,
+    Exams,
+    Grades,
+    Outing,
+    Files,
+    Calendar,
+}
 
 pub fn kind_name(kind: ChangeKind) -> &'static str {
     match kind {

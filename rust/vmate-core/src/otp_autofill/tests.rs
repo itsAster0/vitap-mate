@@ -18,7 +18,7 @@ use crate::runtime::{Clock, ManualClock};
 use crate::test_edge::{Edge, keep_token, serve};
 use crate::transport::Foreign;
 use crate::{OtpVia, Shared};
-use vmate_domain::contract::ProofConnectivity;
+use vmate_domain::server::ProofConnectivity;
 
 /// When the pending code was mailed (unix seconds): the lab's clock starts here.
 pub(crate) const ISSUED: u64 = 1_763_700_000;

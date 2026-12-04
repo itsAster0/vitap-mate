@@ -10,9 +10,9 @@ use super::*;
 use crate::Core;
 use crate::device::EdgeError;
 use crate::test_edge::{Edge, REFRESH, keep_token, paths, serve, signed_in};
-use vmate_domain::contract::LiveError;
-use vmate_domain::contract::LiveTopic;
 use vmate_domain::policy::problem::CoreError;
+use vmate_domain::server::LiveError;
+use vmate_domain::server::LiveTopic;
 
 async fn setup(name: &str) -> (Core, Arc<Mutex<Edge>>, String) {
     let dir =

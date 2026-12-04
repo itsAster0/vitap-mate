@@ -15,22 +15,22 @@ use crate::remote::backend::Kind;
 use crate::remote::consent;
 use crate::remote::keys::{KeyView, refused};
 use crate::{Core, traced};
-use vmate_domain::contract::GmailGrant;
-use vmate_domain::contract::LinkedPhone;
-use vmate_domain::contract::MailPhone;
-use vmate_domain::contract::SavedVault;
-use vmate_domain::contract::ServerAccount;
-use vmate_domain::contract::ServerDevice;
-use vmate_domain::contract::ServerLink;
-use vmate_domain::contract::ServerSession;
-use vmate_domain::contract::ServerSignIn;
-use vmate_domain::contract::ServerStorage;
-use vmate_domain::contract::SessionSource;
-use vmate_domain::contract::SignInOutcome;
-use vmate_domain::contract::VaultOptions;
+use vmate_domain::gmail::GmailGrant;
 use vmate_domain::policy::consent::CookieKind;
 use vmate_domain::policy::problem::{CoreError, ForwardingOffKind};
 use vmate_domain::policy::server_code::ServerCode;
+use vmate_domain::server::LinkedPhone;
+use vmate_domain::server::MailPhone;
+use vmate_domain::server::SavedVault;
+use vmate_domain::server::ServerAccount;
+use vmate_domain::server::ServerDevice;
+use vmate_domain::server::ServerLink;
+use vmate_domain::server::ServerSession;
+use vmate_domain::server::ServerSignIn;
+use vmate_domain::server::ServerStorage;
+use vmate_domain::server::SessionSource;
+use vmate_domain::server::SignInOutcome;
+use vmate_domain::server::VaultOptions;
 
 /// This phone's name on the server: its model, or `vitapmate` when the app gave none.
 pub(crate) fn label(shared: &crate::Shared) -> &str {

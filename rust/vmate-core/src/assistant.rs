@@ -8,12 +8,12 @@ use vtop_client::dates::{civil_date, iso_date};
 
 use crate::Core;
 use crate::now::{self};
-use vmate_domain::contract::AssistantAsk;
-use vmate_domain::contract::ClassUp;
+use vmate_domain::now::AssistantAsk;
+use vmate_domain::now::ClassUp;
 use vmate_domain::pages::mess_menu::{Meal, MessMenu, read_mess_menu};
-use vmate_domain::pages::outing::OutingKind;
-use vmate_domain::pages::records::{ClassKind, ClassSlot};
 use vmate_domain::policy::settings_rows::MealWindow;
+use vtop_analytics::outing::OutingKind;
+use vtop_analytics::records::{ClassKind, ClassSlot};
 
 impl Core {
     /// `ask`'s answer as JSON; `null` when nothing is saved for it.

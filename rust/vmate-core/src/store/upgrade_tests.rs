@@ -18,22 +18,22 @@ use crate::settings::SettingsStore;
 use crate::store::account::{Opening, PasswordCipher, Sealing};
 use crate::store::cookies::{Shared as SharedCookieSlot, SharedCookies};
 use crate::{ACCOUNT, Core, SELECTED, SEMESTERS, SESSION, Shared};
-use vmate_domain::contract::AccountStatus;
-use vmate_domain::contract::ConfirmBy;
-use vmate_domain::contract::Forwarding;
-use vmate_domain::contract::ForwardingReadiness;
-use vmate_domain::contract::RejectedBy;
-use vmate_domain::contract::SemesterState;
-use vmate_domain::contract::SetupStep;
-use vmate_domain::contract::Standing;
+use vmate_domain::account::AccountStatus;
+use vmate_domain::account::RejectedBy;
+use vmate_domain::account::SemesterState;
+use vmate_domain::account::Standing;
+use vmate_domain::forwarding::ConfirmBy;
+use vmate_domain::forwarding::Forwarding;
+use vmate_domain::forwarding::ForwardingReadiness;
+use vmate_domain::forwarding::SetupStep;
 use vmate_domain::foundations::docs::{DocKind, DocSort};
 use vmate_domain::policy::consent::CookieKind;
 use vmate_domain::policy::consent::RegnoSharing;
-use vmate_domain::policy::settings_rows::ChangeKind;
 use vmate_domain::policy::settings_rows::MealWindow;
 use vmate_domain::policy::settings_rows::{
     DownloadFolder, OtpSource, ThemeMode, TimetableViewMode, TunableKey,
 };
+use vtop_analytics::changes_diff::ChangeKind;
 
 static SEQ: AtomicU64 = AtomicU64::new(0);
 

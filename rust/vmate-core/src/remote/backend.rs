@@ -34,8 +34,8 @@ use vmate_domain::policy::problem::CoreError;
 use auth::{AuthMachine, Effect};
 use live::Renewal;
 pub use live::{LiveListener, LiveWatch};
-use vmate_domain::contract::LiveTopic;
-use vmate_domain::contract::ProofConnectivity;
+use vmate_domain::server::LiveTopic;
+use vmate_domain::server::ProofConnectivity;
 // Also here for `keys.rs`'s doc link, which the Kotlin bindings copy word for word.
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

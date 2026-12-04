@@ -1,7 +1,7 @@
 //! Wrapped's day-by-day slides: the attendance mosaic and the attendance arc.
 
 use super::*;
-use crate::pages::calendar::CalendarKind;
+use crate::calendar::CalendarKind;
 
 /// The mosaic needs this many posted classes (in VTOP's units).
 pub(super) const MOSAIC_MIN: i32 = 15;
@@ -160,9 +160,11 @@ pub(super) fn arc(
         attended += a;
         counted += c;
         if counted >= ARC_FROM {
+            let percent = f64::from(attended) * 100.0 / f64::from(counted);
             line.push(WrappedPoint {
                 day,
-                percent: f64::from(attended) * 100.0 / f64::from(counted),
+                percent,
+                shown_percent: (percent - 1e-9).ceil() as i32,
             });
         }
     }

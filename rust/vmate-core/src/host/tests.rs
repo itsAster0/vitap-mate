@@ -18,7 +18,9 @@ use crate::remote::udp::Datagram;
 use crate::store::account::{Opening, Sealing};
 use crate::transport::{Header, HttpRequest, HttpResponse, TransportError};
 use convex_client::ConvexSocketListener;
-use vmate_domain::contract::{DevConfig, FlowCtx, ProofConnectivity};
+use vmate_domain::activity::FlowCtx;
+use vmate_domain::dev::DevConfig;
+use vmate_domain::server::ProofConnectivity;
 
 static SEQ: AtomicU64 = AtomicU64::new(0);
 

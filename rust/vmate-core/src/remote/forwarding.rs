@@ -25,13 +25,13 @@ use vtop_client::types::StudentProfile;
 
 use crate::remote::backend::Kind;
 use crate::{Core, PAGES, Slot, traced, traced_sync};
-use vmate_domain::contract::ConfirmBy;
-use vmate_domain::contract::ConfirmFrom;
-use vmate_domain::contract::Forwarding;
-use vmate_domain::contract::ForwardingHint;
-use vmate_domain::contract::ForwardingReadiness;
-use vmate_domain::contract::GmailConfirmation;
-use vmate_domain::contract::SetupStep;
+use vmate_domain::forwarding::ConfirmBy;
+use vmate_domain::forwarding::ConfirmFrom;
+use vmate_domain::forwarding::Forwarding;
+use vmate_domain::forwarding::ForwardingHint;
+use vmate_domain::forwarding::ForwardingReadiness;
+use vmate_domain::forwarding::GmailConfirmation;
+use vmate_domain::forwarding::SetupStep;
 use vmate_domain::policy::problem::{CoreError, ForwardingOffKind};
 use vmate_domain::policy::server_code::ServerCode;
 

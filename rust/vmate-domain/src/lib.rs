@@ -1,5 +1,5 @@
-//! Pure vitap-mate app domain: calculations, state machines, view models, and redacting secret
-//! types. Zero filesystem I/O, zero networking, zero async runtime, zero wall-clock reads.
+//! Pure vitap-mate app domain: state machines, view models, app-specific parsers and redacting
+//! secret types. Zero filesystem I/O, zero networking, zero async runtime, zero wall-clock reads.
 
 #![cfg_attr(not(feature = "ffi"), forbid(unsafe_code))]
 #![cfg_attr(
@@ -16,7 +16,17 @@
 #[cfg(feature = "ffi")]
 boltffi::scaffolding!();
 
-pub mod contract;
+pub mod account;
+pub mod activity;
+pub mod biometric_job;
+pub mod dev;
+pub mod forwarding;
 pub mod foundations;
+pub mod gmail;
+pub mod guides;
+pub mod host;
+pub mod now;
 pub mod pages;
 pub mod policy;
+pub mod server;
+pub mod shell;

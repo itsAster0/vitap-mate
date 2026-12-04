@@ -9,8 +9,8 @@ use serde_json::Value;
 use vtop_client::types::AttendanceData;
 
 use super::*;
-use vmate_domain::pages::calendar::CalendarKind;
-use vmate_domain::pages::records::{ClassDay, ClassStatus};
+use vtop_analytics::calendar::CalendarKind;
+use vtop_analytics::records::{ClassDay, ClassStatus};
 
 use crate::pages::changes;
 use crate::remote::{consent, edge, forwarding, route};
@@ -964,7 +964,7 @@ fn kept_pages_go_with_clears_and_sign_out() {
     let (core, dir) = kept_fixture("kept-clear", 1);
     let page = dir.join(PAGES).join("AP1").join(ATTENDANCE);
     assert!(first_course(&core).is_some());
-    core.dev_clear_cache("f".into(), vmate_domain::contract::CacheScope::Semester)
+    core.dev_clear_cache("f".into(), vmate_domain::dev::CacheScope::Semester)
         .unwrap();
     assert_eq!(
         (first_course(&core), core.shared.decoded.kept(&page)),
@@ -974,7 +974,7 @@ fn kept_pages_go_with_clears_and_sign_out() {
     fs::create_dir_all(page.parent().unwrap()).unwrap();
     fs::write(&page, attendance_json("AP1", 1, "30")).unwrap();
     assert!(first_course(&core).is_some());
-    core.dev_clear_cache("f".into(), vmate_domain::contract::CacheScope::All)
+    core.dev_clear_cache("f".into(), vmate_domain::dev::CacheScope::All)
         .unwrap();
     assert_eq!(
         (first_course(&core), core.shared.decoded.kept(&page)),

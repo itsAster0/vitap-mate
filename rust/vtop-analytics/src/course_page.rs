@@ -7,7 +7,7 @@ use vtop_proto::types::{
     CoursePageClass, CoursePageCourse, CoursePageCourses, CoursePageDetail, TimetableData,
 };
 
-use crate::pages::records;
+use crate::records;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "ffi", boltffi::data)]

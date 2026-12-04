@@ -1,10 +1,8 @@
-//! Grades and the grade history, read and fetched; [`vmate_domain::pages::grades_plan`] builds
+//! Grades and the grade history, read and fetched; [`vtop_analytics::grades_plan`] builds
 //! the records and does the GPA arithmetic.
 
 use tracing::{info, warn};
-use vmate_domain::pages::grades_plan::{
-    GradeDetails, GradeHistory, Grades, PlanCourse, plan_courses,
-};
+use vtop_analytics::grades_plan::{GradeDetails, GradeHistory, Grades, PlanCourse, plan_courses};
 use vtop_client::spec;
 use vtop_client::types::{
     GradeDetailsData, GradeHistoryData, GradeViewData, SemesterData, TimetableData,

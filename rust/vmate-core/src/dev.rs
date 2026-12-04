@@ -25,9 +25,9 @@ use crate::{
     ATTENDANCE, ATTENDANCE_DETAIL, Account, Core, PAGES, SELECTED, SESSION, Session, Shared,
     TIMETABLE, traced, traced_sync,
 };
-use vmate_domain::contract::CacheScope;
-use vmate_domain::pages::records;
+use vmate_domain::dev::CacheScope;
 use vmate_domain::policy::problem::CoreError;
+use vtop_analytics::records;
 
 /// The Flutter app's Cookie-Editor domain.
 pub(crate) const COOKIE_DOMAIN: &str = vtop_client::VTOP_HOST;

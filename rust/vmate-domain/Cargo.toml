@@ -9,9 +9,10 @@ description = "Pure vitap-mate app domain logic, state machines, view models and
 [features]
 default = []
 # Enabled only by vmate-ffi so pure domain tests compile with zero BoltFFI overhead.
-ffi = ["dep:boltffi"]
+ffi = ["dep:boltffi", "vtop-analytics/ffi"]
 
 [dependencies]
+vtop-analytics = { path = "../vtop-analytics" }
 vtop-proto = { path = "../vtop-proto" }
 serde = { workspace = true }
 serde_json = { workspace = true }

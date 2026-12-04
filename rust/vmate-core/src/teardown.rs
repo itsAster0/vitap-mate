@@ -15,7 +15,7 @@ use tracing::{info, warn};
 use crate::host::PlatformCleanup;
 use crate::obs::mint_flow_id;
 use crate::{Core, span, traced};
-use vmate_domain::contract::{AccountStatus, SemesterState};
+use vmate_domain::account::{AccountStatus, SemesterState};
 use vmate_domain::foundations::session_phase::{self, AppPhase, SessionEvent, Setup};
 use vmate_domain::policy::problem::CoreError;
 use vmate_domain::policy::settings_rows::SettingChange;

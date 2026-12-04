@@ -9,7 +9,7 @@ use super::{
     AttendedClass, ClassDay, ClassKind, ClassSlot, ClassStatus, Debar, GoalSplit, PlanDay,
     THRESHOLD, TimetableDay, minutes, person_name, split_course_name,
 };
-use crate::pages::calendar::{SemesterCalendar, exam_name};
+use crate::calendar::{SemesterCalendar, exam_name};
 
 impl Debar {
     /// "CAT - II : Debarred & Permitted" → CAT-II, permitted, next FAT.

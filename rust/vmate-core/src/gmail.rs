@@ -24,10 +24,10 @@ use vtop_client::client::Transport;
 use vtop_client::gmail::{self as gmail_api, GmailApiError};
 
 use crate::{Core, Shared, traced, traced_sync};
-use vmate_domain::contract::GmailAccount;
-use vmate_domain::contract::GmailClient;
-use vmate_domain::contract::GmailError;
-use vmate_domain::contract::GmailOtp;
+use vmate_domain::gmail::GmailAccount;
+use vmate_domain::gmail::GmailClient;
+use vmate_domain::gmail::GmailError;
+use vmate_domain::gmail::GmailOtp;
 use vmate_domain::policy::settings_rows::{OtpSource, SettingChange};
 
 pub(crate) const SECRET_NAME: &str = "gmail";

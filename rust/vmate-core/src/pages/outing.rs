@@ -1,5 +1,5 @@
 //! Outings: applying, cancelling and the pass, over the records and checks in
-//! [`vmate_domain::pages::outing`].
+//! [`vtop_analytics::outing`].
 //!
 //! Writes go to VTOP once (vtop-client never retries a post) and change
 //! nothing here: the screen fetches the list again afterwards and shows what
@@ -7,9 +7,9 @@
 //! phone numbers or ids.
 
 use tracing::info;
-use vmate_domain::pages::outing::form::{general_check, weekend_check};
-use vmate_domain::pages::outing::time::{outing_date, outing_time};
-use vmate_domain::pages::outing::*;
+use vtop_analytics::outing::form::{general_check, weekend_check};
+use vtop_analytics::outing::time::{outing_date, outing_time};
+use vtop_analytics::outing::*;
 use vtop_client::VtopError;
 use vtop_client::client::{
     GeneralOutingApplication, OutingKind as VtopOutingKind, WeekendOutingApplication,
@@ -19,7 +19,7 @@ use vtop_client::outing::tidy;
 use vtop_client::spec;
 use vtop_client::types::{GeneralOutingData, OutingCancelResult, WeekendOutingData};
 
-use vmate_domain::pages::course_page::FileLink;
+use vtop_analytics::course_page::FileLink;
 
 use crate::pages::course_page::file_link;
 use crate::{Core, PAGES, traced, traced_sync};

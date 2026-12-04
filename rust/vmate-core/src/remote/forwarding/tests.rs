@@ -6,8 +6,8 @@ use super::*;
 use crate::remote::consent;
 use crate::remote::edge::SERVER_FILE;
 use crate::test_edge::{Edge, ID, keep_token, now, paths, serve, signed_in};
-use vmate_domain::contract::ForwardingReadiness;
-use vmate_domain::contract::ForwardingUses;
+use vmate_domain::forwarding::ForwardingReadiness;
+use vmate_domain::forwarding::ForwardingUses;
 
 /// Seals `payload` the way the server does: to this install's seal key, for mailbox [`ID`].
 fn seal(core: &Core, edge: &Arc<Mutex<Edge>>, payload: Value) {

@@ -5,8 +5,8 @@ use std::collections::HashSet;
 
 use vtop_proto::types::{ExamScheduleData, ExamScheduleRecord};
 
-use crate::pages::calendar::exam_name;
-use crate::pages::records::{self, ClassKind, ExamPaper, TimetableDay};
+use crate::calendar::exam_name;
+use crate::records::{self, ClassKind, ExamPaper, TimetableDay};
 
 #[derive(Debug, Clone, PartialEq)]
 #[cfg_attr(feature = "ffi", boltffi::data)]
