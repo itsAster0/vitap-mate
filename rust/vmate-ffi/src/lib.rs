@@ -39,9 +39,12 @@ pub use host::{
     AppEvents, BiometricProgress, CookiePort, LiveListener, NetPort, OtpEntryListener,
     PageListener, SecretPort, ShellListener, SystemPort,
 };
+pub use pages::{ChangesAction, OutingAction};
+pub use remote::{ForwardingAction, KeyAction, ServerAction};
 pub use tools::{
-    activity_save, batched_pages, biometric_backoff_secs, default_server, gmail_otp,
-    gmail_parse_client, log_event, obs_init, otp_lifetime_secs, pair_code, vtop_intermediate_ca,
+    DevAction, DevOutcome, DocAction, DownloadAction, activity_save, biometric_backoff_secs,
+    default_server, gmail_parse_client, log_event, obs_init, otp_lifetime_secs, pair_code,
+    vtop_intermediate_ca,
 };
 
 boltffi::scaffolding!();
@@ -189,10 +192,6 @@ impl Core {
 
     pub fn app_shown(&self, flow: String, shown: bool) {
         self.0.app_shown(flow, shown);
-    }
-
-    pub fn is_shown(&self) -> bool {
-        self.0.is_shown()
     }
 
     pub fn resumes(&self) -> u32 {

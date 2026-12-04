@@ -56,7 +56,7 @@ private class Extra(val days: List<TimetableDay>, val attendance: List<Attendanc
  */
 @Composable
 fun TimetableScreen() {
-    val page = rememberPage(PageId.TIMETABLE, { c, f -> c.cachedTimetable(f) })
+    val page = rememberPage<Timetable>(PageId.TIMETABLE)
     PageScaffold(
         page.state,
         onRefresh = { page.refresh("user") },

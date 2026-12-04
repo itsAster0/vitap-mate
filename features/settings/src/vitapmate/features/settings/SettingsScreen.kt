@@ -53,7 +53,6 @@ import vitapmate.ui.DownloadFolderDialog
 import vitapmate.ui.GroupItem
 import vitapmate.ui.LocalNav
 import vitapmate.ui.LocalUser
-import vitapmate.ui.MailForwarding
 import vitapmate.ui.Page
 import vitapmate.ui.Route
 import vitapmate.ui.SETTINGS
@@ -92,8 +91,6 @@ fun SettingsScreen() {
             value = loaded
         }
     }
-    // OTP auto-fill's state, for its warning and the hub's summaries.
-    LaunchedEffect(Unit) { MailForwarding.load("settings") }
     val context = LocalContext.current
     val env = LocalSettingsEnv.current
     var otpSheet by rememberSaveable { mutableStateOf(false) }

@@ -27,13 +27,16 @@ import vitapmate.data.offMain
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
+import vitapmate.core.AutofillState
 import vitapmate.core.Change
 import vitapmate.core.ChangeKind
-import vitapmate.core.Core
+import vitapmate.core.ChangesAction
+import vitapmate.core.DevAction
 import vitapmate.core.SyncHealth
 import vitapmate.core.SyncKind
 import vitapmate.data.AppCore
 import vitapmate.data.AppScope
+import vitapmate.data.AppStore
 import vitapmate.data.Settings
 import vitapmate.data.coreFlow
 import vitapmate.data.enforceStoreCap
@@ -41,7 +44,6 @@ import vitapmate.core.activitySave
 import vitapmate.observability.Inspector
 import vitapmate.observability.Log
 import vitapmate.observability.flow
-import vitapmate.ui.MailForwarding
 import vitapmate.ui.OtpAutofill
 
 /**
@@ -107,7 +109,7 @@ object BackgroundSync {
             override fun onReceive(c: Context, intent: Intent) {
                 if (!intent.getBooleanExtra("simulate", false)) return runNow(app)
                 AppScope.launch {
-                    coreFlow("dev.simulate_changes", Core::devSimulateChanges)
+                    coreFlow("dev.simulate_changes") { core, f -> core.devAction(f, DevAction.SimulateChanges) }
                     runNow(app)
                 }
             }
@@ -180,7 +182,7 @@ class SeenReceiver : android.content.BroadcastReceiver() {
             try {
                 Settings.load(app)
                 AppCore.start(app)
-                flow("notify.seen") { f -> withContext(Dispatchers.IO) { AppCore.await().markChangesSeen(f) } }
+                flow("notify.seen") { f -> withContext(Dispatchers.IO) { AppCore.await().changesAction(f, ChangesAction.MarkAllSeen) } }
                 offMain("notify", "cancel") { ChangeKind.entries.forEach { NotificationManagerCompat.from(app).cancel(it.ordinal + 100) } }
             } finally {
                 pending.finish()
@@ -199,12 +201,16 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             return Result.success()
         }
         flow("sync.background", unattended = true) { f ->
-            MailForwarding.load("sync")
-            OtpAutofill.state.syncBlocked()?.let { reason ->
-                withContext(Dispatchers.IO) { AppCore.await().setSyncHealth(f, SyncHealth.Paused(reason)) }
-                Log.info("sync", "skipped: ${reason::class.simpleName}", f)
-                return@flow
-            }
+            AppCore.await()
+            AppStore.awaitSync()
+            val v = AppStore.flow.value
+            val uses = v.forwarding.uses()
+            AutofillState(v.settings.otpSource, uses.usableForAutofill, uses.readyForSync, v.gmail != null, v.gmail?.needsReconnect == true)
+                .syncBlocked()?.let { reason ->
+                    withContext(Dispatchers.IO) { AppCore.await().setSyncHealth(f, SyncHealth.Paused(reason)) }
+                    Log.info("sync", "skipped: ${reason::class.simpleName}", f)
+                    return@flow
+                }
             // Rust fills in the OTP and keeps the health: a code that won't come or a rejected
             // password pauses it, a run that fetched something clears it.
             val result = flow("sync.background.pages", unattended = true) { p ->
@@ -217,7 +223,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             val posted = BackgroundSync.notify(app, batch.changes)
             LiveUpdates.outings(app, "live.sync")
             if (posted || batch.changes.isEmpty()) {
-                withContext(Dispatchers.IO) { AppCore.await().markChangesNotified(f, batch.watermarkMs) }
+                withContext(Dispatchers.IO) { AppCore.await().changesAction(f, ChangesAction.MarkNotified(batch.watermarkMs)) }
             }
             val notified = if (posted) batch.changes.size else 0
             Log.info("sync", "background done", f, mapOf("outcome" to result.outcome.name.lowercase(), "fetched" to "${result.fetched}", "notified" to "$notified"))

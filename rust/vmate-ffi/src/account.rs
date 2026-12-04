@@ -3,25 +3,12 @@
 use vmate_domain::account::{SavedAccount, SemesterState, SignIn};
 use vmate_domain::dev::{VtopRecentPage, WebSession};
 use vmate_domain::policy::problem::CoreError;
-use vtop_analytics::records::Semesters;
 
 use crate::{Core, catch_async_result, catch_async_unit};
 
 #[boltffi::export]
 impl Core {
     // --- Semesters ---
-
-    pub fn cached_semesters(&self, flow: String) -> Option<Semesters> {
-        self.0.cached_semesters(flow)
-    }
-
-    pub async fn fetch_semesters(&self, flow: String) -> Result<Semesters, CoreError> {
-        catch_async_result(self.0.fetch_semesters(flow)).await
-    }
-
-    pub fn select_semester(&self, flow: String, id: String) -> Result<(), CoreError> {
-        self.0.select_semester(flow, id)
-    }
 
     pub fn semester_read_cache(&self, flow: String) -> SemesterState {
         self.0.semester_read_cache(flow)
@@ -72,14 +59,6 @@ impl Core {
 
     pub async fn await_otp(&self, flow: String) -> Result<(), CoreError> {
         catch_async_result(self.0.await_otp(flow)).await
-    }
-
-    pub async fn ensure_fresh_session(
-        &self,
-        flow: String,
-        max_age_secs: u64,
-    ) -> Result<(), CoreError> {
-        catch_async_result(self.0.ensure_fresh_session(flow, max_age_secs)).await
     }
 
     pub async fn sign_out(&self, flow: String, everywhere: bool) {

@@ -75,6 +75,11 @@ impl State {
         }
     }
 
+    fn save_and_push_index(&self, core: &Core) {
+        self.save_index(core);
+        core.events.shell.set_docs(self.index.docs.clone());
+    }
+
     fn ensure_downloads(&mut self, core: &Core) {
         if self.downloads_loaded {
             return;
@@ -106,6 +111,17 @@ impl State {
 }
 
 impl Core {
+    /// Loads the Docs index if needed and pushes it into [`crate::shell::ShellHub`].
+    pub(crate) fn push_docs(&self) {
+        let mut state = self
+            .shared
+            .docs
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        state.ensure_index(self);
+        self.events.shell.set_docs(state.index.docs.clone());
+    }
+
     /// Every document in the Docs index, in saved order.
     pub fn docs(&self, flow: String) -> Vec<Doc> {
         traced_sync("docs", &flow, || {
@@ -183,7 +199,7 @@ impl Core {
                 .unwrap_or_else(PoisonError::into_inner);
             state.ensure_index(self);
             state.index.add(doc);
-            state.save_index(self);
+            state.save_and_push_index(self);
             Ok(state.index.docs.clone())
         })
         .unwrap_or_default()
@@ -199,7 +215,7 @@ impl Core {
                 .unwrap_or_else(PoisonError::into_inner);
             state.ensure_index(self);
             if state.index.rename(&id, &name) {
-                state.save_index(self);
+                state.save_and_push_index(self);
             }
             Ok(state.index.docs.clone())
         })
@@ -216,7 +232,7 @@ impl Core {
                 .unwrap_or_else(PoisonError::into_inner);
             state.ensure_index(self);
             if state.index.set_mess_menu(&id, on) {
-                state.save_index(self);
+                state.save_and_push_index(self);
             }
             Ok(state.index.docs.clone())
         })
@@ -233,7 +249,7 @@ impl Core {
                 .unwrap_or_else(PoisonError::into_inner);
             state.ensure_index(self);
             if state.index.mark_opened(&id, now_ms) {
-                state.save_index(self);
+                state.save_and_push_index(self);
             }
             Ok(state.index.docs.clone())
         })
@@ -250,7 +266,7 @@ impl Core {
                 .unwrap_or_else(PoisonError::into_inner);
             state.ensure_index(self);
             if state.index.save_view(&id, page, zoom) {
-                state.save_index(self);
+                state.save_and_push_index(self);
             }
             Ok(state.index.docs.clone())
         })
@@ -269,7 +285,7 @@ impl Core {
             let Some(removed) = state.index.remove(&id) else {
                 return Ok(None);
             };
-            state.save_index(self);
+            state.save_and_push_index(self);
             Ok(Some(removed))
         })
         .ok()
@@ -302,7 +318,7 @@ impl Core {
             state.ensure_index(self);
             // Saved whether or not a URI moved, as before.
             state.index.remap(&moves);
-            state.save_index(self);
+            state.save_and_push_index(self);
             Ok(state.index.docs.clone())
         })
         .unwrap_or_default()
@@ -318,7 +334,7 @@ impl Core {
                 .unwrap_or_else(PoisonError::into_inner);
             state.ensure_index(self);
             state.index.docs = docs;
-            state.save_index(self);
+            state.save_and_push_index(self);
             Ok(state.index.docs.clone())
         })
         .unwrap_or_default()
@@ -342,7 +358,7 @@ impl Core {
 
             let reconciled = state.index.reconcile(&files, now_ms);
             if reconciled.changed {
-                state.save_index(self);
+                state.save_and_push_index(self);
             }
             Ok(reconciled)
         })

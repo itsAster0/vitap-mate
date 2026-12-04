@@ -13,6 +13,7 @@ import androidx.compose.ui.platform.testTag
 import com.composables.icons.lucide.ClipboardList
 import com.composables.icons.lucide.Lucide
 import kotlinx.coroutines.launch
+import vitapmate.core.Marks
 import vitapmate.core.MarksCourse
 import vitapmate.core.PageId
 import vitapmate.data.Settings
@@ -50,7 +51,7 @@ private fun List<MarksCourse>.of(kind: Kind) = when (kind) {
 fun MarksScreen() {
     // A semester shown on this visit only (empty: the app's pick, also after a pick elsewhere).
     var viewed by remember(SemesterChoice.selected) { mutableStateOf("") }
-    val page = rememberPage(PageId.MARKS, { core, flow -> core.cachedMarks(flow, viewed) }, item = viewed)
+    val page = rememberPage<Marks>(PageId.MARKS, item = viewed)
     val scope = rememberCoroutineScope()
     var filter by rememberSaveable { mutableStateOf(Kind.All) }
     // Open cards by key; several may be open, kept across filters, refreshes and process death.

@@ -12,6 +12,7 @@ import androidx.compose.ui.platform.testTag
 import com.composables.icons.lucide.ClipboardList
 import com.composables.icons.lucide.Lucide
 import kotlinx.coroutines.launch
+import vitapmate.core.Attendance
 import vitapmate.core.AttendanceCourse
 import vitapmate.core.AttendancePlan
 import vitapmate.core.PageId
@@ -41,7 +42,7 @@ import vitapmate.ui.rememberSyncedPager
  */
 @Composable
 fun AttendanceScreen() {
-    val page = rememberPage(PageId.ATTENDANCE, { core, flow -> core.cachedAttendance(flow) })
+    val page = rememberPage<Attendance>(PageId.ATTENDANCE)
     val scope = rememberCoroutineScope()
     var filter by rememberSaveable { mutableStateOf(Kind.All) }
     var open by rememberSaveable { mutableStateOf<String?>(null) }

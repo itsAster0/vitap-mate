@@ -171,6 +171,14 @@ pub fn gmail_parse_client(bytes: Vec<u8>) -> Result<GmailClient, GmailError> {
 }
 
 impl Core {
+    /// Loads the saved Gmail account if needed and pushes it into [`crate::shell::ShellHub`].
+    pub(crate) fn push_gmail(&self) {
+        let account = self
+            .gmail_load()
+            .map(|a| a.to_public(self.shared.runtime.clock().now_ms()));
+        self.events.shell.set_gmail(account);
+    }
+
     /// The connected Gmail account, if any; reads the sealed file on first call.
     pub fn gmail_account(&self, flow: String) -> Option<GmailAccount> {
         traced_sync("gmail_account", &flow, || {
@@ -223,6 +231,7 @@ impl Core {
                     state.loaded = true;
                     state.account = None;
                 }
+                self.events.shell.set_gmail(None);
                 if let Some(secrets) = &self.shared.secrets {
                     #[expect(
                         clippy::let_underscore_must_use,
@@ -379,6 +388,9 @@ impl Core {
             state.loaded = true;
             state.account = Some(account.clone());
         }
+        self.events.shell.set_gmail(Some(
+            account.to_public(self.shared.runtime.clock().now_ms()),
+        ));
         let Some(secrets) = &self.shared.secrets else {
             return;
         };

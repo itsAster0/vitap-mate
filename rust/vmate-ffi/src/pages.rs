@@ -3,13 +3,12 @@
 
 use std::sync::Arc;
 
-use vmate_domain::biometric_job::{BiometricRun, BiometricRunEnd, BiometricStep};
-use vmate_domain::policy::problem::{CoreError, Problem};
-use vtop_analytics::biometric::BiometricDay;
+use vmate_domain::biometric_job::{BiometricRun, BiometricRunEnd};
+use vmate_domain::policy::problem::CoreError;
 use vtop_analytics::calendar::AcademicCalendar;
 use vtop_analytics::calendar_diff::{CalendarDiff, CalendarRow};
 use vtop_analytics::changes_diff::{Change, ChangeKind, NotificationBatch};
-use vtop_analytics::course_page::{CoursePage, CourseView, FileLink};
+use vtop_analytics::course_page::FileLink;
 use vtop_analytics::exams::Exams;
 use vtop_analytics::grades_plan::{GradeDetails, GradeHistory, Grades, PlanCourse};
 use vtop_analytics::marks::Marks;
@@ -18,12 +17,31 @@ use vtop_analytics::outing::{
 };
 use vtop_analytics::profile::Profile;
 use vtop_analytics::records::{
-    Attendance, AttendanceDetail, CourseOutlook, NextClass, Timetable, TimetableDay,
+    Attendance, AttendanceDetail, CourseOutlook, Timetable, TimetableDay,
 };
 use vtop_analytics::wrapped::{WrappedReport, WrappedStale};
 
 use crate::host::{self, BiometricProgress};
 use crate::{Core, catch_async_or, catch_async_result};
+
+/// Write actions on VTOP outings.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[boltffi::data]
+pub enum OutingAction {
+    ApplyGeneral { form: GeneralOutingForm },
+    ApplyWeekend { form: WeekendOutingForm },
+    Cancel { kind: OutingKind, cancel_id: String },
+}
+
+/// Mutations on the change inbox.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[boltffi::data]
+pub enum ChangesAction {
+    MarkNotified { at_ms: i64 },
+    MarkAllSeen,
+    MarkPageSeen { kind: ChangeKind },
+    Clear,
+}
 
 #[boltffi::export]
 impl Core {
@@ -69,15 +87,6 @@ impl Core {
         self.0.cached_timetable(flow)
     }
 
-    pub fn next_classes(
-        &self,
-        flow: String,
-        now_unix: i64,
-        utc_offset_minutes: i32,
-    ) -> Vec<NextClass> {
-        self.0.next_classes(flow, now_unix, utc_offset_minutes)
-    }
-
     pub fn timetable_days(&self, flow: String, from_day: i32, count: i32) -> Vec<TimetableDay> {
         self.0.timetable_days(flow, from_day, count)
     }
@@ -118,10 +127,6 @@ impl Core {
 
     pub async fn fetch_exams(&self, flow: String, semester_id: String) -> Result<Exams, CoreError> {
         catch_async_result(self.0.fetch_exams(flow, semester_id)).await
-    }
-
-    pub fn cached_grades(&self, flow: String, semester_id: String) -> Option<Grades> {
-        self.0.cached_grades(flow, semester_id)
     }
 
     pub async fn fetch_grades(
@@ -166,44 +171,7 @@ impl Core {
         self.0.cached_profile(flow)
     }
 
-    pub async fn fetch_profile(&self, flow: String) -> Result<Profile, CoreError> {
-        catch_async_result(self.0.fetch_profile(flow)).await
-    }
-
-    // --- Course Page ---
-
-    pub fn cached_course_page(&self, flow: String) -> Option<CoursePage> {
-        self.0.cached_course_page(flow)
-    }
-
-    pub async fn fetch_course_page(&self, flow: String) -> Result<CoursePage, CoreError> {
-        catch_async_result(self.0.fetch_course_page(flow)).await
-    }
-
-    pub fn cached_course_view(
-        &self,
-        flow: String,
-        course_id: String,
-        class_id: Option<String>,
-        match_timetable: bool,
-    ) -> Option<CourseView> {
-        self.0
-            .cached_course_view(flow, course_id, class_id, match_timetable)
-    }
-
-    pub async fn fetch_course_view(
-        &self,
-        flow: String,
-        course_id: String,
-        class_id: Option<String>,
-        match_timetable: bool,
-    ) -> Result<CourseView, CoreError> {
-        catch_async_result(
-            self.0
-                .fetch_course_view(flow, course_id, class_id, match_timetable),
-        )
-        .await
-    }
+    // --- Course Page Links ---
 
     pub async fn course_file_link(
         &self,
@@ -239,29 +207,25 @@ impl Core {
         catch_async_result(self.0.fetch_weekend_outing(flow)).await
     }
 
-    pub async fn apply_general_outing(
+    pub async fn outing_action(
         &self,
         flow: String,
-        form: GeneralOutingForm,
+        action: OutingAction,
     ) -> Result<OutingResult, CoreError> {
-        catch_async_result(self.0.apply_general_outing(flow, form)).await
-    }
-
-    pub async fn apply_weekend_outing(
-        &self,
-        flow: String,
-        form: WeekendOutingForm,
-    ) -> Result<OutingResult, CoreError> {
-        catch_async_result(self.0.apply_weekend_outing(flow, form)).await
-    }
-
-    pub async fn cancel_outing(
-        &self,
-        flow: String,
-        kind: OutingKind,
-        cancel_id: String,
-    ) -> Result<OutingResult, CoreError> {
-        catch_async_result(self.0.cancel_outing(flow, kind, cancel_id)).await
+        catch_async_result(async move {
+            match action {
+                OutingAction::ApplyGeneral { form } => {
+                    self.0.apply_general_outing(flow, form).await
+                }
+                OutingAction::ApplyWeekend { form } => {
+                    self.0.apply_weekend_outing(flow, form).await
+                }
+                OutingAction::Cancel { kind, cancel_id } => {
+                    self.0.cancel_outing(flow, kind, cancel_id).await
+                }
+            }
+        })
+        .await
     }
 
     pub async fn outing_pass_link(
@@ -275,44 +239,8 @@ impl Core {
 
     // --- Biometric & Wrapped ---
 
-    pub fn cached_biometric(&self, flow: String, day: i32) -> Option<BiometricDay> {
-        self.0.cached_biometric(flow, day)
-    }
-
     pub fn biometric_refetch(&self, flow: String, day: i32) -> bool {
         self.0.biometric_refetch(flow, day)
-    }
-
-    pub async fn fetch_biometric(&self, flow: String, day: i32) -> Result<BiometricDay, CoreError> {
-        catch_async_result(self.0.fetch_biometric(flow, day)).await
-    }
-
-    pub fn cached_biometric_range(&self, flow: String, from: i32, to: i32) -> Vec<BiometricDay> {
-        self.0.cached_biometric_range(flow, from, to)
-    }
-
-    pub async fn fetch_biometric_range(
-        &self,
-        flow: String,
-        from: i32,
-        to: i32,
-    ) -> Result<Vec<BiometricDay>, CoreError> {
-        catch_async_result(self.0.fetch_biometric_range(flow, from, to)).await
-    }
-
-    pub async fn biometric_step(
-        &self,
-        flow: String,
-        semester: String,
-        budget_ms: u64,
-    ) -> BiometricStep {
-        catch_async_or(self.0.biometric_step(flow, semester, budget_ms), |reason| {
-            BiometricStep::Failed {
-                problem: Problem::of(&CoreError::Other { reason }, "", false),
-                fetched: 0,
-            }
-        })
-        .await
     }
 
     pub async fn biometric_run(
@@ -366,10 +294,6 @@ impl Core {
         self.0.changes_to_notify(flow)
     }
 
-    pub fn mark_changes_notified(&self, flow: String, at_ms: i64) {
-        self.0.mark_changes_notified(flow, at_ms);
-    }
-
     pub fn unseen_changes(&self, flow: String) -> u32 {
         self.0.unseen_changes(flow)
     }
@@ -378,15 +302,12 @@ impl Core {
         self.0.unseen_change_ids(flow)
     }
 
-    pub fn mark_changes_seen(&self, flow: String) {
-        self.0.mark_changes_seen(flow);
-    }
-
-    pub fn mark_page_seen(&self, flow: String, kind: ChangeKind) {
-        self.0.mark_page_seen(flow, kind);
-    }
-
-    pub fn clear_changes(&self, flow: String) {
-        self.0.clear_changes(flow);
+    pub fn changes_action(&self, flow: String, action: ChangesAction) {
+        match action {
+            ChangesAction::MarkNotified { at_ms } => self.0.mark_changes_notified(flow, at_ms),
+            ChangesAction::MarkAllSeen => self.0.mark_changes_seen(flow),
+            ChangesAction::MarkPageSeen { kind } => self.0.mark_page_seen(flow, kind),
+            ChangesAction::Clear => self.0.clear_changes(flow),
+        }
     }
 }

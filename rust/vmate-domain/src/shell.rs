@@ -2,7 +2,10 @@
 
 use crate::account::{AccountStatus, SemesterState};
 use crate::activity::ActivityEntry;
+use crate::forwarding::Forwarding;
+use crate::foundations::docs::Doc;
 use crate::foundations::session_phase::AppPhase;
+use crate::gmail::GmailAccount;
 use crate::policy::consent::ConsentAsk;
 use crate::policy::settings_rows::Settings;
 use crate::policy::sync_health::SyncHealth;
@@ -85,6 +88,12 @@ pub struct ShellView {
     pub consent: ConsentAsk,
     /// The OTP prompt open now.
     pub otp: Option<OtpChallenge>,
+    /// Every document in the Docs library, in saved order.
+    pub docs: Vec<Doc>,
+    /// The connected Gmail BYOK account, if any.
+    pub gmail: Option<GmailAccount>,
+    /// This phone's mail-forwarding address and setup state.
+    pub forwarding: Forwarding,
 }
 
 /// The shell before the core started: `settings` (read from disk), and nothing else yet.
@@ -103,6 +112,9 @@ pub fn shell_boot(settings: Settings) -> ShellView {
         unseen_changes: 0,
         consent: ConsentAsk::None,
         otp: None,
+        docs: Vec::new(),
+        gmail: None,
+        forwarding: Forwarding::default(),
     };
     view.set_settings(settings);
     view

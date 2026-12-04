@@ -9,6 +9,7 @@ import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.BookX
 import com.composables.icons.lucide.Lucide
 import kotlinx.coroutines.launch
+import vitapmate.core.CoursePage
 import vitapmate.core.PageId
 import vitapmate.data.rememberPage
 import vitapmate.observability.Log
@@ -29,7 +30,7 @@ import vitapmate.ui.UpdatedFooter
  */
 @Composable
 fun CoursePageScreen() {
-    val page = rememberPage(PageId.COURSE_PAGE, { core, flow -> core.cachedCoursePage(flow) })
+    val page = rememberPage<CoursePage>(PageId.COURSE_PAGE)
     val opener = LocalOpenDetail.current
     val scope = rememberCoroutineScope()
     val list = rememberLazyListState()

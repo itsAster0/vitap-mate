@@ -18,6 +18,7 @@ import com.composables.icons.lucide.Trash2
 import kotlinx.coroutines.launch
 import vitapmate.core.ForwardingOp
 import vitapmate.core.MailPhone
+import vitapmate.core.ServerAction
 import vitapmate.data.AppScope
 import vitapmate.data.coreFlow
 import vitapmate.data.orNull
@@ -152,7 +153,7 @@ internal fun ForwardingPhones() {
                     AppScope.launch {
                         removing = true
                         try {
-                            val done = orNull { coreFlow("forwarding.remove_phone") { co, f -> co.removeForwardingPhone(f, c.id) } } != null
+                            val done = orNull { coreFlow("forwarding.remove_phone") { co, f -> co.serverAction(f, ServerAction.RemoveForwardingPhone(c.id)) } } != null
                             if (done) {
                                 haptics.confirm()
                                 MailForwarding.note("Phone removed", "It no longer gets forwarded OTPs.")

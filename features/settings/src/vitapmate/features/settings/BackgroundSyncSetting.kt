@@ -34,7 +34,6 @@ import vitapmate.ui.GroupItem
 import vitapmate.ui.GroupSegment
 import vitapmate.ui.ItemSwitch
 import vitapmate.ui.ListGroup
-import vitapmate.ui.MailForwarding
 
 /** Why background sync is paused, while it is on (also in Settings' "Needs you"); null otherwise. */
 fun syncPaused(syncAvailable: Boolean): String? = AppStore.view.syncPaused?.takeIf { Settings.current.backgroundSync && syncAvailable }
@@ -58,7 +57,6 @@ fun BackgroundSyncSetting(details: @Composable ColumnScope.(on: Boolean) -> Unit
     val context = LocalContext.current
     val env = LocalSettingsEnv.current
     val scope = rememberCoroutineScope()
-    LaunchedEffect(Unit) { MailForwarding.load("settings") }
     var otpSheet by rememberSaveable { mutableStateOf(false) }
     val available = env.syncAvailable()
     val s = Settings.current

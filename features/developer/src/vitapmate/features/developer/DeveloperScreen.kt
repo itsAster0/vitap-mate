@@ -26,6 +26,8 @@ import kotlinx.coroutines.withContext
 import vitapmate.core.CacheScope
 import vitapmate.core.Core
 import vitapmate.core.CustomRow
+import vitapmate.core.DevAction
+import vitapmate.core.DevOutcome
 import vitapmate.core.ServerDevice
 import vitapmate.core.SettingAction
 import vitapmate.core.SettingChange
@@ -116,7 +118,7 @@ fun DeveloperScreen(host: DeveloperHost) {
             }
             SettingAction.SET_ACCOUNT -> setAccount = true
             SettingAction.COPY_COOKIES -> scope.launch {
-                val json = dev("dev.copy_cookies") { c, f -> c.devCookieEditorJson(f).orEmpty() }
+                val json = dev("dev.copy_cookies") { c, f -> (c.devAction(f, DevAction.CookieEditorJson) as? DevOutcome.Text)?.value.orEmpty() }
                 when {
                     json == null -> showToast("Didn't work", "See flow dev.copy_cookies in the Inspector.", tone = ToastTone.Error)
                     json.isEmpty() -> showToast("No saved cookies", "Refresh a page once and try again.")
@@ -127,7 +129,7 @@ fun DeveloperScreen(host: DeveloperHost) {
             }
             SettingAction.CLEAR_SESSION -> scope.launch {
                 if (OtpPrompt.pending) OtpPrompt.cancel()
-                dev("dev.clear_session") { c, f -> c.devClearSession(f) }?.let {
+                dev("dev.clear_session") { c, f -> c.devAction(f, DevAction.ClearSession) }?.let {
                     // The web view's cookies are the same session's.
                     offMain("ui.dev", "web view cookies") { android.webkit.CookieManager.getInstance().removeAllCookies(null) }
                     showToast("Session cleared", "The next fetch signs in again.")
@@ -148,19 +150,21 @@ fun DeveloperScreen(host: DeveloperHost) {
             SettingAction.CLEAR_SEMESTER -> scope.launch { clearCache(CacheScope.SEMESTER, "This semester's pages fetch again.") }
             SettingAction.CLEAR_ALL -> scope.launch { clearCache(CacheScope.ALL, "Pages fetch again when they open.") }
             SettingAction.RESET_SEMESTER -> scope.launch {
-                dev("dev.reset_semester") { c, f -> c.devResetSemester(f).also { SemesterChoice.readCache(f) } }?.let {
+                dev("dev.reset_semester") { c, f -> c.devAction(f, DevAction.ResetSemester).also { SemesterChoice.readCache(f) } }?.let {
                     showToast("Semester reset", "Choose the semester to show.")
                 } ?: showToast("Didn't work", "See flow dev.reset_semester in the Inspector.", tone = ToastTone.Error)
             }
             SettingAction.DROP_HISTORY ->
-                act("dev.drop_history", { "History trimmed" to "Dropped the latest entry from $it courses." }) { c, f -> "${c.devDropLatestHistory(f)}" }
+                act("dev.drop_history", { "History trimmed" to "Dropped the latest entry from $it courses." }) { c, f ->
+                    "${(c.devAction(f, DevAction.DropLatestHistory) as? DevOutcome.Count)?.value ?: 0u}"
+                }
             SettingAction.CLEAR_ATTENDANCE ->
                 act("dev.clear_attendance", { if (it == "true") "Attendance cleared" to "Refresh to bring it back." else "No attendance saved" to "Nothing to clear." }) { c, f ->
-                    "${c.devClearAttendance(f)}"
+                    "${(c.devAction(f, DevAction.ClearAttendance) as? DevOutcome.Flag)?.value == true}"
                 }
             SettingAction.SIMULATE_CHANGES ->
                 act("dev.simulate_changes", { n -> "Rolled back $n pages" to "Fetch all (More) or a background run now records them in Changes." }) { c, f ->
-                    "${c.devSimulateChanges(f)}"
+                    "${(c.devAction(f, DevAction.SimulateChanges) as? DevOutcome.Count)?.value ?: 0u}"
                 }
         }
     }
@@ -202,7 +206,7 @@ fun DeveloperScreen(host: DeveloperHost) {
     if (previewUpdate) UpdatePreviewDialog(host.onPreviewUpdate) { previewUpdate = false }
     if (setAccount) CredentialsDialog({ setAccount = false }) { username, password ->
         scope.launch {
-            dev("dev.set_account") { c, f -> c.devSetAccount(f, username, password) }?.let {
+            dev("dev.set_account") { c, f -> c.devAction(f, DevAction.SetAccount(username, password)) }?.let {
                 accountVersion++
                 haptics.confirm()
                 showToast("Credentials set", "Not checked with VTOP.")
@@ -217,9 +221,9 @@ fun DeveloperScreen(host: DeveloperHost) {
             number = false,
             check = { it.trim().startsWith("http://") || it.trim().startsWith("https://") },
             onDismiss = { editServer = false },
-            onDefault = { act("dev.server", { serverRead++; "Default server" to "New setups use the default." }) { c, f -> c.devSetForwardingServer(f, null).let { "" } } },
+            onDefault = { act("dev.server", { serverRead++; "Default server" to "New setups use the default." }) { c, f -> c.devAction(f, DevAction.SetForwardingServer(null)).let { "" } } },
         ) { url ->
-            act("dev.server", { serverRead++; "Server set" to url.trim() }) { c, f -> c.devSetForwardingServer(f, url).let { "" } }
+            act("dev.server", { serverRead++; "Server set" to url.trim() }) { c, f -> c.devAction(f, DevAction.SetForwardingServer(url)).let { "" } }
         }
     }
 }
@@ -227,7 +231,7 @@ fun DeveloperScreen(host: DeveloperHost) {
 /** Clears cached pages: running fetches stop (they'd save again) and open pages read nothing, so they fetch. */
 private suspend fun clearCache(scope: CacheScope, done: String) {
     AppScope.launch { attempt { coreFlow("fetch.cancel") { core, f -> core.cancelFetches(f) } } }
-    dev("dev.clear_cache") { c, f -> c.devClearCache(f, scope).also { Log.info("ui.dev", "cache cleared", f, mapOf("scope" to scope.name)) } }
+    dev("dev.clear_cache") { c, f -> c.devAction(f, DevAction.ClearCache(scope)).also { Log.info("ui.dev", "cache cleared", f, mapOf("scope" to scope.name)) } }
         ?.let { showToast("Cache cleared", done) }
         ?: showToast("Didn't work", "See flow dev.clear_cache in the Inspector.", tone = ToastTone.Error)
 }

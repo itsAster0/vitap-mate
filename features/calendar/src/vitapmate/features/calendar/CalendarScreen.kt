@@ -44,7 +44,7 @@ import vitapmate.ui.SemesterPicker
 fun CalendarScreen() {
     // A semester shown on this visit only (empty: the app's pick, also after a pick elsewhere).
     var viewed by remember(SemesterChoice.selected) { mutableStateOf("") }
-    val page = rememberPage(PageId.CALENDAR, { c, f -> c.cachedCalendar(f, viewed) }, item = viewed)
+    val page = rememberPage<AcademicCalendar>(PageId.CALENDAR, item = viewed)
     Column(Modifier.fillMaxSize()) {
         SemesterPicker(viewed.ifEmpty { SemesterChoice.selected.orEmpty() }, "calendar") { id ->
             viewed = id.takeIf { it != SemesterChoice.selected }.orEmpty()

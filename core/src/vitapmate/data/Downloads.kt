@@ -22,6 +22,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import vitapmate.core.Core
+import vitapmate.core.DownloadAction
 import vitapmate.core.DownloadFolder
 import vitapmate.core.SettingChange
 import vitapmate.core.decodeSavedFiles
@@ -126,7 +127,7 @@ object Downloads {
         val context = app ?: return@withLock
         withContext(Dispatchers.IO) { delete(context, uri) }
         val core = coreReady("downloads.delete")
-        withContext(Dispatchers.IO) { core.downloadsForget("downloads.delete", uri.toString()) }
+        withContext(Dispatchers.IO) { core.downloadAction("downloads.delete", DownloadAction.Forget(uri.toString())) }
     }
 
     /** Whether [uri] still opens (the student may have deleted the file in their file manager). */
@@ -208,7 +209,7 @@ object Downloads {
             val from = Uri.parse(item.uri)
             val bytes = withContext(Dispatchers.IO) { runCatching { resolver.openInputStream(from)?.use { it.readBytes() } }.getOrNull() }
             if (bytes == null) {
-                withContext(Dispatchers.IO) { core.downloadsForget(flow, item.uri) }
+                withContext(Dispatchers.IO) { core.downloadAction(flow, DownloadAction.Forget(item.uri)) }
                 gone++
                 continue
             }
@@ -216,7 +217,7 @@ object Downloads {
                 .onSuccess { uri ->
                     withContext(Dispatchers.IO) {
                         delete(context, from)
-                        core.downloadsMoved(flow, from.toString(), uri.toString())
+                        core.downloadAction(flow, DownloadAction.Moved(from.toString(), uri.toString()))
                     }
                     moves[from.toString()] = uri.toString()
                     moved++
@@ -281,7 +282,7 @@ object Downloads {
             withContext(Dispatchers.IO) {
                 if (core.downloadsNeedsImport(flow)) {
                     val legacy = prefs.getString("saved", null)?.let(::decodeSavedFiles).orEmpty()
-                    runCatching { core.downloadsImport(flow, legacy) }
+                    runCatching { core.downloadAction(flow, DownloadAction.Import(legacy)) }
                         .onSuccess {
                             prefs.edit { remove("saved") }
                             imported = true
@@ -298,7 +299,7 @@ object Downloads {
     private suspend fun record(uri: Uri, name: String, mime: String, flow: String): Int {
         val core = coreReady(flow)
         return withContext(Dispatchers.IO) {
-            core.downloadsSaved(flow, name, uri.toString(), mime)
+            core.downloadAction(flow, DownloadAction.Saved(name, uri.toString(), mime))
             core.downloadsSavedList(flow).size
         }
     }

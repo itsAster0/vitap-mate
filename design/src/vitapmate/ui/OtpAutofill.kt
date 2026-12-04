@@ -21,7 +21,7 @@ import vitapmate.observability.flow
  * input for the settings screens and tells the server the method for its saved password.
  */
 object OtpAutofill {
-    /** Rust's rules over the mirrors: the pick, whether it's set up, background sync. [MailForwarding.load] first. */
+    /** Rust's rules over the pushed shell state: the pick, whether it's set up, background sync. */
     val state: AutofillState
         get() = AutofillState(Settings.current.otpSource, MailForwarding.usableForAutofill, MailForwarding.readyForSync, Gmail.account != null, Gmail.account?.needsReconnect == true)
 

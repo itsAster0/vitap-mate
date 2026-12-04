@@ -595,6 +595,9 @@ impl Core {
             *core.slot.lock().unwrap_or_else(PoisonError::into_inner) = signed;
             core.watch_account();
             core.push_unseen();
+            core.push_docs();
+            core.push_gmail();
+            core.push_forwarding();
             Ok(())
         })?;
         Ok(core.into_arc())

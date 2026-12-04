@@ -107,7 +107,7 @@ fun ConnectionScreen() {
                 AppCore.proveInBackground()
             }
             // The dialog said the cookie goes to the server: its yes stands for the cookie dialog's.
-            if (consented) orNull { coreFlow("connection.consent") { c, f -> c.rememberCookieConsent(f, CookieKind.ROUTE) } }
+            if (consented) orNull { coreFlow("connection.consent") { c, f -> c.setCookieConsent(f, CookieKind.ROUTE, true) } }
             orNull { coreFlow("connection.set") { c, f -> c.setRoute(f, route) } }
             load()
         }

@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.*
 import androidx.compose.ui.unit.dp
+import vitapmate.core.OutingAction
 import vitapmate.core.OutingResult
 import vitapmate.core.SettingChange
 import vitapmate.core.WeekendOuting
@@ -121,7 +122,7 @@ internal fun WeekendSheet(form: WeekendOuting, onDismiss: () -> Unit, onMaybeSen
                 val application = WeekendOutingForm(p, tidy(purpose), d, s, contact.trim())
                 sendApplication(
                     "weekend",
-                    { id, core -> core.applyWeekendOuting(id, application) },
+                    { id, core -> core.outingAction(id, OutingAction.ApplyWeekend(application)) },
                     onResult = { result ->
                         if (result.done) {
                             haptics.confirm()

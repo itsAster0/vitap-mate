@@ -14,7 +14,6 @@ import androidx.compose.ui.text.*
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.*
 import java.time.LocalDate
-import kotlin.math.ceil
 import kotlin.math.roundToInt
 import vitapmate.core.WrappedArcShape
 import vitapmate.core.WrappedDay
@@ -25,9 +24,6 @@ import vitapmate.ui.Corners
 import vitapmate.ui.monthName
 
 // The semester day by day: the attendance mosaic and the attendance arc.
-
-/** A percent as drawn: rounded up, as VTOP rounds. */
-private fun shown(percent: Double) = ceil(percent - 1e-9).toInt()
 
 /** "CAT-I" as "CAT-1". */
 private fun cat(exam: String) = exam.replace("CAT-II", "CAT-2").replace("CAT-I", "CAT-1")
@@ -195,9 +191,9 @@ private fun WrappedPhase.label(): String {
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 internal fun arcSlide(r: WrappedReport): Slide? {
     val a = r.arc?.takeIf { it.points.size >= 2 } ?: return null
-    val first = shown(a.points.first().percent)
-    val final = shown(a.points.last().percent)
-    val low = shown(a.low.percent)
+    val first = a.points.first().shownPercent
+    val final = a.points.last().shownPercent
+    val low = a.low.shownPercent
     val lowest = a.phases.firstOrNull { it.lowest }
     val comeback = r.comeback
     val tiles = when {
@@ -230,7 +226,7 @@ internal fun arcSlide(r: WrappedReport): Slide? {
                         }
                     }
                 }
-            } else MiniRow(listOf("${shown(a.peak.percent)}%" to "your peak, ${day(a.peak.day)}", "$low%" to "your low, ${day(a.low.day)}", "$final%" to "at the end"))
+            } else MiniRow(listOf("${a.peak.shownPercent}%" to "your peak, ${day(a.peak.day)}", "$low%" to "your low, ${day(a.low.day)}", "$final%" to "at the end"))
         }
     }
 }
@@ -311,7 +307,7 @@ private fun ArcChart(r: WrappedReport, modifier: Modifier) {
                 val peak = Offset(px(a.peak.day), py(a.peak.percent))
                 drawCircle(ink.text, 6.dp.toPx(), peak)
                 clear(
-                    "${shown(a.peak.percent)}%", bold,
+                    "${a.peak.shownPercent}%", bold,
                     peak + Offset(10.dp.toPx(), -22.dp.toPx()) to false,
                     peak + Offset(-10.dp.toPx(), -22.dp.toPx()) to true,
                 )
@@ -322,7 +318,7 @@ private fun ArcChart(r: WrappedReport, modifier: Modifier) {
                 drawCircle(ink.bg, 9.dp.toPx(), lowPoint)
                 drawCircle(ink.shape, 9.dp.toPx(), lowPoint, style = Stroke(4.dp.toPx()))
                 clear(
-                    "${shown(a.low.percent)}%\n${day(a.low.day)}", bold,
+                    "${a.low.shownPercent}%\n${day(a.low.day)}", bold,
                     lowPoint + Offset(-14.dp.toPx(), 8.dp.toPx()) to true,
                     lowPoint + Offset(14.dp.toPx(), 8.dp.toPx()) to false,
                 )
@@ -338,7 +334,7 @@ private fun ArcChart(r: WrappedReport, modifier: Modifier) {
             Modifier.offset(endX, endY)
                 .size(s).background(ink.shape, MaterialShapes.Clover8Leaf.toShape()),
             Alignment.Center,
-        ) { Text("${shown(end.percent)}%", color = ink.onShape, style = type(if (s > 70.dp) 22f else 19f, 800, -0.05f, 1f)) }
+        ) { Text("${end.shownPercent}%", color = ink.onShape, style = type(if (s > 70.dp) 22f else 19f, 800, -0.05f, 1f)) }
     }
 }
 

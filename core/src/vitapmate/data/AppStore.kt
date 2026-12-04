@@ -5,6 +5,7 @@ import android.os.Looper
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -39,6 +40,9 @@ object AppStore : ShellListener {
     /** Held so the pushes go on for the life of the process. */
     private var watch: ShellWatch? = null
 
+    /** Completed once Rust's first [ShellView] lands (docs, gmail, forwarding, etc.). */
+    private val synced = CompletableDeferred<Unit>()
+
     private val main = Handler(Looper.getMainLooper())
 
     private fun set(next: ShellView) {
@@ -47,7 +51,13 @@ object AppStore : ShellListener {
         if (Looper.myLooper() == Looper.getMainLooper()) view = next else main.post { view = views.value }
     }
 
-    override fun onShell(view: ShellView) = set(view)
+    override fun onShell(view: ShellView) {
+        set(view)
+        synced.complete(Unit)
+    }
+
+    /** Waits until Rust has pushed its initial [ShellView]. */
+    suspend fun awaitSync() = synced.await()
 
     /** Follows [core]'s shell. */
     internal fun follow(core: Core) {

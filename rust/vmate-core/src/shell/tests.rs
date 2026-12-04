@@ -112,4 +112,44 @@ fn each_change_reaches_the_view() {
     };
     (core.events.shell.otp_listener())(Some(challenge.clone()));
     assert_eq!(view().otp, Some(challenge));
+
+    let doc = Doc {
+        id: "doc-1".into(),
+        name: "Syllabus".into(),
+        file: "syllabus.pdf".into(),
+        uri: Some("content://downloads/1".into()),
+        kind: vmate_domain::foundations::docs::DocKind::Pdf,
+        size: 1234,
+        source: "import".into(),
+        added_at: 100,
+        last_opened_at: None,
+        as_mess_menu: false,
+        page: 0,
+        zoom: 1.0,
+    };
+    core.doc_add("f".into(), doc.clone());
+    assert_eq!(view().docs, vec![doc]);
+    core.doc_remove("f".into(), "doc-1".into());
+    assert!(view().docs.is_empty());
+
+    let gmail = GmailAccount {
+        email: "student@vitapstudent.ac.in".into(),
+        client: vmate_domain::gmail::GmailClient {
+            id: "cid".into(),
+            secret: None,
+            project: "proj".into(),
+        },
+        refresh_token: "tok".into(),
+        delete_after_reading: true,
+        grant_ends_at_ms: 0,
+        ended: false,
+        needs_reconnect: false,
+        days_left: None,
+    };
+    core.events.shell.set_gmail(Some(gmail.clone()));
+    assert_eq!(view().gmail, Some(gmail));
+    smol::block_on(core.gmail_disconnect("f".into()));
+    assert_eq!(view().gmail, None);
+
+    assert!(matches!(view().forwarding, Forwarding::Off { .. }));
 }

@@ -11,6 +11,7 @@ import androidx.compose.ui.platform.testTag
 import com.composables.icons.lucide.CalendarX
 import com.composables.icons.lucide.Lucide
 import kotlinx.coroutines.launch
+import vitapmate.core.Exams
 import vitapmate.core.PageId
 import vitapmate.core.examPaperDone
 import vitapmate.data.Settings
@@ -44,7 +45,7 @@ import vitapmate.ui.SemesterPicker
 fun ExamsScreen() {
     // A semester shown on this visit only (empty: the app's pick, also after a pick elsewhere).
     var viewed by remember(SemesterChoice.selected) { mutableStateOf("") }
-    val page = rememberPage(PageId.EXAMS, { core, flow -> core.cachedExams(flow, viewed) }, item = viewed)
+    val page = rememberPage<Exams>(PageId.EXAMS, item = viewed)
     val scope = rememberCoroutineScope()
     // The exam picked by name, so a refresh that adds one keeps the pick; null = Rust's `opens`.
     var picked by rememberSaveable { mutableStateOf<String?>(null) }

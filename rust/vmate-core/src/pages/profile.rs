@@ -53,6 +53,7 @@ impl Core {
                     self.read_kept(&format!("{PAGES}/{MENTOR}"))
                 }
             };
+            self.push_forwarding();
             Ok(logged(Profile::new(data, mentor)))
         })
         .await

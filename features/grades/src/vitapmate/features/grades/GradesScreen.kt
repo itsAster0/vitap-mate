@@ -12,6 +12,7 @@ import com.composables.icons.lucide.GraduationCap
 import com.composables.icons.lucide.History
 import com.composables.icons.lucide.Lucide
 import kotlinx.coroutines.launch
+import vitapmate.core.GradeHistory
 import vitapmate.core.Grades
 import vitapmate.core.PageId
 import vitapmate.data.PageState
@@ -38,7 +39,7 @@ private enum class View { Semester, History, Planner }
  */
 @Composable
 fun GradesScreen() {
-    val history = rememberPage(PageId.GRADE_HISTORY, { core, flow -> core.cachedGradeHistory(flow) })
+    val history = rememberPage<GradeHistory>(PageId.GRADE_HISTORY)
     val scope = rememberCoroutineScope()
     var view by rememberSaveable { mutableStateOf(View.Semester) }
     // The semester shown on this visit; empty: the picked one (or the one before while it has no grades).

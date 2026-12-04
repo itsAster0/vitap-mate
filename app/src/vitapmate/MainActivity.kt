@@ -35,7 +35,6 @@ import vitapmate.features.docs.MessImport
 import vitapmate.features.docs.messFeature
 import vitapmate.features.settings.AppIcon
 import vitapmate.core.ThemeMode
-import vitapmate.ui.MailForwarding
 import vitapmate.ui.Palette
 import vitapmate.ui.AppTheme
 import kotlin.time.Duration.Companion.microseconds
@@ -50,11 +49,8 @@ class MainActivity : ComponentActivity() {
         AppCore.onPlatformCleanup = { kind ->
             when (kind) {
                 PlatformCleanup.RESCHEDULE_BACKGROUND_SYNC -> BackgroundSync.apply(applicationContext)
-                PlatformCleanup.STUDENT_FORGOTTEN -> AppScope.launch { MailForwarding.load("forget_student") }
-                PlatformCleanup.MAIL_SOURCES_CHANGED -> AppScope.launch {
-                    MailForwarding.load("mail_sources")
-                    attempt { coreFlow("gmail.account") { core, f -> Gmail.load(core, f) } }
-                }
+                PlatformCleanup.STUDENT_FORGOTTEN,
+                PlatformCleanup.MAIL_SOURCES_CHANGED,
                 PlatformCleanup.CLEAR_WEB_VIEW_COOKIES -> {}
             }
         }

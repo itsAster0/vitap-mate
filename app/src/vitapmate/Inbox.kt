@@ -32,7 +32,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import vitapmate.core.Change
 import vitapmate.core.ChangeKind
-import vitapmate.core.Core
+import vitapmate.core.ChangesAction
 import vitapmate.data.AppCore
 import vitapmate.data.coreFlow
 import vitapmate.data.epochDayOf
@@ -68,7 +68,7 @@ val LocalOpenRequest = staticCompositionLocalOf { OpenRequest() }
 /** A page was opened: the changes it shows count as seen (Rust pushes the bell's new count). */
 suspend fun pageOpened(page: String) {
     val kind = ChangeKind.entries.firstOrNull { pageOf(it) == page } ?: return
-    orNull { coreFlow("inbox.page_seen") { c, id -> c.markPageSeen(id, kind) } }
+    orNull { coreFlow("inbox.page_seen") { c, id -> c.changesAction(id, ChangesAction.MarkPageSeen(kind)) } }
 }
 
 /** The unread count Rust pushes (More's card and Changes row). */
@@ -113,7 +113,7 @@ fun InboxScreen() {
         flow("inbox.open") { id ->
             val (unseen, all) = offMain("ui.inbox", "open", id) {
                 val core = AppCore.await()
-                (core.unseenChangeIds(id).toSet() to core.changes(id)).also { core.markChangesSeen(id) }
+                (core.unseenChangeIds(id).toSet() to core.changes(id)).also { core.changesAction(id, ChangesAction.MarkAllSeen) }
             } ?: (emptySet<String>() to emptyList())
             fresh = unseen
             changes = all
@@ -124,7 +124,7 @@ fun InboxScreen() {
         if (!changes.isNullOrEmpty()) {
             TextButton({
                 scope.launch {
-                    if (attempt { coreFlow("inbox.clear", Core::clearChanges) }.isSuccess) changes = emptyList()
+                    if (attempt { coreFlow("inbox.clear") { c, f -> c.changesAction(f, ChangesAction.Clear) } }.isSuccess) changes = emptyList()
                 }
             }, Modifier.testTag("inbox.clear")) { Text("Clear") }
         }

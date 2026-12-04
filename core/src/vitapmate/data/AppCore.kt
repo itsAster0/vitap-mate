@@ -19,6 +19,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import vitapmate.core.AppEvents
 import vitapmate.core.Core
+import vitapmate.core.ForwardingAction
 import vitapmate.core.HandoverStatus
 import vitapmate.core.activitySave
 import vitapmate.core.obsInit
@@ -97,7 +98,6 @@ object AppCore {
         Log.catchUncaught()
         val app = context.applicationContext
         val system = AndroidSystemPort(app) { kind ->
-            if (kind == PlatformCleanup.STUDENT_FORGOTTEN) Gmail.forgotten()
             // The sync job reads the settings Rust just changed, before their push lands.
             if (kind == PlatformCleanup.RESCHEDULE_BACKGROUND_SYNC) Settings.refresh()
             onPlatformCleanup?.invoke(kind)
@@ -134,8 +134,6 @@ object AppCore {
                             net.attach(created)
                             created.setEvents(AppEventsBridge)
                             AppStore.follow(created)
-                            runCatching { Gmail.load(created, id) }
-                                .onFailure { Log.warn("core.gmail", "load failed: ${it::class.simpleName}") }
                         }
                     }
                 }
@@ -160,7 +158,7 @@ object AppCore {
      */
     fun keepForwarding(then: suspend () -> Unit = {}) {
         AppScope.launch {
-            attempt { flow("forwarding.keep") { f -> withContext(Dispatchers.IO) { await().keepForwarding(f) } } }
+            attempt { flow("forwarding.keep") { f -> withContext(Dispatchers.IO) { await().forwardingAction(f, ForwardingAction.KEEP) } } }
                 .onFailure { Log.warn("forwarding", "keep failed: ${it::class.simpleName}") }
             then()
         }
@@ -189,7 +187,7 @@ object AppCore {
      */
     fun leaveOldForwarding() {
         AppScope.launch {
-            attempt { flow("forwarding.leave", unattended = true) { f -> withContext(Dispatchers.IO) { await().leaveOldForwarding(f) } } }
+            attempt { flow("forwarding.leave", unattended = true) { f -> withContext(Dispatchers.IO) { await().forwardingAction(f, ForwardingAction.LEAVE_OLD) } } }
                 .onFailure { Log.warn("forwarding", "leave failed: ${it::class.simpleName}") }
         }
     }

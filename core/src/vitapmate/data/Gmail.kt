@@ -1,13 +1,11 @@
 package vitapmate.data
 
 import android.content.Context
-import androidx.compose.runtime.*
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import vitapmate.core.Core
 import vitapmate.core.GmailAccount
 import vitapmate.core.OtpSource
 import vitapmate.core.SettingChange
@@ -58,14 +56,8 @@ object Gmail {
     /** What went wrong: [message] for the student, [id] stable, for logs. */
     class GmailException(val id: String, message: String, cause: Throwable? = null) : Exception(message, cause)
 
-    /** The connected account, or null. Compose mirror of Rust's saved account. */
-    var account by mutableStateOf<Account?>(null)
-        private set
-
-    /** Rust disconnected the account with the last student's things. */
-    internal fun forgotten() {
-        account = null
-    }
+    /** The connected account, or null. Pushed from Rust ([AppStore.view]). */
+    val account: Account? get() = AppStore.view.gmail?.let(::Account)
 
     private lateinit var app: Context
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -73,11 +65,6 @@ object Gmail {
     /** Call once at start so [connect] can start [SignInService]. */
     fun init(context: Context) {
         app = context.applicationContext
-    }
-
-    /** Reads the saved account from Rust (`SecretPort`); again after OTP auto-fill found Google refusing. */
-    fun load(core: Core, flow: String) {
-        account = core.gmailAccount(flow)?.let(::Account)
     }
 
     /** The client in Google Cloud's JSON ([bytes]), or a [GmailException] saying what's wrong. */
@@ -92,7 +79,6 @@ object Gmail {
         try {
             val saved = mapErrors { AppCore.await().gmailConnect(flow, client.raw, regno) }
             Account(saved).also {
-                account = it
                 Settings.set(SettingChange.OtpSource(OtpSource.GMAIL))
                 AppCore.await().syncHealthResumeIf(flow, SyncResume.GMAIL)
             }
@@ -103,7 +89,6 @@ object Gmail {
 
     /** Forgets the account and revokes its grant (best effort). */
     suspend fun disconnect(flow: String) = withContext(Dispatchers.IO) {
-        account = null
         AppCore.await().gmailDisconnect(flow)
     }
 
@@ -112,7 +97,7 @@ object Gmail {
         scope.launch {
             runCatching {
                 flow("gmail.delete_after") { f ->
-                    account = AppCore.await().gmailSetDeleteAfterReading(f, on)?.let(::Account)
+                    AppCore.await().gmailSetDeleteAfterReading(f, on)
                 }
             }.onFailure { Log.warn("core.gmail", "save failed: ${it::class.simpleName}") }
         }

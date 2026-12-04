@@ -61,9 +61,8 @@ private const val UPCOMING_SHOWN = 3
 internal fun CourseScreen(courseId: String) {
     var picked by rememberSaveable(courseId) { mutableStateOf<String?>(null) }
     val insights = Settings.current.calculatedInsights
-    val page = rememberPage(
+    val page = rememberPage<CourseView>(
         PageId.COURSE_PAGE_COURSE,
-        { core, flow -> core.cachedCourseView(flow, courseId, picked, insights) },
         item = "$courseId/${picked.orEmpty()}/${if (insights) 1 else 0}",
     )
     var sheet by remember { mutableStateOf(false) }

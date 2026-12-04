@@ -6,9 +6,9 @@ use std::collections::HashMap;
 use vmate_domain::activity::{SyncKind, SyncOutcome, SyncResult, TrackEnd};
 use vmate_domain::dev::CacheScope;
 use vmate_domain::foundations::docs::{
-    Doc, DocKind, DocReconcile, DocSort, FolderFile, PendingDownload, StoredSavedFile,
+    Doc, DocReconcile, DocSort, FolderFile, PendingDownload, StoredSavedFile,
 };
-use vmate_domain::gmail::{GmailAccount, GmailClient, GmailError, GmailOtp};
+use vmate_domain::gmail::{GmailAccount, GmailClient, GmailError};
 use vmate_domain::guides::{GuideError, GuidePage, UpdatesGuide};
 use vmate_domain::now::{AssistantAsk, Now, NowTab, OutingUpdate};
 use vmate_domain::pages::mess_menu::{MessPreview, MessTable, MessToday};
@@ -19,6 +19,103 @@ use crate::{
     Core, android_log, catch_async_default, catch_async_or, catch_async_result,
     catch_async_result_with, catch_async_unit,
 };
+
+/// Mutations on the Docs index and pending DownloadManager bookkeeping.
+#[derive(Debug, Clone, PartialEq)]
+#[boltffi::data]
+pub enum DocAction {
+    SetSort {
+        sort: DocSort,
+    },
+    Add {
+        doc: Doc,
+    },
+    Rename {
+        id: String,
+        name: String,
+    },
+    SetMessMenu {
+        id: String,
+        on: bool,
+    },
+    UseMessMenu {
+        doc_id: String,
+        tables: Option<Vec<MessTable>>,
+        sheet: Option<String>,
+    },
+    Opened {
+        id: String,
+        now_ms: i64,
+    },
+    SaveView {
+        id: String,
+        page: i32,
+        zoom: f64,
+    },
+    Remove {
+        id: String,
+    },
+    Remap {
+        moves: HashMap<String, String>,
+    },
+    ReplaceAll {
+        docs: Vec<Doc>,
+    },
+    DownloadStarted {
+        id: i64,
+        source: String,
+        name: String,
+    },
+    DownloadFinished {
+        id: i64,
+    },
+}
+
+/// Mutations on saved-files bookkeeping (`docs/downloads.json`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[boltffi::data]
+pub enum DownloadAction {
+    Import {
+        files: Vec<StoredSavedFile>,
+    },
+    Saved {
+        name: String,
+        uri: String,
+        mime: String,
+    },
+    Moved {
+        old_uri: String,
+        new_uri: String,
+    },
+    Forget {
+        uri: String,
+    },
+}
+
+/// Developer actions from Settings -> Developer and debug broadcasts.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[boltffi::data]
+pub enum DevAction {
+    ClearSession,
+    SetAccount { username: String, password: String },
+    ClearCache { scope: CacheScope },
+    ResetSemester,
+    ClearAttendance,
+    DropLatestHistory,
+    SimulateChanges,
+    CookieEditorJson,
+    SetForwardingServer { url: Option<String> },
+}
+
+/// Result of [`Core::dev_action`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[boltffi::data]
+pub enum DevOutcome {
+    Done,
+    Flag { value: bool },
+    Count { value: u32 },
+    Text { value: Option<String> },
+}
 
 #[boltffi::export]
 impl Core {
@@ -106,62 +203,51 @@ impl Core {
 
     // --- Docs, Downloads & Mess Menu ---
 
-    pub fn docs(&self, flow: String) -> Vec<Doc> {
-        self.0.docs(flow)
-    }
-
     pub fn docs_sort(&self, flow: String) -> DocSort {
         self.0.docs_sort(flow)
     }
 
-    pub fn docs_sort_set(&self, flow: String, sort: DocSort) {
-        self.0.docs_sort_set(flow, sort);
-    }
-
-    pub fn docs_query(
-        &self,
-        flow: String,
-        sort: DocSort,
-        query: String,
-        kind: Option<DocKind>,
-    ) -> Vec<Doc> {
-        self.0.docs_query(flow, sort, query, kind)
-    }
-
-    pub fn doc_add(&self, flow: String, doc: Doc) -> Vec<Doc> {
-        self.0.doc_add(flow, doc)
-    }
-
-    pub fn doc_rename(&self, flow: String, id: String, name: String) -> Vec<Doc> {
-        self.0.doc_rename(flow, id, name)
-    }
-
-    pub fn doc_set_mess_menu(&self, flow: String, id: String, on: bool) -> Vec<Doc> {
-        self.0.doc_set_mess_menu(flow, id, on)
-    }
-
-    pub fn doc_opened(&self, flow: String, id: String, now_ms: i64) -> Vec<Doc> {
-        self.0.doc_opened(flow, id, now_ms)
-    }
-
-    pub fn doc_save_view(&self, flow: String, id: String, page: i32, zoom: f64) -> Vec<Doc> {
-        self.0.doc_save_view(flow, id, page, zoom)
-    }
-
-    pub fn doc_remove(&self, flow: String, id: String) -> Option<Doc> {
-        self.0.doc_remove(flow, id)
-    }
-
-    pub fn docs_active_mess_menu(&self, flow: String) -> Option<Doc> {
-        self.0.docs_active_mess_menu(flow)
-    }
-
-    pub fn docs_remap(&self, flow: String, moves: HashMap<String, String>) -> Vec<Doc> {
-        self.0.docs_remap(flow, moves)
-    }
-
-    pub fn docs_replace_all(&self, flow: String, docs: Vec<Doc>) -> Vec<Doc> {
-        self.0.docs_replace_all(flow, docs)
+    pub fn doc_action(&self, flow: String, action: DocAction) {
+        match action {
+            DocAction::SetSort { sort } => self.0.docs_sort_set(flow, sort),
+            DocAction::Add { doc } => {
+                self.0.doc_add(flow, doc);
+            }
+            DocAction::Rename { id, name } => {
+                self.0.doc_rename(flow, id, name);
+            }
+            DocAction::SetMessMenu { id, on } => {
+                self.0.doc_set_mess_menu(flow, id, on);
+            }
+            DocAction::UseMessMenu {
+                doc_id,
+                tables,
+                sheet,
+            } => {
+                self.0.mess_menu_use(flow, doc_id, tables, sheet);
+            }
+            DocAction::Opened { id, now_ms } => {
+                self.0.doc_opened(flow, id, now_ms);
+            }
+            DocAction::SaveView { id, page, zoom } => {
+                self.0.doc_save_view(flow, id, page, zoom);
+            }
+            DocAction::Remove { id } => {
+                self.0.doc_remove(flow, id);
+            }
+            DocAction::Remap { moves } => {
+                self.0.docs_remap(flow, moves);
+            }
+            DocAction::ReplaceAll { docs } => {
+                self.0.docs_replace_all(flow, docs);
+            }
+            DocAction::DownloadStarted { id, source, name } => {
+                self.0.docs_download_started(flow, id, source, name);
+            }
+            DocAction::DownloadFinished { id } => {
+                self.0.docs_download_finished(flow, id);
+            }
+        }
     }
 
     pub fn docs_reconcile(
@@ -171,14 +257,6 @@ impl Core {
         now_ms: i64,
     ) -> DocReconcile {
         self.0.docs_reconcile(flow, files, now_ms)
-    }
-
-    pub fn docs_download_started(&self, flow: String, id: i64, source: String, name: String) {
-        self.0.docs_download_started(flow, id, source, name);
-    }
-
-    pub fn docs_download_finished(&self, flow: String, id: i64) {
-        self.0.docs_download_finished(flow, id);
     }
 
     pub fn docs_downloads_pending(
@@ -193,24 +271,22 @@ impl Core {
         self.0.downloads_needs_import(flow)
     }
 
-    pub fn downloads_import(
-        &self,
-        flow: String,
-        files: Vec<StoredSavedFile>,
-    ) -> Result<(), CoreError> {
-        self.0.downloads_import(flow, files)
-    }
-
-    pub fn downloads_saved(&self, flow: String, name: String, uri: String, mime: String) {
-        self.0.downloads_saved(flow, name, uri, mime);
-    }
-
-    pub fn downloads_moved(&self, flow: String, old_uri: String, new_uri: String) {
-        self.0.downloads_moved(flow, old_uri, new_uri);
-    }
-
-    pub fn downloads_forget(&self, flow: String, uri: String) {
-        self.0.downloads_forget(flow, uri);
+    pub fn download_action(&self, flow: String, action: DownloadAction) -> Result<(), CoreError> {
+        match action {
+            DownloadAction::Import { files } => self.0.downloads_import(flow, files),
+            DownloadAction::Saved { name, uri, mime } => {
+                self.0.downloads_saved(flow, name, uri, mime);
+                Ok(())
+            }
+            DownloadAction::Moved { old_uri, new_uri } => {
+                self.0.downloads_moved(flow, old_uri, new_uri);
+                Ok(())
+            }
+            DownloadAction::Forget { uri } => {
+                self.0.downloads_forget(flow, uri);
+                Ok(())
+            }
+        }
     }
 
     pub fn downloads_saved_list(&self, flow: String) -> Vec<StoredSavedFile> {
@@ -229,16 +305,6 @@ impl Core {
         now_ms: i64,
     ) -> MessPreview {
         self.0.preview_mess_menu(flow, tables, file_name, now_ms)
-    }
-
-    pub fn mess_menu_use(
-        &self,
-        flow: String,
-        doc_id: String,
-        tables: Option<Vec<MessTable>>,
-        sheet: Option<String>,
-    ) -> Vec<Doc> {
-        self.0.mess_menu_use(flow, doc_id, tables, sheet)
     }
 
     pub fn mess_today(&self, flow: String, at_ms: i64) -> MessToday {
@@ -299,10 +365,6 @@ impl Core {
 
     // --- Gmail ---
 
-    pub fn gmail_account(&self, flow: String) -> Option<GmailAccount> {
-        self.0.gmail_account(flow)
-    }
-
     pub async fn gmail_connect(
         &self,
         flow: String,
@@ -327,71 +389,54 @@ impl Core {
         catch_async_default(self.0.gmail_set_delete_after_reading(flow, on)).await
     }
 
-    pub async fn gmail_find_otp(
-        &self,
-        flow: String,
-        since_ms: i64,
-        tried: Vec<String>,
-    ) -> Result<Option<GmailOtp>, GmailError> {
-        catch_async_result_with(self.0.gmail_find_otp(flow, since_ms, tried), |reason| {
-            GmailError::BadState { reason }
-        })
-        .await
-    }
-
-    pub async fn gmail_tidy_up(&self, flow: String, otp: GmailOtp) {
-        catch_async_unit(self.0.gmail_tidy_up(flow, otp)).await;
-    }
-
     // --- Developer Tools ---
-
-    pub async fn dev_clear_session(&self, flow: String) -> Result<(), CoreError> {
-        catch_async_result(self.0.dev_clear_session(flow)).await
-    }
-
-    pub async fn dev_set_account(
-        &self,
-        flow: String,
-        username: String,
-        password: String,
-    ) -> Result<(), CoreError> {
-        catch_async_result(self.0.dev_set_account(flow, username, password)).await
-    }
-
-    pub fn dev_clear_cache(&self, flow: String, scope: CacheScope) -> Result<(), CoreError> {
-        self.0.dev_clear_cache(flow, scope)
-    }
-
-    pub fn dev_reset_semester(&self, flow: String) -> Result<(), CoreError> {
-        self.0.dev_reset_semester(flow)
-    }
-
-    pub fn dev_clear_attendance(&self, flow: String) -> Result<bool, CoreError> {
-        self.0.dev_clear_attendance(flow)
-    }
-
-    pub fn dev_drop_latest_history(&self, flow: String) -> Result<u32, CoreError> {
-        self.0.dev_drop_latest_history(flow)
-    }
-
-    pub fn dev_simulate_changes(&self, flow: String) -> Result<u32, CoreError> {
-        self.0.dev_simulate_changes(flow)
-    }
-
-    pub async fn dev_cookie_editor_json(&self, flow: String) -> Result<Option<String>, CoreError> {
-        catch_async_result(self.0.dev_cookie_editor_json(flow)).await
-    }
 
     pub fn dev_forwarding_server(&self, flow: String) -> String {
         self.0.dev_forwarding_server(flow)
     }
 
-    pub fn dev_set_forwarding_server(
+    pub async fn dev_action(
         &self,
         flow: String,
-        url: Option<String>,
-    ) -> Result<(), CoreError> {
-        self.0.dev_set_forwarding_server(flow, url)
+        action: DevAction,
+    ) -> Result<DevOutcome, CoreError> {
+        catch_async_result(async move {
+            match action {
+                DevAction::ClearSession => {
+                    self.0.dev_clear_session(flow).await?;
+                    Ok(DevOutcome::Done)
+                }
+                DevAction::SetAccount { username, password } => {
+                    self.0.dev_set_account(flow, username, password).await?;
+                    Ok(DevOutcome::Done)
+                }
+                DevAction::ClearCache { scope } => {
+                    self.0.dev_clear_cache(flow, scope)?;
+                    Ok(DevOutcome::Done)
+                }
+                DevAction::ResetSemester => {
+                    self.0.dev_reset_semester(flow)?;
+                    Ok(DevOutcome::Done)
+                }
+                DevAction::ClearAttendance => Ok(DevOutcome::Flag {
+                    value: self.0.dev_clear_attendance(flow)?,
+                }),
+                DevAction::DropLatestHistory => Ok(DevOutcome::Count {
+                    value: self.0.dev_drop_latest_history(flow)?,
+                }),
+                DevAction::SimulateChanges => Ok(DevOutcome::Count {
+                    value: self.0.dev_simulate_changes(flow)?,
+                }),
+                DevAction::CookieEditorJson => Ok(DevOutcome::Text {
+                    value: self.0.dev_cookie_editor_json(flow).await?,
+                }),
+                DevAction::SetForwardingServer { url } => {
+                    self.0.dev_set_forwarding_server(flow, url)?;
+                    Ok(DevOutcome::Done)
+                }
+            }
+        })
+        .await
     }
 }
 
@@ -425,11 +470,6 @@ pub fn gmail_parse_client(bytes: Vec<u8>) -> Result<GmailClient, GmailError> {
 }
 
 #[boltffi::export]
-pub fn gmail_otp(message_json: String, since: i64) -> Option<String> {
-    vmate_core::gmail_otp(message_json, since)
-}
-
-#[boltffi::export]
 pub fn otp_lifetime_secs() -> u32 {
     vmate_core::otp_lifetime_secs()
 }
@@ -447,11 +487,6 @@ pub fn default_server() -> String {
 #[boltffi::export]
 pub fn pair_code(text: String) -> Option<String> {
     vmate_core::pair_code(text)
-}
-
-#[boltffi::export]
-pub fn batched_pages() -> Vec<String> {
-    vmate_core::batched_pages()
 }
 
 #[boltffi::export]

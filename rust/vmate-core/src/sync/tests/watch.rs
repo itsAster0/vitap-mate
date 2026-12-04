@@ -12,7 +12,9 @@ use super::{PageListener, PageWatch, line_fields};
 use crate::Core;
 use crate::runtime::{ManualClock, Runtime};
 use crate::sync::{PageFetcher, RunOpts, Schedule, histories_refresh_on};
-use vmate_domain::policy::page_state::{PageActivity, PageData, PageId, PageStatus};
+use vmate_domain::policy::page_state::{
+    PageActivity, PageContent, PageData, PageId, PageSnapshot, PageStatus,
+};
 use vmate_domain::policy::problem::CoreError;
 use vmate_domain::policy::problem::{Problem, ProblemKind};
 use vmate_domain::policy::queue::RunKey;
@@ -176,6 +178,16 @@ impl PageFetcher for FakeFetcher {
         *self.saved.lock().unwrap()
     }
 
+    fn cached_content(&self, _page: PageId, _item: &str, _flow: &str) -> Option<PageContent> {
+        self.saved.lock().unwrap().map(|data| PageContent::Marks {
+            data: vtop_analytics::marks::Marks {
+                semester_id: String::new(),
+                courses: Vec::new(),
+                updated_at: data.updated_at,
+            },
+        })
+    }
+
     fn fetch_page(
         self: Arc<Self>,
         _page: PageId,
@@ -200,8 +212,17 @@ impl PageFetcher for FakeFetcher {
 struct Heard(smol::channel::Sender<PageStatus>);
 
 impl PageListener for Heard {
-    fn on_status(&self, status: PageStatus) {
-        self.0.try_send(status).unwrap();
+    fn on_snapshot(&self, snapshot: PageSnapshot) {
+        self.0.try_send(snapshot.status).unwrap();
+    }
+}
+
+/// Every full snapshot (status + delta content), in order.
+struct HeardSnapshots(smol::channel::Sender<PageSnapshot>);
+
+impl PageListener for HeardSnapshots {
+    fn on_snapshot(&self, snapshot: PageSnapshot) {
+        self.0.try_send(snapshot).unwrap();
     }
 }
 
@@ -827,4 +848,109 @@ fn every_spec_has_a_page_row_or_a_reason() {
             "{name}: give it a PageId row, or list it here with why not"
         );
     }
+}
+
+#[test]
+fn delta_snapshots_send_content_only_when_version_changes() {
+    let lab = lab();
+    lab.fake.saved(Some(at(50)));
+    lab.fake.answer(100);
+    let gate = lab.fake.gated();
+    let (tx, snapshots) = smol::channel::unbounded();
+    let watch = PageWatch::open(
+        lab.fetcher.clone(),
+        "f.open",
+        PageId::Marks,
+        "",
+        Arc::new(HeardSnapshots(tx)),
+    );
+
+    // 1) Initial cached push delivers content for updated_at = 50.
+    let first = block_on(snapshots.recv()).unwrap();
+    assert!(matches!(
+        first.status,
+        PageStatus::Ready {
+            updated_at: 50,
+            activity: PageActivity::Idle,
+            ..
+        }
+    ));
+    assert!(matches!(
+        first.content,
+        Some(PageContent::Marks { ref data }) if data.updated_at == 50
+    ));
+
+    // 2) Refreshing while cache is unchanged omits content (delta None).
+    let refreshing = block_on(snapshots.recv()).unwrap();
+    assert!(matches!(
+        refreshing.status,
+        PageStatus::Ready {
+            updated_at: 50,
+            activity: PageActivity::Refreshing { .. },
+            ..
+        }
+    ));
+    assert!(refreshing.content.is_none());
+
+    // 3) Fetch completes with updated_at = 100 -> delivers new content.
+    gate.close();
+    let fresh = block_on(snapshots.recv()).unwrap();
+    assert!(matches!(
+        fresh.status,
+        PageStatus::Ready {
+            updated_at: 100,
+            activity: PageActivity::Idle,
+            ..
+        }
+    ));
+    assert!(matches!(
+        fresh.content,
+        Some(PageContent::Marks { ref data }) if data.updated_at == 100
+    ));
+    block_on(watch.opened.clone());
+
+    // 4) Failed refresh keeps cache and sends Stale with content: None.
+    *lab.fake.answer.lock().unwrap() = None;
+    *lab.fake.gate.lock().unwrap() = None;
+    assert_eq!(
+        block_on(watch.clone().refresh("f.fail".into(), "pull".into(), true)),
+        Err(CoreError::Offline)
+    );
+    let refreshing2 = block_on(snapshots.recv()).unwrap();
+    assert!(matches!(
+        refreshing2.status,
+        PageStatus::Ready {
+            updated_at: 100,
+            activity: PageActivity::Refreshing { .. },
+            ..
+        }
+    ));
+    assert!(refreshing2.content.is_none());
+    let stale = block_on(snapshots.recv()).unwrap();
+    assert!(matches!(
+        stale.status,
+        PageStatus::Ready {
+            updated_at: 100,
+            activity: PageActivity::Stale { .. },
+            ..
+        }
+    ));
+    assert!(stale.content.is_none());
+
+    // 5) reload_cache with newer timestamp (200) delivers new content.
+    lab.fake.saved(Some(at(200)));
+    watch.reload_cache("f.reload".into());
+    let reloaded = block_on(snapshots.recv()).unwrap();
+    assert!(matches!(
+        reloaded.status,
+        PageStatus::Ready {
+            updated_at: 200,
+            activity: PageActivity::Idle,
+            ..
+        }
+    ));
+    assert!(matches!(
+        reloaded.content,
+        Some(PageContent::Marks { ref data }) if data.updated_at == 200
+    ));
 }

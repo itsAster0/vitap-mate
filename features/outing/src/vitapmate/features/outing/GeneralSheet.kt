@@ -20,6 +20,7 @@ import com.composables.icons.lucide.Clock
 import com.composables.icons.lucide.Lucide
 import vitapmate.core.GeneralOuting
 import vitapmate.core.GeneralOutingForm
+import vitapmate.core.OutingAction
 import vitapmate.core.OutingMoment
 import vitapmate.core.OutingResult
 import vitapmate.core.checkGeneralOuting
@@ -168,7 +169,7 @@ internal fun GeneralSheet(form: GeneralOuting, onDismiss: () -> Unit, onMaybeSen
                 val application = GeneralOutingForm(tidy(place), tidy(purpose), leaving, returning)
                 sendApplication(
                     "general",
-                    { id, core -> core.applyGeneralOuting(id, application) },
+                    { id, core -> core.outingAction(id, OutingAction.ApplyGeneral(application)) },
                     onResult = { result -> if (result.done) { haptics.confirm(); phase = ApplyPhase.Sent(result) } else { haptics.reject(); phase = ApplyPhase.Editing(result.message) } },
                     onError = { message ->
                         phase = ApplyPhase.Editing(message)

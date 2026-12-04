@@ -29,6 +29,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import vitapmate.core.Doc
+import vitapmate.core.DocAction
 import vitapmate.core.DocSort
 import vitapmate.core.FileLink
 import vitapmate.core.FolderFile
@@ -48,7 +49,6 @@ object Docs {
     /** Safety re-check interval in case an OEM removes a cancelled download without broadcasting. */
     private const val DOWNLOAD_RECHECK_MS = 30_000L
 
-    private val state = mutableStateOf<List<Doc>>(emptyList())
     private val sortState = mutableStateOf(DocSort.RECENTLY_OPENED)
     private val lock = Mutex()
     private val scope = CoroutineScope(
@@ -63,9 +63,12 @@ object Docs {
     private val ctx: Context get() = checkNotNull(app) { "Docs.init not called" }
     private var counter = 0
 
-    /** Every document, in saved order; Compose state. Empty until the index is read ([isLoaded]). */
+    /** Every document, in saved order; Compose state pushed from Rust ([AppStore.view]). */
     @Suppress("MemberNameEqualsClassName") // Docs.docs reads as the list it is.
-    val docs: List<Doc> get() = state.value
+    val docs: List<Doc> get() = AppStore.view.docs
+
+    /** Latest documents off the main thread (synchronized immediately when Rust pushes). */
+    private val currentDocs: List<Doc> get() = AppStore.flow.value.docs
 
     /** Whether the index has been read, so an empty or missing document means it isn't there. Compose state. */
     val isLoaded: Boolean get() = readState.value
@@ -73,7 +76,7 @@ object Docs {
     /** Every document, once the index has been read (a widget or the assistant may run first). */
     suspend fun loaded(): List<Doc> {
         ready.await()
-        return docs
+        return currentDocs
     }
 
     /** The mess menu in use, once the index has been read. */
@@ -97,7 +100,7 @@ object Docs {
                     // Null: a later pick's write already saved it.
                     val latest = pickedSort.getAndSet(null) ?: return@withLock
                     sortState.value = latest
-                    flow("docs.sort") { f -> AppCore.await().docsSortSet(f, latest) }
+                    flow("docs.sort") { f -> AppCore.await().docAction(f, DocAction.SetSort(latest)) }
                 }
             }
         }
@@ -124,12 +127,12 @@ object Docs {
                     attempt {
                         flow("docs.init") { f ->
                             val core = AppCore.await()
+                            AppStore.awaitSync()
                             val savedSort = core.docsSort(f)
                             val picked = pickedSort.getAndSet(null)
                             val activeSort = picked ?: savedSort
-                            if (picked != null) core.docsSortSet(f, picked)
+                            if (picked != null) core.docAction(f, DocAction.SetSort(picked))
                             sortState.value = activeSort
-                            state.value = core.docs(f)
                         }
                     }.onFailure { Log.error("docs", "index unreadable: ${it::class.simpleName}") }
                 }
@@ -352,35 +355,32 @@ object Docs {
         }
     }
 
-    suspend fun rename(id: String, name: String) = mutate("docs.rename") { core, f -> core.docRename(f, id, name) }
+    suspend fun rename(id: String, name: String) = act("docs.rename", DocAction.Rename(id, name))
 
-    suspend fun setMessMenu(id: String, on: Boolean) = mutate("docs.mess_menu") { core, f -> core.docSetMessMenu(f, id, on) }
+    suspend fun setMessMenu(id: String, on: Boolean) = act("docs.mess_menu", DocAction.SetMessMenu(id, on))
 
     /** Makes [id] the mess menu, the only one, with its [tables] (null for a PDF or photo) and the picked [sheet] (null keeps the saved one). */
     suspend fun useAsMessMenu(id: String, tables: List<MessTable>?, sheet: String?) =
-        mutate("docs.mess_menu") { core, f -> core.messMenuUse(f, id, tables, sheet) }
+        act("docs.mess_menu", DocAction.UseMessMenu(id, tables, sheet))
 
     // Bookkeeping only: a failure is logged, never shown or thrown into the screen.
     suspend fun opened(id: String) {
-        attempt { mutate("docs.opened") { core, f -> core.docOpened(f, id, System.currentTimeMillis()) } }.onFailure { Log.warn("docs", "opened not saved: ${it::class.simpleName}") }
+        attempt { act("docs.opened", DocAction.Opened(id, System.currentTimeMillis())) }.onFailure { Log.warn("docs", "opened not saved: ${it::class.simpleName}") }
     }
 
     suspend fun saveView(id: String, page: Int, zoom: Float) {
-        attempt { mutate("docs.view") { core, f -> core.docSaveView(f, id, page, zoom.toDouble()) } }.onFailure { Log.warn("docs", "view not saved: ${it::class.simpleName}") }
+        attempt { act("docs.view", DocAction.SaveView(id, page, zoom.toDouble())) }.onFailure { Log.warn("docs", "view not saved: ${it::class.simpleName}") }
     }
 
     /** Removes [id]'s file from the download folder first, then drops [id] from Rust's index. */
     suspend fun remove(id: String) {
         ready.await()
         lock.withLock {
-            val doc = docs.firstOrNull { it.id == id } ?: return@withLock
+            val doc = currentDocs.firstOrNull { it.id == id } ?: return@withLock
             uriOf(doc)?.let { Downloads.delete(it) }
             flow("docs.remove") { f ->
                 val core = AppCore.await()
-                withContext(Dispatchers.IO) {
-                    core.docRemove(f, id)
-                    state.value = core.docs(f)
-                }
+                withContext(Dispatchers.IO) { core.docAction(f, DocAction.Remove(id)) }
             }
         }
     }
@@ -392,7 +392,7 @@ object Docs {
      */
     fun watchDownload(context: Context, downloadId: Long, name: String, source: String) {
         scope.launch {
-            flow("docs.download") { f -> AppCore.await().docsDownloadStarted(f, downloadId, source, name) }
+            flow("docs.download") { f -> AppCore.await().docAction(f, DocAction.DownloadStarted(downloadId, source, name)) }
             watch(context, downloadId, name, source)
         }
     }
@@ -407,7 +407,7 @@ object Docs {
                     add(name, null, source, "$source:$name", f, done.size) { context.contentResolver.openInputStream(file) ?: error("can't read the file") }
                     manager.remove(downloadId)
                 }.onFailure { Log.warn("docs", "download failed: ${it::class.simpleName}", f) }
-                AppCore.await().docsDownloadFinished(f, downloadId)
+                AppCore.await().docAction(f, DocAction.DownloadFinished(downloadId))
             }
         }
     }
@@ -433,7 +433,7 @@ object Docs {
         ready.await()
         return lock.withLock {
             // Saving an [id] again replaces it (a re-download); [keep] is the way to reuse a copy.
-            docs.firstOrNull { id != null && it.id == id }?.uri?.takeIf { it != uri.toString() }?.let { Downloads.delete(Uri.parse(it)) }
+            currentDocs.firstOrNull { id != null && it.id == id }?.uri?.takeIf { it != uri.toString() }?.let { Downloads.delete(Uri.parse(it)) }
             val doc = Doc(
                 id ?: "doc-${System.currentTimeMillis()}-${counter++}",
                 fileName.substringBeforeLast('.').ifEmpty { fileName },
@@ -449,9 +449,8 @@ object Docs {
                 zoom = 1.0,
             )
             val core = AppCore.await()
-            val updated = withContext(Dispatchers.IO) { core.docAdd(flow ?: "docs.save", doc) }
-            state.value = updated
-            Log.info("docs", "saved", flow, mapOf("kind" to doc.kind.name, "bytes" to "${doc.size}", "source" to source, "count" to "${docs.size}"))
+            withContext(Dispatchers.IO) { core.docAction(flow ?: "docs.save", DocAction.Add(doc)) }
+            Log.info("docs", "saved", flow, mapOf("kind" to doc.kind.name, "bytes" to "${doc.size}", "source" to source, "count" to "${currentDocs.size}"))
             doc
         }
     }
@@ -474,8 +473,7 @@ object Docs {
                     core.docsReconcile(f, files.map { FolderFile(it.uri, it.name, it.size) }, System.currentTimeMillis())
                 }
                 if (!res.changed) return@flow
-                state.value = res.docs
-                Log.info("docs", "folder caught up", f, mapOf("removed" to "${res.removed}", "renamed" to "${res.renamed}", "added" to "${res.added}", "count" to "${docs.size}"))
+                Log.info("docs", "folder caught up", f, mapOf("removed" to "${res.removed}", "renamed" to "${res.renamed}", "added" to "${res.added}", "count" to "${res.docs.size}"))
             }
         }
     }
@@ -486,7 +484,7 @@ object Docs {
         lock.withLock {
             flow("docs.remap") { f ->
                 val core = AppCore.await()
-                state.value = withContext(Dispatchers.IO) { core.docsRemap(f, moves) }
+                withContext(Dispatchers.IO) { core.docAction(f, DocAction.Remap(moves)) }
             }
         }
     }
@@ -499,7 +497,7 @@ object Docs {
      */
     private suspend fun migrate() {
         val d = dir ?: return
-        val old = docs.filter { it.uri == null }
+        val old = currentDocs.filter { it.uri == null }
         if (old.isEmpty() && d.listFiles().orEmpty().none { it.isDirectory }) return
         flow("docs.migrate") { f ->
             val byName = Downloads.savedByName()
@@ -520,26 +518,27 @@ object Docs {
                 if (uri == null) lost++
                 uri?.let { doc.copy(file = fileName, uri = it.toString()) }
             }
-            lock.withLock {
+            val next = lock.withLock {
                 val byId = moved.associateBy { it.id }
                 // Gone everywhere: dropped. Still in app storage after a failed write: kept for next time.
-                val next = docs.mapNotNull { doc -> if (doc.uri != null) doc else byId[doc.id] ?: doc.takeIf { File(d, it.file).exists() } }
+                val updated = currentDocs.mapNotNull { doc -> if (doc.uri != null) doc else byId[doc.id] ?: doc.takeIf { File(d, it.file).exists() } }
                 val core = AppCore.await()
-                state.value = withContext(Dispatchers.IO) { core.docsReplaceAll(f, next) }
+                withContext(Dispatchers.IO) { core.docAction(f, DocAction.ReplaceAll(updated)) }
+                updated
             }
             // Only the index stays in app storage.
-            val keep = docs.filter { it.uri == null }.map { it.file.substringBefore('/') }.toSet()
+            val keep = next.filter { it.uri == null }.map { it.file.substringBefore('/') }.toSet()
             d.listFiles().orEmpty().filter { it.isDirectory && it.name !in keep }.forEach { it.deleteRecursively() }
-            Log.info("docs", "moved to download folder", f, mapOf("linked" to "$linked", "written" to "$written", "lost" to "$lost", "count" to "${docs.size}"))
+            Log.info("docs", "moved to download folder", f, mapOf("linked" to "$linked", "written" to "$written", "lost" to "$lost", "count" to "${next.size}"))
         }
     }
 
-    private suspend fun mutate(flowName: String, op: (vitapmate.core.Core, String) -> List<Doc>) {
+    private suspend fun act(flowName: String, action: DocAction) {
         ready.await()
         lock.withLock {
             flow(flowName) { f ->
                 val core = AppCore.await()
-                state.value = withContext(Dispatchers.IO) { op(core, f) }
+                withContext(Dispatchers.IO) { core.docAction(f, action) }
             }
         }
     }

@@ -15,7 +15,6 @@ import vitapmate.core.ConsentAsk
 import vitapmate.core.RegnoAnswer
 import vitapmate.core.RegnoSharing
 import vitapmate.data.AppCore
-import vitapmate.data.AppScope
 import vitapmate.data.AppStore
 import vitapmate.data.Consent
 import vitapmate.data.coreFlow
@@ -23,7 +22,6 @@ import vitapmate.data.orNull
 import vitapmate.ui.AppTheme
 import vitapmate.ui.GroupItem
 import vitapmate.ui.ItemSwitch
-import vitapmate.ui.MailForwarding
 import vitapmate.ui.rememberHaptics
 import vitapmate.ui.showToast
 import vitapmate.ui.rememberAppSheetState
@@ -111,10 +109,8 @@ fun RegnoSharingSetting(sharing: RegnoSharing, onChanged: () -> Unit) {
             val answer = if (share) RegnoAnswer.SHARE else RegnoAnswer.NOT_NOW
             val now = orNull { coreFlow("account.regno_set") { c, f -> c.setRegnoSharing(f, answer) } } ?: return@launch
             onChanged()
-            // Turning sharing off moves forwarding to NeedsRejoin on disk; refresh the singleton now.
-            AppScope.launch { MailForwarding.load("regno_set") }
             if (now == RegnoSharing.SHARED) {
-                AppCore.keepForwarding { MailForwarding.load("keep") }
+                AppCore.keepForwarding()
                 AppCore.proveInBackground()
             } else {
                 showToast("Not shared", "Server features stop on this phone until you share it again.")

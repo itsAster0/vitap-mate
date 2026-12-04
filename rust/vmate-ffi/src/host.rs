@@ -7,7 +7,7 @@ use vmate_domain::host::{
     SecretError, SecretOpen, TransportError,
 };
 use vmate_domain::policy::handover_board::HandoverStatus;
-use vmate_domain::policy::page_state::PageStatus;
+use vmate_domain::policy::page_state::PageSnapshot;
 use vmate_domain::policy::problem::Problem;
 use vmate_domain::server::{LiveError, ProofConnectivity};
 use vmate_domain::shell::{AutofillStep, OtpEntryView, ShellView};
@@ -85,7 +85,7 @@ pub trait ShellListener: Send + Sync {
 
 #[boltffi::export]
 pub trait PageListener: Send + Sync {
-    fn on_status(&self, status: PageStatus);
+    fn on_snapshot(&self, snapshot: PageSnapshot);
 }
 
 #[boltffi::export]
@@ -256,8 +256,8 @@ impl vmate_core::ShellListener for ShellListenerBridge {
 struct PageListenerBridge(Arc<dyn PageListener>);
 
 impl vmate_core::PageListener for PageListenerBridge {
-    fn on_status(&self, status: PageStatus) {
-        self.0.on_status(status);
+    fn on_snapshot(&self, snapshot: PageSnapshot) {
+        self.0.on_snapshot(snapshot);
     }
 }
 

@@ -57,7 +57,7 @@ private enum class DetailTab(val label: String) { Overview("Overview"), Calculat
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun CourseDetail(key: String, title: String? = null) {
-    val page = rememberPage(PageId.ATTENDANCE_DETAIL, { core, flow -> core.cachedAttendanceDetail(flow, key) }, item = key)
+    val page = rememberPage<AttendanceDetail>(PageId.ATTENDANCE_DETAIL, item = key)
     val scope = rememberCoroutineScope()
     var tab by rememberSaveable(key) { mutableStateOf(DetailTab.Overview) }
     DisposableEffect(key) { onDispose { StateRegistry.remove("ui.attendance.detail") } }

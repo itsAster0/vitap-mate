@@ -16,6 +16,7 @@ import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Zap
 import vitapmate.core.ConnectedApps
 import vitapmate.core.CookieKind
+import vitapmate.core.ServerAction
 import vitapmate.core.ServerSession
 import vitapmate.core.ServerStorage
 import vitapmate.core.SessionSource
@@ -63,7 +64,7 @@ internal fun SessionHandover(apps: ConnectedApps, actions: ServerActions, reload
                     "storage_on",
                     "The server keeps sessions for your connected apps.",
                     danger = false,
-                ) { c, f -> c.setServerStorage(f, true); true }
+                ) { c, f -> c.serverAction(f, ServerAction.SetStorage(true)); true }
             } else {
                 ServerConfirm(
                     "Stop storing on the server?",
@@ -71,7 +72,7 @@ internal fun SessionHandover(apps: ConnectedApps, actions: ServerActions, reload
                     "Turn off",
                     "storage_off",
                     "The server keeps nothing of your VTOP now.",
-                ) { c, f -> c.setServerStorage(f, false); true }
+                ) { c, f -> c.serverAction(f, ServerAction.SetStorage(false)); true }
             },
         )
     }
@@ -87,7 +88,7 @@ internal fun SessionHandover(apps: ConnectedApps, actions: ServerActions, reload
                     "save_password",
                     "The server keeps your password.",
                     danger = false,
-                ) { c, f -> c.saveServerPassword(f, gmail); true }
+                ) { c, f -> c.serverAction(f, ServerAction.SavePassword(gmail)); true }
             } else {
                 ServerConfirm(
                     "Forget the saved password?",
@@ -95,7 +96,7 @@ internal fun SessionHandover(apps: ConnectedApps, actions: ServerActions, reload
                     "Forget",
                     "forget_password",
                     "The server no longer keeps your password.",
-                ) { c, f -> c.forgetServerPassword(f); true }
+                ) { c, f -> c.serverAction(f, ServerAction.ForgetPassword); true }
             },
         )
     }
@@ -139,7 +140,7 @@ internal fun SessionHandover(apps: ConnectedApps, actions: ServerActions, reload
                                     "Clear",
                                     "clear_session",
                                     "The stored session is cleared.",
-                                ) { c, f -> c.clearServerSession(f); true },
+                                ) { c, f -> c.serverAction(f, ServerAction.ClearSession); true },
                             )
                         },
                         Modifier.testTag("connected_apps.session.clear"),
@@ -160,7 +161,7 @@ internal fun SessionHandover(apps: ConnectedApps, actions: ServerActions, reload
         }
         if (vault != null) {
             val o = vault.options
-            val set = { options: VaultOptions -> actions.run("options", null, { c, f -> c.setVaultOptions(f, options); true }, reload) }
+            val set = { options: VaultOptions -> actions.run("options", null, { c, f -> c.serverAction(f, ServerAction.SetVaultOptions(options)); true }, reload) }
             GroupItem(
                 "Always sign in with the saved password",
                 "connected_apps.always_vault",

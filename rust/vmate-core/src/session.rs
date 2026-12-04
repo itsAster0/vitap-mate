@@ -280,6 +280,7 @@ impl Core {
             self.forget(&[&STUDENT_FILES[..], &[ACCOUNT, SESSION, route::FILE]].concat());
             route::forget(&self.shared);
             obs::set_regno(None);
+            self.push_forwarding();
             Ok(())
         });
     }
@@ -419,6 +420,7 @@ impl Core {
             self.save_held(&file, session);
         }
         self.account_changed();
+        self.push_forwarding();
     }
 
     fn save_held(&self, file: &AccountFile<'_>, session: &Session) {
@@ -501,6 +503,7 @@ impl Core {
             self.write_account_held(&file, account, false);
         }
         self.account_changed();
+        self.push_forwarding();
     }
 
     /// VTOP rejected `session`'s saved password: its cookies go, no sign-in is tried with it

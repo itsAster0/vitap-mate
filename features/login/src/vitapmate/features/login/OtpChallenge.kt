@@ -1,7 +1,5 @@
 package vitapmate.features.login
 
-import vitapmate.ui.MailForwarding
-
 import vitapmate.data.attempt
 import android.os.Handler
 import android.os.Looper
@@ -102,8 +100,6 @@ class OtpChallenge(vtopMessage: String, issuedAt: Long, val prefix: String, priv
             if (entry.view().error != null) minimized = false
             return false
         }
-        // A code typed while forwarding may have raised the sheet's hint.
-        AppScope.launch { MailForwarding.load("otp_accepted") }
         return true
     }
 
@@ -117,8 +113,6 @@ class OtpChallenge(vtopMessage: String, issuedAt: Long, val prefix: String, priv
      * code it puts in. Run it in a `LaunchedEffect(challenge, challenge.round)`. Never logs the code.
      */
     suspend fun autofill(core: Core, onCode: () -> Unit) {
-        // Settings' copy of forwarding, for after this prompt; Rust reads its own.
-        MailForwarding.load("otp")
         onFill = onCode
         try {
             entry.autofill(core, src)

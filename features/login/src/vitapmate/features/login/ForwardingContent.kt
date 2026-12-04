@@ -35,8 +35,7 @@ internal fun ForwardingContent() {
     var confirmOff by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         MailForwarding.feedback = null
-        flow("forwarding.open") { Log.info("ui.forwarding", "open", it, mapOf("state" to "${status?.let { it::class.simpleName?.uppercase() }}")) }
-        MailForwarding.load("open")
+        flow("forwarding.open") { Log.info("ui.forwarding", "open", it, mapOf("state" to "${status::class.simpleName?.uppercase()}")) }
         // Waiting is checked by the watch below; a hint may be stale since the OTP that raised it.
         if ((MailForwarding.status as? Forwarding.On)?.worthQuietCheck() == true) MailForwarding.check(quiet = true)
     }
@@ -47,19 +46,19 @@ internal fun ForwardingContent() {
         snapshotFlow { Foreground.resumes }.collect { resumes ->
             if (resumes == seen) return@collect
             seen = resumes
-            if (MailForwarding.status?.worthQuietCheck() == true) MailForwarding.check(quiet = true)
+            if (MailForwarding.status.worthQuietCheck()) MailForwarding.check(quiet = true)
         }
     }
     // Keyed on the address: a rejoin onto a new one starts a fresh watch. Not while rejoining,
     // where the server doesn't know this phone on the address yet.
-    val watched = status?.watchedAddress()
+    val watched = status.watchedAddress()
     LaunchedEffect(watched) {
         if (watched == null) return@LaunchedEffect
         // Checks again when the server says the inbox changed; every few seconds only while the
         // live socket is down.
         val wake = LiveWake(this, LiveTopic.MAIL_INBOX)
         try {
-            while (MailForwarding.status?.watchedAddress() == watched) {
+            while (MailForwarding.status.watchedAddress() == watched) {
                 MailForwarding.check(quiet = true)
                 wake.next(WAITING_POLL_MS)
             }
@@ -68,7 +67,6 @@ internal fun ForwardingContent() {
         }
     }
     when (status) {
-        null -> Box(Modifier.fillMaxWidth().padding(Space.xl), Alignment.Center) { LoadingIndicator() }
         is Forwarding.Off -> ForwardingIntro(MailForwarding::setUp)
         is Forwarding.Waiting, is Forwarding.On -> ForwardingSetup(
             status,

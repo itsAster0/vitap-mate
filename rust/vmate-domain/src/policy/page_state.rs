@@ -2,6 +2,15 @@
 //! `PageActivity` and `refreshTrigger`.
 
 use super::problem::Problem;
+use vtop_analytics::biometric::BiometricDay;
+use vtop_analytics::calendar::AcademicCalendar;
+use vtop_analytics::course_page::{CoursePage, CourseView};
+use vtop_analytics::exams::Exams;
+use vtop_analytics::grades_plan::{GradeHistory, Grades};
+use vtop_analytics::marks::Marks;
+use vtop_analytics::outing::{GeneralOuting, WeekendOuting};
+use vtop_analytics::profile::Profile;
+use vtop_analytics::records::{Attendance, AttendanceDetail, Timetable};
 
 /// Every page a screen watches. [`PageId::name`] gives its id in logs, flows and queue keys.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -110,6 +119,35 @@ pub enum PageStatus {
     },
     /// Nothing cached and the fetch failed.
     Failed { problem: Problem },
+}
+
+/// Decoded payload of a watched VTOP page, matching every variant of [`PageId`].
+#[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "ffi", boltffi::data)]
+pub enum PageContent {
+    Attendance { data: Attendance },
+    AttendanceDetail { data: AttendanceDetail },
+    Timetable { data: Timetable },
+    Calendar { data: AcademicCalendar },
+    Marks { data: Marks },
+    Exams { data: Exams },
+    Grades { data: Grades },
+    GradeHistory { data: GradeHistory },
+    Profile { data: Profile },
+    GeneralOuting { data: GeneralOuting },
+    WeekendOuting { data: WeekendOuting },
+    Biometric { data: BiometricDay },
+    CoursePage { data: CoursePage },
+    CourseView { data: CourseView },
+}
+
+/// One update pushed by a page watch: always the latest [`PageStatus`], with [`PageContent`] only
+/// on the initial cached push or when the cached `(semester, updated_at)` changed.
+#[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "ffi", boltffi::data)]
+pub struct PageSnapshot {
+    pub status: PageStatus,
+    pub content: Option<PageContent>,
 }
 
 /// What a ready page's refresh is doing.

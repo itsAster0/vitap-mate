@@ -11,7 +11,7 @@ use crate::runtime::{Clock, ManualClock, Runtime};
 use crate::sync::Schedule;
 use crate::sync::watch::{PageListener, PageWatch};
 use vmate_domain::activity::{PageFetched, TrackEnd};
-use vmate_domain::policy::page_state::{PageActivity, PageData, PageStatus};
+use vmate_domain::policy::page_state::{PageActivity, PageData, PageSnapshot, PageStatus};
 use vmate_domain::policy::problem::Problem;
 use vmate_domain::policy::settings_rows::{SettingChange, Settings};
 
@@ -673,8 +673,8 @@ fn sweep_batch_page_joins_page_watch_fetch() {
     {
         struct Heard(smol::channel::Sender<PageStatus>);
         impl PageListener for Heard {
-            fn on_status(&self, status: PageStatus) {
-                let _ = self.0.try_send(status);
+            fn on_snapshot(&self, snapshot: PageSnapshot) {
+                let _ = self.0.try_send(snapshot.status);
             }
         }
 

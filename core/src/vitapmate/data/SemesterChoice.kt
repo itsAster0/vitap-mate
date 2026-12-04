@@ -6,6 +6,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import vitapmate.core.PageActivity
 import vitapmate.core.SemesterState
+import vitapmate.core.ServerAction
 import vitapmate.core.Semesters
 import vitapmate.observability.Log
 import vitapmate.observability.flow
@@ -60,7 +61,7 @@ object SemesterChoice {
     private fun sendToServer() {
         AppScope.launch {
             flow("semesters.server") { f ->
-                attempt { withContext(Dispatchers.IO) { AppCore.await().sendServerSemester(f) } }
+                attempt { withContext(Dispatchers.IO) { AppCore.await().serverAction(f, ServerAction.SendSemester) } }
                     .onFailure { Log.info("ui.semesters", "not sent to the server: ${it::class.simpleName}", f) }
             }
         }

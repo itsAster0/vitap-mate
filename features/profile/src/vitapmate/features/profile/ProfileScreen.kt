@@ -11,6 +11,7 @@ import com.composables.icons.lucide.CircleUser
 import com.composables.icons.lucide.Lucide
 import kotlinx.coroutines.launch
 import vitapmate.core.PageId
+import vitapmate.core.Profile
 import vitapmate.data.rememberPage
 import vitapmate.observability.Log
 import vitapmate.observability.StateRegistry
@@ -31,7 +32,7 @@ private enum class Tab { Profile, Mentor }
  */
 @Composable
 fun ProfileScreen() {
-    val page = rememberPage(PageId.PROFILE, { core, flow -> core.cachedProfile(flow) })
+    val page = rememberPage<Profile>(PageId.PROFILE)
     val scope = rememberCoroutineScope()
     var tab by rememberSaveable { mutableStateOf(Tab.Profile) }
     PageScaffold(

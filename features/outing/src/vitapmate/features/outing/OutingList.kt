@@ -14,12 +14,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import vitapmate.core.CoreError
+import vitapmate.core.GeneralOuting
+import vitapmate.core.OutingAction
 import vitapmate.core.OutingFact
 import vitapmate.core.OutingKind
 import vitapmate.core.OutingRequest
 import vitapmate.core.OutingResult
 import vitapmate.core.OutingStanding
 import vitapmate.core.PageId
+import vitapmate.core.WeekendOuting
 import vitapmate.data.AppCore
 import vitapmate.data.AppScope
 import vitapmate.data.PageHandle
@@ -50,13 +53,13 @@ internal fun OutingList(kind: OutingKind) {
     var applying by rememberSaveable(kind) { mutableStateOf(false) }
     when (kind) {
         OutingKind.GENERAL -> {
-            val page = rememberPage(PageId.GENERAL_OUTING, { c, f -> c.cachedGeneralOuting(f) }, item = kind.key)
+            val page = rememberPage<GeneralOuting>(PageId.GENERAL_OUTING, item = kind.key)
             Requests(kind, page, { Summary(it.open, it.notice, it.facts, it.requests) }) { applying = true }
             val form = (page.state as? PageState.Ready)?.data
             if (applying && form != null) GeneralSheet(form, onDismiss = { applying = false }, onMaybeSent = { AppScope.launch { refreshAfterWrite(page, "apply") } }) { result -> sent(page, result); applying = false }
         }
         OutingKind.WEEKEND -> {
-            val page = rememberPage(PageId.WEEKEND_OUTING, { c, f -> c.cachedWeekendOuting(f) }, item = kind.key)
+            val page = rememberPage<WeekendOuting>(PageId.WEEKEND_OUTING, item = kind.key)
             Requests(kind, page, { Summary(it.open, it.notice, it.facts, it.requests) }) { applying = true }
             val form = (page.state as? PageState.Ready)?.data
             if (applying && form != null) WeekendSheet(form, onDismiss = { applying = false }, onMaybeSent = { AppScope.launch { refreshAfterWrite(page, "apply") } }) { result -> sent(page, result); applying = false }
@@ -171,7 +174,7 @@ private fun <T> Requests(kind: OutingKind, page: PageHandle<T>, summary: (T) -> 
                 attempt {
                     val result = flow("outing.cancel") { id ->
                         Log.info("ui.outing", "cancel", id, mapOf("kind" to kind.key))
-                        withContext(Dispatchers.IO) { AppCore.await().cancelOuting(id, kind, cancelId) }
+                        withContext(Dispatchers.IO) { AppCore.await().outingAction(id, OutingAction.Cancel(kind, cancelId)) }
                     }
                     showToast(if (result.done) "Request cancelled" else "Couldn't cancel", result.message)
                 }.onFailure { e -> if (!askedOtp(e)) showToast("Couldn't cancel", failureOf(e, "")) }

@@ -20,8 +20,8 @@ use tracing::warn;
 use vtop_client::spec;
 
 use vmate_domain::policy::page_state::{
-    PageActivity, PageData, PageEvent, PageId, PageStatus, Seen, Wake, next, refresh_trigger,
-    waiting_for,
+    PageActivity, PageContent, PageData, PageEvent, PageId, PageSnapshot, PageStatus, Seen, Wake,
+    next, refresh_trigger, waiting_for,
 };
 
 use super::PageFetcher;
@@ -40,20 +40,23 @@ pub(crate) struct PageRow {
     spec: Option<(&'static str, &'static str)>,
     /// The saved copy of the page with `item`, read in `flow`.
     pub(crate) cached: fn(&Core, String, String) -> Option<PageData>,
+    /// The decoded saved payload of the page with `item`, read in `flow`.
+    pub(crate) cached_content: fn(&Core, String, String) -> Option<PageContent>,
     /// The page with `item` fetched (and saved) in `flow`.
     pub(crate) fetch: FetchPage,
 }
 
 type FetchPage = fn(Arc<Core>, String, String) -> BoxFuture<'static, Result<PageData, CoreError>>;
 
-/// A [`PageRow`]: its saved copy and its fetch (over the item `$i`), and the [`PageData`] of
-/// what either gives (`$v`).
+/// A [`PageRow`]: its saved copy, its [`PageContent`] variant and its fetch (over the item `$i`),
+/// and the [`PageData`] of what either gives (`$v`).
 macro_rules! row {
-    ($spec:expr, |$c:ident, $f:ident, $i:ident|
+    ($spec:expr, $variant:ident, |$c:ident, $f:ident, $i:ident|
      $cached:expr, $fetch:expr, |$v:ident| $data:expr) => {
         PageRow {
             spec: $spec,
             cached: |$c, $f, $i| $cached.map(|$v| $data),
+            cached_content: |$c, $f, $i| $cached.map(|data| PageContent::$variant { data }),
             fetch: |$c, $f, $i| {
                 async move {
                     let $v = $fetch.await?;
@@ -68,40 +71,40 @@ macro_rules! row {
 /// The page watch, sync and sweep read and fetch each page through here.
 #[rustfmt::skip]
 const ROWS: [PageRow; 14] = [
-    row!(Some((spec::ATTENDANCE.name, "")), |c, f, _i|
+    row!(Some((spec::ATTENDANCE.name, "")), Attendance, |c, f, _i|
         c.cached_attendance(f), c.fetch_attendance(f), |v| data(v.updated_at, v.courses.len())),
-    row!(None, |c, f, i|
+    row!(None, AttendanceDetail, |c, f, i|
         c.cached_attendance_detail(f, i), c.fetch_attendance_detail(f, i),
         |v| data(v.updated_at, v.classes.len())),
-    row!(Some((spec::TIMETABLE.name, "")), |c, f, _i|
+    row!(Some((spec::TIMETABLE.name, "")), Timetable, |c, f, _i|
         c.cached_timetable(f), c.fetch_timetable(f), |v| data(v.updated_at, v.slots.len())),
-    row!(Some((spec::ACADEMIC_CALENDAR.name, "")), |c, f, i|
+    row!(Some((spec::ACADEMIC_CALENDAR.name, "")), Calendar, |c, f, i|
         c.cached_calendar(f, i), c.fetch_calendar(f, i), |v| data(v.updated_at, v.months.len())),
-    row!(Some((spec::MARKS.name, "")), |c, f, i|
+    row!(Some((spec::MARKS.name, "")), Marks, |c, f, i|
         c.cached_marks(f, i), c.fetch_marks(f, i), |v| data(v.updated_at, v.courses.len())),
-    row!(Some((spec::EXAM_SCHEDULE.name, "")), |c, f, i|
+    row!(Some((spec::EXAM_SCHEDULE.name, "")), Exams, |c, f, i|
         c.cached_exams(f, i), c.fetch_exams(f, i), |v| data(v.updated_at, exam_rows(&v))),
-    row!(None, |c, f, i|
+    row!(None, Grades, |c, f, i|
         c.cached_grades(f, i), c.fetch_grades(f, i), |v| data(v.updated_at, v.courses.len())),
-    row!(Some((spec::GRADE_HISTORY.name, "")), |c, f, _i|
+    row!(Some((spec::GRADE_HISTORY.name, "")), GradeHistory, |c, f, _i|
         c.cached_grade_history(f), c.fetch_grade_history(f), |v| PageData {
             updated_at: v.updated_at,
             count: Some(v.course_count),
         }),
-    row!(Some((spec::PROFILE.name, "")), |c, f, _i|
+    row!(Some((spec::PROFILE.name, "")), Profile, |c, f, _i|
         c.cached_profile(f), c.fetch_profile(f), |v| data(v.updated_at, v.details.len())),
-    row!(Some((spec::GENERAL_OUTING.name, "general")), |c, f, _i|
+    row!(Some((spec::GENERAL_OUTING.name, "general")), GeneralOuting, |c, f, _i|
         c.cached_general_outing(f), c.fetch_general_outing(f),
         |v| data(v.updated_at, v.requests.len())),
-    row!(Some((spec::WEEKEND_OUTING.name, "weekend")), |c, f, _i|
+    row!(Some((spec::WEEKEND_OUTING.name, "weekend")), WeekendOuting, |c, f, _i|
         c.cached_weekend_outing(f), c.fetch_weekend_outing(f),
         |v| data(v.updated_at, v.requests.len())),
-    row!(None, |c, f, i|
+    row!(None, Biometric, |c, f, i|
         day(&i).ok().and_then(|day| c.cached_biometric(f, day)), c.fetch_biometric(f, day(&i)?),
         |v| data(v.updated_at, v.punches.len())),
-    row!(Some((spec::COURSE_PAGE_COURSES.name, "")), |c, f, _i|
+    row!(Some((spec::COURSE_PAGE_COURSES.name, "")), CoursePage, |c, f, _i|
         c.cached_course_page(f), c.fetch_course_page(f), |v| data(v.updated_at, v.groups.len())),
-    row!(None, |c, f, i|
+    row!(None, CourseView, |c, f, i|
         { let (course, picked, insights) = course_view(&i);
           c.cached_course_view(f, course, picked, insights) },
         { let (course, picked, insights) = course_view(&i);
@@ -155,6 +158,16 @@ pub(crate) fn cached(page: PageId, core: &Core, flow: &str, item: &str) -> Optio
     (row(page).cached)(core, flow.to_owned(), item.to_owned())
 }
 
+/// The decoded saved payload of `page` with `item`; None when there is none or it doesn't read.
+pub(crate) fn cached_content(
+    page: PageId,
+    core: &Core,
+    flow: &str,
+    item: &str,
+) -> Option<PageContent> {
+    (row(page).cached_content)(core, flow.to_owned(), item.to_owned())
+}
+
 /// `page` with `item` fetched and saved in `flow`.
 pub(crate) fn fetch(
     page: PageId,
@@ -165,10 +178,10 @@ pub(crate) fn fetch(
     (row(page).fetch)(core, flow, item)
 }
 
-/// Hears a watched page's status; Kotlin implements it. Called on the core's threads, in
+/// Hears a watched page's snapshots; Kotlin implements it. Called on the core's threads, in
 /// order, and never after [`PageWatch::stop`].
 pub trait PageListener: Send + Sync {
-    fn on_status(&self, status: PageStatus);
+    fn on_snapshot(&self, snapshot: PageSnapshot);
 }
 
 fn rows(count: usize) -> Option<i32> {
@@ -246,6 +259,8 @@ fn line_fields(
 
 struct WatchState {
     status: PageStatus,
+    /// Last `(semester, updated_at)` whose [`PageContent`] was delivered to the listener.
+    delivered: Option<(Option<String>, i64)>,
     /// While this watch is driving status events for an active [`Flight`] run: `(run.flow, user)`.
     watching_flow: Option<(String, bool)>,
     tasks: Vec<smol::Task<()>>,
@@ -336,7 +351,7 @@ impl PageWatch {
         if status != state.status {
             state.status = status.clone();
             self.write_line("reloaded", &flow, &status, &[]);
-            self.tell(status);
+            self.tell(&mut state, status);
         }
     }
 
@@ -404,6 +419,7 @@ impl PageWatch {
             listener,
             state: Mutex::new(WatchState {
                 status: PageStatus::Loading { waiting: None },
+                delivered: None,
                 watching_flow: None,
                 tasks: Vec::new(),
                 shown: false,
@@ -603,7 +619,7 @@ impl PageWatch {
                     state.status = next(state.status.clone(), PageEvent::FetchStarted);
                     let status = state.status.clone();
                     self.write_line(what, flow, &status, &[("trigger", trigger.to_owned())]);
-                    self.tell(status);
+                    self.tell(&mut state, status);
                     true
                 }
             }
@@ -816,7 +832,7 @@ impl PageWatch {
         let status = next(state.status.clone(), PageEvent::WaitingChanged(text));
         if status != state.status {
             state.status = status.clone();
-            self.tell(status);
+            self.tell(&mut state, status);
         }
     }
 
@@ -829,7 +845,7 @@ impl PageWatch {
         state.status = next(state.status.clone(), event);
         let status = state.status.clone();
         self.write_line(what, flow, &status, extra);
-        self.tell(status);
+        self.tell(&mut state, status);
     }
 
     fn log(&self, what: &str, flow: &str, extra: &[(&'static str, String)]) {
@@ -855,9 +871,31 @@ impl PageWatch {
         );
     }
 
-    /// Tells the listener, under the state lock; a listener that panics is logged.
-    fn tell(&self, status: PageStatus) {
-        if catch_unwind(AssertUnwindSafe(|| self.listener.on_status(status))).is_err() {
+    /// Tells the listener, under the state lock, attaching decoded content only on initial cached
+    /// delivery or when `(semester, updated_at)` changed; a listener that panics is logged.
+    fn tell(&self, state: &mut WatchState, status: PageStatus) {
+        let content = match &status {
+            PageStatus::Ready {
+                updated_at, flow, ..
+            } => {
+                let version = (self.fetcher.selected_semester(), *updated_at);
+                if state.delivered.as_ref() == Some(&version) {
+                    None
+                } else {
+                    let decoded = self.fetcher.cached_content(self.page, &self.item, flow);
+                    if decoded.is_some() {
+                        state.delivered = Some(version);
+                    }
+                    decoded
+                }
+            }
+            PageStatus::Loading { .. } | PageStatus::Failed { .. } => {
+                state.delivered = None;
+                None
+            }
+        };
+        let snapshot = PageSnapshot { status, content };
+        if catch_unwind(AssertUnwindSafe(|| self.listener.on_snapshot(snapshot))).is_err() {
             warn!(page = self.page.name(), "page listener failed");
         }
     }

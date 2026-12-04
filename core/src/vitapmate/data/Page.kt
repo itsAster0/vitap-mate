@@ -15,8 +15,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import vitapmate.core.Core
 import vitapmate.core.OtpChallenge
+import vitapmate.core.PageContent
 import vitapmate.core.PageId
 import vitapmate.core.PageListener
+import vitapmate.core.PageSnapshot
 import vitapmate.core.PageStatus
 import vitapmate.core.PageWatch
 import vitapmate.core.pageIdName
@@ -26,16 +28,16 @@ import vitapmate.observability.flow
 import vitapmate.core.PageActivity as WatchActivity
 
 /**
- * A VTOP page on a screen ([rememberPage]). Rust's watch decides when to fetch and tells each
- * status ([PageStatus]); [state] is that status with the data, read here with the screen's
- * `cached_x` call whenever the status names a new `updatedAt`. Rust logs every change as
+ * A VTOP page on a screen ([rememberPage]). Rust's watch decides when to fetch and pushes delta
+ * snapshots ([PageSnapshot]): always the latest [PageStatus], with decoded [PageContent] only on
+ * initial cached delivery or when `(semester, updatedAt)` changes. Rust logs every change as
  * `ui.<id>`; this reports it to [StateRegistry] as `page.<id>`. State changes on the main thread.
  */
 @Stable
 class PageHandle<T> internal constructor(
     val id: String,
     private val scope: CoroutineScope,
-    private val cached: (core: Core, flow: String) -> T?,
+    private val extract: (PageContent) -> T?,
 ) : PageListener {
     var state: PageState<T> by mutableStateOf(PageState.Loading())
         private set
@@ -47,13 +49,12 @@ class PageHandle<T> internal constructor(
     private var status: PageStatus = PageStatus.Loading(null)
     private var data: T? = null
     private var dataAt: Long? = null
-    private var reading = false
     private var closed = false
     private var current: PageWatch? = null
     private var lastProblem: Problem? = null
 
-    override fun onStatus(status: PageStatus) {
-        main.post { show(status) }
+    override fun onSnapshot(snapshot: PageSnapshot) {
+        main.post { show(snapshot) }
     }
 
     /**
@@ -94,42 +95,25 @@ class PageHandle<T> internal constructor(
         report(onScreen = false)
     }
 
-    private fun show(next: PageStatus) {
+    private fun show(snapshot: PageSnapshot) {
         if (closed) return
+        val next = snapshot.status
         status = next
-        if (next is PageStatus.Ready && next.updatedAt != dataAt) read()
+        if (next is PageStatus.Ready) {
+            val fresh = snapshot.content?.let(extract)
+            if (fresh != null) {
+                data = fresh
+                dataAt = next.updatedAt
+                // A fetch caches the semester list when there was none.
+                if (SemesterChoice.semesters == null) scope.launch { SemesterChoice.readCache(next.flow) }
+            }
+        }
         state = stateOf(next)
         report(onScreen = true)
         val problem = problemIn(next)
         // No pick (any more): SemesterChoice.selected turns null and the app shows the picker.
         if (problem != lastProblem && problem?.kind == ProblemKind.SEMESTER_NEEDED) scope.launch { SemesterChoice.readCache(problem.flow) }
         lastProblem = problem
-    }
-
-    /** Reads the data the status names, again while it moves on meanwhile. */
-    private fun read() {
-        if (reading) return
-        reading = true
-        scope.launch {
-            try {
-                while (true) {
-                    val want = status as? PageStatus.Ready ?: break
-                    if (want.updatedAt == dataAt) break
-                    val got = attempt { withContext(Dispatchers.IO) { cached(AppCore.await(), want.flow) } }.getOrElse { e ->
-                        Log.warn("ui.$id", "cache unreadable, ignored: ${e::class.simpleName}", want.flow, mapOf("error" to e.toString().take(200)))
-                        null
-                    } ?: break
-                    data = got
-                    dataAt = want.updatedAt
-                    state = stateOf(status)
-                    report(onScreen = !closed)
-                    // A fetch caches the semester list when there was none.
-                    if (SemesterChoice.semesters == null) SemesterChoice.readCache(want.flow)
-                }
-            } finally {
-                reading = false
-            }
-        }
     }
 
     private fun stateOf(status: PageStatus): PageState<T> = when (status) {
@@ -160,6 +144,24 @@ class PageHandle<T> internal constructor(
             ),
         )
     }
+}
+
+@PublishedApi
+internal fun PageContent.payload(): Any = when (this) {
+    is PageContent.Attendance -> data
+    is PageContent.AttendanceDetail -> data
+    is PageContent.Timetable -> data
+    is PageContent.Calendar -> data
+    is PageContent.Marks -> data
+    is PageContent.Exams -> data
+    is PageContent.Grades -> data
+    is PageContent.GradeHistory -> data
+    is PageContent.Profile -> data
+    is PageContent.GeneralOuting -> data
+    is PageContent.WeekendOuting -> data
+    is PageContent.Biometric -> data
+    is PageContent.CoursePage -> data
+    is PageContent.CourseView -> data
 }
 
 private fun activityOf(activity: WatchActivity): PageActivity = when (activity) {
@@ -197,17 +199,19 @@ internal val PageState<*>.fetching: Boolean
  * data is older than [TunableKey.PAGE_MAX_AGE] (6 h; on open or when the app comes back). Fetches
  * outlive the screen: one shown again while its fetch runs or waits joins it, or, when it just
  * finished, shows its saved copy with no second request. [item] tells apart pages of one id (a
- * course's history: its key; see [PageId]). [cached] gets the flow id to pass as the first
- * argument of the `Core` call, e.g. `rememberPage(PageId.ATTENDANCE, { c, f -> c.cachedAttendance(f) })`.
+ * course's history: its key; see [PageId]).
  */
 @Composable
-fun <T> rememberPage(page: PageId, cached: (core: Core, flow: String) -> T?, item: String = ""): PageHandle<T> {
+inline fun <reified T> rememberPage(page: PageId, item: String = ""): PageHandle<T> =
+    rememberPageHandle(page, item) { it.payload() as? T }
+
+@PublishedApi
+@Composable
+internal fun <T> rememberPageHandle(page: PageId, item: String, extract: (PageContent) -> T?): PageHandle<T> {
     val scope = rememberCoroutineScope()
     // A new watch per semester: picking another one reads that semester's cache and fetches it.
     val semester = SemesterChoice.selected
-    // The handle outlives recompositions: it calls the latest lambda, not the first one's captures.
-    val latestCached by rememberUpdatedState(cached)
-    val handle = remember(page, item, semester) { PageHandle(pageIdName(page), scope) { c, f -> latestCached(c, f) } }
+    val handle = remember(page, item, semester) { PageHandle(pageIdName(page), scope, extract) }
     DisposableEffect(handle) {
         // Not cancelled with the screen: a watch opened late is closed at once ([PageHandle.opened]).
         AppScope.launch {

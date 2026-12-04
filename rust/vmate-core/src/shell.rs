@@ -9,6 +9,9 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use tracing::warn;
 
 use crate::Core;
+use vmate_domain::forwarding::Forwarding;
+use vmate_domain::foundations::docs::Doc;
+use vmate_domain::gmail::GmailAccount;
 use vmate_domain::policy::settings_rows::Settings;
 pub use vmate_domain::shell::{ShellView, shell_boot};
 
@@ -78,6 +81,18 @@ impl ShellHub {
 
     pub(crate) fn view(&self) -> Arc<ShellView> {
         self.hub().view.clone()
+    }
+
+    pub(crate) fn set_docs(&self, docs: Vec<Doc>) {
+        self.update(|view| view.docs = docs);
+    }
+
+    pub(crate) fn set_gmail(&self, gmail: Option<GmailAccount>) {
+        self.update(|view| view.gmail = gmail);
+    }
+
+    pub(crate) fn set_forwarding(&self, forwarding: Forwarding) {
+        self.update(|view| view.forwarding = forwarding);
     }
 
     /// Puts the OTP prompt in the view.

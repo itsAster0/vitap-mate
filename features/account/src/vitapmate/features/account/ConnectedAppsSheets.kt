@@ -24,6 +24,7 @@ import com.composables.icons.lucide.Trash2
 import com.composables.icons.lucide.TriangleAlert
 import kotlinx.coroutines.launch
 import vitapmate.core.AccessKey
+import vitapmate.core.KeyAction
 import vitapmate.core.KeyKind
 import vitapmate.core.LiveTopic
 import vitapmate.core.NewKey
@@ -292,7 +293,7 @@ internal fun KeySheet(key: AccessKey, onChanged: () -> Unit, onDismiss: () -> Un
         if (busy) return
         scope.launch {
             busy = true
-            appsCall("outings") { c, f -> c.setKeyOutings(f, key.id, on) }.onSuccess { outings = on; haptics.toggle(on) }
+            appsCall("outings") { c, f -> c.keyAction(f, KeyAction.SetOutings(key.id, on)) }.onSuccess { outings = on; haptics.toggle(on) }
             busy = false
         }
     }
@@ -301,7 +302,7 @@ internal fun KeySheet(key: AccessKey, onChanged: () -> Unit, onDismiss: () -> Un
         if (busy) return
         scope.launch {
             busy = true
-            appsCall("session") { c, f -> c.setKeySession(f, key.id, on) }.onSuccess { session = on; haptics.toggle(on) }
+            appsCall("session") { c, f -> c.keyAction(f, KeyAction.SetSession(key.id, on)) }.onSuccess { session = on; haptics.toggle(on) }
             busy = false
         }
     }
@@ -372,7 +373,7 @@ internal fun KeySheet(key: AccessKey, onChanged: () -> Unit, onDismiss: () -> Un
                 renaming = null
                 scope.launch {
                     busy = true
-                    appsCall("rename") { c, f -> c.renameKey(f, key.id, draft) }.onSuccess {
+                    appsCall("rename") { c, f -> c.keyAction(f, KeyAction.Rename(key.id, draft)) }.onSuccess {
                         label = draft.trim()
                         haptics.confirm()
                         onChanged()
@@ -395,7 +396,7 @@ internal fun KeySheet(key: AccessKey, onChanged: () -> Unit, onDismiss: () -> Un
                 confirmRevoke = false
                 scope.launch {
                     busy = true
-                    appsCall("revoke") { c, f -> c.revokeKey(f, key.id) }.onSuccess {
+                    appsCall("revoke") { c, f -> c.keyAction(f, KeyAction.Revoke(key.id)) }.onSuccess {
                         haptics.confirm()
                         showToast("Key revoked", "$label no longer works.")
                         onChanged()

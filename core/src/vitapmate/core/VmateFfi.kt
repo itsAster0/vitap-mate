@@ -759,14 +759,14 @@ private object Native {
     @JvmStatic external fun boltffi_method_enum_12vmate_domain10TunableKey4info(`receiver`: Int): ByteArray?
     @JvmStatic external fun boltffi_release_class_9vmate_ffi4Core(handle: Long): Unit
     @JvmStatic external fun boltffi_init_class_9vmate_ffi4Core3new(flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, data_dir: java.nio.ByteBuffer, __boltffi_data_dir_len: Int, cache_dir: java.nio.ByteBuffer, __boltffi_cache_dir_len: Int, config: java.nio.ByteBuffer, __boltffi_config_len: Int, net: Long, cookies: Long, secrets: Long, system: Long): Long
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core16cached_semesters(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core15fetch_semesters(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int): Long
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core15fetch_semesters_poll(handle: Long, callback_data: Long): Byte
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core15fetch_semesters_complete(handle: Long): ByteArray?
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core15fetch_semesters_cancel(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core15fetch_semesters_free(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core15fetch_semesters_panic_message(handle: Long): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core15select_semester(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, id: java.nio.ByteBuffer, __boltffi_id_len: Int): Unit
+    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core10set_events(`receiver`: Long, events: Long): Unit
+    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core9app_shown(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, shown: Boolean): Unit
+    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core7resumes(`receiver`: Long): Int
+    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core11watch_shell(`receiver`: Long, listener: Long): Long
+    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core10page_watch(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, page: Int, item: java.nio.ByteBuffer, __boltffi_item_len: Int, listener: Long): Long
+    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core10ws_on_open(`receiver`: Long, id: Long): Unit
+    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core10ws_on_text(`receiver`: Long, id: Long, text: java.nio.ByteBuffer, __boltffi_text_len: Int): Unit
+    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core12ws_on_closed(`receiver`: Long, id: Long, reason: java.nio.ByteBuffer, __boltffi_reason_len: Int): Unit
     @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core19semester_read_cache(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int): ByteArray?
     @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core16semester_refresh(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, trigger: java.nio.ByteBuffer, __boltffi_trigger_len: Int): Long
     @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core16semester_refresh_poll(handle: Long, callback_data: Long): Byte
@@ -808,12 +808,6 @@ private object Native {
     @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core9await_otp_cancel(handle: Long): Unit
     @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core9await_otp_free(handle: Long): Unit
     @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core9await_otp_panic_message(handle: Long): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core20ensure_fresh_session(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, max_age_secs: Long): Long
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core20ensure_fresh_session_poll(handle: Long, callback_data: Long): Byte
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core20ensure_fresh_session_complete(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core20ensure_fresh_session_cancel(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core20ensure_fresh_session_free(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core20ensure_fresh_session_panic_message(handle: Long): ByteArray?
     @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core8sign_out(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, everywhere: Boolean): Long
     @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core8sign_out_poll(handle: Long, callback_data: Long): Byte
     @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core8sign_out_complete(handle: Long): Unit
@@ -823,46 +817,14 @@ private object Native {
     @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core27password_rejected_on_server(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int): Unit
     @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core14follow_account(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int): Unit
     @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core15onboarding_done(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int): Unit
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core10set_events(`receiver`: Long, events: Long): Unit
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core9app_shown(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, shown: Boolean): Unit
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core8is_shown(`receiver`: Long): Boolean
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core7resumes(`receiver`: Long): Int
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core11watch_shell(`receiver`: Long, listener: Long): Long
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core10ws_on_open(`receiver`: Long, id: Long): Unit
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core10ws_on_text(`receiver`: Long, id: Long, text: java.nio.ByteBuffer, __boltffi_text_len: Int): Unit
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core12ws_on_closed(`receiver`: Long, id: Long, reason: java.nio.ByteBuffer, __boltffi_reason_len: Int): Unit
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core10page_watch(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, page: Int, item: java.nio.ByteBuffer, __boltffi_item_len: Int, listener: Long): Long
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core14cancel_fetches(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int): Unit
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core11track_start(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, label: java.nio.ByteBuffer, __boltffi_label_len: Int): Long
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core9track_end(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, id: Long, how: java.nio.ByteBuffer, __boltffi_how_len: Int): Unit
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core25timetable_calendar_if_old(`receiver`: Long, semester: java.nio.ByteBuffer, __boltffi_semester_len: Int): Long
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core25timetable_calendar_if_old_poll(handle: Long, callback_data: Long): Byte
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core25timetable_calendar_if_old_complete(handle: Long): Boolean
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core25timetable_calendar_if_old_cancel(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core25timetable_calendar_if_old_free(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core25timetable_calendar_if_old_panic_message(handle: Long): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core29timetable_exams_if_exam_today(`receiver`: Long, semester: java.nio.ByteBuffer, __boltffi_semester_len: Int): Long
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core29timetable_exams_if_exam_today_poll(handle: Long, callback_data: Long): Byte
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core29timetable_exams_if_exam_today_complete(handle: Long): Boolean
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core29timetable_exams_if_exam_today_cancel(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core29timetable_exams_if_exam_today_free(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core29timetable_exams_if_exam_today_panic_message(handle: Long): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core4sync(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, kind: Int, page_timeout_ms: java.nio.ByteBuffer, __boltffi_page_timeout_ms_len: Int): Long
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core4sync_poll(handle: Long, callback_data: Long): Byte
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core4sync_complete(handle: Long): ByteArray?
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core4sync_cancel(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core4sync_free(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core4sync_panic_message(handle: Long): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core17histories_refresh(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, src: java.nio.ByteBuffer, __boltffi_src_len: Int, semester: java.nio.ByteBuffer, __boltffi_semester_len: Int, keys: java.nio.ByteBuffer, __boltffi_keys_len: Int): Long
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core17histories_refresh_poll(handle: Long, callback_data: Long): Byte
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core17histories_refresh_complete(handle: Long): ByteArray?
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core17histories_refresh_cancel(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core17histories_refresh_free(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core17histories_refresh_panic_message(handle: Long): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core11sync_health(`receiver`: Long): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core15set_sync_health(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, health: java.nio.ByteBuffer, __boltffi_health_len: Int): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core21sync_health_resume_if(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, cleared: Int): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core17enforce_store_cap(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int): Unit
+    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core11vtop_recent(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, legacy: java.nio.ByteBuffer, __boltffi_legacy_len: Int): ByteArray?
+    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core12vtop_visited(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, page: java.nio.ByteBuffer, __boltffi_page_len: Int): ByteArray?
+    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core11web_session(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, force: Boolean): Long
+    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core11web_session_poll(handle: Long, callback_data: Long): Byte
+    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core11web_session_complete(handle: Long): ByteArray?
+    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core11web_session_cancel(handle: Long): Unit
+    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core11web_session_free(handle: Long): Unit
+    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core11web_session_panic_message(handle: Long): ByteArray?
     @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core17cached_attendance(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int): ByteArray?
     @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core16fetch_attendance(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int): Long
     @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core16fetch_attendance_poll(handle: Long, callback_data: Long): Byte
@@ -881,7 +843,6 @@ private object Native {
     @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core18attendance_outlook(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int): ByteArray?
     @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core24stale_attendance_details(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, from_day: Int, count: Int): ByteArray?
     @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core16cached_timetable(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core12next_classes(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, now_unix: Long, utc_offset_minutes: Int): ByteArray?
     @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core14timetable_days(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, from_day: Int, count: Int): ByteArray?
     @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core15fetch_timetable(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int): Long
     @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core15fetch_timetable_poll(handle: Long, callback_data: Long): Byte
@@ -896,6 +857,7 @@ private object Native {
     @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core14fetch_calendar_cancel(handle: Long): Unit
     @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core14fetch_calendar_free(handle: Long): Unit
     @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core14fetch_calendar_panic_message(handle: Long): ByteArray?
+    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core13calendar_plan(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, at_ms: Long, rows: java.nio.ByteBuffer, __boltffi_rows_len: Int): ByteArray?
     @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core12cached_marks(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, semester_id: java.nio.ByteBuffer, __boltffi_semester_id_len: Int): ByteArray?
     @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core11fetch_marks(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, semester_id: java.nio.ByteBuffer, __boltffi_semester_id_len: Int): Long
     @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core11fetch_marks_poll(handle: Long, callback_data: Long): Byte
@@ -910,7 +872,6 @@ private object Native {
     @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core11fetch_exams_cancel(handle: Long): Unit
     @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core11fetch_exams_free(handle: Long): Unit
     @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core11fetch_exams_panic_message(handle: Long): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core13cached_grades(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, semester_id: java.nio.ByteBuffer, __boltffi_semester_id_len: Int): ByteArray?
     @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core12fetch_grades(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, semester_id: java.nio.ByteBuffer, __boltffi_semester_id_len: Int): Long
     @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core12fetch_grades_poll(handle: Long, callback_data: Long): Byte
     @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core12fetch_grades_complete(handle: Long): ByteArray?
@@ -933,26 +894,6 @@ private object Native {
     @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core19fetch_grade_history_panic_message(handle: Long): ByteArray?
     @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core15planner_courses(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int): ByteArray?
     @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core14cached_profile(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core13fetch_profile(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int): Long
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core13fetch_profile_poll(handle: Long, callback_data: Long): Byte
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core13fetch_profile_complete(handle: Long): ByteArray?
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core13fetch_profile_cancel(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core13fetch_profile_free(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core13fetch_profile_panic_message(handle: Long): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core18cached_course_page(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core17fetch_course_page(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int): Long
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core17fetch_course_page_poll(handle: Long, callback_data: Long): Byte
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core17fetch_course_page_complete(handle: Long): ByteArray?
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core17fetch_course_page_cancel(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core17fetch_course_page_free(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core17fetch_course_page_panic_message(handle: Long): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core18cached_course_view(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, course_id: java.nio.ByteBuffer, __boltffi_course_id_len: Int, class_id: java.nio.ByteBuffer, __boltffi_class_id_len: Int, match_timetable: Boolean): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core17fetch_course_view(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, course_id: java.nio.ByteBuffer, __boltffi_course_id_len: Int, class_id: java.nio.ByteBuffer, __boltffi_class_id_len: Int, match_timetable: Boolean): Long
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core17fetch_course_view_poll(handle: Long, callback_data: Long): Byte
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core17fetch_course_view_complete(handle: Long): ByteArray?
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core17fetch_course_view_cancel(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core17fetch_course_view_free(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core17fetch_course_view_panic_message(handle: Long): ByteArray?
     @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core16course_file_link(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, path: java.nio.ByteBuffer, __boltffi_path_len: Int): Long
     @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core16course_file_link_poll(handle: Long, callback_data: Long): Byte
     @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core16course_file_link_complete(handle: Long): ByteArray?
@@ -979,51 +920,19 @@ private object Native {
     @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core20fetch_weekend_outing_cancel(handle: Long): Unit
     @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core20fetch_weekend_outing_free(handle: Long): Unit
     @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core20fetch_weekend_outing_panic_message(handle: Long): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core20apply_general_outing(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, form: java.nio.ByteBuffer, __boltffi_form_len: Int): Long
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core20apply_general_outing_poll(handle: Long, callback_data: Long): Byte
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core20apply_general_outing_complete(handle: Long): ByteArray?
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core20apply_general_outing_cancel(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core20apply_general_outing_free(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core20apply_general_outing_panic_message(handle: Long): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core20apply_weekend_outing(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, form: java.nio.ByteBuffer, __boltffi_form_len: Int): Long
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core20apply_weekend_outing_poll(handle: Long, callback_data: Long): Byte
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core20apply_weekend_outing_complete(handle: Long): ByteArray?
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core20apply_weekend_outing_cancel(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core20apply_weekend_outing_free(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core20apply_weekend_outing_panic_message(handle: Long): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core13cancel_outing(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, kind: Int, cancel_id: java.nio.ByteBuffer, __boltffi_cancel_id_len: Int): Long
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core13cancel_outing_poll(handle: Long, callback_data: Long): Byte
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core13cancel_outing_complete(handle: Long): ByteArray?
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core13cancel_outing_cancel(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core13cancel_outing_free(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core13cancel_outing_panic_message(handle: Long): ByteArray?
+    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core13outing_action(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, action: java.nio.ByteBuffer, __boltffi_action_len: Int): Long
+    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core13outing_action_poll(handle: Long, callback_data: Long): Byte
+    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core13outing_action_complete(handle: Long): ByteArray?
+    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core13outing_action_cancel(handle: Long): Unit
+    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core13outing_action_free(handle: Long): Unit
+    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core13outing_action_panic_message(handle: Long): ByteArray?
     @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core16outing_pass_link(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, kind: Int, pass_id: java.nio.ByteBuffer, __boltffi_pass_id_len: Int): Long
     @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core16outing_pass_link_poll(handle: Long, callback_data: Long): Byte
     @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core16outing_pass_link_complete(handle: Long): ByteArray?
     @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core16outing_pass_link_cancel(handle: Long): Unit
     @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core16outing_pass_link_free(handle: Long): Unit
     @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core16outing_pass_link_panic_message(handle: Long): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core16cached_biometric(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, day: Int): ByteArray?
     @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core17biometric_refetch(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, day: Int): Boolean
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core15fetch_biometric(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, day: Int): Long
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core15fetch_biometric_poll(handle: Long, callback_data: Long): Byte
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core15fetch_biometric_complete(handle: Long): ByteArray?
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core15fetch_biometric_cancel(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core15fetch_biometric_free(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core15fetch_biometric_panic_message(handle: Long): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core22cached_biometric_range(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, from: Int, to: Int): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core21fetch_biometric_range(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, from: Int, to: Int): Long
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core21fetch_biometric_range_poll(handle: Long, callback_data: Long): Byte
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core21fetch_biometric_range_complete(handle: Long): ByteArray?
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core21fetch_biometric_range_cancel(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core21fetch_biometric_range_free(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core21fetch_biometric_range_panic_message(handle: Long): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core14biometric_step(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, semester: java.nio.ByteBuffer, __boltffi_semester_len: Int, budget_ms: Long): Long
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core14biometric_step_poll(handle: Long, callback_data: Long): Byte
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core14biometric_step_complete(handle: Long): ByteArray?
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core14biometric_step_cancel(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core14biometric_step_free(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core14biometric_step_panic_message(handle: Long): ByteArray?
     @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core13biometric_run(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, semester: java.nio.ByteBuffer, __boltffi_semester_len: Int, total: Int, attempt: Int, progress: Long): Long
     @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core13biometric_run_poll(handle: Long, callback_data: Long): Byte
     @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core13biometric_run_complete(handle: Long): ByteArray?
@@ -1041,117 +950,15 @@ private object Native {
     @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core22fetch_wrapped_previous_panic_message(handle: Long): ByteArray?
     @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core7changes(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int): ByteArray?
     @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core17changes_to_notify(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core21mark_changes_notified(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, at_ms: Long): Unit
     @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core14unseen_changes(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int): Int
     @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core17unseen_change_ids(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core17mark_changes_seen(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int): Unit
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core14mark_page_seen(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, kind: Int): Unit
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core13clear_changes(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int): Unit
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core3now(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, at_ms: Long): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core7now_tab(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, at_ms: Long): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core13calendar_plan(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, at_ms: Long, rows: java.nio.ByteBuffer, __boltffi_rows_len: Int): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core14outing_updates(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core9assistant(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, ask: java.nio.ByteBuffer, __boltffi_ask_len: Int): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core4docs(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core9docs_sort(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int): Int
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core13docs_sort_set(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, sort: Int): Unit
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core10docs_query(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, sort: Int, query: java.nio.ByteBuffer, __boltffi_query_len: Int, kind: java.nio.ByteBuffer, __boltffi_kind_len: Int): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core7doc_add(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, doc: java.nio.ByteBuffer, __boltffi_doc_len: Int): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core10doc_rename(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, id: java.nio.ByteBuffer, __boltffi_id_len: Int, name: java.nio.ByteBuffer, __boltffi_name_len: Int): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core17doc_set_mess_menu(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, id: java.nio.ByteBuffer, __boltffi_id_len: Int, on: Boolean): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core10doc_opened(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, id: java.nio.ByteBuffer, __boltffi_id_len: Int, now_ms: Long): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core13doc_save_view(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, id: java.nio.ByteBuffer, __boltffi_id_len: Int, page: Int, zoom: Double): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core10doc_remove(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, id: java.nio.ByteBuffer, __boltffi_id_len: Int): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core21docs_active_mess_menu(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core10docs_remap(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, moves: java.nio.ByteBuffer, __boltffi_moves_len: Int): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core16docs_replace_all(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, docs: java.nio.ByteBuffer, __boltffi_docs_len: Int): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core14docs_reconcile(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, files: java.nio.ByteBuffer, __boltffi_files_len: Int, now_ms: Long): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core21docs_download_started(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, id: Long, source: java.nio.ByteBuffer, __boltffi_source_len: Int, name: java.nio.ByteBuffer, __boltffi_name_len: Int): Unit
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core22docs_download_finished(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, id: Long): Unit
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core22docs_downloads_pending(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, legacy: java.nio.ByteBuffer, __boltffi_legacy_len: Int): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core22downloads_needs_import(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int): Boolean
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core16downloads_import(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, files: java.nio.ByteBuffer, __boltffi_files_len: Int): Unit
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core15downloads_saved(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, name: java.nio.ByteBuffer, __boltffi_name_len: Int, uri: java.nio.ByteBuffer, __boltffi_uri_len: Int, mime: java.nio.ByteBuffer, __boltffi_mime_len: Int): Unit
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core15downloads_moved(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, old_uri: java.nio.ByteBuffer, __boltffi_old_uri_len: Int, new_uri: java.nio.ByteBuffer, __boltffi_new_uri_len: Int): Unit
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core16downloads_forget(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, uri: java.nio.ByteBuffer, __boltffi_uri_len: Int): Unit
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core20downloads_saved_list(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core23downloads_saved_by_name(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core17preview_mess_menu(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, tables: java.nio.ByteBuffer, __boltffi_tables_len: Int, file_name: java.nio.ByteBuffer, __boltffi_file_name_len: Int, now_ms: Long): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core13mess_menu_use(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, doc_id: java.nio.ByteBuffer, __boltffi_doc_id_len: Int, tables: java.nio.ByteBuffer, __boltffi_tables_len: Int, sheet: java.nio.ByteBuffer, __boltffi_sheet_len: Int): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core10mess_today(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, at_ms: Long): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core11mess_snooze(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, at_ms: Long): Unit
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core20cached_updates_guide(`receiver`: Long, code: Long): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core19fetch_updates_guide(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, code: Long): Long
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core19fetch_updates_guide_poll(handle: Long, callback_data: Long): Byte
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core19fetch_updates_guide_complete(handle: Long): ByteArray?
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core19fetch_updates_guide_cancel(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core19fetch_updates_guide_free(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core19fetch_updates_guide_panic_message(handle: Long): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core23cached_forwarding_guide(`receiver`: Long, sender: java.nio.ByteBuffer, __boltffi_sender_len: Int, step: Int): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core22fetch_forwarding_guide(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, sender: java.nio.ByteBuffer, __boltffi_sender_len: Int, step: Int): Long
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core22fetch_forwarding_guide_poll(handle: Long, callback_data: Long): Byte
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core22fetch_forwarding_guide_complete(handle: Long): ByteArray?
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core22fetch_forwarding_guide_cancel(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core22fetch_forwarding_guide_free(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core22fetch_forwarding_guide_panic_message(handle: Long): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core18cached_guide_image(`receiver`: Long, path: java.nio.ByteBuffer, __boltffi_path_len: Int): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core17fetch_guide_image(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, path: java.nio.ByteBuffer, __boltffi_path_len: Int): Long
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core17fetch_guide_image_poll(handle: Long, callback_data: Long): Byte
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core17fetch_guide_image_complete(handle: Long): ByteArray?
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core17fetch_guide_image_cancel(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core17fetch_guide_image_free(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core17fetch_guide_image_panic_message(handle: Long): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core11vtop_recent(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, legacy: java.nio.ByteBuffer, __boltffi_legacy_len: Int): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core12vtop_visited(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, page: java.nio.ByteBuffer, __boltffi_page_len: Int): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core11web_session(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, force: Boolean): Long
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core11web_session_poll(handle: Long, callback_data: Long): Byte
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core11web_session_complete(handle: Long): ByteArray?
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core11web_session_cancel(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core11web_session_free(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core11web_session_panic_message(handle: Long): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core13gmail_account(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core13gmail_connect(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, client: java.nio.ByteBuffer, __boltffi_client_len: Int, regno: java.nio.ByteBuffer, __boltffi_regno_len: Int): Long
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core13gmail_connect_poll(handle: Long, callback_data: Long): Byte
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core13gmail_connect_complete(handle: Long): ByteArray?
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core13gmail_connect_cancel(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core13gmail_connect_free(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core13gmail_connect_panic_message(handle: Long): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core16gmail_disconnect(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int): Long
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core16gmail_disconnect_poll(handle: Long, callback_data: Long): Byte
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core16gmail_disconnect_complete(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core16gmail_disconnect_cancel(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core16gmail_disconnect_free(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core16gmail_disconnect_panic_message(handle: Long): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core30gmail_set_delete_after_reading(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, on: Boolean): Long
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core30gmail_set_delete_after_reading_poll(handle: Long, callback_data: Long): Byte
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core30gmail_set_delete_after_reading_complete(handle: Long): ByteArray?
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core30gmail_set_delete_after_reading_cancel(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core30gmail_set_delete_after_reading_free(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core30gmail_set_delete_after_reading_panic_message(handle: Long): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core14gmail_find_otp(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, since_ms: Long, tried: java.nio.ByteBuffer, __boltffi_tried_len: Int): Long
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core14gmail_find_otp_poll(handle: Long, callback_data: Long): Byte
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core14gmail_find_otp_complete(handle: Long): ByteArray?
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core14gmail_find_otp_cancel(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core14gmail_find_otp_free(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core14gmail_find_otp_panic_message(handle: Long): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core13gmail_tidy_up(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, otp: java.nio.ByteBuffer, __boltffi_otp_len: Int): Long
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core13gmail_tidy_up_poll(handle: Long, callback_data: Long): Byte
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core13gmail_tidy_up_complete(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core13gmail_tidy_up_cancel(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core13gmail_tidy_up_free(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core13gmail_tidy_up_panic_message(handle: Long): ByteArray?
+    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core14changes_action(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, action: java.nio.ByteBuffer, __boltffi_action_len: Int): Unit
     @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core14set_push_token(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, token: java.nio.ByteBuffer, __boltffi_token_len: Int): Long
     @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core14set_push_token_poll(handle: Long, callback_data: Long): Byte
     @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core14set_push_token_complete(handle: Long): Unit
     @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core14set_push_token_cancel(handle: Long): Unit
     @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core14set_push_token_free(handle: Long): Unit
     @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core14set_push_token_panic_message(handle: Long): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core19has_server_identity(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int): Long
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core19has_server_identity_poll(handle: Long, callback_data: Long): Byte
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core19has_server_identity_complete(handle: Long): Boolean
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core19has_server_identity_cancel(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core19has_server_identity_free(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core19has_server_identity_panic_message(handle: Long): ByteArray?
     @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core20wait_server_identity(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int): Long
     @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core20wait_server_identity_poll(handle: Long, callback_data: Long): Byte
     @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core20wait_server_identity_complete(handle: Long): Unit
@@ -1173,59 +980,15 @@ private object Native {
     @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core19prove_in_background_panic_message(handle: Long): ByteArray?
     @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core14consent_answer(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, id: Long, answer: Int): Unit
     @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core25cookie_consent_remembered(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core23remember_cookie_consent(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, kind: Int): Unit
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core21forget_cookie_consent(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, kind: Int): Unit
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core20reset_cookie_consent(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int): Unit
+    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core18set_cookie_consent(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, kind: Int, remembered: Boolean): Unit
     @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core12route_status(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int): ByteArray?
     @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core9set_route(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, route: Int): Unit
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core11fetch_pages(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, names: java.nio.ByteBuffer, __boltffi_names_len: Int): Long
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core11fetch_pages_poll(handle: Long, callback_data: Long): Byte
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core11fetch_pages_complete(handle: Long): ByteArray?
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core11fetch_pages_cancel(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core11fetch_pages_free(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core11fetch_pages_panic_message(handle: Long): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core17forwarding_status(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core17set_up_forwarding(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int): Long
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core17set_up_forwarding_poll(handle: Long, callback_data: Long): Byte
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core17set_up_forwarding_complete(handle: Long): ByteArray?
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core17set_up_forwarding_cancel(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core17set_up_forwarding_free(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core17set_up_forwarding_panic_message(handle: Long): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core16check_forwarding(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int): Long
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core16check_forwarding_poll(handle: Long, callback_data: Long): Byte
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core16check_forwarding_complete(handle: Long): ByteArray?
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core16check_forwarding_cancel(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core16check_forwarding_free(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core16check_forwarding_panic_message(handle: Long): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core20mark_forwarding_done(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core25opened_forwarding_confirm(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core25ignore_forwarding_confirm(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core14note_typed_otp(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, at: Long): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core23dismiss_forwarding_hint(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core19fetch_forwarded_otp(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, since: Long): Long
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core19fetch_forwarded_otp_poll(handle: Long, callback_data: Long): Byte
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core19fetch_forwarded_otp_complete(handle: Long): ByteArray?
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core19fetch_forwarded_otp_cancel(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core19fetch_forwarded_otp_free(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core19fetch_forwarded_otp_panic_message(handle: Long): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core19turn_off_forwarding(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int): Long
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core19turn_off_forwarding_poll(handle: Long, callback_data: Long): Byte
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core19turn_off_forwarding_complete(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core19turn_off_forwarding_cancel(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core19turn_off_forwarding_free(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core19turn_off_forwarding_panic_message(handle: Long): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core15keep_forwarding(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int): Long
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core15keep_forwarding_poll(handle: Long, callback_data: Long): Byte
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core15keep_forwarding_complete(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core15keep_forwarding_cancel(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core15keep_forwarding_free(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core15keep_forwarding_panic_message(handle: Long): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core20leave_old_forwarding(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int): Long
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core20leave_old_forwarding_poll(handle: Long, callback_data: Long): Byte
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core20leave_old_forwarding_complete(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core20leave_old_forwarding_cancel(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core20leave_old_forwarding_free(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core20leave_old_forwarding_panic_message(handle: Long): ByteArray?
+    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core17forwarding_action(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, action: Int): Long
+    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core17forwarding_action_poll(handle: Long, callback_data: Long): Byte
+    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core17forwarding_action_complete(handle: Long): ByteArray?
+    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core17forwarding_action_cancel(handle: Long): Unit
+    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core17forwarding_action_free(handle: Long): Unit
+    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core17forwarding_action_panic_message(handle: Long): ByteArray?
     @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core8handover(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, event: java.nio.ByteBuffer, __boltffi_event_len: Int): ByteArray?
     @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core15answer_handover(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, request_id: java.nio.ByteBuffer, __boltffi_request_id_len: Int, attempt: Long, limit_secs: Int): Long
     @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core15answer_handover_poll(handle: Long, callback_data: Long): Byte
@@ -1251,42 +1014,24 @@ private object Native {
     @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core10create_key_cancel(handle: Long): Unit
     @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core10create_key_free(handle: Long): Unit
     @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core10create_key_panic_message(handle: Long): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core10rename_key(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, id: java.nio.ByteBuffer, __boltffi_id_len: Int, name: java.nio.ByteBuffer, __boltffi_name_len: Int): Long
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core10rename_key_poll(handle: Long, callback_data: Long): Byte
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core10rename_key_complete(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core10rename_key_cancel(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core10rename_key_free(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core10rename_key_panic_message(handle: Long): ByteArray?
     @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core8pair_app(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, code: java.nio.ByteBuffer, __boltffi_code_len: Int): Long
     @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core8pair_app_poll(handle: Long, callback_data: Long): Byte
     @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core8pair_app_complete(handle: Long): ByteArray?
     @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core8pair_app_cancel(handle: Long): Unit
     @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core8pair_app_free(handle: Long): Unit
     @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core8pair_app_panic_message(handle: Long): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core10revoke_key(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, id: java.nio.ByteBuffer, __boltffi_id_len: Int): Long
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core10revoke_key_poll(handle: Long, callback_data: Long): Byte
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core10revoke_key_complete(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core10revoke_key_cancel(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core10revoke_key_free(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core10revoke_key_panic_message(handle: Long): ByteArray?
     @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core9move_keys(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, from: java.nio.ByteBuffer, __boltffi_from_len: Int): Long
     @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core9move_keys_poll(handle: Long, callback_data: Long): Byte
     @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core9move_keys_complete(handle: Long): Int
     @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core9move_keys_cancel(handle: Long): Unit
     @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core9move_keys_free(handle: Long): Unit
     @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core9move_keys_panic_message(handle: Long): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core15set_key_outings(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, id: java.nio.ByteBuffer, __boltffi_id_len: Int, outings: Boolean): Long
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core15set_key_outings_poll(handle: Long, callback_data: Long): Byte
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core15set_key_outings_complete(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core15set_key_outings_cancel(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core15set_key_outings_free(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core15set_key_outings_panic_message(handle: Long): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core15set_key_session(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, id: java.nio.ByteBuffer, __boltffi_id_len: Int, session: Boolean): Long
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core15set_key_session_poll(handle: Long, callback_data: Long): Byte
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core15set_key_session_complete(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core15set_key_session_cancel(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core15set_key_session_free(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core15set_key_session_panic_message(handle: Long): ByteArray?
+    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core10key_action(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, action: java.nio.ByteBuffer, __boltffi_action_len: Int): Long
+    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core10key_action_poll(handle: Long, callback_data: Long): Byte
+    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core10key_action_complete(handle: Long): Unit
+    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core10key_action_cancel(handle: Long): Unit
+    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core10key_action_free(handle: Long): Unit
+    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core10key_action_panic_message(handle: Long): ByteArray?
     @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core24pending_session_requests(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int): Long
     @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core24pending_session_requests_poll(handle: Long, callback_data: Long): Byte
     @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core24pending_session_requests_complete(handle: Long): ByteArray?
@@ -1335,115 +1080,122 @@ private object Native {
     @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core17forwarding_phones_cancel(handle: Long): Unit
     @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core17forwarding_phones_free(handle: Long): Unit
     @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core17forwarding_phones_panic_message(handle: Long): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core12remove_phone(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, id: java.nio.ByteBuffer, __boltffi_id_len: Int): Long
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core12remove_phone_poll(handle: Long, callback_data: Long): Byte
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core12remove_phone_complete(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core12remove_phone_cancel(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core12remove_phone_free(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core12remove_phone_panic_message(handle: Long): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core20send_server_semester(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int): Long
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core20send_server_semester_poll(handle: Long, callback_data: Long): Byte
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core20send_server_semester_complete(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core20send_server_semester_cancel(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core20send_server_semester_free(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core20send_server_semester_panic_message(handle: Long): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core18set_server_storage(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, enabled: Boolean): Long
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core18set_server_storage_poll(handle: Long, callback_data: Long): Byte
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core18set_server_storage_complete(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core18set_server_storage_cancel(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core18set_server_storage_free(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core18set_server_storage_panic_message(handle: Long): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core17set_vault_options(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, options: java.nio.ByteBuffer, __boltffi_options_len: Int): Long
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core17set_vault_options_poll(handle: Long, callback_data: Long): Byte
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core17set_vault_options_complete(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core17set_vault_options_cancel(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core17set_vault_options_free(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core17set_vault_options_panic_message(handle: Long): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core20save_server_password(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, gmail: java.nio.ByteBuffer, __boltffi_gmail_len: Int): Long
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core20save_server_password_poll(handle: Long, callback_data: Long): Byte
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core20save_server_password_complete(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core20save_server_password_cancel(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core20save_server_password_free(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core20save_server_password_panic_message(handle: Long): ByteArray?
+    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core13server_action(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, action: java.nio.ByteBuffer, __boltffi_action_len: Int): Long
+    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core13server_action_poll(handle: Long, callback_data: Long): Byte
+    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core13server_action_complete(handle: Long): Unit
+    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core13server_action_cancel(handle: Long): Unit
+    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core13server_action_free(handle: Long): Unit
+    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core13server_action_panic_message(handle: Long): ByteArray?
     @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core22resend_server_password(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, gmail: java.nio.ByteBuffer, __boltffi_gmail_len: Int): Long
     @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core22resend_server_password_poll(handle: Long, callback_data: Long): Byte
     @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core22resend_server_password_complete(handle: Long): Boolean
     @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core22resend_server_password_cancel(handle: Long): Unit
     @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core22resend_server_password_free(handle: Long): Unit
     @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core22resend_server_password_panic_message(handle: Long): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core22forget_server_password(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int): Long
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core22forget_server_password_poll(handle: Long, callback_data: Long): Byte
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core22forget_server_password_complete(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core22forget_server_password_cancel(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core22forget_server_password_free(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core22forget_server_password_panic_message(handle: Long): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core18sign_out_of_server(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, everywhere: Boolean): Long
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core18sign_out_of_server_poll(handle: Long, callback_data: Long): Byte
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core18sign_out_of_server_complete(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core18sign_out_of_server_cancel(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core18sign_out_of_server_free(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core18sign_out_of_server_panic_message(handle: Long): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core21delete_server_account(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int): Long
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core21delete_server_account_poll(handle: Long, callback_data: Long): Byte
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core21delete_server_account_complete(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core21delete_server_account_cancel(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core21delete_server_account_free(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core21delete_server_account_panic_message(handle: Long): ByteArray?
     @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core21clear_server_sign_ins(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int): Long
     @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core21clear_server_sign_ins_poll(handle: Long, callback_data: Long): Byte
     @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core21clear_server_sign_ins_complete(handle: Long): Boolean
     @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core21clear_server_sign_ins_cancel(handle: Long): Unit
     @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core21clear_server_sign_ins_free(handle: Long): Unit
     @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core21clear_server_sign_ins_panic_message(handle: Long): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core20clear_server_session(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int): Long
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core20clear_server_session_poll(handle: Long, callback_data: Long): Byte
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core20clear_server_session_complete(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core20clear_server_session_cancel(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core20clear_server_session_free(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core20clear_server_session_panic_message(handle: Long): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core23remove_forwarding_phone(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, id: java.nio.ByteBuffer, __boltffi_id_len: Int): Long
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core23remove_forwarding_phone_poll(handle: Long, callback_data: Long): Byte
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core23remove_forwarding_phone_complete(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core23remove_forwarding_phone_cancel(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core23remove_forwarding_phone_free(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core23remove_forwarding_phone_panic_message(handle: Long): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core28delete_forwarding_everywhere(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int): Long
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core28delete_forwarding_everywhere_poll(handle: Long, callback_data: Long): Byte
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core28delete_forwarding_everywhere_complete(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core28delete_forwarding_everywhere_cancel(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core28delete_forwarding_everywhere_free(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core28delete_forwarding_everywhere_panic_message(handle: Long): ByteArray?
     @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core20delete_server_device(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int): Long
     @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core20delete_server_device_poll(handle: Long, callback_data: Long): Byte
     @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core20delete_server_device_complete(handle: Long): Boolean
     @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core20delete_server_device_cancel(handle: Long): Unit
     @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core20delete_server_device_free(handle: Long): Unit
     @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core20delete_server_device_panic_message(handle: Long): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core17dev_clear_session(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int): Long
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core17dev_clear_session_poll(handle: Long, callback_data: Long): Byte
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core17dev_clear_session_complete(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core17dev_clear_session_cancel(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core17dev_clear_session_free(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core17dev_clear_session_panic_message(handle: Long): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core15dev_set_account(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, username: java.nio.ByteBuffer, __boltffi_username_len: Int, password: java.nio.ByteBuffer, __boltffi_password_len: Int): Long
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core15dev_set_account_poll(handle: Long, callback_data: Long): Byte
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core15dev_set_account_complete(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core15dev_set_account_cancel(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core15dev_set_account_free(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core15dev_set_account_panic_message(handle: Long): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core15dev_clear_cache(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, scope: Int): Unit
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core18dev_reset_semester(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int): Unit
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core20dev_clear_attendance(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int): Boolean
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core23dev_drop_latest_history(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int): Int
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core20dev_simulate_changes(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int): Int
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core22dev_cookie_editor_json(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int): Long
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core22dev_cookie_editor_json_poll(handle: Long, callback_data: Long): Byte
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core22dev_cookie_editor_json_complete(handle: Long): ByteArray?
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core22dev_cookie_editor_json_cancel(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core22dev_cookie_editor_json_free(handle: Long): Unit
-    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core22dev_cookie_editor_json_panic_message(handle: Long): ByteArray?
+    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core14cancel_fetches(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int): Unit
+    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core11track_start(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, label: java.nio.ByteBuffer, __boltffi_label_len: Int): Long
+    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core9track_end(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, id: Long, how: java.nio.ByteBuffer, __boltffi_how_len: Int): Unit
+    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core25timetable_calendar_if_old(`receiver`: Long, semester: java.nio.ByteBuffer, __boltffi_semester_len: Int): Long
+    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core25timetable_calendar_if_old_poll(handle: Long, callback_data: Long): Byte
+    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core25timetable_calendar_if_old_complete(handle: Long): Boolean
+    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core25timetable_calendar_if_old_cancel(handle: Long): Unit
+    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core25timetable_calendar_if_old_free(handle: Long): Unit
+    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core25timetable_calendar_if_old_panic_message(handle: Long): ByteArray?
+    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core29timetable_exams_if_exam_today(`receiver`: Long, semester: java.nio.ByteBuffer, __boltffi_semester_len: Int): Long
+    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core29timetable_exams_if_exam_today_poll(handle: Long, callback_data: Long): Byte
+    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core29timetable_exams_if_exam_today_complete(handle: Long): Boolean
+    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core29timetable_exams_if_exam_today_cancel(handle: Long): Unit
+    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core29timetable_exams_if_exam_today_free(handle: Long): Unit
+    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core29timetable_exams_if_exam_today_panic_message(handle: Long): ByteArray?
+    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core4sync(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, kind: Int, page_timeout_ms: java.nio.ByteBuffer, __boltffi_page_timeout_ms_len: Int): Long
+    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core4sync_poll(handle: Long, callback_data: Long): Byte
+    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core4sync_complete(handle: Long): ByteArray?
+    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core4sync_cancel(handle: Long): Unit
+    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core4sync_free(handle: Long): Unit
+    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core4sync_panic_message(handle: Long): ByteArray?
+    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core17histories_refresh(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, src: java.nio.ByteBuffer, __boltffi_src_len: Int, semester: java.nio.ByteBuffer, __boltffi_semester_len: Int, keys: java.nio.ByteBuffer, __boltffi_keys_len: Int): Long
+    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core17histories_refresh_poll(handle: Long, callback_data: Long): Byte
+    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core17histories_refresh_complete(handle: Long): ByteArray?
+    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core17histories_refresh_cancel(handle: Long): Unit
+    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core17histories_refresh_free(handle: Long): Unit
+    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core17histories_refresh_panic_message(handle: Long): ByteArray?
+    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core11sync_health(`receiver`: Long): ByteArray?
+    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core15set_sync_health(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, health: java.nio.ByteBuffer, __boltffi_health_len: Int): ByteArray?
+    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core21sync_health_resume_if(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, cleared: Int): ByteArray?
+    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core17enforce_store_cap(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int): Unit
+    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core3now(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, at_ms: Long): ByteArray?
+    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core7now_tab(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, at_ms: Long): ByteArray?
+    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core14outing_updates(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int): ByteArray?
+    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core9assistant(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, ask: java.nio.ByteBuffer, __boltffi_ask_len: Int): ByteArray?
+    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core9docs_sort(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int): Int
+    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core10doc_action(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, action: java.nio.ByteBuffer, __boltffi_action_len: Int): Unit
+    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core14docs_reconcile(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, files: java.nio.ByteBuffer, __boltffi_files_len: Int, now_ms: Long): ByteArray?
+    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core22docs_downloads_pending(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, legacy: java.nio.ByteBuffer, __boltffi_legacy_len: Int): ByteArray?
+    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core22downloads_needs_import(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int): Boolean
+    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core15download_action(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, action: java.nio.ByteBuffer, __boltffi_action_len: Int): Unit
+    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core20downloads_saved_list(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int): ByteArray?
+    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core23downloads_saved_by_name(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int): ByteArray?
+    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core17preview_mess_menu(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, tables: java.nio.ByteBuffer, __boltffi_tables_len: Int, file_name: java.nio.ByteBuffer, __boltffi_file_name_len: Int, now_ms: Long): ByteArray?
+    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core10mess_today(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, at_ms: Long): ByteArray?
+    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core11mess_snooze(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, at_ms: Long): Unit
+    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core20cached_updates_guide(`receiver`: Long, code: Long): ByteArray?
+    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core19fetch_updates_guide(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, code: Long): Long
+    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core19fetch_updates_guide_poll(handle: Long, callback_data: Long): Byte
+    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core19fetch_updates_guide_complete(handle: Long): ByteArray?
+    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core19fetch_updates_guide_cancel(handle: Long): Unit
+    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core19fetch_updates_guide_free(handle: Long): Unit
+    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core19fetch_updates_guide_panic_message(handle: Long): ByteArray?
+    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core23cached_forwarding_guide(`receiver`: Long, sender: java.nio.ByteBuffer, __boltffi_sender_len: Int, step: Int): ByteArray?
+    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core22fetch_forwarding_guide(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, sender: java.nio.ByteBuffer, __boltffi_sender_len: Int, step: Int): Long
+    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core22fetch_forwarding_guide_poll(handle: Long, callback_data: Long): Byte
+    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core22fetch_forwarding_guide_complete(handle: Long): ByteArray?
+    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core22fetch_forwarding_guide_cancel(handle: Long): Unit
+    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core22fetch_forwarding_guide_free(handle: Long): Unit
+    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core22fetch_forwarding_guide_panic_message(handle: Long): ByteArray?
+    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core18cached_guide_image(`receiver`: Long, path: java.nio.ByteBuffer, __boltffi_path_len: Int): ByteArray?
+    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core17fetch_guide_image(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, path: java.nio.ByteBuffer, __boltffi_path_len: Int): Long
+    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core17fetch_guide_image_poll(handle: Long, callback_data: Long): Byte
+    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core17fetch_guide_image_complete(handle: Long): ByteArray?
+    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core17fetch_guide_image_cancel(handle: Long): Unit
+    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core17fetch_guide_image_free(handle: Long): Unit
+    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core17fetch_guide_image_panic_message(handle: Long): ByteArray?
+    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core13gmail_connect(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, client: java.nio.ByteBuffer, __boltffi_client_len: Int, regno: java.nio.ByteBuffer, __boltffi_regno_len: Int): Long
+    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core13gmail_connect_poll(handle: Long, callback_data: Long): Byte
+    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core13gmail_connect_complete(handle: Long): ByteArray?
+    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core13gmail_connect_cancel(handle: Long): Unit
+    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core13gmail_connect_free(handle: Long): Unit
+    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core13gmail_connect_panic_message(handle: Long): ByteArray?
+    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core16gmail_disconnect(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int): Long
+    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core16gmail_disconnect_poll(handle: Long, callback_data: Long): Byte
+    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core16gmail_disconnect_complete(handle: Long): Unit
+    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core16gmail_disconnect_cancel(handle: Long): Unit
+    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core16gmail_disconnect_free(handle: Long): Unit
+    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core16gmail_disconnect_panic_message(handle: Long): ByteArray?
+    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core30gmail_set_delete_after_reading(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, on: Boolean): Long
+    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core30gmail_set_delete_after_reading_poll(handle: Long, callback_data: Long): Byte
+    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core30gmail_set_delete_after_reading_complete(handle: Long): ByteArray?
+    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core30gmail_set_delete_after_reading_cancel(handle: Long): Unit
+    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core30gmail_set_delete_after_reading_free(handle: Long): Unit
+    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core30gmail_set_delete_after_reading_panic_message(handle: Long): ByteArray?
     @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core21dev_forwarding_server(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core25dev_set_forwarding_server(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, url: java.nio.ByteBuffer, __boltffi_url_len: Int): Unit
+    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core10dev_action(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, action: java.nio.ByteBuffer, __boltffi_action_len: Int): Long
+    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core10dev_action_poll(handle: Long, callback_data: Long): Byte
+    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core10dev_action_complete(handle: Long): ByteArray?
+    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core10dev_action_cancel(handle: Long): Unit
+    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core10dev_action_free(handle: Long): Unit
+    @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core10dev_action_panic_message(handle: Long): ByteArray?
     @JvmStatic external fun boltffi_release_class_9vmate_ffi9LiveWatch(handle: Long): Unit
     @JvmStatic external fun boltffi_method_class_9vmate_ffi9LiveWatch4stop(`receiver`: Long): Unit
     @JvmStatic external fun boltffi_release_class_9vmate_ffi7LogView(handle: Long): Unit
@@ -1493,9 +1245,6 @@ private object Native {
     @JvmStatic external fun boltffi_release_class_9vmate_ffi10ShellWatch(handle: Long): Unit
     @JvmStatic external fun boltffi_method_class_9vmate_ffi10ShellWatch4stop(`receiver`: Long): Unit
     @JvmStatic external fun boltffi_function_12vmate_domain16active_mess_menu(docs: java.nio.ByteBuffer, __boltffi_docs_len: Int): ByteArray?
-    @JvmStatic external fun boltffi_function_12vmate_domain21attendance_goal_split(goal: Int, attended: Int, held: Int, left: Int): ByteArray?
-    @JvmStatic external fun boltffi_function_12vmate_domain20check_general_outing(rules: java.nio.ByteBuffer, __boltffi_rules_len: Int, place: java.nio.ByteBuffer, __boltffi_place_len: Int, purpose: java.nio.ByteBuffer, __boltffi_purpose_len: Int, leaving: java.nio.ByteBuffer, returning: java.nio.ByteBuffer, at_ms: Long): ByteArray?
-    @JvmStatic external fun boltffi_function_12vmate_domain20check_weekend_outing(rules: java.nio.ByteBuffer, __boltffi_rules_len: Int, purpose: java.nio.ByteBuffer, __boltffi_purpose_len: Int, day: java.nio.ByteBuffer, __boltffi_day_len: Int, contact: java.nio.ByteBuffer, __boltffi_contact_len: Int, at_ms: Long): ByteArray?
     @JvmStatic external fun boltffi_function_12vmate_domain20current_or_next_meal(minute: Int, windows: ByteArray): ByteArray?
     @JvmStatic external fun boltffi_function_12vmate_domain16decode_doc_index(raw: java.nio.ByteBuffer, __boltffi_raw_len: Int): ByteArray?
     @JvmStatic external fun boltffi_function_12vmate_domain19decode_meal_windows(raw: java.nio.ByteBuffer, __boltffi_raw_len: Int): ByteArray?
@@ -1507,9 +1256,6 @@ private object Native {
     @JvmStatic external fun boltffi_function_12vmate_domain16encode_doc_index(index: java.nio.ByteBuffer, __boltffi_index_len: Int): ByteArray?
     @JvmStatic external fun boltffi_function_12vmate_domain19encode_meal_windows(windows: ByteArray): ByteArray?
     @JvmStatic external fun boltffi_function_12vmate_domain18encode_saved_files(files: java.nio.ByteBuffer, __boltffi_files_len: Int): ByteArray?
-    @JvmStatic external fun boltffi_function_12vmate_domain15exam_paper_done(paper: java.nio.ByteBuffer, __boltffi_paper_len: Int, at_ms: Long): Boolean
-    @JvmStatic external fun boltffi_function_12vmate_domain20general_outing_times(rules: java.nio.ByteBuffer, __boltffi_rules_len: Int, at_ms: Long): ByteArray?
-    @JvmStatic external fun boltffi_function_12vmate_domain23general_return_last_day(day: Int): Int
     @JvmStatic external fun boltffi_function_12vmate_domain16legacy_pref_keys(): ByteArray?
     @JvmStatic external fun boltffi_function_12vmate_domain12nav_tabs_add(tabs: java.nio.ByteBuffer, __boltffi_tabs_len: Int, id: java.nio.ByteBuffer, __boltffi_id_len: Int): ByteArray?
     @JvmStatic external fun boltffi_function_12vmate_domain12nav_tabs_max(): Int
@@ -1517,13 +1263,10 @@ private object Native {
     @JvmStatic external fun boltffi_function_12vmate_domain18nav_tabs_normalize(ids: java.nio.ByteBuffer, __boltffi_ids_len: Int): ByteArray?
     @JvmStatic external fun boltffi_function_12vmate_domain15nav_tabs_remove(tabs: java.nio.ByteBuffer, __boltffi_tabs_len: Int, id: java.nio.ByteBuffer, __boltffi_id_len: Int): ByteArray?
     @JvmStatic external fun boltffi_function_12vmate_domain12page_id_name(page: Int): ByteArray?
-    @JvmStatic external fun boltffi_function_12vmate_domain8plan_gpa(courses: java.nio.ByteBuffer, __boltffi_courses_len: Int, cgpa: java.nio.ByteBuffer, __boltffi_cgpa_len: Int, completed_credits: java.nio.ByteBuffer, __boltffi_completed_credits_len: Int, target: java.nio.ByteBuffer, __boltffi_target_len: Int): ByteArray?
     @JvmStatic external fun boltffi_function_12vmate_domain10problem_of(error: java.nio.ByteBuffer, __boltffi_error_len: Int, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, server: Boolean): ByteArray?
     @JvmStatic external fun boltffi_function_12vmate_domain14problem_toasts(problem: java.nio.ByteBuffer, __boltffi_problem_len: Int, show_background_errors: Boolean): Boolean
-    @JvmStatic external fun boltffi_function_12vmate_domain18project_attendance(course: java.nio.ByteBuffer, __boltffi_course_len: Int, attend: Int, skip: Int, od: Int): ByteArray?
     @JvmStatic external fun boltffi_function_12vmate_domain10query_docs(docs: java.nio.ByteBuffer, __boltffi_docs_len: Int, sort: Int, query: java.nio.ByteBuffer, __boltffi_query_len: Int, kind: java.nio.ByteBuffer, __boltffi_kind_len: Int): ByteArray?
     @JvmStatic external fun boltffi_function_12vmate_domain14read_mess_menu(tables: java.nio.ByteBuffer, __boltffi_tables_len: Int, name: java.nio.ByteBuffer, __boltffi_name_len: Int, now_year: Int, now_month: Int): ByteArray?
-    @JvmStatic external fun boltffi_function_12vmate_domain16semester_summary(courses: java.nio.ByteBuffer, __boltffi_courses_len: Int, history: java.nio.ByteBuffer, __boltffi_history_len: Int): ByteArray?
     @JvmStatic external fun boltffi_function_12vmate_domain18settings_pref_keys(): ByteArray?
     @JvmStatic external fun boltffi_function_12vmate_domain13settings_rows(page: Int, settings: java.nio.ByteBuffer, __boltffi_settings_len: Int, host: java.nio.ByteBuffer, __boltffi_host_len: Int): ByteArray?
     @JvmStatic external fun boltffi_function_12vmate_domain10shell_boot(settings: java.nio.ByteBuffer, __boltffi_settings_len: Int): ByteArray?
@@ -1532,16 +1275,23 @@ private object Native {
     @JvmStatic external fun boltffi_function_12vmate_domain15vtop_asset_plan(path: java.nio.ByteBuffer, __boltffi_path_len: Int, checked_ms: java.nio.ByteBuffer, __boltffi_checked_ms_len: Int, now_ms: Long): ByteArray?
     @JvmStatic external fun boltffi_function_12vmate_domain15vtop_otp_sender(): ByteArray?
     @JvmStatic external fun boltffi_function_9vmate_ffi13activity_save(cache_dir: java.nio.ByteBuffer, __boltffi_cache_dir_len: Int, since: Long): Unit
-    @JvmStatic external fun boltffi_function_9vmate_ffi13batched_pages(): ByteArray?
     @JvmStatic external fun boltffi_function_9vmate_ffi22biometric_backoff_secs(): Long
     @JvmStatic external fun boltffi_function_9vmate_ffi14default_server(): ByteArray?
-    @JvmStatic external fun boltffi_function_9vmate_ffi9gmail_otp(message_json: java.nio.ByteBuffer, __boltffi_message_json_len: Int, since: Long): ByteArray?
     @JvmStatic external fun boltffi_function_9vmate_ffi18gmail_parse_client(bytes: java.nio.ByteBuffer, __boltffi_bytes_len: Int): ByteArray?
     @JvmStatic external fun boltffi_function_9vmate_ffi9log_event(level: java.nio.ByteBuffer, __boltffi_level_len: Int, src: java.nio.ByteBuffer, __boltffi_src_len: Int, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, msg: java.nio.ByteBuffer, __boltffi_msg_len: Int, fields: java.nio.ByteBuffer, __boltffi_fields_len: Int): Unit
     @JvmStatic external fun boltffi_function_9vmate_ffi8obs_init(data_dir: java.nio.ByteBuffer, __boltffi_data_dir_len: Int): Unit
     @JvmStatic external fun boltffi_function_9vmate_ffi17otp_lifetime_secs(): Int
     @JvmStatic external fun boltffi_function_9vmate_ffi9pair_code(text: java.nio.ByteBuffer, __boltffi_text_len: Int): ByteArray?
     @JvmStatic external fun boltffi_function_9vmate_ffi20vtop_intermediate_ca(): ByteArray?
+    @JvmStatic external fun boltffi_function_14vtop_analytics21attendance_goal_split(goal: Int, attended: Int, held: Int, left: Int): ByteArray?
+    @JvmStatic external fun boltffi_function_14vtop_analytics20check_general_outing(rules: java.nio.ByteBuffer, __boltffi_rules_len: Int, place: java.nio.ByteBuffer, __boltffi_place_len: Int, purpose: java.nio.ByteBuffer, __boltffi_purpose_len: Int, leaving: java.nio.ByteBuffer, returning: java.nio.ByteBuffer, at_ms: Long): ByteArray?
+    @JvmStatic external fun boltffi_function_14vtop_analytics20check_weekend_outing(rules: java.nio.ByteBuffer, __boltffi_rules_len: Int, purpose: java.nio.ByteBuffer, __boltffi_purpose_len: Int, day: java.nio.ByteBuffer, __boltffi_day_len: Int, contact: java.nio.ByteBuffer, __boltffi_contact_len: Int, at_ms: Long): ByteArray?
+    @JvmStatic external fun boltffi_function_14vtop_analytics15exam_paper_done(paper: java.nio.ByteBuffer, __boltffi_paper_len: Int, at_ms: Long): Boolean
+    @JvmStatic external fun boltffi_function_14vtop_analytics20general_outing_times(rules: java.nio.ByteBuffer, __boltffi_rules_len: Int, at_ms: Long): ByteArray?
+    @JvmStatic external fun boltffi_function_14vtop_analytics23general_return_last_day(day: Int): Int
+    @JvmStatic external fun boltffi_function_14vtop_analytics8plan_gpa(courses: java.nio.ByteBuffer, __boltffi_courses_len: Int, cgpa: java.nio.ByteBuffer, __boltffi_cgpa_len: Int, completed_credits: java.nio.ByteBuffer, __boltffi_completed_credits_len: Int, target: java.nio.ByteBuffer, __boltffi_target_len: Int): ByteArray?
+    @JvmStatic external fun boltffi_function_14vtop_analytics18project_attendance(course: java.nio.ByteBuffer, __boltffi_course_len: Int, attend: Int, skip: Int, od: Int): ByteArray?
+    @JvmStatic external fun boltffi_function_14vtop_analytics16semester_summary(courses: java.nio.ByteBuffer, __boltffi_courses_len: Int, history: java.nio.ByteBuffer, __boltffi_history_len: Int): ByteArray?
     @JvmStatic external fun boltffi_async_callback_complete_Bytes(callback: Long, context: Long, result: ByteArray): Unit
     @JvmStatic external fun boltffi_async_callback_complete_Bytes_failure(callback: Long, context: Long, exception: Throwable): Unit
     @JvmStatic external fun boltffi_async_callback_complete_Bytes_error(callback: Long, context: Long, result: ByteArray): Unit
@@ -1549,76 +1299,6 @@ private object Native {
 
     @JvmStatic fun boltffiFutureContinuationCallback(handle: Long, pollResult: Byte) {
         BoltFfiAsync.resume(handle, pollResult)
-    }
-}
-
-
-/**
- * The semester calendar, ready to draw.
- */
-data class AcademicCalendar(
-    val semesterId: String,
-    /**
-     * Unix seconds.
-     */
-    val updatedAt: Long,
-    /**
-     * Today in India, days since 1970-01-01; `days_left` counts from it.
-     */
-    val today: Int,
-    /**
-     * Every month from the first listed day's to the last's.
-     */
-    val months: List<CalendarMonth>,
-    /**
-     * Instructional days after today.
-     */
-    val daysLeft: Int,
-    /**
-     * The next weekday holiday from today on (Sundays are always off).
-     */
-    val nextHoliday: CalendarDay?
-) {
-    internal fun wireSize(): Int {
-        return 4 + Utf8Codec.maxBytes(this.semesterId) + 8 + 4 + 4 + this.months.sumOf { __boltffi_value_0 -> val __boltffi_size: kotlin.Int = __boltffi_value_0.wireSize(); __boltffi_size } + 4 + 1 + (this.nextHoliday?.let { __boltffi_value_0 -> __boltffi_value_0.wireSize() } ?: 0)
-    }
-
-    internal fun writeTo(writer: WireWriter) {
-        writer.writeString(this.semesterId)
-        writer.writeI64(this.updatedAt)
-        writer.writeI32(this.today)
-        writer.writeSequence(this.months, this.months.size, { writer, __boltffi_value_0 -> __boltffi_value_0.writeTo(writer) })
-        writer.writeI32(this.daysLeft)
-        writer.writeOptionalValue(this.nextHoliday, { writer, __boltffi_value_0 -> __boltffi_value_0.writeTo(writer) })
-    }
-
-    internal fun toByteArray(): ByteArray {
-        val buffer = WireWriterPool.acquire(wireSize())
-        val writer = buffer.writer
-        try {
-            writeTo(writer)
-            return buffer.bytes()
-        } finally {
-            buffer.close()
-        }
-    }
-
-    companion object {
-        internal fun fromReader(reader: WireReader): AcademicCalendar {
-            return AcademicCalendar(
-                reader.readString(),
-                reader.readI64(),
-                reader.readI32(),
-                reader.readSequence({ reader -> CalendarMonth.fromReader(reader) }),
-                reader.readI32(),
-                reader.readOptionalValue({ reader -> CalendarDay.fromReader(reader) })
-            )
-        }
-
-        internal fun fromByteArray(bytes: ByteArray): AcademicCalendar {
-            val reader = WireReader(bytes)
-            return fromReader(reader)
-        }
     }
 }
 
@@ -1733,49 +1413,6 @@ data class ActivityEntry(
 }
 
 
-/**
- * One address as a line of text.
- */
-data class Address(
-    val title: String,
-    val text: String
-) {
-    internal fun wireSize(): Int {
-        return 4 + Utf8Codec.maxBytes(this.title) + 4 + Utf8Codec.maxBytes(this.text)
-    }
-
-    internal fun writeTo(writer: WireWriter) {
-        writer.writeString(this.title)
-        writer.writeString(this.text)
-    }
-
-    internal fun toByteArray(): ByteArray {
-        val buffer = WireWriterPool.acquire(wireSize())
-        val writer = buffer.writer
-        try {
-            writeTo(writer)
-            return buffer.bytes()
-        } finally {
-            buffer.close()
-        }
-    }
-
-    companion object {
-        internal fun fromReader(reader: WireReader): Address {
-            return Address(
-                reader.readString(),
-                reader.readString()
-            )
-        }
-
-        internal fun fromByteArray(bytes: ByteArray): Address {
-            val reader = WireReader(bytes)
-            return fromReader(reader)
-        }
-    }
-}
-
-
 data class AskerIp(
     val address: String,
     /**
@@ -1812,6 +1449,4772 @@ data class AskerIp(
         }
 
         internal fun fromByteArray(bytes: ByteArray): AskerIp {
+            val reader = WireReader(bytes)
+            return fromReader(reader)
+        }
+    }
+}
+
+
+/**
+ * Snapshot of the student's auto-fill pick and both sources' current readiness.
+ */
+data class AutofillState(
+    val picked: OtpSource?,
+    val forwardingUsable: Boolean,
+    val forwardingReadyForSync: Boolean,
+    val gmailConnected: Boolean,
+    val gmailNeedsReconnect: Boolean
+) {
+    internal fun wireSize(): Int {
+        return 1 + (this.picked?.let { __boltffi_value_0 -> 4 } ?: 0) + 1 + 1 + 1 + 1
+    }
+
+    internal fun writeTo(writer: WireWriter) {
+        writer.writeOptionalValue(this.picked, { writer, __boltffi_value_0 -> writer.writeI32(__boltffi_value_0.value) })
+        writer.writeBool(this.forwardingUsable)
+        writer.writeBool(this.forwardingReadyForSync)
+        writer.writeBool(this.gmailConnected)
+        writer.writeBool(this.gmailNeedsReconnect)
+    }
+
+    internal fun toByteArray(): ByteArray {
+        val buffer = WireWriterPool.acquire(wireSize())
+        val writer = buffer.writer
+        try {
+            writeTo(writer)
+            return buffer.bytes()
+        } finally {
+            buffer.close()
+        }
+    }
+
+    companion object {
+        internal fun fromReader(reader: WireReader): AutofillState {
+            return AutofillState(
+                reader.readOptionalValue({ reader -> OtpSource.fromValue(reader.readI32()) }),
+                reader.readBool(),
+                reader.readBool(),
+                reader.readBool(),
+                reader.readBool()
+            )
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): AutofillState {
+            val reader = WireReader(bytes)
+            return fromReader(reader)
+        }
+    }
+
+    /**
+     * The active pick; before the student picks one, whichever is set up (forwarding first).
+     */
+    fun selected(): OtpSource {
+        val __boltffi_autofillState_wire = WireWriterPool.acquire(this.wireSize())
+        val __boltffi_autofillState_writer = __boltffi_autofillState_wire.writer
+        this.writeTo(__boltffi_autofillState_writer)
+        try {
+            return OtpSource.fromValue(Native.boltffi_method_record_12vmate_domain13AutofillState8selected(__boltffi_autofillState_wire.directBuffer(), __boltffi_autofillState_wire.size()))
+        } finally {
+            __boltffi_autofillState_wire.close()
+        }
+    }
+
+    /**
+     * Whether `source` can currently supply OTP codes.
+     */
+    fun ready(source: OtpSource): Boolean {
+        val __boltffi_autofillState_wire = WireWriterPool.acquire(this.wireSize())
+        val __boltffi_autofillState_writer = __boltffi_autofillState_wire.writer
+        this.writeTo(__boltffi_autofillState_writer)
+        try {
+            return Native.boltffi_method_record_12vmate_domain13AutofillState5ready(__boltffi_autofillState_wire.directBuffer(), __boltffi_autofillState_wire.size(), source.value)
+        } finally {
+            __boltffi_autofillState_wire.close()
+        }
+    }
+
+    /**
+     * The source the OTP prompt reads, or `None` when the selected source isn't set up or needs
+     * reconnecting.
+     */
+    fun inUse(): OtpSource? {
+        val __boltffi_autofillState_wire = WireWriterPool.acquire(this.wireSize())
+        val __boltffi_autofillState_writer = __boltffi_autofillState_wire.writer
+        this.writeTo(__boltffi_autofillState_writer)
+        try {
+            val __boltffi_result = Native.boltffi_method_record_12vmate_domain13AutofillState6in_use(__boltffi_autofillState_wire.directBuffer(), __boltffi_autofillState_wire.size()) ?: throw IllegalStateException("null buffer returned")
+            val __boltffi_reader = WireReader(__boltffi_result)
+            return __boltffi_reader.readOptionalValue({ __boltffi_reader -> OtpSource.fromValue(__boltffi_reader.readI32()) })
+        } finally {
+            __boltffi_autofillState_wire.close()
+        }
+    }
+
+    /**
+     * Whether background sync can be enabled: OTP auto-fill is in use, and for mail forwarding,
+     * an OTP got through or Gmail's confirmation arrived.
+     */
+    fun backgroundSyncAvailable(): Boolean {
+        val __boltffi_autofillState_wire = WireWriterPool.acquire(this.wireSize())
+        val __boltffi_autofillState_writer = __boltffi_autofillState_wire.writer
+        this.writeTo(__boltffi_autofillState_writer)
+        try {
+            return Native.boltffi_method_record_12vmate_domain13AutofillState25background_sync_available(__boltffi_autofillState_wire.directBuffer(), __boltffi_autofillState_wire.size())
+        } finally {
+            __boltffi_autofillState_wire.close()
+        }
+    }
+
+    /**
+     * Why background sync can't run, or None when it can.
+     */
+    fun syncBlocked(): PauseReason? {
+        val __boltffi_autofillState_wire = WireWriterPool.acquire(this.wireSize())
+        val __boltffi_autofillState_writer = __boltffi_autofillState_wire.writer
+        this.writeTo(__boltffi_autofillState_writer)
+        try {
+            val __boltffi_result = Native.boltffi_method_record_12vmate_domain13AutofillState12sync_blocked(__boltffi_autofillState_wire.directBuffer(), __boltffi_autofillState_wire.size()) ?: throw IllegalStateException("null buffer returned")
+            val __boltffi_reader = WireReader(__boltffi_result)
+            return __boltffi_reader.readOptionalValue({ __boltffi_reader -> PauseReason.fromReader(__boltffi_reader) })
+        } finally {
+            __boltffi_autofillState_wire.close()
+        }
+    }
+}
+
+
+/**
+ * Summary of a biometric worker run.
+ */
+data class BiometricRunEnd(
+    val outcome: BiometricRun,
+    val done: UInt,
+    val total: UInt
+) {
+    internal fun wireSize(): Int {
+        return this.outcome.wireSize() + 4 + 4
+    }
+
+    internal fun writeTo(writer: WireWriter) {
+        this.outcome.writeTo(writer)
+        writer.writeU32(this.done)
+        writer.writeU32(this.total)
+    }
+
+    internal fun toByteArray(): ByteArray {
+        val buffer = WireWriterPool.acquire(wireSize())
+        val writer = buffer.writer
+        try {
+            writeTo(writer)
+            return buffer.bytes()
+        } finally {
+            buffer.close()
+        }
+    }
+
+    companion object {
+        internal fun fromReader(reader: WireReader): BiometricRunEnd {
+            return BiometricRunEnd(
+                BiometricRun.fromReader(reader),
+                reader.readU32(),
+                reader.readU32()
+            )
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): BiometricRunEnd {
+            val reader = WireReader(bytes)
+            return fromReader(reader)
+        }
+    }
+}
+
+
+data class ClassAdvice(
+    val text: String,
+    val danger: Boolean
+) {
+    internal fun wireSize(): Int {
+        return 4 + Utf8Codec.maxBytes(this.text) + 1
+    }
+
+    internal fun writeTo(writer: WireWriter) {
+        writer.writeString(this.text)
+        writer.writeBool(this.danger)
+    }
+
+    internal fun toByteArray(): ByteArray {
+        val buffer = WireWriterPool.acquire(wireSize())
+        val writer = buffer.writer
+        try {
+            writeTo(writer)
+            return buffer.bytes()
+        } finally {
+            buffer.close()
+        }
+    }
+
+    companion object {
+        internal fun fromReader(reader: WireReader): ClassAdvice {
+            return ClassAdvice(
+                reader.readString(),
+                reader.readBool()
+            )
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): ClassAdvice {
+            val reader = WireReader(bytes)
+            return fromReader(reader)
+        }
+    }
+}
+
+
+data class ConnectedApps(
+    val linked: Boolean,
+    val keys: List<AccessKey>,
+    val elsewhere: List<KeyPhone>,
+    val storage: ServerStorage,
+    val semesterId: String?,
+    val push: ServerPush
+) {
+    internal fun wireSize(): Int {
+        return 1 + 4 + this.keys.sumOf { __boltffi_value_0 -> val __boltffi_size: kotlin.Int = __boltffi_value_0.wireSize(); __boltffi_size } + 4 + this.elsewhere.sumOf { __boltffi_value_0 -> val __boltffi_size: kotlin.Int = __boltffi_value_0.wireSize(); __boltffi_size } + this.storage.wireSize() + 1 + (this.semesterId?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0) + 4
+    }
+
+    internal fun writeTo(writer: WireWriter) {
+        writer.writeBool(this.linked)
+        writer.writeSequence(this.keys, this.keys.size, { writer, __boltffi_value_0 -> __boltffi_value_0.writeTo(writer) })
+        writer.writeSequence(this.elsewhere, this.elsewhere.size, { writer, __boltffi_value_0 -> __boltffi_value_0.writeTo(writer) })
+        this.storage.writeTo(writer)
+        writer.writeOptionalValue(this.semesterId, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
+        writer.writeI32(this.push.value)
+    }
+
+    internal fun toByteArray(): ByteArray {
+        val buffer = WireWriterPool.acquire(wireSize())
+        val writer = buffer.writer
+        try {
+            writeTo(writer)
+            return buffer.bytes()
+        } finally {
+            buffer.close()
+        }
+    }
+
+    companion object {
+        internal fun fromReader(reader: WireReader): ConnectedApps {
+            return ConnectedApps(
+                reader.readBool(),
+                reader.readSequence({ reader -> AccessKey.fromReader(reader) }),
+                reader.readSequence({ reader -> KeyPhone.fromReader(reader) }),
+                ServerStorage.fromReader(reader),
+                reader.readOptionalValue({ reader -> reader.readString() }),
+                ServerPush.fromValue(reader.readI32())
+            )
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): ConnectedApps {
+            val reader = WireReader(bytes)
+            return fromReader(reader)
+        }
+    }
+}
+
+
+/**
+ * One UDP datagram received; `ip` without a scope.
+ */
+data class Datagram(
+    val ip: String,
+    val port: UShort,
+    val `data`: ByteArray
+) {
+    internal fun wireSize(): Int {
+        return 4 + Utf8Codec.maxBytes(this.ip) + 2 + 4 + this.`data`.size
+    }
+
+    internal fun writeTo(writer: WireWriter) {
+        writer.writeString(this.ip)
+        writer.writeU16(this.port)
+        writer.writeBytes(this.`data`)
+    }
+
+    internal fun toByteArray(): ByteArray {
+        val buffer = WireWriterPool.acquire(wireSize())
+        val writer = buffer.writer
+        try {
+            writeTo(writer)
+            return buffer.bytes()
+        } finally {
+            buffer.close()
+        }
+    }
+
+    companion object {
+        internal fun fromReader(reader: WireReader): Datagram {
+            return Datagram(
+                reader.readString(),
+                reader.readU16(),
+                reader.readBytes()
+            )
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): Datagram {
+            val reader = WireReader(bytes)
+            return fromReader(reader)
+        }
+    }
+}
+
+
+/**
+ * Launch-time client tuning configuration.
+ */
+data class DevConfig(
+    val sessionReuseMinutes: UInt,
+    val requestTimeoutS: UInt,
+    val debuggable: Boolean,
+    val clockShiftMin: Long
+) {
+    internal fun wireSize(): Int {
+        return 4 + 4 + 1 + 8
+    }
+
+    internal fun writeTo(writer: WireWriter) {
+        writer.writeU32(this.sessionReuseMinutes)
+        writer.writeU32(this.requestTimeoutS)
+        writer.writeBool(this.debuggable)
+        writer.writeI64(this.clockShiftMin)
+    }
+
+    internal fun toByteArray(): ByteArray {
+        val buffer = WireWriterPool.acquire(wireSize())
+        val writer = buffer.writer
+        try {
+            writeTo(writer)
+            return buffer.bytes()
+        } finally {
+            buffer.close()
+        }
+    }
+
+    companion object {
+        internal fun fromReader(reader: WireReader): DevConfig {
+            return DevConfig(
+                reader.readU32(),
+                reader.readU32(),
+                reader.readBool(),
+                reader.readI64()
+            )
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): DevConfig {
+            val reader = WireReader(bytes)
+            return fromReader(reader)
+        }
+    }
+}
+
+
+/**
+ * One saved document in the student's download folder.
+ */
+data class Doc(
+    val id: String,
+    val name: String,
+    val `file`: String,
+    /**
+     * `None` only for a document still in app storage from before migration.
+     */
+    val uri: String?,
+    val kind: DocKind,
+    val size: Long,
+    val source: String,
+    val addedAt: Long,
+    val lastOpenedAt: Long?,
+    /**
+     * A spreadsheet read as the mess menu instead of a table; the file is unchanged.
+     */
+    val asMessMenu: Boolean,
+    /**
+     * Where the viewer was left.
+     */
+    val page: Int,
+    val zoom: Double
+) {
+    internal fun wireSize(): Int {
+        return 4 + Utf8Codec.maxBytes(this.id) + 4 + Utf8Codec.maxBytes(this.name) + 4 + Utf8Codec.maxBytes(this.`file`) + 1 + (this.uri?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0) + 4 + 8 + 4 + Utf8Codec.maxBytes(this.source) + 8 + 1 + (this.lastOpenedAt?.let { __boltffi_value_0 -> 8 } ?: 0) + 1 + 4 + 8
+    }
+
+    internal fun writeTo(writer: WireWriter) {
+        writer.writeString(this.id)
+        writer.writeString(this.name)
+        writer.writeString(this.`file`)
+        writer.writeOptionalValue(this.uri, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
+        writer.writeI32(this.kind.value)
+        writer.writeI64(this.size)
+        writer.writeString(this.source)
+        writer.writeI64(this.addedAt)
+        writer.writeOptionalValue(this.lastOpenedAt, { writer, __boltffi_value_0 -> writer.writeI64(__boltffi_value_0) })
+        writer.writeBool(this.asMessMenu)
+        writer.writeI32(this.page)
+        writer.writeF64(this.zoom)
+    }
+
+    internal fun toByteArray(): ByteArray {
+        val buffer = WireWriterPool.acquire(wireSize())
+        val writer = buffer.writer
+        try {
+            writeTo(writer)
+            return buffer.bytes()
+        } finally {
+            buffer.close()
+        }
+    }
+
+    companion object {
+        internal fun fromReader(reader: WireReader): Doc {
+            return Doc(
+                reader.readString(),
+                reader.readString(),
+                reader.readString(),
+                reader.readOptionalValue({ reader -> reader.readString() }),
+                DocKind.fromValue(reader.readI32()),
+                reader.readI64(),
+                reader.readString(),
+                reader.readI64(),
+                reader.readOptionalValue({ reader -> reader.readI64() }),
+                reader.readBool(),
+                reader.readI32(),
+                reader.readF64()
+            )
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): Doc {
+            val reader = WireReader(bytes)
+            return fromReader(reader)
+        }
+    }
+}
+
+
+/**
+ * Result of catching up the Docs index with external folder changes.
+ */
+data class DocReconcile(
+    val changed: Boolean,
+    val docs: List<Doc>,
+    val removed: UInt,
+    val renamed: UInt,
+    val added: UInt
+) {
+    internal fun wireSize(): Int {
+        return 1 + 4 + this.docs.sumOf { __boltffi_value_0 -> val __boltffi_size: kotlin.Int = __boltffi_value_0.wireSize(); __boltffi_size } + 4 + 4 + 4
+    }
+
+    internal fun writeTo(writer: WireWriter) {
+        writer.writeBool(this.changed)
+        writer.writeSequence(this.docs, this.docs.size, { writer, __boltffi_value_0 -> __boltffi_value_0.writeTo(writer) })
+        writer.writeU32(this.removed)
+        writer.writeU32(this.renamed)
+        writer.writeU32(this.added)
+    }
+
+    internal fun toByteArray(): ByteArray {
+        val buffer = WireWriterPool.acquire(wireSize())
+        val writer = buffer.writer
+        try {
+            writeTo(writer)
+            return buffer.bytes()
+        } finally {
+            buffer.close()
+        }
+    }
+
+    companion object {
+        internal fun fromReader(reader: WireReader): DocReconcile {
+            return DocReconcile(
+                reader.readBool(),
+                reader.readSequence({ reader -> Doc.fromReader(reader) }),
+                reader.readU32(),
+                reader.readU32(),
+                reader.readU32()
+            )
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): DocReconcile {
+            val reader = WireReader(bytes)
+            return fromReader(reader)
+        }
+    }
+}
+
+
+data class ExamNow(
+    val paper: NowPaper,
+    val fromMs: Long
+) {
+    internal fun wireSize(): Int {
+        return this.paper.wireSize() + 8
+    }
+
+    internal fun writeTo(writer: WireWriter) {
+        this.paper.writeTo(writer)
+        writer.writeI64(this.fromMs)
+    }
+
+    internal fun toByteArray(): ByteArray {
+        val buffer = WireWriterPool.acquire(wireSize())
+        val writer = buffer.writer
+        try {
+            writeTo(writer)
+            return buffer.bytes()
+        } finally {
+            buffer.close()
+        }
+    }
+
+    companion object {
+        internal fun fromReader(reader: WireReader): ExamNow {
+            return ExamNow(
+                NowPaper.fromReader(reader),
+                reader.readI64()
+            )
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): ExamNow {
+            val reader = WireReader(bytes)
+            return fromReader(reader)
+        }
+    }
+}
+
+
+/**
+ * Per-action trace and attendance context passed as the first argument to every Core verb.
+ */
+data class FlowCtx(
+    val id: String,
+    val unattended: Boolean
+) {
+    internal fun wireSize(): Int {
+        return 4 + Utf8Codec.maxBytes(this.id) + 1
+    }
+
+    internal fun writeTo(writer: WireWriter) {
+        writer.writeString(this.id)
+        writer.writeBool(this.unattended)
+    }
+
+    internal fun toByteArray(): ByteArray {
+        val buffer = WireWriterPool.acquire(wireSize())
+        val writer = buffer.writer
+        try {
+            writeTo(writer)
+            return buffer.bytes()
+        } finally {
+            buffer.close()
+        }
+    }
+
+    companion object {
+        internal fun fromReader(reader: WireReader): FlowCtx {
+            return FlowCtx(
+                reader.readString(),
+                reader.readBool()
+            )
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): FlowCtx {
+            val reader = WireReader(bytes)
+            return fromReader(reader)
+        }
+    }
+}
+
+
+/**
+ * One flow's lines at the asked level, and how VTOP's answers came.
+ */
+data class FlowDetail(
+    val summary: FlowSummary,
+    val lines: List<LogLine>,
+    /**
+     * "Direct", "Proxy", "Server" or "UDP": the flow's last route used.
+     */
+    val route: String?,
+    /**
+     * "Proxy failed → Direct" after a fallback.
+     */
+    val fallback: String?
+) {
+    internal fun wireSize(): Int {
+        return this.summary.wireSize() + 4 + this.lines.sumOf { __boltffi_value_0 -> val __boltffi_size: kotlin.Int = __boltffi_value_0.wireSize(); __boltffi_size } + 1 + (this.route?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0) + 1 + (this.fallback?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0)
+    }
+
+    internal fun writeTo(writer: WireWriter) {
+        this.summary.writeTo(writer)
+        writer.writeSequence(this.lines, this.lines.size, { writer, __boltffi_value_0 -> __boltffi_value_0.writeTo(writer) })
+        writer.writeOptionalValue(this.route, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
+        writer.writeOptionalValue(this.fallback, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
+    }
+
+    internal fun toByteArray(): ByteArray {
+        val buffer = WireWriterPool.acquire(wireSize())
+        val writer = buffer.writer
+        try {
+            writeTo(writer)
+            return buffer.bytes()
+        } finally {
+            buffer.close()
+        }
+    }
+
+    companion object {
+        internal fun fromReader(reader: WireReader): FlowDetail {
+            return FlowDetail(
+                FlowSummary.fromReader(reader),
+                reader.readSequence({ reader -> LogLine.fromReader(reader) }),
+                reader.readOptionalValue({ reader -> reader.readString() }),
+                reader.readOptionalValue({ reader -> reader.readString() })
+            )
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): FlowDetail {
+            val reader = WireReader(bytes)
+            return fromReader(reader)
+        }
+    }
+}
+
+
+/**
+ * A flow as the Inspector lists it.
+ */
+data class FlowSummary(
+    val id: String,
+    val name: String,
+    val startT: Long,
+    /**
+     * None while it runs, or when its end line is missing.
+     */
+    val ms: Long?,
+    val outcome: String?,
+    /**
+     * How many lines it logged.
+     */
+    val lines: UInt,
+    /**
+     * "src: msg" of its last warning or error.
+     */
+    val lastWarning: String?
+) {
+    internal fun wireSize(): Int {
+        return 4 + Utf8Codec.maxBytes(this.id) + 4 + Utf8Codec.maxBytes(this.name) + 8 + 1 + (this.ms?.let { __boltffi_value_0 -> 8 } ?: 0) + 1 + (this.outcome?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0) + 4 + 1 + (this.lastWarning?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0)
+    }
+
+    internal fun writeTo(writer: WireWriter) {
+        writer.writeString(this.id)
+        writer.writeString(this.name)
+        writer.writeI64(this.startT)
+        writer.writeOptionalValue(this.ms, { writer, __boltffi_value_0 -> writer.writeI64(__boltffi_value_0) })
+        writer.writeOptionalValue(this.outcome, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
+        writer.writeU32(this.lines)
+        writer.writeOptionalValue(this.lastWarning, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
+    }
+
+    internal fun toByteArray(): ByteArray {
+        val buffer = WireWriterPool.acquire(wireSize())
+        val writer = buffer.writer
+        try {
+            writeTo(writer)
+            return buffer.bytes()
+        } finally {
+            buffer.close()
+        }
+    }
+
+    companion object {
+        internal fun fromReader(reader: WireReader): FlowSummary {
+            return FlowSummary(
+                reader.readString(),
+                reader.readString(),
+                reader.readI64(),
+                reader.readOptionalValue({ reader -> reader.readI64() }),
+                reader.readOptionalValue({ reader -> reader.readString() }),
+                reader.readU32(),
+                reader.readOptionalValue({ reader -> reader.readString() })
+            )
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): FlowSummary {
+            val reader = WireReader(bytes)
+            return fromReader(reader)
+        }
+    }
+}
+
+
+/**
+ * One file observed in the download folder by a SAF listing, for [`reconcile_docs`].
+ */
+data class FolderFile(
+    val uri: String,
+    val name: String,
+    val size: Long
+) {
+    internal fun wireSize(): Int {
+        return 4 + Utf8Codec.maxBytes(this.uri) + 4 + Utf8Codec.maxBytes(this.name) + 8
+    }
+
+    internal fun writeTo(writer: WireWriter) {
+        writer.writeString(this.uri)
+        writer.writeString(this.name)
+        writer.writeI64(this.size)
+    }
+
+    internal fun toByteArray(): ByteArray {
+        val buffer = WireWriterPool.acquire(wireSize())
+        val writer = buffer.writer
+        try {
+            writeTo(writer)
+            return buffer.bytes()
+        } finally {
+            buffer.close()
+        }
+    }
+
+    companion object {
+        internal fun fromReader(reader: WireReader): FolderFile {
+            return FolderFile(
+                reader.readString(),
+                reader.readString(),
+                reader.readI64()
+            )
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): FolderFile {
+            val reader = WireReader(bytes)
+            return fromReader(reader)
+        }
+    }
+}
+
+
+/**
+ * What forwarding at a given [`ForwardingReadiness`] can be used for.
+ */
+data class ForwardingUses(
+    val usableForAutofill: Boolean,
+    val readyForSync: Boolean
+) {
+    internal fun wireSize(): Int {
+        return 2
+    }
+
+    internal fun writeTo(writer: WireWriter) {
+        writer.writeBool(usableForAutofill)
+        writer.writeBool(readyForSync)
+    }
+    internal fun toByteArray(): ByteArray {
+        val buffer = java.nio.ByteBuffer
+            .allocate(STRUCT_SIZE)
+            .order(java.nio.ByteOrder.nativeOrder())
+        writeTo(buffer, 0)
+        return buffer.array()
+    }
+
+    internal fun toDirectBuffer(): java.nio.ByteBuffer {
+        val buffer = java.nio.ByteBuffer
+            .allocateDirect(STRUCT_SIZE)
+            .order(java.nio.ByteOrder.nativeOrder())
+        writeTo(buffer, 0)
+        return buffer
+    }
+
+    internal fun writeTo(buffer: java.nio.ByteBuffer, offset: Int) {
+        buffer.put(offset, if (usableForAutofill) 1.toByte() else 0.toByte())
+        buffer.put(offset + 1, if (readyForSync) 1.toByte() else 0.toByte())
+    }
+
+    companion object {
+        internal const val STRUCT_SIZE: Int = 2
+        internal fun fromReader(reader: WireReader): ForwardingUses {
+            return ForwardingUses(
+                reader.readBool(),
+                reader.readBool()
+            )
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): ForwardingUses {
+            require(bytes.size == STRUCT_SIZE)
+            val buffer = java.nio.ByteBuffer
+                .wrap(bytes)
+                .order(java.nio.ByteOrder.nativeOrder())
+            return fromBuffer(buffer, 0)
+        }
+
+        internal fun fromBuffer(buffer: java.nio.ByteBuffer, offset: Int): ForwardingUses {
+            return ForwardingUses(
+                buffer.`get`(offset) != 0.toByte(),
+                buffer.`get`(offset + 1) != 0.toByte()
+            )
+        }
+    }
+}
+
+
+/**
+ * The connected Gmail account for OTP auto-fill.
+ */
+data class GmailAccount(
+    val email: String,
+    val client: GmailClient,
+    val refreshToken: String,
+    val deleteAfterReading: Boolean,
+    /**
+     * When Google ends the grant (unix ms); 0 when unset.
+     */
+    val grantEndsAtMs: Long,
+    val ended: Boolean,
+    val needsReconnect: Boolean,
+    val daysLeft: Long?
+) {
+    internal fun wireSize(): Int {
+        return 4 + Utf8Codec.maxBytes(this.email) + this.client.wireSize() + 4 + Utf8Codec.maxBytes(this.refreshToken) + 1 + 8 + 1 + 1 + 1 + (this.daysLeft?.let { __boltffi_value_0 -> 8 } ?: 0)
+    }
+
+    internal fun writeTo(writer: WireWriter) {
+        writer.writeString(this.email)
+        this.client.writeTo(writer)
+        writer.writeString(this.refreshToken)
+        writer.writeBool(this.deleteAfterReading)
+        writer.writeI64(this.grantEndsAtMs)
+        writer.writeBool(this.ended)
+        writer.writeBool(this.needsReconnect)
+        writer.writeOptionalValue(this.daysLeft, { writer, __boltffi_value_0 -> writer.writeI64(__boltffi_value_0) })
+    }
+
+    internal fun toByteArray(): ByteArray {
+        val buffer = WireWriterPool.acquire(wireSize())
+        val writer = buffer.writer
+        try {
+            writeTo(writer)
+            return buffer.bytes()
+        } finally {
+            buffer.close()
+        }
+    }
+
+    companion object {
+        internal fun fromReader(reader: WireReader): GmailAccount {
+            return GmailAccount(
+                reader.readString(),
+                GmailClient.fromReader(reader),
+                reader.readString(),
+                reader.readBool(),
+                reader.readI64(),
+                reader.readBool(),
+                reader.readBool(),
+                reader.readOptionalValue({ reader -> reader.readI64() })
+            )
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): GmailAccount {
+            val reader = WireReader(bytes)
+            return fromReader(reader)
+        }
+    }
+}
+
+
+/**
+ * A Desktop-app OAuth client from Google Cloud's JSON.
+ */
+data class GmailClient(
+    val id: String,
+    val secret: String?,
+    val project: String
+) {
+    internal fun wireSize(): Int {
+        return 4 + Utf8Codec.maxBytes(this.id) + 1 + (this.secret?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0) + 4 + Utf8Codec.maxBytes(this.project)
+    }
+
+    internal fun writeTo(writer: WireWriter) {
+        writer.writeString(this.id)
+        writer.writeOptionalValue(this.secret, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
+        writer.writeString(this.project)
+    }
+
+    internal fun toByteArray(): ByteArray {
+        val buffer = WireWriterPool.acquire(wireSize())
+        val writer = buffer.writer
+        try {
+            writeTo(writer)
+            return buffer.bytes()
+        } finally {
+            buffer.close()
+        }
+    }
+
+    companion object {
+        internal fun fromReader(reader: WireReader): GmailClient {
+            return GmailClient(
+                reader.readString(),
+                reader.readOptionalValue({ reader -> reader.readString() }),
+                reader.readString()
+            )
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): GmailClient {
+            val reader = WireReader(bytes)
+            return fromReader(reader)
+        }
+    }
+}
+
+
+/**
+ * Gmail's "confirm forwarding" mail.
+ */
+data class GmailConfirmation(
+    val confirmBy: ConfirmBy,
+    val requester: String?,
+    val sentAt: Long,
+    val from: ConfirmFrom
+) {
+    internal fun wireSize(): Int {
+        return this.confirmBy.wireSize() + 1 + (this.requester?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0) + 8 + 4
+    }
+
+    internal fun writeTo(writer: WireWriter) {
+        this.confirmBy.writeTo(writer)
+        writer.writeOptionalValue(this.requester, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
+        writer.writeI64(this.sentAt)
+        writer.writeI32(this.from.value)
+    }
+
+    internal fun toByteArray(): ByteArray {
+        val buffer = WireWriterPool.acquire(wireSize())
+        val writer = buffer.writer
+        try {
+            writeTo(writer)
+            return buffer.bytes()
+        } finally {
+            buffer.close()
+        }
+    }
+
+    companion object {
+        internal fun fromReader(reader: WireReader): GmailConfirmation {
+            return GmailConfirmation(
+                ConfirmBy.fromReader(reader),
+                reader.readOptionalValue({ reader -> reader.readString() }),
+                reader.readI64(),
+                ConfirmFrom.fromValue(reader.readI32())
+            )
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): GmailConfirmation {
+            val reader = WireReader(bytes)
+            return fromReader(reader)
+        }
+    }
+}
+
+
+/**
+ * Gmail OAuth grant handed to the server for offline sign-in.
+ */
+data class GmailGrant(
+    val refreshToken: String,
+    val clientId: String,
+    val clientSecret: String?,
+    val deleteAfterReading: Boolean
+) {
+    internal fun wireSize(): Int {
+        return 4 + Utf8Codec.maxBytes(this.refreshToken) + 4 + Utf8Codec.maxBytes(this.clientId) + 1 + (this.clientSecret?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0) + 1
+    }
+
+    internal fun writeTo(writer: WireWriter) {
+        writer.writeString(this.refreshToken)
+        writer.writeString(this.clientId)
+        writer.writeOptionalValue(this.clientSecret, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
+        writer.writeBool(this.deleteAfterReading)
+    }
+
+    internal fun toByteArray(): ByteArray {
+        val buffer = WireWriterPool.acquire(wireSize())
+        val writer = buffer.writer
+        try {
+            writeTo(writer)
+            return buffer.bytes()
+        } finally {
+            buffer.close()
+        }
+    }
+
+    companion object {
+        internal fun fromReader(reader: WireReader): GmailGrant {
+            return GmailGrant(
+                reader.readString(),
+                reader.readString(),
+                reader.readOptionalValue({ reader -> reader.readString() }),
+                reader.readBool()
+            )
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): GmailGrant {
+            val reader = WireReader(bytes)
+            return fromReader(reader)
+        }
+    }
+}
+
+
+/**
+ * An OTP code extracted from Gmail.
+ */
+data class GmailOtp(
+    val code: String,
+    val messageId: String
+) {
+    internal fun wireSize(): Int {
+        return 4 + Utf8Codec.maxBytes(this.code) + 4 + Utf8Codec.maxBytes(this.messageId)
+    }
+
+    internal fun writeTo(writer: WireWriter) {
+        writer.writeString(this.code)
+        writer.writeString(this.messageId)
+    }
+
+    internal fun toByteArray(): ByteArray {
+        val buffer = WireWriterPool.acquire(wireSize())
+        val writer = buffer.writer
+        try {
+            writeTo(writer)
+            return buffer.bytes()
+        } finally {
+            buffer.close()
+        }
+    }
+
+    companion object {
+        internal fun fromReader(reader: WireReader): GmailOtp {
+            return GmailOtp(
+                reader.readString(),
+                reader.readString()
+            )
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): GmailOtp {
+            val reader = WireReader(bytes)
+            return fromReader(reader)
+        }
+    }
+}
+
+
+data class GuideNote(
+    val icon: String,
+    val tone: String,
+    val text: String
+) {
+    internal fun wireSize(): Int {
+        return 4 + Utf8Codec.maxBytes(this.icon) + 4 + Utf8Codec.maxBytes(this.tone) + 4 + Utf8Codec.maxBytes(this.text)
+    }
+
+    internal fun writeTo(writer: WireWriter) {
+        writer.writeString(this.icon)
+        writer.writeString(this.tone)
+        writer.writeString(this.text)
+    }
+
+    internal fun toByteArray(): ByteArray {
+        val buffer = WireWriterPool.acquire(wireSize())
+        val writer = buffer.writer
+        try {
+            writeTo(writer)
+            return buffer.bytes()
+        } finally {
+            buffer.close()
+        }
+    }
+
+    companion object {
+        internal fun fromReader(reader: WireReader): GuideNote {
+            return GuideNote(
+                reader.readString(),
+                reader.readString(),
+                reader.readString()
+            )
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): GuideNote {
+            val reader = WireReader(bytes)
+            return fromReader(reader)
+        }
+    }
+}
+
+
+data class GuidePage(
+    val title: String,
+    val body: String,
+    val note: GuideNote?,
+    val shot: String?,
+    val caption: String?
+) {
+    internal fun wireSize(): Int {
+        return 4 + Utf8Codec.maxBytes(this.title) + 4 + Utf8Codec.maxBytes(this.body) + 1 + (this.note?.let { __boltffi_value_0 -> __boltffi_value_0.wireSize() } ?: 0) + 1 + (this.shot?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0) + 1 + (this.caption?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0)
+    }
+
+    internal fun writeTo(writer: WireWriter) {
+        writer.writeString(this.title)
+        writer.writeString(this.body)
+        writer.writeOptionalValue(this.note, { writer, __boltffi_value_0 -> __boltffi_value_0.writeTo(writer) })
+        writer.writeOptionalValue(this.shot, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
+        writer.writeOptionalValue(this.caption, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
+    }
+
+    internal fun toByteArray(): ByteArray {
+        val buffer = WireWriterPool.acquire(wireSize())
+        val writer = buffer.writer
+        try {
+            writeTo(writer)
+            return buffer.bytes()
+        } finally {
+            buffer.close()
+        }
+    }
+
+    companion object {
+        internal fun fromReader(reader: WireReader): GuidePage {
+            return GuidePage(
+                reader.readString(),
+                reader.readString(),
+                reader.readOptionalValue({ reader -> GuideNote.fromReader(reader) }),
+                reader.readOptionalValue({ reader -> reader.readString() }),
+                reader.readOptionalValue({ reader -> reader.readString() })
+            )
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): GuidePage {
+            val reader = WireReader(bytes)
+            return fromReader(reader)
+        }
+    }
+}
+
+
+data class GuideRelease(
+    val version: String,
+    val summary: String,
+    val sections: List<GuideSection>
+) {
+    internal fun wireSize(): Int {
+        return 4 + Utf8Codec.maxBytes(this.version) + 4 + Utf8Codec.maxBytes(this.summary) + 4 + this.sections.sumOf { __boltffi_value_0 -> val __boltffi_size: kotlin.Int = __boltffi_value_0.wireSize(); __boltffi_size }
+    }
+
+    internal fun writeTo(writer: WireWriter) {
+        writer.writeString(this.version)
+        writer.writeString(this.summary)
+        writer.writeSequence(this.sections, this.sections.size, { writer, __boltffi_value_0 -> __boltffi_value_0.writeTo(writer) })
+    }
+
+    internal fun toByteArray(): ByteArray {
+        val buffer = WireWriterPool.acquire(wireSize())
+        val writer = buffer.writer
+        try {
+            writeTo(writer)
+            return buffer.bytes()
+        } finally {
+            buffer.close()
+        }
+    }
+
+    companion object {
+        internal fun fromReader(reader: WireReader): GuideRelease {
+            return GuideRelease(
+                reader.readString(),
+                reader.readString(),
+                reader.readSequence({ reader -> GuideSection.fromReader(reader) })
+            )
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): GuideRelease {
+            val reader = WireReader(bytes)
+            return fromReader(reader)
+        }
+    }
+}
+
+
+data class GuideSection(
+    val title: String,
+    val items: List<String>
+) {
+    internal fun wireSize(): Int {
+        return 4 + Utf8Codec.maxBytes(this.title) + 4 + this.items.sumOf { __boltffi_value_0 -> val __boltffi_size: kotlin.Int = 4 + Utf8Codec.maxBytes(__boltffi_value_0); __boltffi_size }
+    }
+
+    internal fun writeTo(writer: WireWriter) {
+        writer.writeString(this.title)
+        writer.writeSequence(this.items, this.items.size, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
+    }
+
+    internal fun toByteArray(): ByteArray {
+        val buffer = WireWriterPool.acquire(wireSize())
+        val writer = buffer.writer
+        try {
+            writeTo(writer)
+            return buffer.bytes()
+        } finally {
+            buffer.close()
+        }
+    }
+
+    companion object {
+        internal fun fromReader(reader: WireReader): GuideSection {
+            return GuideSection(
+                reader.readString(),
+                reader.readSequence({ reader -> reader.readString() })
+            )
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): GuideSection {
+            val reader = WireReader(bytes)
+            return fromReader(reader)
+        }
+    }
+}
+
+
+/**
+ * What the approve sheet asks about: a connected app's request for this phone's session.
+ */
+data class HandoverAsk(
+    val requestId: String,
+    /**
+     * None when the server no longer lists the request or didn't say.
+     */
+    val asker: HandoverAsker?,
+    /**
+     * Unix ms; None when the server didn't say.
+     */
+    val askedAt: Long?,
+    /**
+     * Unix ms; None when the server no longer lists the request.
+     */
+    val expiresAt: Long?,
+    /**
+     * The host the session goes through ("vmate.aster0.dev").
+     */
+    val server: String
+) {
+    internal fun wireSize(): Int {
+        return 4 + Utf8Codec.maxBytes(this.requestId) + 1 + (this.asker?.let { __boltffi_value_0 -> __boltffi_value_0.wireSize() } ?: 0) + 1 + (this.askedAt?.let { __boltffi_value_0 -> 8 } ?: 0) + 1 + (this.expiresAt?.let { __boltffi_value_0 -> 8 } ?: 0) + 4 + Utf8Codec.maxBytes(this.server)
+    }
+
+    internal fun writeTo(writer: WireWriter) {
+        writer.writeString(this.requestId)
+        writer.writeOptionalValue(this.asker, { writer, __boltffi_value_0 -> __boltffi_value_0.writeTo(writer) })
+        writer.writeOptionalValue(this.askedAt, { writer, __boltffi_value_0 -> writer.writeI64(__boltffi_value_0) })
+        writer.writeOptionalValue(this.expiresAt, { writer, __boltffi_value_0 -> writer.writeI64(__boltffi_value_0) })
+        writer.writeString(this.server)
+    }
+
+    internal fun toByteArray(): ByteArray {
+        val buffer = WireWriterPool.acquire(wireSize())
+        val writer = buffer.writer
+        try {
+            writeTo(writer)
+            return buffer.bytes()
+        } finally {
+            buffer.close()
+        }
+    }
+
+    companion object {
+        internal fun fromReader(reader: WireReader): HandoverAsk {
+            return HandoverAsk(
+                reader.readString(),
+                reader.readOptionalValue({ reader -> HandoverAsker.fromReader(reader) }),
+                reader.readOptionalValue({ reader -> reader.readI64() }),
+                reader.readOptionalValue({ reader -> reader.readI64() }),
+                reader.readString()
+            )
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): HandoverAsk {
+            val reader = WireReader(bytes)
+            return fromReader(reader)
+        }
+    }
+}
+
+
+/**
+ * The key that asked for a session, and from where: the approve sheet and the notification
+ * show it.
+ */
+data class HandoverAsker(
+    /**
+     * The key's name ("Chrome on MacBook", "Claude").
+     */
+    val keyLabel: String,
+    val via: KeyKind,
+    /**
+     * The address it asked from (an AI app's as our engine saw it on `/mcp`); None when the
+     * server didn't see one.
+     */
+    val ip: AskerIp?
+) {
+    internal fun wireSize(): Int {
+        return 4 + Utf8Codec.maxBytes(this.keyLabel) + 4 + 1 + (this.ip?.let { __boltffi_value_0 -> __boltffi_value_0.wireSize() } ?: 0)
+    }
+
+    internal fun writeTo(writer: WireWriter) {
+        writer.writeString(this.keyLabel)
+        writer.writeI32(this.via.value)
+        writer.writeOptionalValue(this.ip, { writer, __boltffi_value_0 -> __boltffi_value_0.writeTo(writer) })
+    }
+
+    internal fun toByteArray(): ByteArray {
+        val buffer = WireWriterPool.acquire(wireSize())
+        val writer = buffer.writer
+        try {
+            writeTo(writer)
+            return buffer.bytes()
+        } finally {
+            buffer.close()
+        }
+    }
+
+    companion object {
+        internal fun fromReader(reader: WireReader): HandoverAsker {
+            return HandoverAsker(
+                reader.readString(),
+                KeyKind.fromValue(reader.readI32()),
+                reader.readOptionalValue({ reader -> AskerIp.fromReader(reader) })
+            )
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): HandoverAsker {
+            val reader = WireReader(bytes)
+            return fromReader(reader)
+        }
+    }
+}
+
+
+/**
+ * One HTTP header; a name can repeat (`Set-Cookie`).
+ */
+data class Header(
+    val name: String,
+    val value: String
+) {
+    internal fun wireSize(): Int {
+        return 4 + Utf8Codec.maxBytes(this.name) + 4 + Utf8Codec.maxBytes(this.value)
+    }
+
+    internal fun writeTo(writer: WireWriter) {
+        writer.writeString(this.name)
+        writer.writeString(this.value)
+    }
+
+    internal fun toByteArray(): ByteArray {
+        val buffer = WireWriterPool.acquire(wireSize())
+        val writer = buffer.writer
+        try {
+            writeTo(writer)
+            return buffer.bytes()
+        } finally {
+            buffer.close()
+        }
+    }
+
+    companion object {
+        internal fun fromReader(reader: WireReader): Header {
+            return Header(
+                reader.readString(),
+                reader.readString()
+            )
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): Header {
+            val reader = WireReader(bytes)
+            return fromReader(reader)
+        }
+    }
+}
+
+
+/**
+ * One HTTP hop, headers final: the transport adds no cookies and follows no redirects.
+ * No `Debug`: headers carry cookies, the body a password or OTP.
+ */
+data class HttpRequest(
+    val method: String,
+    val url: String,
+    val headers: List<Header>,
+    val body: ByteArray,
+    /**
+     * The whole hop, body included.
+     */
+    val timeoutMs: UInt,
+    val connectTimeoutMs: UInt,
+    /**
+     * A download: write the body to this file (created or truncated) and answer with
+     * [`HttpResponse::saved_size`] and no body.
+     */
+    val downloadTo: String?
+) {
+    internal fun wireSize(): Int {
+        return 4 + Utf8Codec.maxBytes(this.method) + 4 + Utf8Codec.maxBytes(this.url) + 4 + this.headers.sumOf { __boltffi_value_0 -> val __boltffi_size: kotlin.Int = __boltffi_value_0.wireSize(); __boltffi_size } + 4 + this.body.size + 4 + 4 + 1 + (this.downloadTo?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0)
+    }
+
+    internal fun writeTo(writer: WireWriter) {
+        writer.writeString(this.method)
+        writer.writeString(this.url)
+        writer.writeSequence(this.headers, this.headers.size, { writer, __boltffi_value_0 -> __boltffi_value_0.writeTo(writer) })
+        writer.writeBytes(this.body)
+        writer.writeU32(this.timeoutMs)
+        writer.writeU32(this.connectTimeoutMs)
+        writer.writeOptionalValue(this.downloadTo, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
+    }
+
+    internal fun toByteArray(): ByteArray {
+        val buffer = WireWriterPool.acquire(wireSize())
+        val writer = buffer.writer
+        try {
+            writeTo(writer)
+            return buffer.bytes()
+        } finally {
+            buffer.close()
+        }
+    }
+
+    companion object {
+        internal fun fromReader(reader: WireReader): HttpRequest {
+            return HttpRequest(
+                reader.readString(),
+                reader.readString(),
+                reader.readSequence({ reader -> Header.fromReader(reader) }),
+                reader.readBytes(),
+                reader.readU32(),
+                reader.readU32(),
+                reader.readOptionalValue({ reader -> reader.readString() })
+            )
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): HttpRequest {
+            val reader = WireReader(bytes)
+            return fromReader(reader)
+        }
+    }
+}
+
+
+/**
+ * The HTTP answer as it came (a 3xx too), every header kept, the body decompressed.
+ * `url` is the request's.
+ */
+data class HttpResponse(
+    val status: UShort,
+    val headers: List<Header>,
+    val url: String,
+    val body: ByteArray,
+    /**
+     * The body's size when it went to [`HttpRequest::download_to`].
+     */
+    val savedSize: ULong?
+) {
+    internal fun wireSize(): Int {
+        return 2 + 4 + this.headers.sumOf { __boltffi_value_0 -> val __boltffi_size: kotlin.Int = __boltffi_value_0.wireSize(); __boltffi_size } + 4 + Utf8Codec.maxBytes(this.url) + 4 + this.body.size + 1 + (this.savedSize?.let { __boltffi_value_0 -> 8 } ?: 0)
+    }
+
+    internal fun writeTo(writer: WireWriter) {
+        writer.writeU16(this.status)
+        writer.writeSequence(this.headers, this.headers.size, { writer, __boltffi_value_0 -> __boltffi_value_0.writeTo(writer) })
+        writer.writeString(this.url)
+        writer.writeBytes(this.body)
+        writer.writeOptionalValue(this.savedSize, { writer, __boltffi_value_0 -> writer.writeU64(__boltffi_value_0) })
+    }
+
+    internal fun toByteArray(): ByteArray {
+        val buffer = WireWriterPool.acquire(wireSize())
+        val writer = buffer.writer
+        try {
+            writeTo(writer)
+            return buffer.bytes()
+        } finally {
+            buffer.close()
+        }
+    }
+
+    companion object {
+        internal fun fromReader(reader: WireReader): HttpResponse {
+            return HttpResponse(
+                reader.readU16(),
+                reader.readSequence({ reader -> Header.fromReader(reader) }),
+                reader.readString(),
+                reader.readBytes(),
+                reader.readOptionalValue({ reader -> reader.readU64() })
+            )
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): HttpResponse {
+            val reader = WireReader(bytes)
+            return fromReader(reader)
+        }
+    }
+}
+
+
+data class KeyPhone(
+    val owner: KeyOwner,
+    val keys: UInt
+) {
+    internal fun wireSize(): Int {
+        return this.owner.wireSize() + 4
+    }
+
+    internal fun writeTo(writer: WireWriter) {
+        this.owner.writeTo(writer)
+        writer.writeU32(this.keys)
+    }
+
+    internal fun toByteArray(): ByteArray {
+        val buffer = WireWriterPool.acquire(wireSize())
+        val writer = buffer.writer
+        try {
+            writeTo(writer)
+            return buffer.bytes()
+        } finally {
+            buffer.close()
+        }
+    }
+
+    companion object {
+        internal fun fromReader(reader: WireReader): KeyPhone {
+            return KeyPhone(
+                KeyOwner.fromReader(reader),
+                reader.readU32()
+            )
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): KeyPhone {
+            val reader = WireReader(bytes)
+            return fromReader(reader)
+        }
+    }
+}
+
+
+data class KeyUse(
+    val at: Long,
+    val via: KeyKind
+) {
+    internal fun wireSize(): Int {
+        return 8 + 4
+    }
+
+    internal fun writeTo(writer: WireWriter) {
+        writer.writeI64(this.at)
+        writer.writeI32(this.via.value)
+    }
+
+    internal fun toByteArray(): ByteArray {
+        val buffer = WireWriterPool.acquire(wireSize())
+        val writer = buffer.writer
+        try {
+            writeTo(writer)
+            return buffer.bytes()
+        } finally {
+            buffer.close()
+        }
+    }
+
+    companion object {
+        internal fun fromReader(reader: WireReader): KeyUse {
+            return KeyUse(
+                reader.readI64(),
+                KeyKind.fromValue(reader.readI32())
+            )
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): KeyUse {
+            val reader = WireReader(bytes)
+            return fromReader(reader)
+        }
+    }
+}
+
+
+/**
+ * The route VTOP's last answer came by, and when.
+ */
+data class LastRouteUse(
+    val route: Route,
+    /**
+     * Unix seconds.
+     */
+    val at: Long
+) {
+    internal fun wireSize(): Int {
+        return 4 + 8
+    }
+
+    internal fun writeTo(writer: WireWriter) {
+        writer.writeI32(this.route.value)
+        writer.writeI64(this.at)
+    }
+
+    internal fun toByteArray(): ByteArray {
+        val buffer = WireWriterPool.acquire(wireSize())
+        val writer = buffer.writer
+        try {
+            writeTo(writer)
+            return buffer.bytes()
+        } finally {
+            buffer.close()
+        }
+    }
+
+    companion object {
+        internal fun fromReader(reader: WireReader): LastRouteUse {
+            return LastRouteUse(
+                Route.fromValue(reader.readI32()),
+                reader.readI64()
+            )
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): LastRouteUse {
+            val reader = WireReader(bytes)
+            return fromReader(reader)
+        }
+    }
+}
+
+
+data class LinkedPhone(
+    val id: String,
+    val label: String?,
+    val addedAt: Long,
+    val seenAt: Long,
+    val thisPhone: Boolean
+) {
+    internal fun wireSize(): Int {
+        return 4 + Utf8Codec.maxBytes(this.id) + 1 + (this.label?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0) + 8 + 8 + 1
+    }
+
+    internal fun writeTo(writer: WireWriter) {
+        writer.writeString(this.id)
+        writer.writeOptionalValue(this.label, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
+        writer.writeI64(this.addedAt)
+        writer.writeI64(this.seenAt)
+        writer.writeBool(this.thisPhone)
+    }
+
+    internal fun toByteArray(): ByteArray {
+        val buffer = WireWriterPool.acquire(wireSize())
+        val writer = buffer.writer
+        try {
+            writeTo(writer)
+            return buffer.bytes()
+        } finally {
+            buffer.close()
+        }
+    }
+
+    companion object {
+        internal fun fromReader(reader: WireReader): LinkedPhone {
+            return LinkedPhone(
+                reader.readString(),
+                reader.readOptionalValue({ reader -> reader.readString() }),
+                reader.readI64(),
+                reader.readI64(),
+                reader.readBool()
+            )
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): LinkedPhone {
+            val reader = WireReader(bytes)
+            return fromReader(reader)
+        }
+    }
+}
+
+
+data class LiveClass(
+    val slot: ClassSlot,
+    val onNow: Boolean,
+    val then: ClassSlot?,
+    val fromMs: Long,
+    val toMs: Long,
+    val advice: ClassAdvice?
+) {
+    internal fun wireSize(): Int {
+        return this.slot.wireSize() + 1 + 1 + (this.then?.let { __boltffi_value_0 -> __boltffi_value_0.wireSize() } ?: 0) + 8 + 8 + 1 + (this.advice?.let { __boltffi_value_0 -> __boltffi_value_0.wireSize() } ?: 0)
+    }
+
+    internal fun writeTo(writer: WireWriter) {
+        this.slot.writeTo(writer)
+        writer.writeBool(this.onNow)
+        writer.writeOptionalValue(this.then, { writer, __boltffi_value_0 -> __boltffi_value_0.writeTo(writer) })
+        writer.writeI64(this.fromMs)
+        writer.writeI64(this.toMs)
+        writer.writeOptionalValue(this.advice, { writer, __boltffi_value_0 -> __boltffi_value_0.writeTo(writer) })
+    }
+
+    internal fun toByteArray(): ByteArray {
+        val buffer = WireWriterPool.acquire(wireSize())
+        val writer = buffer.writer
+        try {
+            writeTo(writer)
+            return buffer.bytes()
+        } finally {
+            buffer.close()
+        }
+    }
+
+    companion object {
+        internal fun fromReader(reader: WireReader): LiveClass {
+            return LiveClass(
+                ClassSlot.fromReader(reader),
+                reader.readBool(),
+                reader.readOptionalValue({ reader -> ClassSlot.fromReader(reader) }),
+                reader.readI64(),
+                reader.readI64(),
+                reader.readOptionalValue({ reader -> ClassAdvice.fromReader(reader) })
+            )
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): LiveClass {
+            val reader = WireReader(bytes)
+            return fromReader(reader)
+        }
+    }
+}
+
+
+/**
+ * One line: `t` epoch ms, `src`, `msg`, the optional `flow`, `regno`, `ms` (a span's close or
+ * a flow's end) and `outcome` (`ok` or an error kind); every other field, as text, in `fields`.
+ */
+data class LogLine(
+    val t: Long,
+    val level: LogLevel,
+    val src: String,
+    val msg: String,
+    val flow: String?,
+    val regno: String?,
+    val ms: Long?,
+    val outcome: String?,
+    val fields: kotlin.collections.Map<String, String>
+) {
+    internal fun wireSize(): Int {
+        return 8 + 4 + 4 + Utf8Codec.maxBytes(this.src) + 4 + Utf8Codec.maxBytes(this.msg) + 1 + (this.flow?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0) + 1 + (this.regno?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0) + 1 + (this.ms?.let { __boltffi_value_0 -> 8 } ?: 0) + 1 + (this.outcome?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0) + this.fields.wireSize({ __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) }, { __boltffi_value_1 -> 4 + Utf8Codec.maxBytes(__boltffi_value_1) })
+    }
+
+    internal fun writeTo(writer: WireWriter) {
+        writer.writeI64(this.t)
+        writer.writeI32(this.level.value)
+        writer.writeString(this.src)
+        writer.writeString(this.msg)
+        writer.writeOptionalValue(this.flow, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
+        writer.writeOptionalValue(this.regno, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
+        writer.writeOptionalValue(this.ms, { writer, __boltffi_value_0 -> writer.writeI64(__boltffi_value_0) })
+        writer.writeOptionalValue(this.outcome, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
+        writer.writeMap(this.fields, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) }, { writer, __boltffi_value_1 -> writer.writeString(__boltffi_value_1) })
+    }
+
+    internal fun toByteArray(): ByteArray {
+        val buffer = WireWriterPool.acquire(wireSize())
+        val writer = buffer.writer
+        try {
+            writeTo(writer)
+            return buffer.bytes()
+        } finally {
+            buffer.close()
+        }
+    }
+
+    companion object {
+        internal fun fromReader(reader: WireReader): LogLine {
+            return LogLine(
+                reader.readI64(),
+                LogLevel.fromValue(reader.readI32()),
+                reader.readString(),
+                reader.readString(),
+                reader.readOptionalValue({ reader -> reader.readString() }),
+                reader.readOptionalValue({ reader -> reader.readString() }),
+                reader.readOptionalValue({ reader -> reader.readI64() }),
+                reader.readOptionalValue({ reader -> reader.readString() }),
+                reader.readMap({ reader -> reader.readString() }, { reader -> reader.readString() })
+            )
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): LogLine {
+            val reader = WireReader(bytes)
+            return fromReader(reader)
+        }
+    }
+}
+
+
+data class MailPhone(
+    val id: String,
+    val label: String?,
+    val addedAt: Long,
+    val seenAt: Long,
+    val thisPhone: Boolean
+) {
+    internal fun wireSize(): Int {
+        return 4 + Utf8Codec.maxBytes(this.id) + 1 + (this.label?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0) + 8 + 8 + 1
+    }
+
+    internal fun writeTo(writer: WireWriter) {
+        writer.writeString(this.id)
+        writer.writeOptionalValue(this.label, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
+        writer.writeI64(this.addedAt)
+        writer.writeI64(this.seenAt)
+        writer.writeBool(this.thisPhone)
+    }
+
+    internal fun toByteArray(): ByteArray {
+        val buffer = WireWriterPool.acquire(wireSize())
+        val writer = buffer.writer
+        try {
+            writeTo(writer)
+            return buffer.bytes()
+        } finally {
+            buffer.close()
+        }
+    }
+
+    companion object {
+        internal fun fromReader(reader: WireReader): MailPhone {
+            return MailPhone(
+                reader.readString(),
+                reader.readOptionalValue({ reader -> reader.readString() }),
+                reader.readI64(),
+                reader.readI64(),
+                reader.readBool()
+            )
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): MailPhone {
+            val reader = WireReader(bytes)
+            return fromReader(reader)
+        }
+    }
+}
+
+
+data class MealNow(
+    val meal: Meal,
+    val day: Int,
+    val started: Boolean,
+    val windows: List<MealWindow>
+) {
+    internal fun wireSize(): Int {
+        return 4 + 4 + 1 + 4 + this.windows.sumOf { __boltffi_value_0 -> val __boltffi_size: kotlin.Int = __boltffi_value_0.wireSize(); __boltffi_size }
+    }
+
+    internal fun writeTo(writer: WireWriter) {
+        writer.writeI32(this.meal.value)
+        writer.writeI32(this.day)
+        writer.writeBool(this.started)
+        writer.writeSequence(this.windows, this.windows.size, { writer, __boltffi_value_0 -> __boltffi_value_0.writeTo(writer) })
+    }
+
+    internal fun toByteArray(): ByteArray {
+        val buffer = WireWriterPool.acquire(wireSize())
+        val writer = buffer.writer
+        try {
+            writeTo(writer)
+            return buffer.bytes()
+        } finally {
+            buffer.close()
+        }
+    }
+
+    companion object {
+        internal fun fromReader(reader: WireReader): MealNow {
+            return MealNow(
+                Meal.fromValue(reader.readI32()),
+                reader.readI32(),
+                reader.readBool(),
+                reader.readSequence({ reader -> MealWindow.fromReader(reader) })
+            )
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): MealNow {
+            val reader = WireReader(bytes)
+            return fromReader(reader)
+        }
+    }
+}
+
+
+/**
+ * One meal's dishes on a preview sample day.
+ */
+data class MealSample(
+    val meal: Meal,
+    val items: List<MessItem>
+) {
+    internal fun wireSize(): Int {
+        return 4 + 4 + this.items.sumOf { __boltffi_value_0 -> val __boltffi_size: kotlin.Int = __boltffi_value_0.wireSize(); __boltffi_size }
+    }
+
+    internal fun writeTo(writer: WireWriter) {
+        writer.writeI32(this.meal.value)
+        writer.writeSequence(this.items, this.items.size, { writer, __boltffi_value_0 -> __boltffi_value_0.writeTo(writer) })
+    }
+
+    internal fun toByteArray(): ByteArray {
+        val buffer = WireWriterPool.acquire(wireSize())
+        val writer = buffer.writer
+        try {
+            writeTo(writer)
+            return buffer.bytes()
+        } finally {
+            buffer.close()
+        }
+    }
+
+    companion object {
+        internal fun fromReader(reader: WireReader): MealSample {
+            return MealSample(
+                Meal.fromValue(reader.readI32()),
+                reader.readSequence({ reader -> MessItem.fromReader(reader) })
+            )
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): MealSample {
+            val reader = WireReader(bytes)
+            return fromReader(reader)
+        }
+    }
+}
+
+
+/**
+ * A meal's serving hours, minutes since midnight.
+ */
+data class MealWindow(
+    val start: Int,
+    val end: Int
+) {
+    internal fun wireSize(): Int {
+        return 8
+    }
+
+    internal fun writeTo(writer: WireWriter) {
+        writer.writeI32(start)
+        writer.writeI32(end)
+    }
+    internal fun toByteArray(): ByteArray {
+        val buffer = java.nio.ByteBuffer
+            .allocate(STRUCT_SIZE)
+            .order(java.nio.ByteOrder.nativeOrder())
+        writeTo(buffer, 0)
+        return buffer.array()
+    }
+
+    internal fun toDirectBuffer(): java.nio.ByteBuffer {
+        val buffer = java.nio.ByteBuffer
+            .allocateDirect(STRUCT_SIZE)
+            .order(java.nio.ByteOrder.nativeOrder())
+        writeTo(buffer, 0)
+        return buffer
+    }
+
+    internal fun writeTo(buffer: java.nio.ByteBuffer, offset: Int) {
+        buffer.putInt(offset, start)
+        buffer.putInt(offset + 4, end)
+    }
+
+    companion object {
+        internal const val STRUCT_SIZE: Int = 8
+        internal fun fromReader(reader: WireReader): MealWindow {
+            return MealWindow(
+                reader.readI32(),
+                reader.readI32()
+            )
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): MealWindow {
+            require(bytes.size == STRUCT_SIZE)
+            val buffer = java.nio.ByteBuffer
+                .wrap(bytes)
+                .order(java.nio.ByteOrder.nativeOrder())
+            return fromBuffer(buffer, 0)
+        }
+
+        internal fun fromBuffer(buffer: java.nio.ByteBuffer, offset: Int): MealWindow {
+            return MealWindow(
+                buffer.getInt(offset),
+                buffer.getInt(offset + 4)
+            )
+        }
+    }
+}
+
+
+/**
+ * One day of a parsed mess menu sheet, with its raw meal cells and shared block dates.
+ */
+data class MessDay(
+    val day: Int,
+    val block: IntArray,
+    val breakfast: List<String>,
+    val lunch: List<String>,
+    val snacks: List<String>,
+    val dinner: List<String>
+) {
+    internal fun wireSize(): Int {
+        return 4 + 4 + this.block.size * 4 + 4 + this.breakfast.sumOf { __boltffi_value_0 -> val __boltffi_size: kotlin.Int = 4 + Utf8Codec.maxBytes(__boltffi_value_0); __boltffi_size } + 4 + this.lunch.sumOf { __boltffi_value_0 -> val __boltffi_size: kotlin.Int = 4 + Utf8Codec.maxBytes(__boltffi_value_0); __boltffi_size } + 4 + this.snacks.sumOf { __boltffi_value_0 -> val __boltffi_size: kotlin.Int = 4 + Utf8Codec.maxBytes(__boltffi_value_0); __boltffi_size } + 4 + this.dinner.sumOf { __boltffi_value_0 -> val __boltffi_size: kotlin.Int = 4 + Utf8Codec.maxBytes(__boltffi_value_0); __boltffi_size }
+    }
+
+    internal fun writeTo(writer: WireWriter) {
+        writer.writeI32(this.day)
+        writer.writeIntArray(this.block)
+        writer.writeSequence(this.breakfast, this.breakfast.size, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
+        writer.writeSequence(this.lunch, this.lunch.size, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
+        writer.writeSequence(this.snacks, this.snacks.size, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
+        writer.writeSequence(this.dinner, this.dinner.size, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
+    }
+
+    internal fun toByteArray(): ByteArray {
+        val buffer = WireWriterPool.acquire(wireSize())
+        val writer = buffer.writer
+        try {
+            writeTo(writer)
+            return buffer.bytes()
+        } finally {
+            buffer.close()
+        }
+    }
+
+    companion object {
+        internal fun fromReader(reader: WireReader): MessDay {
+            return MessDay(
+                reader.readI32(),
+                reader.readIntArray(),
+                reader.readSequence({ reader -> reader.readString() }),
+                reader.readSequence({ reader -> reader.readString() }),
+                reader.readSequence({ reader -> reader.readString() }),
+                reader.readSequence({ reader -> reader.readString() })
+            )
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): MessDay {
+            val reader = WireReader(bytes)
+            return fromReader(reader)
+        }
+    }
+}
+
+
+data class MessItem(
+    val name: String,
+    val nonVeg: Boolean
+) {
+    internal fun wireSize(): Int {
+        return 4 + Utf8Codec.maxBytes(this.name) + 1
+    }
+
+    internal fun writeTo(writer: WireWriter) {
+        writer.writeString(this.name)
+        writer.writeBool(this.nonVeg)
+    }
+
+    internal fun toByteArray(): ByteArray {
+        val buffer = WireWriterPool.acquire(wireSize())
+        val writer = buffer.writer
+        try {
+            writeTo(writer)
+            return buffer.bytes()
+        } finally {
+            buffer.close()
+        }
+    }
+
+    companion object {
+        internal fun fromReader(reader: WireReader): MessItem {
+            return MessItem(
+                reader.readString(),
+                reader.readBool()
+            )
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): MessItem {
+            val reader = WireReader(bytes)
+            return fromReader(reader)
+        }
+    }
+}
+
+
+data class MessMenu(
+    val sheets: List<MessSheet>,
+    val month: Int?,
+    /**
+     * The year its dates fall in ([`mess_menu_year`]); None when parsed without one.
+     */
+    val year: Int?
+) {
+    internal fun wireSize(): Int {
+        return 4 + this.sheets.sumOf { __boltffi_value_0 -> val __boltffi_size: kotlin.Int = __boltffi_value_0.wireSize(); __boltffi_size } + 1 + (this.month?.let { __boltffi_value_0 -> 4 } ?: 0) + 1 + (this.year?.let { __boltffi_value_0 -> 4 } ?: 0)
+    }
+
+    internal fun writeTo(writer: WireWriter) {
+        writer.writeSequence(this.sheets, this.sheets.size, { writer, __boltffi_value_0 -> __boltffi_value_0.writeTo(writer) })
+        writer.writeOptionalValue(this.month, { writer, __boltffi_value_0 -> writer.writeI32(__boltffi_value_0) })
+        writer.writeOptionalValue(this.year, { writer, __boltffi_value_0 -> writer.writeI32(__boltffi_value_0) })
+    }
+
+    internal fun toByteArray(): ByteArray {
+        val buffer = WireWriterPool.acquire(wireSize())
+        val writer = buffer.writer
+        try {
+            writeTo(writer)
+            return buffer.bytes()
+        } finally {
+            buffer.close()
+        }
+    }
+
+    companion object {
+        internal fun fromReader(reader: WireReader): MessMenu {
+            return MessMenu(
+                reader.readSequence({ reader -> MessSheet.fromReader(reader) }),
+                reader.readOptionalValue({ reader -> reader.readI32() }),
+                reader.readOptionalValue({ reader -> reader.readI32() })
+            )
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): MessMenu {
+            val reader = WireReader(bytes)
+            return fromReader(reader)
+        }
+    }
+}
+
+
+/**
+ * Preview of an imported mess menu before saving.
+ */
+data class MessPreview(
+    val month: Int?,
+    val year: Int,
+    val days: Int,
+    val sheets: List<MessSheetPreview>,
+    val suggested: UInt,
+    val sampleToday: Boolean,
+    val replaces: MessReplaces?,
+    val issue: MessIssue?
+) {
+    internal fun wireSize(): Int {
+        return 1 + (this.month?.let { __boltffi_value_0 -> 4 } ?: 0) + 4 + 4 + 4 + this.sheets.sumOf { __boltffi_value_0 -> val __boltffi_size: kotlin.Int = __boltffi_value_0.wireSize(); __boltffi_size } + 4 + 1 + 1 + (this.replaces?.let { __boltffi_value_0 -> __boltffi_value_0.wireSize() } ?: 0) + 1 + (this.issue?.let { __boltffi_value_0 -> __boltffi_value_0.wireSize() } ?: 0)
+    }
+
+    internal fun writeTo(writer: WireWriter) {
+        writer.writeOptionalValue(this.month, { writer, __boltffi_value_0 -> writer.writeI32(__boltffi_value_0) })
+        writer.writeI32(this.year)
+        writer.writeI32(this.days)
+        writer.writeSequence(this.sheets, this.sheets.size, { writer, __boltffi_value_0 -> __boltffi_value_0.writeTo(writer) })
+        writer.writeU32(this.suggested)
+        writer.writeBool(this.sampleToday)
+        writer.writeOptionalValue(this.replaces, { writer, __boltffi_value_0 -> __boltffi_value_0.writeTo(writer) })
+        writer.writeOptionalValue(this.issue, { writer, __boltffi_value_0 -> __boltffi_value_0.writeTo(writer) })
+    }
+
+    internal fun toByteArray(): ByteArray {
+        val buffer = WireWriterPool.acquire(wireSize())
+        val writer = buffer.writer
+        try {
+            writeTo(writer)
+            return buffer.bytes()
+        } finally {
+            buffer.close()
+        }
+    }
+
+    companion object {
+        internal fun fromReader(reader: WireReader): MessPreview {
+            return MessPreview(
+                reader.readOptionalValue({ reader -> reader.readI32() }),
+                reader.readI32(),
+                reader.readI32(),
+                reader.readSequence({ reader -> MessSheetPreview.fromReader(reader) }),
+                reader.readU32(),
+                reader.readBool(),
+                reader.readOptionalValue({ reader -> MessReplaces.fromReader(reader) }),
+                reader.readOptionalValue({ reader -> MessIssue.fromReader(reader) })
+            )
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): MessPreview {
+            val reader = WireReader(bytes)
+            return fromReader(reader)
+        }
+    }
+}
+
+
+/**
+ * The existing menu being replaced.
+ */
+data class MessReplaces(
+    val month: Int?
+) {
+    internal fun wireSize(): Int {
+        return 1 + (this.month?.let { __boltffi_value_0 -> 4 } ?: 0)
+    }
+
+    internal fun writeTo(writer: WireWriter) {
+        writer.writeOptionalValue(this.month, { writer, __boltffi_value_0 -> writer.writeI32(__boltffi_value_0) })
+    }
+
+    internal fun toByteArray(): ByteArray {
+        val buffer = WireWriterPool.acquire(wireSize())
+        val writer = buffer.writer
+        try {
+            writeTo(writer)
+            return buffer.bytes()
+        } finally {
+            buffer.close()
+        }
+    }
+
+    companion object {
+        internal fun fromReader(reader: WireReader): MessReplaces {
+            return MessReplaces(
+                reader.readOptionalValue({ reader -> reader.readI32() })
+            )
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): MessReplaces {
+            val reader = WireReader(bytes)
+            return fromReader(reader)
+        }
+    }
+}
+
+
+data class MessSheet(
+    val name: String,
+    /**
+     * 1–12 when the title names a month ("... FOR THE MONTH OF OCTOBER").
+     */
+    val month: Int?,
+    /**
+     * Days present in this sheet, sorted by day of month.
+     */
+    val days: List<MessDay>,
+    val instructions: List<String>
+) {
+    internal fun wireSize(): Int {
+        return 4 + Utf8Codec.maxBytes(this.name) + 1 + (this.month?.let { __boltffi_value_0 -> 4 } ?: 0) + 4 + this.days.sumOf { __boltffi_value_0 -> val __boltffi_size: kotlin.Int = __boltffi_value_0.wireSize(); __boltffi_size } + 4 + this.instructions.sumOf { __boltffi_value_0 -> val __boltffi_size: kotlin.Int = 4 + Utf8Codec.maxBytes(__boltffi_value_0); __boltffi_size }
+    }
+
+    internal fun writeTo(writer: WireWriter) {
+        writer.writeString(this.name)
+        writer.writeOptionalValue(this.month, { writer, __boltffi_value_0 -> writer.writeI32(__boltffi_value_0) })
+        writer.writeSequence(this.days, this.days.size, { writer, __boltffi_value_0 -> __boltffi_value_0.writeTo(writer) })
+        writer.writeSequence(this.instructions, this.instructions.size, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
+    }
+
+    internal fun toByteArray(): ByteArray {
+        val buffer = WireWriterPool.acquire(wireSize())
+        val writer = buffer.writer
+        try {
+            writeTo(writer)
+            return buffer.bytes()
+        } finally {
+            buffer.close()
+        }
+    }
+
+    companion object {
+        internal fun fromReader(reader: WireReader): MessSheet {
+            return MessSheet(
+                reader.readString(),
+                reader.readOptionalValue({ reader -> reader.readI32() }),
+                reader.readSequence({ reader -> MessDay.fromReader(reader) }),
+                reader.readSequence({ reader -> reader.readString() })
+            )
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): MessSheet {
+            val reader = WireReader(bytes)
+            return fromReader(reader)
+        }
+    }
+
+    /**
+     * Whether the sheet lists day of month `day`.
+     */
+    fun hasDay(day: Int): Boolean {
+        val __boltffi_messSheet_wire = WireWriterPool.acquire(this.wireSize())
+        val __boltffi_messSheet_writer = __boltffi_messSheet_wire.writer
+        this.writeTo(__boltffi_messSheet_writer)
+        try {
+            return Native.boltffi_method_record_12vmate_domain9MessSheet7has_day(__boltffi_messSheet_wire.directBuffer(), __boltffi_messSheet_wire.size(), day)
+        } finally {
+            __boltffi_messSheet_wire.close()
+        }
+    }
+
+    /**
+     * `meal`'s dishes on day of month `day`, date-specific variants resolved.
+     */
+    fun itemsFor(day: Int, meal: Meal): List<MessItem> {
+        val __boltffi_messSheet_wire = WireWriterPool.acquire(this.wireSize())
+        val __boltffi_messSheet_writer = __boltffi_messSheet_wire.writer
+        this.writeTo(__boltffi_messSheet_writer)
+        try {
+            val __boltffi_result = Native.boltffi_method_record_12vmate_domain9MessSheet9items_for(__boltffi_messSheet_wire.directBuffer(), __boltffi_messSheet_wire.size(), day, meal.value) ?: throw IllegalStateException("null buffer returned")
+            val __boltffi_reader = WireReader(__boltffi_result)
+            return __boltffi_reader.readSequence({ __boltffi_reader -> MessItem.fromReader(__boltffi_reader) })
+        } finally {
+            __boltffi_messSheet_wire.close()
+        }
+    }
+}
+
+
+/**
+ * One sheet of a mess menu file being imported.
+ */
+data class MessSheetPreview(
+    val name: String,
+    val kind: MessKind,
+    val days: Int,
+    val sampleDay: Int,
+    val sample: List<MealSample>
+) {
+    internal fun wireSize(): Int {
+        return 4 + Utf8Codec.maxBytes(this.name) + 4 + 4 + 4 + 4 + this.sample.sumOf { __boltffi_value_0 -> val __boltffi_size: kotlin.Int = __boltffi_value_0.wireSize(); __boltffi_size }
+    }
+
+    internal fun writeTo(writer: WireWriter) {
+        writer.writeString(this.name)
+        writer.writeI32(this.kind.value)
+        writer.writeI32(this.days)
+        writer.writeI32(this.sampleDay)
+        writer.writeSequence(this.sample, this.sample.size, { writer, __boltffi_value_0 -> __boltffi_value_0.writeTo(writer) })
+    }
+
+    internal fun toByteArray(): ByteArray {
+        val buffer = WireWriterPool.acquire(wireSize())
+        val writer = buffer.writer
+        try {
+            writeTo(writer)
+            return buffer.bytes()
+        } finally {
+            buffer.close()
+        }
+    }
+
+    companion object {
+        internal fun fromReader(reader: WireReader): MessSheetPreview {
+            return MessSheetPreview(
+                reader.readString(),
+                MessKind.fromValue(reader.readI32()),
+                reader.readI32(),
+                reader.readI32(),
+                reader.readSequence({ reader -> MealSample.fromReader(reader) })
+            )
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): MessSheetPreview {
+            val reader = WireReader(bytes)
+            return fromReader(reader)
+        }
+    }
+}
+
+
+/**
+ * One decoded spreadsheet sheet, in workbook order.
+ */
+data class MessTable(
+    val name: String,
+    val rows: List<List<String>>
+) {
+    internal fun wireSize(): Int {
+        return 4 + Utf8Codec.maxBytes(this.name) + 4 + this.rows.sumOf { __boltffi_value_0 -> val __boltffi_size: kotlin.Int = 4 + __boltffi_value_0.sumOf { __boltffi_value_1 -> val __boltffi_size: kotlin.Int = 4 + Utf8Codec.maxBytes(__boltffi_value_1); __boltffi_size }; __boltffi_size }
+    }
+
+    internal fun writeTo(writer: WireWriter) {
+        writer.writeString(this.name)
+        writer.writeSequence(this.rows, this.rows.size, { writer, __boltffi_value_0 -> writer.writeSequence(__boltffi_value_0, __boltffi_value_0.size, { writer, __boltffi_value_1 -> writer.writeString(__boltffi_value_1) }) })
+    }
+
+    internal fun toByteArray(): ByteArray {
+        val buffer = WireWriterPool.acquire(wireSize())
+        val writer = buffer.writer
+        try {
+            writeTo(writer)
+            return buffer.bytes()
+        } finally {
+            buffer.close()
+        }
+    }
+
+    companion object {
+        internal fun fromReader(reader: WireReader): MessTable {
+            return MessTable(
+                reader.readString(),
+                reader.readSequence({ reader -> reader.readSequence({ reader -> reader.readString() }) })
+            )
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): MessTable {
+            val reader = WireReader(bytes)
+            return fromReader(reader)
+        }
+    }
+}
+
+
+/**
+ * Newly created access key (`key` is shown once and redacted in `Debug`).
+ */
+data class NewKey(
+    val id: String,
+    val key: String,
+    val mcpUrl: String
+) {
+    internal fun wireSize(): Int {
+        return 4 + Utf8Codec.maxBytes(this.id) + 4 + Utf8Codec.maxBytes(this.key) + 4 + Utf8Codec.maxBytes(this.mcpUrl)
+    }
+
+    internal fun writeTo(writer: WireWriter) {
+        writer.writeString(this.id)
+        writer.writeString(this.key)
+        writer.writeString(this.mcpUrl)
+    }
+
+    internal fun toByteArray(): ByteArray {
+        val buffer = WireWriterPool.acquire(wireSize())
+        val writer = buffer.writer
+        try {
+            writeTo(writer)
+            return buffer.bytes()
+        } finally {
+            buffer.close()
+        }
+    }
+
+    companion object {
+        internal fun fromReader(reader: WireReader): NewKey {
+            return NewKey(
+                reader.readString(),
+                reader.readString(),
+                reader.readString()
+            )
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): NewKey {
+            val reader = WireReader(bytes)
+            return fromReader(reader)
+        }
+    }
+}
+
+
+data class Now(
+    val today: Int,
+    val minute: Int,
+    val classUp: ClassUp,
+    val liveClass: LiveClass?,
+    val examNow: ExamNow?,
+    val papersAhead: List<NowPaper>?,
+    val meal: MealNow,
+    val tab: NowTab,
+    val quiet: String?,
+    val wakeAtMs: Long?
+) {
+    internal fun wireSize(): Int {
+        return 4 + 4 + this.classUp.wireSize() + 1 + (this.liveClass?.let { __boltffi_value_0 -> __boltffi_value_0.wireSize() } ?: 0) + 1 + (this.examNow?.let { __boltffi_value_0 -> __boltffi_value_0.wireSize() } ?: 0) + 1 + (this.papersAhead?.let { __boltffi_value_0 -> 4 + __boltffi_value_0.sumOf { __boltffi_value_1 -> val __boltffi_size: kotlin.Int = __boltffi_value_1.wireSize(); __boltffi_size } } ?: 0) + this.meal.wireSize() + this.tab.wireSize() + 1 + (this.quiet?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0) + 1 + (this.wakeAtMs?.let { __boltffi_value_0 -> 8 } ?: 0)
+    }
+
+    internal fun writeTo(writer: WireWriter) {
+        writer.writeI32(this.today)
+        writer.writeI32(this.minute)
+        this.classUp.writeTo(writer)
+        writer.writeOptionalValue(this.liveClass, { writer, __boltffi_value_0 -> __boltffi_value_0.writeTo(writer) })
+        writer.writeOptionalValue(this.examNow, { writer, __boltffi_value_0 -> __boltffi_value_0.writeTo(writer) })
+        writer.writeOptionalValue(this.papersAhead, { writer, __boltffi_value_0 -> writer.writeSequence(__boltffi_value_0, __boltffi_value_0.size, { writer, __boltffi_value_1 -> __boltffi_value_1.writeTo(writer) }) })
+        this.meal.writeTo(writer)
+        this.tab.writeTo(writer)
+        writer.writeOptionalValue(this.quiet, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
+        writer.writeOptionalValue(this.wakeAtMs, { writer, __boltffi_value_0 -> writer.writeI64(__boltffi_value_0) })
+    }
+
+    internal fun toByteArray(): ByteArray {
+        val buffer = WireWriterPool.acquire(wireSize())
+        val writer = buffer.writer
+        try {
+            writeTo(writer)
+            return buffer.bytes()
+        } finally {
+            buffer.close()
+        }
+    }
+
+    companion object {
+        internal fun fromReader(reader: WireReader): Now {
+            return Now(
+                reader.readI32(),
+                reader.readI32(),
+                ClassUp.fromReader(reader),
+                reader.readOptionalValue({ reader -> LiveClass.fromReader(reader) }),
+                reader.readOptionalValue({ reader -> ExamNow.fromReader(reader) }),
+                reader.readOptionalValue({ reader -> reader.readSequence({ reader -> NowPaper.fromReader(reader) }) }),
+                MealNow.fromReader(reader),
+                NowTab.fromReader(reader),
+                reader.readOptionalValue({ reader -> reader.readString() }),
+                reader.readOptionalValue({ reader -> reader.readI64() })
+            )
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): Now {
+            val reader = WireReader(bytes)
+            return fromReader(reader)
+        }
+    }
+}
+
+
+data class NowPaper(
+    val exam: String,
+    val paper: ScheduledPaper,
+    val day: Int,
+    val end: Int?,
+    val startMs: Long?,
+    val endMs: Long?
+) {
+    internal fun wireSize(): Int {
+        return 4 + Utf8Codec.maxBytes(this.exam) + this.paper.wireSize() + 4 + 1 + (this.end?.let { __boltffi_value_0 -> 4 } ?: 0) + 1 + (this.startMs?.let { __boltffi_value_0 -> 8 } ?: 0) + 1 + (this.endMs?.let { __boltffi_value_0 -> 8 } ?: 0)
+    }
+
+    internal fun writeTo(writer: WireWriter) {
+        writer.writeString(this.exam)
+        this.paper.writeTo(writer)
+        writer.writeI32(this.day)
+        writer.writeOptionalValue(this.end, { writer, __boltffi_value_0 -> writer.writeI32(__boltffi_value_0) })
+        writer.writeOptionalValue(this.startMs, { writer, __boltffi_value_0 -> writer.writeI64(__boltffi_value_0) })
+        writer.writeOptionalValue(this.endMs, { writer, __boltffi_value_0 -> writer.writeI64(__boltffi_value_0) })
+    }
+
+    internal fun toByteArray(): ByteArray {
+        val buffer = WireWriterPool.acquire(wireSize())
+        val writer = buffer.writer
+        try {
+            writeTo(writer)
+            return buffer.bytes()
+        } finally {
+            buffer.close()
+        }
+    }
+
+    companion object {
+        internal fun fromReader(reader: WireReader): NowPaper {
+            return NowPaper(
+                reader.readString(),
+                ScheduledPaper.fromReader(reader),
+                reader.readI32(),
+                reader.readOptionalValue({ reader -> reader.readI32() }),
+                reader.readOptionalValue({ reader -> reader.readI64() }),
+                reader.readOptionalValue({ reader -> reader.readI64() })
+            )
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): NowPaper {
+            val reader = WireReader(bytes)
+            return fromReader(reader)
+        }
+    }
+}
+
+
+/**
+ * The security-OTP challenge the app's sheet shows.
+ */
+data class OtpChallenge(
+    /**
+     * The prompt's: the same while it stays open, through a resent code or a fresh sign-in.
+     */
+    val id: ULong,
+    /**
+     * VTOP's text.
+     */
+    val message: String,
+    /**
+     * When the current code was mailed (unix seconds): VTOP's time for it, else when the
+     * challenge began or the code was resent. Auto-fill takes mail from then on.
+     */
+    val issuedAt: ULong
+) {
+    internal fun wireSize(): Int {
+        return 8 + 4 + Utf8Codec.maxBytes(this.message) + 8
+    }
+
+    internal fun writeTo(writer: WireWriter) {
+        writer.writeU64(this.id)
+        writer.writeString(this.message)
+        writer.writeU64(this.issuedAt)
+    }
+
+    internal fun toByteArray(): ByteArray {
+        val buffer = WireWriterPool.acquire(wireSize())
+        val writer = buffer.writer
+        try {
+            writeTo(writer)
+            return buffer.bytes()
+        } finally {
+            buffer.close()
+        }
+    }
+
+    companion object {
+        internal fun fromReader(reader: WireReader): OtpChallenge {
+            return OtpChallenge(
+                reader.readU64(),
+                reader.readString(),
+                reader.readU64()
+            )
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): OtpChallenge {
+            val reader = WireReader(bytes)
+            return fromReader(reader)
+        }
+    }
+}
+
+
+/**
+ * What the OTP sheet draws.
+ */
+data class OtpEntryView(
+    /**
+     * Seconds the code stays good.
+     */
+    val remaining: UInt,
+    val submitting: Boolean,
+    val resending: Boolean,
+    val canResend: Boolean,
+    /**
+     * A 6-digit code can be submitted now.
+     */
+    val takesCode: Boolean,
+    /**
+     * VTOP took a code.
+     */
+    val done: Boolean,
+    /**
+     * The code expiring asks VTOP for a new one by itself.
+     */
+    val willAutoResend: Boolean,
+    val message: String,
+    val error: String?,
+    /**
+     * When the current code was mailed (unix seconds).
+     */
+    val issuedAt: ULong,
+    /**
+     * Bumps on each resent code.
+     */
+    val round: UInt,
+    /**
+     * What filled in the code, or what auto-fill watches for it.
+     */
+    val source: String?
+) {
+    internal fun wireSize(): Int {
+        return 4 + 1 + 1 + 1 + 1 + 1 + 1 + 4 + Utf8Codec.maxBytes(this.message) + 1 + (this.error?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0) + 8 + 4 + 1 + (this.source?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0)
+    }
+
+    internal fun writeTo(writer: WireWriter) {
+        writer.writeU32(this.remaining)
+        writer.writeBool(this.submitting)
+        writer.writeBool(this.resending)
+        writer.writeBool(this.canResend)
+        writer.writeBool(this.takesCode)
+        writer.writeBool(this.done)
+        writer.writeBool(this.willAutoResend)
+        writer.writeString(this.message)
+        writer.writeOptionalValue(this.error, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
+        writer.writeU64(this.issuedAt)
+        writer.writeU32(this.round)
+        writer.writeOptionalValue(this.source, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
+    }
+
+    internal fun toByteArray(): ByteArray {
+        val buffer = WireWriterPool.acquire(wireSize())
+        val writer = buffer.writer
+        try {
+            writeTo(writer)
+            return buffer.bytes()
+        } finally {
+            buffer.close()
+        }
+    }
+
+    companion object {
+        internal fun fromReader(reader: WireReader): OtpEntryView {
+            return OtpEntryView(
+                reader.readU32(),
+                reader.readBool(),
+                reader.readBool(),
+                reader.readBool(),
+                reader.readBool(),
+                reader.readBool(),
+                reader.readBool(),
+                reader.readString(),
+                reader.readOptionalValue({ reader -> reader.readString() }),
+                reader.readU64(),
+                reader.readU32(),
+                reader.readOptionalValue({ reader -> reader.readString() })
+            )
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): OtpEntryView {
+            val reader = WireReader(bytes)
+            return fromReader(reader)
+        }
+    }
+}
+
+
+/**
+ * A page of a batched fetch, and why it was not fetched.
+ */
+data class PageFetched(
+    val name: String,
+    val error: CoreError?
+) {
+    internal fun wireSize(): Int {
+        return 4 + Utf8Codec.maxBytes(this.name) + 1 + (this.error?.let { __boltffi_value_0 -> __boltffi_value_0.wireSize() } ?: 0)
+    }
+
+    internal fun writeTo(writer: WireWriter) {
+        writer.writeString(this.name)
+        writer.writeOptionalValue(this.error, { writer, __boltffi_value_0 -> __boltffi_value_0.writeTo(writer) })
+    }
+
+    internal fun toByteArray(): ByteArray {
+        val buffer = WireWriterPool.acquire(wireSize())
+        val writer = buffer.writer
+        try {
+            writeTo(writer)
+            return buffer.bytes()
+        } finally {
+            buffer.close()
+        }
+    }
+
+    companion object {
+        internal fun fromReader(reader: WireReader): PageFetched {
+            return PageFetched(
+                reader.readString(),
+                reader.readOptionalValue({ reader -> CoreError.fromReader(reader) })
+            )
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): PageFetched {
+            val reader = WireReader(bytes)
+            return fromReader(reader)
+        }
+    }
+}
+
+
+/**
+ * One VTOP response: its page in words ("Attendance"), HTTP status and ms.
+ */
+data class PageHit(
+    val name: String,
+    val status: String,
+    val ms: Long?
+) {
+    internal fun wireSize(): Int {
+        return 4 + Utf8Codec.maxBytes(this.name) + 4 + Utf8Codec.maxBytes(this.status) + 1 + (this.ms?.let { __boltffi_value_0 -> 8 } ?: 0)
+    }
+
+    internal fun writeTo(writer: WireWriter) {
+        writer.writeString(this.name)
+        writer.writeString(this.status)
+        writer.writeOptionalValue(this.ms, { writer, __boltffi_value_0 -> writer.writeI64(__boltffi_value_0) })
+    }
+
+    internal fun toByteArray(): ByteArray {
+        val buffer = WireWriterPool.acquire(wireSize())
+        val writer = buffer.writer
+        try {
+            writeTo(writer)
+            return buffer.bytes()
+        } finally {
+            buffer.close()
+        }
+    }
+
+    companion object {
+        internal fun fromReader(reader: WireReader): PageHit {
+            return PageHit(
+                reader.readString(),
+                reader.readString(),
+                reader.readOptionalValue({ reader -> reader.readI64() })
+            )
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): PageHit {
+            val reader = WireReader(bytes)
+            return fromReader(reader)
+        }
+    }
+}
+
+
+/**
+ * One update pushed by a page watch: always the latest [`PageStatus`], with [`PageContent`] only
+ * on the initial cached push or when the cached `(semester, updated_at)` changed.
+ */
+data class PageSnapshot(
+    val status: PageStatus,
+    val content: PageContent?
+) {
+    internal fun wireSize(): Int {
+        return this.status.wireSize() + 1 + (this.content?.let { __boltffi_value_0 -> __boltffi_value_0.wireSize() } ?: 0)
+    }
+
+    internal fun writeTo(writer: WireWriter) {
+        this.status.writeTo(writer)
+        writer.writeOptionalValue(this.content, { writer, __boltffi_value_0 -> __boltffi_value_0.writeTo(writer) })
+    }
+
+    internal fun toByteArray(): ByteArray {
+        val buffer = WireWriterPool.acquire(wireSize())
+        val writer = buffer.writer
+        try {
+            writeTo(writer)
+            return buffer.bytes()
+        } finally {
+            buffer.close()
+        }
+    }
+
+    companion object {
+        internal fun fromReader(reader: WireReader): PageSnapshot {
+            return PageSnapshot(
+                PageStatus.fromReader(reader),
+                reader.readOptionalValue({ reader -> PageContent.fromReader(reader) })
+            )
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): PageSnapshot {
+            val reader = WireReader(bytes)
+            return fromReader(reader)
+        }
+    }
+}
+
+
+data class PairApp(
+    val name: String,
+    val host: String
+) {
+    internal fun wireSize(): Int {
+        return 4 + Utf8Codec.maxBytes(this.name) + 4 + Utf8Codec.maxBytes(this.host)
+    }
+
+    internal fun writeTo(writer: WireWriter) {
+        writer.writeString(this.name)
+        writer.writeString(this.host)
+    }
+
+    internal fun toByteArray(): ByteArray {
+        val buffer = WireWriterPool.acquire(wireSize())
+        val writer = buffer.writer
+        try {
+            writeTo(writer)
+            return buffer.bytes()
+        } finally {
+            buffer.close()
+        }
+    }
+
+    companion object {
+        internal fun fromReader(reader: WireReader): PairApp {
+            return PairApp(
+                reader.readString(),
+                reader.readString()
+            )
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): PairApp {
+            val reader = WireReader(bytes)
+            return fromReader(reader)
+        }
+    }
+}
+
+
+/**
+ * A VTOP download DownloadManager is still fetching, to save as `name` from `source` once done.
+ */
+data class PendingDownload(
+    val id: Long,
+    val source: String,
+    val name: String
+) {
+    internal fun wireSize(): Int {
+        return 8 + 4 + Utf8Codec.maxBytes(this.source) + 4 + Utf8Codec.maxBytes(this.name)
+    }
+
+    internal fun writeTo(writer: WireWriter) {
+        writer.writeI64(this.id)
+        writer.writeString(this.source)
+        writer.writeString(this.name)
+    }
+
+    internal fun toByteArray(): ByteArray {
+        val buffer = WireWriterPool.acquire(wireSize())
+        val writer = buffer.writer
+        try {
+            writeTo(writer)
+            return buffer.bytes()
+        } finally {
+            buffer.close()
+        }
+    }
+
+    companion object {
+        internal fun fromReader(reader: WireReader): PendingDownload {
+            return PendingDownload(
+                reader.readI64(),
+                reader.readString(),
+                reader.readString()
+            )
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): PendingDownload {
+            val reader = WireReader(bytes)
+            return fromReader(reader)
+        }
+    }
+}
+
+
+/**
+ * Platform configuration passed into `Core::new` alongside the 4 platform I/O ports.
+ */
+data class PlatformConfig(
+    val dev: DevConfig,
+    /**
+     * The name the server shows for this phone ("OnePlus CPH2573").
+     */
+    val deviceLabel: String
+) {
+    internal fun wireSize(): Int {
+        return this.dev.wireSize() + 4 + Utf8Codec.maxBytes(this.deviceLabel)
+    }
+
+    internal fun writeTo(writer: WireWriter) {
+        this.dev.writeTo(writer)
+        writer.writeString(this.deviceLabel)
+    }
+
+    internal fun toByteArray(): ByteArray {
+        val buffer = WireWriterPool.acquire(wireSize())
+        val writer = buffer.writer
+        try {
+            writeTo(writer)
+            return buffer.bytes()
+        } finally {
+            buffer.close()
+        }
+    }
+
+    companion object {
+        internal fun fromReader(reader: WireReader): PlatformConfig {
+            return PlatformConfig(
+                DevConfig.fromReader(reader),
+                reader.readString()
+            )
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): PlatformConfig {
+            val reader = WireReader(bytes)
+            return fromReader(reader)
+        }
+    }
+}
+
+
+/**
+ * `title` and `message` (says what to do), and the `flow` it happened in. `user_initiated`: the
+ * student asked for the work (a pull, a button, a retry, a submit); false for automatic work
+ * (auto refresh, the sweep), which toasts only with Show background errors
+ * ([`Problem::toasts`]).
+ */
+data class Problem(
+    val kind: ProblemKind,
+    val title: String,
+    val message: String,
+    val flow: String,
+    val retryable: Boolean,
+    val userInitiated: Boolean
+) {
+    internal fun wireSize(): Int {
+        return 4 + 4 + Utf8Codec.maxBytes(this.title) + 4 + Utf8Codec.maxBytes(this.message) + 4 + Utf8Codec.maxBytes(this.flow) + 1 + 1
+    }
+
+    internal fun writeTo(writer: WireWriter) {
+        writer.writeI32(this.kind.value)
+        writer.writeString(this.title)
+        writer.writeString(this.message)
+        writer.writeString(this.flow)
+        writer.writeBool(this.retryable)
+        writer.writeBool(this.userInitiated)
+    }
+
+    internal fun toByteArray(): ByteArray {
+        val buffer = WireWriterPool.acquire(wireSize())
+        val writer = buffer.writer
+        try {
+            writeTo(writer)
+            return buffer.bytes()
+        } finally {
+            buffer.close()
+        }
+    }
+
+    companion object {
+        internal fun fromReader(reader: WireReader): Problem {
+            return Problem(
+                ProblemKind.fromValue(reader.readI32()),
+                reader.readString(),
+                reader.readString(),
+                reader.readString(),
+                reader.readBool(),
+                reader.readBool()
+            )
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): Problem {
+            val reader = WireReader(bytes)
+            return fromReader(reader)
+        }
+    }
+}
+
+
+/**
+ * Network capabilities checked before starting a background TLSNotary account proof.
+ */
+data class ProofConnectivity(
+    val unmetered: Boolean,
+    val validated: Boolean,
+    val cellular: Boolean
+) {
+    internal fun toByteArray(): ByteArray {
+        val buffer = java.nio.ByteBuffer
+            .allocate(STRUCT_SIZE)
+            .order(java.nio.ByteOrder.nativeOrder())
+        writeTo(buffer, 0)
+        return buffer.array()
+    }
+
+    internal fun toDirectBuffer(): java.nio.ByteBuffer {
+        val buffer = java.nio.ByteBuffer
+            .allocateDirect(STRUCT_SIZE)
+            .order(java.nio.ByteOrder.nativeOrder())
+        writeTo(buffer, 0)
+        return buffer
+    }
+
+    internal fun writeTo(buffer: java.nio.ByteBuffer, offset: Int) {
+        buffer.put(offset, if (unmetered) 1.toByte() else 0.toByte())
+        buffer.put(offset + 1, if (validated) 1.toByte() else 0.toByte())
+        buffer.put(offset + 2, if (cellular) 1.toByte() else 0.toByte())
+    }
+
+    companion object {
+        internal const val STRUCT_SIZE: Int = 3
+
+        internal fun fromByteArray(bytes: ByteArray): ProofConnectivity {
+            require(bytes.size == STRUCT_SIZE)
+            val buffer = java.nio.ByteBuffer
+                .wrap(bytes)
+                .order(java.nio.ByteOrder.nativeOrder())
+            return fromBuffer(buffer, 0)
+        }
+
+        internal fun fromBuffer(buffer: java.nio.ByteBuffer, offset: Int): ProofConnectivity {
+            return ProofConnectivity(
+                buffer.`get`(offset) != 0.toByte(),
+                buffer.`get`(offset + 1) != 0.toByte(),
+                buffer.`get`(offset + 2) != 0.toByte()
+            )
+        }
+    }
+}
+
+
+data class RouteStatus(
+    val chosen: Route,
+    /**
+     * None before VTOP answered by any route.
+     */
+    val lastUse: LastRouteUse?,
+    val skipped: List<SkippedRoute>,
+    /**
+     * Seconds until the soonest skip ends (read the status again then); None without one.
+     */
+    val retryInSecs: Long?
+) {
+    internal fun wireSize(): Int {
+        return 4 + 1 + (this.lastUse?.let { __boltffi_value_0 -> __boltffi_value_0.wireSize() } ?: 0) + 4 + this.skipped.sumOf { __boltffi_value_0 -> val __boltffi_size: kotlin.Int = __boltffi_value_0.wireSize(); __boltffi_size } + 1 + (this.retryInSecs?.let { __boltffi_value_0 -> 8 } ?: 0)
+    }
+
+    internal fun writeTo(writer: WireWriter) {
+        writer.writeI32(this.chosen.value)
+        writer.writeOptionalValue(this.lastUse, { writer, __boltffi_value_0 -> __boltffi_value_0.writeTo(writer) })
+        writer.writeSequence(this.skipped, this.skipped.size, { writer, __boltffi_value_0 -> __boltffi_value_0.writeTo(writer) })
+        writer.writeOptionalValue(this.retryInSecs, { writer, __boltffi_value_0 -> writer.writeI64(__boltffi_value_0) })
+    }
+
+    internal fun toByteArray(): ByteArray {
+        val buffer = WireWriterPool.acquire(wireSize())
+        val writer = buffer.writer
+        try {
+            writeTo(writer)
+            return buffer.bytes()
+        } finally {
+            buffer.close()
+        }
+    }
+
+    companion object {
+        internal fun fromReader(reader: WireReader): RouteStatus {
+            return RouteStatus(
+                Route.fromValue(reader.readI32()),
+                reader.readOptionalValue({ reader -> LastRouteUse.fromReader(reader) }),
+                reader.readSequence({ reader -> SkippedRoute.fromReader(reader) }),
+                reader.readOptionalValue({ reader -> reader.readI64() })
+            )
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): RouteStatus {
+            val reader = WireReader(bytes)
+            return fromReader(reader)
+        }
+    }
+}
+
+
+/**
+ * What every tappable row shows.
+ */
+data class RowItem(
+    val tag: String,
+    val icon: SettingIcon?,
+    val label: String,
+    val detail: String,
+    val tone: RowTone?
+) {
+    internal fun wireSize(): Int {
+        return 4 + Utf8Codec.maxBytes(this.tag) + 1 + (this.icon?.let { __boltffi_value_0 -> 4 } ?: 0) + 4 + Utf8Codec.maxBytes(this.label) + 4 + Utf8Codec.maxBytes(this.detail) + 1 + (this.tone?.let { __boltffi_value_0 -> 4 } ?: 0)
+    }
+
+    internal fun writeTo(writer: WireWriter) {
+        writer.writeString(this.tag)
+        writer.writeOptionalValue(this.icon, { writer, __boltffi_value_0 -> writer.writeI32(__boltffi_value_0.value) })
+        writer.writeString(this.label)
+        writer.writeString(this.detail)
+        writer.writeOptionalValue(this.tone, { writer, __boltffi_value_0 -> writer.writeI32(__boltffi_value_0.value) })
+    }
+
+    internal fun toByteArray(): ByteArray {
+        val buffer = WireWriterPool.acquire(wireSize())
+        val writer = buffer.writer
+        try {
+            writeTo(writer)
+            return buffer.bytes()
+        } finally {
+            buffer.close()
+        }
+    }
+
+    companion object {
+        internal fun fromReader(reader: WireReader): RowItem {
+            return RowItem(
+                reader.readString(),
+                reader.readOptionalValue({ reader -> SettingIcon.fromValue(reader.readI32()) }),
+                reader.readString(),
+                reader.readString(),
+                reader.readOptionalValue({ reader -> RowTone.fromValue(reader.readI32()) })
+            )
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): RowItem {
+            val reader = WireReader(bytes)
+            return fromReader(reader)
+        }
+    }
+}
+
+
+data class Run(
+    /**
+     * The first flow's id (for the Inspector).
+     */
+    val id: String,
+    val flows: List<String>,
+    val title: String,
+    val trigger: RunTrigger,
+    val startT: Long,
+    val steps: List<RunStep>,
+    /**
+     * How VTOP's answers came: "Direct", "Proxy", "Server" or "UDP"; None before any did.
+     */
+    val route: String?,
+    /**
+     * "Proxy failed → Direct" when a route failed and the run fell back.
+     */
+    val fallback: String?,
+    /**
+     * A flow of it started in this process and hasn't ended: running even between its calls.
+     */
+    val live: Boolean,
+    /**
+     * A step runs, or it is live and not waiting for the OTP.
+     */
+    val running: Boolean,
+    /**
+     * Its last step waits for the OTP.
+     */
+    val waiting: Boolean,
+    /**
+     * Its last step failed.
+     */
+    val failed: Boolean,
+    /**
+     * Its last step's end; None while it runs.
+     */
+    val endT: Long?
+) {
+    internal fun wireSize(): Int {
+        return 4 + Utf8Codec.maxBytes(this.id) + 4 + this.flows.sumOf { __boltffi_value_0 -> val __boltffi_size: kotlin.Int = 4 + Utf8Codec.maxBytes(__boltffi_value_0); __boltffi_size } + 4 + Utf8Codec.maxBytes(this.title) + 4 + 8 + 4 + this.steps.sumOf { __boltffi_value_0 -> val __boltffi_size: kotlin.Int = __boltffi_value_0.wireSize(); __boltffi_size } + 1 + (this.route?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0) + 1 + (this.fallback?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0) + 1 + 1 + 1 + 1 + 1 + (this.endT?.let { __boltffi_value_0 -> 8 } ?: 0)
+    }
+
+    internal fun writeTo(writer: WireWriter) {
+        writer.writeString(this.id)
+        writer.writeSequence(this.flows, this.flows.size, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
+        writer.writeString(this.title)
+        writer.writeI32(this.trigger.value)
+        writer.writeI64(this.startT)
+        writer.writeSequence(this.steps, this.steps.size, { writer, __boltffi_value_0 -> __boltffi_value_0.writeTo(writer) })
+        writer.writeOptionalValue(this.route, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
+        writer.writeOptionalValue(this.fallback, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
+        writer.writeBool(this.live)
+        writer.writeBool(this.running)
+        writer.writeBool(this.waiting)
+        writer.writeBool(this.failed)
+        writer.writeOptionalValue(this.endT, { writer, __boltffi_value_0 -> writer.writeI64(__boltffi_value_0) })
+    }
+
+    internal fun toByteArray(): ByteArray {
+        val buffer = WireWriterPool.acquire(wireSize())
+        val writer = buffer.writer
+        try {
+            writeTo(writer)
+            return buffer.bytes()
+        } finally {
+            buffer.close()
+        }
+    }
+
+    companion object {
+        internal fun fromReader(reader: WireReader): Run {
+            return Run(
+                reader.readString(),
+                reader.readSequence({ reader -> reader.readString() }),
+                reader.readString(),
+                RunTrigger.fromValue(reader.readI32()),
+                reader.readI64(),
+                reader.readSequence({ reader -> RunStep.fromReader(reader) }),
+                reader.readOptionalValue({ reader -> reader.readString() }),
+                reader.readOptionalValue({ reader -> reader.readString() }),
+                reader.readBool(),
+                reader.readBool(),
+                reader.readBool(),
+                reader.readBool(),
+                reader.readOptionalValue({ reader -> reader.readI64() })
+            )
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): Run {
+            val reader = WireReader(bytes)
+            return fromReader(reader)
+        }
+    }
+}
+
+
+data class RunStep(
+    val label: String,
+    val state: StepState,
+    val startT: Long,
+    /**
+     * None while it runs or waits.
+     */
+    val endT: Long?,
+    /**
+     * A few words: why it failed or was skipped, or a note ("2 tries").
+     */
+    val reason: String?,
+    val pages: List<PageHit>,
+    /**
+     * Steps of one kind in a row ("Class history" × 5) fold into one.
+     */
+    val count: UInt
+) {
+    internal fun wireSize(): Int {
+        return 4 + Utf8Codec.maxBytes(this.label) + 4 + 8 + 1 + (this.endT?.let { __boltffi_value_0 -> 8 } ?: 0) + 1 + (this.reason?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0) + 4 + this.pages.sumOf { __boltffi_value_0 -> val __boltffi_size: kotlin.Int = __boltffi_value_0.wireSize(); __boltffi_size } + 4
+    }
+
+    internal fun writeTo(writer: WireWriter) {
+        writer.writeString(this.label)
+        writer.writeI32(this.state.value)
+        writer.writeI64(this.startT)
+        writer.writeOptionalValue(this.endT, { writer, __boltffi_value_0 -> writer.writeI64(__boltffi_value_0) })
+        writer.writeOptionalValue(this.reason, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
+        writer.writeSequence(this.pages, this.pages.size, { writer, __boltffi_value_0 -> __boltffi_value_0.writeTo(writer) })
+        writer.writeU32(this.count)
+    }
+
+    internal fun toByteArray(): ByteArray {
+        val buffer = WireWriterPool.acquire(wireSize())
+        val writer = buffer.writer
+        try {
+            writeTo(writer)
+            return buffer.bytes()
+        } finally {
+            buffer.close()
+        }
+    }
+
+    companion object {
+        internal fun fromReader(reader: WireReader): RunStep {
+            return RunStep(
+                reader.readString(),
+                StepState.fromValue(reader.readI32()),
+                reader.readI64(),
+                reader.readOptionalValue({ reader -> reader.readI64() }),
+                reader.readOptionalValue({ reader -> reader.readString() }),
+                reader.readSequence({ reader -> PageHit.fromReader(reader) }),
+                reader.readU32()
+            )
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): RunStep {
+            val reader = WireReader(bytes)
+            return fromReader(reader)
+        }
+    }
+}
+
+
+/**
+ * Saved account metadata (never holds the password).
+ */
+data class SavedAccount(
+    val username: String,
+    val registrationNumber: String?
+) {
+    internal fun wireSize(): Int {
+        return 4 + Utf8Codec.maxBytes(this.username) + 1 + (this.registrationNumber?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0)
+    }
+
+    internal fun writeTo(writer: WireWriter) {
+        writer.writeString(this.username)
+        writer.writeOptionalValue(this.registrationNumber, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
+    }
+
+    internal fun toByteArray(): ByteArray {
+        val buffer = WireWriterPool.acquire(wireSize())
+        val writer = buffer.writer
+        try {
+            writeTo(writer)
+            return buffer.bytes()
+        } finally {
+            buffer.close()
+        }
+    }
+
+    companion object {
+        internal fun fromReader(reader: WireReader): SavedAccount {
+            return SavedAccount(
+                reader.readString(),
+                reader.readOptionalValue({ reader -> reader.readString() })
+            )
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): SavedAccount {
+            val reader = WireReader(bytes)
+            return fromReader(reader)
+        }
+    }
+}
+
+
+data class SavedVault(
+    val at: Long,
+    val expiresAt: Long?,
+    val gmail: Boolean
+) {
+    internal fun wireSize(): Int {
+        return 8 + 1 + (this.expiresAt?.let { __boltffi_value_0 -> 8 } ?: 0) + 1
+    }
+
+    internal fun writeTo(writer: WireWriter) {
+        writer.writeI64(this.at)
+        writer.writeOptionalValue(this.expiresAt, { writer, __boltffi_value_0 -> writer.writeI64(__boltffi_value_0) })
+        writer.writeBool(this.gmail)
+    }
+
+    internal fun toByteArray(): ByteArray {
+        val buffer = WireWriterPool.acquire(wireSize())
+        val writer = buffer.writer
+        try {
+            writeTo(writer)
+            return buffer.bytes()
+        } finally {
+            buffer.close()
+        }
+    }
+
+    companion object {
+        internal fun fromReader(reader: WireReader): SavedVault {
+            return SavedVault(
+                reader.readI64(),
+                reader.readOptionalValue({ reader -> reader.readI64() }),
+                reader.readBool()
+            )
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): SavedVault {
+            val reader = WireReader(bytes)
+            return fromReader(reader)
+        }
+    }
+}
+
+
+data class ServerAccount(
+    val registrationNumber: String,
+    val createdAt: Long?,
+    val semesterId: String?,
+    val link: ServerLink,
+    val storage: ServerStorage,
+    val forwarding: Boolean,
+    val credentialsRejectedAt: Long?
+) {
+    internal fun wireSize(): Int {
+        return 4 + Utf8Codec.maxBytes(this.registrationNumber) + 1 + (this.createdAt?.let { __boltffi_value_0 -> 8 } ?: 0) + 1 + (this.semesterId?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0) + this.link.wireSize() + this.storage.wireSize() + 1 + 1 + (this.credentialsRejectedAt?.let { __boltffi_value_0 -> 8 } ?: 0)
+    }
+
+    internal fun writeTo(writer: WireWriter) {
+        writer.writeString(this.registrationNumber)
+        writer.writeOptionalValue(this.createdAt, { writer, __boltffi_value_0 -> writer.writeI64(__boltffi_value_0) })
+        writer.writeOptionalValue(this.semesterId, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
+        this.link.writeTo(writer)
+        this.storage.writeTo(writer)
+        writer.writeBool(this.forwarding)
+        writer.writeOptionalValue(this.credentialsRejectedAt, { writer, __boltffi_value_0 -> writer.writeI64(__boltffi_value_0) })
+    }
+
+    internal fun toByteArray(): ByteArray {
+        val buffer = WireWriterPool.acquire(wireSize())
+        val writer = buffer.writer
+        try {
+            writeTo(writer)
+            return buffer.bytes()
+        } finally {
+            buffer.close()
+        }
+    }
+
+    companion object {
+        internal fun fromReader(reader: WireReader): ServerAccount {
+            return ServerAccount(
+                reader.readString(),
+                reader.readOptionalValue({ reader -> reader.readI64() }),
+                reader.readOptionalValue({ reader -> reader.readString() }),
+                ServerLink.fromReader(reader),
+                ServerStorage.fromReader(reader),
+                reader.readBool(),
+                reader.readOptionalValue({ reader -> reader.readI64() })
+            )
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): ServerAccount {
+            val reader = WireReader(bytes)
+            return fromReader(reader)
+        }
+    }
+}
+
+
+data class ServerSignIn(
+    val at: Long,
+    val byServer: Boolean,
+    val outcome: SignInOutcome
+) {
+    internal fun wireSize(): Int {
+        return 8 + 1 + this.outcome.wireSize()
+    }
+
+    internal fun writeTo(writer: WireWriter) {
+        writer.writeI64(this.at)
+        writer.writeBool(this.byServer)
+        this.outcome.writeTo(writer)
+    }
+
+    internal fun toByteArray(): ByteArray {
+        val buffer = WireWriterPool.acquire(wireSize())
+        val writer = buffer.writer
+        try {
+            writeTo(writer)
+            return buffer.bytes()
+        } finally {
+            buffer.close()
+        }
+    }
+
+    companion object {
+        internal fun fromReader(reader: WireReader): ServerSignIn {
+            return ServerSignIn(
+                reader.readI64(),
+                reader.readBool(),
+                SignInOutcome.fromReader(reader)
+            )
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): ServerSignIn {
+            val reader = WireReader(bytes)
+            return fromReader(reader)
+        }
+    }
+}
+
+
+data class SessionRequest(
+    val requestId: String,
+    val askedAt: Long?,
+    val expiresAt: Long,
+    val wantCredentials: Boolean,
+    val asker: HandoverAsker?
+) {
+    internal fun wireSize(): Int {
+        return 4 + Utf8Codec.maxBytes(this.requestId) + 1 + (this.askedAt?.let { __boltffi_value_0 -> 8 } ?: 0) + 8 + 1 + 1 + (this.asker?.let { __boltffi_value_0 -> __boltffi_value_0.wireSize() } ?: 0)
+    }
+
+    internal fun writeTo(writer: WireWriter) {
+        writer.writeString(this.requestId)
+        writer.writeOptionalValue(this.askedAt, { writer, __boltffi_value_0 -> writer.writeI64(__boltffi_value_0) })
+        writer.writeI64(this.expiresAt)
+        writer.writeBool(this.wantCredentials)
+        writer.writeOptionalValue(this.asker, { writer, __boltffi_value_0 -> __boltffi_value_0.writeTo(writer) })
+    }
+
+    internal fun toByteArray(): ByteArray {
+        val buffer = WireWriterPool.acquire(wireSize())
+        val writer = buffer.writer
+        try {
+            writeTo(writer)
+            return buffer.bytes()
+        } finally {
+            buffer.close()
+        }
+    }
+
+    companion object {
+        internal fun fromReader(reader: WireReader): SessionRequest {
+            return SessionRequest(
+                reader.readString(),
+                reader.readOptionalValue({ reader -> reader.readI64() }),
+                reader.readI64(),
+                reader.readBool(),
+                reader.readOptionalValue({ reader -> HandoverAsker.fromReader(reader) })
+            )
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): SessionRequest {
+            val reader = WireReader(bytes)
+            return fromReader(reader)
+        }
+    }
+}
+
+
+/**
+ * A dialog that has to be accepted first; `wait_s` seconds pass before it can be.
+ */
+data class SettingConfirm(
+    val title: String,
+    val body: String,
+    val accept: String,
+    val icon: SettingIcon,
+    val danger: Boolean,
+    val waitS: UInt
+) {
+    internal fun wireSize(): Int {
+        return 4 + Utf8Codec.maxBytes(this.title) + 4 + Utf8Codec.maxBytes(this.body) + 4 + Utf8Codec.maxBytes(this.accept) + 4 + 1 + 4
+    }
+
+    internal fun writeTo(writer: WireWriter) {
+        writer.writeString(this.title)
+        writer.writeString(this.body)
+        writer.writeString(this.accept)
+        writer.writeI32(this.icon.value)
+        writer.writeBool(this.danger)
+        writer.writeU32(this.waitS)
+    }
+
+    internal fun toByteArray(): ByteArray {
+        val buffer = WireWriterPool.acquire(wireSize())
+        val writer = buffer.writer
+        try {
+            writeTo(writer)
+            return buffer.bytes()
+        } finally {
+            buffer.close()
+        }
+    }
+
+    companion object {
+        internal fun fromReader(reader: WireReader): SettingConfirm {
+            return SettingConfirm(
+                reader.readString(),
+                reader.readString(),
+                reader.readString(),
+                SettingIcon.fromValue(reader.readI32()),
+                reader.readBool(),
+                reader.readU32()
+            )
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): SettingConfirm {
+            val reader = WireReader(bytes)
+            return fromReader(reader)
+        }
+    }
+}
+
+
+/**
+ * Snapshot of every app setting.
+ */
+data class Settings(
+    val showSkipAdvice: Boolean,
+    val calculatedInsights: Boolean,
+    val storageNoteSeen: Boolean,
+    val otpSource: OtpSource?,
+    val haptics: Boolean,
+    val autoRefresh: Boolean,
+    val showBackgroundErrors: Boolean,
+    val timetableView: TimetableViewMode,
+    val themeMode: ThemeMode,
+    val colorChoice: String?,
+    val pureBlack: Boolean,
+    val displaySize: Int,
+    val avatarPath: String?,
+    val navTabs: List<String>,
+    val developerEnabled: Boolean,
+    val inspectTraffic: Boolean,
+    val httpEngine: Boolean,
+    val backgroundSync: Boolean,
+    val liveUpdates: Boolean,
+    val classMode: Boolean,
+    val assistant: Boolean,
+    val calendarSync: Boolean,
+    val onboarded: Boolean,
+    val onboardingPending: Boolean,
+    val student: String?,
+    val wrappedSeen: List<String>,
+    val wrappedHideGrades: List<String>,
+    val wrappedHideName: Boolean,
+    val wrappedHideHostel: Boolean,
+    val syncHours: Int,
+    val syncPaused: String?,
+    val syncOtpMisses: Int,
+    val syncCourse: String?,
+    val notifyOff: List<ChangeKind>,
+    val tuned: kotlin.collections.Map<String, Int>,
+    /**
+     * VTOP's web view: compact layout, and the desktop site.
+     */
+    val vtopCompact: Boolean,
+    val vtopDesktop: Boolean,
+    /**
+     * A semester line under the titles of Exams, Marks, Grades and Calendar, to show
+     * another semester there without changing the app's.
+     */
+    val semesterPicker: Boolean,
+    /**
+     * The last contact number a weekend outing went with.
+     */
+    val outingContact: String?,
+    val downloadFolder: DownloadFolder,
+    /**
+     * Settings → Mess Timings, Breakfast to Dinner; None for VIT-AP's.
+     */
+    val messTimings: List<MealWindow>?,
+    /**
+     * The mess menu's sheet picked in Docs ("Special"); None for the first.
+     */
+    val messSheet: String?
+) {
+    internal fun wireSize(): Int {
+        return 1 + 1 + 1 + 1 + (this.otpSource?.let { __boltffi_value_0 -> 4 } ?: 0) + 1 + 1 + 1 + 4 + 4 + 1 + (this.colorChoice?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0) + 1 + 4 + 1 + (this.avatarPath?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0) + 4 + this.navTabs.sumOf { __boltffi_value_0 -> val __boltffi_size: kotlin.Int = 4 + Utf8Codec.maxBytes(__boltffi_value_0); __boltffi_size } + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + (this.student?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0) + 4 + this.wrappedSeen.sumOf { __boltffi_value_0 -> val __boltffi_size: kotlin.Int = 4 + Utf8Codec.maxBytes(__boltffi_value_0); __boltffi_size } + 4 + this.wrappedHideGrades.sumOf { __boltffi_value_0 -> val __boltffi_size: kotlin.Int = 4 + Utf8Codec.maxBytes(__boltffi_value_0); __boltffi_size } + 1 + 1 + 4 + 1 + (this.syncPaused?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0) + 4 + 1 + (this.syncCourse?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0) + 4 + this.notifyOff.sumOf { __boltffi_value_0 -> val __boltffi_size: kotlin.Int = 4; __boltffi_size } + this.tuned.wireSize({ __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) }, { __boltffi_value_1 -> 4 }) + 1 + 1 + 1 + 1 + (this.outingContact?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0) + this.downloadFolder.wireSize() + 1 + (this.messTimings?.let { __boltffi_value_0 -> 4 + __boltffi_value_0.sumOf { __boltffi_value_1 -> val __boltffi_size: kotlin.Int = __boltffi_value_1.wireSize(); __boltffi_size } } ?: 0) + 1 + (this.messSheet?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0)
+    }
+
+    internal fun writeTo(writer: WireWriter) {
+        writer.writeBool(this.showSkipAdvice)
+        writer.writeBool(this.calculatedInsights)
+        writer.writeBool(this.storageNoteSeen)
+        writer.writeOptionalValue(this.otpSource, { writer, __boltffi_value_0 -> writer.writeI32(__boltffi_value_0.value) })
+        writer.writeBool(this.haptics)
+        writer.writeBool(this.autoRefresh)
+        writer.writeBool(this.showBackgroundErrors)
+        writer.writeI32(this.timetableView.value)
+        writer.writeI32(this.themeMode.value)
+        writer.writeOptionalValue(this.colorChoice, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
+        writer.writeBool(this.pureBlack)
+        writer.writeI32(this.displaySize)
+        writer.writeOptionalValue(this.avatarPath, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
+        writer.writeSequence(this.navTabs, this.navTabs.size, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
+        writer.writeBool(this.developerEnabled)
+        writer.writeBool(this.inspectTraffic)
+        writer.writeBool(this.httpEngine)
+        writer.writeBool(this.backgroundSync)
+        writer.writeBool(this.liveUpdates)
+        writer.writeBool(this.classMode)
+        writer.writeBool(this.assistant)
+        writer.writeBool(this.calendarSync)
+        writer.writeBool(this.onboarded)
+        writer.writeBool(this.onboardingPending)
+        writer.writeOptionalValue(this.student, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
+        writer.writeSequence(this.wrappedSeen, this.wrappedSeen.size, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
+        writer.writeSequence(this.wrappedHideGrades, this.wrappedHideGrades.size, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
+        writer.writeBool(this.wrappedHideName)
+        writer.writeBool(this.wrappedHideHostel)
+        writer.writeI32(this.syncHours)
+        writer.writeOptionalValue(this.syncPaused, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
+        writer.writeI32(this.syncOtpMisses)
+        writer.writeOptionalValue(this.syncCourse, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
+        writer.writeSequence(this.notifyOff, this.notifyOff.size, { writer, __boltffi_value_0 -> writer.writeI32(__boltffi_value_0.value) })
+        writer.writeMap(this.tuned, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) }, { writer, __boltffi_value_1 -> writer.writeI32(__boltffi_value_1) })
+        writer.writeBool(this.vtopCompact)
+        writer.writeBool(this.vtopDesktop)
+        writer.writeBool(this.semesterPicker)
+        writer.writeOptionalValue(this.outingContact, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
+        this.downloadFolder.writeTo(writer)
+        writer.writeOptionalValue(this.messTimings, { writer, __boltffi_value_0 -> writer.writeSequence(__boltffi_value_0, __boltffi_value_0.size, { writer, __boltffi_value_1 -> __boltffi_value_1.writeTo(writer) }) })
+        writer.writeOptionalValue(this.messSheet, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
+    }
+
+    internal fun toByteArray(): ByteArray {
+        val buffer = WireWriterPool.acquire(wireSize())
+        val writer = buffer.writer
+        try {
+            writeTo(writer)
+            return buffer.bytes()
+        } finally {
+            buffer.close()
+        }
+    }
+
+    companion object {
+        internal fun fromReader(reader: WireReader): Settings {
+            return Settings(
+                reader.readBool(),
+                reader.readBool(),
+                reader.readBool(),
+                reader.readOptionalValue({ reader -> OtpSource.fromValue(reader.readI32()) }),
+                reader.readBool(),
+                reader.readBool(),
+                reader.readBool(),
+                TimetableViewMode.fromValue(reader.readI32()),
+                ThemeMode.fromValue(reader.readI32()),
+                reader.readOptionalValue({ reader -> reader.readString() }),
+                reader.readBool(),
+                reader.readI32(),
+                reader.readOptionalValue({ reader -> reader.readString() }),
+                reader.readSequence({ reader -> reader.readString() }),
+                reader.readBool(),
+                reader.readBool(),
+                reader.readBool(),
+                reader.readBool(),
+                reader.readBool(),
+                reader.readBool(),
+                reader.readBool(),
+                reader.readBool(),
+                reader.readBool(),
+                reader.readBool(),
+                reader.readOptionalValue({ reader -> reader.readString() }),
+                reader.readSequence({ reader -> reader.readString() }),
+                reader.readSequence({ reader -> reader.readString() }),
+                reader.readBool(),
+                reader.readBool(),
+                reader.readI32(),
+                reader.readOptionalValue({ reader -> reader.readString() }),
+                reader.readI32(),
+                reader.readOptionalValue({ reader -> reader.readString() }),
+                reader.readSequence({ reader -> ChangeKind.fromValue(reader.readI32()) }),
+                reader.readMap({ reader -> reader.readString() }, { reader -> reader.readI32() }),
+                reader.readBool(),
+                reader.readBool(),
+                reader.readBool(),
+                reader.readOptionalValue({ reader -> reader.readString() }),
+                DownloadFolder.fromReader(reader),
+                reader.readOptionalValue({ reader -> reader.readSequence({ reader -> MealWindow.fromReader(reader) }) }),
+                reader.readOptionalValue({ reader -> reader.readString() })
+            )
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): Settings {
+            val reader = WireReader(bytes)
+            return fromReader(reader)
+        }
+    }
+
+    /**
+     * Current value of `key`, in its unit, clamped to its valid range.
+     */
+    fun tunable(key: TunableKey): Int {
+        val __boltffi_settings_wire = WireWriterPool.acquire(this.wireSize())
+        val __boltffi_settings_writer = __boltffi_settings_wire.writer
+        this.writeTo(__boltffi_settings_writer)
+        try {
+            return Native.boltffi_method_record_12vmate_domain8Settings7tunable(__boltffi_settings_wire.directBuffer(), __boltffi_settings_wire.size(), key.value)
+        } finally {
+            __boltffi_settings_wire.close()
+        }
+    }
+
+    /**
+     * Whether skip advice shows: it needs calculated insights on too.
+     */
+    fun effectiveSkipAdvice(): Boolean {
+        val __boltffi_settings_wire = WireWriterPool.acquire(this.wireSize())
+        val __boltffi_settings_writer = __boltffi_settings_wire.writer
+        this.writeTo(__boltffi_settings_writer)
+        try {
+            return Native.boltffi_method_record_12vmate_domain8Settings21effective_skip_advice(__boltffi_settings_wire.directBuffer(), __boltffi_settings_wire.size())
+        } finally {
+            __boltffi_settings_wire.close()
+        }
+    }
+
+    /**
+     * The mess timings, Breakfast to Dinner.
+     */
+    fun messWindows(): List<MealWindow> {
+        val __boltffi_settings_wire = WireWriterPool.acquire(this.wireSize())
+        val __boltffi_settings_writer = __boltffi_settings_wire.writer
+        this.writeTo(__boltffi_settings_writer)
+        try {
+            val __boltffi_result = Native.boltffi_method_record_12vmate_domain8Settings12mess_windows(__boltffi_settings_wire.directBuffer(), __boltffi_settings_wire.size()) ?: throw IllegalStateException("null buffer returned")
+            return DirectVectorCodec.readRecordList(__boltffi_result, 8, { buffer, offset -> MealWindow.fromBuffer(buffer, offset) })
+        } finally {
+            __boltffi_settings_wire.close()
+        }
+    }
+}
+
+
+/**
+ * What only the platform knows: the phone's features and the build, and the account's standing.
+ */
+data class SettingsHost(
+    val demo: Boolean,
+    /**
+     * VTOP rejected the saved password.
+     */
+    val rejected: Boolean,
+    val liveUpdates: Boolean,
+    val classMode: Boolean,
+    val assistant: Boolean,
+    val httpEngine: Boolean,
+    val debuggable: Boolean,
+    /**
+     * OTP auto-fill is set up and working, so checks in the background can sign in.
+     */
+    val otpReady: Boolean,
+    /**
+     * The OTP auto-fill row's warning, when it has one.
+     */
+    val otpWarning: String?,
+    /**
+     * Android lets the app turn Do Not Disturb on.
+     */
+    val dndAccess: Boolean,
+    /**
+     * Android shows the app's Live updates as such, not as plain notifications.
+     */
+    val livePromoted: Boolean,
+    /**
+     * The semester pages show, short ("Fall 2026-27").
+     */
+    val semester: String?
+) {
+    internal fun wireSize(): Int {
+        return 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + (this.otpWarning?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0) + 1 + 1 + 1 + (this.semester?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0)
+    }
+
+    internal fun writeTo(writer: WireWriter) {
+        writer.writeBool(this.demo)
+        writer.writeBool(this.rejected)
+        writer.writeBool(this.liveUpdates)
+        writer.writeBool(this.classMode)
+        writer.writeBool(this.assistant)
+        writer.writeBool(this.httpEngine)
+        writer.writeBool(this.debuggable)
+        writer.writeBool(this.otpReady)
+        writer.writeOptionalValue(this.otpWarning, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
+        writer.writeBool(this.dndAccess)
+        writer.writeBool(this.livePromoted)
+        writer.writeOptionalValue(this.semester, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
+    }
+
+    internal fun toByteArray(): ByteArray {
+        val buffer = WireWriterPool.acquire(wireSize())
+        val writer = buffer.writer
+        try {
+            writeTo(writer)
+            return buffer.bytes()
+        } finally {
+            buffer.close()
+        }
+    }
+
+    companion object {
+        internal fun fromReader(reader: WireReader): SettingsHost {
+            return SettingsHost(
+                reader.readBool(),
+                reader.readBool(),
+                reader.readBool(),
+                reader.readBool(),
+                reader.readBool(),
+                reader.readBool(),
+                reader.readBool(),
+                reader.readBool(),
+                reader.readOptionalValue({ reader -> reader.readString() }),
+                reader.readBool(),
+                reader.readBool(),
+                reader.readOptionalValue({ reader -> reader.readString() })
+            )
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): SettingsHost {
+            val reader = WireReader(bytes)
+            return fromReader(reader)
+        }
+    }
+}
+
+
+/**
+ * What the shell shows of the core, as one snapshot.
+ */
+data class ShellView(
+    /**
+     * Bumped on every change; a watch only ever delivers a higher one.
+     */
+    val version: ULong,
+    /**
+     * Where the app is between start and the shell.
+     */
+    val phase: AppPhase,
+    /**
+     * Who is signed in, and where their account stands.
+     */
+    val account: AccountStatus,
+    val settings: Settings,
+    /**
+     * The semester list and pick.
+     */
+    val semesters: SemesterState,
+    /**
+     * How background sync stands, read from `settings`.
+     */
+    val syncHealth: SyncHealth,
+    /**
+     * Why it is paused, as shown ("Paused: …"); None while active.
+     */
+    val syncPaused: String?,
+    /**
+     * A foreground "Fetch all" (`RunKey::FetchAll`) runs.
+     */
+    val fetchAllRunning: Boolean,
+    /**
+     * The tracked runs: running ones oldest first, then finished ones newest first.
+     */
+    val activity: List<ActivityEntry>,
+    /**
+     * Changes that came after the inbox (or their page) was last seen.
+     */
+    val unseenChanges: UInt,
+    /**
+     * The consent prompt open now.
+     */
+    val consent: ConsentAsk,
+    /**
+     * The OTP prompt open now.
+     */
+    val otp: OtpChallenge?,
+    /**
+     * Every document in the Docs library, in saved order.
+     */
+    val docs: List<Doc>,
+    /**
+     * The connected Gmail BYOK account, if any.
+     */
+    val gmail: GmailAccount?,
+    /**
+     * This phone's mail-forwarding address and setup state.
+     */
+    val forwarding: Forwarding
+) {
+    internal fun wireSize(): Int {
+        return 8 + this.phase.wireSize() + this.account.wireSize() + this.settings.wireSize() + this.semesters.wireSize() + this.syncHealth.wireSize() + 1 + (this.syncPaused?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0) + 1 + 4 + this.activity.sumOf { __boltffi_value_0 -> val __boltffi_size: kotlin.Int = __boltffi_value_0.wireSize(); __boltffi_size } + 4 + this.consent.wireSize() + 1 + (this.otp?.let { __boltffi_value_0 -> __boltffi_value_0.wireSize() } ?: 0) + 4 + this.docs.sumOf { __boltffi_value_0 -> val __boltffi_size: kotlin.Int = __boltffi_value_0.wireSize(); __boltffi_size } + 1 + (this.gmail?.let { __boltffi_value_0 -> __boltffi_value_0.wireSize() } ?: 0) + this.forwarding.wireSize()
+    }
+
+    internal fun writeTo(writer: WireWriter) {
+        writer.writeU64(this.version)
+        this.phase.writeTo(writer)
+        this.account.writeTo(writer)
+        this.settings.writeTo(writer)
+        this.semesters.writeTo(writer)
+        this.syncHealth.writeTo(writer)
+        writer.writeOptionalValue(this.syncPaused, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
+        writer.writeBool(this.fetchAllRunning)
+        writer.writeSequence(this.activity, this.activity.size, { writer, __boltffi_value_0 -> __boltffi_value_0.writeTo(writer) })
+        writer.writeU32(this.unseenChanges)
+        this.consent.writeTo(writer)
+        writer.writeOptionalValue(this.otp, { writer, __boltffi_value_0 -> __boltffi_value_0.writeTo(writer) })
+        writer.writeSequence(this.docs, this.docs.size, { writer, __boltffi_value_0 -> __boltffi_value_0.writeTo(writer) })
+        writer.writeOptionalValue(this.gmail, { writer, __boltffi_value_0 -> __boltffi_value_0.writeTo(writer) })
+        this.forwarding.writeTo(writer)
+    }
+
+    internal fun toByteArray(): ByteArray {
+        val buffer = WireWriterPool.acquire(wireSize())
+        val writer = buffer.writer
+        try {
+            writeTo(writer)
+            return buffer.bytes()
+        } finally {
+            buffer.close()
+        }
+    }
+
+    companion object {
+        internal fun fromReader(reader: WireReader): ShellView {
+            return ShellView(
+                reader.readU64(),
+                AppPhase.fromReader(reader),
+                AccountStatus.fromReader(reader),
+                Settings.fromReader(reader),
+                SemesterState.fromReader(reader),
+                SyncHealth.fromReader(reader),
+                reader.readOptionalValue({ reader -> reader.readString() }),
+                reader.readBool(),
+                reader.readSequence({ reader -> ActivityEntry.fromReader(reader) }),
+                reader.readU32(),
+                ConsentAsk.fromReader(reader),
+                reader.readOptionalValue({ reader -> OtpChallenge.fromReader(reader) }),
+                reader.readSequence({ reader -> Doc.fromReader(reader) }),
+                reader.readOptionalValue({ reader -> GmailAccount.fromReader(reader) }),
+                Forwarding.fromReader(reader)
+            )
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): ShellView {
+            val reader = WireReader(bytes)
+            return fromReader(reader)
+        }
+    }
+}
+
+
+/**
+ * A route skipped after it failed.
+ */
+data class SkippedRoute(
+    val route: Route,
+    /**
+     * Unix seconds.
+     */
+    val until: Long,
+    val reason: String
+) {
+    internal fun wireSize(): Int {
+        return 4 + 8 + 4 + Utf8Codec.maxBytes(this.reason)
+    }
+
+    internal fun writeTo(writer: WireWriter) {
+        writer.writeI32(this.route.value)
+        writer.writeI64(this.until)
+        writer.writeString(this.reason)
+    }
+
+    internal fun toByteArray(): ByteArray {
+        val buffer = WireWriterPool.acquire(wireSize())
+        val writer = buffer.writer
+        try {
+            writeTo(writer)
+            return buffer.bytes()
+        } finally {
+            buffer.close()
+        }
+    }
+
+    companion object {
+        internal fun fromReader(reader: WireReader): SkippedRoute {
+            return SkippedRoute(
+                Route.fromValue(reader.readI32()),
+                reader.readI64(),
+                reader.readString()
+            )
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): SkippedRoute {
+            val reader = WireReader(bytes)
+            return fromReader(reader)
+        }
+    }
+}
+
+
+/**
+ * On-disk representation of one saved document, preserving legacy JSON field compatibility.
+ */
+data class StoredDoc(
+    val id: String,
+    val name: String,
+    /**
+     * File name in the download folder (kind and type derive from it when omitted).
+     */
+    val `file`: String,
+    /**
+     * `None` only for a document still in app storage from before migration. Older apps wrote
+     * `""` and read a missing field as `""`, so `None` is omitted on write and `""` decodes as `None`.
+     */
+    val uri: String?,
+    /**
+     * The `DocKind` name; empty or unknown derives from [`StoredDoc::file`].
+     */
+    val kind: String,
+    val size: Long,
+    val source: String,
+    val addedAt: Long,
+    val lastOpenedAt: Long?,
+    val asMessMenu: Boolean,
+    val page: Int,
+    val zoom: Double
+) {
+    internal fun wireSize(): Int {
+        return 4 + Utf8Codec.maxBytes(this.id) + 4 + Utf8Codec.maxBytes(this.name) + 4 + Utf8Codec.maxBytes(this.`file`) + 1 + (this.uri?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0) + 4 + Utf8Codec.maxBytes(this.kind) + 8 + 4 + Utf8Codec.maxBytes(this.source) + 8 + 1 + (this.lastOpenedAt?.let { __boltffi_value_0 -> 8 } ?: 0) + 1 + 4 + 8
+    }
+
+    internal fun writeTo(writer: WireWriter) {
+        writer.writeString(this.id)
+        writer.writeString(this.name)
+        writer.writeString(this.`file`)
+        writer.writeOptionalValue(this.uri, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
+        writer.writeString(this.kind)
+        writer.writeI64(this.size)
+        writer.writeString(this.source)
+        writer.writeI64(this.addedAt)
+        writer.writeOptionalValue(this.lastOpenedAt, { writer, __boltffi_value_0 -> writer.writeI64(__boltffi_value_0) })
+        writer.writeBool(this.asMessMenu)
+        writer.writeI32(this.page)
+        writer.writeF64(this.zoom)
+    }
+
+    internal fun toByteArray(): ByteArray {
+        val buffer = WireWriterPool.acquire(wireSize())
+        val writer = buffer.writer
+        try {
+            writeTo(writer)
+            return buffer.bytes()
+        } finally {
+            buffer.close()
+        }
+    }
+
+    companion object {
+        internal fun fromReader(reader: WireReader): StoredDoc {
+            return StoredDoc(
+                reader.readString(),
+                reader.readString(),
+                reader.readString(),
+                reader.readOptionalValue({ reader -> reader.readString() }),
+                reader.readString(),
+                reader.readI64(),
+                reader.readString(),
+                reader.readI64(),
+                reader.readOptionalValue({ reader -> reader.readI64() }),
+                reader.readBool(),
+                reader.readI32(),
+                reader.readF64()
+            )
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): StoredDoc {
+            val reader = WireReader(bytes)
+            return fromReader(reader)
+        }
+    }
+}
+
+
+/**
+ * On-disk Docs index (`files/docs/index.json`): the library's sort and every document, newest last.
+ */
+data class StoredDocIndex(
+    /**
+     * The `DocSort` name; empty or unknown falls back to the default.
+     */
+    val sort: String,
+    /**
+     * Read one by one: a malformed document entry is dropped rather than the whole index.
+     */
+    val docs: List<StoredDoc>
+) {
+    internal fun wireSize(): Int {
+        return 4 + Utf8Codec.maxBytes(this.sort) + 4 + this.docs.sumOf { __boltffi_value_0 -> val __boltffi_size: kotlin.Int = __boltffi_value_0.wireSize(); __boltffi_size }
+    }
+
+    internal fun writeTo(writer: WireWriter) {
+        writer.writeString(this.sort)
+        writer.writeSequence(this.docs, this.docs.size, { writer, __boltffi_value_0 -> __boltffi_value_0.writeTo(writer) })
+    }
+
+    internal fun toByteArray(): ByteArray {
+        val buffer = WireWriterPool.acquire(wireSize())
+        val writer = buffer.writer
+        try {
+            writeTo(writer)
+            return buffer.bytes()
+        } finally {
+            buffer.close()
+        }
+    }
+
+    companion object {
+        internal fun fromReader(reader: WireReader): StoredDocIndex {
+            return StoredDocIndex(
+                reader.readString(),
+                reader.readSequence({ reader -> StoredDoc.fromReader(reader) })
+            )
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): StoredDocIndex {
+            val reader = WireReader(bytes)
+            return fromReader(reader)
+        }
+    }
+}
+
+
+/**
+ * A file the app saved in the download folder, so a folder change moves it (and only it).
+ */
+data class StoredSavedFile(
+    val uri: String,
+    val name: String,
+    val mime: String
+) {
+    internal fun wireSize(): Int {
+        return 4 + Utf8Codec.maxBytes(this.uri) + 4 + Utf8Codec.maxBytes(this.name) + 4 + Utf8Codec.maxBytes(this.mime)
+    }
+
+    internal fun writeTo(writer: WireWriter) {
+        writer.writeString(this.uri)
+        writer.writeString(this.name)
+        writer.writeString(this.mime)
+    }
+
+    internal fun toByteArray(): ByteArray {
+        val buffer = WireWriterPool.acquire(wireSize())
+        val writer = buffer.writer
+        try {
+            writeTo(writer)
+            return buffer.bytes()
+        } finally {
+            buffer.close()
+        }
+    }
+
+    companion object {
+        internal fun fromReader(reader: WireReader): StoredSavedFile {
+            return StoredSavedFile(
+                reader.readString(),
+                reader.readString(),
+                reader.readString()
+            )
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): StoredSavedFile {
+            val reader = WireReader(bytes)
+            return fromReader(reader)
+        }
+    }
+}
+
+
+/**
+ * One of "How often" checks for changes run.
+ */
+data class SyncHoursChoice(
+    val hours: Int,
+    val label: String
+) {
+    internal fun wireSize(): Int {
+        return 4 + 4 + Utf8Codec.maxBytes(this.label)
+    }
+
+    internal fun writeTo(writer: WireWriter) {
+        writer.writeI32(this.hours)
+        writer.writeString(this.label)
+    }
+
+    internal fun toByteArray(): ByteArray {
+        val buffer = WireWriterPool.acquire(wireSize())
+        val writer = buffer.writer
+        try {
+            writeTo(writer)
+            return buffer.bytes()
+        } finally {
+            buffer.close()
+        }
+    }
+
+    companion object {
+        internal fun fromReader(reader: WireReader): SyncHoursChoice {
+            return SyncHoursChoice(
+                reader.readI32(),
+                reader.readString()
+            )
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): SyncHoursChoice {
+            val reader = WireReader(bytes)
+            return fromReader(reader)
+        }
+    }
+}
+
+
+data class SyncResult(
+    val outcome: SyncOutcome,
+    val fetched: UInt,
+    val failed: UInt
+) {
+    internal fun wireSize(): Int {
+        return 4 + 4 + 4
+    }
+
+    internal fun writeTo(writer: WireWriter) {
+        writer.writeI32(this.outcome.value)
+        writer.writeU32(this.fetched)
+        writer.writeU32(this.failed)
+    }
+
+    internal fun toByteArray(): ByteArray {
+        val buffer = WireWriterPool.acquire(wireSize())
+        val writer = buffer.writer
+        try {
+            writeTo(writer)
+            return buffer.bytes()
+        } finally {
+            buffer.close()
+        }
+    }
+
+    companion object {
+        internal fun fromReader(reader: WireReader): SyncResult {
+            return SyncResult(
+                SyncOutcome.fromValue(reader.readI32()),
+                reader.readU32(),
+                reader.readU32()
+            )
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): SyncResult {
+            val reader = WireReader(bytes)
+            return fromReader(reader)
+        }
+    }
+}
+
+
+/**
+ * Metadata of one tunable, for Settings → Developer.
+ */
+data class TunableInfo(
+    val key: TunableKey,
+    val prefKey: String,
+    val title: String,
+    val unit: String,
+    val default: Int,
+    val min: Int,
+    val max: Int,
+    val note: String
+) {
+    internal fun wireSize(): Int {
+        return 4 + 4 + Utf8Codec.maxBytes(this.prefKey) + 4 + Utf8Codec.maxBytes(this.title) + 4 + Utf8Codec.maxBytes(this.unit) + 4 + 4 + 4 + 4 + Utf8Codec.maxBytes(this.note)
+    }
+
+    internal fun writeTo(writer: WireWriter) {
+        writer.writeI32(this.key.value)
+        writer.writeString(this.prefKey)
+        writer.writeString(this.title)
+        writer.writeString(this.unit)
+        writer.writeI32(this.default)
+        writer.writeI32(this.min)
+        writer.writeI32(this.max)
+        writer.writeString(this.note)
+    }
+
+    internal fun toByteArray(): ByteArray {
+        val buffer = WireWriterPool.acquire(wireSize())
+        val writer = buffer.writer
+        try {
+            writeTo(writer)
+            return buffer.bytes()
+        } finally {
+            buffer.close()
+        }
+    }
+
+    companion object {
+        internal fun fromReader(reader: WireReader): TunableInfo {
+            return TunableInfo(
+                TunableKey.fromValue(reader.readI32()),
+                reader.readString(),
+                reader.readString(),
+                reader.readString(),
+                reader.readI32(),
+                reader.readI32(),
+                reader.readI32(),
+                reader.readString()
+            )
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): TunableInfo {
+            val reader = WireReader(bytes)
+            return fromReader(reader)
+        }
+    }
+}
+
+
+data class UpdatesGuide(
+    val releases: List<GuideRelease>,
+    val features: List<GuideSection>
+) {
+    internal fun wireSize(): Int {
+        return 4 + this.releases.sumOf { __boltffi_value_0 -> val __boltffi_size: kotlin.Int = __boltffi_value_0.wireSize(); __boltffi_size } + 4 + this.features.sumOf { __boltffi_value_0 -> val __boltffi_size: kotlin.Int = __boltffi_value_0.wireSize(); __boltffi_size }
+    }
+
+    internal fun writeTo(writer: WireWriter) {
+        writer.writeSequence(this.releases, this.releases.size, { writer, __boltffi_value_0 -> __boltffi_value_0.writeTo(writer) })
+        writer.writeSequence(this.features, this.features.size, { writer, __boltffi_value_0 -> __boltffi_value_0.writeTo(writer) })
+    }
+
+    internal fun toByteArray(): ByteArray {
+        val buffer = WireWriterPool.acquire(wireSize())
+        val writer = buffer.writer
+        try {
+            writeTo(writer)
+            return buffer.bytes()
+        } finally {
+            buffer.close()
+        }
+    }
+
+    companion object {
+        internal fun fromReader(reader: WireReader): UpdatesGuide {
+            return UpdatesGuide(
+                reader.readSequence({ reader -> GuideRelease.fromReader(reader) }),
+                reader.readSequence({ reader -> GuideSection.fromReader(reader) })
+            )
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): UpdatesGuide {
+            val reader = WireReader(bytes)
+            return fromReader(reader)
+        }
+    }
+}
+
+
+data class VaultOptions(
+    val alwaysUseVault: Boolean,
+    val phoneWaitSecs: UInt,
+    val vaultTtlSecs: Long?
+) {
+    internal fun wireSize(): Int {
+        return 1 + 4 + 1 + (this.vaultTtlSecs?.let { __boltffi_value_0 -> 8 } ?: 0)
+    }
+
+    internal fun writeTo(writer: WireWriter) {
+        writer.writeBool(this.alwaysUseVault)
+        writer.writeU32(this.phoneWaitSecs)
+        writer.writeOptionalValue(this.vaultTtlSecs, { writer, __boltffi_value_0 -> writer.writeI64(__boltffi_value_0) })
+    }
+
+    internal fun toByteArray(): ByteArray {
+        val buffer = WireWriterPool.acquire(wireSize())
+        val writer = buffer.writer
+        try {
+            writeTo(writer)
+            return buffer.bytes()
+        } finally {
+            buffer.close()
+        }
+    }
+
+    companion object {
+        internal fun fromReader(reader: WireReader): VaultOptions {
+            return VaultOptions(
+                reader.readBool(),
+                reader.readU32(),
+                reader.readOptionalValue({ reader -> reader.readI64() })
+            )
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): VaultOptions {
+            val reader = WireReader(bytes)
+            return fromReader(reader)
+        }
+    }
+}
+
+
+/**
+ * A recently opened in-app VTOP sidebar page.
+ */
+data class VtopRecentPage(
+    val url: String,
+    val title: String,
+    val section: String
+) {
+    internal fun wireSize(): Int {
+        return 4 + Utf8Codec.maxBytes(this.url) + 4 + Utf8Codec.maxBytes(this.title) + 4 + Utf8Codec.maxBytes(this.section)
+    }
+
+    internal fun writeTo(writer: WireWriter) {
+        writer.writeString(this.url)
+        writer.writeString(this.title)
+        writer.writeString(this.section)
+    }
+
+    internal fun toByteArray(): ByteArray {
+        val buffer = WireWriterPool.acquire(wireSize())
+        val writer = buffer.writer
+        try {
+            writeTo(writer)
+            return buffer.bytes()
+        } finally {
+            buffer.close()
+        }
+    }
+
+    companion object {
+        internal fun fromReader(reader: WireReader): VtopRecentPage {
+            return VtopRecentPage(
+                reader.readString(),
+                reader.readString(),
+                reader.readString()
+            )
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): VtopRecentPage {
+            val reader = WireReader(bytes)
+            return fromReader(reader)
+        }
+    }
+}
+
+
+/**
+ * Signed-in URLs for the in-app VTOP WebView.
+ */
+data class WebSession(
+    val baseUrl: String,
+    val startUrl: String
+) {
+    internal fun wireSize(): Int {
+        return 4 + Utf8Codec.maxBytes(this.baseUrl) + 4 + Utf8Codec.maxBytes(this.startUrl)
+    }
+
+    internal fun writeTo(writer: WireWriter) {
+        writer.writeString(this.baseUrl)
+        writer.writeString(this.startUrl)
+    }
+
+    internal fun toByteArray(): ByteArray {
+        val buffer = WireWriterPool.acquire(wireSize())
+        val writer = buffer.writer
+        try {
+            writeTo(writer)
+            return buffer.bytes()
+        } finally {
+            buffer.close()
+        }
+    }
+
+    companion object {
+        internal fun fromReader(reader: WireReader): WebSession {
+            return WebSession(
+                reader.readString(),
+                reader.readString()
+            )
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): WebSession {
+            val reader = WireReader(bytes)
+            return fromReader(reader)
+        }
+    }
+}
+
+
+/**
+ * The semester calendar, ready to draw.
+ */
+data class AcademicCalendar(
+    val semesterId: String,
+    /**
+     * Unix seconds.
+     */
+    val updatedAt: Long,
+    /**
+     * Today in India, days since 1970-01-01; `days_left` counts from it.
+     */
+    val today: Int,
+    /**
+     * Every month from the first listed day's to the last's.
+     */
+    val months: List<CalendarMonth>,
+    /**
+     * Instructional days after today.
+     */
+    val daysLeft: Int,
+    /**
+     * The next weekday holiday from today on (Sundays are always off).
+     */
+    val nextHoliday: CalendarDay?
+) {
+    internal fun wireSize(): Int {
+        return 4 + Utf8Codec.maxBytes(this.semesterId) + 8 + 4 + 4 + this.months.sumOf { __boltffi_value_0 -> val __boltffi_size: kotlin.Int = __boltffi_value_0.wireSize(); __boltffi_size } + 4 + 1 + (this.nextHoliday?.let { __boltffi_value_0 -> __boltffi_value_0.wireSize() } ?: 0)
+    }
+
+    internal fun writeTo(writer: WireWriter) {
+        writer.writeString(this.semesterId)
+        writer.writeI64(this.updatedAt)
+        writer.writeI32(this.today)
+        writer.writeSequence(this.months, this.months.size, { writer, __boltffi_value_0 -> __boltffi_value_0.writeTo(writer) })
+        writer.writeI32(this.daysLeft)
+        writer.writeOptionalValue(this.nextHoliday, { writer, __boltffi_value_0 -> __boltffi_value_0.writeTo(writer) })
+    }
+
+    internal fun toByteArray(): ByteArray {
+        val buffer = WireWriterPool.acquire(wireSize())
+        val writer = buffer.writer
+        try {
+            writeTo(writer)
+            return buffer.bytes()
+        } finally {
+            buffer.close()
+        }
+    }
+
+    companion object {
+        internal fun fromReader(reader: WireReader): AcademicCalendar {
+            return AcademicCalendar(
+                reader.readString(),
+                reader.readI64(),
+                reader.readI32(),
+                reader.readSequence({ reader -> CalendarMonth.fromReader(reader) }),
+                reader.readI32(),
+                reader.readOptionalValue({ reader -> CalendarDay.fromReader(reader) })
+            )
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): AcademicCalendar {
+            val reader = WireReader(bytes)
+            return fromReader(reader)
+        }
+    }
+}
+
+
+/**
+ * One address as a line of text.
+ */
+data class Address(
+    val title: String,
+    val text: String
+) {
+    internal fun wireSize(): Int {
+        return 4 + Utf8Codec.maxBytes(this.title) + 4 + Utf8Codec.maxBytes(this.text)
+    }
+
+    internal fun writeTo(writer: WireWriter) {
+        writer.writeString(this.title)
+        writer.writeString(this.text)
+    }
+
+    internal fun toByteArray(): ByteArray {
+        val buffer = WireWriterPool.acquire(wireSize())
+        val writer = buffer.writer
+        try {
+            writeTo(writer)
+            return buffer.bytes()
+        } finally {
+            buffer.close()
+        }
+    }
+
+    companion object {
+        internal fun fromReader(reader: WireReader): Address {
+            return Address(
+                reader.readString(),
+                reader.readString()
+            )
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): Address {
             val reader = WireReader(bytes)
             return fromReader(reader)
         }
@@ -2457,134 +6860,6 @@ data class AttendedClass(
 }
 
 
-/**
- * Snapshot of the student's auto-fill pick and both sources' current readiness.
- */
-data class AutofillState(
-    val picked: OtpSource?,
-    val forwardingUsable: Boolean,
-    val forwardingReadyForSync: Boolean,
-    val gmailConnected: Boolean,
-    val gmailNeedsReconnect: Boolean
-) {
-    internal fun wireSize(): Int {
-        return 1 + (this.picked?.let { __boltffi_value_0 -> 4 } ?: 0) + 1 + 1 + 1 + 1
-    }
-
-    internal fun writeTo(writer: WireWriter) {
-        writer.writeOptionalValue(this.picked, { writer, __boltffi_value_0 -> writer.writeI32(__boltffi_value_0.value) })
-        writer.writeBool(this.forwardingUsable)
-        writer.writeBool(this.forwardingReadyForSync)
-        writer.writeBool(this.gmailConnected)
-        writer.writeBool(this.gmailNeedsReconnect)
-    }
-
-    internal fun toByteArray(): ByteArray {
-        val buffer = WireWriterPool.acquire(wireSize())
-        val writer = buffer.writer
-        try {
-            writeTo(writer)
-            return buffer.bytes()
-        } finally {
-            buffer.close()
-        }
-    }
-
-    companion object {
-        internal fun fromReader(reader: WireReader): AutofillState {
-            return AutofillState(
-                reader.readOptionalValue({ reader -> OtpSource.fromValue(reader.readI32()) }),
-                reader.readBool(),
-                reader.readBool(),
-                reader.readBool(),
-                reader.readBool()
-            )
-        }
-
-        internal fun fromByteArray(bytes: ByteArray): AutofillState {
-            val reader = WireReader(bytes)
-            return fromReader(reader)
-        }
-    }
-
-    /**
-     * The active pick; before the student picks one, whichever is set up (forwarding first).
-     */
-    fun selected(): OtpSource {
-        val __boltffi_autofillState_wire = WireWriterPool.acquire(this.wireSize())
-        val __boltffi_autofillState_writer = __boltffi_autofillState_wire.writer
-        this.writeTo(__boltffi_autofillState_writer)
-        try {
-            return OtpSource.fromValue(Native.boltffi_method_record_12vmate_domain13AutofillState8selected(__boltffi_autofillState_wire.directBuffer(), __boltffi_autofillState_wire.size()))
-        } finally {
-            __boltffi_autofillState_wire.close()
-        }
-    }
-
-    /**
-     * Whether `source` can currently supply OTP codes.
-     */
-    fun ready(source: OtpSource): Boolean {
-        val __boltffi_autofillState_wire = WireWriterPool.acquire(this.wireSize())
-        val __boltffi_autofillState_writer = __boltffi_autofillState_wire.writer
-        this.writeTo(__boltffi_autofillState_writer)
-        try {
-            return Native.boltffi_method_record_12vmate_domain13AutofillState5ready(__boltffi_autofillState_wire.directBuffer(), __boltffi_autofillState_wire.size(), source.value)
-        } finally {
-            __boltffi_autofillState_wire.close()
-        }
-    }
-
-    /**
-     * The source the OTP prompt reads, or `None` when the selected source isn't set up or needs
-     * reconnecting.
-     */
-    fun inUse(): OtpSource? {
-        val __boltffi_autofillState_wire = WireWriterPool.acquire(this.wireSize())
-        val __boltffi_autofillState_writer = __boltffi_autofillState_wire.writer
-        this.writeTo(__boltffi_autofillState_writer)
-        try {
-            val __boltffi_result = Native.boltffi_method_record_12vmate_domain13AutofillState6in_use(__boltffi_autofillState_wire.directBuffer(), __boltffi_autofillState_wire.size()) ?: throw IllegalStateException("null buffer returned")
-            val __boltffi_reader = WireReader(__boltffi_result)
-            return __boltffi_reader.readOptionalValue({ __boltffi_reader -> OtpSource.fromValue(__boltffi_reader.readI32()) })
-        } finally {
-            __boltffi_autofillState_wire.close()
-        }
-    }
-
-    /**
-     * Whether background sync can be enabled: OTP auto-fill is in use, and for mail forwarding,
-     * an OTP got through or Gmail's confirmation arrived.
-     */
-    fun backgroundSyncAvailable(): Boolean {
-        val __boltffi_autofillState_wire = WireWriterPool.acquire(this.wireSize())
-        val __boltffi_autofillState_writer = __boltffi_autofillState_wire.writer
-        this.writeTo(__boltffi_autofillState_writer)
-        try {
-            return Native.boltffi_method_record_12vmate_domain13AutofillState25background_sync_available(__boltffi_autofillState_wire.directBuffer(), __boltffi_autofillState_wire.size())
-        } finally {
-            __boltffi_autofillState_wire.close()
-        }
-    }
-
-    /**
-     * Why background sync can't run, or None when it can.
-     */
-    fun syncBlocked(): PauseReason? {
-        val __boltffi_autofillState_wire = WireWriterPool.acquire(this.wireSize())
-        val __boltffi_autofillState_writer = __boltffi_autofillState_wire.writer
-        this.writeTo(__boltffi_autofillState_writer)
-        try {
-            val __boltffi_result = Native.boltffi_method_record_12vmate_domain13AutofillState12sync_blocked(__boltffi_autofillState_wire.directBuffer(), __boltffi_autofillState_wire.size()) ?: throw IllegalStateException("null buffer returned")
-            val __boltffi_reader = WireReader(__boltffi_result)
-            return __boltffi_reader.readOptionalValue({ __boltffi_reader -> PauseReason.fromReader(__boltffi_reader) })
-        } finally {
-            __boltffi_autofillState_wire.close()
-        }
-    }
-}
-
-
 data class BiometricDay(
     /**
      * Days since 1970-01-01, in India.
@@ -2643,52 +6918,6 @@ data class BiometricDay(
         }
 
         internal fun fromByteArray(bytes: ByteArray): BiometricDay {
-            val reader = WireReader(bytes)
-            return fromReader(reader)
-        }
-    }
-}
-
-
-/**
- * Summary of a biometric worker run.
- */
-data class BiometricRunEnd(
-    val outcome: BiometricRun,
-    val done: UInt,
-    val total: UInt
-) {
-    internal fun wireSize(): Int {
-        return this.outcome.wireSize() + 4 + 4
-    }
-
-    internal fun writeTo(writer: WireWriter) {
-        this.outcome.writeTo(writer)
-        writer.writeU32(this.done)
-        writer.writeU32(this.total)
-    }
-
-    internal fun toByteArray(): ByteArray {
-        val buffer = WireWriterPool.acquire(wireSize())
-        val writer = buffer.writer
-        try {
-            writeTo(writer)
-            return buffer.bytes()
-        } finally {
-            buffer.close()
-        }
-    }
-
-    companion object {
-        internal fun fromReader(reader: WireReader): BiometricRunEnd {
-            return BiometricRunEnd(
-                BiometricRun.fromReader(reader),
-                reader.readU32(),
-                reader.readU32()
-            )
-        }
-
-        internal fun fromByteArray(bytes: ByteArray): BiometricRunEnd {
             val reader = WireReader(bytes)
             return fromReader(reader)
         }
@@ -3107,46 +7336,6 @@ data class Change(
 }
 
 
-data class ClassAdvice(
-    val text: String,
-    val danger: Boolean
-) {
-    internal fun wireSize(): Int {
-        return 4 + Utf8Codec.maxBytes(this.text) + 1
-    }
-
-    internal fun writeTo(writer: WireWriter) {
-        writer.writeString(this.text)
-        writer.writeBool(this.danger)
-    }
-
-    internal fun toByteArray(): ByteArray {
-        val buffer = WireWriterPool.acquire(wireSize())
-        val writer = buffer.writer
-        try {
-            writeTo(writer)
-            return buffer.bytes()
-        } finally {
-            buffer.close()
-        }
-    }
-
-    companion object {
-        internal fun fromReader(reader: WireReader): ClassAdvice {
-            return ClassAdvice(
-                reader.readString(),
-                reader.readBool()
-            )
-        }
-
-        internal fun fromByteArray(bytes: ByteArray): ClassAdvice {
-            val reader = WireReader(bytes)
-            return fromReader(reader)
-        }
-    }
-}
-
-
 data class ClassSlot(
     /**
      * 0 = Monday.
@@ -3216,58 +7405,6 @@ data class ClassSlot(
         }
 
         internal fun fromByteArray(bytes: ByteArray): ClassSlot {
-            val reader = WireReader(bytes)
-            return fromReader(reader)
-        }
-    }
-}
-
-
-data class ConnectedApps(
-    val linked: Boolean,
-    val keys: List<AccessKey>,
-    val elsewhere: List<KeyPhone>,
-    val storage: ServerStorage,
-    val semesterId: String?,
-    val push: ServerPush
-) {
-    internal fun wireSize(): Int {
-        return 1 + 4 + this.keys.sumOf { __boltffi_value_0 -> val __boltffi_size: kotlin.Int = __boltffi_value_0.wireSize(); __boltffi_size } + 4 + this.elsewhere.sumOf { __boltffi_value_0 -> val __boltffi_size: kotlin.Int = __boltffi_value_0.wireSize(); __boltffi_size } + this.storage.wireSize() + 1 + (this.semesterId?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0) + 4
-    }
-
-    internal fun writeTo(writer: WireWriter) {
-        writer.writeBool(this.linked)
-        writer.writeSequence(this.keys, this.keys.size, { writer, __boltffi_value_0 -> __boltffi_value_0.writeTo(writer) })
-        writer.writeSequence(this.elsewhere, this.elsewhere.size, { writer, __boltffi_value_0 -> __boltffi_value_0.writeTo(writer) })
-        this.storage.writeTo(writer)
-        writer.writeOptionalValue(this.semesterId, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
-        writer.writeI32(this.push.value)
-    }
-
-    internal fun toByteArray(): ByteArray {
-        val buffer = WireWriterPool.acquire(wireSize())
-        val writer = buffer.writer
-        try {
-            writeTo(writer)
-            return buffer.bytes()
-        } finally {
-            buffer.close()
-        }
-    }
-
-    companion object {
-        internal fun fromReader(reader: WireReader): ConnectedApps {
-            return ConnectedApps(
-                reader.readBool(),
-                reader.readSequence({ reader -> AccessKey.fromReader(reader) }),
-                reader.readSequence({ reader -> KeyPhone.fromReader(reader) }),
-                ServerStorage.fromReader(reader),
-                reader.readOptionalValue({ reader -> reader.readString() }),
-                ServerPush.fromValue(reader.readI32())
-            )
-        }
-
-        internal fun fromByteArray(bytes: ByteArray): ConnectedApps {
             val reader = WireReader(bytes)
             return fromReader(reader)
         }
@@ -3722,52 +7859,6 @@ data class CourseView(
 }
 
 
-/**
- * One UDP datagram received; `ip` without a scope.
- */
-data class Datagram(
-    val ip: String,
-    val port: UShort,
-    val `data`: ByteArray
-) {
-    internal fun wireSize(): Int {
-        return 4 + Utf8Codec.maxBytes(this.ip) + 2 + 4 + this.`data`.size
-    }
-
-    internal fun writeTo(writer: WireWriter) {
-        writer.writeString(this.ip)
-        writer.writeU16(this.port)
-        writer.writeBytes(this.`data`)
-    }
-
-    internal fun toByteArray(): ByteArray {
-        val buffer = WireWriterPool.acquire(wireSize())
-        val writer = buffer.writer
-        try {
-            writeTo(writer)
-            return buffer.bytes()
-        } finally {
-            buffer.close()
-        }
-    }
-
-    companion object {
-        internal fun fromReader(reader: WireReader): Datagram {
-            return Datagram(
-                reader.readString(),
-                reader.readU16(),
-                reader.readBytes()
-            )
-        }
-
-        internal fun fromByteArray(bytes: ByteArray): Datagram {
-            val reader = WireReader(bytes)
-            return fromReader(reader)
-        }
-    }
-}
-
-
 data class DayClass(
     val slot: ClassSlot,
     val state: ClassDay,
@@ -3923,189 +8014,6 @@ data class DetailSection(
 }
 
 
-/**
- * Launch-time client tuning configuration.
- */
-data class DevConfig(
-    val sessionReuseMinutes: UInt,
-    val requestTimeoutS: UInt,
-    val debuggable: Boolean,
-    val clockShiftMin: Long
-) {
-    internal fun wireSize(): Int {
-        return 4 + 4 + 1 + 8
-    }
-
-    internal fun writeTo(writer: WireWriter) {
-        writer.writeU32(this.sessionReuseMinutes)
-        writer.writeU32(this.requestTimeoutS)
-        writer.writeBool(this.debuggable)
-        writer.writeI64(this.clockShiftMin)
-    }
-
-    internal fun toByteArray(): ByteArray {
-        val buffer = WireWriterPool.acquire(wireSize())
-        val writer = buffer.writer
-        try {
-            writeTo(writer)
-            return buffer.bytes()
-        } finally {
-            buffer.close()
-        }
-    }
-
-    companion object {
-        internal fun fromReader(reader: WireReader): DevConfig {
-            return DevConfig(
-                reader.readU32(),
-                reader.readU32(),
-                reader.readBool(),
-                reader.readI64()
-            )
-        }
-
-        internal fun fromByteArray(bytes: ByteArray): DevConfig {
-            val reader = WireReader(bytes)
-            return fromReader(reader)
-        }
-    }
-}
-
-
-/**
- * One saved document in the student's download folder.
- */
-data class Doc(
-    val id: String,
-    val name: String,
-    val `file`: String,
-    /**
-     * `None` only for a document still in app storage from before migration.
-     */
-    val uri: String?,
-    val kind: DocKind,
-    val size: Long,
-    val source: String,
-    val addedAt: Long,
-    val lastOpenedAt: Long?,
-    /**
-     * A spreadsheet read as the mess menu instead of a table; the file is unchanged.
-     */
-    val asMessMenu: Boolean,
-    /**
-     * Where the viewer was left.
-     */
-    val page: Int,
-    val zoom: Double
-) {
-    internal fun wireSize(): Int {
-        return 4 + Utf8Codec.maxBytes(this.id) + 4 + Utf8Codec.maxBytes(this.name) + 4 + Utf8Codec.maxBytes(this.`file`) + 1 + (this.uri?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0) + 4 + 8 + 4 + Utf8Codec.maxBytes(this.source) + 8 + 1 + (this.lastOpenedAt?.let { __boltffi_value_0 -> 8 } ?: 0) + 1 + 4 + 8
-    }
-
-    internal fun writeTo(writer: WireWriter) {
-        writer.writeString(this.id)
-        writer.writeString(this.name)
-        writer.writeString(this.`file`)
-        writer.writeOptionalValue(this.uri, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
-        writer.writeI32(this.kind.value)
-        writer.writeI64(this.size)
-        writer.writeString(this.source)
-        writer.writeI64(this.addedAt)
-        writer.writeOptionalValue(this.lastOpenedAt, { writer, __boltffi_value_0 -> writer.writeI64(__boltffi_value_0) })
-        writer.writeBool(this.asMessMenu)
-        writer.writeI32(this.page)
-        writer.writeF64(this.zoom)
-    }
-
-    internal fun toByteArray(): ByteArray {
-        val buffer = WireWriterPool.acquire(wireSize())
-        val writer = buffer.writer
-        try {
-            writeTo(writer)
-            return buffer.bytes()
-        } finally {
-            buffer.close()
-        }
-    }
-
-    companion object {
-        internal fun fromReader(reader: WireReader): Doc {
-            return Doc(
-                reader.readString(),
-                reader.readString(),
-                reader.readString(),
-                reader.readOptionalValue({ reader -> reader.readString() }),
-                DocKind.fromValue(reader.readI32()),
-                reader.readI64(),
-                reader.readString(),
-                reader.readI64(),
-                reader.readOptionalValue({ reader -> reader.readI64() }),
-                reader.readBool(),
-                reader.readI32(),
-                reader.readF64()
-            )
-        }
-
-        internal fun fromByteArray(bytes: ByteArray): Doc {
-            val reader = WireReader(bytes)
-            return fromReader(reader)
-        }
-    }
-}
-
-
-/**
- * Result of catching up the Docs index with external folder changes.
- */
-data class DocReconcile(
-    val changed: Boolean,
-    val docs: List<Doc>,
-    val removed: UInt,
-    val renamed: UInt,
-    val added: UInt
-) {
-    internal fun wireSize(): Int {
-        return 1 + 4 + this.docs.sumOf { __boltffi_value_0 -> val __boltffi_size: kotlin.Int = __boltffi_value_0.wireSize(); __boltffi_size } + 4 + 4 + 4
-    }
-
-    internal fun writeTo(writer: WireWriter) {
-        writer.writeBool(this.changed)
-        writer.writeSequence(this.docs, this.docs.size, { writer, __boltffi_value_0 -> __boltffi_value_0.writeTo(writer) })
-        writer.writeU32(this.removed)
-        writer.writeU32(this.renamed)
-        writer.writeU32(this.added)
-    }
-
-    internal fun toByteArray(): ByteArray {
-        val buffer = WireWriterPool.acquire(wireSize())
-        val writer = buffer.writer
-        try {
-            writeTo(writer)
-            return buffer.bytes()
-        } finally {
-            buffer.close()
-        }
-    }
-
-    companion object {
-        internal fun fromReader(reader: WireReader): DocReconcile {
-            return DocReconcile(
-                reader.readBool(),
-                reader.readSequence({ reader -> Doc.fromReader(reader) }),
-                reader.readU32(),
-                reader.readU32(),
-                reader.readU32()
-            )
-        }
-
-        internal fun fromByteArray(bytes: ByteArray): DocReconcile {
-            val reader = WireReader(bytes)
-            return fromReader(reader)
-        }
-    }
-}
-
-
 data class ExamGroup(
     /**
      * "CAT-I", "FAT".
@@ -4145,46 +8053,6 @@ data class ExamGroup(
         }
 
         internal fun fromByteArray(bytes: ByteArray): ExamGroup {
-            val reader = WireReader(bytes)
-            return fromReader(reader)
-        }
-    }
-}
-
-
-data class ExamNow(
-    val paper: NowPaper,
-    val fromMs: Long
-) {
-    internal fun wireSize(): Int {
-        return this.paper.wireSize() + 8
-    }
-
-    internal fun writeTo(writer: WireWriter) {
-        this.paper.writeTo(writer)
-        writer.writeI64(this.fromMs)
-    }
-
-    internal fun toByteArray(): ByteArray {
-        val buffer = WireWriterPool.acquire(wireSize())
-        val writer = buffer.writer
-        try {
-            writeTo(writer)
-            return buffer.bytes()
-        } finally {
-            buffer.close()
-        }
-    }
-
-    companion object {
-        internal fun fromReader(reader: WireReader): ExamNow {
-            return ExamNow(
-                NowPaper.fromReader(reader),
-                reader.readI64()
-            )
-        }
-
-        internal fun fromByteArray(bytes: ByteArray): ExamNow {
             val reader = WireReader(bytes)
             return fromReader(reader)
         }
@@ -4490,280 +8358,6 @@ data class FileLink(
 }
 
 
-/**
- * Per-action trace and attendance context passed as the first argument to every Core verb.
- */
-data class FlowCtx(
-    val id: String,
-    val unattended: Boolean
-) {
-    internal fun wireSize(): Int {
-        return 4 + Utf8Codec.maxBytes(this.id) + 1
-    }
-
-    internal fun writeTo(writer: WireWriter) {
-        writer.writeString(this.id)
-        writer.writeBool(this.unattended)
-    }
-
-    internal fun toByteArray(): ByteArray {
-        val buffer = WireWriterPool.acquire(wireSize())
-        val writer = buffer.writer
-        try {
-            writeTo(writer)
-            return buffer.bytes()
-        } finally {
-            buffer.close()
-        }
-    }
-
-    companion object {
-        internal fun fromReader(reader: WireReader): FlowCtx {
-            return FlowCtx(
-                reader.readString(),
-                reader.readBool()
-            )
-        }
-
-        internal fun fromByteArray(bytes: ByteArray): FlowCtx {
-            val reader = WireReader(bytes)
-            return fromReader(reader)
-        }
-    }
-}
-
-
-/**
- * One flow's lines at the asked level, and how VTOP's answers came.
- */
-data class FlowDetail(
-    val summary: FlowSummary,
-    val lines: List<LogLine>,
-    /**
-     * "Direct", "Proxy", "Server" or "UDP": the flow's last route used.
-     */
-    val route: String?,
-    /**
-     * "Proxy failed → Direct" after a fallback.
-     */
-    val fallback: String?
-) {
-    internal fun wireSize(): Int {
-        return this.summary.wireSize() + 4 + this.lines.sumOf { __boltffi_value_0 -> val __boltffi_size: kotlin.Int = __boltffi_value_0.wireSize(); __boltffi_size } + 1 + (this.route?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0) + 1 + (this.fallback?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0)
-    }
-
-    internal fun writeTo(writer: WireWriter) {
-        this.summary.writeTo(writer)
-        writer.writeSequence(this.lines, this.lines.size, { writer, __boltffi_value_0 -> __boltffi_value_0.writeTo(writer) })
-        writer.writeOptionalValue(this.route, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
-        writer.writeOptionalValue(this.fallback, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
-    }
-
-    internal fun toByteArray(): ByteArray {
-        val buffer = WireWriterPool.acquire(wireSize())
-        val writer = buffer.writer
-        try {
-            writeTo(writer)
-            return buffer.bytes()
-        } finally {
-            buffer.close()
-        }
-    }
-
-    companion object {
-        internal fun fromReader(reader: WireReader): FlowDetail {
-            return FlowDetail(
-                FlowSummary.fromReader(reader),
-                reader.readSequence({ reader -> LogLine.fromReader(reader) }),
-                reader.readOptionalValue({ reader -> reader.readString() }),
-                reader.readOptionalValue({ reader -> reader.readString() })
-            )
-        }
-
-        internal fun fromByteArray(bytes: ByteArray): FlowDetail {
-            val reader = WireReader(bytes)
-            return fromReader(reader)
-        }
-    }
-}
-
-
-/**
- * A flow as the Inspector lists it.
- */
-data class FlowSummary(
-    val id: String,
-    val name: String,
-    val startT: Long,
-    /**
-     * None while it runs, or when its end line is missing.
-     */
-    val ms: Long?,
-    val outcome: String?,
-    /**
-     * How many lines it logged.
-     */
-    val lines: UInt,
-    /**
-     * "src: msg" of its last warning or error.
-     */
-    val lastWarning: String?
-) {
-    internal fun wireSize(): Int {
-        return 4 + Utf8Codec.maxBytes(this.id) + 4 + Utf8Codec.maxBytes(this.name) + 8 + 1 + (this.ms?.let { __boltffi_value_0 -> 8 } ?: 0) + 1 + (this.outcome?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0) + 4 + 1 + (this.lastWarning?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0)
-    }
-
-    internal fun writeTo(writer: WireWriter) {
-        writer.writeString(this.id)
-        writer.writeString(this.name)
-        writer.writeI64(this.startT)
-        writer.writeOptionalValue(this.ms, { writer, __boltffi_value_0 -> writer.writeI64(__boltffi_value_0) })
-        writer.writeOptionalValue(this.outcome, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
-        writer.writeU32(this.lines)
-        writer.writeOptionalValue(this.lastWarning, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
-    }
-
-    internal fun toByteArray(): ByteArray {
-        val buffer = WireWriterPool.acquire(wireSize())
-        val writer = buffer.writer
-        try {
-            writeTo(writer)
-            return buffer.bytes()
-        } finally {
-            buffer.close()
-        }
-    }
-
-    companion object {
-        internal fun fromReader(reader: WireReader): FlowSummary {
-            return FlowSummary(
-                reader.readString(),
-                reader.readString(),
-                reader.readI64(),
-                reader.readOptionalValue({ reader -> reader.readI64() }),
-                reader.readOptionalValue({ reader -> reader.readString() }),
-                reader.readU32(),
-                reader.readOptionalValue({ reader -> reader.readString() })
-            )
-        }
-
-        internal fun fromByteArray(bytes: ByteArray): FlowSummary {
-            val reader = WireReader(bytes)
-            return fromReader(reader)
-        }
-    }
-}
-
-
-/**
- * One file observed in the download folder by a SAF listing, for [`reconcile_docs`].
- */
-data class FolderFile(
-    val uri: String,
-    val name: String,
-    val size: Long
-) {
-    internal fun wireSize(): Int {
-        return 4 + Utf8Codec.maxBytes(this.uri) + 4 + Utf8Codec.maxBytes(this.name) + 8
-    }
-
-    internal fun writeTo(writer: WireWriter) {
-        writer.writeString(this.uri)
-        writer.writeString(this.name)
-        writer.writeI64(this.size)
-    }
-
-    internal fun toByteArray(): ByteArray {
-        val buffer = WireWriterPool.acquire(wireSize())
-        val writer = buffer.writer
-        try {
-            writeTo(writer)
-            return buffer.bytes()
-        } finally {
-            buffer.close()
-        }
-    }
-
-    companion object {
-        internal fun fromReader(reader: WireReader): FolderFile {
-            return FolderFile(
-                reader.readString(),
-                reader.readString(),
-                reader.readI64()
-            )
-        }
-
-        internal fun fromByteArray(bytes: ByteArray): FolderFile {
-            val reader = WireReader(bytes)
-            return fromReader(reader)
-        }
-    }
-}
-
-
-/**
- * What forwarding at a given [`ForwardingReadiness`] can be used for.
- */
-data class ForwardingUses(
-    val usableForAutofill: Boolean,
-    val readyForSync: Boolean
-) {
-    internal fun wireSize(): Int {
-        return 2
-    }
-
-    internal fun writeTo(writer: WireWriter) {
-        writer.writeBool(usableForAutofill)
-        writer.writeBool(readyForSync)
-    }
-    internal fun toByteArray(): ByteArray {
-        val buffer = java.nio.ByteBuffer
-            .allocate(STRUCT_SIZE)
-            .order(java.nio.ByteOrder.nativeOrder())
-        writeTo(buffer, 0)
-        return buffer.array()
-    }
-
-    internal fun toDirectBuffer(): java.nio.ByteBuffer {
-        val buffer = java.nio.ByteBuffer
-            .allocateDirect(STRUCT_SIZE)
-            .order(java.nio.ByteOrder.nativeOrder())
-        writeTo(buffer, 0)
-        return buffer
-    }
-
-    internal fun writeTo(buffer: java.nio.ByteBuffer, offset: Int) {
-        buffer.put(offset, if (usableForAutofill) 1.toByte() else 0.toByte())
-        buffer.put(offset + 1, if (readyForSync) 1.toByte() else 0.toByte())
-    }
-
-    companion object {
-        internal const val STRUCT_SIZE: Int = 2
-        internal fun fromReader(reader: WireReader): ForwardingUses {
-            return ForwardingUses(
-                reader.readBool(),
-                reader.readBool()
-            )
-        }
-
-        internal fun fromByteArray(bytes: ByteArray): ForwardingUses {
-            require(bytes.size == STRUCT_SIZE)
-            val buffer = java.nio.ByteBuffer
-                .wrap(bytes)
-                .order(java.nio.ByteOrder.nativeOrder())
-            return fromBuffer(buffer, 0)
-        }
-
-        internal fun fromBuffer(buffer: java.nio.ByteBuffer, offset: Int): ForwardingUses {
-            return ForwardingUses(
-                buffer.`get`(offset) != 0.toByte(),
-                buffer.`get`(offset + 1) != 0.toByte()
-            )
-        }
-    }
-}
-
-
 data class GeneralOuting(
     /**
      * Unix seconds.
@@ -5052,257 +8646,6 @@ data class GeneralOutingTimes(
         }
 
         internal fun fromByteArray(bytes: ByteArray): GeneralOutingTimes {
-            val reader = WireReader(bytes)
-            return fromReader(reader)
-        }
-    }
-}
-
-
-/**
- * The connected Gmail account for OTP auto-fill.
- */
-data class GmailAccount(
-    val email: String,
-    val client: GmailClient,
-    val refreshToken: String,
-    val deleteAfterReading: Boolean,
-    /**
-     * When Google ends the grant (unix ms); 0 when unset.
-     */
-    val grantEndsAtMs: Long,
-    val ended: Boolean,
-    val needsReconnect: Boolean,
-    val daysLeft: Long?
-) {
-    internal fun wireSize(): Int {
-        return 4 + Utf8Codec.maxBytes(this.email) + this.client.wireSize() + 4 + Utf8Codec.maxBytes(this.refreshToken) + 1 + 8 + 1 + 1 + 1 + (this.daysLeft?.let { __boltffi_value_0 -> 8 } ?: 0)
-    }
-
-    internal fun writeTo(writer: WireWriter) {
-        writer.writeString(this.email)
-        this.client.writeTo(writer)
-        writer.writeString(this.refreshToken)
-        writer.writeBool(this.deleteAfterReading)
-        writer.writeI64(this.grantEndsAtMs)
-        writer.writeBool(this.ended)
-        writer.writeBool(this.needsReconnect)
-        writer.writeOptionalValue(this.daysLeft, { writer, __boltffi_value_0 -> writer.writeI64(__boltffi_value_0) })
-    }
-
-    internal fun toByteArray(): ByteArray {
-        val buffer = WireWriterPool.acquire(wireSize())
-        val writer = buffer.writer
-        try {
-            writeTo(writer)
-            return buffer.bytes()
-        } finally {
-            buffer.close()
-        }
-    }
-
-    companion object {
-        internal fun fromReader(reader: WireReader): GmailAccount {
-            return GmailAccount(
-                reader.readString(),
-                GmailClient.fromReader(reader),
-                reader.readString(),
-                reader.readBool(),
-                reader.readI64(),
-                reader.readBool(),
-                reader.readBool(),
-                reader.readOptionalValue({ reader -> reader.readI64() })
-            )
-        }
-
-        internal fun fromByteArray(bytes: ByteArray): GmailAccount {
-            val reader = WireReader(bytes)
-            return fromReader(reader)
-        }
-    }
-}
-
-
-/**
- * A Desktop-app OAuth client from Google Cloud's JSON.
- */
-data class GmailClient(
-    val id: String,
-    val secret: String?,
-    val project: String
-) {
-    internal fun wireSize(): Int {
-        return 4 + Utf8Codec.maxBytes(this.id) + 1 + (this.secret?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0) + 4 + Utf8Codec.maxBytes(this.project)
-    }
-
-    internal fun writeTo(writer: WireWriter) {
-        writer.writeString(this.id)
-        writer.writeOptionalValue(this.secret, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
-        writer.writeString(this.project)
-    }
-
-    internal fun toByteArray(): ByteArray {
-        val buffer = WireWriterPool.acquire(wireSize())
-        val writer = buffer.writer
-        try {
-            writeTo(writer)
-            return buffer.bytes()
-        } finally {
-            buffer.close()
-        }
-    }
-
-    companion object {
-        internal fun fromReader(reader: WireReader): GmailClient {
-            return GmailClient(
-                reader.readString(),
-                reader.readOptionalValue({ reader -> reader.readString() }),
-                reader.readString()
-            )
-        }
-
-        internal fun fromByteArray(bytes: ByteArray): GmailClient {
-            val reader = WireReader(bytes)
-            return fromReader(reader)
-        }
-    }
-}
-
-
-/**
- * Gmail's "confirm forwarding" mail.
- */
-data class GmailConfirmation(
-    val confirmBy: ConfirmBy,
-    val requester: String?,
-    val sentAt: Long,
-    val from: ConfirmFrom
-) {
-    internal fun wireSize(): Int {
-        return this.confirmBy.wireSize() + 1 + (this.requester?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0) + 8 + 4
-    }
-
-    internal fun writeTo(writer: WireWriter) {
-        this.confirmBy.writeTo(writer)
-        writer.writeOptionalValue(this.requester, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
-        writer.writeI64(this.sentAt)
-        writer.writeI32(this.from.value)
-    }
-
-    internal fun toByteArray(): ByteArray {
-        val buffer = WireWriterPool.acquire(wireSize())
-        val writer = buffer.writer
-        try {
-            writeTo(writer)
-            return buffer.bytes()
-        } finally {
-            buffer.close()
-        }
-    }
-
-    companion object {
-        internal fun fromReader(reader: WireReader): GmailConfirmation {
-            return GmailConfirmation(
-                ConfirmBy.fromReader(reader),
-                reader.readOptionalValue({ reader -> reader.readString() }),
-                reader.readI64(),
-                ConfirmFrom.fromValue(reader.readI32())
-            )
-        }
-
-        internal fun fromByteArray(bytes: ByteArray): GmailConfirmation {
-            val reader = WireReader(bytes)
-            return fromReader(reader)
-        }
-    }
-}
-
-
-/**
- * Gmail OAuth grant handed to the server for offline sign-in.
- */
-data class GmailGrant(
-    val refreshToken: String,
-    val clientId: String,
-    val clientSecret: String?,
-    val deleteAfterReading: Boolean
-) {
-    internal fun wireSize(): Int {
-        return 4 + Utf8Codec.maxBytes(this.refreshToken) + 4 + Utf8Codec.maxBytes(this.clientId) + 1 + (this.clientSecret?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0) + 1
-    }
-
-    internal fun writeTo(writer: WireWriter) {
-        writer.writeString(this.refreshToken)
-        writer.writeString(this.clientId)
-        writer.writeOptionalValue(this.clientSecret, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
-        writer.writeBool(this.deleteAfterReading)
-    }
-
-    internal fun toByteArray(): ByteArray {
-        val buffer = WireWriterPool.acquire(wireSize())
-        val writer = buffer.writer
-        try {
-            writeTo(writer)
-            return buffer.bytes()
-        } finally {
-            buffer.close()
-        }
-    }
-
-    companion object {
-        internal fun fromReader(reader: WireReader): GmailGrant {
-            return GmailGrant(
-                reader.readString(),
-                reader.readString(),
-                reader.readOptionalValue({ reader -> reader.readString() }),
-                reader.readBool()
-            )
-        }
-
-        internal fun fromByteArray(bytes: ByteArray): GmailGrant {
-            val reader = WireReader(bytes)
-            return fromReader(reader)
-        }
-    }
-}
-
-
-/**
- * An OTP code extracted from Gmail.
- */
-data class GmailOtp(
-    val code: String,
-    val messageId: String
-) {
-    internal fun wireSize(): Int {
-        return 4 + Utf8Codec.maxBytes(this.code) + 4 + Utf8Codec.maxBytes(this.messageId)
-    }
-
-    internal fun writeTo(writer: WireWriter) {
-        writer.writeString(this.code)
-        writer.writeString(this.messageId)
-    }
-
-    internal fun toByteArray(): ByteArray {
-        val buffer = WireWriterPool.acquire(wireSize())
-        val writer = buffer.writer
-        try {
-            writeTo(writer)
-            return buffer.bytes()
-        } finally {
-            buffer.close()
-        }
-    }
-
-    companion object {
-        internal fun fromReader(reader: WireReader): GmailOtp {
-            return GmailOtp(
-                reader.readString(),
-                reader.readString()
-            )
-        }
-
-        internal fun fromByteArray(bytes: ByteArray): GmailOtp {
             val reader = WireReader(bytes)
             return fromReader(reader)
         }
@@ -5968,342 +9311,6 @@ data class Grades(
 }
 
 
-data class GuideNote(
-    val icon: String,
-    val tone: String,
-    val text: String
-) {
-    internal fun wireSize(): Int {
-        return 4 + Utf8Codec.maxBytes(this.icon) + 4 + Utf8Codec.maxBytes(this.tone) + 4 + Utf8Codec.maxBytes(this.text)
-    }
-
-    internal fun writeTo(writer: WireWriter) {
-        writer.writeString(this.icon)
-        writer.writeString(this.tone)
-        writer.writeString(this.text)
-    }
-
-    internal fun toByteArray(): ByteArray {
-        val buffer = WireWriterPool.acquire(wireSize())
-        val writer = buffer.writer
-        try {
-            writeTo(writer)
-            return buffer.bytes()
-        } finally {
-            buffer.close()
-        }
-    }
-
-    companion object {
-        internal fun fromReader(reader: WireReader): GuideNote {
-            return GuideNote(
-                reader.readString(),
-                reader.readString(),
-                reader.readString()
-            )
-        }
-
-        internal fun fromByteArray(bytes: ByteArray): GuideNote {
-            val reader = WireReader(bytes)
-            return fromReader(reader)
-        }
-    }
-}
-
-
-data class GuidePage(
-    val title: String,
-    val body: String,
-    val note: GuideNote?,
-    val shot: String?,
-    val caption: String?
-) {
-    internal fun wireSize(): Int {
-        return 4 + Utf8Codec.maxBytes(this.title) + 4 + Utf8Codec.maxBytes(this.body) + 1 + (this.note?.let { __boltffi_value_0 -> __boltffi_value_0.wireSize() } ?: 0) + 1 + (this.shot?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0) + 1 + (this.caption?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0)
-    }
-
-    internal fun writeTo(writer: WireWriter) {
-        writer.writeString(this.title)
-        writer.writeString(this.body)
-        writer.writeOptionalValue(this.note, { writer, __boltffi_value_0 -> __boltffi_value_0.writeTo(writer) })
-        writer.writeOptionalValue(this.shot, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
-        writer.writeOptionalValue(this.caption, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
-    }
-
-    internal fun toByteArray(): ByteArray {
-        val buffer = WireWriterPool.acquire(wireSize())
-        val writer = buffer.writer
-        try {
-            writeTo(writer)
-            return buffer.bytes()
-        } finally {
-            buffer.close()
-        }
-    }
-
-    companion object {
-        internal fun fromReader(reader: WireReader): GuidePage {
-            return GuidePage(
-                reader.readString(),
-                reader.readString(),
-                reader.readOptionalValue({ reader -> GuideNote.fromReader(reader) }),
-                reader.readOptionalValue({ reader -> reader.readString() }),
-                reader.readOptionalValue({ reader -> reader.readString() })
-            )
-        }
-
-        internal fun fromByteArray(bytes: ByteArray): GuidePage {
-            val reader = WireReader(bytes)
-            return fromReader(reader)
-        }
-    }
-}
-
-
-data class GuideRelease(
-    val version: String,
-    val summary: String,
-    val sections: List<GuideSection>
-) {
-    internal fun wireSize(): Int {
-        return 4 + Utf8Codec.maxBytes(this.version) + 4 + Utf8Codec.maxBytes(this.summary) + 4 + this.sections.sumOf { __boltffi_value_0 -> val __boltffi_size: kotlin.Int = __boltffi_value_0.wireSize(); __boltffi_size }
-    }
-
-    internal fun writeTo(writer: WireWriter) {
-        writer.writeString(this.version)
-        writer.writeString(this.summary)
-        writer.writeSequence(this.sections, this.sections.size, { writer, __boltffi_value_0 -> __boltffi_value_0.writeTo(writer) })
-    }
-
-    internal fun toByteArray(): ByteArray {
-        val buffer = WireWriterPool.acquire(wireSize())
-        val writer = buffer.writer
-        try {
-            writeTo(writer)
-            return buffer.bytes()
-        } finally {
-            buffer.close()
-        }
-    }
-
-    companion object {
-        internal fun fromReader(reader: WireReader): GuideRelease {
-            return GuideRelease(
-                reader.readString(),
-                reader.readString(),
-                reader.readSequence({ reader -> GuideSection.fromReader(reader) })
-            )
-        }
-
-        internal fun fromByteArray(bytes: ByteArray): GuideRelease {
-            val reader = WireReader(bytes)
-            return fromReader(reader)
-        }
-    }
-}
-
-
-data class GuideSection(
-    val title: String,
-    val items: List<String>
-) {
-    internal fun wireSize(): Int {
-        return 4 + Utf8Codec.maxBytes(this.title) + 4 + this.items.sumOf { __boltffi_value_0 -> val __boltffi_size: kotlin.Int = 4 + Utf8Codec.maxBytes(__boltffi_value_0); __boltffi_size }
-    }
-
-    internal fun writeTo(writer: WireWriter) {
-        writer.writeString(this.title)
-        writer.writeSequence(this.items, this.items.size, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
-    }
-
-    internal fun toByteArray(): ByteArray {
-        val buffer = WireWriterPool.acquire(wireSize())
-        val writer = buffer.writer
-        try {
-            writeTo(writer)
-            return buffer.bytes()
-        } finally {
-            buffer.close()
-        }
-    }
-
-    companion object {
-        internal fun fromReader(reader: WireReader): GuideSection {
-            return GuideSection(
-                reader.readString(),
-                reader.readSequence({ reader -> reader.readString() })
-            )
-        }
-
-        internal fun fromByteArray(bytes: ByteArray): GuideSection {
-            val reader = WireReader(bytes)
-            return fromReader(reader)
-        }
-    }
-}
-
-
-/**
- * What the approve sheet asks about: a connected app's request for this phone's session.
- */
-data class HandoverAsk(
-    val requestId: String,
-    /**
-     * None when the server no longer lists the request or didn't say.
-     */
-    val asker: HandoverAsker?,
-    /**
-     * Unix ms; None when the server didn't say.
-     */
-    val askedAt: Long?,
-    /**
-     * Unix ms; None when the server no longer lists the request.
-     */
-    val expiresAt: Long?,
-    /**
-     * The host the session goes through ("vmate.aster0.dev").
-     */
-    val server: String
-) {
-    internal fun wireSize(): Int {
-        return 4 + Utf8Codec.maxBytes(this.requestId) + 1 + (this.asker?.let { __boltffi_value_0 -> __boltffi_value_0.wireSize() } ?: 0) + 1 + (this.askedAt?.let { __boltffi_value_0 -> 8 } ?: 0) + 1 + (this.expiresAt?.let { __boltffi_value_0 -> 8 } ?: 0) + 4 + Utf8Codec.maxBytes(this.server)
-    }
-
-    internal fun writeTo(writer: WireWriter) {
-        writer.writeString(this.requestId)
-        writer.writeOptionalValue(this.asker, { writer, __boltffi_value_0 -> __boltffi_value_0.writeTo(writer) })
-        writer.writeOptionalValue(this.askedAt, { writer, __boltffi_value_0 -> writer.writeI64(__boltffi_value_0) })
-        writer.writeOptionalValue(this.expiresAt, { writer, __boltffi_value_0 -> writer.writeI64(__boltffi_value_0) })
-        writer.writeString(this.server)
-    }
-
-    internal fun toByteArray(): ByteArray {
-        val buffer = WireWriterPool.acquire(wireSize())
-        val writer = buffer.writer
-        try {
-            writeTo(writer)
-            return buffer.bytes()
-        } finally {
-            buffer.close()
-        }
-    }
-
-    companion object {
-        internal fun fromReader(reader: WireReader): HandoverAsk {
-            return HandoverAsk(
-                reader.readString(),
-                reader.readOptionalValue({ reader -> HandoverAsker.fromReader(reader) }),
-                reader.readOptionalValue({ reader -> reader.readI64() }),
-                reader.readOptionalValue({ reader -> reader.readI64() }),
-                reader.readString()
-            )
-        }
-
-        internal fun fromByteArray(bytes: ByteArray): HandoverAsk {
-            val reader = WireReader(bytes)
-            return fromReader(reader)
-        }
-    }
-}
-
-
-/**
- * The key that asked for a session, and from where: the approve sheet and the notification
- * show it.
- */
-data class HandoverAsker(
-    /**
-     * The key's name ("Chrome on MacBook", "Claude").
-     */
-    val keyLabel: String,
-    val via: KeyKind,
-    /**
-     * The address it asked from (an AI app's as our engine saw it on `/mcp`); None when the
-     * server didn't see one.
-     */
-    val ip: AskerIp?
-) {
-    internal fun wireSize(): Int {
-        return 4 + Utf8Codec.maxBytes(this.keyLabel) + 4 + 1 + (this.ip?.let { __boltffi_value_0 -> __boltffi_value_0.wireSize() } ?: 0)
-    }
-
-    internal fun writeTo(writer: WireWriter) {
-        writer.writeString(this.keyLabel)
-        writer.writeI32(this.via.value)
-        writer.writeOptionalValue(this.ip, { writer, __boltffi_value_0 -> __boltffi_value_0.writeTo(writer) })
-    }
-
-    internal fun toByteArray(): ByteArray {
-        val buffer = WireWriterPool.acquire(wireSize())
-        val writer = buffer.writer
-        try {
-            writeTo(writer)
-            return buffer.bytes()
-        } finally {
-            buffer.close()
-        }
-    }
-
-    companion object {
-        internal fun fromReader(reader: WireReader): HandoverAsker {
-            return HandoverAsker(
-                reader.readString(),
-                KeyKind.fromValue(reader.readI32()),
-                reader.readOptionalValue({ reader -> AskerIp.fromReader(reader) })
-            )
-        }
-
-        internal fun fromByteArray(bytes: ByteArray): HandoverAsker {
-            val reader = WireReader(bytes)
-            return fromReader(reader)
-        }
-    }
-}
-
-
-/**
- * One HTTP header; a name can repeat (`Set-Cookie`).
- */
-data class Header(
-    val name: String,
-    val value: String
-) {
-    internal fun wireSize(): Int {
-        return 4 + Utf8Codec.maxBytes(this.name) + 4 + Utf8Codec.maxBytes(this.value)
-    }
-
-    internal fun writeTo(writer: WireWriter) {
-        writer.writeString(this.name)
-        writer.writeString(this.value)
-    }
-
-    internal fun toByteArray(): ByteArray {
-        val buffer = WireWriterPool.acquire(wireSize())
-        val writer = buffer.writer
-        try {
-            writeTo(writer)
-            return buffer.bytes()
-        } finally {
-            buffer.close()
-        }
-    }
-
-    companion object {
-        internal fun fromReader(reader: WireReader): Header {
-            return Header(
-                reader.readString(),
-                reader.readString()
-            )
-        }
-
-        internal fun fromByteArray(bytes: ByteArray): Header {
-            val reader = WireReader(bytes)
-            return fromReader(reader)
-        }
-    }
-}
-
-
 data class HistoryCourse(
     /**
      * Unique in the history.
@@ -6414,254 +9421,6 @@ data class Hostel(
 }
 
 
-/**
- * One HTTP hop, headers final: the transport adds no cookies and follows no redirects.
- * No `Debug`: headers carry cookies, the body a password or OTP.
- */
-data class HttpRequest(
-    val method: String,
-    val url: String,
-    val headers: List<Header>,
-    val body: ByteArray,
-    /**
-     * The whole hop, body included.
-     */
-    val timeoutMs: UInt,
-    val connectTimeoutMs: UInt,
-    /**
-     * A download: write the body to this file (created or truncated) and answer with
-     * [`HttpResponse::saved_size`] and no body.
-     */
-    val downloadTo: String?
-) {
-    internal fun wireSize(): Int {
-        return 4 + Utf8Codec.maxBytes(this.method) + 4 + Utf8Codec.maxBytes(this.url) + 4 + this.headers.sumOf { __boltffi_value_0 -> val __boltffi_size: kotlin.Int = __boltffi_value_0.wireSize(); __boltffi_size } + 4 + this.body.size + 4 + 4 + 1 + (this.downloadTo?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0)
-    }
-
-    internal fun writeTo(writer: WireWriter) {
-        writer.writeString(this.method)
-        writer.writeString(this.url)
-        writer.writeSequence(this.headers, this.headers.size, { writer, __boltffi_value_0 -> __boltffi_value_0.writeTo(writer) })
-        writer.writeBytes(this.body)
-        writer.writeU32(this.timeoutMs)
-        writer.writeU32(this.connectTimeoutMs)
-        writer.writeOptionalValue(this.downloadTo, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
-    }
-
-    internal fun toByteArray(): ByteArray {
-        val buffer = WireWriterPool.acquire(wireSize())
-        val writer = buffer.writer
-        try {
-            writeTo(writer)
-            return buffer.bytes()
-        } finally {
-            buffer.close()
-        }
-    }
-
-    companion object {
-        internal fun fromReader(reader: WireReader): HttpRequest {
-            return HttpRequest(
-                reader.readString(),
-                reader.readString(),
-                reader.readSequence({ reader -> Header.fromReader(reader) }),
-                reader.readBytes(),
-                reader.readU32(),
-                reader.readU32(),
-                reader.readOptionalValue({ reader -> reader.readString() })
-            )
-        }
-
-        internal fun fromByteArray(bytes: ByteArray): HttpRequest {
-            val reader = WireReader(bytes)
-            return fromReader(reader)
-        }
-    }
-}
-
-
-/**
- * The HTTP answer as it came (a 3xx too), every header kept, the body decompressed.
- * `url` is the request's.
- */
-data class HttpResponse(
-    val status: UShort,
-    val headers: List<Header>,
-    val url: String,
-    val body: ByteArray,
-    /**
-     * The body's size when it went to [`HttpRequest::download_to`].
-     */
-    val savedSize: ULong?
-) {
-    internal fun wireSize(): Int {
-        return 2 + 4 + this.headers.sumOf { __boltffi_value_0 -> val __boltffi_size: kotlin.Int = __boltffi_value_0.wireSize(); __boltffi_size } + 4 + Utf8Codec.maxBytes(this.url) + 4 + this.body.size + 1 + (this.savedSize?.let { __boltffi_value_0 -> 8 } ?: 0)
-    }
-
-    internal fun writeTo(writer: WireWriter) {
-        writer.writeU16(this.status)
-        writer.writeSequence(this.headers, this.headers.size, { writer, __boltffi_value_0 -> __boltffi_value_0.writeTo(writer) })
-        writer.writeString(this.url)
-        writer.writeBytes(this.body)
-        writer.writeOptionalValue(this.savedSize, { writer, __boltffi_value_0 -> writer.writeU64(__boltffi_value_0) })
-    }
-
-    internal fun toByteArray(): ByteArray {
-        val buffer = WireWriterPool.acquire(wireSize())
-        val writer = buffer.writer
-        try {
-            writeTo(writer)
-            return buffer.bytes()
-        } finally {
-            buffer.close()
-        }
-    }
-
-    companion object {
-        internal fun fromReader(reader: WireReader): HttpResponse {
-            return HttpResponse(
-                reader.readU16(),
-                reader.readSequence({ reader -> Header.fromReader(reader) }),
-                reader.readString(),
-                reader.readBytes(),
-                reader.readOptionalValue({ reader -> reader.readU64() })
-            )
-        }
-
-        internal fun fromByteArray(bytes: ByteArray): HttpResponse {
-            val reader = WireReader(bytes)
-            return fromReader(reader)
-        }
-    }
-}
-
-
-data class KeyPhone(
-    val owner: KeyOwner,
-    val keys: UInt
-) {
-    internal fun wireSize(): Int {
-        return this.owner.wireSize() + 4
-    }
-
-    internal fun writeTo(writer: WireWriter) {
-        this.owner.writeTo(writer)
-        writer.writeU32(this.keys)
-    }
-
-    internal fun toByteArray(): ByteArray {
-        val buffer = WireWriterPool.acquire(wireSize())
-        val writer = buffer.writer
-        try {
-            writeTo(writer)
-            return buffer.bytes()
-        } finally {
-            buffer.close()
-        }
-    }
-
-    companion object {
-        internal fun fromReader(reader: WireReader): KeyPhone {
-            return KeyPhone(
-                KeyOwner.fromReader(reader),
-                reader.readU32()
-            )
-        }
-
-        internal fun fromByteArray(bytes: ByteArray): KeyPhone {
-            val reader = WireReader(bytes)
-            return fromReader(reader)
-        }
-    }
-}
-
-
-data class KeyUse(
-    val at: Long,
-    val via: KeyKind
-) {
-    internal fun wireSize(): Int {
-        return 8 + 4
-    }
-
-    internal fun writeTo(writer: WireWriter) {
-        writer.writeI64(this.at)
-        writer.writeI32(this.via.value)
-    }
-
-    internal fun toByteArray(): ByteArray {
-        val buffer = WireWriterPool.acquire(wireSize())
-        val writer = buffer.writer
-        try {
-            writeTo(writer)
-            return buffer.bytes()
-        } finally {
-            buffer.close()
-        }
-    }
-
-    companion object {
-        internal fun fromReader(reader: WireReader): KeyUse {
-            return KeyUse(
-                reader.readI64(),
-                KeyKind.fromValue(reader.readI32())
-            )
-        }
-
-        internal fun fromByteArray(bytes: ByteArray): KeyUse {
-            val reader = WireReader(bytes)
-            return fromReader(reader)
-        }
-    }
-}
-
-
-/**
- * The route VTOP's last answer came by, and when.
- */
-data class LastRouteUse(
-    val route: Route,
-    /**
-     * Unix seconds.
-     */
-    val at: Long
-) {
-    internal fun wireSize(): Int {
-        return 4 + 8
-    }
-
-    internal fun writeTo(writer: WireWriter) {
-        writer.writeI32(this.route.value)
-        writer.writeI64(this.at)
-    }
-
-    internal fun toByteArray(): ByteArray {
-        val buffer = WireWriterPool.acquire(wireSize())
-        val writer = buffer.writer
-        try {
-            writeTo(writer)
-            return buffer.bytes()
-        } finally {
-            buffer.close()
-        }
-    }
-
-    companion object {
-        internal fun fromReader(reader: WireReader): LastRouteUse {
-            return LastRouteUse(
-                Route.fromValue(reader.readI32()),
-                reader.readI64()
-            )
-        }
-
-        internal fun fromByteArray(bytes: ByteArray): LastRouteUse {
-            val reader = WireReader(bytes)
-            return fromReader(reader)
-        }
-    }
-}
-
-
 data class Lecture(
     val serial: String,
     /**
@@ -6710,221 +9469,6 @@ data class Lecture(
         }
 
         internal fun fromByteArray(bytes: ByteArray): Lecture {
-            val reader = WireReader(bytes)
-            return fromReader(reader)
-        }
-    }
-}
-
-
-data class LinkedPhone(
-    val id: String,
-    val label: String?,
-    val addedAt: Long,
-    val seenAt: Long,
-    val thisPhone: Boolean
-) {
-    internal fun wireSize(): Int {
-        return 4 + Utf8Codec.maxBytes(this.id) + 1 + (this.label?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0) + 8 + 8 + 1
-    }
-
-    internal fun writeTo(writer: WireWriter) {
-        writer.writeString(this.id)
-        writer.writeOptionalValue(this.label, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
-        writer.writeI64(this.addedAt)
-        writer.writeI64(this.seenAt)
-        writer.writeBool(this.thisPhone)
-    }
-
-    internal fun toByteArray(): ByteArray {
-        val buffer = WireWriterPool.acquire(wireSize())
-        val writer = buffer.writer
-        try {
-            writeTo(writer)
-            return buffer.bytes()
-        } finally {
-            buffer.close()
-        }
-    }
-
-    companion object {
-        internal fun fromReader(reader: WireReader): LinkedPhone {
-            return LinkedPhone(
-                reader.readString(),
-                reader.readOptionalValue({ reader -> reader.readString() }),
-                reader.readI64(),
-                reader.readI64(),
-                reader.readBool()
-            )
-        }
-
-        internal fun fromByteArray(bytes: ByteArray): LinkedPhone {
-            val reader = WireReader(bytes)
-            return fromReader(reader)
-        }
-    }
-}
-
-
-data class LiveClass(
-    val slot: ClassSlot,
-    val onNow: Boolean,
-    val then: ClassSlot?,
-    val fromMs: Long,
-    val toMs: Long,
-    val advice: ClassAdvice?
-) {
-    internal fun wireSize(): Int {
-        return this.slot.wireSize() + 1 + 1 + (this.then?.let { __boltffi_value_0 -> __boltffi_value_0.wireSize() } ?: 0) + 8 + 8 + 1 + (this.advice?.let { __boltffi_value_0 -> __boltffi_value_0.wireSize() } ?: 0)
-    }
-
-    internal fun writeTo(writer: WireWriter) {
-        this.slot.writeTo(writer)
-        writer.writeBool(this.onNow)
-        writer.writeOptionalValue(this.then, { writer, __boltffi_value_0 -> __boltffi_value_0.writeTo(writer) })
-        writer.writeI64(this.fromMs)
-        writer.writeI64(this.toMs)
-        writer.writeOptionalValue(this.advice, { writer, __boltffi_value_0 -> __boltffi_value_0.writeTo(writer) })
-    }
-
-    internal fun toByteArray(): ByteArray {
-        val buffer = WireWriterPool.acquire(wireSize())
-        val writer = buffer.writer
-        try {
-            writeTo(writer)
-            return buffer.bytes()
-        } finally {
-            buffer.close()
-        }
-    }
-
-    companion object {
-        internal fun fromReader(reader: WireReader): LiveClass {
-            return LiveClass(
-                ClassSlot.fromReader(reader),
-                reader.readBool(),
-                reader.readOptionalValue({ reader -> ClassSlot.fromReader(reader) }),
-                reader.readI64(),
-                reader.readI64(),
-                reader.readOptionalValue({ reader -> ClassAdvice.fromReader(reader) })
-            )
-        }
-
-        internal fun fromByteArray(bytes: ByteArray): LiveClass {
-            val reader = WireReader(bytes)
-            return fromReader(reader)
-        }
-    }
-}
-
-
-/**
- * One line: `t` epoch ms, `src`, `msg`, the optional `flow`, `regno`, `ms` (a span's close or
- * a flow's end) and `outcome` (`ok` or an error kind); every other field, as text, in `fields`.
- */
-data class LogLine(
-    val t: Long,
-    val level: LogLevel,
-    val src: String,
-    val msg: String,
-    val flow: String?,
-    val regno: String?,
-    val ms: Long?,
-    val outcome: String?,
-    val fields: kotlin.collections.Map<String, String>
-) {
-    internal fun wireSize(): Int {
-        return 8 + 4 + 4 + Utf8Codec.maxBytes(this.src) + 4 + Utf8Codec.maxBytes(this.msg) + 1 + (this.flow?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0) + 1 + (this.regno?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0) + 1 + (this.ms?.let { __boltffi_value_0 -> 8 } ?: 0) + 1 + (this.outcome?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0) + this.fields.wireSize({ __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) }, { __boltffi_value_1 -> 4 + Utf8Codec.maxBytes(__boltffi_value_1) })
-    }
-
-    internal fun writeTo(writer: WireWriter) {
-        writer.writeI64(this.t)
-        writer.writeI32(this.level.value)
-        writer.writeString(this.src)
-        writer.writeString(this.msg)
-        writer.writeOptionalValue(this.flow, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
-        writer.writeOptionalValue(this.regno, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
-        writer.writeOptionalValue(this.ms, { writer, __boltffi_value_0 -> writer.writeI64(__boltffi_value_0) })
-        writer.writeOptionalValue(this.outcome, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
-        writer.writeMap(this.fields, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) }, { writer, __boltffi_value_1 -> writer.writeString(__boltffi_value_1) })
-    }
-
-    internal fun toByteArray(): ByteArray {
-        val buffer = WireWriterPool.acquire(wireSize())
-        val writer = buffer.writer
-        try {
-            writeTo(writer)
-            return buffer.bytes()
-        } finally {
-            buffer.close()
-        }
-    }
-
-    companion object {
-        internal fun fromReader(reader: WireReader): LogLine {
-            return LogLine(
-                reader.readI64(),
-                LogLevel.fromValue(reader.readI32()),
-                reader.readString(),
-                reader.readString(),
-                reader.readOptionalValue({ reader -> reader.readString() }),
-                reader.readOptionalValue({ reader -> reader.readString() }),
-                reader.readOptionalValue({ reader -> reader.readI64() }),
-                reader.readOptionalValue({ reader -> reader.readString() }),
-                reader.readMap({ reader -> reader.readString() }, { reader -> reader.readString() })
-            )
-        }
-
-        internal fun fromByteArray(bytes: ByteArray): LogLine {
-            val reader = WireReader(bytes)
-            return fromReader(reader)
-        }
-    }
-}
-
-
-data class MailPhone(
-    val id: String,
-    val label: String?,
-    val addedAt: Long,
-    val seenAt: Long,
-    val thisPhone: Boolean
-) {
-    internal fun wireSize(): Int {
-        return 4 + Utf8Codec.maxBytes(this.id) + 1 + (this.label?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0) + 8 + 8 + 1
-    }
-
-    internal fun writeTo(writer: WireWriter) {
-        writer.writeString(this.id)
-        writer.writeOptionalValue(this.label, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
-        writer.writeI64(this.addedAt)
-        writer.writeI64(this.seenAt)
-        writer.writeBool(this.thisPhone)
-    }
-
-    internal fun toByteArray(): ByteArray {
-        val buffer = WireWriterPool.acquire(wireSize())
-        val writer = buffer.writer
-        try {
-            writeTo(writer)
-            return buffer.bytes()
-        } finally {
-            buffer.close()
-        }
-    }
-
-    companion object {
-        internal fun fromReader(reader: WireReader): MailPhone {
-            return MailPhone(
-                reader.readString(),
-                reader.readOptionalValue({ reader -> reader.readString() }),
-                reader.readI64(),
-                reader.readI64(),
-                reader.readBool()
-            )
-        }
-
-        internal fun fromByteArray(bytes: ByteArray): MailPhone {
             val reader = WireReader(bytes)
             return fromReader(reader)
         }
@@ -7170,158 +9714,6 @@ data class Material(
 }
 
 
-data class MealNow(
-    val meal: Meal,
-    val day: Int,
-    val started: Boolean,
-    val windows: List<MealWindow>
-) {
-    internal fun wireSize(): Int {
-        return 4 + 4 + 1 + 4 + this.windows.sumOf { __boltffi_value_0 -> val __boltffi_size: kotlin.Int = __boltffi_value_0.wireSize(); __boltffi_size }
-    }
-
-    internal fun writeTo(writer: WireWriter) {
-        writer.writeI32(this.meal.value)
-        writer.writeI32(this.day)
-        writer.writeBool(this.started)
-        writer.writeSequence(this.windows, this.windows.size, { writer, __boltffi_value_0 -> __boltffi_value_0.writeTo(writer) })
-    }
-
-    internal fun toByteArray(): ByteArray {
-        val buffer = WireWriterPool.acquire(wireSize())
-        val writer = buffer.writer
-        try {
-            writeTo(writer)
-            return buffer.bytes()
-        } finally {
-            buffer.close()
-        }
-    }
-
-    companion object {
-        internal fun fromReader(reader: WireReader): MealNow {
-            return MealNow(
-                Meal.fromValue(reader.readI32()),
-                reader.readI32(),
-                reader.readBool(),
-                reader.readSequence({ reader -> MealWindow.fromReader(reader) })
-            )
-        }
-
-        internal fun fromByteArray(bytes: ByteArray): MealNow {
-            val reader = WireReader(bytes)
-            return fromReader(reader)
-        }
-    }
-}
-
-
-/**
- * One meal's dishes on a preview sample day.
- */
-data class MealSample(
-    val meal: Meal,
-    val items: List<MessItem>
-) {
-    internal fun wireSize(): Int {
-        return 4 + 4 + this.items.sumOf { __boltffi_value_0 -> val __boltffi_size: kotlin.Int = __boltffi_value_0.wireSize(); __boltffi_size }
-    }
-
-    internal fun writeTo(writer: WireWriter) {
-        writer.writeI32(this.meal.value)
-        writer.writeSequence(this.items, this.items.size, { writer, __boltffi_value_0 -> __boltffi_value_0.writeTo(writer) })
-    }
-
-    internal fun toByteArray(): ByteArray {
-        val buffer = WireWriterPool.acquire(wireSize())
-        val writer = buffer.writer
-        try {
-            writeTo(writer)
-            return buffer.bytes()
-        } finally {
-            buffer.close()
-        }
-    }
-
-    companion object {
-        internal fun fromReader(reader: WireReader): MealSample {
-            return MealSample(
-                Meal.fromValue(reader.readI32()),
-                reader.readSequence({ reader -> MessItem.fromReader(reader) })
-            )
-        }
-
-        internal fun fromByteArray(bytes: ByteArray): MealSample {
-            val reader = WireReader(bytes)
-            return fromReader(reader)
-        }
-    }
-}
-
-
-/**
- * A meal's serving hours, minutes since midnight.
- */
-data class MealWindow(
-    val start: Int,
-    val end: Int
-) {
-    internal fun wireSize(): Int {
-        return 8
-    }
-
-    internal fun writeTo(writer: WireWriter) {
-        writer.writeI32(start)
-        writer.writeI32(end)
-    }
-    internal fun toByteArray(): ByteArray {
-        val buffer = java.nio.ByteBuffer
-            .allocate(STRUCT_SIZE)
-            .order(java.nio.ByteOrder.nativeOrder())
-        writeTo(buffer, 0)
-        return buffer.array()
-    }
-
-    internal fun toDirectBuffer(): java.nio.ByteBuffer {
-        val buffer = java.nio.ByteBuffer
-            .allocateDirect(STRUCT_SIZE)
-            .order(java.nio.ByteOrder.nativeOrder())
-        writeTo(buffer, 0)
-        return buffer
-    }
-
-    internal fun writeTo(buffer: java.nio.ByteBuffer, offset: Int) {
-        buffer.putInt(offset, start)
-        buffer.putInt(offset + 4, end)
-    }
-
-    companion object {
-        internal const val STRUCT_SIZE: Int = 8
-        internal fun fromReader(reader: WireReader): MealWindow {
-            return MealWindow(
-                reader.readI32(),
-                reader.readI32()
-            )
-        }
-
-        internal fun fromByteArray(bytes: ByteArray): MealWindow {
-            require(bytes.size == STRUCT_SIZE)
-            val buffer = java.nio.ByteBuffer
-                .wrap(bytes)
-                .order(java.nio.ByteOrder.nativeOrder())
-            return fromBuffer(buffer, 0)
-        }
-
-        internal fun fromBuffer(buffer: java.nio.ByteBuffer, offset: Int): MealWindow {
-            return MealWindow(
-                buffer.getInt(offset),
-                buffer.getInt(offset + 4)
-            )
-        }
-    }
-}
-
-
 data class Mentor(
     /**
      * None when no mentor is assigned.
@@ -7433,471 +9825,6 @@ data class MentorMessage(
 
 
 /**
- * One day of a parsed mess menu sheet, with its raw meal cells and shared block dates.
- */
-data class MessDay(
-    val day: Int,
-    val block: IntArray,
-    val breakfast: List<String>,
-    val lunch: List<String>,
-    val snacks: List<String>,
-    val dinner: List<String>
-) {
-    internal fun wireSize(): Int {
-        return 4 + 4 + this.block.size * 4 + 4 + this.breakfast.sumOf { __boltffi_value_0 -> val __boltffi_size: kotlin.Int = 4 + Utf8Codec.maxBytes(__boltffi_value_0); __boltffi_size } + 4 + this.lunch.sumOf { __boltffi_value_0 -> val __boltffi_size: kotlin.Int = 4 + Utf8Codec.maxBytes(__boltffi_value_0); __boltffi_size } + 4 + this.snacks.sumOf { __boltffi_value_0 -> val __boltffi_size: kotlin.Int = 4 + Utf8Codec.maxBytes(__boltffi_value_0); __boltffi_size } + 4 + this.dinner.sumOf { __boltffi_value_0 -> val __boltffi_size: kotlin.Int = 4 + Utf8Codec.maxBytes(__boltffi_value_0); __boltffi_size }
-    }
-
-    internal fun writeTo(writer: WireWriter) {
-        writer.writeI32(this.day)
-        writer.writeIntArray(this.block)
-        writer.writeSequence(this.breakfast, this.breakfast.size, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
-        writer.writeSequence(this.lunch, this.lunch.size, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
-        writer.writeSequence(this.snacks, this.snacks.size, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
-        writer.writeSequence(this.dinner, this.dinner.size, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
-    }
-
-    internal fun toByteArray(): ByteArray {
-        val buffer = WireWriterPool.acquire(wireSize())
-        val writer = buffer.writer
-        try {
-            writeTo(writer)
-            return buffer.bytes()
-        } finally {
-            buffer.close()
-        }
-    }
-
-    companion object {
-        internal fun fromReader(reader: WireReader): MessDay {
-            return MessDay(
-                reader.readI32(),
-                reader.readIntArray(),
-                reader.readSequence({ reader -> reader.readString() }),
-                reader.readSequence({ reader -> reader.readString() }),
-                reader.readSequence({ reader -> reader.readString() }),
-                reader.readSequence({ reader -> reader.readString() })
-            )
-        }
-
-        internal fun fromByteArray(bytes: ByteArray): MessDay {
-            val reader = WireReader(bytes)
-            return fromReader(reader)
-        }
-    }
-}
-
-
-data class MessItem(
-    val name: String,
-    val nonVeg: Boolean
-) {
-    internal fun wireSize(): Int {
-        return 4 + Utf8Codec.maxBytes(this.name) + 1
-    }
-
-    internal fun writeTo(writer: WireWriter) {
-        writer.writeString(this.name)
-        writer.writeBool(this.nonVeg)
-    }
-
-    internal fun toByteArray(): ByteArray {
-        val buffer = WireWriterPool.acquire(wireSize())
-        val writer = buffer.writer
-        try {
-            writeTo(writer)
-            return buffer.bytes()
-        } finally {
-            buffer.close()
-        }
-    }
-
-    companion object {
-        internal fun fromReader(reader: WireReader): MessItem {
-            return MessItem(
-                reader.readString(),
-                reader.readBool()
-            )
-        }
-
-        internal fun fromByteArray(bytes: ByteArray): MessItem {
-            val reader = WireReader(bytes)
-            return fromReader(reader)
-        }
-    }
-}
-
-
-data class MessMenu(
-    val sheets: List<MessSheet>,
-    val month: Int?,
-    /**
-     * The year its dates fall in ([`mess_menu_year`]); None when parsed without one.
-     */
-    val year: Int?
-) {
-    internal fun wireSize(): Int {
-        return 4 + this.sheets.sumOf { __boltffi_value_0 -> val __boltffi_size: kotlin.Int = __boltffi_value_0.wireSize(); __boltffi_size } + 1 + (this.month?.let { __boltffi_value_0 -> 4 } ?: 0) + 1 + (this.year?.let { __boltffi_value_0 -> 4 } ?: 0)
-    }
-
-    internal fun writeTo(writer: WireWriter) {
-        writer.writeSequence(this.sheets, this.sheets.size, { writer, __boltffi_value_0 -> __boltffi_value_0.writeTo(writer) })
-        writer.writeOptionalValue(this.month, { writer, __boltffi_value_0 -> writer.writeI32(__boltffi_value_0) })
-        writer.writeOptionalValue(this.year, { writer, __boltffi_value_0 -> writer.writeI32(__boltffi_value_0) })
-    }
-
-    internal fun toByteArray(): ByteArray {
-        val buffer = WireWriterPool.acquire(wireSize())
-        val writer = buffer.writer
-        try {
-            writeTo(writer)
-            return buffer.bytes()
-        } finally {
-            buffer.close()
-        }
-    }
-
-    companion object {
-        internal fun fromReader(reader: WireReader): MessMenu {
-            return MessMenu(
-                reader.readSequence({ reader -> MessSheet.fromReader(reader) }),
-                reader.readOptionalValue({ reader -> reader.readI32() }),
-                reader.readOptionalValue({ reader -> reader.readI32() })
-            )
-        }
-
-        internal fun fromByteArray(bytes: ByteArray): MessMenu {
-            val reader = WireReader(bytes)
-            return fromReader(reader)
-        }
-    }
-}
-
-
-/**
- * Preview of an imported mess menu before saving.
- */
-data class MessPreview(
-    val month: Int?,
-    val year: Int,
-    val days: Int,
-    val sheets: List<MessSheetPreview>,
-    val suggested: UInt,
-    val sampleToday: Boolean,
-    val replaces: MessReplaces?,
-    val issue: MessIssue?
-) {
-    internal fun wireSize(): Int {
-        return 1 + (this.month?.let { __boltffi_value_0 -> 4 } ?: 0) + 4 + 4 + 4 + this.sheets.sumOf { __boltffi_value_0 -> val __boltffi_size: kotlin.Int = __boltffi_value_0.wireSize(); __boltffi_size } + 4 + 1 + 1 + (this.replaces?.let { __boltffi_value_0 -> __boltffi_value_0.wireSize() } ?: 0) + 1 + (this.issue?.let { __boltffi_value_0 -> __boltffi_value_0.wireSize() } ?: 0)
-    }
-
-    internal fun writeTo(writer: WireWriter) {
-        writer.writeOptionalValue(this.month, { writer, __boltffi_value_0 -> writer.writeI32(__boltffi_value_0) })
-        writer.writeI32(this.year)
-        writer.writeI32(this.days)
-        writer.writeSequence(this.sheets, this.sheets.size, { writer, __boltffi_value_0 -> __boltffi_value_0.writeTo(writer) })
-        writer.writeU32(this.suggested)
-        writer.writeBool(this.sampleToday)
-        writer.writeOptionalValue(this.replaces, { writer, __boltffi_value_0 -> __boltffi_value_0.writeTo(writer) })
-        writer.writeOptionalValue(this.issue, { writer, __boltffi_value_0 -> __boltffi_value_0.writeTo(writer) })
-    }
-
-    internal fun toByteArray(): ByteArray {
-        val buffer = WireWriterPool.acquire(wireSize())
-        val writer = buffer.writer
-        try {
-            writeTo(writer)
-            return buffer.bytes()
-        } finally {
-            buffer.close()
-        }
-    }
-
-    companion object {
-        internal fun fromReader(reader: WireReader): MessPreview {
-            return MessPreview(
-                reader.readOptionalValue({ reader -> reader.readI32() }),
-                reader.readI32(),
-                reader.readI32(),
-                reader.readSequence({ reader -> MessSheetPreview.fromReader(reader) }),
-                reader.readU32(),
-                reader.readBool(),
-                reader.readOptionalValue({ reader -> MessReplaces.fromReader(reader) }),
-                reader.readOptionalValue({ reader -> MessIssue.fromReader(reader) })
-            )
-        }
-
-        internal fun fromByteArray(bytes: ByteArray): MessPreview {
-            val reader = WireReader(bytes)
-            return fromReader(reader)
-        }
-    }
-}
-
-
-/**
- * The existing menu being replaced.
- */
-data class MessReplaces(
-    val month: Int?
-) {
-    internal fun wireSize(): Int {
-        return 1 + (this.month?.let { __boltffi_value_0 -> 4 } ?: 0)
-    }
-
-    internal fun writeTo(writer: WireWriter) {
-        writer.writeOptionalValue(this.month, { writer, __boltffi_value_0 -> writer.writeI32(__boltffi_value_0) })
-    }
-
-    internal fun toByteArray(): ByteArray {
-        val buffer = WireWriterPool.acquire(wireSize())
-        val writer = buffer.writer
-        try {
-            writeTo(writer)
-            return buffer.bytes()
-        } finally {
-            buffer.close()
-        }
-    }
-
-    companion object {
-        internal fun fromReader(reader: WireReader): MessReplaces {
-            return MessReplaces(
-                reader.readOptionalValue({ reader -> reader.readI32() })
-            )
-        }
-
-        internal fun fromByteArray(bytes: ByteArray): MessReplaces {
-            val reader = WireReader(bytes)
-            return fromReader(reader)
-        }
-    }
-}
-
-
-data class MessSheet(
-    val name: String,
-    /**
-     * 1–12 when the title names a month ("... FOR THE MONTH OF OCTOBER").
-     */
-    val month: Int?,
-    /**
-     * Days present in this sheet, sorted by day of month.
-     */
-    val days: List<MessDay>,
-    val instructions: List<String>
-) {
-    internal fun wireSize(): Int {
-        return 4 + Utf8Codec.maxBytes(this.name) + 1 + (this.month?.let { __boltffi_value_0 -> 4 } ?: 0) + 4 + this.days.sumOf { __boltffi_value_0 -> val __boltffi_size: kotlin.Int = __boltffi_value_0.wireSize(); __boltffi_size } + 4 + this.instructions.sumOf { __boltffi_value_0 -> val __boltffi_size: kotlin.Int = 4 + Utf8Codec.maxBytes(__boltffi_value_0); __boltffi_size }
-    }
-
-    internal fun writeTo(writer: WireWriter) {
-        writer.writeString(this.name)
-        writer.writeOptionalValue(this.month, { writer, __boltffi_value_0 -> writer.writeI32(__boltffi_value_0) })
-        writer.writeSequence(this.days, this.days.size, { writer, __boltffi_value_0 -> __boltffi_value_0.writeTo(writer) })
-        writer.writeSequence(this.instructions, this.instructions.size, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
-    }
-
-    internal fun toByteArray(): ByteArray {
-        val buffer = WireWriterPool.acquire(wireSize())
-        val writer = buffer.writer
-        try {
-            writeTo(writer)
-            return buffer.bytes()
-        } finally {
-            buffer.close()
-        }
-    }
-
-    companion object {
-        internal fun fromReader(reader: WireReader): MessSheet {
-            return MessSheet(
-                reader.readString(),
-                reader.readOptionalValue({ reader -> reader.readI32() }),
-                reader.readSequence({ reader -> MessDay.fromReader(reader) }),
-                reader.readSequence({ reader -> reader.readString() })
-            )
-        }
-
-        internal fun fromByteArray(bytes: ByteArray): MessSheet {
-            val reader = WireReader(bytes)
-            return fromReader(reader)
-        }
-    }
-
-    /**
-     * Whether the sheet lists day of month `day`.
-     */
-    fun hasDay(day: Int): Boolean {
-        val __boltffi_messSheet_wire = WireWriterPool.acquire(this.wireSize())
-        val __boltffi_messSheet_writer = __boltffi_messSheet_wire.writer
-        this.writeTo(__boltffi_messSheet_writer)
-        try {
-            return Native.boltffi_method_record_12vmate_domain9MessSheet7has_day(__boltffi_messSheet_wire.directBuffer(), __boltffi_messSheet_wire.size(), day)
-        } finally {
-            __boltffi_messSheet_wire.close()
-        }
-    }
-
-    /**
-     * `meal`'s dishes on day of month `day`, date-specific variants resolved.
-     */
-    fun itemsFor(day: Int, meal: Meal): List<MessItem> {
-        val __boltffi_messSheet_wire = WireWriterPool.acquire(this.wireSize())
-        val __boltffi_messSheet_writer = __boltffi_messSheet_wire.writer
-        this.writeTo(__boltffi_messSheet_writer)
-        try {
-            val __boltffi_result = Native.boltffi_method_record_12vmate_domain9MessSheet9items_for(__boltffi_messSheet_wire.directBuffer(), __boltffi_messSheet_wire.size(), day, meal.value) ?: throw IllegalStateException("null buffer returned")
-            val __boltffi_reader = WireReader(__boltffi_result)
-            return __boltffi_reader.readSequence({ __boltffi_reader -> MessItem.fromReader(__boltffi_reader) })
-        } finally {
-            __boltffi_messSheet_wire.close()
-        }
-    }
-}
-
-
-/**
- * One sheet of a mess menu file being imported.
- */
-data class MessSheetPreview(
-    val name: String,
-    val kind: MessKind,
-    val days: Int,
-    val sampleDay: Int,
-    val sample: List<MealSample>
-) {
-    internal fun wireSize(): Int {
-        return 4 + Utf8Codec.maxBytes(this.name) + 4 + 4 + 4 + 4 + this.sample.sumOf { __boltffi_value_0 -> val __boltffi_size: kotlin.Int = __boltffi_value_0.wireSize(); __boltffi_size }
-    }
-
-    internal fun writeTo(writer: WireWriter) {
-        writer.writeString(this.name)
-        writer.writeI32(this.kind.value)
-        writer.writeI32(this.days)
-        writer.writeI32(this.sampleDay)
-        writer.writeSequence(this.sample, this.sample.size, { writer, __boltffi_value_0 -> __boltffi_value_0.writeTo(writer) })
-    }
-
-    internal fun toByteArray(): ByteArray {
-        val buffer = WireWriterPool.acquire(wireSize())
-        val writer = buffer.writer
-        try {
-            writeTo(writer)
-            return buffer.bytes()
-        } finally {
-            buffer.close()
-        }
-    }
-
-    companion object {
-        internal fun fromReader(reader: WireReader): MessSheetPreview {
-            return MessSheetPreview(
-                reader.readString(),
-                MessKind.fromValue(reader.readI32()),
-                reader.readI32(),
-                reader.readI32(),
-                reader.readSequence({ reader -> MealSample.fromReader(reader) })
-            )
-        }
-
-        internal fun fromByteArray(bytes: ByteArray): MessSheetPreview {
-            val reader = WireReader(bytes)
-            return fromReader(reader)
-        }
-    }
-}
-
-
-/**
- * One decoded spreadsheet sheet, in workbook order.
- */
-data class MessTable(
-    val name: String,
-    val rows: List<List<String>>
-) {
-    internal fun wireSize(): Int {
-        return 4 + Utf8Codec.maxBytes(this.name) + 4 + this.rows.sumOf { __boltffi_value_0 -> val __boltffi_size: kotlin.Int = 4 + __boltffi_value_0.sumOf { __boltffi_value_1 -> val __boltffi_size: kotlin.Int = 4 + Utf8Codec.maxBytes(__boltffi_value_1); __boltffi_size }; __boltffi_size }
-    }
-
-    internal fun writeTo(writer: WireWriter) {
-        writer.writeString(this.name)
-        writer.writeSequence(this.rows, this.rows.size, { writer, __boltffi_value_0 -> writer.writeSequence(__boltffi_value_0, __boltffi_value_0.size, { writer, __boltffi_value_1 -> writer.writeString(__boltffi_value_1) }) })
-    }
-
-    internal fun toByteArray(): ByteArray {
-        val buffer = WireWriterPool.acquire(wireSize())
-        val writer = buffer.writer
-        try {
-            writeTo(writer)
-            return buffer.bytes()
-        } finally {
-            buffer.close()
-        }
-    }
-
-    companion object {
-        internal fun fromReader(reader: WireReader): MessTable {
-            return MessTable(
-                reader.readString(),
-                reader.readSequence({ reader -> reader.readSequence({ reader -> reader.readString() }) })
-            )
-        }
-
-        internal fun fromByteArray(bytes: ByteArray): MessTable {
-            val reader = WireReader(bytes)
-            return fromReader(reader)
-        }
-    }
-}
-
-
-/**
- * Newly created access key (`key` is shown once and redacted in `Debug`).
- */
-data class NewKey(
-    val id: String,
-    val key: String,
-    val mcpUrl: String
-) {
-    internal fun wireSize(): Int {
-        return 4 + Utf8Codec.maxBytes(this.id) + 4 + Utf8Codec.maxBytes(this.key) + 4 + Utf8Codec.maxBytes(this.mcpUrl)
-    }
-
-    internal fun writeTo(writer: WireWriter) {
-        writer.writeString(this.id)
-        writer.writeString(this.key)
-        writer.writeString(this.mcpUrl)
-    }
-
-    internal fun toByteArray(): ByteArray {
-        val buffer = WireWriterPool.acquire(wireSize())
-        val writer = buffer.writer
-        try {
-            writeTo(writer)
-            return buffer.bytes()
-        } finally {
-            buffer.close()
-        }
-    }
-
-    companion object {
-        internal fun fromReader(reader: WireReader): NewKey {
-            return NewKey(
-                reader.readString(),
-                reader.readString(),
-                reader.readString()
-            )
-        }
-
-        internal fun fromByteArray(bytes: ByteArray): NewKey {
-            val reader = WireReader(bytes)
-            return fromReader(reader)
-        }
-    }
-}
-
-
-/**
  * When a course (code and kind) meets next.
  */
 data class NextClass(
@@ -7988,272 +9915,6 @@ data class NotificationBatch(
         }
 
         internal fun fromByteArray(bytes: ByteArray): NotificationBatch {
-            val reader = WireReader(bytes)
-            return fromReader(reader)
-        }
-    }
-}
-
-
-data class Now(
-    val today: Int,
-    val minute: Int,
-    val classUp: ClassUp,
-    val liveClass: LiveClass?,
-    val examNow: ExamNow?,
-    val papersAhead: List<NowPaper>?,
-    val meal: MealNow,
-    val tab: NowTab,
-    val quiet: String?,
-    val wakeAtMs: Long?
-) {
-    internal fun wireSize(): Int {
-        return 4 + 4 + this.classUp.wireSize() + 1 + (this.liveClass?.let { __boltffi_value_0 -> __boltffi_value_0.wireSize() } ?: 0) + 1 + (this.examNow?.let { __boltffi_value_0 -> __boltffi_value_0.wireSize() } ?: 0) + 1 + (this.papersAhead?.let { __boltffi_value_0 -> 4 + __boltffi_value_0.sumOf { __boltffi_value_1 -> val __boltffi_size: kotlin.Int = __boltffi_value_1.wireSize(); __boltffi_size } } ?: 0) + this.meal.wireSize() + this.tab.wireSize() + 1 + (this.quiet?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0) + 1 + (this.wakeAtMs?.let { __boltffi_value_0 -> 8 } ?: 0)
-    }
-
-    internal fun writeTo(writer: WireWriter) {
-        writer.writeI32(this.today)
-        writer.writeI32(this.minute)
-        this.classUp.writeTo(writer)
-        writer.writeOptionalValue(this.liveClass, { writer, __boltffi_value_0 -> __boltffi_value_0.writeTo(writer) })
-        writer.writeOptionalValue(this.examNow, { writer, __boltffi_value_0 -> __boltffi_value_0.writeTo(writer) })
-        writer.writeOptionalValue(this.papersAhead, { writer, __boltffi_value_0 -> writer.writeSequence(__boltffi_value_0, __boltffi_value_0.size, { writer, __boltffi_value_1 -> __boltffi_value_1.writeTo(writer) }) })
-        this.meal.writeTo(writer)
-        this.tab.writeTo(writer)
-        writer.writeOptionalValue(this.quiet, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
-        writer.writeOptionalValue(this.wakeAtMs, { writer, __boltffi_value_0 -> writer.writeI64(__boltffi_value_0) })
-    }
-
-    internal fun toByteArray(): ByteArray {
-        val buffer = WireWriterPool.acquire(wireSize())
-        val writer = buffer.writer
-        try {
-            writeTo(writer)
-            return buffer.bytes()
-        } finally {
-            buffer.close()
-        }
-    }
-
-    companion object {
-        internal fun fromReader(reader: WireReader): Now {
-            return Now(
-                reader.readI32(),
-                reader.readI32(),
-                ClassUp.fromReader(reader),
-                reader.readOptionalValue({ reader -> LiveClass.fromReader(reader) }),
-                reader.readOptionalValue({ reader -> ExamNow.fromReader(reader) }),
-                reader.readOptionalValue({ reader -> reader.readSequence({ reader -> NowPaper.fromReader(reader) }) }),
-                MealNow.fromReader(reader),
-                NowTab.fromReader(reader),
-                reader.readOptionalValue({ reader -> reader.readString() }),
-                reader.readOptionalValue({ reader -> reader.readI64() })
-            )
-        }
-
-        internal fun fromByteArray(bytes: ByteArray): Now {
-            val reader = WireReader(bytes)
-            return fromReader(reader)
-        }
-    }
-}
-
-
-data class NowPaper(
-    val exam: String,
-    val paper: ScheduledPaper,
-    val day: Int,
-    val end: Int?,
-    val startMs: Long?,
-    val endMs: Long?
-) {
-    internal fun wireSize(): Int {
-        return 4 + Utf8Codec.maxBytes(this.exam) + this.paper.wireSize() + 4 + 1 + (this.end?.let { __boltffi_value_0 -> 4 } ?: 0) + 1 + (this.startMs?.let { __boltffi_value_0 -> 8 } ?: 0) + 1 + (this.endMs?.let { __boltffi_value_0 -> 8 } ?: 0)
-    }
-
-    internal fun writeTo(writer: WireWriter) {
-        writer.writeString(this.exam)
-        this.paper.writeTo(writer)
-        writer.writeI32(this.day)
-        writer.writeOptionalValue(this.end, { writer, __boltffi_value_0 -> writer.writeI32(__boltffi_value_0) })
-        writer.writeOptionalValue(this.startMs, { writer, __boltffi_value_0 -> writer.writeI64(__boltffi_value_0) })
-        writer.writeOptionalValue(this.endMs, { writer, __boltffi_value_0 -> writer.writeI64(__boltffi_value_0) })
-    }
-
-    internal fun toByteArray(): ByteArray {
-        val buffer = WireWriterPool.acquire(wireSize())
-        val writer = buffer.writer
-        try {
-            writeTo(writer)
-            return buffer.bytes()
-        } finally {
-            buffer.close()
-        }
-    }
-
-    companion object {
-        internal fun fromReader(reader: WireReader): NowPaper {
-            return NowPaper(
-                reader.readString(),
-                ScheduledPaper.fromReader(reader),
-                reader.readI32(),
-                reader.readOptionalValue({ reader -> reader.readI32() }),
-                reader.readOptionalValue({ reader -> reader.readI64() }),
-                reader.readOptionalValue({ reader -> reader.readI64() })
-            )
-        }
-
-        internal fun fromByteArray(bytes: ByteArray): NowPaper {
-            val reader = WireReader(bytes)
-            return fromReader(reader)
-        }
-    }
-}
-
-
-/**
- * The security-OTP challenge the app's sheet shows.
- */
-data class OtpChallenge(
-    /**
-     * The prompt's: the same while it stays open, through a resent code or a fresh sign-in.
-     */
-    val id: ULong,
-    /**
-     * VTOP's text.
-     */
-    val message: String,
-    /**
-     * When the current code was mailed (unix seconds): VTOP's time for it, else when the
-     * challenge began or the code was resent. Auto-fill takes mail from then on.
-     */
-    val issuedAt: ULong
-) {
-    internal fun wireSize(): Int {
-        return 8 + 4 + Utf8Codec.maxBytes(this.message) + 8
-    }
-
-    internal fun writeTo(writer: WireWriter) {
-        writer.writeU64(this.id)
-        writer.writeString(this.message)
-        writer.writeU64(this.issuedAt)
-    }
-
-    internal fun toByteArray(): ByteArray {
-        val buffer = WireWriterPool.acquire(wireSize())
-        val writer = buffer.writer
-        try {
-            writeTo(writer)
-            return buffer.bytes()
-        } finally {
-            buffer.close()
-        }
-    }
-
-    companion object {
-        internal fun fromReader(reader: WireReader): OtpChallenge {
-            return OtpChallenge(
-                reader.readU64(),
-                reader.readString(),
-                reader.readU64()
-            )
-        }
-
-        internal fun fromByteArray(bytes: ByteArray): OtpChallenge {
-            val reader = WireReader(bytes)
-            return fromReader(reader)
-        }
-    }
-}
-
-
-/**
- * What the OTP sheet draws.
- */
-data class OtpEntryView(
-    /**
-     * Seconds the code stays good.
-     */
-    val remaining: UInt,
-    val submitting: Boolean,
-    val resending: Boolean,
-    val canResend: Boolean,
-    /**
-     * A 6-digit code can be submitted now.
-     */
-    val takesCode: Boolean,
-    /**
-     * VTOP took a code.
-     */
-    val done: Boolean,
-    /**
-     * The code expiring asks VTOP for a new one by itself.
-     */
-    val willAutoResend: Boolean,
-    val message: String,
-    val error: String?,
-    /**
-     * When the current code was mailed (unix seconds).
-     */
-    val issuedAt: ULong,
-    /**
-     * Bumps on each resent code.
-     */
-    val round: UInt,
-    /**
-     * What filled in the code, or what auto-fill watches for it.
-     */
-    val source: String?
-) {
-    internal fun wireSize(): Int {
-        return 4 + 1 + 1 + 1 + 1 + 1 + 1 + 4 + Utf8Codec.maxBytes(this.message) + 1 + (this.error?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0) + 8 + 4 + 1 + (this.source?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0)
-    }
-
-    internal fun writeTo(writer: WireWriter) {
-        writer.writeU32(this.remaining)
-        writer.writeBool(this.submitting)
-        writer.writeBool(this.resending)
-        writer.writeBool(this.canResend)
-        writer.writeBool(this.takesCode)
-        writer.writeBool(this.done)
-        writer.writeBool(this.willAutoResend)
-        writer.writeString(this.message)
-        writer.writeOptionalValue(this.error, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
-        writer.writeU64(this.issuedAt)
-        writer.writeU32(this.round)
-        writer.writeOptionalValue(this.source, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
-    }
-
-    internal fun toByteArray(): ByteArray {
-        val buffer = WireWriterPool.acquire(wireSize())
-        val writer = buffer.writer
-        try {
-            writeTo(writer)
-            return buffer.bytes()
-        } finally {
-            buffer.close()
-        }
-    }
-
-    companion object {
-        internal fun fromReader(reader: WireReader): OtpEntryView {
-            return OtpEntryView(
-                reader.readU32(),
-                reader.readBool(),
-                reader.readBool(),
-                reader.readBool(),
-                reader.readBool(),
-                reader.readBool(),
-                reader.readBool(),
-                reader.readString(),
-                reader.readOptionalValue({ reader -> reader.readString() }),
-                reader.readU64(),
-                reader.readU32(),
-                reader.readOptionalValue({ reader -> reader.readString() })
-            )
-        }
-
-        internal fun fromByteArray(bytes: ByteArray): OtpEntryView {
             val reader = WireReader(bytes)
             return fromReader(reader)
         }
@@ -8587,135 +10248,6 @@ data class OutingWhen(
 }
 
 
-/**
- * A page of [`Core::fetch_pages`], and why it was not fetched.
- */
-data class PageFetched(
-    val name: String,
-    val error: CoreError?
-) {
-    internal fun wireSize(): Int {
-        return 4 + Utf8Codec.maxBytes(this.name) + 1 + (this.error?.let { __boltffi_value_0 -> __boltffi_value_0.wireSize() } ?: 0)
-    }
-
-    internal fun writeTo(writer: WireWriter) {
-        writer.writeString(this.name)
-        writer.writeOptionalValue(this.error, { writer, __boltffi_value_0 -> __boltffi_value_0.writeTo(writer) })
-    }
-
-    internal fun toByteArray(): ByteArray {
-        val buffer = WireWriterPool.acquire(wireSize())
-        val writer = buffer.writer
-        try {
-            writeTo(writer)
-            return buffer.bytes()
-        } finally {
-            buffer.close()
-        }
-    }
-
-    companion object {
-        internal fun fromReader(reader: WireReader): PageFetched {
-            return PageFetched(
-                reader.readString(),
-                reader.readOptionalValue({ reader -> CoreError.fromReader(reader) })
-            )
-        }
-
-        internal fun fromByteArray(bytes: ByteArray): PageFetched {
-            val reader = WireReader(bytes)
-            return fromReader(reader)
-        }
-    }
-}
-
-
-/**
- * One VTOP response: its page in words ("Attendance"), HTTP status and ms.
- */
-data class PageHit(
-    val name: String,
-    val status: String,
-    val ms: Long?
-) {
-    internal fun wireSize(): Int {
-        return 4 + Utf8Codec.maxBytes(this.name) + 4 + Utf8Codec.maxBytes(this.status) + 1 + (this.ms?.let { __boltffi_value_0 -> 8 } ?: 0)
-    }
-
-    internal fun writeTo(writer: WireWriter) {
-        writer.writeString(this.name)
-        writer.writeString(this.status)
-        writer.writeOptionalValue(this.ms, { writer, __boltffi_value_0 -> writer.writeI64(__boltffi_value_0) })
-    }
-
-    internal fun toByteArray(): ByteArray {
-        val buffer = WireWriterPool.acquire(wireSize())
-        val writer = buffer.writer
-        try {
-            writeTo(writer)
-            return buffer.bytes()
-        } finally {
-            buffer.close()
-        }
-    }
-
-    companion object {
-        internal fun fromReader(reader: WireReader): PageHit {
-            return PageHit(
-                reader.readString(),
-                reader.readString(),
-                reader.readOptionalValue({ reader -> reader.readI64() })
-            )
-        }
-
-        internal fun fromByteArray(bytes: ByteArray): PageHit {
-            val reader = WireReader(bytes)
-            return fromReader(reader)
-        }
-    }
-}
-
-
-data class PairApp(
-    val name: String,
-    val host: String
-) {
-    internal fun wireSize(): Int {
-        return 4 + Utf8Codec.maxBytes(this.name) + 4 + Utf8Codec.maxBytes(this.host)
-    }
-
-    internal fun writeTo(writer: WireWriter) {
-        writer.writeString(this.name)
-        writer.writeString(this.host)
-    }
-
-    internal fun toByteArray(): ByteArray {
-        val buffer = WireWriterPool.acquire(wireSize())
-        val writer = buffer.writer
-        try {
-            writeTo(writer)
-            return buffer.bytes()
-        } finally {
-            buffer.close()
-        }
-    }
-
-    companion object {
-        internal fun fromReader(reader: WireReader): PairApp {
-            return PairApp(
-                reader.readString(),
-                reader.readString()
-            )
-        }
-
-        internal fun fromByteArray(bytes: ByteArray): PairApp {
-            val reader = WireReader(bytes)
-            return fromReader(reader)
-        }
-    }
-}
-
-
 data class Parent(
     /**
      * "Father", "Mother", "Guardian".
@@ -8767,52 +10299,6 @@ data class Parent(
         }
 
         internal fun fromByteArray(bytes: ByteArray): Parent {
-            val reader = WireReader(bytes)
-            return fromReader(reader)
-        }
-    }
-}
-
-
-/**
- * A VTOP download DownloadManager is still fetching, to save as `name` from `source` once done.
- */
-data class PendingDownload(
-    val id: Long,
-    val source: String,
-    val name: String
-) {
-    internal fun wireSize(): Int {
-        return 8 + 4 + Utf8Codec.maxBytes(this.source) + 4 + Utf8Codec.maxBytes(this.name)
-    }
-
-    internal fun writeTo(writer: WireWriter) {
-        writer.writeI64(this.id)
-        writer.writeString(this.source)
-        writer.writeString(this.name)
-    }
-
-    internal fun toByteArray(): ByteArray {
-        val buffer = WireWriterPool.acquire(wireSize())
-        val writer = buffer.writer
-        try {
-            writeTo(writer)
-            return buffer.bytes()
-        } finally {
-            buffer.close()
-        }
-    }
-
-    companion object {
-        internal fun fromReader(reader: WireReader): PendingDownload {
-            return PendingDownload(
-                reader.readI64(),
-                reader.readString(),
-                reader.readString()
-            )
-        }
-
-        internal fun fromByteArray(bytes: ByteArray): PendingDownload {
             val reader = WireReader(bytes)
             return fromReader(reader)
         }
@@ -8976,110 +10462,6 @@ data class PlannedCourse(
 
 
 /**
- * Platform configuration passed into `Core::new` alongside the 4 platform I/O ports.
- */
-data class PlatformConfig(
-    val dev: DevConfig,
-    /**
-     * The name the server shows for this phone ("OnePlus CPH2573").
-     */
-    val deviceLabel: String
-) {
-    internal fun wireSize(): Int {
-        return this.dev.wireSize() + 4 + Utf8Codec.maxBytes(this.deviceLabel)
-    }
-
-    internal fun writeTo(writer: WireWriter) {
-        this.dev.writeTo(writer)
-        writer.writeString(this.deviceLabel)
-    }
-
-    internal fun toByteArray(): ByteArray {
-        val buffer = WireWriterPool.acquire(wireSize())
-        val writer = buffer.writer
-        try {
-            writeTo(writer)
-            return buffer.bytes()
-        } finally {
-            buffer.close()
-        }
-    }
-
-    companion object {
-        internal fun fromReader(reader: WireReader): PlatformConfig {
-            return PlatformConfig(
-                DevConfig.fromReader(reader),
-                reader.readString()
-            )
-        }
-
-        internal fun fromByteArray(bytes: ByteArray): PlatformConfig {
-            val reader = WireReader(bytes)
-            return fromReader(reader)
-        }
-    }
-}
-
-
-/**
- * `title` and `message` (says what to do), and the `flow` it happened in. `user_initiated`: the
- * student asked for the work (a pull, a button, a retry, a submit); false for automatic work
- * (auto refresh, the sweep), which toasts only with Show background errors
- * ([`Problem::toasts`]).
- */
-data class Problem(
-    val kind: ProblemKind,
-    val title: String,
-    val message: String,
-    val flow: String,
-    val retryable: Boolean,
-    val userInitiated: Boolean
-) {
-    internal fun wireSize(): Int {
-        return 4 + 4 + Utf8Codec.maxBytes(this.title) + 4 + Utf8Codec.maxBytes(this.message) + 4 + Utf8Codec.maxBytes(this.flow) + 1 + 1
-    }
-
-    internal fun writeTo(writer: WireWriter) {
-        writer.writeI32(this.kind.value)
-        writer.writeString(this.title)
-        writer.writeString(this.message)
-        writer.writeString(this.flow)
-        writer.writeBool(this.retryable)
-        writer.writeBool(this.userInitiated)
-    }
-
-    internal fun toByteArray(): ByteArray {
-        val buffer = WireWriterPool.acquire(wireSize())
-        val writer = buffer.writer
-        try {
-            writeTo(writer)
-            return buffer.bytes()
-        } finally {
-            buffer.close()
-        }
-    }
-
-    companion object {
-        internal fun fromReader(reader: WireReader): Problem {
-            return Problem(
-                ProblemKind.fromValue(reader.readI32()),
-                reader.readString(),
-                reader.readString(),
-                reader.readString(),
-                reader.readBool(),
-                reader.readBool()
-            )
-        }
-
-        internal fun fromByteArray(bytes: ByteArray): Problem {
-            val reader = WireReader(bytes)
-            return fromReader(reader)
-        }
-    }
-}
-
-
-/**
  * The signed-in student's profile and mentor, ready to draw.
  */
 data class Profile(
@@ -9173,58 +10555,6 @@ data class Profile(
 }
 
 
-/**
- * Network capabilities checked before starting a background TLSNotary account proof.
- */
-data class ProofConnectivity(
-    val unmetered: Boolean,
-    val validated: Boolean,
-    val cellular: Boolean
-) {
-    internal fun toByteArray(): ByteArray {
-        val buffer = java.nio.ByteBuffer
-            .allocate(STRUCT_SIZE)
-            .order(java.nio.ByteOrder.nativeOrder())
-        writeTo(buffer, 0)
-        return buffer.array()
-    }
-
-    internal fun toDirectBuffer(): java.nio.ByteBuffer {
-        val buffer = java.nio.ByteBuffer
-            .allocateDirect(STRUCT_SIZE)
-            .order(java.nio.ByteOrder.nativeOrder())
-        writeTo(buffer, 0)
-        return buffer
-    }
-
-    internal fun writeTo(buffer: java.nio.ByteBuffer, offset: Int) {
-        buffer.put(offset, if (unmetered) 1.toByte() else 0.toByte())
-        buffer.put(offset + 1, if (validated) 1.toByte() else 0.toByte())
-        buffer.put(offset + 2, if (cellular) 1.toByte() else 0.toByte())
-    }
-
-    companion object {
-        internal const val STRUCT_SIZE: Int = 3
-
-        internal fun fromByteArray(bytes: ByteArray): ProofConnectivity {
-            require(bytes.size == STRUCT_SIZE)
-            val buffer = java.nio.ByteBuffer
-                .wrap(bytes)
-                .order(java.nio.ByteOrder.nativeOrder())
-            return fromBuffer(buffer, 0)
-        }
-
-        internal fun fromBuffer(buffer: java.nio.ByteBuffer, offset: Int): ProofConnectivity {
-            return ProofConnectivity(
-                buffer.`get`(offset) != 0.toByte(),
-                buffer.`get`(offset + 1) != 0.toByte(),
-                buffer.`get`(offset + 2) != 0.toByte()
-            )
-        }
-    }
-}
-
-
 data class Punch(
     /**
      * Minutes since midnight; none when VTOP's time doesn't read as one.
@@ -9279,357 +10609,6 @@ data class Punch(
         }
 
         internal fun fromByteArray(bytes: ByteArray): Punch {
-            val reader = WireReader(bytes)
-            return fromReader(reader)
-        }
-    }
-}
-
-
-data class RouteStatus(
-    val chosen: Route,
-    /**
-     * None before VTOP answered by any route.
-     */
-    val lastUse: LastRouteUse?,
-    val skipped: List<SkippedRoute>,
-    /**
-     * Seconds until the soonest skip ends (read the status again then); None without one.
-     */
-    val retryInSecs: Long?
-) {
-    internal fun wireSize(): Int {
-        return 4 + 1 + (this.lastUse?.let { __boltffi_value_0 -> __boltffi_value_0.wireSize() } ?: 0) + 4 + this.skipped.sumOf { __boltffi_value_0 -> val __boltffi_size: kotlin.Int = __boltffi_value_0.wireSize(); __boltffi_size } + 1 + (this.retryInSecs?.let { __boltffi_value_0 -> 8 } ?: 0)
-    }
-
-    internal fun writeTo(writer: WireWriter) {
-        writer.writeI32(this.chosen.value)
-        writer.writeOptionalValue(this.lastUse, { writer, __boltffi_value_0 -> __boltffi_value_0.writeTo(writer) })
-        writer.writeSequence(this.skipped, this.skipped.size, { writer, __boltffi_value_0 -> __boltffi_value_0.writeTo(writer) })
-        writer.writeOptionalValue(this.retryInSecs, { writer, __boltffi_value_0 -> writer.writeI64(__boltffi_value_0) })
-    }
-
-    internal fun toByteArray(): ByteArray {
-        val buffer = WireWriterPool.acquire(wireSize())
-        val writer = buffer.writer
-        try {
-            writeTo(writer)
-            return buffer.bytes()
-        } finally {
-            buffer.close()
-        }
-    }
-
-    companion object {
-        internal fun fromReader(reader: WireReader): RouteStatus {
-            return RouteStatus(
-                Route.fromValue(reader.readI32()),
-                reader.readOptionalValue({ reader -> LastRouteUse.fromReader(reader) }),
-                reader.readSequence({ reader -> SkippedRoute.fromReader(reader) }),
-                reader.readOptionalValue({ reader -> reader.readI64() })
-            )
-        }
-
-        internal fun fromByteArray(bytes: ByteArray): RouteStatus {
-            val reader = WireReader(bytes)
-            return fromReader(reader)
-        }
-    }
-}
-
-
-/**
- * What every tappable row shows.
- */
-data class RowItem(
-    val tag: String,
-    val icon: SettingIcon?,
-    val label: String,
-    val detail: String,
-    val tone: RowTone?
-) {
-    internal fun wireSize(): Int {
-        return 4 + Utf8Codec.maxBytes(this.tag) + 1 + (this.icon?.let { __boltffi_value_0 -> 4 } ?: 0) + 4 + Utf8Codec.maxBytes(this.label) + 4 + Utf8Codec.maxBytes(this.detail) + 1 + (this.tone?.let { __boltffi_value_0 -> 4 } ?: 0)
-    }
-
-    internal fun writeTo(writer: WireWriter) {
-        writer.writeString(this.tag)
-        writer.writeOptionalValue(this.icon, { writer, __boltffi_value_0 -> writer.writeI32(__boltffi_value_0.value) })
-        writer.writeString(this.label)
-        writer.writeString(this.detail)
-        writer.writeOptionalValue(this.tone, { writer, __boltffi_value_0 -> writer.writeI32(__boltffi_value_0.value) })
-    }
-
-    internal fun toByteArray(): ByteArray {
-        val buffer = WireWriterPool.acquire(wireSize())
-        val writer = buffer.writer
-        try {
-            writeTo(writer)
-            return buffer.bytes()
-        } finally {
-            buffer.close()
-        }
-    }
-
-    companion object {
-        internal fun fromReader(reader: WireReader): RowItem {
-            return RowItem(
-                reader.readString(),
-                reader.readOptionalValue({ reader -> SettingIcon.fromValue(reader.readI32()) }),
-                reader.readString(),
-                reader.readString(),
-                reader.readOptionalValue({ reader -> RowTone.fromValue(reader.readI32()) })
-            )
-        }
-
-        internal fun fromByteArray(bytes: ByteArray): RowItem {
-            val reader = WireReader(bytes)
-            return fromReader(reader)
-        }
-    }
-}
-
-
-data class Run(
-    /**
-     * The first flow's id (for the Inspector).
-     */
-    val id: String,
-    val flows: List<String>,
-    val title: String,
-    val trigger: RunTrigger,
-    val startT: Long,
-    val steps: List<RunStep>,
-    /**
-     * How VTOP's answers came: "Direct", "Proxy", "Server" or "UDP"; None before any did.
-     */
-    val route: String?,
-    /**
-     * "Proxy failed → Direct" when a route failed and the run fell back.
-     */
-    val fallback: String?,
-    /**
-     * A flow of it started in this process and hasn't ended: running even between its calls.
-     */
-    val live: Boolean,
-    /**
-     * A step runs, or it is live and not waiting for the OTP.
-     */
-    val running: Boolean,
-    /**
-     * Its last step waits for the OTP.
-     */
-    val waiting: Boolean,
-    /**
-     * Its last step failed.
-     */
-    val failed: Boolean,
-    /**
-     * Its last step's end; None while it runs.
-     */
-    val endT: Long?
-) {
-    internal fun wireSize(): Int {
-        return 4 + Utf8Codec.maxBytes(this.id) + 4 + this.flows.sumOf { __boltffi_value_0 -> val __boltffi_size: kotlin.Int = 4 + Utf8Codec.maxBytes(__boltffi_value_0); __boltffi_size } + 4 + Utf8Codec.maxBytes(this.title) + 4 + 8 + 4 + this.steps.sumOf { __boltffi_value_0 -> val __boltffi_size: kotlin.Int = __boltffi_value_0.wireSize(); __boltffi_size } + 1 + (this.route?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0) + 1 + (this.fallback?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0) + 1 + 1 + 1 + 1 + 1 + (this.endT?.let { __boltffi_value_0 -> 8 } ?: 0)
-    }
-
-    internal fun writeTo(writer: WireWriter) {
-        writer.writeString(this.id)
-        writer.writeSequence(this.flows, this.flows.size, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
-        writer.writeString(this.title)
-        writer.writeI32(this.trigger.value)
-        writer.writeI64(this.startT)
-        writer.writeSequence(this.steps, this.steps.size, { writer, __boltffi_value_0 -> __boltffi_value_0.writeTo(writer) })
-        writer.writeOptionalValue(this.route, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
-        writer.writeOptionalValue(this.fallback, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
-        writer.writeBool(this.live)
-        writer.writeBool(this.running)
-        writer.writeBool(this.waiting)
-        writer.writeBool(this.failed)
-        writer.writeOptionalValue(this.endT, { writer, __boltffi_value_0 -> writer.writeI64(__boltffi_value_0) })
-    }
-
-    internal fun toByteArray(): ByteArray {
-        val buffer = WireWriterPool.acquire(wireSize())
-        val writer = buffer.writer
-        try {
-            writeTo(writer)
-            return buffer.bytes()
-        } finally {
-            buffer.close()
-        }
-    }
-
-    companion object {
-        internal fun fromReader(reader: WireReader): Run {
-            return Run(
-                reader.readString(),
-                reader.readSequence({ reader -> reader.readString() }),
-                reader.readString(),
-                RunTrigger.fromValue(reader.readI32()),
-                reader.readI64(),
-                reader.readSequence({ reader -> RunStep.fromReader(reader) }),
-                reader.readOptionalValue({ reader -> reader.readString() }),
-                reader.readOptionalValue({ reader -> reader.readString() }),
-                reader.readBool(),
-                reader.readBool(),
-                reader.readBool(),
-                reader.readBool(),
-                reader.readOptionalValue({ reader -> reader.readI64() })
-            )
-        }
-
-        internal fun fromByteArray(bytes: ByteArray): Run {
-            val reader = WireReader(bytes)
-            return fromReader(reader)
-        }
-    }
-}
-
-
-data class RunStep(
-    val label: String,
-    val state: StepState,
-    val startT: Long,
-    /**
-     * None while it runs or waits.
-     */
-    val endT: Long?,
-    /**
-     * A few words: why it failed or was skipped, or a note ("2 tries").
-     */
-    val reason: String?,
-    val pages: List<PageHit>,
-    /**
-     * Steps of one kind in a row ("Class history" × 5) fold into one.
-     */
-    val count: UInt
-) {
-    internal fun wireSize(): Int {
-        return 4 + Utf8Codec.maxBytes(this.label) + 4 + 8 + 1 + (this.endT?.let { __boltffi_value_0 -> 8 } ?: 0) + 1 + (this.reason?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0) + 4 + this.pages.sumOf { __boltffi_value_0 -> val __boltffi_size: kotlin.Int = __boltffi_value_0.wireSize(); __boltffi_size } + 4
-    }
-
-    internal fun writeTo(writer: WireWriter) {
-        writer.writeString(this.label)
-        writer.writeI32(this.state.value)
-        writer.writeI64(this.startT)
-        writer.writeOptionalValue(this.endT, { writer, __boltffi_value_0 -> writer.writeI64(__boltffi_value_0) })
-        writer.writeOptionalValue(this.reason, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
-        writer.writeSequence(this.pages, this.pages.size, { writer, __boltffi_value_0 -> __boltffi_value_0.writeTo(writer) })
-        writer.writeU32(this.count)
-    }
-
-    internal fun toByteArray(): ByteArray {
-        val buffer = WireWriterPool.acquire(wireSize())
-        val writer = buffer.writer
-        try {
-            writeTo(writer)
-            return buffer.bytes()
-        } finally {
-            buffer.close()
-        }
-    }
-
-    companion object {
-        internal fun fromReader(reader: WireReader): RunStep {
-            return RunStep(
-                reader.readString(),
-                StepState.fromValue(reader.readI32()),
-                reader.readI64(),
-                reader.readOptionalValue({ reader -> reader.readI64() }),
-                reader.readOptionalValue({ reader -> reader.readString() }),
-                reader.readSequence({ reader -> PageHit.fromReader(reader) }),
-                reader.readU32()
-            )
-        }
-
-        internal fun fromByteArray(bytes: ByteArray): RunStep {
-            val reader = WireReader(bytes)
-            return fromReader(reader)
-        }
-    }
-}
-
-
-/**
- * Saved account metadata (never holds the password).
- */
-data class SavedAccount(
-    val username: String,
-    val registrationNumber: String?
-) {
-    internal fun wireSize(): Int {
-        return 4 + Utf8Codec.maxBytes(this.username) + 1 + (this.registrationNumber?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0)
-    }
-
-    internal fun writeTo(writer: WireWriter) {
-        writer.writeString(this.username)
-        writer.writeOptionalValue(this.registrationNumber, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
-    }
-
-    internal fun toByteArray(): ByteArray {
-        val buffer = WireWriterPool.acquire(wireSize())
-        val writer = buffer.writer
-        try {
-            writeTo(writer)
-            return buffer.bytes()
-        } finally {
-            buffer.close()
-        }
-    }
-
-    companion object {
-        internal fun fromReader(reader: WireReader): SavedAccount {
-            return SavedAccount(
-                reader.readString(),
-                reader.readOptionalValue({ reader -> reader.readString() })
-            )
-        }
-
-        internal fun fromByteArray(bytes: ByteArray): SavedAccount {
-            val reader = WireReader(bytes)
-            return fromReader(reader)
-        }
-    }
-}
-
-
-data class SavedVault(
-    val at: Long,
-    val expiresAt: Long?,
-    val gmail: Boolean
-) {
-    internal fun wireSize(): Int {
-        return 8 + 1 + (this.expiresAt?.let { __boltffi_value_0 -> 8 } ?: 0) + 1
-    }
-
-    internal fun writeTo(writer: WireWriter) {
-        writer.writeI64(this.at)
-        writer.writeOptionalValue(this.expiresAt, { writer, __boltffi_value_0 -> writer.writeI64(__boltffi_value_0) })
-        writer.writeBool(this.gmail)
-    }
-
-    internal fun toByteArray(): ByteArray {
-        val buffer = WireWriterPool.acquire(wireSize())
-        val writer = buffer.writer
-        try {
-            writeTo(writer)
-            return buffer.bytes()
-        } finally {
-            buffer.close()
-        }
-    }
-
-    companion object {
-        internal fun fromReader(reader: WireReader): SavedVault {
-            return SavedVault(
-                reader.readI64(),
-                reader.readOptionalValue({ reader -> reader.readI64() }),
-                reader.readBool()
-            )
-        }
-
-        internal fun fromByteArray(bytes: ByteArray): SavedVault {
             val reader = WireReader(bytes)
             return fromReader(reader)
         }
@@ -9897,854 +10876,6 @@ data class Semesters(
 }
 
 
-data class ServerAccount(
-    val registrationNumber: String,
-    val createdAt: Long?,
-    val semesterId: String?,
-    val link: ServerLink,
-    val storage: ServerStorage,
-    val forwarding: Boolean,
-    val credentialsRejectedAt: Long?
-) {
-    internal fun wireSize(): Int {
-        return 4 + Utf8Codec.maxBytes(this.registrationNumber) + 1 + (this.createdAt?.let { __boltffi_value_0 -> 8 } ?: 0) + 1 + (this.semesterId?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0) + this.link.wireSize() + this.storage.wireSize() + 1 + 1 + (this.credentialsRejectedAt?.let { __boltffi_value_0 -> 8 } ?: 0)
-    }
-
-    internal fun writeTo(writer: WireWriter) {
-        writer.writeString(this.registrationNumber)
-        writer.writeOptionalValue(this.createdAt, { writer, __boltffi_value_0 -> writer.writeI64(__boltffi_value_0) })
-        writer.writeOptionalValue(this.semesterId, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
-        this.link.writeTo(writer)
-        this.storage.writeTo(writer)
-        writer.writeBool(this.forwarding)
-        writer.writeOptionalValue(this.credentialsRejectedAt, { writer, __boltffi_value_0 -> writer.writeI64(__boltffi_value_0) })
-    }
-
-    internal fun toByteArray(): ByteArray {
-        val buffer = WireWriterPool.acquire(wireSize())
-        val writer = buffer.writer
-        try {
-            writeTo(writer)
-            return buffer.bytes()
-        } finally {
-            buffer.close()
-        }
-    }
-
-    companion object {
-        internal fun fromReader(reader: WireReader): ServerAccount {
-            return ServerAccount(
-                reader.readString(),
-                reader.readOptionalValue({ reader -> reader.readI64() }),
-                reader.readOptionalValue({ reader -> reader.readString() }),
-                ServerLink.fromReader(reader),
-                ServerStorage.fromReader(reader),
-                reader.readBool(),
-                reader.readOptionalValue({ reader -> reader.readI64() })
-            )
-        }
-
-        internal fun fromByteArray(bytes: ByteArray): ServerAccount {
-            val reader = WireReader(bytes)
-            return fromReader(reader)
-        }
-    }
-}
-
-
-data class ServerSignIn(
-    val at: Long,
-    val byServer: Boolean,
-    val outcome: SignInOutcome
-) {
-    internal fun wireSize(): Int {
-        return 8 + 1 + this.outcome.wireSize()
-    }
-
-    internal fun writeTo(writer: WireWriter) {
-        writer.writeI64(this.at)
-        writer.writeBool(this.byServer)
-        this.outcome.writeTo(writer)
-    }
-
-    internal fun toByteArray(): ByteArray {
-        val buffer = WireWriterPool.acquire(wireSize())
-        val writer = buffer.writer
-        try {
-            writeTo(writer)
-            return buffer.bytes()
-        } finally {
-            buffer.close()
-        }
-    }
-
-    companion object {
-        internal fun fromReader(reader: WireReader): ServerSignIn {
-            return ServerSignIn(
-                reader.readI64(),
-                reader.readBool(),
-                SignInOutcome.fromReader(reader)
-            )
-        }
-
-        internal fun fromByteArray(bytes: ByteArray): ServerSignIn {
-            val reader = WireReader(bytes)
-            return fromReader(reader)
-        }
-    }
-}
-
-
-data class SessionRequest(
-    val requestId: String,
-    val askedAt: Long?,
-    val expiresAt: Long,
-    val wantCredentials: Boolean,
-    val asker: HandoverAsker?
-) {
-    internal fun wireSize(): Int {
-        return 4 + Utf8Codec.maxBytes(this.requestId) + 1 + (this.askedAt?.let { __boltffi_value_0 -> 8 } ?: 0) + 8 + 1 + 1 + (this.asker?.let { __boltffi_value_0 -> __boltffi_value_0.wireSize() } ?: 0)
-    }
-
-    internal fun writeTo(writer: WireWriter) {
-        writer.writeString(this.requestId)
-        writer.writeOptionalValue(this.askedAt, { writer, __boltffi_value_0 -> writer.writeI64(__boltffi_value_0) })
-        writer.writeI64(this.expiresAt)
-        writer.writeBool(this.wantCredentials)
-        writer.writeOptionalValue(this.asker, { writer, __boltffi_value_0 -> __boltffi_value_0.writeTo(writer) })
-    }
-
-    internal fun toByteArray(): ByteArray {
-        val buffer = WireWriterPool.acquire(wireSize())
-        val writer = buffer.writer
-        try {
-            writeTo(writer)
-            return buffer.bytes()
-        } finally {
-            buffer.close()
-        }
-    }
-
-    companion object {
-        internal fun fromReader(reader: WireReader): SessionRequest {
-            return SessionRequest(
-                reader.readString(),
-                reader.readOptionalValue({ reader -> reader.readI64() }),
-                reader.readI64(),
-                reader.readBool(),
-                reader.readOptionalValue({ reader -> HandoverAsker.fromReader(reader) })
-            )
-        }
-
-        internal fun fromByteArray(bytes: ByteArray): SessionRequest {
-            val reader = WireReader(bytes)
-            return fromReader(reader)
-        }
-    }
-}
-
-
-/**
- * A dialog that has to be accepted first; `wait_s` seconds pass before it can be.
- */
-data class SettingConfirm(
-    val title: String,
-    val body: String,
-    val accept: String,
-    val icon: SettingIcon,
-    val danger: Boolean,
-    val waitS: UInt
-) {
-    internal fun wireSize(): Int {
-        return 4 + Utf8Codec.maxBytes(this.title) + 4 + Utf8Codec.maxBytes(this.body) + 4 + Utf8Codec.maxBytes(this.accept) + 4 + 1 + 4
-    }
-
-    internal fun writeTo(writer: WireWriter) {
-        writer.writeString(this.title)
-        writer.writeString(this.body)
-        writer.writeString(this.accept)
-        writer.writeI32(this.icon.value)
-        writer.writeBool(this.danger)
-        writer.writeU32(this.waitS)
-    }
-
-    internal fun toByteArray(): ByteArray {
-        val buffer = WireWriterPool.acquire(wireSize())
-        val writer = buffer.writer
-        try {
-            writeTo(writer)
-            return buffer.bytes()
-        } finally {
-            buffer.close()
-        }
-    }
-
-    companion object {
-        internal fun fromReader(reader: WireReader): SettingConfirm {
-            return SettingConfirm(
-                reader.readString(),
-                reader.readString(),
-                reader.readString(),
-                SettingIcon.fromValue(reader.readI32()),
-                reader.readBool(),
-                reader.readU32()
-            )
-        }
-
-        internal fun fromByteArray(bytes: ByteArray): SettingConfirm {
-            val reader = WireReader(bytes)
-            return fromReader(reader)
-        }
-    }
-}
-
-
-/**
- * Snapshot of every app setting.
- */
-data class Settings(
-    val showSkipAdvice: Boolean,
-    val calculatedInsights: Boolean,
-    val storageNoteSeen: Boolean,
-    val otpSource: OtpSource?,
-    val haptics: Boolean,
-    val autoRefresh: Boolean,
-    val showBackgroundErrors: Boolean,
-    val timetableView: TimetableViewMode,
-    val themeMode: ThemeMode,
-    val colorChoice: String?,
-    val pureBlack: Boolean,
-    val displaySize: Int,
-    val avatarPath: String?,
-    val navTabs: List<String>,
-    val developerEnabled: Boolean,
-    val inspectTraffic: Boolean,
-    val httpEngine: Boolean,
-    val backgroundSync: Boolean,
-    val liveUpdates: Boolean,
-    val classMode: Boolean,
-    val assistant: Boolean,
-    val calendarSync: Boolean,
-    val onboarded: Boolean,
-    val onboardingPending: Boolean,
-    val student: String?,
-    val wrappedSeen: List<String>,
-    val wrappedHideGrades: List<String>,
-    val wrappedHideName: Boolean,
-    val wrappedHideHostel: Boolean,
-    val syncHours: Int,
-    val syncPaused: String?,
-    val syncOtpMisses: Int,
-    val syncCourse: String?,
-    val notifyOff: List<ChangeKind>,
-    val tuned: kotlin.collections.Map<String, Int>,
-    /**
-     * VTOP's web view: compact layout, and the desktop site.
-     */
-    val vtopCompact: Boolean,
-    val vtopDesktop: Boolean,
-    /**
-     * A semester line under the titles of Exams, Marks, Grades and Calendar, to show
-     * another semester there without changing the app's.
-     */
-    val semesterPicker: Boolean,
-    /**
-     * The last contact number a weekend outing went with.
-     */
-    val outingContact: String?,
-    val downloadFolder: DownloadFolder,
-    /**
-     * Settings → Mess Timings, Breakfast to Dinner; None for VIT-AP's.
-     */
-    val messTimings: List<MealWindow>?,
-    /**
-     * The mess menu's sheet picked in Docs ("Special"); None for the first.
-     */
-    val messSheet: String?
-) {
-    internal fun wireSize(): Int {
-        return 1 + 1 + 1 + 1 + (this.otpSource?.let { __boltffi_value_0 -> 4 } ?: 0) + 1 + 1 + 1 + 4 + 4 + 1 + (this.colorChoice?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0) + 1 + 4 + 1 + (this.avatarPath?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0) + 4 + this.navTabs.sumOf { __boltffi_value_0 -> val __boltffi_size: kotlin.Int = 4 + Utf8Codec.maxBytes(__boltffi_value_0); __boltffi_size } + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + (this.student?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0) + 4 + this.wrappedSeen.sumOf { __boltffi_value_0 -> val __boltffi_size: kotlin.Int = 4 + Utf8Codec.maxBytes(__boltffi_value_0); __boltffi_size } + 4 + this.wrappedHideGrades.sumOf { __boltffi_value_0 -> val __boltffi_size: kotlin.Int = 4 + Utf8Codec.maxBytes(__boltffi_value_0); __boltffi_size } + 1 + 1 + 4 + 1 + (this.syncPaused?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0) + 4 + 1 + (this.syncCourse?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0) + 4 + this.notifyOff.sumOf { __boltffi_value_0 -> val __boltffi_size: kotlin.Int = 4; __boltffi_size } + this.tuned.wireSize({ __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) }, { __boltffi_value_1 -> 4 }) + 1 + 1 + 1 + 1 + (this.outingContact?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0) + this.downloadFolder.wireSize() + 1 + (this.messTimings?.let { __boltffi_value_0 -> 4 + __boltffi_value_0.sumOf { __boltffi_value_1 -> val __boltffi_size: kotlin.Int = __boltffi_value_1.wireSize(); __boltffi_size } } ?: 0) + 1 + (this.messSheet?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0)
-    }
-
-    internal fun writeTo(writer: WireWriter) {
-        writer.writeBool(this.showSkipAdvice)
-        writer.writeBool(this.calculatedInsights)
-        writer.writeBool(this.storageNoteSeen)
-        writer.writeOptionalValue(this.otpSource, { writer, __boltffi_value_0 -> writer.writeI32(__boltffi_value_0.value) })
-        writer.writeBool(this.haptics)
-        writer.writeBool(this.autoRefresh)
-        writer.writeBool(this.showBackgroundErrors)
-        writer.writeI32(this.timetableView.value)
-        writer.writeI32(this.themeMode.value)
-        writer.writeOptionalValue(this.colorChoice, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
-        writer.writeBool(this.pureBlack)
-        writer.writeI32(this.displaySize)
-        writer.writeOptionalValue(this.avatarPath, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
-        writer.writeSequence(this.navTabs, this.navTabs.size, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
-        writer.writeBool(this.developerEnabled)
-        writer.writeBool(this.inspectTraffic)
-        writer.writeBool(this.httpEngine)
-        writer.writeBool(this.backgroundSync)
-        writer.writeBool(this.liveUpdates)
-        writer.writeBool(this.classMode)
-        writer.writeBool(this.assistant)
-        writer.writeBool(this.calendarSync)
-        writer.writeBool(this.onboarded)
-        writer.writeBool(this.onboardingPending)
-        writer.writeOptionalValue(this.student, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
-        writer.writeSequence(this.wrappedSeen, this.wrappedSeen.size, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
-        writer.writeSequence(this.wrappedHideGrades, this.wrappedHideGrades.size, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
-        writer.writeBool(this.wrappedHideName)
-        writer.writeBool(this.wrappedHideHostel)
-        writer.writeI32(this.syncHours)
-        writer.writeOptionalValue(this.syncPaused, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
-        writer.writeI32(this.syncOtpMisses)
-        writer.writeOptionalValue(this.syncCourse, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
-        writer.writeSequence(this.notifyOff, this.notifyOff.size, { writer, __boltffi_value_0 -> writer.writeI32(__boltffi_value_0.value) })
-        writer.writeMap(this.tuned, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) }, { writer, __boltffi_value_1 -> writer.writeI32(__boltffi_value_1) })
-        writer.writeBool(this.vtopCompact)
-        writer.writeBool(this.vtopDesktop)
-        writer.writeBool(this.semesterPicker)
-        writer.writeOptionalValue(this.outingContact, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
-        this.downloadFolder.writeTo(writer)
-        writer.writeOptionalValue(this.messTimings, { writer, __boltffi_value_0 -> writer.writeSequence(__boltffi_value_0, __boltffi_value_0.size, { writer, __boltffi_value_1 -> __boltffi_value_1.writeTo(writer) }) })
-        writer.writeOptionalValue(this.messSheet, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
-    }
-
-    internal fun toByteArray(): ByteArray {
-        val buffer = WireWriterPool.acquire(wireSize())
-        val writer = buffer.writer
-        try {
-            writeTo(writer)
-            return buffer.bytes()
-        } finally {
-            buffer.close()
-        }
-    }
-
-    companion object {
-        internal fun fromReader(reader: WireReader): Settings {
-            return Settings(
-                reader.readBool(),
-                reader.readBool(),
-                reader.readBool(),
-                reader.readOptionalValue({ reader -> OtpSource.fromValue(reader.readI32()) }),
-                reader.readBool(),
-                reader.readBool(),
-                reader.readBool(),
-                TimetableViewMode.fromValue(reader.readI32()),
-                ThemeMode.fromValue(reader.readI32()),
-                reader.readOptionalValue({ reader -> reader.readString() }),
-                reader.readBool(),
-                reader.readI32(),
-                reader.readOptionalValue({ reader -> reader.readString() }),
-                reader.readSequence({ reader -> reader.readString() }),
-                reader.readBool(),
-                reader.readBool(),
-                reader.readBool(),
-                reader.readBool(),
-                reader.readBool(),
-                reader.readBool(),
-                reader.readBool(),
-                reader.readBool(),
-                reader.readBool(),
-                reader.readBool(),
-                reader.readOptionalValue({ reader -> reader.readString() }),
-                reader.readSequence({ reader -> reader.readString() }),
-                reader.readSequence({ reader -> reader.readString() }),
-                reader.readBool(),
-                reader.readBool(),
-                reader.readI32(),
-                reader.readOptionalValue({ reader -> reader.readString() }),
-                reader.readI32(),
-                reader.readOptionalValue({ reader -> reader.readString() }),
-                reader.readSequence({ reader -> ChangeKind.fromValue(reader.readI32()) }),
-                reader.readMap({ reader -> reader.readString() }, { reader -> reader.readI32() }),
-                reader.readBool(),
-                reader.readBool(),
-                reader.readBool(),
-                reader.readOptionalValue({ reader -> reader.readString() }),
-                DownloadFolder.fromReader(reader),
-                reader.readOptionalValue({ reader -> reader.readSequence({ reader -> MealWindow.fromReader(reader) }) }),
-                reader.readOptionalValue({ reader -> reader.readString() })
-            )
-        }
-
-        internal fun fromByteArray(bytes: ByteArray): Settings {
-            val reader = WireReader(bytes)
-            return fromReader(reader)
-        }
-    }
-
-    /**
-     * Current value of `key`, in its unit, clamped to its valid range.
-     */
-    fun tunable(key: TunableKey): Int {
-        val __boltffi_settings_wire = WireWriterPool.acquire(this.wireSize())
-        val __boltffi_settings_writer = __boltffi_settings_wire.writer
-        this.writeTo(__boltffi_settings_writer)
-        try {
-            return Native.boltffi_method_record_12vmate_domain8Settings7tunable(__boltffi_settings_wire.directBuffer(), __boltffi_settings_wire.size(), key.value)
-        } finally {
-            __boltffi_settings_wire.close()
-        }
-    }
-
-    /**
-     * Whether skip advice shows: it needs calculated insights on too.
-     */
-    fun effectiveSkipAdvice(): Boolean {
-        val __boltffi_settings_wire = WireWriterPool.acquire(this.wireSize())
-        val __boltffi_settings_writer = __boltffi_settings_wire.writer
-        this.writeTo(__boltffi_settings_writer)
-        try {
-            return Native.boltffi_method_record_12vmate_domain8Settings21effective_skip_advice(__boltffi_settings_wire.directBuffer(), __boltffi_settings_wire.size())
-        } finally {
-            __boltffi_settings_wire.close()
-        }
-    }
-
-    /**
-     * The mess timings, Breakfast to Dinner.
-     */
-    fun messWindows(): List<MealWindow> {
-        val __boltffi_settings_wire = WireWriterPool.acquire(this.wireSize())
-        val __boltffi_settings_writer = __boltffi_settings_wire.writer
-        this.writeTo(__boltffi_settings_writer)
-        try {
-            val __boltffi_result = Native.boltffi_method_record_12vmate_domain8Settings12mess_windows(__boltffi_settings_wire.directBuffer(), __boltffi_settings_wire.size()) ?: throw IllegalStateException("null buffer returned")
-            return DirectVectorCodec.readRecordList(__boltffi_result, 8, { buffer, offset -> MealWindow.fromBuffer(buffer, offset) })
-        } finally {
-            __boltffi_settings_wire.close()
-        }
-    }
-}
-
-
-/**
- * What only the platform knows: the phone's features and the build, and the account's standing.
- */
-data class SettingsHost(
-    val demo: Boolean,
-    /**
-     * VTOP rejected the saved password.
-     */
-    val rejected: Boolean,
-    val liveUpdates: Boolean,
-    val classMode: Boolean,
-    val assistant: Boolean,
-    val httpEngine: Boolean,
-    val debuggable: Boolean,
-    /**
-     * OTP auto-fill is set up and working, so checks in the background can sign in.
-     */
-    val otpReady: Boolean,
-    /**
-     * The OTP auto-fill row's warning, when it has one.
-     */
-    val otpWarning: String?,
-    /**
-     * Android lets the app turn Do Not Disturb on.
-     */
-    val dndAccess: Boolean,
-    /**
-     * Android shows the app's Live updates as such, not as plain notifications.
-     */
-    val livePromoted: Boolean,
-    /**
-     * The semester pages show, short ("Fall 2026-27").
-     */
-    val semester: String?
-) {
-    internal fun wireSize(): Int {
-        return 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + (this.otpWarning?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0) + 1 + 1 + 1 + (this.semester?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0)
-    }
-
-    internal fun writeTo(writer: WireWriter) {
-        writer.writeBool(this.demo)
-        writer.writeBool(this.rejected)
-        writer.writeBool(this.liveUpdates)
-        writer.writeBool(this.classMode)
-        writer.writeBool(this.assistant)
-        writer.writeBool(this.httpEngine)
-        writer.writeBool(this.debuggable)
-        writer.writeBool(this.otpReady)
-        writer.writeOptionalValue(this.otpWarning, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
-        writer.writeBool(this.dndAccess)
-        writer.writeBool(this.livePromoted)
-        writer.writeOptionalValue(this.semester, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
-    }
-
-    internal fun toByteArray(): ByteArray {
-        val buffer = WireWriterPool.acquire(wireSize())
-        val writer = buffer.writer
-        try {
-            writeTo(writer)
-            return buffer.bytes()
-        } finally {
-            buffer.close()
-        }
-    }
-
-    companion object {
-        internal fun fromReader(reader: WireReader): SettingsHost {
-            return SettingsHost(
-                reader.readBool(),
-                reader.readBool(),
-                reader.readBool(),
-                reader.readBool(),
-                reader.readBool(),
-                reader.readBool(),
-                reader.readBool(),
-                reader.readBool(),
-                reader.readOptionalValue({ reader -> reader.readString() }),
-                reader.readBool(),
-                reader.readBool(),
-                reader.readOptionalValue({ reader -> reader.readString() })
-            )
-        }
-
-        internal fun fromByteArray(bytes: ByteArray): SettingsHost {
-            val reader = WireReader(bytes)
-            return fromReader(reader)
-        }
-    }
-}
-
-
-/**
- * What the shell shows of the core, as one snapshot.
- */
-data class ShellView(
-    /**
-     * Bumped on every change; a watch only ever delivers a higher one.
-     */
-    val version: ULong,
-    /**
-     * Where the app is between start and the shell.
-     */
-    val phase: AppPhase,
-    /**
-     * Who is signed in, and where their account stands.
-     */
-    val account: AccountStatus,
-    val settings: Settings,
-    /**
-     * The semester list and pick.
-     */
-    val semesters: SemesterState,
-    /**
-     * How background sync stands, read from `settings`.
-     */
-    val syncHealth: SyncHealth,
-    /**
-     * Why it is paused, as shown ("Paused: …"); None while active.
-     */
-    val syncPaused: String?,
-    /**
-     * A foreground "Fetch all" (`RunKey::FetchAll`) runs.
-     */
-    val fetchAllRunning: Boolean,
-    /**
-     * The tracked runs: running ones oldest first, then finished ones newest first.
-     */
-    val activity: List<ActivityEntry>,
-    /**
-     * Changes that came after the inbox (or their page) was last seen.
-     */
-    val unseenChanges: UInt,
-    /**
-     * The consent prompt open now.
-     */
-    val consent: ConsentAsk,
-    /**
-     * The OTP prompt open now.
-     */
-    val otp: OtpChallenge?
-) {
-    internal fun wireSize(): Int {
-        return 8 + this.phase.wireSize() + this.account.wireSize() + this.settings.wireSize() + this.semesters.wireSize() + this.syncHealth.wireSize() + 1 + (this.syncPaused?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0) + 1 + 4 + this.activity.sumOf { __boltffi_value_0 -> val __boltffi_size: kotlin.Int = __boltffi_value_0.wireSize(); __boltffi_size } + 4 + this.consent.wireSize() + 1 + (this.otp?.let { __boltffi_value_0 -> __boltffi_value_0.wireSize() } ?: 0)
-    }
-
-    internal fun writeTo(writer: WireWriter) {
-        writer.writeU64(this.version)
-        this.phase.writeTo(writer)
-        this.account.writeTo(writer)
-        this.settings.writeTo(writer)
-        this.semesters.writeTo(writer)
-        this.syncHealth.writeTo(writer)
-        writer.writeOptionalValue(this.syncPaused, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
-        writer.writeBool(this.fetchAllRunning)
-        writer.writeSequence(this.activity, this.activity.size, { writer, __boltffi_value_0 -> __boltffi_value_0.writeTo(writer) })
-        writer.writeU32(this.unseenChanges)
-        this.consent.writeTo(writer)
-        writer.writeOptionalValue(this.otp, { writer, __boltffi_value_0 -> __boltffi_value_0.writeTo(writer) })
-    }
-
-    internal fun toByteArray(): ByteArray {
-        val buffer = WireWriterPool.acquire(wireSize())
-        val writer = buffer.writer
-        try {
-            writeTo(writer)
-            return buffer.bytes()
-        } finally {
-            buffer.close()
-        }
-    }
-
-    companion object {
-        internal fun fromReader(reader: WireReader): ShellView {
-            return ShellView(
-                reader.readU64(),
-                AppPhase.fromReader(reader),
-                AccountStatus.fromReader(reader),
-                Settings.fromReader(reader),
-                SemesterState.fromReader(reader),
-                SyncHealth.fromReader(reader),
-                reader.readOptionalValue({ reader -> reader.readString() }),
-                reader.readBool(),
-                reader.readSequence({ reader -> ActivityEntry.fromReader(reader) }),
-                reader.readU32(),
-                ConsentAsk.fromReader(reader),
-                reader.readOptionalValue({ reader -> OtpChallenge.fromReader(reader) })
-            )
-        }
-
-        internal fun fromByteArray(bytes: ByteArray): ShellView {
-            val reader = WireReader(bytes)
-            return fromReader(reader)
-        }
-    }
-}
-
-
-/**
- * A route skipped after it failed.
- */
-data class SkippedRoute(
-    val route: Route,
-    /**
-     * Unix seconds.
-     */
-    val until: Long,
-    val reason: String
-) {
-    internal fun wireSize(): Int {
-        return 4 + 8 + 4 + Utf8Codec.maxBytes(this.reason)
-    }
-
-    internal fun writeTo(writer: WireWriter) {
-        writer.writeI32(this.route.value)
-        writer.writeI64(this.until)
-        writer.writeString(this.reason)
-    }
-
-    internal fun toByteArray(): ByteArray {
-        val buffer = WireWriterPool.acquire(wireSize())
-        val writer = buffer.writer
-        try {
-            writeTo(writer)
-            return buffer.bytes()
-        } finally {
-            buffer.close()
-        }
-    }
-
-    companion object {
-        internal fun fromReader(reader: WireReader): SkippedRoute {
-            return SkippedRoute(
-                Route.fromValue(reader.readI32()),
-                reader.readI64(),
-                reader.readString()
-            )
-        }
-
-        internal fun fromByteArray(bytes: ByteArray): SkippedRoute {
-            val reader = WireReader(bytes)
-            return fromReader(reader)
-        }
-    }
-}
-
-
-/**
- * On-disk representation of one saved document, preserving legacy JSON field compatibility.
- */
-data class StoredDoc(
-    val id: String,
-    val name: String,
-    /**
-     * File name in the download folder (kind and type derive from it when omitted).
-     */
-    val `file`: String,
-    /**
-     * `None` only for a document still in app storage from before migration. Older apps wrote
-     * `""` and read a missing field as `""`, so `None` is omitted on write and `""` decodes as `None`.
-     */
-    val uri: String?,
-    /**
-     * The `DocKind` name; empty or unknown derives from [`StoredDoc::file`].
-     */
-    val kind: String,
-    val size: Long,
-    val source: String,
-    val addedAt: Long,
-    val lastOpenedAt: Long?,
-    val asMessMenu: Boolean,
-    val page: Int,
-    val zoom: Double
-) {
-    internal fun wireSize(): Int {
-        return 4 + Utf8Codec.maxBytes(this.id) + 4 + Utf8Codec.maxBytes(this.name) + 4 + Utf8Codec.maxBytes(this.`file`) + 1 + (this.uri?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0) + 4 + Utf8Codec.maxBytes(this.kind) + 8 + 4 + Utf8Codec.maxBytes(this.source) + 8 + 1 + (this.lastOpenedAt?.let { __boltffi_value_0 -> 8 } ?: 0) + 1 + 4 + 8
-    }
-
-    internal fun writeTo(writer: WireWriter) {
-        writer.writeString(this.id)
-        writer.writeString(this.name)
-        writer.writeString(this.`file`)
-        writer.writeOptionalValue(this.uri, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
-        writer.writeString(this.kind)
-        writer.writeI64(this.size)
-        writer.writeString(this.source)
-        writer.writeI64(this.addedAt)
-        writer.writeOptionalValue(this.lastOpenedAt, { writer, __boltffi_value_0 -> writer.writeI64(__boltffi_value_0) })
-        writer.writeBool(this.asMessMenu)
-        writer.writeI32(this.page)
-        writer.writeF64(this.zoom)
-    }
-
-    internal fun toByteArray(): ByteArray {
-        val buffer = WireWriterPool.acquire(wireSize())
-        val writer = buffer.writer
-        try {
-            writeTo(writer)
-            return buffer.bytes()
-        } finally {
-            buffer.close()
-        }
-    }
-
-    companion object {
-        internal fun fromReader(reader: WireReader): StoredDoc {
-            return StoredDoc(
-                reader.readString(),
-                reader.readString(),
-                reader.readString(),
-                reader.readOptionalValue({ reader -> reader.readString() }),
-                reader.readString(),
-                reader.readI64(),
-                reader.readString(),
-                reader.readI64(),
-                reader.readOptionalValue({ reader -> reader.readI64() }),
-                reader.readBool(),
-                reader.readI32(),
-                reader.readF64()
-            )
-        }
-
-        internal fun fromByteArray(bytes: ByteArray): StoredDoc {
-            val reader = WireReader(bytes)
-            return fromReader(reader)
-        }
-    }
-}
-
-
-/**
- * On-disk Docs index (`files/docs/index.json`): the library's sort and every document, newest last.
- */
-data class StoredDocIndex(
-    /**
-     * The `DocSort` name; empty or unknown falls back to the default.
-     */
-    val sort: String,
-    /**
-     * Read one by one: a malformed document entry is dropped rather than the whole index.
-     */
-    val docs: List<StoredDoc>
-) {
-    internal fun wireSize(): Int {
-        return 4 + Utf8Codec.maxBytes(this.sort) + 4 + this.docs.sumOf { __boltffi_value_0 -> val __boltffi_size: kotlin.Int = __boltffi_value_0.wireSize(); __boltffi_size }
-    }
-
-    internal fun writeTo(writer: WireWriter) {
-        writer.writeString(this.sort)
-        writer.writeSequence(this.docs, this.docs.size, { writer, __boltffi_value_0 -> __boltffi_value_0.writeTo(writer) })
-    }
-
-    internal fun toByteArray(): ByteArray {
-        val buffer = WireWriterPool.acquire(wireSize())
-        val writer = buffer.writer
-        try {
-            writeTo(writer)
-            return buffer.bytes()
-        } finally {
-            buffer.close()
-        }
-    }
-
-    companion object {
-        internal fun fromReader(reader: WireReader): StoredDocIndex {
-            return StoredDocIndex(
-                reader.readString(),
-                reader.readSequence({ reader -> StoredDoc.fromReader(reader) })
-            )
-        }
-
-        internal fun fromByteArray(bytes: ByteArray): StoredDocIndex {
-            val reader = WireReader(bytes)
-            return fromReader(reader)
-        }
-    }
-}
-
-
-/**
- * A file the app saved in the download folder, so a folder change moves it (and only it).
- */
-data class StoredSavedFile(
-    val uri: String,
-    val name: String,
-    val mime: String
-) {
-    internal fun wireSize(): Int {
-        return 4 + Utf8Codec.maxBytes(this.uri) + 4 + Utf8Codec.maxBytes(this.name) + 4 + Utf8Codec.maxBytes(this.mime)
-    }
-
-    internal fun writeTo(writer: WireWriter) {
-        writer.writeString(this.uri)
-        writer.writeString(this.name)
-        writer.writeString(this.mime)
-    }
-
-    internal fun toByteArray(): ByteArray {
-        val buffer = WireWriterPool.acquire(wireSize())
-        val writer = buffer.writer
-        try {
-            writeTo(writer)
-            return buffer.bytes()
-        } finally {
-            buffer.close()
-        }
-    }
-
-    companion object {
-        internal fun fromReader(reader: WireReader): StoredSavedFile {
-            return StoredSavedFile(
-                reader.readString(),
-                reader.readString(),
-                reader.readString()
-            )
-        }
-
-        internal fun fromByteArray(bytes: ByteArray): StoredSavedFile {
-            val reader = WireReader(bytes)
-            return fromReader(reader)
-        }
-    }
-}
-
-
 /**
  * An event the calendar sync writes; `key` stays the same across syncs. Times are epoch ms.
  */
@@ -10796,92 +10927,6 @@ data class SyncEvent(
         }
 
         internal fun fromByteArray(bytes: ByteArray): SyncEvent {
-            val reader = WireReader(bytes)
-            return fromReader(reader)
-        }
-    }
-}
-
-
-/**
- * One of "How often" checks for changes run.
- */
-data class SyncHoursChoice(
-    val hours: Int,
-    val label: String
-) {
-    internal fun wireSize(): Int {
-        return 4 + 4 + Utf8Codec.maxBytes(this.label)
-    }
-
-    internal fun writeTo(writer: WireWriter) {
-        writer.writeI32(this.hours)
-        writer.writeString(this.label)
-    }
-
-    internal fun toByteArray(): ByteArray {
-        val buffer = WireWriterPool.acquire(wireSize())
-        val writer = buffer.writer
-        try {
-            writeTo(writer)
-            return buffer.bytes()
-        } finally {
-            buffer.close()
-        }
-    }
-
-    companion object {
-        internal fun fromReader(reader: WireReader): SyncHoursChoice {
-            return SyncHoursChoice(
-                reader.readI32(),
-                reader.readString()
-            )
-        }
-
-        internal fun fromByteArray(bytes: ByteArray): SyncHoursChoice {
-            val reader = WireReader(bytes)
-            return fromReader(reader)
-        }
-    }
-}
-
-
-data class SyncResult(
-    val outcome: SyncOutcome,
-    val fetched: UInt,
-    val failed: UInt
-) {
-    internal fun wireSize(): Int {
-        return 4 + 4 + 4
-    }
-
-    internal fun writeTo(writer: WireWriter) {
-        writer.writeI32(this.outcome.value)
-        writer.writeU32(this.fetched)
-        writer.writeU32(this.failed)
-    }
-
-    internal fun toByteArray(): ByteArray {
-        val buffer = WireWriterPool.acquire(wireSize())
-        val writer = buffer.writer
-        try {
-            writeTo(writer)
-            return buffer.bytes()
-        } finally {
-            buffer.close()
-        }
-    }
-
-    companion object {
-        internal fun fromReader(reader: WireReader): SyncResult {
-            return SyncResult(
-                SyncOutcome.fromValue(reader.readI32()),
-                reader.readU32(),
-                reader.readU32()
-            )
-        }
-
-        internal fun fromByteArray(bytes: ByteArray): SyncResult {
             val reader = WireReader(bytes)
             return fromReader(reader)
         }
@@ -11004,239 +11049,6 @@ data class TimetableDay(
         }
 
         internal fun fromByteArray(bytes: ByteArray): TimetableDay {
-            val reader = WireReader(bytes)
-            return fromReader(reader)
-        }
-    }
-}
-
-
-/**
- * Metadata of one tunable, for Settings → Developer.
- */
-data class TunableInfo(
-    val key: TunableKey,
-    val prefKey: String,
-    val title: String,
-    val unit: String,
-    val default: Int,
-    val min: Int,
-    val max: Int,
-    val note: String
-) {
-    internal fun wireSize(): Int {
-        return 4 + 4 + Utf8Codec.maxBytes(this.prefKey) + 4 + Utf8Codec.maxBytes(this.title) + 4 + Utf8Codec.maxBytes(this.unit) + 4 + 4 + 4 + 4 + Utf8Codec.maxBytes(this.note)
-    }
-
-    internal fun writeTo(writer: WireWriter) {
-        writer.writeI32(this.key.value)
-        writer.writeString(this.prefKey)
-        writer.writeString(this.title)
-        writer.writeString(this.unit)
-        writer.writeI32(this.default)
-        writer.writeI32(this.min)
-        writer.writeI32(this.max)
-        writer.writeString(this.note)
-    }
-
-    internal fun toByteArray(): ByteArray {
-        val buffer = WireWriterPool.acquire(wireSize())
-        val writer = buffer.writer
-        try {
-            writeTo(writer)
-            return buffer.bytes()
-        } finally {
-            buffer.close()
-        }
-    }
-
-    companion object {
-        internal fun fromReader(reader: WireReader): TunableInfo {
-            return TunableInfo(
-                TunableKey.fromValue(reader.readI32()),
-                reader.readString(),
-                reader.readString(),
-                reader.readString(),
-                reader.readI32(),
-                reader.readI32(),
-                reader.readI32(),
-                reader.readString()
-            )
-        }
-
-        internal fun fromByteArray(bytes: ByteArray): TunableInfo {
-            val reader = WireReader(bytes)
-            return fromReader(reader)
-        }
-    }
-}
-
-
-data class UpdatesGuide(
-    val releases: List<GuideRelease>,
-    val features: List<GuideSection>
-) {
-    internal fun wireSize(): Int {
-        return 4 + this.releases.sumOf { __boltffi_value_0 -> val __boltffi_size: kotlin.Int = __boltffi_value_0.wireSize(); __boltffi_size } + 4 + this.features.sumOf { __boltffi_value_0 -> val __boltffi_size: kotlin.Int = __boltffi_value_0.wireSize(); __boltffi_size }
-    }
-
-    internal fun writeTo(writer: WireWriter) {
-        writer.writeSequence(this.releases, this.releases.size, { writer, __boltffi_value_0 -> __boltffi_value_0.writeTo(writer) })
-        writer.writeSequence(this.features, this.features.size, { writer, __boltffi_value_0 -> __boltffi_value_0.writeTo(writer) })
-    }
-
-    internal fun toByteArray(): ByteArray {
-        val buffer = WireWriterPool.acquire(wireSize())
-        val writer = buffer.writer
-        try {
-            writeTo(writer)
-            return buffer.bytes()
-        } finally {
-            buffer.close()
-        }
-    }
-
-    companion object {
-        internal fun fromReader(reader: WireReader): UpdatesGuide {
-            return UpdatesGuide(
-                reader.readSequence({ reader -> GuideRelease.fromReader(reader) }),
-                reader.readSequence({ reader -> GuideSection.fromReader(reader) })
-            )
-        }
-
-        internal fun fromByteArray(bytes: ByteArray): UpdatesGuide {
-            val reader = WireReader(bytes)
-            return fromReader(reader)
-        }
-    }
-}
-
-
-data class VaultOptions(
-    val alwaysUseVault: Boolean,
-    val phoneWaitSecs: UInt,
-    val vaultTtlSecs: Long?
-) {
-    internal fun wireSize(): Int {
-        return 1 + 4 + 1 + (this.vaultTtlSecs?.let { __boltffi_value_0 -> 8 } ?: 0)
-    }
-
-    internal fun writeTo(writer: WireWriter) {
-        writer.writeBool(this.alwaysUseVault)
-        writer.writeU32(this.phoneWaitSecs)
-        writer.writeOptionalValue(this.vaultTtlSecs, { writer, __boltffi_value_0 -> writer.writeI64(__boltffi_value_0) })
-    }
-
-    internal fun toByteArray(): ByteArray {
-        val buffer = WireWriterPool.acquire(wireSize())
-        val writer = buffer.writer
-        try {
-            writeTo(writer)
-            return buffer.bytes()
-        } finally {
-            buffer.close()
-        }
-    }
-
-    companion object {
-        internal fun fromReader(reader: WireReader): VaultOptions {
-            return VaultOptions(
-                reader.readBool(),
-                reader.readU32(),
-                reader.readOptionalValue({ reader -> reader.readI64() })
-            )
-        }
-
-        internal fun fromByteArray(bytes: ByteArray): VaultOptions {
-            val reader = WireReader(bytes)
-            return fromReader(reader)
-        }
-    }
-}
-
-
-/**
- * A recently opened in-app VTOP sidebar page.
- */
-data class VtopRecentPage(
-    val url: String,
-    val title: String,
-    val section: String
-) {
-    internal fun wireSize(): Int {
-        return 4 + Utf8Codec.maxBytes(this.url) + 4 + Utf8Codec.maxBytes(this.title) + 4 + Utf8Codec.maxBytes(this.section)
-    }
-
-    internal fun writeTo(writer: WireWriter) {
-        writer.writeString(this.url)
-        writer.writeString(this.title)
-        writer.writeString(this.section)
-    }
-
-    internal fun toByteArray(): ByteArray {
-        val buffer = WireWriterPool.acquire(wireSize())
-        val writer = buffer.writer
-        try {
-            writeTo(writer)
-            return buffer.bytes()
-        } finally {
-            buffer.close()
-        }
-    }
-
-    companion object {
-        internal fun fromReader(reader: WireReader): VtopRecentPage {
-            return VtopRecentPage(
-                reader.readString(),
-                reader.readString(),
-                reader.readString()
-            )
-        }
-
-        internal fun fromByteArray(bytes: ByteArray): VtopRecentPage {
-            val reader = WireReader(bytes)
-            return fromReader(reader)
-        }
-    }
-}
-
-
-/**
- * Signed-in URLs for the in-app VTOP WebView.
- */
-data class WebSession(
-    val baseUrl: String,
-    val startUrl: String
-) {
-    internal fun wireSize(): Int {
-        return 4 + Utf8Codec.maxBytes(this.baseUrl) + 4 + Utf8Codec.maxBytes(this.startUrl)
-    }
-
-    internal fun writeTo(writer: WireWriter) {
-        writer.writeString(this.baseUrl)
-        writer.writeString(this.startUrl)
-    }
-
-    internal fun toByteArray(): ByteArray {
-        val buffer = WireWriterPool.acquire(wireSize())
-        val writer = buffer.writer
-        try {
-            writeTo(writer)
-            return buffer.bytes()
-        } finally {
-            buffer.close()
-        }
-    }
-
-    companion object {
-        internal fun fromReader(reader: WireReader): WebSession {
-            return WebSession(
-                reader.readString(),
-                reader.readString()
-            )
-        }
-
-        internal fun fromByteArray(bytes: ByteArray): WebSession {
             val reader = WireReader(bytes)
             return fromReader(reader)
         }
@@ -13444,15 +13256,20 @@ data class WrappedPoint(
     /**
      * Exact, not rounded.
      */
-    val percent: Double
+    val percent: Double,
+    /**
+     * Rounded up as VTOP rounds: `(percent - 1e-9).ceil() as i32`.
+     */
+    val shownPercent: Int
 ) {
     internal fun wireSize(): Int {
-        return 4 + 8
+        return 4 + 8 + 4
     }
 
     internal fun writeTo(writer: WireWriter) {
         writer.writeI32(this.day)
         writer.writeF64(this.percent)
+        writer.writeI32(this.shownPercent)
     }
 
     internal fun toByteArray(): ByteArray {
@@ -13470,7 +13287,8 @@ data class WrappedPoint(
         internal fun fromReader(reader: WireReader): WrappedPoint {
             return WrappedPoint(
                 reader.readI32(),
-                reader.readF64()
+                reader.readF64(),
+                reader.readI32()
             )
         }
 
@@ -15129,206 +14947,6 @@ enum class CacheScope(val value: Int) {
 }
 
 
-/**
- * What a calendar day is.
- */
-sealed class CalendarKind {
-    internal abstract fun wireSize(): Int
-
-    internal abstract fun writeTo(writer: WireWriter)
-
-    internal fun toByteArray(): ByteArray {
-        val buffer = WireWriterPool.acquire(wireSize())
-        val writer = buffer.writer
-        try {
-            writeTo(writer)
-            return buffer.bytes()
-        } finally {
-            buffer.close()
-        }
-    }
-
-
-    /**
-     * Classes as usual; `title` names any event on the day.
-     */
-    object Instructional : CalendarKind() {
-        internal override fun wireSize(): Int {
-            return 4
-        }
-
-        internal override fun writeTo(writer: WireWriter) {
-            writer.writeU32(0u)
-        }
-    }
-    /**
-     * Classes on a day that is usually off, or on another weekday's
-     * timetable: `follows` is that weekday (0 = Monday) when VTOP names it.
-     */
-    data class WorkingDay(
-        val follows: Int?
-    ) : CalendarKind() {
-        internal override fun wireSize(): Int {
-            return 4 + 1 + (this.follows?.let { __boltffi_value_0 -> 4 } ?: 0)
-        }
-
-        internal override fun writeTo(writer: WireWriter) {
-            writer.writeU32(1u)
-            writer.writeOptionalValue(this.follows, { writer, __boltffi_value_0 -> writer.writeI32(__boltffi_value_0) })
-        }
-    }
-    /**
-     * A class day whose labs are the lab exam; theory classes meet.
-     */
-    object LabFat : CalendarKind() {
-        internal override fun wireSize(): Int {
-            return 4
-        }
-
-        internal override fun writeTo(writer: WireWriter) {
-            writer.writeU32(2u)
-        }
-    }
-    object Holiday : CalendarKind() {
-        internal override fun wireSize(): Int {
-            return 4
-        }
-
-        internal override fun writeTo(writer: WireWriter) {
-            writer.writeU32(3u)
-        }
-    }
-    object NoInstructional : CalendarKind() {
-        internal override fun wireSize(): Int {
-            return 4
-        }
-
-        internal override fun writeTo(writer: WireWriter) {
-            writer.writeU32(4u)
-        }
-    }
-    /**
-     * "CAT-I", "CAT-II", "FAT".
-     */
-    data class Exam(
-        val name: String
-    ) : CalendarKind() {
-        internal override fun wireSize(): Int {
-            return 4 + 4 + Utf8Codec.maxBytes(this.name)
-        }
-
-        internal override fun writeTo(writer: WireWriter) {
-            writer.writeU32(5u)
-            writer.writeString(this.name)
-        }
-    }
-    /**
-     * Something the app does not know; no classes.
-     */
-    object Other : CalendarKind() {
-        internal override fun wireSize(): Int {
-            return 4
-        }
-
-        internal override fun writeTo(writer: WireWriter) {
-            writer.writeU32(6u)
-        }
-    }
-
-    companion object {
-        internal fun fromReader(reader: WireReader): CalendarKind {
-            val tag = reader.readU32()
-            return when (tag) {
-                0u -> Instructional
-                1u -> WorkingDay(reader.readOptionalValue({ reader -> reader.readI32() }))
-                2u -> LabFat
-                3u -> Holiday
-                4u -> NoInstructional
-                5u -> Exam(reader.readString())
-                6u -> Other
-                else -> throw IllegalArgumentException("unknown CalendarKind tag: $tag")
-            }
-        }
-
-        internal fun fromByteArray(bytes: ByteArray): CalendarKind {
-            val reader = WireReader(bytes)
-            return fromReader(reader)
-        }
-    }
-}
-
-
-enum class CalendarMark(val value: Int) {
-    EXAM(0),
-    LAB_FAT(1),
-    HOLIDAY(2),
-    NO_CLASSES(3),
-    SPECIAL(4),
-    CLASSES(5);
-
-    companion object {
-        fun fromValue(value: Int): CalendarMark =
-            entries.first { it.value == value }
-    }
-}
-
-
-/**
- * What a change is about, for the inbox and the per-kind notification switches.
- */
-enum class ChangeKind(val value: Int) {
-    ATTENDANCE(0),
-    MARKS(1),
-    TIMETABLE(2),
-    EXAMS(3),
-    GRADES(4),
-    OUTING(5),
-    FILES(6),
-    CALENDAR(7);
-
-    companion object {
-        fun fromValue(value: Int): ChangeKind =
-            entries.first { it.value == value }
-    }
-}
-
-
-enum class ClassDay(val value: Int) {
-    HELD(0),
-    LAB_FAT(1),
-    OFF(2);
-
-    companion object {
-        fun fromValue(value: Int): ClassDay =
-            entries.first { it.value == value }
-    }
-}
-
-
-enum class ClassKind(val value: Int) {
-    THEORY(0),
-    LAB(1);
-
-    companion object {
-        fun fromValue(value: Int): ClassKind =
-            entries.first { it.value == value }
-    }
-}
-
-
-enum class ClassStatus(val value: Int) {
-    PRESENT(0),
-    ON_DUTY(1),
-    ABSENT(2),
-    OTHER(3);
-
-    companion object {
-        fun fromValue(value: Int): ClassStatus =
-            entries.first { it.value == value }
-    }
-}
-
-
 sealed class ClassUp {
     internal abstract fun wireSize(): Int
 
@@ -15626,18 +15244,6 @@ sealed class ConsentAsk {
             val reader = WireReader(bytes)
             return fromReader(reader)
         }
-    }
-}
-
-
-enum class ContactKind(val value: Int) {
-    PHONE(0),
-    EMAIL(1),
-    WHATS_APP(2);
-
-    companion object {
-        fun fromValue(value: Int): ContactKind =
-            entries.first { it.value == value }
     }
 }
 
@@ -17929,30 +17535,6 @@ enum class OtpSource(val value: Int) {
 }
 
 
-enum class OutingKind(val value: Int) {
-    GENERAL(0),
-    WEEKEND(1);
-
-    companion object {
-        fun fromValue(value: Int): OutingKind =
-            entries.first { it.value == value }
-    }
-}
-
-
-enum class OutingStanding(val value: Int) {
-    PENDING(0),
-    APPROVED(1),
-    REJECTED(2),
-    OTHER(3);
-
-    companion object {
-        fun fromValue(value: Int): OutingStanding =
-            entries.first { it.value == value }
-    }
-}
-
-
 sealed class OutingUpdate {
     internal abstract fun wireSize(): Int
 
@@ -18087,6 +17669,225 @@ sealed class PageActivity {
         }
 
         internal fun fromByteArray(bytes: ByteArray): PageActivity {
+            val reader = WireReader(bytes)
+            return fromReader(reader)
+        }
+    }
+}
+
+
+/**
+ * Decoded payload of a watched VTOP page, matching every variant of [`PageId`].
+ */
+sealed class PageContent {
+    internal abstract fun wireSize(): Int
+
+    internal abstract fun writeTo(writer: WireWriter)
+
+    internal fun toByteArray(): ByteArray {
+        val buffer = WireWriterPool.acquire(wireSize())
+        val writer = buffer.writer
+        try {
+            writeTo(writer)
+            return buffer.bytes()
+        } finally {
+            buffer.close()
+        }
+    }
+
+
+    data class Attendance(
+        val `data`: vitapmate.core.Attendance
+    ) : PageContent() {
+        internal override fun wireSize(): Int {
+            return 4 + this.`data`.wireSize()
+        }
+
+        internal override fun writeTo(writer: WireWriter) {
+            writer.writeU32(0u)
+            this.`data`.writeTo(writer)
+        }
+    }
+    data class AttendanceDetail(
+        val `data`: vitapmate.core.AttendanceDetail
+    ) : PageContent() {
+        internal override fun wireSize(): Int {
+            return 4 + this.`data`.wireSize()
+        }
+
+        internal override fun writeTo(writer: WireWriter) {
+            writer.writeU32(1u)
+            this.`data`.writeTo(writer)
+        }
+    }
+    data class Timetable(
+        val `data`: vitapmate.core.Timetable
+    ) : PageContent() {
+        internal override fun wireSize(): Int {
+            return 4 + this.`data`.wireSize()
+        }
+
+        internal override fun writeTo(writer: WireWriter) {
+            writer.writeU32(2u)
+            this.`data`.writeTo(writer)
+        }
+    }
+    data class Calendar(
+        val `data`: vitapmate.core.AcademicCalendar
+    ) : PageContent() {
+        internal override fun wireSize(): Int {
+            return 4 + this.`data`.wireSize()
+        }
+
+        internal override fun writeTo(writer: WireWriter) {
+            writer.writeU32(3u)
+            this.`data`.writeTo(writer)
+        }
+    }
+    data class Marks(
+        val `data`: vitapmate.core.Marks
+    ) : PageContent() {
+        internal override fun wireSize(): Int {
+            return 4 + this.`data`.wireSize()
+        }
+
+        internal override fun writeTo(writer: WireWriter) {
+            writer.writeU32(4u)
+            this.`data`.writeTo(writer)
+        }
+    }
+    data class Exams(
+        val `data`: vitapmate.core.Exams
+    ) : PageContent() {
+        internal override fun wireSize(): Int {
+            return 4 + this.`data`.wireSize()
+        }
+
+        internal override fun writeTo(writer: WireWriter) {
+            writer.writeU32(5u)
+            this.`data`.writeTo(writer)
+        }
+    }
+    data class Grades(
+        val `data`: vitapmate.core.Grades
+    ) : PageContent() {
+        internal override fun wireSize(): Int {
+            return 4 + this.`data`.wireSize()
+        }
+
+        internal override fun writeTo(writer: WireWriter) {
+            writer.writeU32(6u)
+            this.`data`.writeTo(writer)
+        }
+    }
+    data class GradeHistory(
+        val `data`: vitapmate.core.GradeHistory
+    ) : PageContent() {
+        internal override fun wireSize(): Int {
+            return 4 + this.`data`.wireSize()
+        }
+
+        internal override fun writeTo(writer: WireWriter) {
+            writer.writeU32(7u)
+            this.`data`.writeTo(writer)
+        }
+    }
+    data class Profile(
+        val `data`: vitapmate.core.Profile
+    ) : PageContent() {
+        internal override fun wireSize(): Int {
+            return 4 + this.`data`.wireSize()
+        }
+
+        internal override fun writeTo(writer: WireWriter) {
+            writer.writeU32(8u)
+            this.`data`.writeTo(writer)
+        }
+    }
+    data class GeneralOuting(
+        val `data`: vitapmate.core.GeneralOuting
+    ) : PageContent() {
+        internal override fun wireSize(): Int {
+            return 4 + this.`data`.wireSize()
+        }
+
+        internal override fun writeTo(writer: WireWriter) {
+            writer.writeU32(9u)
+            this.`data`.writeTo(writer)
+        }
+    }
+    data class WeekendOuting(
+        val `data`: vitapmate.core.WeekendOuting
+    ) : PageContent() {
+        internal override fun wireSize(): Int {
+            return 4 + this.`data`.wireSize()
+        }
+
+        internal override fun writeTo(writer: WireWriter) {
+            writer.writeU32(10u)
+            this.`data`.writeTo(writer)
+        }
+    }
+    data class Biometric(
+        val `data`: vitapmate.core.BiometricDay
+    ) : PageContent() {
+        internal override fun wireSize(): Int {
+            return 4 + this.`data`.wireSize()
+        }
+
+        internal override fun writeTo(writer: WireWriter) {
+            writer.writeU32(11u)
+            this.`data`.writeTo(writer)
+        }
+    }
+    data class CoursePage(
+        val `data`: vitapmate.core.CoursePage
+    ) : PageContent() {
+        internal override fun wireSize(): Int {
+            return 4 + this.`data`.wireSize()
+        }
+
+        internal override fun writeTo(writer: WireWriter) {
+            writer.writeU32(12u)
+            this.`data`.writeTo(writer)
+        }
+    }
+    data class CourseView(
+        val `data`: vitapmate.core.CourseView
+    ) : PageContent() {
+        internal override fun wireSize(): Int {
+            return 4 + this.`data`.wireSize()
+        }
+
+        internal override fun writeTo(writer: WireWriter) {
+            writer.writeU32(13u)
+            this.`data`.writeTo(writer)
+        }
+    }
+
+    companion object {
+        internal fun fromReader(reader: WireReader): PageContent {
+            val tag = reader.readU32()
+            return when (tag) {
+                0u -> Attendance(vitapmate.core.Attendance.fromReader(reader))
+                1u -> AttendanceDetail(vitapmate.core.AttendanceDetail.fromReader(reader))
+                2u -> Timetable(vitapmate.core.Timetable.fromReader(reader))
+                3u -> Calendar(vitapmate.core.AcademicCalendar.fromReader(reader))
+                4u -> Marks(vitapmate.core.Marks.fromReader(reader))
+                5u -> Exams(vitapmate.core.Exams.fromReader(reader))
+                6u -> Grades(vitapmate.core.Grades.fromReader(reader))
+                7u -> GradeHistory(vitapmate.core.GradeHistory.fromReader(reader))
+                8u -> Profile(vitapmate.core.Profile.fromReader(reader))
+                9u -> GeneralOuting(vitapmate.core.GeneralOuting.fromReader(reader))
+                10u -> WeekendOuting(vitapmate.core.WeekendOuting.fromReader(reader))
+                11u -> Biometric(vitapmate.core.BiometricDay.fromReader(reader))
+                12u -> CoursePage(vitapmate.core.CoursePage.fromReader(reader))
+                13u -> CourseView(vitapmate.core.CourseView.fromReader(reader))
+                else -> throw IllegalArgumentException("unknown PageContent tag: $tag")
+            }
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): PageContent {
             val reader = WireReader(bytes)
             return fromReader(reader)
         }
@@ -18649,18 +18450,6 @@ sealed class ProofOpened {
 }
 
 
-enum class PunchKind(val value: Int) {
-    ENTRY(0),
-    EXIT(1),
-    OTHER(2);
-
-    companion object {
-        fun fromValue(value: Int): PunchKind =
-            entries.first { it.value == value }
-    }
-}
-
-
 /**
  * What the registration-number sheet produced.
  */
@@ -18770,32 +18559,6 @@ enum class RunTrigger(val value: Int) {
 
     companion object {
         fun fromValue(value: Int): RunTrigger =
-            entries.first { it.value == value }
-    }
-}
-
-
-/**
- * How an assessment, or a course so far, went.
- */
-enum class ScoreBand(val value: Int) {
-    /**
-     * 75% or more.
-     */
-    STRONG(0),
-    /**
-     * 60% to 75%.
-     */
-    FAIR(1),
-    /**
-     * Under 60%.
-     */
-    LOW(2),
-    ABSENT(3),
-    NOT_POSTED(4);
-
-    companion object {
-        fun fromValue(value: Int): ScoreBand =
             entries.first { it.value == value }
     }
 }
@@ -20662,34 +20425,6 @@ enum class SyncResume(val value: Int) {
 }
 
 
-/**
- * What the planned semester needs for the target CGPA.
- */
-enum class TargetOutlook(val value: Int) {
-    /**
-     * Reached whatever the semester's grades.
-     */
-    REACHED(0),
-    /**
-     * The planned grades get there.
-     */
-    ON_TRACK(1),
-    /**
-     * Needs [`GpaPlan::needed`].
-     */
-    NEEDS(2),
-    /**
-     * Needs over 10.
-     */
-    OUT_OF_REACH(3);
-
-    companion object {
-        fun fromValue(value: Int): TargetOutlook =
-            entries.first { it.value == value }
-    }
-}
-
-
 enum class ThemeMode(val value: Int) {
     SYSTEM(0),
     LIGHT(1),
@@ -21003,6 +20738,1267 @@ sealed class VtopAssetPlan {
             val reader = WireReader(bytes)
             return fromReader(reader)
         }
+    }
+}
+
+
+/**
+ * Mutations on the change inbox.
+ */
+sealed class ChangesAction {
+    internal abstract fun wireSize(): Int
+
+    internal abstract fun writeTo(writer: WireWriter)
+
+    internal fun toByteArray(): ByteArray {
+        val buffer = WireWriterPool.acquire(wireSize())
+        val writer = buffer.writer
+        try {
+            writeTo(writer)
+            return buffer.bytes()
+        } finally {
+            buffer.close()
+        }
+    }
+
+
+    data class MarkNotified(
+        val atMs: Long
+    ) : ChangesAction() {
+        internal override fun wireSize(): Int {
+            return 4 + 8
+        }
+
+        internal override fun writeTo(writer: WireWriter) {
+            writer.writeU32(0u)
+            writer.writeI64(this.atMs)
+        }
+    }
+    object MarkAllSeen : ChangesAction() {
+        internal override fun wireSize(): Int {
+            return 4
+        }
+
+        internal override fun writeTo(writer: WireWriter) {
+            writer.writeU32(1u)
+        }
+    }
+    data class MarkPageSeen(
+        val kind: vitapmate.core.ChangeKind
+    ) : ChangesAction() {
+        internal override fun wireSize(): Int {
+            return 4 + 4
+        }
+
+        internal override fun writeTo(writer: WireWriter) {
+            writer.writeU32(2u)
+            writer.writeI32(this.kind.value)
+        }
+    }
+    object Clear : ChangesAction() {
+        internal override fun wireSize(): Int {
+            return 4
+        }
+
+        internal override fun writeTo(writer: WireWriter) {
+            writer.writeU32(3u)
+        }
+    }
+
+    companion object {
+        internal fun fromReader(reader: WireReader): ChangesAction {
+            val tag = reader.readU32()
+            return when (tag) {
+                0u -> MarkNotified(reader.readI64())
+                1u -> MarkAllSeen
+                2u -> MarkPageSeen(vitapmate.core.ChangeKind.fromValue(reader.readI32()))
+                3u -> Clear
+                else -> throw IllegalArgumentException("unknown ChangesAction tag: $tag")
+            }
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): ChangesAction {
+            val reader = WireReader(bytes)
+            return fromReader(reader)
+        }
+    }
+}
+
+
+/**
+ * Developer actions from Settings -> Developer and debug broadcasts.
+ */
+sealed class DevAction {
+    internal abstract fun wireSize(): Int
+
+    internal abstract fun writeTo(writer: WireWriter)
+
+    internal fun toByteArray(): ByteArray {
+        val buffer = WireWriterPool.acquire(wireSize())
+        val writer = buffer.writer
+        try {
+            writeTo(writer)
+            return buffer.bytes()
+        } finally {
+            buffer.close()
+        }
+    }
+
+
+    object ClearSession : DevAction() {
+        internal override fun wireSize(): Int {
+            return 4
+        }
+
+        internal override fun writeTo(writer: WireWriter) {
+            writer.writeU32(0u)
+        }
+    }
+    data class SetAccount(
+        val username: String,
+        val password: String
+    ) : DevAction() {
+        internal override fun wireSize(): Int {
+            return 4 + 4 + Utf8Codec.maxBytes(this.username) + 4 + Utf8Codec.maxBytes(this.password)
+        }
+
+        internal override fun writeTo(writer: WireWriter) {
+            writer.writeU32(1u)
+            writer.writeString(this.username)
+            writer.writeString(this.password)
+        }
+    }
+    data class ClearCache(
+        val scope: vitapmate.core.CacheScope
+    ) : DevAction() {
+        internal override fun wireSize(): Int {
+            return 4 + 4
+        }
+
+        internal override fun writeTo(writer: WireWriter) {
+            writer.writeU32(2u)
+            writer.writeI32(this.scope.value)
+        }
+    }
+    object ResetSemester : DevAction() {
+        internal override fun wireSize(): Int {
+            return 4
+        }
+
+        internal override fun writeTo(writer: WireWriter) {
+            writer.writeU32(3u)
+        }
+    }
+    object ClearAttendance : DevAction() {
+        internal override fun wireSize(): Int {
+            return 4
+        }
+
+        internal override fun writeTo(writer: WireWriter) {
+            writer.writeU32(4u)
+        }
+    }
+    object DropLatestHistory : DevAction() {
+        internal override fun wireSize(): Int {
+            return 4
+        }
+
+        internal override fun writeTo(writer: WireWriter) {
+            writer.writeU32(5u)
+        }
+    }
+    object SimulateChanges : DevAction() {
+        internal override fun wireSize(): Int {
+            return 4
+        }
+
+        internal override fun writeTo(writer: WireWriter) {
+            writer.writeU32(6u)
+        }
+    }
+    object CookieEditorJson : DevAction() {
+        internal override fun wireSize(): Int {
+            return 4
+        }
+
+        internal override fun writeTo(writer: WireWriter) {
+            writer.writeU32(7u)
+        }
+    }
+    data class SetForwardingServer(
+        val url: String?
+    ) : DevAction() {
+        internal override fun wireSize(): Int {
+            return 4 + 1 + (this.url?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0)
+        }
+
+        internal override fun writeTo(writer: WireWriter) {
+            writer.writeU32(8u)
+            writer.writeOptionalValue(this.url, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
+        }
+    }
+
+    companion object {
+        internal fun fromReader(reader: WireReader): DevAction {
+            val tag = reader.readU32()
+            return when (tag) {
+                0u -> ClearSession
+                1u -> SetAccount(reader.readString(), reader.readString())
+                2u -> ClearCache(vitapmate.core.CacheScope.fromValue(reader.readI32()))
+                3u -> ResetSemester
+                4u -> ClearAttendance
+                5u -> DropLatestHistory
+                6u -> SimulateChanges
+                7u -> CookieEditorJson
+                8u -> SetForwardingServer(reader.readOptionalValue({ reader -> reader.readString() }))
+                else -> throw IllegalArgumentException("unknown DevAction tag: $tag")
+            }
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): DevAction {
+            val reader = WireReader(bytes)
+            return fromReader(reader)
+        }
+    }
+}
+
+
+/**
+ * Result of [`Core::dev_action`].
+ */
+sealed class DevOutcome {
+    internal abstract fun wireSize(): Int
+
+    internal abstract fun writeTo(writer: WireWriter)
+
+    internal fun toByteArray(): ByteArray {
+        val buffer = WireWriterPool.acquire(wireSize())
+        val writer = buffer.writer
+        try {
+            writeTo(writer)
+            return buffer.bytes()
+        } finally {
+            buffer.close()
+        }
+    }
+
+
+    object Done : DevOutcome() {
+        internal override fun wireSize(): Int {
+            return 4
+        }
+
+        internal override fun writeTo(writer: WireWriter) {
+            writer.writeU32(0u)
+        }
+    }
+    data class Flag(
+        val value: Boolean
+    ) : DevOutcome() {
+        internal override fun wireSize(): Int {
+            return 4 + 1
+        }
+
+        internal override fun writeTo(writer: WireWriter) {
+            writer.writeU32(1u)
+            writer.writeBool(this.value)
+        }
+    }
+    data class Count(
+        val value: UInt
+    ) : DevOutcome() {
+        internal override fun wireSize(): Int {
+            return 4 + 4
+        }
+
+        internal override fun writeTo(writer: WireWriter) {
+            writer.writeU32(2u)
+            writer.writeU32(this.value)
+        }
+    }
+    data class Text(
+        val value: String?
+    ) : DevOutcome() {
+        internal override fun wireSize(): Int {
+            return 4 + 1 + (this.value?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0)
+        }
+
+        internal override fun writeTo(writer: WireWriter) {
+            writer.writeU32(3u)
+            writer.writeOptionalValue(this.value, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
+        }
+    }
+
+    companion object {
+        internal fun fromReader(reader: WireReader): DevOutcome {
+            val tag = reader.readU32()
+            return when (tag) {
+                0u -> Done
+                1u -> Flag(reader.readBool())
+                2u -> Count(reader.readU32())
+                3u -> Text(reader.readOptionalValue({ reader -> reader.readString() }))
+                else -> throw IllegalArgumentException("unknown DevOutcome tag: $tag")
+            }
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): DevOutcome {
+            val reader = WireReader(bytes)
+            return fromReader(reader)
+        }
+    }
+}
+
+
+/**
+ * Mutations on the Docs index and pending DownloadManager bookkeeping.
+ */
+sealed class DocAction {
+    internal abstract fun wireSize(): Int
+
+    internal abstract fun writeTo(writer: WireWriter)
+
+    internal fun toByteArray(): ByteArray {
+        val buffer = WireWriterPool.acquire(wireSize())
+        val writer = buffer.writer
+        try {
+            writeTo(writer)
+            return buffer.bytes()
+        } finally {
+            buffer.close()
+        }
+    }
+
+
+    data class SetSort(
+        val sort: vitapmate.core.DocSort
+    ) : DocAction() {
+        internal override fun wireSize(): Int {
+            return 4 + 4
+        }
+
+        internal override fun writeTo(writer: WireWriter) {
+            writer.writeU32(0u)
+            writer.writeI32(this.sort.value)
+        }
+    }
+    data class Add(
+        val doc: vitapmate.core.Doc
+    ) : DocAction() {
+        internal override fun wireSize(): Int {
+            return 4 + this.doc.wireSize()
+        }
+
+        internal override fun writeTo(writer: WireWriter) {
+            writer.writeU32(1u)
+            this.doc.writeTo(writer)
+        }
+    }
+    data class Rename(
+        val id: String,
+        val name: String
+    ) : DocAction() {
+        internal override fun wireSize(): Int {
+            return 4 + 4 + Utf8Codec.maxBytes(this.id) + 4 + Utf8Codec.maxBytes(this.name)
+        }
+
+        internal override fun writeTo(writer: WireWriter) {
+            writer.writeU32(2u)
+            writer.writeString(this.id)
+            writer.writeString(this.name)
+        }
+    }
+    data class SetMessMenu(
+        val id: String,
+        val on: Boolean
+    ) : DocAction() {
+        internal override fun wireSize(): Int {
+            return 4 + 4 + Utf8Codec.maxBytes(this.id) + 1
+        }
+
+        internal override fun writeTo(writer: WireWriter) {
+            writer.writeU32(3u)
+            writer.writeString(this.id)
+            writer.writeBool(this.on)
+        }
+    }
+    data class UseMessMenu(
+        val docId: String,
+        val tables: List<vitapmate.core.MessTable>?,
+        val sheet: String?
+    ) : DocAction() {
+        internal override fun wireSize(): Int {
+            return 4 + 4 + Utf8Codec.maxBytes(this.docId) + 1 + (this.tables?.let { __boltffi_value_0 -> 4 + __boltffi_value_0.sumOf { __boltffi_value_1 -> val __boltffi_size: kotlin.Int = __boltffi_value_1.wireSize(); __boltffi_size } } ?: 0) + 1 + (this.sheet?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0)
+        }
+
+        internal override fun writeTo(writer: WireWriter) {
+            writer.writeU32(4u)
+            writer.writeString(this.docId)
+            writer.writeOptionalValue(this.tables, { writer, __boltffi_value_0 -> writer.writeSequence(__boltffi_value_0, __boltffi_value_0.size, { writer, __boltffi_value_1 -> __boltffi_value_1.writeTo(writer) }) })
+            writer.writeOptionalValue(this.sheet, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
+        }
+    }
+    data class Opened(
+        val id: String,
+        val nowMs: Long
+    ) : DocAction() {
+        internal override fun wireSize(): Int {
+            return 4 + 4 + Utf8Codec.maxBytes(this.id) + 8
+        }
+
+        internal override fun writeTo(writer: WireWriter) {
+            writer.writeU32(5u)
+            writer.writeString(this.id)
+            writer.writeI64(this.nowMs)
+        }
+    }
+    data class SaveView(
+        val id: String,
+        val page: Int,
+        val zoom: Double
+    ) : DocAction() {
+        internal override fun wireSize(): Int {
+            return 4 + 4 + Utf8Codec.maxBytes(this.id) + 4 + 8
+        }
+
+        internal override fun writeTo(writer: WireWriter) {
+            writer.writeU32(6u)
+            writer.writeString(this.id)
+            writer.writeI32(this.page)
+            writer.writeF64(this.zoom)
+        }
+    }
+    data class Remove(
+        val id: String
+    ) : DocAction() {
+        internal override fun wireSize(): Int {
+            return 4 + 4 + Utf8Codec.maxBytes(this.id)
+        }
+
+        internal override fun writeTo(writer: WireWriter) {
+            writer.writeU32(7u)
+            writer.writeString(this.id)
+        }
+    }
+    data class Remap(
+        val moves: kotlin.collections.Map<String, String>
+    ) : DocAction() {
+        internal override fun wireSize(): Int {
+            return 4 + this.moves.wireSize({ __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) }, { __boltffi_value_1 -> 4 + Utf8Codec.maxBytes(__boltffi_value_1) })
+        }
+
+        internal override fun writeTo(writer: WireWriter) {
+            writer.writeU32(8u)
+            writer.writeMap(this.moves, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) }, { writer, __boltffi_value_1 -> writer.writeString(__boltffi_value_1) })
+        }
+    }
+    data class ReplaceAll(
+        val docs: List<vitapmate.core.Doc>
+    ) : DocAction() {
+        internal override fun wireSize(): Int {
+            return 4 + 4 + this.docs.sumOf { __boltffi_value_0 -> val __boltffi_size: kotlin.Int = __boltffi_value_0.wireSize(); __boltffi_size }
+        }
+
+        internal override fun writeTo(writer: WireWriter) {
+            writer.writeU32(9u)
+            writer.writeSequence(this.docs, this.docs.size, { writer, __boltffi_value_0 -> __boltffi_value_0.writeTo(writer) })
+        }
+    }
+    data class DownloadStarted(
+        val id: Long,
+        val source: String,
+        val name: String
+    ) : DocAction() {
+        internal override fun wireSize(): Int {
+            return 4 + 8 + 4 + Utf8Codec.maxBytes(this.source) + 4 + Utf8Codec.maxBytes(this.name)
+        }
+
+        internal override fun writeTo(writer: WireWriter) {
+            writer.writeU32(10u)
+            writer.writeI64(this.id)
+            writer.writeString(this.source)
+            writer.writeString(this.name)
+        }
+    }
+    data class DownloadFinished(
+        val id: Long
+    ) : DocAction() {
+        internal override fun wireSize(): Int {
+            return 4 + 8
+        }
+
+        internal override fun writeTo(writer: WireWriter) {
+            writer.writeU32(11u)
+            writer.writeI64(this.id)
+        }
+    }
+
+    companion object {
+        internal fun fromReader(reader: WireReader): DocAction {
+            val tag = reader.readU32()
+            return when (tag) {
+                0u -> SetSort(vitapmate.core.DocSort.fromValue(reader.readI32()))
+                1u -> Add(vitapmate.core.Doc.fromReader(reader))
+                2u -> Rename(reader.readString(), reader.readString())
+                3u -> SetMessMenu(reader.readString(), reader.readBool())
+                4u -> UseMessMenu(reader.readString(), reader.readOptionalValue({ reader -> reader.readSequence({ reader -> vitapmate.core.MessTable.fromReader(reader) }) }), reader.readOptionalValue({ reader -> reader.readString() }))
+                5u -> Opened(reader.readString(), reader.readI64())
+                6u -> SaveView(reader.readString(), reader.readI32(), reader.readF64())
+                7u -> Remove(reader.readString())
+                8u -> Remap(reader.readMap({ reader -> reader.readString() }, { reader -> reader.readString() }))
+                9u -> ReplaceAll(reader.readSequence({ reader -> vitapmate.core.Doc.fromReader(reader) }))
+                10u -> DownloadStarted(reader.readI64(), reader.readString(), reader.readString())
+                11u -> DownloadFinished(reader.readI64())
+                else -> throw IllegalArgumentException("unknown DocAction tag: $tag")
+            }
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): DocAction {
+            val reader = WireReader(bytes)
+            return fromReader(reader)
+        }
+    }
+}
+
+
+/**
+ * Mutations on saved-files bookkeeping (`docs/downloads.json`).
+ */
+sealed class DownloadAction {
+    internal abstract fun wireSize(): Int
+
+    internal abstract fun writeTo(writer: WireWriter)
+
+    internal fun toByteArray(): ByteArray {
+        val buffer = WireWriterPool.acquire(wireSize())
+        val writer = buffer.writer
+        try {
+            writeTo(writer)
+            return buffer.bytes()
+        } finally {
+            buffer.close()
+        }
+    }
+
+
+    data class Import(
+        val files: List<vitapmate.core.StoredSavedFile>
+    ) : DownloadAction() {
+        internal override fun wireSize(): Int {
+            return 4 + 4 + this.files.sumOf { __boltffi_value_0 -> val __boltffi_size: kotlin.Int = __boltffi_value_0.wireSize(); __boltffi_size }
+        }
+
+        internal override fun writeTo(writer: WireWriter) {
+            writer.writeU32(0u)
+            writer.writeSequence(this.files, this.files.size, { writer, __boltffi_value_0 -> __boltffi_value_0.writeTo(writer) })
+        }
+    }
+    data class Saved(
+        val name: String,
+        val uri: String,
+        val mime: String
+    ) : DownloadAction() {
+        internal override fun wireSize(): Int {
+            return 4 + 4 + Utf8Codec.maxBytes(this.name) + 4 + Utf8Codec.maxBytes(this.uri) + 4 + Utf8Codec.maxBytes(this.mime)
+        }
+
+        internal override fun writeTo(writer: WireWriter) {
+            writer.writeU32(1u)
+            writer.writeString(this.name)
+            writer.writeString(this.uri)
+            writer.writeString(this.mime)
+        }
+    }
+    data class Moved(
+        val oldUri: String,
+        val newUri: String
+    ) : DownloadAction() {
+        internal override fun wireSize(): Int {
+            return 4 + 4 + Utf8Codec.maxBytes(this.oldUri) + 4 + Utf8Codec.maxBytes(this.newUri)
+        }
+
+        internal override fun writeTo(writer: WireWriter) {
+            writer.writeU32(2u)
+            writer.writeString(this.oldUri)
+            writer.writeString(this.newUri)
+        }
+    }
+    data class Forget(
+        val uri: String
+    ) : DownloadAction() {
+        internal override fun wireSize(): Int {
+            return 4 + 4 + Utf8Codec.maxBytes(this.uri)
+        }
+
+        internal override fun writeTo(writer: WireWriter) {
+            writer.writeU32(3u)
+            writer.writeString(this.uri)
+        }
+    }
+
+    companion object {
+        internal fun fromReader(reader: WireReader): DownloadAction {
+            val tag = reader.readU32()
+            return when (tag) {
+                0u -> Import(reader.readSequence({ reader -> vitapmate.core.StoredSavedFile.fromReader(reader) }))
+                1u -> Saved(reader.readString(), reader.readString(), reader.readString())
+                2u -> Moved(reader.readString(), reader.readString())
+                3u -> Forget(reader.readString())
+                else -> throw IllegalArgumentException("unknown DownloadAction tag: $tag")
+            }
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): DownloadAction {
+            val reader = WireReader(bytes)
+            return fromReader(reader)
+        }
+    }
+}
+
+
+/**
+ * Actions on mail forwarding (local progress and edge mutations).
+ */
+enum class ForwardingAction(val value: Int) {
+    SET_UP(0),
+    CHECK(1),
+    MARK_DONE(2),
+    OPENED_CONFIRM(3),
+    IGNORE_CONFIRM(4),
+    DISMISS_HINT(5),
+    TURN_OFF(6),
+    KEEP(7),
+    LEAVE_OLD(8);
+
+    companion object {
+        fun fromValue(value: Int): ForwardingAction =
+            entries.first { it.value == value }
+    }
+}
+
+
+/**
+ * Mutations on an existing connected-app key.
+ */
+sealed class KeyAction {
+    internal abstract fun wireSize(): Int
+
+    internal abstract fun writeTo(writer: WireWriter)
+
+    internal fun toByteArray(): ByteArray {
+        val buffer = WireWriterPool.acquire(wireSize())
+        val writer = buffer.writer
+        try {
+            writeTo(writer)
+            return buffer.bytes()
+        } finally {
+            buffer.close()
+        }
+    }
+
+
+    data class Rename(
+        val id: String,
+        val name: String
+    ) : KeyAction() {
+        internal override fun wireSize(): Int {
+            return 4 + 4 + Utf8Codec.maxBytes(this.id) + 4 + Utf8Codec.maxBytes(this.name)
+        }
+
+        internal override fun writeTo(writer: WireWriter) {
+            writer.writeU32(0u)
+            writer.writeString(this.id)
+            writer.writeString(this.name)
+        }
+    }
+    data class Revoke(
+        val id: String
+    ) : KeyAction() {
+        internal override fun wireSize(): Int {
+            return 4 + 4 + Utf8Codec.maxBytes(this.id)
+        }
+
+        internal override fun writeTo(writer: WireWriter) {
+            writer.writeU32(1u)
+            writer.writeString(this.id)
+        }
+    }
+    data class SetOutings(
+        val id: String,
+        val outings: Boolean
+    ) : KeyAction() {
+        internal override fun wireSize(): Int {
+            return 4 + 4 + Utf8Codec.maxBytes(this.id) + 1
+        }
+
+        internal override fun writeTo(writer: WireWriter) {
+            writer.writeU32(2u)
+            writer.writeString(this.id)
+            writer.writeBool(this.outings)
+        }
+    }
+    data class SetSession(
+        val id: String,
+        val session: Boolean
+    ) : KeyAction() {
+        internal override fun wireSize(): Int {
+            return 4 + 4 + Utf8Codec.maxBytes(this.id) + 1
+        }
+
+        internal override fun writeTo(writer: WireWriter) {
+            writer.writeU32(3u)
+            writer.writeString(this.id)
+            writer.writeBool(this.session)
+        }
+    }
+
+    companion object {
+        internal fun fromReader(reader: WireReader): KeyAction {
+            val tag = reader.readU32()
+            return when (tag) {
+                0u -> Rename(reader.readString(), reader.readString())
+                1u -> Revoke(reader.readString())
+                2u -> SetOutings(reader.readString(), reader.readBool())
+                3u -> SetSession(reader.readString(), reader.readBool())
+                else -> throw IllegalArgumentException("unknown KeyAction tag: $tag")
+            }
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): KeyAction {
+            val reader = WireReader(bytes)
+            return fromReader(reader)
+        }
+    }
+}
+
+
+/**
+ * Write actions on VTOP outings.
+ */
+sealed class OutingAction {
+    internal abstract fun wireSize(): Int
+
+    internal abstract fun writeTo(writer: WireWriter)
+
+    internal fun toByteArray(): ByteArray {
+        val buffer = WireWriterPool.acquire(wireSize())
+        val writer = buffer.writer
+        try {
+            writeTo(writer)
+            return buffer.bytes()
+        } finally {
+            buffer.close()
+        }
+    }
+
+
+    data class ApplyGeneral(
+        val form: vitapmate.core.GeneralOutingForm
+    ) : OutingAction() {
+        internal override fun wireSize(): Int {
+            return 4 + this.form.wireSize()
+        }
+
+        internal override fun writeTo(writer: WireWriter) {
+            writer.writeU32(0u)
+            this.form.writeTo(writer)
+        }
+    }
+    data class ApplyWeekend(
+        val form: vitapmate.core.WeekendOutingForm
+    ) : OutingAction() {
+        internal override fun wireSize(): Int {
+            return 4 + this.form.wireSize()
+        }
+
+        internal override fun writeTo(writer: WireWriter) {
+            writer.writeU32(1u)
+            this.form.writeTo(writer)
+        }
+    }
+    data class Cancel(
+        val kind: vitapmate.core.OutingKind,
+        val cancelId: String
+    ) : OutingAction() {
+        internal override fun wireSize(): Int {
+            return 4 + 4 + 4 + Utf8Codec.maxBytes(this.cancelId)
+        }
+
+        internal override fun writeTo(writer: WireWriter) {
+            writer.writeU32(2u)
+            writer.writeI32(this.kind.value)
+            writer.writeString(this.cancelId)
+        }
+    }
+
+    companion object {
+        internal fun fromReader(reader: WireReader): OutingAction {
+            val tag = reader.readU32()
+            return when (tag) {
+                0u -> ApplyGeneral(vitapmate.core.GeneralOutingForm.fromReader(reader))
+                1u -> ApplyWeekend(vitapmate.core.WeekendOutingForm.fromReader(reader))
+                2u -> Cancel(vitapmate.core.OutingKind.fromValue(reader.readI32()), reader.readString())
+                else -> throw IllegalArgumentException("unknown OutingAction tag: $tag")
+            }
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): OutingAction {
+            val reader = WireReader(bytes)
+            return fromReader(reader)
+        }
+    }
+}
+
+
+/**
+ * Mutations on the student's server account, vault, phones and forwarding phones.
+ */
+sealed class ServerAction {
+    internal abstract fun wireSize(): Int
+
+    internal abstract fun writeTo(writer: WireWriter)
+
+    internal fun toByteArray(): ByteArray {
+        val buffer = WireWriterPool.acquire(wireSize())
+        val writer = buffer.writer
+        try {
+            writeTo(writer)
+            return buffer.bytes()
+        } finally {
+            buffer.close()
+        }
+    }
+
+
+    data class RemovePhone(
+        val id: String
+    ) : ServerAction() {
+        internal override fun wireSize(): Int {
+            return 4 + 4 + Utf8Codec.maxBytes(this.id)
+        }
+
+        internal override fun writeTo(writer: WireWriter) {
+            writer.writeU32(0u)
+            writer.writeString(this.id)
+        }
+    }
+    object SendSemester : ServerAction() {
+        internal override fun wireSize(): Int {
+            return 4
+        }
+
+        internal override fun writeTo(writer: WireWriter) {
+            writer.writeU32(1u)
+        }
+    }
+    data class SetStorage(
+        val enabled: Boolean
+    ) : ServerAction() {
+        internal override fun wireSize(): Int {
+            return 4 + 1
+        }
+
+        internal override fun writeTo(writer: WireWriter) {
+            writer.writeU32(2u)
+            writer.writeBool(this.enabled)
+        }
+    }
+    data class SetVaultOptions(
+        val options: vitapmate.core.VaultOptions
+    ) : ServerAction() {
+        internal override fun wireSize(): Int {
+            return 4 + this.options.wireSize()
+        }
+
+        internal override fun writeTo(writer: WireWriter) {
+            writer.writeU32(3u)
+            this.options.writeTo(writer)
+        }
+    }
+    data class SavePassword(
+        val gmail: vitapmate.core.GmailGrant?
+    ) : ServerAction() {
+        internal override fun wireSize(): Int {
+            return 4 + 1 + (this.gmail?.let { __boltffi_value_0 -> __boltffi_value_0.wireSize() } ?: 0)
+        }
+
+        internal override fun writeTo(writer: WireWriter) {
+            writer.writeU32(4u)
+            writer.writeOptionalValue(this.gmail, { writer, __boltffi_value_0 -> __boltffi_value_0.writeTo(writer) })
+        }
+    }
+    object ForgetPassword : ServerAction() {
+        internal override fun wireSize(): Int {
+            return 4
+        }
+
+        internal override fun writeTo(writer: WireWriter) {
+            writer.writeU32(5u)
+        }
+    }
+    object DeleteAccount : ServerAction() {
+        internal override fun wireSize(): Int {
+            return 4
+        }
+
+        internal override fun writeTo(writer: WireWriter) {
+            writer.writeU32(6u)
+        }
+    }
+    object ClearSession : ServerAction() {
+        internal override fun wireSize(): Int {
+            return 4
+        }
+
+        internal override fun writeTo(writer: WireWriter) {
+            writer.writeU32(7u)
+        }
+    }
+    data class RemoveForwardingPhone(
+        val id: String
+    ) : ServerAction() {
+        internal override fun wireSize(): Int {
+            return 4 + 4 + Utf8Codec.maxBytes(this.id)
+        }
+
+        internal override fun writeTo(writer: WireWriter) {
+            writer.writeU32(8u)
+            writer.writeString(this.id)
+        }
+    }
+    object DeleteForwardingEverywhere : ServerAction() {
+        internal override fun wireSize(): Int {
+            return 4
+        }
+
+        internal override fun writeTo(writer: WireWriter) {
+            writer.writeU32(9u)
+        }
+    }
+
+    companion object {
+        internal fun fromReader(reader: WireReader): ServerAction {
+            val tag = reader.readU32()
+            return when (tag) {
+                0u -> RemovePhone(reader.readString())
+                1u -> SendSemester
+                2u -> SetStorage(reader.readBool())
+                3u -> SetVaultOptions(vitapmate.core.VaultOptions.fromReader(reader))
+                4u -> SavePassword(reader.readOptionalValue({ reader -> vitapmate.core.GmailGrant.fromReader(reader) }))
+                5u -> ForgetPassword
+                6u -> DeleteAccount
+                7u -> ClearSession
+                8u -> RemoveForwardingPhone(reader.readString())
+                9u -> DeleteForwardingEverywhere
+                else -> throw IllegalArgumentException("unknown ServerAction tag: $tag")
+            }
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): ServerAction {
+            val reader = WireReader(bytes)
+            return fromReader(reader)
+        }
+    }
+}
+
+
+/**
+ * What a calendar day is.
+ */
+sealed class CalendarKind {
+    internal abstract fun wireSize(): Int
+
+    internal abstract fun writeTo(writer: WireWriter)
+
+    internal fun toByteArray(): ByteArray {
+        val buffer = WireWriterPool.acquire(wireSize())
+        val writer = buffer.writer
+        try {
+            writeTo(writer)
+            return buffer.bytes()
+        } finally {
+            buffer.close()
+        }
+    }
+
+
+    /**
+     * Classes as usual; `title` names any event on the day.
+     */
+    object Instructional : CalendarKind() {
+        internal override fun wireSize(): Int {
+            return 4
+        }
+
+        internal override fun writeTo(writer: WireWriter) {
+            writer.writeU32(0u)
+        }
+    }
+    /**
+     * Classes on a day that is usually off, or on another weekday's
+     * timetable: `follows` is that weekday (0 = Monday) when VTOP names it.
+     */
+    data class WorkingDay(
+        val follows: Int?
+    ) : CalendarKind() {
+        internal override fun wireSize(): Int {
+            return 4 + 1 + (this.follows?.let { __boltffi_value_0 -> 4 } ?: 0)
+        }
+
+        internal override fun writeTo(writer: WireWriter) {
+            writer.writeU32(1u)
+            writer.writeOptionalValue(this.follows, { writer, __boltffi_value_0 -> writer.writeI32(__boltffi_value_0) })
+        }
+    }
+    /**
+     * A class day whose labs are the lab exam; theory classes meet.
+     */
+    object LabFat : CalendarKind() {
+        internal override fun wireSize(): Int {
+            return 4
+        }
+
+        internal override fun writeTo(writer: WireWriter) {
+            writer.writeU32(2u)
+        }
+    }
+    object Holiday : CalendarKind() {
+        internal override fun wireSize(): Int {
+            return 4
+        }
+
+        internal override fun writeTo(writer: WireWriter) {
+            writer.writeU32(3u)
+        }
+    }
+    object NoInstructional : CalendarKind() {
+        internal override fun wireSize(): Int {
+            return 4
+        }
+
+        internal override fun writeTo(writer: WireWriter) {
+            writer.writeU32(4u)
+        }
+    }
+    /**
+     * "CAT-I", "CAT-II", "FAT".
+     */
+    data class Exam(
+        val name: String
+    ) : CalendarKind() {
+        internal override fun wireSize(): Int {
+            return 4 + 4 + Utf8Codec.maxBytes(this.name)
+        }
+
+        internal override fun writeTo(writer: WireWriter) {
+            writer.writeU32(5u)
+            writer.writeString(this.name)
+        }
+    }
+    /**
+     * Something the app does not know; no classes.
+     */
+    object Other : CalendarKind() {
+        internal override fun wireSize(): Int {
+            return 4
+        }
+
+        internal override fun writeTo(writer: WireWriter) {
+            writer.writeU32(6u)
+        }
+    }
+
+    companion object {
+        internal fun fromReader(reader: WireReader): CalendarKind {
+            val tag = reader.readU32()
+            return when (tag) {
+                0u -> Instructional
+                1u -> WorkingDay(reader.readOptionalValue({ reader -> reader.readI32() }))
+                2u -> LabFat
+                3u -> Holiday
+                4u -> NoInstructional
+                5u -> Exam(reader.readString())
+                6u -> Other
+                else -> throw IllegalArgumentException("unknown CalendarKind tag: $tag")
+            }
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): CalendarKind {
+            val reader = WireReader(bytes)
+            return fromReader(reader)
+        }
+    }
+}
+
+
+enum class CalendarMark(val value: Int) {
+    EXAM(0),
+    LAB_FAT(1),
+    HOLIDAY(2),
+    NO_CLASSES(3),
+    SPECIAL(4),
+    CLASSES(5);
+
+    companion object {
+        fun fromValue(value: Int): CalendarMark =
+            entries.first { it.value == value }
+    }
+}
+
+
+/**
+ * What a change is about, for the inbox and the per-kind notification switches.
+ */
+enum class ChangeKind(val value: Int) {
+    ATTENDANCE(0),
+    MARKS(1),
+    TIMETABLE(2),
+    EXAMS(3),
+    GRADES(4),
+    OUTING(5),
+    FILES(6),
+    CALENDAR(7);
+
+    companion object {
+        fun fromValue(value: Int): ChangeKind =
+            entries.first { it.value == value }
+    }
+}
+
+
+enum class ClassDay(val value: Int) {
+    HELD(0),
+    LAB_FAT(1),
+    OFF(2);
+
+    companion object {
+        fun fromValue(value: Int): ClassDay =
+            entries.first { it.value == value }
+    }
+}
+
+
+enum class ClassKind(val value: Int) {
+    THEORY(0),
+    LAB(1);
+
+    companion object {
+        fun fromValue(value: Int): ClassKind =
+            entries.first { it.value == value }
+    }
+}
+
+
+enum class ClassStatus(val value: Int) {
+    PRESENT(0),
+    ON_DUTY(1),
+    ABSENT(2),
+    OTHER(3);
+
+    companion object {
+        fun fromValue(value: Int): ClassStatus =
+            entries.first { it.value == value }
+    }
+}
+
+
+enum class ContactKind(val value: Int) {
+    PHONE(0),
+    EMAIL(1),
+    WHATS_APP(2);
+
+    companion object {
+        fun fromValue(value: Int): ContactKind =
+            entries.first { it.value == value }
+    }
+}
+
+
+enum class OutingKind(val value: Int) {
+    GENERAL(0),
+    WEEKEND(1);
+
+    companion object {
+        fun fromValue(value: Int): OutingKind =
+            entries.first { it.value == value }
+    }
+}
+
+
+enum class OutingStanding(val value: Int) {
+    PENDING(0),
+    APPROVED(1),
+    REJECTED(2),
+    OTHER(3);
+
+    companion object {
+        fun fromValue(value: Int): OutingStanding =
+            entries.first { it.value == value }
+    }
+}
+
+
+enum class PunchKind(val value: Int) {
+    ENTRY(0),
+    EXIT(1),
+    OTHER(2);
+
+    companion object {
+        fun fromValue(value: Int): PunchKind =
+            entries.first { it.value == value }
+    }
+}
+
+
+/**
+ * How an assessment, or a course so far, went.
+ */
+enum class ScoreBand(val value: Int) {
+    /**
+     * 75% or more.
+     */
+    STRONG(0),
+    /**
+     * 60% to 75%.
+     */
+    FAIR(1),
+    /**
+     * Under 60%.
+     */
+    LOW(2),
+    ABSENT(3),
+    NOT_POSTED(4);
+
+    companion object {
+        fun fromValue(value: Int): ScoreBand =
+            entries.first { it.value == value }
+    }
+}
+
+
+/**
+ * What the planned semester needs for the target CGPA.
+ */
+enum class TargetOutlook(val value: Int) {
+    /**
+     * Reached whatever the semester's grades.
+     */
+    REACHED(0),
+    /**
+     * The planned grades get there.
+     */
+    ON_TRACK(1),
+    /**
+     * Needs [`GpaPlan::needed`].
+     */
+    NEEDS(2),
+    /**
+     * Needs over 10.
+     */
+    OUT_OF_REACH(3);
+
+    companion object {
+        fun fromValue(value: Int): TargetOutlook =
+            entries.first { it.value == value }
     }
 }
 
@@ -21726,7 +22722,7 @@ object OtpEntryListenerBridge {
 }
 
 fun interface PageListener {
-    fun onStatus(status: PageStatus)
+    fun onSnapshot(snapshot: PageSnapshot)
 }
 
 private object PageListenerMap {
@@ -21761,11 +22757,11 @@ object PageListenerCallbacks {
     }
 
     @JvmStatic
-    fun on_status(handle: Long, status: ByteArray) {
+    fun on_snapshot(handle: Long, snapshot: ByteArray) {
         val impl = PageListenerMap.get(handle) ?: error("PageListenerMap: invalid handle $handle")
-        val __boltffi_status_reader = WireReader(status)
-        val __boltffi_status_value = PageStatus.fromReader(__boltffi_status_reader)
-        impl.onStatus(__boltffi_status_value)
+        val __boltffi_snapshot_reader = WireReader(snapshot)
+        val __boltffi_snapshot_value = PageSnapshot.fromReader(__boltffi_snapshot_reader)
+        impl.onSnapshot(__boltffi_snapshot_value)
     }
 }
 
@@ -22025,54 +23021,67 @@ class Core internal constructor(private val __boltffi_handle: java.util.concurre
         }
     }
 
-    fun cachedSemesters(flow: String): Semesters? {
+    fun setEvents(events: AppEvents) {
+        Native.boltffi_method_class_9vmate_ffi4Core10set_events(this.boltffiHandle(), AppEventsBridge.create(events))
+    }
+
+    fun appShown(flow: String, shown: Boolean) {
         val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
         val __boltffi_flow_writer = __boltffi_flow_wire.writer
         __boltffi_flow_writer.writeString(flow)
         try {
-            val __boltffi_result = Native.boltffi_method_class_9vmate_ffi4Core16cached_semesters(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size()) ?: throw IllegalStateException("null buffer returned")
-            val __boltffi_reader = WireReader(__boltffi_result)
-            return __boltffi_reader.readOptionalValue({ __boltffi_reader -> Semesters.fromReader(__boltffi_reader) })
+            Native.boltffi_method_class_9vmate_ffi4Core9app_shown(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), shown)
         } finally {
             __boltffi_flow_wire.close()
         }
     }
 
-    suspend fun fetchSemesters(flow: String): Semesters {
-        return boltffiCallAsync(
-            createFuture = {
-                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-                val __boltffi_flow_writer = __boltffi_flow_wire.writer
-                __boltffi_flow_writer.writeString(flow)
-                try {
-                    Native.boltffi_method_class_9vmate_ffi4Core15fetch_semesters(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size())
-                } finally {
-                    __boltffi_flow_wire.close()
-                }
-            },
-            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core15fetch_semesters_poll(future, contHandle) },
-            complete = { future ->
-                val __boltffi_result = try { Native.boltffi_async_method_class_9vmate_ffi4Core15fetch_semesters_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } } ?: throw IllegalStateException("null buffer returned")
-                val __boltffi_reader = WireReader(__boltffi_result)
-                Semesters.fromReader(__boltffi_reader)
-            },
-            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core15fetch_semesters_free(future) },
-            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core15fetch_semesters_cancel(future) },
-        )
+    fun resumes(): UInt {
+        return Native.boltffi_method_class_9vmate_ffi4Core7resumes(this.boltffiHandle()).toUInt()
     }
 
-    fun selectSemester(flow: String, id: String) {
+    fun watchShell(listener: ShellListener): ShellWatch {
+        return ShellWatch(java.util.concurrent.atomic.AtomicLong(Native.boltffi_method_class_9vmate_ffi4Core11watch_shell(this.boltffiHandle(), ShellListenerBridge.create(listener))))
+    }
+
+    fun pageWatch(flow: String, page: PageId, item: String, listener: PageListener): PageWatch {
         val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
         val __boltffi_flow_writer = __boltffi_flow_wire.writer
         __boltffi_flow_writer.writeString(flow)
-        val __boltffi_id_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(id))
-        val __boltffi_id_writer = __boltffi_id_wire.writer
-        __boltffi_id_writer.writeString(id)
+        val __boltffi_item_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(item))
+        val __boltffi_item_writer = __boltffi_item_wire.writer
+        __boltffi_item_writer.writeString(item)
         try {
-            try { Native.boltffi_method_class_9vmate_ffi4Core15select_semester(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), __boltffi_id_wire.directBuffer(), __boltffi_id_wire.size()) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } }
+            return PageWatch(java.util.concurrent.atomic.AtomicLong(Native.boltffi_method_class_9vmate_ffi4Core10page_watch(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), page.value, __boltffi_item_wire.directBuffer(), __boltffi_item_wire.size(), PageListenerBridge.create(listener))))
         } finally {
             __boltffi_flow_wire.close()
-            __boltffi_id_wire.close()
+            __boltffi_item_wire.close()
+        }
+    }
+
+    fun wsOnOpen(id: ULong) {
+        Native.boltffi_method_class_9vmate_ffi4Core10ws_on_open(this.boltffiHandle(), id.toLong())
+    }
+
+    fun wsOnText(id: ULong, text: String) {
+        val __boltffi_text_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(text))
+        val __boltffi_text_writer = __boltffi_text_wire.writer
+        __boltffi_text_writer.writeString(text)
+        try {
+            Native.boltffi_method_class_9vmate_ffi4Core10ws_on_text(this.boltffiHandle(), id.toLong(), __boltffi_text_wire.directBuffer(), __boltffi_text_wire.size())
+        } finally {
+            __boltffi_text_wire.close()
+        }
+    }
+
+    fun wsOnClosed(id: ULong, reason: String) {
+        val __boltffi_reason_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(reason))
+        val __boltffi_reason_writer = __boltffi_reason_wire.writer
+        __boltffi_reason_writer.writeString(reason)
+        try {
+            Native.boltffi_method_class_9vmate_ffi4Core12ws_on_closed(this.boltffiHandle(), id.toLong(), __boltffi_reason_wire.directBuffer(), __boltffi_reason_wire.size())
+        } finally {
+            __boltffi_reason_wire.close()
         }
     }
 
@@ -22289,27 +23298,6 @@ class Core internal constructor(private val __boltffi_handle: java.util.concurre
         )
     }
 
-    suspend fun ensureFreshSession(flow: String, maxAgeSecs: ULong) {
-        boltffiCallAsync(
-            createFuture = {
-                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-                val __boltffi_flow_writer = __boltffi_flow_wire.writer
-                __boltffi_flow_writer.writeString(flow)
-                try {
-                    Native.boltffi_method_class_9vmate_ffi4Core20ensure_fresh_session(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), maxAgeSecs.toLong())
-                } finally {
-                    __boltffi_flow_wire.close()
-                }
-            },
-            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core20ensure_fresh_session_poll(future, contHandle) },
-            complete = { future ->
-                try { Native.boltffi_async_method_class_9vmate_ffi4Core20ensure_fresh_session_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } }
-            },
-            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core20ensure_fresh_session_free(future) },
-            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core20ensure_fresh_session_cancel(future) },
-        )
-    }
-
     suspend fun signOut(flow: String, everywhere: Boolean) {
         boltffiCallAsync(
             createFuture = {
@@ -22364,72 +23352,1509 @@ class Core internal constructor(private val __boltffi_handle: java.util.concurre
         }
     }
 
-    fun setEvents(events: AppEvents) {
-        Native.boltffi_method_class_9vmate_ffi4Core10set_events(this.boltffiHandle(), AppEventsBridge.create(events))
+    fun vtopRecent(flow: String, legacy: String?): List<VtopRecentPage> {
+        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
+        val __boltffi_flow_writer = __boltffi_flow_wire.writer
+        __boltffi_flow_writer.writeString(flow)
+        val __boltffi_legacy_wire = WireWriterPool.acquire(1 + (legacy?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0))
+        val __boltffi_legacy_writer = __boltffi_legacy_wire.writer
+        __boltffi_legacy_writer.writeOptionalValue(legacy, { __boltffi_legacy_writer, __boltffi_value_0 -> __boltffi_legacy_writer.writeString(__boltffi_value_0) })
+        try {
+            val __boltffi_result = Native.boltffi_method_class_9vmate_ffi4Core11vtop_recent(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), __boltffi_legacy_wire.directBuffer(), __boltffi_legacy_wire.size()) ?: throw IllegalStateException("null buffer returned")
+            val __boltffi_reader = WireReader(__boltffi_result)
+            return __boltffi_reader.readSequence({ __boltffi_reader -> VtopRecentPage.fromReader(__boltffi_reader) })
+        } finally {
+            __boltffi_flow_wire.close()
+            __boltffi_legacy_wire.close()
+        }
     }
 
-    fun appShown(flow: String, shown: Boolean) {
+    fun vtopVisited(flow: String, page: VtopRecentPage): List<VtopRecentPage> {
+        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
+        val __boltffi_flow_writer = __boltffi_flow_wire.writer
+        __boltffi_flow_writer.writeString(flow)
+        val __boltffi_page_wire = WireWriterPool.acquire(page.wireSize())
+        val __boltffi_page_writer = __boltffi_page_wire.writer
+        page.writeTo(__boltffi_page_writer)
+        try {
+            val __boltffi_result = Native.boltffi_method_class_9vmate_ffi4Core12vtop_visited(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), __boltffi_page_wire.directBuffer(), __boltffi_page_wire.size()) ?: throw IllegalStateException("null buffer returned")
+            val __boltffi_reader = WireReader(__boltffi_result)
+            return __boltffi_reader.readSequence({ __boltffi_reader -> VtopRecentPage.fromReader(__boltffi_reader) })
+        } finally {
+            __boltffi_flow_wire.close()
+            __boltffi_page_wire.close()
+        }
+    }
+
+    suspend fun webSession(flow: String, force: Boolean): WebSession {
+        return boltffiCallAsync(
+            createFuture = {
+                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
+                val __boltffi_flow_writer = __boltffi_flow_wire.writer
+                __boltffi_flow_writer.writeString(flow)
+                try {
+                    Native.boltffi_method_class_9vmate_ffi4Core11web_session(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), force)
+                } finally {
+                    __boltffi_flow_wire.close()
+                }
+            },
+            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core11web_session_poll(future, contHandle) },
+            complete = { future ->
+                val __boltffi_result = try { Native.boltffi_async_method_class_9vmate_ffi4Core11web_session_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } } ?: throw IllegalStateException("null buffer returned")
+                val __boltffi_reader = WireReader(__boltffi_result)
+                WebSession.fromReader(__boltffi_reader)
+            },
+            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core11web_session_free(future) },
+            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core11web_session_cancel(future) },
+        )
+    }
+
+    fun cachedAttendance(flow: String): Attendance? {
         val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
         val __boltffi_flow_writer = __boltffi_flow_wire.writer
         __boltffi_flow_writer.writeString(flow)
         try {
-            Native.boltffi_method_class_9vmate_ffi4Core9app_shown(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), shown)
+            val __boltffi_result = Native.boltffi_method_class_9vmate_ffi4Core17cached_attendance(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size()) ?: throw IllegalStateException("null buffer returned")
+            val __boltffi_reader = WireReader(__boltffi_result)
+            return __boltffi_reader.readOptionalValue({ __boltffi_reader -> Attendance.fromReader(__boltffi_reader) })
         } finally {
             __boltffi_flow_wire.close()
         }
     }
 
-    fun isShown(): Boolean {
-        return Native.boltffi_method_class_9vmate_ffi4Core8is_shown(this.boltffiHandle())
+    suspend fun fetchAttendance(flow: String): Attendance {
+        return boltffiCallAsync(
+            createFuture = {
+                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
+                val __boltffi_flow_writer = __boltffi_flow_wire.writer
+                __boltffi_flow_writer.writeString(flow)
+                try {
+                    Native.boltffi_method_class_9vmate_ffi4Core16fetch_attendance(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size())
+                } finally {
+                    __boltffi_flow_wire.close()
+                }
+            },
+            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core16fetch_attendance_poll(future, contHandle) },
+            complete = { future ->
+                val __boltffi_result = try { Native.boltffi_async_method_class_9vmate_ffi4Core16fetch_attendance_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } } ?: throw IllegalStateException("null buffer returned")
+                val __boltffi_reader = WireReader(__boltffi_result)
+                Attendance.fromReader(__boltffi_reader)
+            },
+            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core16fetch_attendance_free(future) },
+            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core16fetch_attendance_cancel(future) },
+        )
     }
 
-    fun resumes(): UInt {
-        return Native.boltffi_method_class_9vmate_ffi4Core7resumes(this.boltffiHandle()).toUInt()
-    }
-
-    fun watchShell(listener: ShellListener): ShellWatch {
-        return ShellWatch(java.util.concurrent.atomic.AtomicLong(Native.boltffi_method_class_9vmate_ffi4Core11watch_shell(this.boltffiHandle(), ShellListenerBridge.create(listener))))
-    }
-
-    fun wsOnOpen(id: ULong) {
-        Native.boltffi_method_class_9vmate_ffi4Core10ws_on_open(this.boltffiHandle(), id.toLong())
-    }
-
-    fun wsOnText(id: ULong, text: String) {
-        val __boltffi_text_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(text))
-        val __boltffi_text_writer = __boltffi_text_wire.writer
-        __boltffi_text_writer.writeString(text)
-        try {
-            Native.boltffi_method_class_9vmate_ffi4Core10ws_on_text(this.boltffiHandle(), id.toLong(), __boltffi_text_wire.directBuffer(), __boltffi_text_wire.size())
-        } finally {
-            __boltffi_text_wire.close()
-        }
-    }
-
-    fun wsOnClosed(id: ULong, reason: String) {
-        val __boltffi_reason_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(reason))
-        val __boltffi_reason_writer = __boltffi_reason_wire.writer
-        __boltffi_reason_writer.writeString(reason)
-        try {
-            Native.boltffi_method_class_9vmate_ffi4Core12ws_on_closed(this.boltffiHandle(), id.toLong(), __boltffi_reason_wire.directBuffer(), __boltffi_reason_wire.size())
-        } finally {
-            __boltffi_reason_wire.close()
-        }
-    }
-
-    fun pageWatch(flow: String, page: PageId, item: String, listener: PageListener): PageWatch {
+    fun cachedAttendanceDetail(flow: String, courseKey: String): AttendanceDetail? {
         val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
         val __boltffi_flow_writer = __boltffi_flow_wire.writer
         __boltffi_flow_writer.writeString(flow)
-        val __boltffi_item_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(item))
-        val __boltffi_item_writer = __boltffi_item_wire.writer
-        __boltffi_item_writer.writeString(item)
+        val __boltffi_courseKey_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(courseKey))
+        val __boltffi_courseKey_writer = __boltffi_courseKey_wire.writer
+        __boltffi_courseKey_writer.writeString(courseKey)
         try {
-            return PageWatch(java.util.concurrent.atomic.AtomicLong(Native.boltffi_method_class_9vmate_ffi4Core10page_watch(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), page.value, __boltffi_item_wire.directBuffer(), __boltffi_item_wire.size(), PageListenerBridge.create(listener))))
+            val __boltffi_result = Native.boltffi_method_class_9vmate_ffi4Core24cached_attendance_detail(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), __boltffi_courseKey_wire.directBuffer(), __boltffi_courseKey_wire.size()) ?: throw IllegalStateException("null buffer returned")
+            val __boltffi_reader = WireReader(__boltffi_result)
+            return __boltffi_reader.readOptionalValue({ __boltffi_reader -> AttendanceDetail.fromReader(__boltffi_reader) })
         } finally {
             __boltffi_flow_wire.close()
-            __boltffi_item_wire.close()
+            __boltffi_courseKey_wire.close()
         }
+    }
+
+    suspend fun fetchAttendanceDetail(flow: String, courseKey: String): AttendanceDetail {
+        return boltffiCallAsync(
+            createFuture = {
+                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
+                val __boltffi_flow_writer = __boltffi_flow_wire.writer
+                __boltffi_flow_writer.writeString(flow)
+                val __boltffi_courseKey_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(courseKey))
+                val __boltffi_courseKey_writer = __boltffi_courseKey_wire.writer
+                __boltffi_courseKey_writer.writeString(courseKey)
+                try {
+                    Native.boltffi_method_class_9vmate_ffi4Core23fetch_attendance_detail(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), __boltffi_courseKey_wire.directBuffer(), __boltffi_courseKey_wire.size())
+                } finally {
+                    __boltffi_flow_wire.close()
+                    __boltffi_courseKey_wire.close()
+                }
+            },
+            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core23fetch_attendance_detail_poll(future, contHandle) },
+            complete = { future ->
+                val __boltffi_result = try { Native.boltffi_async_method_class_9vmate_ffi4Core23fetch_attendance_detail_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } } ?: throw IllegalStateException("null buffer returned")
+                val __boltffi_reader = WireReader(__boltffi_result)
+                AttendanceDetail.fromReader(__boltffi_reader)
+            },
+            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core23fetch_attendance_detail_free(future) },
+            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core23fetch_attendance_detail_cancel(future) },
+        )
+    }
+
+    fun mismatchedAttendanceDetails(flow: String): List<String> {
+        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
+        val __boltffi_flow_writer = __boltffi_flow_wire.writer
+        __boltffi_flow_writer.writeString(flow)
+        try {
+            val __boltffi_result = Native.boltffi_method_class_9vmate_ffi4Core29mismatched_attendance_details(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size()) ?: throw IllegalStateException("null buffer returned")
+            val __boltffi_reader = WireReader(__boltffi_result)
+            return __boltffi_reader.readSequence({ __boltffi_reader -> __boltffi_reader.readString() })
+        } finally {
+            __boltffi_flow_wire.close()
+        }
+    }
+
+    fun attendanceOutlook(flow: String): List<CourseOutlook> {
+        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
+        val __boltffi_flow_writer = __boltffi_flow_wire.writer
+        __boltffi_flow_writer.writeString(flow)
+        try {
+            val __boltffi_result = Native.boltffi_method_class_9vmate_ffi4Core18attendance_outlook(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size()) ?: throw IllegalStateException("null buffer returned")
+            val __boltffi_reader = WireReader(__boltffi_result)
+            return __boltffi_reader.readSequence({ __boltffi_reader -> CourseOutlook.fromReader(__boltffi_reader) })
+        } finally {
+            __boltffi_flow_wire.close()
+        }
+    }
+
+    fun staleAttendanceDetails(flow: String, fromDay: Int, count: Int): List<String> {
+        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
+        val __boltffi_flow_writer = __boltffi_flow_wire.writer
+        __boltffi_flow_writer.writeString(flow)
+        try {
+            val __boltffi_result = Native.boltffi_method_class_9vmate_ffi4Core24stale_attendance_details(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), fromDay, count) ?: throw IllegalStateException("null buffer returned")
+            val __boltffi_reader = WireReader(__boltffi_result)
+            return __boltffi_reader.readSequence({ __boltffi_reader -> __boltffi_reader.readString() })
+        } finally {
+            __boltffi_flow_wire.close()
+        }
+    }
+
+    fun cachedTimetable(flow: String): Timetable? {
+        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
+        val __boltffi_flow_writer = __boltffi_flow_wire.writer
+        __boltffi_flow_writer.writeString(flow)
+        try {
+            val __boltffi_result = Native.boltffi_method_class_9vmate_ffi4Core16cached_timetable(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size()) ?: throw IllegalStateException("null buffer returned")
+            val __boltffi_reader = WireReader(__boltffi_result)
+            return __boltffi_reader.readOptionalValue({ __boltffi_reader -> Timetable.fromReader(__boltffi_reader) })
+        } finally {
+            __boltffi_flow_wire.close()
+        }
+    }
+
+    fun timetableDays(flow: String, fromDay: Int, count: Int): List<TimetableDay> {
+        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
+        val __boltffi_flow_writer = __boltffi_flow_wire.writer
+        __boltffi_flow_writer.writeString(flow)
+        try {
+            val __boltffi_result = Native.boltffi_method_class_9vmate_ffi4Core14timetable_days(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), fromDay, count) ?: throw IllegalStateException("null buffer returned")
+            val __boltffi_reader = WireReader(__boltffi_result)
+            return __boltffi_reader.readSequence({ __boltffi_reader -> TimetableDay.fromReader(__boltffi_reader) })
+        } finally {
+            __boltffi_flow_wire.close()
+        }
+    }
+
+    suspend fun fetchTimetable(flow: String): Timetable {
+        return boltffiCallAsync(
+            createFuture = {
+                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
+                val __boltffi_flow_writer = __boltffi_flow_wire.writer
+                __boltffi_flow_writer.writeString(flow)
+                try {
+                    Native.boltffi_method_class_9vmate_ffi4Core15fetch_timetable(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size())
+                } finally {
+                    __boltffi_flow_wire.close()
+                }
+            },
+            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core15fetch_timetable_poll(future, contHandle) },
+            complete = { future ->
+                val __boltffi_result = try { Native.boltffi_async_method_class_9vmate_ffi4Core15fetch_timetable_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } } ?: throw IllegalStateException("null buffer returned")
+                val __boltffi_reader = WireReader(__boltffi_result)
+                Timetable.fromReader(__boltffi_reader)
+            },
+            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core15fetch_timetable_free(future) },
+            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core15fetch_timetable_cancel(future) },
+        )
+    }
+
+    fun cachedCalendar(flow: String, semesterId: String): AcademicCalendar? {
+        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
+        val __boltffi_flow_writer = __boltffi_flow_wire.writer
+        __boltffi_flow_writer.writeString(flow)
+        val __boltffi_semesterId_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(semesterId))
+        val __boltffi_semesterId_writer = __boltffi_semesterId_wire.writer
+        __boltffi_semesterId_writer.writeString(semesterId)
+        try {
+            val __boltffi_result = Native.boltffi_method_class_9vmate_ffi4Core15cached_calendar(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), __boltffi_semesterId_wire.directBuffer(), __boltffi_semesterId_wire.size()) ?: throw IllegalStateException("null buffer returned")
+            val __boltffi_reader = WireReader(__boltffi_result)
+            return __boltffi_reader.readOptionalValue({ __boltffi_reader -> AcademicCalendar.fromReader(__boltffi_reader) })
+        } finally {
+            __boltffi_flow_wire.close()
+            __boltffi_semesterId_wire.close()
+        }
+    }
+
+    suspend fun fetchCalendar(flow: String, semesterId: String): AcademicCalendar {
+        return boltffiCallAsync(
+            createFuture = {
+                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
+                val __boltffi_flow_writer = __boltffi_flow_wire.writer
+                __boltffi_flow_writer.writeString(flow)
+                val __boltffi_semesterId_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(semesterId))
+                val __boltffi_semesterId_writer = __boltffi_semesterId_wire.writer
+                __boltffi_semesterId_writer.writeString(semesterId)
+                try {
+                    Native.boltffi_method_class_9vmate_ffi4Core14fetch_calendar(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), __boltffi_semesterId_wire.directBuffer(), __boltffi_semesterId_wire.size())
+                } finally {
+                    __boltffi_flow_wire.close()
+                    __boltffi_semesterId_wire.close()
+                }
+            },
+            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core14fetch_calendar_poll(future, contHandle) },
+            complete = { future ->
+                val __boltffi_result = try { Native.boltffi_async_method_class_9vmate_ffi4Core14fetch_calendar_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } } ?: throw IllegalStateException("null buffer returned")
+                val __boltffi_reader = WireReader(__boltffi_result)
+                AcademicCalendar.fromReader(__boltffi_reader)
+            },
+            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core14fetch_calendar_free(future) },
+            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core14fetch_calendar_cancel(future) },
+        )
+    }
+
+    fun calendarPlan(flow: String, atMs: Long, rows: List<CalendarRow>): CalendarDiff {
+        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
+        val __boltffi_flow_writer = __boltffi_flow_wire.writer
+        __boltffi_flow_writer.writeString(flow)
+        val __boltffi_rows_wire = WireWriterPool.acquire(4 + rows.sumOf { __boltffi_value_0 -> val __boltffi_size: kotlin.Int = __boltffi_value_0.wireSize(); __boltffi_size })
+        val __boltffi_rows_writer = __boltffi_rows_wire.writer
+        __boltffi_rows_writer.writeSequence(rows, rows.size, { __boltffi_rows_writer, __boltffi_value_0 -> __boltffi_value_0.writeTo(__boltffi_rows_writer) })
+        try {
+            val __boltffi_result = Native.boltffi_method_class_9vmate_ffi4Core13calendar_plan(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), atMs, __boltffi_rows_wire.directBuffer(), __boltffi_rows_wire.size()) ?: throw IllegalStateException("null buffer returned")
+            val __boltffi_reader = WireReader(__boltffi_result)
+            return CalendarDiff.fromReader(__boltffi_reader)
+        } finally {
+            __boltffi_flow_wire.close()
+            __boltffi_rows_wire.close()
+        }
+    }
+
+    fun cachedMarks(flow: String, semesterId: String): Marks? {
+        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
+        val __boltffi_flow_writer = __boltffi_flow_wire.writer
+        __boltffi_flow_writer.writeString(flow)
+        val __boltffi_semesterId_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(semesterId))
+        val __boltffi_semesterId_writer = __boltffi_semesterId_wire.writer
+        __boltffi_semesterId_writer.writeString(semesterId)
+        try {
+            val __boltffi_result = Native.boltffi_method_class_9vmate_ffi4Core12cached_marks(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), __boltffi_semesterId_wire.directBuffer(), __boltffi_semesterId_wire.size()) ?: throw IllegalStateException("null buffer returned")
+            val __boltffi_reader = WireReader(__boltffi_result)
+            return __boltffi_reader.readOptionalValue({ __boltffi_reader -> Marks.fromReader(__boltffi_reader) })
+        } finally {
+            __boltffi_flow_wire.close()
+            __boltffi_semesterId_wire.close()
+        }
+    }
+
+    suspend fun fetchMarks(flow: String, semesterId: String): Marks {
+        return boltffiCallAsync(
+            createFuture = {
+                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
+                val __boltffi_flow_writer = __boltffi_flow_wire.writer
+                __boltffi_flow_writer.writeString(flow)
+                val __boltffi_semesterId_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(semesterId))
+                val __boltffi_semesterId_writer = __boltffi_semesterId_wire.writer
+                __boltffi_semesterId_writer.writeString(semesterId)
+                try {
+                    Native.boltffi_method_class_9vmate_ffi4Core11fetch_marks(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), __boltffi_semesterId_wire.directBuffer(), __boltffi_semesterId_wire.size())
+                } finally {
+                    __boltffi_flow_wire.close()
+                    __boltffi_semesterId_wire.close()
+                }
+            },
+            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core11fetch_marks_poll(future, contHandle) },
+            complete = { future ->
+                val __boltffi_result = try { Native.boltffi_async_method_class_9vmate_ffi4Core11fetch_marks_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } } ?: throw IllegalStateException("null buffer returned")
+                val __boltffi_reader = WireReader(__boltffi_result)
+                Marks.fromReader(__boltffi_reader)
+            },
+            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core11fetch_marks_free(future) },
+            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core11fetch_marks_cancel(future) },
+        )
+    }
+
+    fun cachedExams(flow: String, semesterId: String): Exams? {
+        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
+        val __boltffi_flow_writer = __boltffi_flow_wire.writer
+        __boltffi_flow_writer.writeString(flow)
+        val __boltffi_semesterId_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(semesterId))
+        val __boltffi_semesterId_writer = __boltffi_semesterId_wire.writer
+        __boltffi_semesterId_writer.writeString(semesterId)
+        try {
+            val __boltffi_result = Native.boltffi_method_class_9vmate_ffi4Core12cached_exams(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), __boltffi_semesterId_wire.directBuffer(), __boltffi_semesterId_wire.size()) ?: throw IllegalStateException("null buffer returned")
+            val __boltffi_reader = WireReader(__boltffi_result)
+            return __boltffi_reader.readOptionalValue({ __boltffi_reader -> Exams.fromReader(__boltffi_reader) })
+        } finally {
+            __boltffi_flow_wire.close()
+            __boltffi_semesterId_wire.close()
+        }
+    }
+
+    suspend fun fetchExams(flow: String, semesterId: String): Exams {
+        return boltffiCallAsync(
+            createFuture = {
+                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
+                val __boltffi_flow_writer = __boltffi_flow_wire.writer
+                __boltffi_flow_writer.writeString(flow)
+                val __boltffi_semesterId_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(semesterId))
+                val __boltffi_semesterId_writer = __boltffi_semesterId_wire.writer
+                __boltffi_semesterId_writer.writeString(semesterId)
+                try {
+                    Native.boltffi_method_class_9vmate_ffi4Core11fetch_exams(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), __boltffi_semesterId_wire.directBuffer(), __boltffi_semesterId_wire.size())
+                } finally {
+                    __boltffi_flow_wire.close()
+                    __boltffi_semesterId_wire.close()
+                }
+            },
+            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core11fetch_exams_poll(future, contHandle) },
+            complete = { future ->
+                val __boltffi_result = try { Native.boltffi_async_method_class_9vmate_ffi4Core11fetch_exams_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } } ?: throw IllegalStateException("null buffer returned")
+                val __boltffi_reader = WireReader(__boltffi_result)
+                Exams.fromReader(__boltffi_reader)
+            },
+            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core11fetch_exams_free(future) },
+            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core11fetch_exams_cancel(future) },
+        )
+    }
+
+    suspend fun fetchGrades(flow: String, semesterId: String): Grades {
+        return boltffiCallAsync(
+            createFuture = {
+                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
+                val __boltffi_flow_writer = __boltffi_flow_wire.writer
+                __boltffi_flow_writer.writeString(flow)
+                val __boltffi_semesterId_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(semesterId))
+                val __boltffi_semesterId_writer = __boltffi_semesterId_wire.writer
+                __boltffi_semesterId_writer.writeString(semesterId)
+                try {
+                    Native.boltffi_method_class_9vmate_ffi4Core12fetch_grades(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), __boltffi_semesterId_wire.directBuffer(), __boltffi_semesterId_wire.size())
+                } finally {
+                    __boltffi_flow_wire.close()
+                    __boltffi_semesterId_wire.close()
+                }
+            },
+            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core12fetch_grades_poll(future, contHandle) },
+            complete = { future ->
+                val __boltffi_result = try { Native.boltffi_async_method_class_9vmate_ffi4Core12fetch_grades_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } } ?: throw IllegalStateException("null buffer returned")
+                val __boltffi_reader = WireReader(__boltffi_result)
+                Grades.fromReader(__boltffi_reader)
+            },
+            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core12fetch_grades_free(future) },
+            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core12fetch_grades_cancel(future) },
+        )
+    }
+
+    fun cachedGradeDetails(flow: String, semesterId: String, courseId: String): GradeDetails? {
+        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
+        val __boltffi_flow_writer = __boltffi_flow_wire.writer
+        __boltffi_flow_writer.writeString(flow)
+        val __boltffi_semesterId_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(semesterId))
+        val __boltffi_semesterId_writer = __boltffi_semesterId_wire.writer
+        __boltffi_semesterId_writer.writeString(semesterId)
+        val __boltffi_courseId_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(courseId))
+        val __boltffi_courseId_writer = __boltffi_courseId_wire.writer
+        __boltffi_courseId_writer.writeString(courseId)
+        try {
+            val __boltffi_result = Native.boltffi_method_class_9vmate_ffi4Core20cached_grade_details(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), __boltffi_semesterId_wire.directBuffer(), __boltffi_semesterId_wire.size(), __boltffi_courseId_wire.directBuffer(), __boltffi_courseId_wire.size()) ?: throw IllegalStateException("null buffer returned")
+            val __boltffi_reader = WireReader(__boltffi_result)
+            return __boltffi_reader.readOptionalValue({ __boltffi_reader -> GradeDetails.fromReader(__boltffi_reader) })
+        } finally {
+            __boltffi_flow_wire.close()
+            __boltffi_semesterId_wire.close()
+            __boltffi_courseId_wire.close()
+        }
+    }
+
+    suspend fun fetchGradeDetails(flow: String, semesterId: String, courseId: String): GradeDetails {
+        return boltffiCallAsync(
+            createFuture = {
+                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
+                val __boltffi_flow_writer = __boltffi_flow_wire.writer
+                __boltffi_flow_writer.writeString(flow)
+                val __boltffi_semesterId_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(semesterId))
+                val __boltffi_semesterId_writer = __boltffi_semesterId_wire.writer
+                __boltffi_semesterId_writer.writeString(semesterId)
+                val __boltffi_courseId_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(courseId))
+                val __boltffi_courseId_writer = __boltffi_courseId_wire.writer
+                __boltffi_courseId_writer.writeString(courseId)
+                try {
+                    Native.boltffi_method_class_9vmate_ffi4Core19fetch_grade_details(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), __boltffi_semesterId_wire.directBuffer(), __boltffi_semesterId_wire.size(), __boltffi_courseId_wire.directBuffer(), __boltffi_courseId_wire.size())
+                } finally {
+                    __boltffi_flow_wire.close()
+                    __boltffi_semesterId_wire.close()
+                    __boltffi_courseId_wire.close()
+                }
+            },
+            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core19fetch_grade_details_poll(future, contHandle) },
+            complete = { future ->
+                val __boltffi_result = try { Native.boltffi_async_method_class_9vmate_ffi4Core19fetch_grade_details_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } } ?: throw IllegalStateException("null buffer returned")
+                val __boltffi_reader = WireReader(__boltffi_result)
+                GradeDetails.fromReader(__boltffi_reader)
+            },
+            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core19fetch_grade_details_free(future) },
+            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core19fetch_grade_details_cancel(future) },
+        )
+    }
+
+    fun cachedGradeHistory(flow: String): GradeHistory? {
+        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
+        val __boltffi_flow_writer = __boltffi_flow_wire.writer
+        __boltffi_flow_writer.writeString(flow)
+        try {
+            val __boltffi_result = Native.boltffi_method_class_9vmate_ffi4Core20cached_grade_history(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size()) ?: throw IllegalStateException("null buffer returned")
+            val __boltffi_reader = WireReader(__boltffi_result)
+            return __boltffi_reader.readOptionalValue({ __boltffi_reader -> GradeHistory.fromReader(__boltffi_reader) })
+        } finally {
+            __boltffi_flow_wire.close()
+        }
+    }
+
+    suspend fun fetchGradeHistory(flow: String): GradeHistory {
+        return boltffiCallAsync(
+            createFuture = {
+                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
+                val __boltffi_flow_writer = __boltffi_flow_wire.writer
+                __boltffi_flow_writer.writeString(flow)
+                try {
+                    Native.boltffi_method_class_9vmate_ffi4Core19fetch_grade_history(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size())
+                } finally {
+                    __boltffi_flow_wire.close()
+                }
+            },
+            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core19fetch_grade_history_poll(future, contHandle) },
+            complete = { future ->
+                val __boltffi_result = try { Native.boltffi_async_method_class_9vmate_ffi4Core19fetch_grade_history_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } } ?: throw IllegalStateException("null buffer returned")
+                val __boltffi_reader = WireReader(__boltffi_result)
+                GradeHistory.fromReader(__boltffi_reader)
+            },
+            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core19fetch_grade_history_free(future) },
+            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core19fetch_grade_history_cancel(future) },
+        )
+    }
+
+    fun plannerCourses(flow: String): List<PlanCourse> {
+        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
+        val __boltffi_flow_writer = __boltffi_flow_wire.writer
+        __boltffi_flow_writer.writeString(flow)
+        try {
+            val __boltffi_result = Native.boltffi_method_class_9vmate_ffi4Core15planner_courses(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size()) ?: throw IllegalStateException("null buffer returned")
+            val __boltffi_reader = WireReader(__boltffi_result)
+            return __boltffi_reader.readSequence({ __boltffi_reader -> PlanCourse.fromReader(__boltffi_reader) })
+        } finally {
+            __boltffi_flow_wire.close()
+        }
+    }
+
+    fun cachedProfile(flow: String): Profile? {
+        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
+        val __boltffi_flow_writer = __boltffi_flow_wire.writer
+        __boltffi_flow_writer.writeString(flow)
+        try {
+            val __boltffi_result = Native.boltffi_method_class_9vmate_ffi4Core14cached_profile(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size()) ?: throw IllegalStateException("null buffer returned")
+            val __boltffi_reader = WireReader(__boltffi_result)
+            return __boltffi_reader.readOptionalValue({ __boltffi_reader -> Profile.fromReader(__boltffi_reader) })
+        } finally {
+            __boltffi_flow_wire.close()
+        }
+    }
+
+    suspend fun courseFileLink(flow: String, path: String): FileLink {
+        return boltffiCallAsync(
+            createFuture = {
+                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
+                val __boltffi_flow_writer = __boltffi_flow_wire.writer
+                __boltffi_flow_writer.writeString(flow)
+                val __boltffi_path_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(path))
+                val __boltffi_path_writer = __boltffi_path_wire.writer
+                __boltffi_path_writer.writeString(path)
+                try {
+                    Native.boltffi_method_class_9vmate_ffi4Core16course_file_link(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), __boltffi_path_wire.directBuffer(), __boltffi_path_wire.size())
+                } finally {
+                    __boltffi_flow_wire.close()
+                    __boltffi_path_wire.close()
+                }
+            },
+            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core16course_file_link_poll(future, contHandle) },
+            complete = { future ->
+                val __boltffi_result = try { Native.boltffi_async_method_class_9vmate_ffi4Core16course_file_link_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } } ?: throw IllegalStateException("null buffer returned")
+                val __boltffi_reader = WireReader(__boltffi_result)
+                FileLink.fromReader(__boltffi_reader)
+            },
+            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core16course_file_link_free(future) },
+            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core16course_file_link_cancel(future) },
+        )
+    }
+
+    suspend fun coursePlanLink(flow: String, classId: String): FileLink {
+        return boltffiCallAsync(
+            createFuture = {
+                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
+                val __boltffi_flow_writer = __boltffi_flow_wire.writer
+                __boltffi_flow_writer.writeString(flow)
+                val __boltffi_classId_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(classId))
+                val __boltffi_classId_writer = __boltffi_classId_wire.writer
+                __boltffi_classId_writer.writeString(classId)
+                try {
+                    Native.boltffi_method_class_9vmate_ffi4Core16course_plan_link(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), __boltffi_classId_wire.directBuffer(), __boltffi_classId_wire.size())
+                } finally {
+                    __boltffi_flow_wire.close()
+                    __boltffi_classId_wire.close()
+                }
+            },
+            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core16course_plan_link_poll(future, contHandle) },
+            complete = { future ->
+                val __boltffi_result = try { Native.boltffi_async_method_class_9vmate_ffi4Core16course_plan_link_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } } ?: throw IllegalStateException("null buffer returned")
+                val __boltffi_reader = WireReader(__boltffi_result)
+                FileLink.fromReader(__boltffi_reader)
+            },
+            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core16course_plan_link_free(future) },
+            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core16course_plan_link_cancel(future) },
+        )
+    }
+
+    fun cachedGeneralOuting(flow: String): GeneralOuting? {
+        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
+        val __boltffi_flow_writer = __boltffi_flow_wire.writer
+        __boltffi_flow_writer.writeString(flow)
+        try {
+            val __boltffi_result = Native.boltffi_method_class_9vmate_ffi4Core21cached_general_outing(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size()) ?: throw IllegalStateException("null buffer returned")
+            val __boltffi_reader = WireReader(__boltffi_result)
+            return __boltffi_reader.readOptionalValue({ __boltffi_reader -> GeneralOuting.fromReader(__boltffi_reader) })
+        } finally {
+            __boltffi_flow_wire.close()
+        }
+    }
+
+    suspend fun fetchGeneralOuting(flow: String): GeneralOuting {
+        return boltffiCallAsync(
+            createFuture = {
+                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
+                val __boltffi_flow_writer = __boltffi_flow_wire.writer
+                __boltffi_flow_writer.writeString(flow)
+                try {
+                    Native.boltffi_method_class_9vmate_ffi4Core20fetch_general_outing(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size())
+                } finally {
+                    __boltffi_flow_wire.close()
+                }
+            },
+            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core20fetch_general_outing_poll(future, contHandle) },
+            complete = { future ->
+                val __boltffi_result = try { Native.boltffi_async_method_class_9vmate_ffi4Core20fetch_general_outing_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } } ?: throw IllegalStateException("null buffer returned")
+                val __boltffi_reader = WireReader(__boltffi_result)
+                GeneralOuting.fromReader(__boltffi_reader)
+            },
+            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core20fetch_general_outing_free(future) },
+            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core20fetch_general_outing_cancel(future) },
+        )
+    }
+
+    fun cachedWeekendOuting(flow: String): WeekendOuting? {
+        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
+        val __boltffi_flow_writer = __boltffi_flow_wire.writer
+        __boltffi_flow_writer.writeString(flow)
+        try {
+            val __boltffi_result = Native.boltffi_method_class_9vmate_ffi4Core21cached_weekend_outing(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size()) ?: throw IllegalStateException("null buffer returned")
+            val __boltffi_reader = WireReader(__boltffi_result)
+            return __boltffi_reader.readOptionalValue({ __boltffi_reader -> WeekendOuting.fromReader(__boltffi_reader) })
+        } finally {
+            __boltffi_flow_wire.close()
+        }
+    }
+
+    suspend fun fetchWeekendOuting(flow: String): WeekendOuting {
+        return boltffiCallAsync(
+            createFuture = {
+                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
+                val __boltffi_flow_writer = __boltffi_flow_wire.writer
+                __boltffi_flow_writer.writeString(flow)
+                try {
+                    Native.boltffi_method_class_9vmate_ffi4Core20fetch_weekend_outing(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size())
+                } finally {
+                    __boltffi_flow_wire.close()
+                }
+            },
+            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core20fetch_weekend_outing_poll(future, contHandle) },
+            complete = { future ->
+                val __boltffi_result = try { Native.boltffi_async_method_class_9vmate_ffi4Core20fetch_weekend_outing_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } } ?: throw IllegalStateException("null buffer returned")
+                val __boltffi_reader = WireReader(__boltffi_result)
+                WeekendOuting.fromReader(__boltffi_reader)
+            },
+            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core20fetch_weekend_outing_free(future) },
+            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core20fetch_weekend_outing_cancel(future) },
+        )
+    }
+
+    suspend fun outingAction(flow: String, action: OutingAction): OutingResult {
+        return boltffiCallAsync(
+            createFuture = {
+                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
+                val __boltffi_flow_writer = __boltffi_flow_wire.writer
+                __boltffi_flow_writer.writeString(flow)
+                val __boltffi_action_wire = WireWriterPool.acquire(action.wireSize())
+                val __boltffi_action_writer = __boltffi_action_wire.writer
+                action.writeTo(__boltffi_action_writer)
+                try {
+                    Native.boltffi_method_class_9vmate_ffi4Core13outing_action(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), __boltffi_action_wire.directBuffer(), __boltffi_action_wire.size())
+                } finally {
+                    __boltffi_flow_wire.close()
+                    __boltffi_action_wire.close()
+                }
+            },
+            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core13outing_action_poll(future, contHandle) },
+            complete = { future ->
+                val __boltffi_result = try { Native.boltffi_async_method_class_9vmate_ffi4Core13outing_action_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } } ?: throw IllegalStateException("null buffer returned")
+                val __boltffi_reader = WireReader(__boltffi_result)
+                OutingResult.fromReader(__boltffi_reader)
+            },
+            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core13outing_action_free(future) },
+            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core13outing_action_cancel(future) },
+        )
+    }
+
+    suspend fun outingPassLink(flow: String, kind: OutingKind, passId: String): FileLink {
+        return boltffiCallAsync(
+            createFuture = {
+                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
+                val __boltffi_flow_writer = __boltffi_flow_wire.writer
+                __boltffi_flow_writer.writeString(flow)
+                val __boltffi_passId_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(passId))
+                val __boltffi_passId_writer = __boltffi_passId_wire.writer
+                __boltffi_passId_writer.writeString(passId)
+                try {
+                    Native.boltffi_method_class_9vmate_ffi4Core16outing_pass_link(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), kind.value, __boltffi_passId_wire.directBuffer(), __boltffi_passId_wire.size())
+                } finally {
+                    __boltffi_flow_wire.close()
+                    __boltffi_passId_wire.close()
+                }
+            },
+            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core16outing_pass_link_poll(future, contHandle) },
+            complete = { future ->
+                val __boltffi_result = try { Native.boltffi_async_method_class_9vmate_ffi4Core16outing_pass_link_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } } ?: throw IllegalStateException("null buffer returned")
+                val __boltffi_reader = WireReader(__boltffi_result)
+                FileLink.fromReader(__boltffi_reader)
+            },
+            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core16outing_pass_link_free(future) },
+            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core16outing_pass_link_cancel(future) },
+        )
+    }
+
+    fun biometricRefetch(flow: String, day: Int): Boolean {
+        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
+        val __boltffi_flow_writer = __boltffi_flow_wire.writer
+        __boltffi_flow_writer.writeString(flow)
+        try {
+            return Native.boltffi_method_class_9vmate_ffi4Core17biometric_refetch(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), day)
+        } finally {
+            __boltffi_flow_wire.close()
+        }
+    }
+
+    suspend fun biometricRun(flow: String, semester: String, total: UInt, attempt: UInt, progress: BiometricProgress): BiometricRunEnd {
+        return boltffiCallAsync(
+            createFuture = {
+                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
+                val __boltffi_flow_writer = __boltffi_flow_wire.writer
+                __boltffi_flow_writer.writeString(flow)
+                val __boltffi_semester_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(semester))
+                val __boltffi_semester_writer = __boltffi_semester_wire.writer
+                __boltffi_semester_writer.writeString(semester)
+                try {
+                    Native.boltffi_method_class_9vmate_ffi4Core13biometric_run(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), __boltffi_semester_wire.directBuffer(), __boltffi_semester_wire.size(), total.toInt(), attempt.toInt(), BiometricProgressBridge.create(progress))
+                } finally {
+                    __boltffi_flow_wire.close()
+                    __boltffi_semester_wire.close()
+                }
+            },
+            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core13biometric_run_poll(future, contHandle) },
+            complete = { future ->
+                val __boltffi_result = Native.boltffi_async_method_class_9vmate_ffi4Core13biometric_run_complete(future) ?: throw IllegalStateException("null buffer returned")
+                val __boltffi_reader = WireReader(__boltffi_result)
+                BiometricRunEnd.fromReader(__boltffi_reader)
+            },
+            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core13biometric_run_free(future) },
+            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core13biometric_run_cancel(future) },
+        )
+    }
+
+    fun cachedWrapped(flow: String): WrappedReport? {
+        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
+        val __boltffi_flow_writer = __boltffi_flow_wire.writer
+        __boltffi_flow_writer.writeString(flow)
+        try {
+            val __boltffi_result = Native.boltffi_method_class_9vmate_ffi4Core14cached_wrapped(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size()) ?: throw IllegalStateException("null buffer returned")
+            val __boltffi_reader = WireReader(__boltffi_result)
+            return __boltffi_reader.readOptionalValue({ __boltffi_reader -> WrappedReport.fromReader(__boltffi_reader) })
+        } finally {
+            __boltffi_flow_wire.close()
+        }
+    }
+
+    fun wrappedStale(flow: String, semesterId: String): WrappedStale {
+        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
+        val __boltffi_flow_writer = __boltffi_flow_wire.writer
+        __boltffi_flow_writer.writeString(flow)
+        val __boltffi_semesterId_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(semesterId))
+        val __boltffi_semesterId_writer = __boltffi_semesterId_wire.writer
+        __boltffi_semesterId_writer.writeString(semesterId)
+        try {
+            val __boltffi_result = Native.boltffi_method_class_9vmate_ffi4Core13wrapped_stale(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), __boltffi_semesterId_wire.directBuffer(), __boltffi_semesterId_wire.size()) ?: throw IllegalStateException("null buffer returned")
+            return WrappedStale.fromByteArray(__boltffi_result)
+        } finally {
+            __boltffi_flow_wire.close()
+            __boltffi_semesterId_wire.close()
+        }
+    }
+
+    fun wrappedMissingDays(flow: String): IntArray {
+        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
+        val __boltffi_flow_writer = __boltffi_flow_wire.writer
+        __boltffi_flow_writer.writeString(flow)
+        try {
+            val __boltffi_result = Native.boltffi_method_class_9vmate_ffi4Core20wrapped_missing_days(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size()) ?: throw IllegalStateException("null buffer returned")
+            return DirectVectorCodec.readIntArray(__boltffi_result)
+        } finally {
+            __boltffi_flow_wire.close()
+        }
+    }
+
+    suspend fun fetchWrappedPrevious(flow: String) {
+        boltffiCallAsync(
+            createFuture = {
+                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
+                val __boltffi_flow_writer = __boltffi_flow_wire.writer
+                __boltffi_flow_writer.writeString(flow)
+                try {
+                    Native.boltffi_method_class_9vmate_ffi4Core22fetch_wrapped_previous(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size())
+                } finally {
+                    __boltffi_flow_wire.close()
+                }
+            },
+            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core22fetch_wrapped_previous_poll(future, contHandle) },
+            complete = { future ->
+                try { Native.boltffi_async_method_class_9vmate_ffi4Core22fetch_wrapped_previous_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } }
+            },
+            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core22fetch_wrapped_previous_free(future) },
+            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core22fetch_wrapped_previous_cancel(future) },
+        )
+    }
+
+    fun changes(flow: String): List<Change> {
+        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
+        val __boltffi_flow_writer = __boltffi_flow_wire.writer
+        __boltffi_flow_writer.writeString(flow)
+        try {
+            val __boltffi_result = Native.boltffi_method_class_9vmate_ffi4Core7changes(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size()) ?: throw IllegalStateException("null buffer returned")
+            val __boltffi_reader = WireReader(__boltffi_result)
+            return __boltffi_reader.readSequence({ __boltffi_reader -> Change.fromReader(__boltffi_reader) })
+        } finally {
+            __boltffi_flow_wire.close()
+        }
+    }
+
+    fun changesToNotify(flow: String): NotificationBatch {
+        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
+        val __boltffi_flow_writer = __boltffi_flow_wire.writer
+        __boltffi_flow_writer.writeString(flow)
+        try {
+            val __boltffi_result = Native.boltffi_method_class_9vmate_ffi4Core17changes_to_notify(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size()) ?: throw IllegalStateException("null buffer returned")
+            val __boltffi_reader = WireReader(__boltffi_result)
+            return NotificationBatch.fromReader(__boltffi_reader)
+        } finally {
+            __boltffi_flow_wire.close()
+        }
+    }
+
+    fun unseenChanges(flow: String): UInt {
+        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
+        val __boltffi_flow_writer = __boltffi_flow_wire.writer
+        __boltffi_flow_writer.writeString(flow)
+        try {
+            return Native.boltffi_method_class_9vmate_ffi4Core14unseen_changes(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size()).toUInt()
+        } finally {
+            __boltffi_flow_wire.close()
+        }
+    }
+
+    fun unseenChangeIds(flow: String): List<String> {
+        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
+        val __boltffi_flow_writer = __boltffi_flow_wire.writer
+        __boltffi_flow_writer.writeString(flow)
+        try {
+            val __boltffi_result = Native.boltffi_method_class_9vmate_ffi4Core17unseen_change_ids(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size()) ?: throw IllegalStateException("null buffer returned")
+            val __boltffi_reader = WireReader(__boltffi_result)
+            return __boltffi_reader.readSequence({ __boltffi_reader -> __boltffi_reader.readString() })
+        } finally {
+            __boltffi_flow_wire.close()
+        }
+    }
+
+    fun changesAction(flow: String, action: ChangesAction) {
+        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
+        val __boltffi_flow_writer = __boltffi_flow_wire.writer
+        __boltffi_flow_writer.writeString(flow)
+        val __boltffi_action_wire = WireWriterPool.acquire(action.wireSize())
+        val __boltffi_action_writer = __boltffi_action_wire.writer
+        action.writeTo(__boltffi_action_writer)
+        try {
+            Native.boltffi_method_class_9vmate_ffi4Core14changes_action(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), __boltffi_action_wire.directBuffer(), __boltffi_action_wire.size())
+        } finally {
+            __boltffi_flow_wire.close()
+            __boltffi_action_wire.close()
+        }
+    }
+
+    suspend fun setPushToken(flow: String, token: String) {
+        boltffiCallAsync(
+            createFuture = {
+                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
+                val __boltffi_flow_writer = __boltffi_flow_wire.writer
+                __boltffi_flow_writer.writeString(flow)
+                val __boltffi_token_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(token))
+                val __boltffi_token_writer = __boltffi_token_wire.writer
+                __boltffi_token_writer.writeString(token)
+                try {
+                    Native.boltffi_method_class_9vmate_ffi4Core14set_push_token(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), __boltffi_token_wire.directBuffer(), __boltffi_token_wire.size())
+                } finally {
+                    __boltffi_flow_wire.close()
+                    __boltffi_token_wire.close()
+                }
+            },
+            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core14set_push_token_poll(future, contHandle) },
+            complete = { future ->
+                try { Native.boltffi_async_method_class_9vmate_ffi4Core14set_push_token_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } }
+            },
+            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core14set_push_token_free(future) },
+            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core14set_push_token_cancel(future) },
+        )
+    }
+
+    suspend fun waitServerIdentity(flow: String) {
+        boltffiCallAsync(
+            createFuture = {
+                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
+                val __boltffi_flow_writer = __boltffi_flow_wire.writer
+                __boltffi_flow_writer.writeString(flow)
+                try {
+                    Native.boltffi_method_class_9vmate_ffi4Core20wait_server_identity(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size())
+                } finally {
+                    __boltffi_flow_wire.close()
+                }
+            },
+            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core20wait_server_identity_poll(future, contHandle) },
+            complete = { future ->
+                Native.boltffi_async_method_class_9vmate_ffi4Core20wait_server_identity_complete(future)
+            },
+            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core20wait_server_identity_free(future) },
+            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core20wait_server_identity_cancel(future) },
+        )
+    }
+
+    suspend fun liveWatch(flow: String, topic: LiveTopic, listener: LiveListener): LiveWatch {
+        return boltffiCallAsync(
+            createFuture = {
+                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
+                val __boltffi_flow_writer = __boltffi_flow_wire.writer
+                __boltffi_flow_writer.writeString(flow)
+                try {
+                    Native.boltffi_method_class_9vmate_ffi4Core10live_watch(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), topic.value, LiveListenerBridge.create(listener))
+                } finally {
+                    __boltffi_flow_wire.close()
+                }
+            },
+            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core10live_watch_poll(future, contHandle) },
+            complete = { future ->
+                LiveWatch(java.util.concurrent.atomic.AtomicLong(try { Native.boltffi_async_method_class_9vmate_ffi4Core10live_watch_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } }))
+            },
+            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core10live_watch_free(future) },
+            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core10live_watch_cancel(future) },
+        )
+    }
+
+    fun liveChanges(flow: String, topic: LiveTopic): UInt {
+        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
+        val __boltffi_flow_writer = __boltffi_flow_wire.writer
+        __boltffi_flow_writer.writeString(flow)
+        try {
+            return Native.boltffi_method_class_9vmate_ffi4Core12live_changes(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), topic.value).toUInt()
+        } finally {
+            __boltffi_flow_wire.close()
+        }
+    }
+
+    suspend fun proveInBackground(flow: String, network: ProofConnectivity): Boolean {
+        return boltffiCallAsync(
+            createFuture = {
+                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
+                val __boltffi_flow_writer = __boltffi_flow_wire.writer
+                __boltffi_flow_writer.writeString(flow)
+                try {
+                    Native.boltffi_method_class_9vmate_ffi4Core19prove_in_background(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), network.toDirectBuffer())
+                } finally {
+                    __boltffi_flow_wire.close()
+                }
+            },
+            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core19prove_in_background_poll(future, contHandle) },
+            complete = { future ->
+                try { Native.boltffi_async_method_class_9vmate_ffi4Core19prove_in_background_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } }
+            },
+            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core19prove_in_background_free(future) },
+            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core19prove_in_background_cancel(future) },
+        )
+    }
+
+    fun consentAnswer(flow: String, id: ULong, answer: ConsentAnswer) {
+        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
+        val __boltffi_flow_writer = __boltffi_flow_wire.writer
+        __boltffi_flow_writer.writeString(flow)
+        try {
+            Native.boltffi_method_class_9vmate_ffi4Core14consent_answer(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), id.toLong(), answer.value)
+        } finally {
+            __boltffi_flow_wire.close()
+        }
+    }
+
+    fun cookieConsentRemembered(flow: String): List<CookieKind> {
+        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
+        val __boltffi_flow_writer = __boltffi_flow_wire.writer
+        __boltffi_flow_writer.writeString(flow)
+        try {
+            val __boltffi_result = Native.boltffi_method_class_9vmate_ffi4Core25cookie_consent_remembered(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size()) ?: throw IllegalStateException("null buffer returned")
+            val __boltffi_reader = WireReader(__boltffi_result)
+            return __boltffi_reader.readSequence({ __boltffi_reader -> CookieKind.fromValue(__boltffi_reader.readI32()) })
+        } finally {
+            __boltffi_flow_wire.close()
+        }
+    }
+
+    fun setCookieConsent(flow: String, kind: CookieKind, remembered: Boolean) {
+        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
+        val __boltffi_flow_writer = __boltffi_flow_wire.writer
+        __boltffi_flow_writer.writeString(flow)
+        try {
+            try { Native.boltffi_method_class_9vmate_ffi4Core18set_cookie_consent(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), kind.value, remembered) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } }
+        } finally {
+            __boltffi_flow_wire.close()
+        }
+    }
+
+    fun routeStatus(flow: String): RouteStatus {
+        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
+        val __boltffi_flow_writer = __boltffi_flow_wire.writer
+        __boltffi_flow_writer.writeString(flow)
+        try {
+            val __boltffi_result = Native.boltffi_method_class_9vmate_ffi4Core12route_status(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size()) ?: throw IllegalStateException("null buffer returned")
+            val __boltffi_reader = WireReader(__boltffi_result)
+            return RouteStatus.fromReader(__boltffi_reader)
+        } finally {
+            __boltffi_flow_wire.close()
+        }
+    }
+
+    fun setRoute(flow: String, route: Route) {
+        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
+        val __boltffi_flow_writer = __boltffi_flow_wire.writer
+        __boltffi_flow_writer.writeString(flow)
+        try {
+            try { Native.boltffi_method_class_9vmate_ffi4Core9set_route(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), route.value) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } }
+        } finally {
+            __boltffi_flow_wire.close()
+        }
+    }
+
+    suspend fun forwardingAction(flow: String, action: ForwardingAction): Forwarding {
+        return boltffiCallAsync(
+            createFuture = {
+                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
+                val __boltffi_flow_writer = __boltffi_flow_wire.writer
+                __boltffi_flow_writer.writeString(flow)
+                try {
+                    Native.boltffi_method_class_9vmate_ffi4Core17forwarding_action(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), action.value)
+                } finally {
+                    __boltffi_flow_wire.close()
+                }
+            },
+            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core17forwarding_action_poll(future, contHandle) },
+            complete = { future ->
+                val __boltffi_result = try { Native.boltffi_async_method_class_9vmate_ffi4Core17forwarding_action_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } } ?: throw IllegalStateException("null buffer returned")
+                val __boltffi_reader = WireReader(__boltffi_result)
+                Forwarding.fromReader(__boltffi_reader)
+            },
+            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core17forwarding_action_free(future) },
+            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core17forwarding_action_cancel(future) },
+        )
+    }
+
+    fun handover(flow: String, event: HandoverEvent): List<HandoverEffect> {
+        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
+        val __boltffi_flow_writer = __boltffi_flow_wire.writer
+        __boltffi_flow_writer.writeString(flow)
+        val __boltffi_event_wire = WireWriterPool.acquire(event.wireSize())
+        val __boltffi_event_writer = __boltffi_event_wire.writer
+        event.writeTo(__boltffi_event_writer)
+        try {
+            val __boltffi_result = Native.boltffi_method_class_9vmate_ffi4Core8handover(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), __boltffi_event_wire.directBuffer(), __boltffi_event_wire.size()) ?: throw IllegalStateException("null buffer returned")
+            val __boltffi_reader = WireReader(__boltffi_result)
+            return __boltffi_reader.readSequence({ __boltffi_reader -> HandoverEffect.fromReader(__boltffi_reader) })
+        } finally {
+            __boltffi_flow_wire.close()
+            __boltffi_event_wire.close()
+        }
+    }
+
+    suspend fun answerHandover(flow: String, requestId: String, attempt: ULong, limitSecs: UInt) {
+        boltffiCallAsync(
+            createFuture = {
+                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
+                val __boltffi_flow_writer = __boltffi_flow_wire.writer
+                __boltffi_flow_writer.writeString(flow)
+                val __boltffi_requestId_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(requestId))
+                val __boltffi_requestId_writer = __boltffi_requestId_wire.writer
+                __boltffi_requestId_writer.writeString(requestId)
+                try {
+                    Native.boltffi_method_class_9vmate_ffi4Core15answer_handover(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), __boltffi_requestId_wire.directBuffer(), __boltffi_requestId_wire.size(), attempt.toLong(), limitSecs.toInt())
+                } finally {
+                    __boltffi_flow_wire.close()
+                    __boltffi_requestId_wire.close()
+                }
+            },
+            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core15answer_handover_poll(future, contHandle) },
+            complete = { future ->
+                try { Native.boltffi_async_method_class_9vmate_ffi4Core15answer_handover_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } }
+            },
+            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core15answer_handover_free(future) },
+            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core15answer_handover_cancel(future) },
+        )
+    }
+
+    suspend fun connectedApps(flow: String): ConnectedApps {
+        return boltffiCallAsync(
+            createFuture = {
+                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
+                val __boltffi_flow_writer = __boltffi_flow_wire.writer
+                __boltffi_flow_writer.writeString(flow)
+                try {
+                    Native.boltffi_method_class_9vmate_ffi4Core14connected_apps(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size())
+                } finally {
+                    __boltffi_flow_wire.close()
+                }
+            },
+            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core14connected_apps_poll(future, contHandle) },
+            complete = { future ->
+                val __boltffi_result = try { Native.boltffi_async_method_class_9vmate_ffi4Core14connected_apps_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } } ?: throw IllegalStateException("null buffer returned")
+                val __boltffi_reader = WireReader(__boltffi_result)
+                ConnectedApps.fromReader(__boltffi_reader)
+            },
+            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core14connected_apps_free(future) },
+            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core14connected_apps_cancel(future) },
+        )
+    }
+
+    suspend fun linkPhone(flow: String) {
+        boltffiCallAsync(
+            createFuture = {
+                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
+                val __boltffi_flow_writer = __boltffi_flow_wire.writer
+                __boltffi_flow_writer.writeString(flow)
+                try {
+                    Native.boltffi_method_class_9vmate_ffi4Core10link_phone(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size())
+                } finally {
+                    __boltffi_flow_wire.close()
+                }
+            },
+            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core10link_phone_poll(future, contHandle) },
+            complete = { future ->
+                try { Native.boltffi_async_method_class_9vmate_ffi4Core10link_phone_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } }
+            },
+            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core10link_phone_free(future) },
+            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core10link_phone_cancel(future) },
+        )
+    }
+
+    suspend fun createKey(flow: String, outings: Boolean, pairCode: String?, name: String?): NewKey {
+        return boltffiCallAsync(
+            createFuture = {
+                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
+                val __boltffi_flow_writer = __boltffi_flow_wire.writer
+                __boltffi_flow_writer.writeString(flow)
+                val __boltffi_pairCode_wire = WireWriterPool.acquire(1 + (pairCode?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0))
+                val __boltffi_pairCode_writer = __boltffi_pairCode_wire.writer
+                __boltffi_pairCode_writer.writeOptionalValue(pairCode, { __boltffi_pairCode_writer, __boltffi_value_0 -> __boltffi_pairCode_writer.writeString(__boltffi_value_0) })
+                val __boltffi_name_wire = WireWriterPool.acquire(1 + (name?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0))
+                val __boltffi_name_writer = __boltffi_name_wire.writer
+                __boltffi_name_writer.writeOptionalValue(name, { __boltffi_name_writer, __boltffi_value_0 -> __boltffi_name_writer.writeString(__boltffi_value_0) })
+                try {
+                    Native.boltffi_method_class_9vmate_ffi4Core10create_key(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), outings, __boltffi_pairCode_wire.directBuffer(), __boltffi_pairCode_wire.size(), __boltffi_name_wire.directBuffer(), __boltffi_name_wire.size())
+                } finally {
+                    __boltffi_flow_wire.close()
+                    __boltffi_pairCode_wire.close()
+                    __boltffi_name_wire.close()
+                }
+            },
+            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core10create_key_poll(future, contHandle) },
+            complete = { future ->
+                val __boltffi_result = try { Native.boltffi_async_method_class_9vmate_ffi4Core10create_key_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } } ?: throw IllegalStateException("null buffer returned")
+                val __boltffi_reader = WireReader(__boltffi_result)
+                NewKey.fromReader(__boltffi_reader)
+            },
+            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core10create_key_free(future) },
+            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core10create_key_cancel(future) },
+        )
+    }
+
+    suspend fun pairApp(flow: String, code: String): PairApp? {
+        return boltffiCallAsync(
+            createFuture = {
+                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
+                val __boltffi_flow_writer = __boltffi_flow_wire.writer
+                __boltffi_flow_writer.writeString(flow)
+                val __boltffi_code_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(code))
+                val __boltffi_code_writer = __boltffi_code_wire.writer
+                __boltffi_code_writer.writeString(code)
+                try {
+                    Native.boltffi_method_class_9vmate_ffi4Core8pair_app(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), __boltffi_code_wire.directBuffer(), __boltffi_code_wire.size())
+                } finally {
+                    __boltffi_flow_wire.close()
+                    __boltffi_code_wire.close()
+                }
+            },
+            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core8pair_app_poll(future, contHandle) },
+            complete = { future ->
+                val __boltffi_result = try { Native.boltffi_async_method_class_9vmate_ffi4Core8pair_app_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } } ?: throw IllegalStateException("null buffer returned")
+                val __boltffi_reader = WireReader(__boltffi_result)
+                __boltffi_reader.readOptionalValue({ __boltffi_reader -> PairApp.fromReader(__boltffi_reader) })
+            },
+            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core8pair_app_free(future) },
+            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core8pair_app_cancel(future) },
+        )
+    }
+
+    suspend fun moveKeys(flow: String, from: String?): UInt {
+        return boltffiCallAsync(
+            createFuture = {
+                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
+                val __boltffi_flow_writer = __boltffi_flow_wire.writer
+                __boltffi_flow_writer.writeString(flow)
+                val __boltffi_from_wire = WireWriterPool.acquire(1 + (from?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0))
+                val __boltffi_from_writer = __boltffi_from_wire.writer
+                __boltffi_from_writer.writeOptionalValue(from, { __boltffi_from_writer, __boltffi_value_0 -> __boltffi_from_writer.writeString(__boltffi_value_0) })
+                try {
+                    Native.boltffi_method_class_9vmate_ffi4Core9move_keys(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), __boltffi_from_wire.directBuffer(), __boltffi_from_wire.size())
+                } finally {
+                    __boltffi_flow_wire.close()
+                    __boltffi_from_wire.close()
+                }
+            },
+            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core9move_keys_poll(future, contHandle) },
+            complete = { future ->
+                try { Native.boltffi_async_method_class_9vmate_ffi4Core9move_keys_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } }.toUInt()
+            },
+            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core9move_keys_free(future) },
+            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core9move_keys_cancel(future) },
+        )
+    }
+
+    suspend fun keyAction(flow: String, action: KeyAction) {
+        boltffiCallAsync(
+            createFuture = {
+                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
+                val __boltffi_flow_writer = __boltffi_flow_wire.writer
+                __boltffi_flow_writer.writeString(flow)
+                val __boltffi_action_wire = WireWriterPool.acquire(action.wireSize())
+                val __boltffi_action_writer = __boltffi_action_wire.writer
+                action.writeTo(__boltffi_action_writer)
+                try {
+                    Native.boltffi_method_class_9vmate_ffi4Core10key_action(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), __boltffi_action_wire.directBuffer(), __boltffi_action_wire.size())
+                } finally {
+                    __boltffi_flow_wire.close()
+                    __boltffi_action_wire.close()
+                }
+            },
+            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core10key_action_poll(future, contHandle) },
+            complete = { future ->
+                try { Native.boltffi_async_method_class_9vmate_ffi4Core10key_action_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } }
+            },
+            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core10key_action_free(future) },
+            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core10key_action_cancel(future) },
+        )
+    }
+
+    suspend fun pendingSessionRequests(flow: String): List<SessionRequest> {
+        return boltffiCallAsync(
+            createFuture = {
+                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
+                val __boltffi_flow_writer = __boltffi_flow_wire.writer
+                __boltffi_flow_writer.writeString(flow)
+                try {
+                    Native.boltffi_method_class_9vmate_ffi4Core24pending_session_requests(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size())
+                } finally {
+                    __boltffi_flow_wire.close()
+                }
+            },
+            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core24pending_session_requests_poll(future, contHandle) },
+            complete = { future ->
+                val __boltffi_result = try { Native.boltffi_async_method_class_9vmate_ffi4Core24pending_session_requests_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } } ?: throw IllegalStateException("null buffer returned")
+                val __boltffi_reader = WireReader(__boltffi_result)
+                __boltffi_reader.readSequence({ __boltffi_reader -> SessionRequest.fromReader(__boltffi_reader) })
+            },
+            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core24pending_session_requests_free(future) },
+            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core24pending_session_requests_cancel(future) },
+        )
+    }
+
+    suspend fun regnoSharing(flow: String): RegnoSharing {
+        return boltffiCallAsync(
+            createFuture = {
+                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
+                val __boltffi_flow_writer = __boltffi_flow_wire.writer
+                __boltffi_flow_writer.writeString(flow)
+                try {
+                    Native.boltffi_method_class_9vmate_ffi4Core13regno_sharing(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size())
+                } finally {
+                    __boltffi_flow_wire.close()
+                }
+            },
+            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core13regno_sharing_poll(future, contHandle) },
+            complete = { future ->
+                RegnoSharing.fromValue(Native.boltffi_async_method_class_9vmate_ffi4Core13regno_sharing_complete(future))
+            },
+            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core13regno_sharing_free(future) },
+            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core13regno_sharing_cancel(future) },
+        )
+    }
+
+    suspend fun askRegnoSharing(flow: String, ask: RegnoAsk): RegnoSharing {
+        return boltffiCallAsync(
+            createFuture = {
+                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
+                val __boltffi_flow_writer = __boltffi_flow_wire.writer
+                __boltffi_flow_writer.writeString(flow)
+                try {
+                    Native.boltffi_method_class_9vmate_ffi4Core17ask_regno_sharing(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), ask.value)
+                } finally {
+                    __boltffi_flow_wire.close()
+                }
+            },
+            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core17ask_regno_sharing_poll(future, contHandle) },
+            complete = { future ->
+                RegnoSharing.fromValue(try { Native.boltffi_async_method_class_9vmate_ffi4Core17ask_regno_sharing_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } })
+            },
+            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core17ask_regno_sharing_free(future) },
+            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core17ask_regno_sharing_cancel(future) },
+        )
+    }
+
+    suspend fun setRegnoSharing(flow: String, answer: RegnoAnswer): RegnoSharing {
+        return boltffiCallAsync(
+            createFuture = {
+                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
+                val __boltffi_flow_writer = __boltffi_flow_wire.writer
+                __boltffi_flow_writer.writeString(flow)
+                try {
+                    Native.boltffi_method_class_9vmate_ffi4Core17set_regno_sharing(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), answer.value)
+                } finally {
+                    __boltffi_flow_wire.close()
+                }
+            },
+            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core17set_regno_sharing_poll(future, contHandle) },
+            complete = { future ->
+                RegnoSharing.fromValue(try { Native.boltffi_async_method_class_9vmate_ffi4Core17set_regno_sharing_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } })
+            },
+            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core17set_regno_sharing_free(future) },
+            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core17set_regno_sharing_cancel(future) },
+        )
+    }
+
+    suspend fun serverAccount(flow: String): ServerAccount {
+        return boltffiCallAsync(
+            createFuture = {
+                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
+                val __boltffi_flow_writer = __boltffi_flow_wire.writer
+                __boltffi_flow_writer.writeString(flow)
+                try {
+                    Native.boltffi_method_class_9vmate_ffi4Core14server_account(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size())
+                } finally {
+                    __boltffi_flow_wire.close()
+                }
+            },
+            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core14server_account_poll(future, contHandle) },
+            complete = { future ->
+                val __boltffi_result = try { Native.boltffi_async_method_class_9vmate_ffi4Core14server_account_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } } ?: throw IllegalStateException("null buffer returned")
+                val __boltffi_reader = WireReader(__boltffi_result)
+                ServerAccount.fromReader(__boltffi_reader)
+            },
+            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core14server_account_free(future) },
+            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core14server_account_cancel(future) },
+        )
+    }
+
+    suspend fun serverSignIns(flow: String): List<ServerSignIn> {
+        return boltffiCallAsync(
+            createFuture = {
+                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
+                val __boltffi_flow_writer = __boltffi_flow_wire.writer
+                __boltffi_flow_writer.writeString(flow)
+                try {
+                    Native.boltffi_method_class_9vmate_ffi4Core15server_sign_ins(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size())
+                } finally {
+                    __boltffi_flow_wire.close()
+                }
+            },
+            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core15server_sign_ins_poll(future, contHandle) },
+            complete = { future ->
+                val __boltffi_result = try { Native.boltffi_async_method_class_9vmate_ffi4Core15server_sign_ins_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } } ?: throw IllegalStateException("null buffer returned")
+                val __boltffi_reader = WireReader(__boltffi_result)
+                __boltffi_reader.readSequence({ __boltffi_reader -> ServerSignIn.fromReader(__boltffi_reader) })
+            },
+            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core15server_sign_ins_free(future) },
+            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core15server_sign_ins_cancel(future) },
+        )
+    }
+
+    suspend fun serverDevice(flow: String): ServerDevice {
+        return boltffiCallAsync(
+            createFuture = {
+                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
+                val __boltffi_flow_writer = __boltffi_flow_wire.writer
+                __boltffi_flow_writer.writeString(flow)
+                try {
+                    Native.boltffi_method_class_9vmate_ffi4Core13server_device(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size())
+                } finally {
+                    __boltffi_flow_wire.close()
+                }
+            },
+            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core13server_device_poll(future, contHandle) },
+            complete = { future ->
+                val __boltffi_result = try { Native.boltffi_async_method_class_9vmate_ffi4Core13server_device_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } } ?: throw IllegalStateException("null buffer returned")
+                val __boltffi_reader = WireReader(__boltffi_result)
+                ServerDevice.fromReader(__boltffi_reader)
+            },
+            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core13server_device_free(future) },
+            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core13server_device_cancel(future) },
+        )
+    }
+
+    suspend fun forwardingPhones(flow: String): List<MailPhone> {
+        return boltffiCallAsync(
+            createFuture = {
+                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
+                val __boltffi_flow_writer = __boltffi_flow_wire.writer
+                __boltffi_flow_writer.writeString(flow)
+                try {
+                    Native.boltffi_method_class_9vmate_ffi4Core17forwarding_phones(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size())
+                } finally {
+                    __boltffi_flow_wire.close()
+                }
+            },
+            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core17forwarding_phones_poll(future, contHandle) },
+            complete = { future ->
+                val __boltffi_result = try { Native.boltffi_async_method_class_9vmate_ffi4Core17forwarding_phones_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } } ?: throw IllegalStateException("null buffer returned")
+                val __boltffi_reader = WireReader(__boltffi_result)
+                __boltffi_reader.readSequence({ __boltffi_reader -> MailPhone.fromReader(__boltffi_reader) })
+            },
+            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core17forwarding_phones_free(future) },
+            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core17forwarding_phones_cancel(future) },
+        )
+    }
+
+    suspend fun serverAction(flow: String, action: ServerAction) {
+        boltffiCallAsync(
+            createFuture = {
+                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
+                val __boltffi_flow_writer = __boltffi_flow_wire.writer
+                __boltffi_flow_writer.writeString(flow)
+                val __boltffi_action_wire = WireWriterPool.acquire(action.wireSize())
+                val __boltffi_action_writer = __boltffi_action_wire.writer
+                action.writeTo(__boltffi_action_writer)
+                try {
+                    Native.boltffi_method_class_9vmate_ffi4Core13server_action(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), __boltffi_action_wire.directBuffer(), __boltffi_action_wire.size())
+                } finally {
+                    __boltffi_flow_wire.close()
+                    __boltffi_action_wire.close()
+                }
+            },
+            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core13server_action_poll(future, contHandle) },
+            complete = { future ->
+                try { Native.boltffi_async_method_class_9vmate_ffi4Core13server_action_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } }
+            },
+            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core13server_action_free(future) },
+            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core13server_action_cancel(future) },
+        )
+    }
+
+    suspend fun resendServerPassword(flow: String, gmail: GmailGrant?): Boolean {
+        return boltffiCallAsync(
+            createFuture = {
+                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
+                val __boltffi_flow_writer = __boltffi_flow_wire.writer
+                __boltffi_flow_writer.writeString(flow)
+                val __boltffi_gmail_wire = WireWriterPool.acquire(1 + (gmail?.let { __boltffi_value_0 -> __boltffi_value_0.wireSize() } ?: 0))
+                val __boltffi_gmail_writer = __boltffi_gmail_wire.writer
+                __boltffi_gmail_writer.writeOptionalValue(gmail, { __boltffi_gmail_writer, __boltffi_value_0 -> __boltffi_value_0.writeTo(__boltffi_gmail_writer) })
+                try {
+                    Native.boltffi_method_class_9vmate_ffi4Core22resend_server_password(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), __boltffi_gmail_wire.directBuffer(), __boltffi_gmail_wire.size())
+                } finally {
+                    __boltffi_flow_wire.close()
+                    __boltffi_gmail_wire.close()
+                }
+            },
+            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core22resend_server_password_poll(future, contHandle) },
+            complete = { future ->
+                try { Native.boltffi_async_method_class_9vmate_ffi4Core22resend_server_password_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } }
+            },
+            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core22resend_server_password_free(future) },
+            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core22resend_server_password_cancel(future) },
+        )
+    }
+
+    suspend fun clearServerSignIns(flow: String): Boolean {
+        return boltffiCallAsync(
+            createFuture = {
+                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
+                val __boltffi_flow_writer = __boltffi_flow_wire.writer
+                __boltffi_flow_writer.writeString(flow)
+                try {
+                    Native.boltffi_method_class_9vmate_ffi4Core21clear_server_sign_ins(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size())
+                } finally {
+                    __boltffi_flow_wire.close()
+                }
+            },
+            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core21clear_server_sign_ins_poll(future, contHandle) },
+            complete = { future ->
+                try { Native.boltffi_async_method_class_9vmate_ffi4Core21clear_server_sign_ins_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } }
+            },
+            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core21clear_server_sign_ins_free(future) },
+            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core21clear_server_sign_ins_cancel(future) },
+        )
+    }
+
+    suspend fun deleteServerDevice(flow: String): Boolean {
+        return boltffiCallAsync(
+            createFuture = {
+                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
+                val __boltffi_flow_writer = __boltffi_flow_wire.writer
+                __boltffi_flow_writer.writeString(flow)
+                try {
+                    Native.boltffi_method_class_9vmate_ffi4Core20delete_server_device(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size())
+                } finally {
+                    __boltffi_flow_wire.close()
+                }
+            },
+            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core20delete_server_device_poll(future, contHandle) },
+            complete = { future ->
+                try { Native.boltffi_async_method_class_9vmate_ffi4Core20delete_server_device_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } }
+            },
+            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core20delete_server_device_free(future) },
+            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core20delete_server_device_cancel(future) },
+        )
     }
 
     fun cancelFetches(flow: String) {
@@ -22624,1115 +25049,6 @@ class Core internal constructor(private val __boltffi_handle: java.util.concurre
         }
     }
 
-    fun cachedAttendance(flow: String): Attendance? {
-        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-        val __boltffi_flow_writer = __boltffi_flow_wire.writer
-        __boltffi_flow_writer.writeString(flow)
-        try {
-            val __boltffi_result = Native.boltffi_method_class_9vmate_ffi4Core17cached_attendance(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size()) ?: throw IllegalStateException("null buffer returned")
-            val __boltffi_reader = WireReader(__boltffi_result)
-            return __boltffi_reader.readOptionalValue({ __boltffi_reader -> Attendance.fromReader(__boltffi_reader) })
-        } finally {
-            __boltffi_flow_wire.close()
-        }
-    }
-
-    suspend fun fetchAttendance(flow: String): Attendance {
-        return boltffiCallAsync(
-            createFuture = {
-                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-                val __boltffi_flow_writer = __boltffi_flow_wire.writer
-                __boltffi_flow_writer.writeString(flow)
-                try {
-                    Native.boltffi_method_class_9vmate_ffi4Core16fetch_attendance(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size())
-                } finally {
-                    __boltffi_flow_wire.close()
-                }
-            },
-            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core16fetch_attendance_poll(future, contHandle) },
-            complete = { future ->
-                val __boltffi_result = try { Native.boltffi_async_method_class_9vmate_ffi4Core16fetch_attendance_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } } ?: throw IllegalStateException("null buffer returned")
-                val __boltffi_reader = WireReader(__boltffi_result)
-                Attendance.fromReader(__boltffi_reader)
-            },
-            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core16fetch_attendance_free(future) },
-            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core16fetch_attendance_cancel(future) },
-        )
-    }
-
-    fun cachedAttendanceDetail(flow: String, courseKey: String): AttendanceDetail? {
-        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-        val __boltffi_flow_writer = __boltffi_flow_wire.writer
-        __boltffi_flow_writer.writeString(flow)
-        val __boltffi_courseKey_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(courseKey))
-        val __boltffi_courseKey_writer = __boltffi_courseKey_wire.writer
-        __boltffi_courseKey_writer.writeString(courseKey)
-        try {
-            val __boltffi_result = Native.boltffi_method_class_9vmate_ffi4Core24cached_attendance_detail(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), __boltffi_courseKey_wire.directBuffer(), __boltffi_courseKey_wire.size()) ?: throw IllegalStateException("null buffer returned")
-            val __boltffi_reader = WireReader(__boltffi_result)
-            return __boltffi_reader.readOptionalValue({ __boltffi_reader -> AttendanceDetail.fromReader(__boltffi_reader) })
-        } finally {
-            __boltffi_flow_wire.close()
-            __boltffi_courseKey_wire.close()
-        }
-    }
-
-    suspend fun fetchAttendanceDetail(flow: String, courseKey: String): AttendanceDetail {
-        return boltffiCallAsync(
-            createFuture = {
-                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-                val __boltffi_flow_writer = __boltffi_flow_wire.writer
-                __boltffi_flow_writer.writeString(flow)
-                val __boltffi_courseKey_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(courseKey))
-                val __boltffi_courseKey_writer = __boltffi_courseKey_wire.writer
-                __boltffi_courseKey_writer.writeString(courseKey)
-                try {
-                    Native.boltffi_method_class_9vmate_ffi4Core23fetch_attendance_detail(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), __boltffi_courseKey_wire.directBuffer(), __boltffi_courseKey_wire.size())
-                } finally {
-                    __boltffi_flow_wire.close()
-                    __boltffi_courseKey_wire.close()
-                }
-            },
-            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core23fetch_attendance_detail_poll(future, contHandle) },
-            complete = { future ->
-                val __boltffi_result = try { Native.boltffi_async_method_class_9vmate_ffi4Core23fetch_attendance_detail_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } } ?: throw IllegalStateException("null buffer returned")
-                val __boltffi_reader = WireReader(__boltffi_result)
-                AttendanceDetail.fromReader(__boltffi_reader)
-            },
-            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core23fetch_attendance_detail_free(future) },
-            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core23fetch_attendance_detail_cancel(future) },
-        )
-    }
-
-    fun mismatchedAttendanceDetails(flow: String): List<String> {
-        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-        val __boltffi_flow_writer = __boltffi_flow_wire.writer
-        __boltffi_flow_writer.writeString(flow)
-        try {
-            val __boltffi_result = Native.boltffi_method_class_9vmate_ffi4Core29mismatched_attendance_details(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size()) ?: throw IllegalStateException("null buffer returned")
-            val __boltffi_reader = WireReader(__boltffi_result)
-            return __boltffi_reader.readSequence({ __boltffi_reader -> __boltffi_reader.readString() })
-        } finally {
-            __boltffi_flow_wire.close()
-        }
-    }
-
-    fun attendanceOutlook(flow: String): List<CourseOutlook> {
-        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-        val __boltffi_flow_writer = __boltffi_flow_wire.writer
-        __boltffi_flow_writer.writeString(flow)
-        try {
-            val __boltffi_result = Native.boltffi_method_class_9vmate_ffi4Core18attendance_outlook(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size()) ?: throw IllegalStateException("null buffer returned")
-            val __boltffi_reader = WireReader(__boltffi_result)
-            return __boltffi_reader.readSequence({ __boltffi_reader -> CourseOutlook.fromReader(__boltffi_reader) })
-        } finally {
-            __boltffi_flow_wire.close()
-        }
-    }
-
-    fun staleAttendanceDetails(flow: String, fromDay: Int, count: Int): List<String> {
-        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-        val __boltffi_flow_writer = __boltffi_flow_wire.writer
-        __boltffi_flow_writer.writeString(flow)
-        try {
-            val __boltffi_result = Native.boltffi_method_class_9vmate_ffi4Core24stale_attendance_details(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), fromDay, count) ?: throw IllegalStateException("null buffer returned")
-            val __boltffi_reader = WireReader(__boltffi_result)
-            return __boltffi_reader.readSequence({ __boltffi_reader -> __boltffi_reader.readString() })
-        } finally {
-            __boltffi_flow_wire.close()
-        }
-    }
-
-    fun cachedTimetable(flow: String): Timetable? {
-        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-        val __boltffi_flow_writer = __boltffi_flow_wire.writer
-        __boltffi_flow_writer.writeString(flow)
-        try {
-            val __boltffi_result = Native.boltffi_method_class_9vmate_ffi4Core16cached_timetable(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size()) ?: throw IllegalStateException("null buffer returned")
-            val __boltffi_reader = WireReader(__boltffi_result)
-            return __boltffi_reader.readOptionalValue({ __boltffi_reader -> Timetable.fromReader(__boltffi_reader) })
-        } finally {
-            __boltffi_flow_wire.close()
-        }
-    }
-
-    fun nextClasses(flow: String, nowUnix: Long, utcOffsetMinutes: Int): List<NextClass> {
-        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-        val __boltffi_flow_writer = __boltffi_flow_wire.writer
-        __boltffi_flow_writer.writeString(flow)
-        try {
-            val __boltffi_result = Native.boltffi_method_class_9vmate_ffi4Core12next_classes(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), nowUnix, utcOffsetMinutes) ?: throw IllegalStateException("null buffer returned")
-            val __boltffi_reader = WireReader(__boltffi_result)
-            return __boltffi_reader.readSequence({ __boltffi_reader -> NextClass.fromReader(__boltffi_reader) })
-        } finally {
-            __boltffi_flow_wire.close()
-        }
-    }
-
-    fun timetableDays(flow: String, fromDay: Int, count: Int): List<TimetableDay> {
-        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-        val __boltffi_flow_writer = __boltffi_flow_wire.writer
-        __boltffi_flow_writer.writeString(flow)
-        try {
-            val __boltffi_result = Native.boltffi_method_class_9vmate_ffi4Core14timetable_days(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), fromDay, count) ?: throw IllegalStateException("null buffer returned")
-            val __boltffi_reader = WireReader(__boltffi_result)
-            return __boltffi_reader.readSequence({ __boltffi_reader -> TimetableDay.fromReader(__boltffi_reader) })
-        } finally {
-            __boltffi_flow_wire.close()
-        }
-    }
-
-    suspend fun fetchTimetable(flow: String): Timetable {
-        return boltffiCallAsync(
-            createFuture = {
-                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-                val __boltffi_flow_writer = __boltffi_flow_wire.writer
-                __boltffi_flow_writer.writeString(flow)
-                try {
-                    Native.boltffi_method_class_9vmate_ffi4Core15fetch_timetable(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size())
-                } finally {
-                    __boltffi_flow_wire.close()
-                }
-            },
-            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core15fetch_timetable_poll(future, contHandle) },
-            complete = { future ->
-                val __boltffi_result = try { Native.boltffi_async_method_class_9vmate_ffi4Core15fetch_timetable_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } } ?: throw IllegalStateException("null buffer returned")
-                val __boltffi_reader = WireReader(__boltffi_result)
-                Timetable.fromReader(__boltffi_reader)
-            },
-            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core15fetch_timetable_free(future) },
-            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core15fetch_timetable_cancel(future) },
-        )
-    }
-
-    fun cachedCalendar(flow: String, semesterId: String): AcademicCalendar? {
-        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-        val __boltffi_flow_writer = __boltffi_flow_wire.writer
-        __boltffi_flow_writer.writeString(flow)
-        val __boltffi_semesterId_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(semesterId))
-        val __boltffi_semesterId_writer = __boltffi_semesterId_wire.writer
-        __boltffi_semesterId_writer.writeString(semesterId)
-        try {
-            val __boltffi_result = Native.boltffi_method_class_9vmate_ffi4Core15cached_calendar(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), __boltffi_semesterId_wire.directBuffer(), __boltffi_semesterId_wire.size()) ?: throw IllegalStateException("null buffer returned")
-            val __boltffi_reader = WireReader(__boltffi_result)
-            return __boltffi_reader.readOptionalValue({ __boltffi_reader -> AcademicCalendar.fromReader(__boltffi_reader) })
-        } finally {
-            __boltffi_flow_wire.close()
-            __boltffi_semesterId_wire.close()
-        }
-    }
-
-    suspend fun fetchCalendar(flow: String, semesterId: String): AcademicCalendar {
-        return boltffiCallAsync(
-            createFuture = {
-                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-                val __boltffi_flow_writer = __boltffi_flow_wire.writer
-                __boltffi_flow_writer.writeString(flow)
-                val __boltffi_semesterId_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(semesterId))
-                val __boltffi_semesterId_writer = __boltffi_semesterId_wire.writer
-                __boltffi_semesterId_writer.writeString(semesterId)
-                try {
-                    Native.boltffi_method_class_9vmate_ffi4Core14fetch_calendar(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), __boltffi_semesterId_wire.directBuffer(), __boltffi_semesterId_wire.size())
-                } finally {
-                    __boltffi_flow_wire.close()
-                    __boltffi_semesterId_wire.close()
-                }
-            },
-            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core14fetch_calendar_poll(future, contHandle) },
-            complete = { future ->
-                val __boltffi_result = try { Native.boltffi_async_method_class_9vmate_ffi4Core14fetch_calendar_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } } ?: throw IllegalStateException("null buffer returned")
-                val __boltffi_reader = WireReader(__boltffi_result)
-                AcademicCalendar.fromReader(__boltffi_reader)
-            },
-            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core14fetch_calendar_free(future) },
-            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core14fetch_calendar_cancel(future) },
-        )
-    }
-
-    fun cachedMarks(flow: String, semesterId: String): Marks? {
-        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-        val __boltffi_flow_writer = __boltffi_flow_wire.writer
-        __boltffi_flow_writer.writeString(flow)
-        val __boltffi_semesterId_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(semesterId))
-        val __boltffi_semesterId_writer = __boltffi_semesterId_wire.writer
-        __boltffi_semesterId_writer.writeString(semesterId)
-        try {
-            val __boltffi_result = Native.boltffi_method_class_9vmate_ffi4Core12cached_marks(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), __boltffi_semesterId_wire.directBuffer(), __boltffi_semesterId_wire.size()) ?: throw IllegalStateException("null buffer returned")
-            val __boltffi_reader = WireReader(__boltffi_result)
-            return __boltffi_reader.readOptionalValue({ __boltffi_reader -> Marks.fromReader(__boltffi_reader) })
-        } finally {
-            __boltffi_flow_wire.close()
-            __boltffi_semesterId_wire.close()
-        }
-    }
-
-    suspend fun fetchMarks(flow: String, semesterId: String): Marks {
-        return boltffiCallAsync(
-            createFuture = {
-                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-                val __boltffi_flow_writer = __boltffi_flow_wire.writer
-                __boltffi_flow_writer.writeString(flow)
-                val __boltffi_semesterId_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(semesterId))
-                val __boltffi_semesterId_writer = __boltffi_semesterId_wire.writer
-                __boltffi_semesterId_writer.writeString(semesterId)
-                try {
-                    Native.boltffi_method_class_9vmate_ffi4Core11fetch_marks(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), __boltffi_semesterId_wire.directBuffer(), __boltffi_semesterId_wire.size())
-                } finally {
-                    __boltffi_flow_wire.close()
-                    __boltffi_semesterId_wire.close()
-                }
-            },
-            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core11fetch_marks_poll(future, contHandle) },
-            complete = { future ->
-                val __boltffi_result = try { Native.boltffi_async_method_class_9vmate_ffi4Core11fetch_marks_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } } ?: throw IllegalStateException("null buffer returned")
-                val __boltffi_reader = WireReader(__boltffi_result)
-                Marks.fromReader(__boltffi_reader)
-            },
-            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core11fetch_marks_free(future) },
-            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core11fetch_marks_cancel(future) },
-        )
-    }
-
-    fun cachedExams(flow: String, semesterId: String): Exams? {
-        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-        val __boltffi_flow_writer = __boltffi_flow_wire.writer
-        __boltffi_flow_writer.writeString(flow)
-        val __boltffi_semesterId_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(semesterId))
-        val __boltffi_semesterId_writer = __boltffi_semesterId_wire.writer
-        __boltffi_semesterId_writer.writeString(semesterId)
-        try {
-            val __boltffi_result = Native.boltffi_method_class_9vmate_ffi4Core12cached_exams(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), __boltffi_semesterId_wire.directBuffer(), __boltffi_semesterId_wire.size()) ?: throw IllegalStateException("null buffer returned")
-            val __boltffi_reader = WireReader(__boltffi_result)
-            return __boltffi_reader.readOptionalValue({ __boltffi_reader -> Exams.fromReader(__boltffi_reader) })
-        } finally {
-            __boltffi_flow_wire.close()
-            __boltffi_semesterId_wire.close()
-        }
-    }
-
-    suspend fun fetchExams(flow: String, semesterId: String): Exams {
-        return boltffiCallAsync(
-            createFuture = {
-                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-                val __boltffi_flow_writer = __boltffi_flow_wire.writer
-                __boltffi_flow_writer.writeString(flow)
-                val __boltffi_semesterId_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(semesterId))
-                val __boltffi_semesterId_writer = __boltffi_semesterId_wire.writer
-                __boltffi_semesterId_writer.writeString(semesterId)
-                try {
-                    Native.boltffi_method_class_9vmate_ffi4Core11fetch_exams(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), __boltffi_semesterId_wire.directBuffer(), __boltffi_semesterId_wire.size())
-                } finally {
-                    __boltffi_flow_wire.close()
-                    __boltffi_semesterId_wire.close()
-                }
-            },
-            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core11fetch_exams_poll(future, contHandle) },
-            complete = { future ->
-                val __boltffi_result = try { Native.boltffi_async_method_class_9vmate_ffi4Core11fetch_exams_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } } ?: throw IllegalStateException("null buffer returned")
-                val __boltffi_reader = WireReader(__boltffi_result)
-                Exams.fromReader(__boltffi_reader)
-            },
-            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core11fetch_exams_free(future) },
-            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core11fetch_exams_cancel(future) },
-        )
-    }
-
-    fun cachedGrades(flow: String, semesterId: String): Grades? {
-        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-        val __boltffi_flow_writer = __boltffi_flow_wire.writer
-        __boltffi_flow_writer.writeString(flow)
-        val __boltffi_semesterId_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(semesterId))
-        val __boltffi_semesterId_writer = __boltffi_semesterId_wire.writer
-        __boltffi_semesterId_writer.writeString(semesterId)
-        try {
-            val __boltffi_result = Native.boltffi_method_class_9vmate_ffi4Core13cached_grades(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), __boltffi_semesterId_wire.directBuffer(), __boltffi_semesterId_wire.size()) ?: throw IllegalStateException("null buffer returned")
-            val __boltffi_reader = WireReader(__boltffi_result)
-            return __boltffi_reader.readOptionalValue({ __boltffi_reader -> Grades.fromReader(__boltffi_reader) })
-        } finally {
-            __boltffi_flow_wire.close()
-            __boltffi_semesterId_wire.close()
-        }
-    }
-
-    suspend fun fetchGrades(flow: String, semesterId: String): Grades {
-        return boltffiCallAsync(
-            createFuture = {
-                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-                val __boltffi_flow_writer = __boltffi_flow_wire.writer
-                __boltffi_flow_writer.writeString(flow)
-                val __boltffi_semesterId_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(semesterId))
-                val __boltffi_semesterId_writer = __boltffi_semesterId_wire.writer
-                __boltffi_semesterId_writer.writeString(semesterId)
-                try {
-                    Native.boltffi_method_class_9vmate_ffi4Core12fetch_grades(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), __boltffi_semesterId_wire.directBuffer(), __boltffi_semesterId_wire.size())
-                } finally {
-                    __boltffi_flow_wire.close()
-                    __boltffi_semesterId_wire.close()
-                }
-            },
-            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core12fetch_grades_poll(future, contHandle) },
-            complete = { future ->
-                val __boltffi_result = try { Native.boltffi_async_method_class_9vmate_ffi4Core12fetch_grades_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } } ?: throw IllegalStateException("null buffer returned")
-                val __boltffi_reader = WireReader(__boltffi_result)
-                Grades.fromReader(__boltffi_reader)
-            },
-            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core12fetch_grades_free(future) },
-            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core12fetch_grades_cancel(future) },
-        )
-    }
-
-    fun cachedGradeDetails(flow: String, semesterId: String, courseId: String): GradeDetails? {
-        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-        val __boltffi_flow_writer = __boltffi_flow_wire.writer
-        __boltffi_flow_writer.writeString(flow)
-        val __boltffi_semesterId_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(semesterId))
-        val __boltffi_semesterId_writer = __boltffi_semesterId_wire.writer
-        __boltffi_semesterId_writer.writeString(semesterId)
-        val __boltffi_courseId_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(courseId))
-        val __boltffi_courseId_writer = __boltffi_courseId_wire.writer
-        __boltffi_courseId_writer.writeString(courseId)
-        try {
-            val __boltffi_result = Native.boltffi_method_class_9vmate_ffi4Core20cached_grade_details(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), __boltffi_semesterId_wire.directBuffer(), __boltffi_semesterId_wire.size(), __boltffi_courseId_wire.directBuffer(), __boltffi_courseId_wire.size()) ?: throw IllegalStateException("null buffer returned")
-            val __boltffi_reader = WireReader(__boltffi_result)
-            return __boltffi_reader.readOptionalValue({ __boltffi_reader -> GradeDetails.fromReader(__boltffi_reader) })
-        } finally {
-            __boltffi_flow_wire.close()
-            __boltffi_semesterId_wire.close()
-            __boltffi_courseId_wire.close()
-        }
-    }
-
-    suspend fun fetchGradeDetails(flow: String, semesterId: String, courseId: String): GradeDetails {
-        return boltffiCallAsync(
-            createFuture = {
-                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-                val __boltffi_flow_writer = __boltffi_flow_wire.writer
-                __boltffi_flow_writer.writeString(flow)
-                val __boltffi_semesterId_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(semesterId))
-                val __boltffi_semesterId_writer = __boltffi_semesterId_wire.writer
-                __boltffi_semesterId_writer.writeString(semesterId)
-                val __boltffi_courseId_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(courseId))
-                val __boltffi_courseId_writer = __boltffi_courseId_wire.writer
-                __boltffi_courseId_writer.writeString(courseId)
-                try {
-                    Native.boltffi_method_class_9vmate_ffi4Core19fetch_grade_details(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), __boltffi_semesterId_wire.directBuffer(), __boltffi_semesterId_wire.size(), __boltffi_courseId_wire.directBuffer(), __boltffi_courseId_wire.size())
-                } finally {
-                    __boltffi_flow_wire.close()
-                    __boltffi_semesterId_wire.close()
-                    __boltffi_courseId_wire.close()
-                }
-            },
-            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core19fetch_grade_details_poll(future, contHandle) },
-            complete = { future ->
-                val __boltffi_result = try { Native.boltffi_async_method_class_9vmate_ffi4Core19fetch_grade_details_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } } ?: throw IllegalStateException("null buffer returned")
-                val __boltffi_reader = WireReader(__boltffi_result)
-                GradeDetails.fromReader(__boltffi_reader)
-            },
-            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core19fetch_grade_details_free(future) },
-            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core19fetch_grade_details_cancel(future) },
-        )
-    }
-
-    fun cachedGradeHistory(flow: String): GradeHistory? {
-        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-        val __boltffi_flow_writer = __boltffi_flow_wire.writer
-        __boltffi_flow_writer.writeString(flow)
-        try {
-            val __boltffi_result = Native.boltffi_method_class_9vmate_ffi4Core20cached_grade_history(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size()) ?: throw IllegalStateException("null buffer returned")
-            val __boltffi_reader = WireReader(__boltffi_result)
-            return __boltffi_reader.readOptionalValue({ __boltffi_reader -> GradeHistory.fromReader(__boltffi_reader) })
-        } finally {
-            __boltffi_flow_wire.close()
-        }
-    }
-
-    suspend fun fetchGradeHistory(flow: String): GradeHistory {
-        return boltffiCallAsync(
-            createFuture = {
-                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-                val __boltffi_flow_writer = __boltffi_flow_wire.writer
-                __boltffi_flow_writer.writeString(flow)
-                try {
-                    Native.boltffi_method_class_9vmate_ffi4Core19fetch_grade_history(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size())
-                } finally {
-                    __boltffi_flow_wire.close()
-                }
-            },
-            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core19fetch_grade_history_poll(future, contHandle) },
-            complete = { future ->
-                val __boltffi_result = try { Native.boltffi_async_method_class_9vmate_ffi4Core19fetch_grade_history_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } } ?: throw IllegalStateException("null buffer returned")
-                val __boltffi_reader = WireReader(__boltffi_result)
-                GradeHistory.fromReader(__boltffi_reader)
-            },
-            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core19fetch_grade_history_free(future) },
-            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core19fetch_grade_history_cancel(future) },
-        )
-    }
-
-    fun plannerCourses(flow: String): List<PlanCourse> {
-        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-        val __boltffi_flow_writer = __boltffi_flow_wire.writer
-        __boltffi_flow_writer.writeString(flow)
-        try {
-            val __boltffi_result = Native.boltffi_method_class_9vmate_ffi4Core15planner_courses(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size()) ?: throw IllegalStateException("null buffer returned")
-            val __boltffi_reader = WireReader(__boltffi_result)
-            return __boltffi_reader.readSequence({ __boltffi_reader -> PlanCourse.fromReader(__boltffi_reader) })
-        } finally {
-            __boltffi_flow_wire.close()
-        }
-    }
-
-    fun cachedProfile(flow: String): Profile? {
-        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-        val __boltffi_flow_writer = __boltffi_flow_wire.writer
-        __boltffi_flow_writer.writeString(flow)
-        try {
-            val __boltffi_result = Native.boltffi_method_class_9vmate_ffi4Core14cached_profile(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size()) ?: throw IllegalStateException("null buffer returned")
-            val __boltffi_reader = WireReader(__boltffi_result)
-            return __boltffi_reader.readOptionalValue({ __boltffi_reader -> Profile.fromReader(__boltffi_reader) })
-        } finally {
-            __boltffi_flow_wire.close()
-        }
-    }
-
-    suspend fun fetchProfile(flow: String): Profile {
-        return boltffiCallAsync(
-            createFuture = {
-                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-                val __boltffi_flow_writer = __boltffi_flow_wire.writer
-                __boltffi_flow_writer.writeString(flow)
-                try {
-                    Native.boltffi_method_class_9vmate_ffi4Core13fetch_profile(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size())
-                } finally {
-                    __boltffi_flow_wire.close()
-                }
-            },
-            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core13fetch_profile_poll(future, contHandle) },
-            complete = { future ->
-                val __boltffi_result = try { Native.boltffi_async_method_class_9vmate_ffi4Core13fetch_profile_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } } ?: throw IllegalStateException("null buffer returned")
-                val __boltffi_reader = WireReader(__boltffi_result)
-                Profile.fromReader(__boltffi_reader)
-            },
-            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core13fetch_profile_free(future) },
-            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core13fetch_profile_cancel(future) },
-        )
-    }
-
-    fun cachedCoursePage(flow: String): CoursePage? {
-        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-        val __boltffi_flow_writer = __boltffi_flow_wire.writer
-        __boltffi_flow_writer.writeString(flow)
-        try {
-            val __boltffi_result = Native.boltffi_method_class_9vmate_ffi4Core18cached_course_page(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size()) ?: throw IllegalStateException("null buffer returned")
-            val __boltffi_reader = WireReader(__boltffi_result)
-            return __boltffi_reader.readOptionalValue({ __boltffi_reader -> CoursePage.fromReader(__boltffi_reader) })
-        } finally {
-            __boltffi_flow_wire.close()
-        }
-    }
-
-    suspend fun fetchCoursePage(flow: String): CoursePage {
-        return boltffiCallAsync(
-            createFuture = {
-                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-                val __boltffi_flow_writer = __boltffi_flow_wire.writer
-                __boltffi_flow_writer.writeString(flow)
-                try {
-                    Native.boltffi_method_class_9vmate_ffi4Core17fetch_course_page(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size())
-                } finally {
-                    __boltffi_flow_wire.close()
-                }
-            },
-            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core17fetch_course_page_poll(future, contHandle) },
-            complete = { future ->
-                val __boltffi_result = try { Native.boltffi_async_method_class_9vmate_ffi4Core17fetch_course_page_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } } ?: throw IllegalStateException("null buffer returned")
-                val __boltffi_reader = WireReader(__boltffi_result)
-                CoursePage.fromReader(__boltffi_reader)
-            },
-            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core17fetch_course_page_free(future) },
-            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core17fetch_course_page_cancel(future) },
-        )
-    }
-
-    fun cachedCourseView(flow: String, courseId: String, classId: String?, matchTimetable: Boolean): CourseView? {
-        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-        val __boltffi_flow_writer = __boltffi_flow_wire.writer
-        __boltffi_flow_writer.writeString(flow)
-        val __boltffi_courseId_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(courseId))
-        val __boltffi_courseId_writer = __boltffi_courseId_wire.writer
-        __boltffi_courseId_writer.writeString(courseId)
-        val __boltffi_classId_wire = WireWriterPool.acquire(1 + (classId?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0))
-        val __boltffi_classId_writer = __boltffi_classId_wire.writer
-        __boltffi_classId_writer.writeOptionalValue(classId, { __boltffi_classId_writer, __boltffi_value_0 -> __boltffi_classId_writer.writeString(__boltffi_value_0) })
-        try {
-            val __boltffi_result = Native.boltffi_method_class_9vmate_ffi4Core18cached_course_view(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), __boltffi_courseId_wire.directBuffer(), __boltffi_courseId_wire.size(), __boltffi_classId_wire.directBuffer(), __boltffi_classId_wire.size(), matchTimetable) ?: throw IllegalStateException("null buffer returned")
-            val __boltffi_reader = WireReader(__boltffi_result)
-            return __boltffi_reader.readOptionalValue({ __boltffi_reader -> CourseView.fromReader(__boltffi_reader) })
-        } finally {
-            __boltffi_flow_wire.close()
-            __boltffi_courseId_wire.close()
-            __boltffi_classId_wire.close()
-        }
-    }
-
-    suspend fun fetchCourseView(flow: String, courseId: String, classId: String?, matchTimetable: Boolean): CourseView {
-        return boltffiCallAsync(
-            createFuture = {
-                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-                val __boltffi_flow_writer = __boltffi_flow_wire.writer
-                __boltffi_flow_writer.writeString(flow)
-                val __boltffi_courseId_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(courseId))
-                val __boltffi_courseId_writer = __boltffi_courseId_wire.writer
-                __boltffi_courseId_writer.writeString(courseId)
-                val __boltffi_classId_wire = WireWriterPool.acquire(1 + (classId?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0))
-                val __boltffi_classId_writer = __boltffi_classId_wire.writer
-                __boltffi_classId_writer.writeOptionalValue(classId, { __boltffi_classId_writer, __boltffi_value_0 -> __boltffi_classId_writer.writeString(__boltffi_value_0) })
-                try {
-                    Native.boltffi_method_class_9vmate_ffi4Core17fetch_course_view(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), __boltffi_courseId_wire.directBuffer(), __boltffi_courseId_wire.size(), __boltffi_classId_wire.directBuffer(), __boltffi_classId_wire.size(), matchTimetable)
-                } finally {
-                    __boltffi_flow_wire.close()
-                    __boltffi_courseId_wire.close()
-                    __boltffi_classId_wire.close()
-                }
-            },
-            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core17fetch_course_view_poll(future, contHandle) },
-            complete = { future ->
-                val __boltffi_result = try { Native.boltffi_async_method_class_9vmate_ffi4Core17fetch_course_view_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } } ?: throw IllegalStateException("null buffer returned")
-                val __boltffi_reader = WireReader(__boltffi_result)
-                CourseView.fromReader(__boltffi_reader)
-            },
-            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core17fetch_course_view_free(future) },
-            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core17fetch_course_view_cancel(future) },
-        )
-    }
-
-    suspend fun courseFileLink(flow: String, path: String): FileLink {
-        return boltffiCallAsync(
-            createFuture = {
-                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-                val __boltffi_flow_writer = __boltffi_flow_wire.writer
-                __boltffi_flow_writer.writeString(flow)
-                val __boltffi_path_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(path))
-                val __boltffi_path_writer = __boltffi_path_wire.writer
-                __boltffi_path_writer.writeString(path)
-                try {
-                    Native.boltffi_method_class_9vmate_ffi4Core16course_file_link(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), __boltffi_path_wire.directBuffer(), __boltffi_path_wire.size())
-                } finally {
-                    __boltffi_flow_wire.close()
-                    __boltffi_path_wire.close()
-                }
-            },
-            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core16course_file_link_poll(future, contHandle) },
-            complete = { future ->
-                val __boltffi_result = try { Native.boltffi_async_method_class_9vmate_ffi4Core16course_file_link_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } } ?: throw IllegalStateException("null buffer returned")
-                val __boltffi_reader = WireReader(__boltffi_result)
-                FileLink.fromReader(__boltffi_reader)
-            },
-            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core16course_file_link_free(future) },
-            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core16course_file_link_cancel(future) },
-        )
-    }
-
-    suspend fun coursePlanLink(flow: String, classId: String): FileLink {
-        return boltffiCallAsync(
-            createFuture = {
-                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-                val __boltffi_flow_writer = __boltffi_flow_wire.writer
-                __boltffi_flow_writer.writeString(flow)
-                val __boltffi_classId_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(classId))
-                val __boltffi_classId_writer = __boltffi_classId_wire.writer
-                __boltffi_classId_writer.writeString(classId)
-                try {
-                    Native.boltffi_method_class_9vmate_ffi4Core16course_plan_link(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), __boltffi_classId_wire.directBuffer(), __boltffi_classId_wire.size())
-                } finally {
-                    __boltffi_flow_wire.close()
-                    __boltffi_classId_wire.close()
-                }
-            },
-            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core16course_plan_link_poll(future, contHandle) },
-            complete = { future ->
-                val __boltffi_result = try { Native.boltffi_async_method_class_9vmate_ffi4Core16course_plan_link_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } } ?: throw IllegalStateException("null buffer returned")
-                val __boltffi_reader = WireReader(__boltffi_result)
-                FileLink.fromReader(__boltffi_reader)
-            },
-            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core16course_plan_link_free(future) },
-            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core16course_plan_link_cancel(future) },
-        )
-    }
-
-    fun cachedGeneralOuting(flow: String): GeneralOuting? {
-        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-        val __boltffi_flow_writer = __boltffi_flow_wire.writer
-        __boltffi_flow_writer.writeString(flow)
-        try {
-            val __boltffi_result = Native.boltffi_method_class_9vmate_ffi4Core21cached_general_outing(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size()) ?: throw IllegalStateException("null buffer returned")
-            val __boltffi_reader = WireReader(__boltffi_result)
-            return __boltffi_reader.readOptionalValue({ __boltffi_reader -> GeneralOuting.fromReader(__boltffi_reader) })
-        } finally {
-            __boltffi_flow_wire.close()
-        }
-    }
-
-    suspend fun fetchGeneralOuting(flow: String): GeneralOuting {
-        return boltffiCallAsync(
-            createFuture = {
-                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-                val __boltffi_flow_writer = __boltffi_flow_wire.writer
-                __boltffi_flow_writer.writeString(flow)
-                try {
-                    Native.boltffi_method_class_9vmate_ffi4Core20fetch_general_outing(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size())
-                } finally {
-                    __boltffi_flow_wire.close()
-                }
-            },
-            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core20fetch_general_outing_poll(future, contHandle) },
-            complete = { future ->
-                val __boltffi_result = try { Native.boltffi_async_method_class_9vmate_ffi4Core20fetch_general_outing_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } } ?: throw IllegalStateException("null buffer returned")
-                val __boltffi_reader = WireReader(__boltffi_result)
-                GeneralOuting.fromReader(__boltffi_reader)
-            },
-            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core20fetch_general_outing_free(future) },
-            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core20fetch_general_outing_cancel(future) },
-        )
-    }
-
-    fun cachedWeekendOuting(flow: String): WeekendOuting? {
-        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-        val __boltffi_flow_writer = __boltffi_flow_wire.writer
-        __boltffi_flow_writer.writeString(flow)
-        try {
-            val __boltffi_result = Native.boltffi_method_class_9vmate_ffi4Core21cached_weekend_outing(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size()) ?: throw IllegalStateException("null buffer returned")
-            val __boltffi_reader = WireReader(__boltffi_result)
-            return __boltffi_reader.readOptionalValue({ __boltffi_reader -> WeekendOuting.fromReader(__boltffi_reader) })
-        } finally {
-            __boltffi_flow_wire.close()
-        }
-    }
-
-    suspend fun fetchWeekendOuting(flow: String): WeekendOuting {
-        return boltffiCallAsync(
-            createFuture = {
-                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-                val __boltffi_flow_writer = __boltffi_flow_wire.writer
-                __boltffi_flow_writer.writeString(flow)
-                try {
-                    Native.boltffi_method_class_9vmate_ffi4Core20fetch_weekend_outing(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size())
-                } finally {
-                    __boltffi_flow_wire.close()
-                }
-            },
-            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core20fetch_weekend_outing_poll(future, contHandle) },
-            complete = { future ->
-                val __boltffi_result = try { Native.boltffi_async_method_class_9vmate_ffi4Core20fetch_weekend_outing_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } } ?: throw IllegalStateException("null buffer returned")
-                val __boltffi_reader = WireReader(__boltffi_result)
-                WeekendOuting.fromReader(__boltffi_reader)
-            },
-            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core20fetch_weekend_outing_free(future) },
-            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core20fetch_weekend_outing_cancel(future) },
-        )
-    }
-
-    suspend fun applyGeneralOuting(flow: String, form: GeneralOutingForm): OutingResult {
-        return boltffiCallAsync(
-            createFuture = {
-                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-                val __boltffi_flow_writer = __boltffi_flow_wire.writer
-                __boltffi_flow_writer.writeString(flow)
-                val __boltffi_form_wire = WireWriterPool.acquire(form.wireSize())
-                val __boltffi_form_writer = __boltffi_form_wire.writer
-                form.writeTo(__boltffi_form_writer)
-                try {
-                    Native.boltffi_method_class_9vmate_ffi4Core20apply_general_outing(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), __boltffi_form_wire.directBuffer(), __boltffi_form_wire.size())
-                } finally {
-                    __boltffi_flow_wire.close()
-                    __boltffi_form_wire.close()
-                }
-            },
-            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core20apply_general_outing_poll(future, contHandle) },
-            complete = { future ->
-                val __boltffi_result = try { Native.boltffi_async_method_class_9vmate_ffi4Core20apply_general_outing_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } } ?: throw IllegalStateException("null buffer returned")
-                val __boltffi_reader = WireReader(__boltffi_result)
-                OutingResult.fromReader(__boltffi_reader)
-            },
-            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core20apply_general_outing_free(future) },
-            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core20apply_general_outing_cancel(future) },
-        )
-    }
-
-    suspend fun applyWeekendOuting(flow: String, form: WeekendOutingForm): OutingResult {
-        return boltffiCallAsync(
-            createFuture = {
-                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-                val __boltffi_flow_writer = __boltffi_flow_wire.writer
-                __boltffi_flow_writer.writeString(flow)
-                val __boltffi_form_wire = WireWriterPool.acquire(form.wireSize())
-                val __boltffi_form_writer = __boltffi_form_wire.writer
-                form.writeTo(__boltffi_form_writer)
-                try {
-                    Native.boltffi_method_class_9vmate_ffi4Core20apply_weekend_outing(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), __boltffi_form_wire.directBuffer(), __boltffi_form_wire.size())
-                } finally {
-                    __boltffi_flow_wire.close()
-                    __boltffi_form_wire.close()
-                }
-            },
-            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core20apply_weekend_outing_poll(future, contHandle) },
-            complete = { future ->
-                val __boltffi_result = try { Native.boltffi_async_method_class_9vmate_ffi4Core20apply_weekend_outing_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } } ?: throw IllegalStateException("null buffer returned")
-                val __boltffi_reader = WireReader(__boltffi_result)
-                OutingResult.fromReader(__boltffi_reader)
-            },
-            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core20apply_weekend_outing_free(future) },
-            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core20apply_weekend_outing_cancel(future) },
-        )
-    }
-
-    suspend fun cancelOuting(flow: String, kind: OutingKind, cancelId: String): OutingResult {
-        return boltffiCallAsync(
-            createFuture = {
-                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-                val __boltffi_flow_writer = __boltffi_flow_wire.writer
-                __boltffi_flow_writer.writeString(flow)
-                val __boltffi_cancelId_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(cancelId))
-                val __boltffi_cancelId_writer = __boltffi_cancelId_wire.writer
-                __boltffi_cancelId_writer.writeString(cancelId)
-                try {
-                    Native.boltffi_method_class_9vmate_ffi4Core13cancel_outing(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), kind.value, __boltffi_cancelId_wire.directBuffer(), __boltffi_cancelId_wire.size())
-                } finally {
-                    __boltffi_flow_wire.close()
-                    __boltffi_cancelId_wire.close()
-                }
-            },
-            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core13cancel_outing_poll(future, contHandle) },
-            complete = { future ->
-                val __boltffi_result = try { Native.boltffi_async_method_class_9vmate_ffi4Core13cancel_outing_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } } ?: throw IllegalStateException("null buffer returned")
-                val __boltffi_reader = WireReader(__boltffi_result)
-                OutingResult.fromReader(__boltffi_reader)
-            },
-            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core13cancel_outing_free(future) },
-            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core13cancel_outing_cancel(future) },
-        )
-    }
-
-    suspend fun outingPassLink(flow: String, kind: OutingKind, passId: String): FileLink {
-        return boltffiCallAsync(
-            createFuture = {
-                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-                val __boltffi_flow_writer = __boltffi_flow_wire.writer
-                __boltffi_flow_writer.writeString(flow)
-                val __boltffi_passId_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(passId))
-                val __boltffi_passId_writer = __boltffi_passId_wire.writer
-                __boltffi_passId_writer.writeString(passId)
-                try {
-                    Native.boltffi_method_class_9vmate_ffi4Core16outing_pass_link(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), kind.value, __boltffi_passId_wire.directBuffer(), __boltffi_passId_wire.size())
-                } finally {
-                    __boltffi_flow_wire.close()
-                    __boltffi_passId_wire.close()
-                }
-            },
-            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core16outing_pass_link_poll(future, contHandle) },
-            complete = { future ->
-                val __boltffi_result = try { Native.boltffi_async_method_class_9vmate_ffi4Core16outing_pass_link_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } } ?: throw IllegalStateException("null buffer returned")
-                val __boltffi_reader = WireReader(__boltffi_result)
-                FileLink.fromReader(__boltffi_reader)
-            },
-            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core16outing_pass_link_free(future) },
-            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core16outing_pass_link_cancel(future) },
-        )
-    }
-
-    fun cachedBiometric(flow: String, day: Int): BiometricDay? {
-        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-        val __boltffi_flow_writer = __boltffi_flow_wire.writer
-        __boltffi_flow_writer.writeString(flow)
-        try {
-            val __boltffi_result = Native.boltffi_method_class_9vmate_ffi4Core16cached_biometric(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), day) ?: throw IllegalStateException("null buffer returned")
-            val __boltffi_reader = WireReader(__boltffi_result)
-            return __boltffi_reader.readOptionalValue({ __boltffi_reader -> BiometricDay.fromReader(__boltffi_reader) })
-        } finally {
-            __boltffi_flow_wire.close()
-        }
-    }
-
-    fun biometricRefetch(flow: String, day: Int): Boolean {
-        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-        val __boltffi_flow_writer = __boltffi_flow_wire.writer
-        __boltffi_flow_writer.writeString(flow)
-        try {
-            return Native.boltffi_method_class_9vmate_ffi4Core17biometric_refetch(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), day)
-        } finally {
-            __boltffi_flow_wire.close()
-        }
-    }
-
-    suspend fun fetchBiometric(flow: String, day: Int): BiometricDay {
-        return boltffiCallAsync(
-            createFuture = {
-                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-                val __boltffi_flow_writer = __boltffi_flow_wire.writer
-                __boltffi_flow_writer.writeString(flow)
-                try {
-                    Native.boltffi_method_class_9vmate_ffi4Core15fetch_biometric(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), day)
-                } finally {
-                    __boltffi_flow_wire.close()
-                }
-            },
-            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core15fetch_biometric_poll(future, contHandle) },
-            complete = { future ->
-                val __boltffi_result = try { Native.boltffi_async_method_class_9vmate_ffi4Core15fetch_biometric_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } } ?: throw IllegalStateException("null buffer returned")
-                val __boltffi_reader = WireReader(__boltffi_result)
-                BiometricDay.fromReader(__boltffi_reader)
-            },
-            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core15fetch_biometric_free(future) },
-            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core15fetch_biometric_cancel(future) },
-        )
-    }
-
-    fun cachedBiometricRange(flow: String, from: Int, to: Int): List<BiometricDay> {
-        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-        val __boltffi_flow_writer = __boltffi_flow_wire.writer
-        __boltffi_flow_writer.writeString(flow)
-        try {
-            val __boltffi_result = Native.boltffi_method_class_9vmate_ffi4Core22cached_biometric_range(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), from, to) ?: throw IllegalStateException("null buffer returned")
-            val __boltffi_reader = WireReader(__boltffi_result)
-            return __boltffi_reader.readSequence({ __boltffi_reader -> BiometricDay.fromReader(__boltffi_reader) })
-        } finally {
-            __boltffi_flow_wire.close()
-        }
-    }
-
-    suspend fun fetchBiometricRange(flow: String, from: Int, to: Int): List<BiometricDay> {
-        return boltffiCallAsync(
-            createFuture = {
-                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-                val __boltffi_flow_writer = __boltffi_flow_wire.writer
-                __boltffi_flow_writer.writeString(flow)
-                try {
-                    Native.boltffi_method_class_9vmate_ffi4Core21fetch_biometric_range(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), from, to)
-                } finally {
-                    __boltffi_flow_wire.close()
-                }
-            },
-            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core21fetch_biometric_range_poll(future, contHandle) },
-            complete = { future ->
-                val __boltffi_result = try { Native.boltffi_async_method_class_9vmate_ffi4Core21fetch_biometric_range_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } } ?: throw IllegalStateException("null buffer returned")
-                val __boltffi_reader = WireReader(__boltffi_result)
-                __boltffi_reader.readSequence({ __boltffi_reader -> BiometricDay.fromReader(__boltffi_reader) })
-            },
-            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core21fetch_biometric_range_free(future) },
-            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core21fetch_biometric_range_cancel(future) },
-        )
-    }
-
-    suspend fun biometricStep(flow: String, semester: String, budgetMs: ULong): BiometricStep {
-        return boltffiCallAsync(
-            createFuture = {
-                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-                val __boltffi_flow_writer = __boltffi_flow_wire.writer
-                __boltffi_flow_writer.writeString(flow)
-                val __boltffi_semester_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(semester))
-                val __boltffi_semester_writer = __boltffi_semester_wire.writer
-                __boltffi_semester_writer.writeString(semester)
-                try {
-                    Native.boltffi_method_class_9vmate_ffi4Core14biometric_step(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), __boltffi_semester_wire.directBuffer(), __boltffi_semester_wire.size(), budgetMs.toLong())
-                } finally {
-                    __boltffi_flow_wire.close()
-                    __boltffi_semester_wire.close()
-                }
-            },
-            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core14biometric_step_poll(future, contHandle) },
-            complete = { future ->
-                val __boltffi_result = Native.boltffi_async_method_class_9vmate_ffi4Core14biometric_step_complete(future) ?: throw IllegalStateException("null buffer returned")
-                val __boltffi_reader = WireReader(__boltffi_result)
-                BiometricStep.fromReader(__boltffi_reader)
-            },
-            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core14biometric_step_free(future) },
-            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core14biometric_step_cancel(future) },
-        )
-    }
-
-    suspend fun biometricRun(flow: String, semester: String, total: UInt, attempt: UInt, progress: BiometricProgress): BiometricRunEnd {
-        return boltffiCallAsync(
-            createFuture = {
-                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-                val __boltffi_flow_writer = __boltffi_flow_wire.writer
-                __boltffi_flow_writer.writeString(flow)
-                val __boltffi_semester_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(semester))
-                val __boltffi_semester_writer = __boltffi_semester_wire.writer
-                __boltffi_semester_writer.writeString(semester)
-                try {
-                    Native.boltffi_method_class_9vmate_ffi4Core13biometric_run(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), __boltffi_semester_wire.directBuffer(), __boltffi_semester_wire.size(), total.toInt(), attempt.toInt(), BiometricProgressBridge.create(progress))
-                } finally {
-                    __boltffi_flow_wire.close()
-                    __boltffi_semester_wire.close()
-                }
-            },
-            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core13biometric_run_poll(future, contHandle) },
-            complete = { future ->
-                val __boltffi_result = Native.boltffi_async_method_class_9vmate_ffi4Core13biometric_run_complete(future) ?: throw IllegalStateException("null buffer returned")
-                val __boltffi_reader = WireReader(__boltffi_result)
-                BiometricRunEnd.fromReader(__boltffi_reader)
-            },
-            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core13biometric_run_free(future) },
-            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core13biometric_run_cancel(future) },
-        )
-    }
-
-    fun cachedWrapped(flow: String): WrappedReport? {
-        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-        val __boltffi_flow_writer = __boltffi_flow_wire.writer
-        __boltffi_flow_writer.writeString(flow)
-        try {
-            val __boltffi_result = Native.boltffi_method_class_9vmate_ffi4Core14cached_wrapped(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size()) ?: throw IllegalStateException("null buffer returned")
-            val __boltffi_reader = WireReader(__boltffi_result)
-            return __boltffi_reader.readOptionalValue({ __boltffi_reader -> WrappedReport.fromReader(__boltffi_reader) })
-        } finally {
-            __boltffi_flow_wire.close()
-        }
-    }
-
-    fun wrappedStale(flow: String, semesterId: String): WrappedStale {
-        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-        val __boltffi_flow_writer = __boltffi_flow_wire.writer
-        __boltffi_flow_writer.writeString(flow)
-        val __boltffi_semesterId_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(semesterId))
-        val __boltffi_semesterId_writer = __boltffi_semesterId_wire.writer
-        __boltffi_semesterId_writer.writeString(semesterId)
-        try {
-            val __boltffi_result = Native.boltffi_method_class_9vmate_ffi4Core13wrapped_stale(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), __boltffi_semesterId_wire.directBuffer(), __boltffi_semesterId_wire.size()) ?: throw IllegalStateException("null buffer returned")
-            return WrappedStale.fromByteArray(__boltffi_result)
-        } finally {
-            __boltffi_flow_wire.close()
-            __boltffi_semesterId_wire.close()
-        }
-    }
-
-    fun wrappedMissingDays(flow: String): IntArray {
-        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-        val __boltffi_flow_writer = __boltffi_flow_wire.writer
-        __boltffi_flow_writer.writeString(flow)
-        try {
-            val __boltffi_result = Native.boltffi_method_class_9vmate_ffi4Core20wrapped_missing_days(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size()) ?: throw IllegalStateException("null buffer returned")
-            return DirectVectorCodec.readIntArray(__boltffi_result)
-        } finally {
-            __boltffi_flow_wire.close()
-        }
-    }
-
-    suspend fun fetchWrappedPrevious(flow: String) {
-        boltffiCallAsync(
-            createFuture = {
-                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-                val __boltffi_flow_writer = __boltffi_flow_wire.writer
-                __boltffi_flow_writer.writeString(flow)
-                try {
-                    Native.boltffi_method_class_9vmate_ffi4Core22fetch_wrapped_previous(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size())
-                } finally {
-                    __boltffi_flow_wire.close()
-                }
-            },
-            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core22fetch_wrapped_previous_poll(future, contHandle) },
-            complete = { future ->
-                try { Native.boltffi_async_method_class_9vmate_ffi4Core22fetch_wrapped_previous_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } }
-            },
-            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core22fetch_wrapped_previous_free(future) },
-            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core22fetch_wrapped_previous_cancel(future) },
-        )
-    }
-
-    fun changes(flow: String): List<Change> {
-        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-        val __boltffi_flow_writer = __boltffi_flow_wire.writer
-        __boltffi_flow_writer.writeString(flow)
-        try {
-            val __boltffi_result = Native.boltffi_method_class_9vmate_ffi4Core7changes(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size()) ?: throw IllegalStateException("null buffer returned")
-            val __boltffi_reader = WireReader(__boltffi_result)
-            return __boltffi_reader.readSequence({ __boltffi_reader -> Change.fromReader(__boltffi_reader) })
-        } finally {
-            __boltffi_flow_wire.close()
-        }
-    }
-
-    fun changesToNotify(flow: String): NotificationBatch {
-        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-        val __boltffi_flow_writer = __boltffi_flow_wire.writer
-        __boltffi_flow_writer.writeString(flow)
-        try {
-            val __boltffi_result = Native.boltffi_method_class_9vmate_ffi4Core17changes_to_notify(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size()) ?: throw IllegalStateException("null buffer returned")
-            val __boltffi_reader = WireReader(__boltffi_result)
-            return NotificationBatch.fromReader(__boltffi_reader)
-        } finally {
-            __boltffi_flow_wire.close()
-        }
-    }
-
-    fun markChangesNotified(flow: String, atMs: Long) {
-        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-        val __boltffi_flow_writer = __boltffi_flow_wire.writer
-        __boltffi_flow_writer.writeString(flow)
-        try {
-            Native.boltffi_method_class_9vmate_ffi4Core21mark_changes_notified(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), atMs)
-        } finally {
-            __boltffi_flow_wire.close()
-        }
-    }
-
-    fun unseenChanges(flow: String): UInt {
-        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-        val __boltffi_flow_writer = __boltffi_flow_wire.writer
-        __boltffi_flow_writer.writeString(flow)
-        try {
-            return Native.boltffi_method_class_9vmate_ffi4Core14unseen_changes(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size()).toUInt()
-        } finally {
-            __boltffi_flow_wire.close()
-        }
-    }
-
-    fun unseenChangeIds(flow: String): List<String> {
-        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-        val __boltffi_flow_writer = __boltffi_flow_wire.writer
-        __boltffi_flow_writer.writeString(flow)
-        try {
-            val __boltffi_result = Native.boltffi_method_class_9vmate_ffi4Core17unseen_change_ids(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size()) ?: throw IllegalStateException("null buffer returned")
-            val __boltffi_reader = WireReader(__boltffi_result)
-            return __boltffi_reader.readSequence({ __boltffi_reader -> __boltffi_reader.readString() })
-        } finally {
-            __boltffi_flow_wire.close()
-        }
-    }
-
-    fun markChangesSeen(flow: String) {
-        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-        val __boltffi_flow_writer = __boltffi_flow_wire.writer
-        __boltffi_flow_writer.writeString(flow)
-        try {
-            Native.boltffi_method_class_9vmate_ffi4Core17mark_changes_seen(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size())
-        } finally {
-            __boltffi_flow_wire.close()
-        }
-    }
-
-    fun markPageSeen(flow: String, kind: ChangeKind) {
-        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-        val __boltffi_flow_writer = __boltffi_flow_wire.writer
-        __boltffi_flow_writer.writeString(flow)
-        try {
-            Native.boltffi_method_class_9vmate_ffi4Core14mark_page_seen(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), kind.value)
-        } finally {
-            __boltffi_flow_wire.close()
-        }
-    }
-
-    fun clearChanges(flow: String) {
-        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-        val __boltffi_flow_writer = __boltffi_flow_wire.writer
-        __boltffi_flow_writer.writeString(flow)
-        try {
-            Native.boltffi_method_class_9vmate_ffi4Core13clear_changes(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size())
-        } finally {
-            __boltffi_flow_wire.close()
-        }
-    }
-
     fun now(flow: String, atMs: Long): Now {
         val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
         val __boltffi_flow_writer = __boltffi_flow_wire.writer
@@ -23756,23 +25072,6 @@ class Core internal constructor(private val __boltffi_handle: java.util.concurre
             return NowTab.fromReader(__boltffi_reader)
         } finally {
             __boltffi_flow_wire.close()
-        }
-    }
-
-    fun calendarPlan(flow: String, atMs: Long, rows: List<CalendarRow>): CalendarDiff {
-        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-        val __boltffi_flow_writer = __boltffi_flow_wire.writer
-        __boltffi_flow_writer.writeString(flow)
-        val __boltffi_rows_wire = WireWriterPool.acquire(4 + rows.sumOf { __boltffi_value_0 -> val __boltffi_size: kotlin.Int = __boltffi_value_0.wireSize(); __boltffi_size })
-        val __boltffi_rows_writer = __boltffi_rows_wire.writer
-        __boltffi_rows_writer.writeSequence(rows, rows.size, { __boltffi_rows_writer, __boltffi_value_0 -> __boltffi_value_0.writeTo(__boltffi_rows_writer) })
-        try {
-            val __boltffi_result = Native.boltffi_method_class_9vmate_ffi4Core13calendar_plan(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), atMs, __boltffi_rows_wire.directBuffer(), __boltffi_rows_wire.size()) ?: throw IllegalStateException("null buffer returned")
-            val __boltffi_reader = WireReader(__boltffi_result)
-            return CalendarDiff.fromReader(__boltffi_reader)
-        } finally {
-            __boltffi_flow_wire.close()
-            __boltffi_rows_wire.close()
         }
     }
 
@@ -23806,19 +25105,6 @@ class Core internal constructor(private val __boltffi_handle: java.util.concurre
         }
     }
 
-    fun docs(flow: String): List<Doc> {
-        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-        val __boltffi_flow_writer = __boltffi_flow_wire.writer
-        __boltffi_flow_writer.writeString(flow)
-        try {
-            val __boltffi_result = Native.boltffi_method_class_9vmate_ffi4Core4docs(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size()) ?: throw IllegalStateException("null buffer returned")
-            val __boltffi_reader = WireReader(__boltffi_result)
-            return __boltffi_reader.readSequence({ __boltffi_reader -> Doc.fromReader(__boltffi_reader) })
-        } finally {
-            __boltffi_flow_wire.close()
-        }
-    }
-
     fun docsSort(flow: String): DocSort {
         val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
         val __boltffi_flow_writer = __boltffi_flow_wire.writer
@@ -23830,188 +25116,18 @@ class Core internal constructor(private val __boltffi_handle: java.util.concurre
         }
     }
 
-    fun docsSortSet(flow: String, sort: DocSort) {
+    fun docAction(flow: String, action: DocAction) {
         val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
         val __boltffi_flow_writer = __boltffi_flow_wire.writer
         __boltffi_flow_writer.writeString(flow)
+        val __boltffi_action_wire = WireWriterPool.acquire(action.wireSize())
+        val __boltffi_action_writer = __boltffi_action_wire.writer
+        action.writeTo(__boltffi_action_writer)
         try {
-            Native.boltffi_method_class_9vmate_ffi4Core13docs_sort_set(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), sort.value)
+            Native.boltffi_method_class_9vmate_ffi4Core10doc_action(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), __boltffi_action_wire.directBuffer(), __boltffi_action_wire.size())
         } finally {
             __boltffi_flow_wire.close()
-        }
-    }
-
-    fun docsQuery(flow: String, sort: DocSort, query: String, kind: DocKind?): List<Doc> {
-        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-        val __boltffi_flow_writer = __boltffi_flow_wire.writer
-        __boltffi_flow_writer.writeString(flow)
-        val __boltffi_query_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(query))
-        val __boltffi_query_writer = __boltffi_query_wire.writer
-        __boltffi_query_writer.writeString(query)
-        val __boltffi_kind_wire = WireWriterPool.acquire(1 + (kind?.let { __boltffi_value_0 -> 4 } ?: 0))
-        val __boltffi_kind_writer = __boltffi_kind_wire.writer
-        __boltffi_kind_writer.writeOptionalValue(kind, { __boltffi_kind_writer, __boltffi_value_0 -> __boltffi_kind_writer.writeI32(__boltffi_value_0.value) })
-        try {
-            val __boltffi_result = Native.boltffi_method_class_9vmate_ffi4Core10docs_query(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), sort.value, __boltffi_query_wire.directBuffer(), __boltffi_query_wire.size(), __boltffi_kind_wire.directBuffer(), __boltffi_kind_wire.size()) ?: throw IllegalStateException("null buffer returned")
-            val __boltffi_reader = WireReader(__boltffi_result)
-            return __boltffi_reader.readSequence({ __boltffi_reader -> Doc.fromReader(__boltffi_reader) })
-        } finally {
-            __boltffi_flow_wire.close()
-            __boltffi_query_wire.close()
-            __boltffi_kind_wire.close()
-        }
-    }
-
-    fun docAdd(flow: String, doc: Doc): List<Doc> {
-        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-        val __boltffi_flow_writer = __boltffi_flow_wire.writer
-        __boltffi_flow_writer.writeString(flow)
-        val __boltffi_doc_wire = WireWriterPool.acquire(doc.wireSize())
-        val __boltffi_doc_writer = __boltffi_doc_wire.writer
-        doc.writeTo(__boltffi_doc_writer)
-        try {
-            val __boltffi_result = Native.boltffi_method_class_9vmate_ffi4Core7doc_add(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), __boltffi_doc_wire.directBuffer(), __boltffi_doc_wire.size()) ?: throw IllegalStateException("null buffer returned")
-            val __boltffi_reader = WireReader(__boltffi_result)
-            return __boltffi_reader.readSequence({ __boltffi_reader -> Doc.fromReader(__boltffi_reader) })
-        } finally {
-            __boltffi_flow_wire.close()
-            __boltffi_doc_wire.close()
-        }
-    }
-
-    fun docRename(flow: String, id: String, name: String): List<Doc> {
-        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-        val __boltffi_flow_writer = __boltffi_flow_wire.writer
-        __boltffi_flow_writer.writeString(flow)
-        val __boltffi_id_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(id))
-        val __boltffi_id_writer = __boltffi_id_wire.writer
-        __boltffi_id_writer.writeString(id)
-        val __boltffi_name_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(name))
-        val __boltffi_name_writer = __boltffi_name_wire.writer
-        __boltffi_name_writer.writeString(name)
-        try {
-            val __boltffi_result = Native.boltffi_method_class_9vmate_ffi4Core10doc_rename(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), __boltffi_id_wire.directBuffer(), __boltffi_id_wire.size(), __boltffi_name_wire.directBuffer(), __boltffi_name_wire.size()) ?: throw IllegalStateException("null buffer returned")
-            val __boltffi_reader = WireReader(__boltffi_result)
-            return __boltffi_reader.readSequence({ __boltffi_reader -> Doc.fromReader(__boltffi_reader) })
-        } finally {
-            __boltffi_flow_wire.close()
-            __boltffi_id_wire.close()
-            __boltffi_name_wire.close()
-        }
-    }
-
-    fun docSetMessMenu(flow: String, id: String, on: Boolean): List<Doc> {
-        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-        val __boltffi_flow_writer = __boltffi_flow_wire.writer
-        __boltffi_flow_writer.writeString(flow)
-        val __boltffi_id_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(id))
-        val __boltffi_id_writer = __boltffi_id_wire.writer
-        __boltffi_id_writer.writeString(id)
-        try {
-            val __boltffi_result = Native.boltffi_method_class_9vmate_ffi4Core17doc_set_mess_menu(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), __boltffi_id_wire.directBuffer(), __boltffi_id_wire.size(), on) ?: throw IllegalStateException("null buffer returned")
-            val __boltffi_reader = WireReader(__boltffi_result)
-            return __boltffi_reader.readSequence({ __boltffi_reader -> Doc.fromReader(__boltffi_reader) })
-        } finally {
-            __boltffi_flow_wire.close()
-            __boltffi_id_wire.close()
-        }
-    }
-
-    fun docOpened(flow: String, id: String, nowMs: Long): List<Doc> {
-        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-        val __boltffi_flow_writer = __boltffi_flow_wire.writer
-        __boltffi_flow_writer.writeString(flow)
-        val __boltffi_id_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(id))
-        val __boltffi_id_writer = __boltffi_id_wire.writer
-        __boltffi_id_writer.writeString(id)
-        try {
-            val __boltffi_result = Native.boltffi_method_class_9vmate_ffi4Core10doc_opened(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), __boltffi_id_wire.directBuffer(), __boltffi_id_wire.size(), nowMs) ?: throw IllegalStateException("null buffer returned")
-            val __boltffi_reader = WireReader(__boltffi_result)
-            return __boltffi_reader.readSequence({ __boltffi_reader -> Doc.fromReader(__boltffi_reader) })
-        } finally {
-            __boltffi_flow_wire.close()
-            __boltffi_id_wire.close()
-        }
-    }
-
-    fun docSaveView(flow: String, id: String, page: Int, zoom: Double): List<Doc> {
-        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-        val __boltffi_flow_writer = __boltffi_flow_wire.writer
-        __boltffi_flow_writer.writeString(flow)
-        val __boltffi_id_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(id))
-        val __boltffi_id_writer = __boltffi_id_wire.writer
-        __boltffi_id_writer.writeString(id)
-        try {
-            val __boltffi_result = Native.boltffi_method_class_9vmate_ffi4Core13doc_save_view(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), __boltffi_id_wire.directBuffer(), __boltffi_id_wire.size(), page, zoom) ?: throw IllegalStateException("null buffer returned")
-            val __boltffi_reader = WireReader(__boltffi_result)
-            return __boltffi_reader.readSequence({ __boltffi_reader -> Doc.fromReader(__boltffi_reader) })
-        } finally {
-            __boltffi_flow_wire.close()
-            __boltffi_id_wire.close()
-        }
-    }
-
-    fun docRemove(flow: String, id: String): Doc? {
-        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-        val __boltffi_flow_writer = __boltffi_flow_wire.writer
-        __boltffi_flow_writer.writeString(flow)
-        val __boltffi_id_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(id))
-        val __boltffi_id_writer = __boltffi_id_wire.writer
-        __boltffi_id_writer.writeString(id)
-        try {
-            val __boltffi_result = Native.boltffi_method_class_9vmate_ffi4Core10doc_remove(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), __boltffi_id_wire.directBuffer(), __boltffi_id_wire.size()) ?: throw IllegalStateException("null buffer returned")
-            val __boltffi_reader = WireReader(__boltffi_result)
-            return __boltffi_reader.readOptionalValue({ __boltffi_reader -> Doc.fromReader(__boltffi_reader) })
-        } finally {
-            __boltffi_flow_wire.close()
-            __boltffi_id_wire.close()
-        }
-    }
-
-    fun docsActiveMessMenu(flow: String): Doc? {
-        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-        val __boltffi_flow_writer = __boltffi_flow_wire.writer
-        __boltffi_flow_writer.writeString(flow)
-        try {
-            val __boltffi_result = Native.boltffi_method_class_9vmate_ffi4Core21docs_active_mess_menu(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size()) ?: throw IllegalStateException("null buffer returned")
-            val __boltffi_reader = WireReader(__boltffi_result)
-            return __boltffi_reader.readOptionalValue({ __boltffi_reader -> Doc.fromReader(__boltffi_reader) })
-        } finally {
-            __boltffi_flow_wire.close()
-        }
-    }
-
-    fun docsRemap(flow: String, moves: kotlin.collections.Map<String, String>): List<Doc> {
-        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-        val __boltffi_flow_writer = __boltffi_flow_wire.writer
-        __boltffi_flow_writer.writeString(flow)
-        val __boltffi_moves_wire = WireWriterPool.acquire(moves.wireSize({ __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) }, { __boltffi_value_1 -> 4 + Utf8Codec.maxBytes(__boltffi_value_1) }))
-        val __boltffi_moves_writer = __boltffi_moves_wire.writer
-        __boltffi_moves_writer.writeMap(moves, { __boltffi_moves_writer, __boltffi_value_0 -> __boltffi_moves_writer.writeString(__boltffi_value_0) }, { __boltffi_moves_writer, __boltffi_value_1 -> __boltffi_moves_writer.writeString(__boltffi_value_1) })
-        try {
-            val __boltffi_result = Native.boltffi_method_class_9vmate_ffi4Core10docs_remap(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), __boltffi_moves_wire.directBuffer(), __boltffi_moves_wire.size()) ?: throw IllegalStateException("null buffer returned")
-            val __boltffi_reader = WireReader(__boltffi_result)
-            return __boltffi_reader.readSequence({ __boltffi_reader -> Doc.fromReader(__boltffi_reader) })
-        } finally {
-            __boltffi_flow_wire.close()
-            __boltffi_moves_wire.close()
-        }
-    }
-
-    fun docsReplaceAll(flow: String, docs: List<Doc>): List<Doc> {
-        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-        val __boltffi_flow_writer = __boltffi_flow_wire.writer
-        __boltffi_flow_writer.writeString(flow)
-        val __boltffi_docs_wire = WireWriterPool.acquire(4 + docs.sumOf { __boltffi_value_0 -> val __boltffi_size: kotlin.Int = __boltffi_value_0.wireSize(); __boltffi_size })
-        val __boltffi_docs_writer = __boltffi_docs_wire.writer
-        __boltffi_docs_writer.writeSequence(docs, docs.size, { __boltffi_docs_writer, __boltffi_value_0 -> __boltffi_value_0.writeTo(__boltffi_docs_writer) })
-        try {
-            val __boltffi_result = Native.boltffi_method_class_9vmate_ffi4Core16docs_replace_all(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), __boltffi_docs_wire.directBuffer(), __boltffi_docs_wire.size()) ?: throw IllegalStateException("null buffer returned")
-            val __boltffi_reader = WireReader(__boltffi_result)
-            return __boltffi_reader.readSequence({ __boltffi_reader -> Doc.fromReader(__boltffi_reader) })
-        } finally {
-            __boltffi_flow_wire.close()
-            __boltffi_docs_wire.close()
+            __boltffi_action_wire.close()
         }
     }
 
@@ -24029,36 +25145,6 @@ class Core internal constructor(private val __boltffi_handle: java.util.concurre
         } finally {
             __boltffi_flow_wire.close()
             __boltffi_files_wire.close()
-        }
-    }
-
-    fun docsDownloadStarted(flow: String, id: Long, source: String, name: String) {
-        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-        val __boltffi_flow_writer = __boltffi_flow_wire.writer
-        __boltffi_flow_writer.writeString(flow)
-        val __boltffi_source_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(source))
-        val __boltffi_source_writer = __boltffi_source_wire.writer
-        __boltffi_source_writer.writeString(source)
-        val __boltffi_name_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(name))
-        val __boltffi_name_writer = __boltffi_name_wire.writer
-        __boltffi_name_writer.writeString(name)
-        try {
-            Native.boltffi_method_class_9vmate_ffi4Core21docs_download_started(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), id, __boltffi_source_wire.directBuffer(), __boltffi_source_wire.size(), __boltffi_name_wire.directBuffer(), __boltffi_name_wire.size())
-        } finally {
-            __boltffi_flow_wire.close()
-            __boltffi_source_wire.close()
-            __boltffi_name_wire.close()
-        }
-    }
-
-    fun docsDownloadFinished(flow: String, id: Long) {
-        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-        val __boltffi_flow_writer = __boltffi_flow_wire.writer
-        __boltffi_flow_writer.writeString(flow)
-        try {
-            Native.boltffi_method_class_9vmate_ffi4Core22docs_download_finished(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), id)
-        } finally {
-            __boltffi_flow_wire.close()
         }
     }
 
@@ -24090,75 +25176,18 @@ class Core internal constructor(private val __boltffi_handle: java.util.concurre
         }
     }
 
-    fun downloadsImport(flow: String, files: List<StoredSavedFile>) {
+    fun downloadAction(flow: String, action: DownloadAction) {
         val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
         val __boltffi_flow_writer = __boltffi_flow_wire.writer
         __boltffi_flow_writer.writeString(flow)
-        val __boltffi_files_wire = WireWriterPool.acquire(4 + files.sumOf { __boltffi_value_0 -> val __boltffi_size: kotlin.Int = __boltffi_value_0.wireSize(); __boltffi_size })
-        val __boltffi_files_writer = __boltffi_files_wire.writer
-        __boltffi_files_writer.writeSequence(files, files.size, { __boltffi_files_writer, __boltffi_value_0 -> __boltffi_value_0.writeTo(__boltffi_files_writer) })
+        val __boltffi_action_wire = WireWriterPool.acquire(action.wireSize())
+        val __boltffi_action_writer = __boltffi_action_wire.writer
+        action.writeTo(__boltffi_action_writer)
         try {
-            try { Native.boltffi_method_class_9vmate_ffi4Core16downloads_import(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), __boltffi_files_wire.directBuffer(), __boltffi_files_wire.size()) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } }
+            try { Native.boltffi_method_class_9vmate_ffi4Core15download_action(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), __boltffi_action_wire.directBuffer(), __boltffi_action_wire.size()) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } }
         } finally {
             __boltffi_flow_wire.close()
-            __boltffi_files_wire.close()
-        }
-    }
-
-    fun downloadsSaved(flow: String, name: String, uri: String, mime: String) {
-        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-        val __boltffi_flow_writer = __boltffi_flow_wire.writer
-        __boltffi_flow_writer.writeString(flow)
-        val __boltffi_name_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(name))
-        val __boltffi_name_writer = __boltffi_name_wire.writer
-        __boltffi_name_writer.writeString(name)
-        val __boltffi_uri_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(uri))
-        val __boltffi_uri_writer = __boltffi_uri_wire.writer
-        __boltffi_uri_writer.writeString(uri)
-        val __boltffi_mime_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(mime))
-        val __boltffi_mime_writer = __boltffi_mime_wire.writer
-        __boltffi_mime_writer.writeString(mime)
-        try {
-            Native.boltffi_method_class_9vmate_ffi4Core15downloads_saved(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), __boltffi_name_wire.directBuffer(), __boltffi_name_wire.size(), __boltffi_uri_wire.directBuffer(), __boltffi_uri_wire.size(), __boltffi_mime_wire.directBuffer(), __boltffi_mime_wire.size())
-        } finally {
-            __boltffi_flow_wire.close()
-            __boltffi_name_wire.close()
-            __boltffi_uri_wire.close()
-            __boltffi_mime_wire.close()
-        }
-    }
-
-    fun downloadsMoved(flow: String, oldUri: String, newUri: String) {
-        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-        val __boltffi_flow_writer = __boltffi_flow_wire.writer
-        __boltffi_flow_writer.writeString(flow)
-        val __boltffi_oldUri_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(oldUri))
-        val __boltffi_oldUri_writer = __boltffi_oldUri_wire.writer
-        __boltffi_oldUri_writer.writeString(oldUri)
-        val __boltffi_newUri_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(newUri))
-        val __boltffi_newUri_writer = __boltffi_newUri_wire.writer
-        __boltffi_newUri_writer.writeString(newUri)
-        try {
-            Native.boltffi_method_class_9vmate_ffi4Core15downloads_moved(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), __boltffi_oldUri_wire.directBuffer(), __boltffi_oldUri_wire.size(), __boltffi_newUri_wire.directBuffer(), __boltffi_newUri_wire.size())
-        } finally {
-            __boltffi_flow_wire.close()
-            __boltffi_oldUri_wire.close()
-            __boltffi_newUri_wire.close()
-        }
-    }
-
-    fun downloadsForget(flow: String, uri: String) {
-        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-        val __boltffi_flow_writer = __boltffi_flow_wire.writer
-        __boltffi_flow_writer.writeString(flow)
-        val __boltffi_uri_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(uri))
-        val __boltffi_uri_writer = __boltffi_uri_wire.writer
-        __boltffi_uri_writer.writeString(uri)
-        try {
-            Native.boltffi_method_class_9vmate_ffi4Core16downloads_forget(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), __boltffi_uri_wire.directBuffer(), __boltffi_uri_wire.size())
-        } finally {
-            __boltffi_flow_wire.close()
-            __boltffi_uri_wire.close()
+            __boltffi_action_wire.close()
         }
     }
 
@@ -24206,31 +25235,6 @@ class Core internal constructor(private val __boltffi_handle: java.util.concurre
             __boltffi_flow_wire.close()
             __boltffi_tables_wire.close()
             __boltffi_fileName_wire.close()
-        }
-    }
-
-    fun messMenuUse(flow: String, docId: String, tables: List<MessTable>?, sheet: String?): List<Doc> {
-        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-        val __boltffi_flow_writer = __boltffi_flow_wire.writer
-        __boltffi_flow_writer.writeString(flow)
-        val __boltffi_docId_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(docId))
-        val __boltffi_docId_writer = __boltffi_docId_wire.writer
-        __boltffi_docId_writer.writeString(docId)
-        val __boltffi_tables_wire = WireWriterPool.acquire(1 + (tables?.let { __boltffi_value_0 -> 4 + __boltffi_value_0.sumOf { __boltffi_value_1 -> val __boltffi_size: kotlin.Int = __boltffi_value_1.wireSize(); __boltffi_size } } ?: 0))
-        val __boltffi_tables_writer = __boltffi_tables_wire.writer
-        __boltffi_tables_writer.writeOptionalValue(tables, { __boltffi_tables_writer, __boltffi_value_0 -> __boltffi_tables_writer.writeSequence(__boltffi_value_0, __boltffi_value_0.size, { __boltffi_tables_writer, __boltffi_value_1 -> __boltffi_value_1.writeTo(__boltffi_tables_writer) }) })
-        val __boltffi_sheet_wire = WireWriterPool.acquire(1 + (sheet?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0))
-        val __boltffi_sheet_writer = __boltffi_sheet_wire.writer
-        __boltffi_sheet_writer.writeOptionalValue(sheet, { __boltffi_sheet_writer, __boltffi_value_0 -> __boltffi_sheet_writer.writeString(__boltffi_value_0) })
-        try {
-            val __boltffi_result = Native.boltffi_method_class_9vmate_ffi4Core13mess_menu_use(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), __boltffi_docId_wire.directBuffer(), __boltffi_docId_wire.size(), __boltffi_tables_wire.directBuffer(), __boltffi_tables_wire.size(), __boltffi_sheet_wire.directBuffer(), __boltffi_sheet_wire.size()) ?: throw IllegalStateException("null buffer returned")
-            val __boltffi_reader = WireReader(__boltffi_result)
-            return __boltffi_reader.readSequence({ __boltffi_reader -> Doc.fromReader(__boltffi_reader) })
-        } finally {
-            __boltffi_flow_wire.close()
-            __boltffi_docId_wire.close()
-            __boltffi_tables_wire.close()
-            __boltffi_sheet_wire.close()
         }
     }
 
@@ -24367,76 +25371,6 @@ class Core internal constructor(private val __boltffi_handle: java.util.concurre
         )
     }
 
-    fun vtopRecent(flow: String, legacy: String?): List<VtopRecentPage> {
-        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-        val __boltffi_flow_writer = __boltffi_flow_wire.writer
-        __boltffi_flow_writer.writeString(flow)
-        val __boltffi_legacy_wire = WireWriterPool.acquire(1 + (legacy?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0))
-        val __boltffi_legacy_writer = __boltffi_legacy_wire.writer
-        __boltffi_legacy_writer.writeOptionalValue(legacy, { __boltffi_legacy_writer, __boltffi_value_0 -> __boltffi_legacy_writer.writeString(__boltffi_value_0) })
-        try {
-            val __boltffi_result = Native.boltffi_method_class_9vmate_ffi4Core11vtop_recent(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), __boltffi_legacy_wire.directBuffer(), __boltffi_legacy_wire.size()) ?: throw IllegalStateException("null buffer returned")
-            val __boltffi_reader = WireReader(__boltffi_result)
-            return __boltffi_reader.readSequence({ __boltffi_reader -> VtopRecentPage.fromReader(__boltffi_reader) })
-        } finally {
-            __boltffi_flow_wire.close()
-            __boltffi_legacy_wire.close()
-        }
-    }
-
-    fun vtopVisited(flow: String, page: VtopRecentPage): List<VtopRecentPage> {
-        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-        val __boltffi_flow_writer = __boltffi_flow_wire.writer
-        __boltffi_flow_writer.writeString(flow)
-        val __boltffi_page_wire = WireWriterPool.acquire(page.wireSize())
-        val __boltffi_page_writer = __boltffi_page_wire.writer
-        page.writeTo(__boltffi_page_writer)
-        try {
-            val __boltffi_result = Native.boltffi_method_class_9vmate_ffi4Core12vtop_visited(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), __boltffi_page_wire.directBuffer(), __boltffi_page_wire.size()) ?: throw IllegalStateException("null buffer returned")
-            val __boltffi_reader = WireReader(__boltffi_result)
-            return __boltffi_reader.readSequence({ __boltffi_reader -> VtopRecentPage.fromReader(__boltffi_reader) })
-        } finally {
-            __boltffi_flow_wire.close()
-            __boltffi_page_wire.close()
-        }
-    }
-
-    suspend fun webSession(flow: String, force: Boolean): WebSession {
-        return boltffiCallAsync(
-            createFuture = {
-                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-                val __boltffi_flow_writer = __boltffi_flow_wire.writer
-                __boltffi_flow_writer.writeString(flow)
-                try {
-                    Native.boltffi_method_class_9vmate_ffi4Core11web_session(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), force)
-                } finally {
-                    __boltffi_flow_wire.close()
-                }
-            },
-            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core11web_session_poll(future, contHandle) },
-            complete = { future ->
-                val __boltffi_result = try { Native.boltffi_async_method_class_9vmate_ffi4Core11web_session_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } } ?: throw IllegalStateException("null buffer returned")
-                val __boltffi_reader = WireReader(__boltffi_result)
-                WebSession.fromReader(__boltffi_reader)
-            },
-            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core11web_session_free(future) },
-            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core11web_session_cancel(future) },
-        )
-    }
-
-    fun gmailAccount(flow: String): GmailAccount? {
-        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-        val __boltffi_flow_writer = __boltffi_flow_wire.writer
-        __boltffi_flow_writer.writeString(flow)
-        try {
-            val __boltffi_result = Native.boltffi_method_class_9vmate_ffi4Core13gmail_account(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size()) ?: throw IllegalStateException("null buffer returned")
-            val __boltffi_reader = WireReader(__boltffi_result)
-            return __boltffi_reader.readOptionalValue({ __boltffi_reader -> GmailAccount.fromReader(__boltffi_reader) })
-        } finally {
-            __boltffi_flow_wire.close()
-        }
-    }
-
     suspend fun gmailConnect(flow: String, client: GmailClient, regno: String): GmailAccount {
         return boltffiCallAsync(
             createFuture = {
@@ -24512,1389 +25446,6 @@ class Core internal constructor(private val __boltffi_handle: java.util.concurre
         )
     }
 
-    suspend fun gmailFindOtp(flow: String, sinceMs: Long, tried: List<String>): GmailOtp? {
-        return boltffiCallAsync(
-            createFuture = {
-                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-                val __boltffi_flow_writer = __boltffi_flow_wire.writer
-                __boltffi_flow_writer.writeString(flow)
-                val __boltffi_tried_wire = WireWriterPool.acquire(4 + tried.sumOf { __boltffi_value_0 -> val __boltffi_size: kotlin.Int = 4 + Utf8Codec.maxBytes(__boltffi_value_0); __boltffi_size })
-                val __boltffi_tried_writer = __boltffi_tried_wire.writer
-                __boltffi_tried_writer.writeSequence(tried, tried.size, { __boltffi_tried_writer, __boltffi_value_0 -> __boltffi_tried_writer.writeString(__boltffi_value_0) })
-                try {
-                    Native.boltffi_method_class_9vmate_ffi4Core14gmail_find_otp(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), sinceMs, __boltffi_tried_wire.directBuffer(), __boltffi_tried_wire.size())
-                } finally {
-                    __boltffi_flow_wire.close()
-                    __boltffi_tried_wire.close()
-                }
-            },
-            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core14gmail_find_otp_poll(future, contHandle) },
-            complete = { future ->
-                val __boltffi_result = try { Native.boltffi_async_method_class_9vmate_ffi4Core14gmail_find_otp_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw GmailError.fromReader(__boltffi_error_reader) } } ?: throw IllegalStateException("null buffer returned")
-                val __boltffi_reader = WireReader(__boltffi_result)
-                __boltffi_reader.readOptionalValue({ __boltffi_reader -> GmailOtp.fromReader(__boltffi_reader) })
-            },
-            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core14gmail_find_otp_free(future) },
-            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core14gmail_find_otp_cancel(future) },
-        )
-    }
-
-    suspend fun gmailTidyUp(flow: String, otp: GmailOtp) {
-        boltffiCallAsync(
-            createFuture = {
-                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-                val __boltffi_flow_writer = __boltffi_flow_wire.writer
-                __boltffi_flow_writer.writeString(flow)
-                val __boltffi_otp_wire = WireWriterPool.acquire(otp.wireSize())
-                val __boltffi_otp_writer = __boltffi_otp_wire.writer
-                otp.writeTo(__boltffi_otp_writer)
-                try {
-                    Native.boltffi_method_class_9vmate_ffi4Core13gmail_tidy_up(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), __boltffi_otp_wire.directBuffer(), __boltffi_otp_wire.size())
-                } finally {
-                    __boltffi_flow_wire.close()
-                    __boltffi_otp_wire.close()
-                }
-            },
-            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core13gmail_tidy_up_poll(future, contHandle) },
-            complete = { future ->
-                Native.boltffi_async_method_class_9vmate_ffi4Core13gmail_tidy_up_complete(future)
-            },
-            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core13gmail_tidy_up_free(future) },
-            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core13gmail_tidy_up_cancel(future) },
-        )
-    }
-
-    suspend fun setPushToken(flow: String, token: String) {
-        boltffiCallAsync(
-            createFuture = {
-                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-                val __boltffi_flow_writer = __boltffi_flow_wire.writer
-                __boltffi_flow_writer.writeString(flow)
-                val __boltffi_token_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(token))
-                val __boltffi_token_writer = __boltffi_token_wire.writer
-                __boltffi_token_writer.writeString(token)
-                try {
-                    Native.boltffi_method_class_9vmate_ffi4Core14set_push_token(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), __boltffi_token_wire.directBuffer(), __boltffi_token_wire.size())
-                } finally {
-                    __boltffi_flow_wire.close()
-                    __boltffi_token_wire.close()
-                }
-            },
-            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core14set_push_token_poll(future, contHandle) },
-            complete = { future ->
-                try { Native.boltffi_async_method_class_9vmate_ffi4Core14set_push_token_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } }
-            },
-            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core14set_push_token_free(future) },
-            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core14set_push_token_cancel(future) },
-        )
-    }
-
-    suspend fun hasServerIdentity(flow: String): Boolean {
-        return boltffiCallAsync(
-            createFuture = {
-                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-                val __boltffi_flow_writer = __boltffi_flow_wire.writer
-                __boltffi_flow_writer.writeString(flow)
-                try {
-                    Native.boltffi_method_class_9vmate_ffi4Core19has_server_identity(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size())
-                } finally {
-                    __boltffi_flow_wire.close()
-                }
-            },
-            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core19has_server_identity_poll(future, contHandle) },
-            complete = { future ->
-                Native.boltffi_async_method_class_9vmate_ffi4Core19has_server_identity_complete(future)
-            },
-            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core19has_server_identity_free(future) },
-            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core19has_server_identity_cancel(future) },
-        )
-    }
-
-    suspend fun waitServerIdentity(flow: String) {
-        boltffiCallAsync(
-            createFuture = {
-                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-                val __boltffi_flow_writer = __boltffi_flow_wire.writer
-                __boltffi_flow_writer.writeString(flow)
-                try {
-                    Native.boltffi_method_class_9vmate_ffi4Core20wait_server_identity(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size())
-                } finally {
-                    __boltffi_flow_wire.close()
-                }
-            },
-            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core20wait_server_identity_poll(future, contHandle) },
-            complete = { future ->
-                Native.boltffi_async_method_class_9vmate_ffi4Core20wait_server_identity_complete(future)
-            },
-            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core20wait_server_identity_free(future) },
-            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core20wait_server_identity_cancel(future) },
-        )
-    }
-
-    suspend fun liveWatch(flow: String, topic: LiveTopic, listener: LiveListener): LiveWatch {
-        return boltffiCallAsync(
-            createFuture = {
-                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-                val __boltffi_flow_writer = __boltffi_flow_wire.writer
-                __boltffi_flow_writer.writeString(flow)
-                try {
-                    Native.boltffi_method_class_9vmate_ffi4Core10live_watch(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), topic.value, LiveListenerBridge.create(listener))
-                } finally {
-                    __boltffi_flow_wire.close()
-                }
-            },
-            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core10live_watch_poll(future, contHandle) },
-            complete = { future ->
-                LiveWatch(java.util.concurrent.atomic.AtomicLong(try { Native.boltffi_async_method_class_9vmate_ffi4Core10live_watch_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } }))
-            },
-            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core10live_watch_free(future) },
-            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core10live_watch_cancel(future) },
-        )
-    }
-
-    fun liveChanges(flow: String, topic: LiveTopic): UInt {
-        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-        val __boltffi_flow_writer = __boltffi_flow_wire.writer
-        __boltffi_flow_writer.writeString(flow)
-        try {
-            return Native.boltffi_method_class_9vmate_ffi4Core12live_changes(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), topic.value).toUInt()
-        } finally {
-            __boltffi_flow_wire.close()
-        }
-    }
-
-    suspend fun proveInBackground(flow: String, network: ProofConnectivity): Boolean {
-        return boltffiCallAsync(
-            createFuture = {
-                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-                val __boltffi_flow_writer = __boltffi_flow_wire.writer
-                __boltffi_flow_writer.writeString(flow)
-                try {
-                    Native.boltffi_method_class_9vmate_ffi4Core19prove_in_background(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), network.toDirectBuffer())
-                } finally {
-                    __boltffi_flow_wire.close()
-                }
-            },
-            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core19prove_in_background_poll(future, contHandle) },
-            complete = { future ->
-                try { Native.boltffi_async_method_class_9vmate_ffi4Core19prove_in_background_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } }
-            },
-            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core19prove_in_background_free(future) },
-            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core19prove_in_background_cancel(future) },
-        )
-    }
-
-    fun consentAnswer(flow: String, id: ULong, answer: ConsentAnswer) {
-        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-        val __boltffi_flow_writer = __boltffi_flow_wire.writer
-        __boltffi_flow_writer.writeString(flow)
-        try {
-            Native.boltffi_method_class_9vmate_ffi4Core14consent_answer(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), id.toLong(), answer.value)
-        } finally {
-            __boltffi_flow_wire.close()
-        }
-    }
-
-    fun cookieConsentRemembered(flow: String): List<CookieKind> {
-        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-        val __boltffi_flow_writer = __boltffi_flow_wire.writer
-        __boltffi_flow_writer.writeString(flow)
-        try {
-            val __boltffi_result = Native.boltffi_method_class_9vmate_ffi4Core25cookie_consent_remembered(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size()) ?: throw IllegalStateException("null buffer returned")
-            val __boltffi_reader = WireReader(__boltffi_result)
-            return __boltffi_reader.readSequence({ __boltffi_reader -> CookieKind.fromValue(__boltffi_reader.readI32()) })
-        } finally {
-            __boltffi_flow_wire.close()
-        }
-    }
-
-    fun rememberCookieConsent(flow: String, kind: CookieKind) {
-        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-        val __boltffi_flow_writer = __boltffi_flow_wire.writer
-        __boltffi_flow_writer.writeString(flow)
-        try {
-            try { Native.boltffi_method_class_9vmate_ffi4Core23remember_cookie_consent(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), kind.value) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } }
-        } finally {
-            __boltffi_flow_wire.close()
-        }
-    }
-
-    fun forgetCookieConsent(flow: String, kind: CookieKind) {
-        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-        val __boltffi_flow_writer = __boltffi_flow_wire.writer
-        __boltffi_flow_writer.writeString(flow)
-        try {
-            try { Native.boltffi_method_class_9vmate_ffi4Core21forget_cookie_consent(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), kind.value) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } }
-        } finally {
-            __boltffi_flow_wire.close()
-        }
-    }
-
-    fun resetCookieConsent(flow: String) {
-        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-        val __boltffi_flow_writer = __boltffi_flow_wire.writer
-        __boltffi_flow_writer.writeString(flow)
-        try {
-            try { Native.boltffi_method_class_9vmate_ffi4Core20reset_cookie_consent(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size()) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } }
-        } finally {
-            __boltffi_flow_wire.close()
-        }
-    }
-
-    fun routeStatus(flow: String): RouteStatus {
-        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-        val __boltffi_flow_writer = __boltffi_flow_wire.writer
-        __boltffi_flow_writer.writeString(flow)
-        try {
-            val __boltffi_result = Native.boltffi_method_class_9vmate_ffi4Core12route_status(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size()) ?: throw IllegalStateException("null buffer returned")
-            val __boltffi_reader = WireReader(__boltffi_result)
-            return RouteStatus.fromReader(__boltffi_reader)
-        } finally {
-            __boltffi_flow_wire.close()
-        }
-    }
-
-    fun setRoute(flow: String, route: Route) {
-        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-        val __boltffi_flow_writer = __boltffi_flow_wire.writer
-        __boltffi_flow_writer.writeString(flow)
-        try {
-            try { Native.boltffi_method_class_9vmate_ffi4Core9set_route(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), route.value) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } }
-        } finally {
-            __boltffi_flow_wire.close()
-        }
-    }
-
-    suspend fun fetchPages(flow: String, names: List<String>): List<PageFetched> {
-        return boltffiCallAsync(
-            createFuture = {
-                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-                val __boltffi_flow_writer = __boltffi_flow_wire.writer
-                __boltffi_flow_writer.writeString(flow)
-                val __boltffi_names_wire = WireWriterPool.acquire(4 + names.sumOf { __boltffi_value_0 -> val __boltffi_size: kotlin.Int = 4 + Utf8Codec.maxBytes(__boltffi_value_0); __boltffi_size })
-                val __boltffi_names_writer = __boltffi_names_wire.writer
-                __boltffi_names_writer.writeSequence(names, names.size, { __boltffi_names_writer, __boltffi_value_0 -> __boltffi_names_writer.writeString(__boltffi_value_0) })
-                try {
-                    Native.boltffi_method_class_9vmate_ffi4Core11fetch_pages(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), __boltffi_names_wire.directBuffer(), __boltffi_names_wire.size())
-                } finally {
-                    __boltffi_flow_wire.close()
-                    __boltffi_names_wire.close()
-                }
-            },
-            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core11fetch_pages_poll(future, contHandle) },
-            complete = { future ->
-                val __boltffi_result = try { Native.boltffi_async_method_class_9vmate_ffi4Core11fetch_pages_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } } ?: throw IllegalStateException("null buffer returned")
-                val __boltffi_reader = WireReader(__boltffi_result)
-                __boltffi_reader.readSequence({ __boltffi_reader -> PageFetched.fromReader(__boltffi_reader) })
-            },
-            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core11fetch_pages_free(future) },
-            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core11fetch_pages_cancel(future) },
-        )
-    }
-
-    fun forwardingStatus(flow: String): Forwarding {
-        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-        val __boltffi_flow_writer = __boltffi_flow_wire.writer
-        __boltffi_flow_writer.writeString(flow)
-        try {
-            val __boltffi_result = Native.boltffi_method_class_9vmate_ffi4Core17forwarding_status(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size()) ?: throw IllegalStateException("null buffer returned")
-            val __boltffi_reader = WireReader(__boltffi_result)
-            return Forwarding.fromReader(__boltffi_reader)
-        } finally {
-            __boltffi_flow_wire.close()
-        }
-    }
-
-    suspend fun setUpForwarding(flow: String): Forwarding {
-        return boltffiCallAsync(
-            createFuture = {
-                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-                val __boltffi_flow_writer = __boltffi_flow_wire.writer
-                __boltffi_flow_writer.writeString(flow)
-                try {
-                    Native.boltffi_method_class_9vmate_ffi4Core17set_up_forwarding(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size())
-                } finally {
-                    __boltffi_flow_wire.close()
-                }
-            },
-            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core17set_up_forwarding_poll(future, contHandle) },
-            complete = { future ->
-                val __boltffi_result = try { Native.boltffi_async_method_class_9vmate_ffi4Core17set_up_forwarding_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } } ?: throw IllegalStateException("null buffer returned")
-                val __boltffi_reader = WireReader(__boltffi_result)
-                Forwarding.fromReader(__boltffi_reader)
-            },
-            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core17set_up_forwarding_free(future) },
-            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core17set_up_forwarding_cancel(future) },
-        )
-    }
-
-    suspend fun checkForwarding(flow: String): Forwarding {
-        return boltffiCallAsync(
-            createFuture = {
-                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-                val __boltffi_flow_writer = __boltffi_flow_wire.writer
-                __boltffi_flow_writer.writeString(flow)
-                try {
-                    Native.boltffi_method_class_9vmate_ffi4Core16check_forwarding(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size())
-                } finally {
-                    __boltffi_flow_wire.close()
-                }
-            },
-            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core16check_forwarding_poll(future, contHandle) },
-            complete = { future ->
-                val __boltffi_result = try { Native.boltffi_async_method_class_9vmate_ffi4Core16check_forwarding_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } } ?: throw IllegalStateException("null buffer returned")
-                val __boltffi_reader = WireReader(__boltffi_result)
-                Forwarding.fromReader(__boltffi_reader)
-            },
-            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core16check_forwarding_free(future) },
-            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core16check_forwarding_cancel(future) },
-        )
-    }
-
-    fun markForwardingDone(flow: String): Forwarding {
-        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-        val __boltffi_flow_writer = __boltffi_flow_wire.writer
-        __boltffi_flow_writer.writeString(flow)
-        try {
-            val __boltffi_result = Native.boltffi_method_class_9vmate_ffi4Core20mark_forwarding_done(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size()) ?: throw IllegalStateException("null buffer returned")
-            val __boltffi_reader = WireReader(__boltffi_result)
-            return Forwarding.fromReader(__boltffi_reader)
-        } finally {
-            __boltffi_flow_wire.close()
-        }
-    }
-
-    fun openedForwardingConfirm(flow: String): Forwarding {
-        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-        val __boltffi_flow_writer = __boltffi_flow_wire.writer
-        __boltffi_flow_writer.writeString(flow)
-        try {
-            val __boltffi_result = Native.boltffi_method_class_9vmate_ffi4Core25opened_forwarding_confirm(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size()) ?: throw IllegalStateException("null buffer returned")
-            val __boltffi_reader = WireReader(__boltffi_result)
-            return Forwarding.fromReader(__boltffi_reader)
-        } finally {
-            __boltffi_flow_wire.close()
-        }
-    }
-
-    fun ignoreForwardingConfirm(flow: String): Forwarding {
-        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-        val __boltffi_flow_writer = __boltffi_flow_wire.writer
-        __boltffi_flow_writer.writeString(flow)
-        try {
-            val __boltffi_result = Native.boltffi_method_class_9vmate_ffi4Core25ignore_forwarding_confirm(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size()) ?: throw IllegalStateException("null buffer returned")
-            val __boltffi_reader = WireReader(__boltffi_result)
-            return Forwarding.fromReader(__boltffi_reader)
-        } finally {
-            __boltffi_flow_wire.close()
-        }
-    }
-
-    fun noteTypedOtp(flow: String, at: Long): Forwarding {
-        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-        val __boltffi_flow_writer = __boltffi_flow_wire.writer
-        __boltffi_flow_writer.writeString(flow)
-        try {
-            val __boltffi_result = Native.boltffi_method_class_9vmate_ffi4Core14note_typed_otp(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), at) ?: throw IllegalStateException("null buffer returned")
-            val __boltffi_reader = WireReader(__boltffi_result)
-            return Forwarding.fromReader(__boltffi_reader)
-        } finally {
-            __boltffi_flow_wire.close()
-        }
-    }
-
-    fun dismissForwardingHint(flow: String): Forwarding {
-        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-        val __boltffi_flow_writer = __boltffi_flow_wire.writer
-        __boltffi_flow_writer.writeString(flow)
-        try {
-            val __boltffi_result = Native.boltffi_method_class_9vmate_ffi4Core23dismiss_forwarding_hint(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size()) ?: throw IllegalStateException("null buffer returned")
-            val __boltffi_reader = WireReader(__boltffi_result)
-            return Forwarding.fromReader(__boltffi_reader)
-        } finally {
-            __boltffi_flow_wire.close()
-        }
-    }
-
-    suspend fun fetchForwardedOtp(flow: String, since: Long): String? {
-        return boltffiCallAsync(
-            createFuture = {
-                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-                val __boltffi_flow_writer = __boltffi_flow_wire.writer
-                __boltffi_flow_writer.writeString(flow)
-                try {
-                    Native.boltffi_method_class_9vmate_ffi4Core19fetch_forwarded_otp(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), since)
-                } finally {
-                    __boltffi_flow_wire.close()
-                }
-            },
-            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core19fetch_forwarded_otp_poll(future, contHandle) },
-            complete = { future ->
-                val __boltffi_result = try { Native.boltffi_async_method_class_9vmate_ffi4Core19fetch_forwarded_otp_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } } ?: throw IllegalStateException("null buffer returned")
-                val __boltffi_reader = WireReader(__boltffi_result)
-                __boltffi_reader.readOptionalValue({ __boltffi_reader -> __boltffi_reader.readString() })
-            },
-            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core19fetch_forwarded_otp_free(future) },
-            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core19fetch_forwarded_otp_cancel(future) },
-        )
-    }
-
-    suspend fun turnOffForwarding(flow: String) {
-        boltffiCallAsync(
-            createFuture = {
-                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-                val __boltffi_flow_writer = __boltffi_flow_wire.writer
-                __boltffi_flow_writer.writeString(flow)
-                try {
-                    Native.boltffi_method_class_9vmate_ffi4Core19turn_off_forwarding(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size())
-                } finally {
-                    __boltffi_flow_wire.close()
-                }
-            },
-            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core19turn_off_forwarding_poll(future, contHandle) },
-            complete = { future ->
-                try { Native.boltffi_async_method_class_9vmate_ffi4Core19turn_off_forwarding_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } }
-            },
-            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core19turn_off_forwarding_free(future) },
-            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core19turn_off_forwarding_cancel(future) },
-        )
-    }
-
-    suspend fun keepForwarding(flow: String) {
-        boltffiCallAsync(
-            createFuture = {
-                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-                val __boltffi_flow_writer = __boltffi_flow_wire.writer
-                __boltffi_flow_writer.writeString(flow)
-                try {
-                    Native.boltffi_method_class_9vmate_ffi4Core15keep_forwarding(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size())
-                } finally {
-                    __boltffi_flow_wire.close()
-                }
-            },
-            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core15keep_forwarding_poll(future, contHandle) },
-            complete = { future ->
-                try { Native.boltffi_async_method_class_9vmate_ffi4Core15keep_forwarding_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } }
-            },
-            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core15keep_forwarding_free(future) },
-            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core15keep_forwarding_cancel(future) },
-        )
-    }
-
-    suspend fun leaveOldForwarding(flow: String) {
-        boltffiCallAsync(
-            createFuture = {
-                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-                val __boltffi_flow_writer = __boltffi_flow_wire.writer
-                __boltffi_flow_writer.writeString(flow)
-                try {
-                    Native.boltffi_method_class_9vmate_ffi4Core20leave_old_forwarding(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size())
-                } finally {
-                    __boltffi_flow_wire.close()
-                }
-            },
-            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core20leave_old_forwarding_poll(future, contHandle) },
-            complete = { future ->
-                try { Native.boltffi_async_method_class_9vmate_ffi4Core20leave_old_forwarding_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } }
-            },
-            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core20leave_old_forwarding_free(future) },
-            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core20leave_old_forwarding_cancel(future) },
-        )
-    }
-
-    fun handover(flow: String, event: HandoverEvent): List<HandoverEffect> {
-        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-        val __boltffi_flow_writer = __boltffi_flow_wire.writer
-        __boltffi_flow_writer.writeString(flow)
-        val __boltffi_event_wire = WireWriterPool.acquire(event.wireSize())
-        val __boltffi_event_writer = __boltffi_event_wire.writer
-        event.writeTo(__boltffi_event_writer)
-        try {
-            val __boltffi_result = Native.boltffi_method_class_9vmate_ffi4Core8handover(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), __boltffi_event_wire.directBuffer(), __boltffi_event_wire.size()) ?: throw IllegalStateException("null buffer returned")
-            val __boltffi_reader = WireReader(__boltffi_result)
-            return __boltffi_reader.readSequence({ __boltffi_reader -> HandoverEffect.fromReader(__boltffi_reader) })
-        } finally {
-            __boltffi_flow_wire.close()
-            __boltffi_event_wire.close()
-        }
-    }
-
-    suspend fun answerHandover(flow: String, requestId: String, attempt: ULong, limitSecs: UInt) {
-        boltffiCallAsync(
-            createFuture = {
-                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-                val __boltffi_flow_writer = __boltffi_flow_wire.writer
-                __boltffi_flow_writer.writeString(flow)
-                val __boltffi_requestId_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(requestId))
-                val __boltffi_requestId_writer = __boltffi_requestId_wire.writer
-                __boltffi_requestId_writer.writeString(requestId)
-                try {
-                    Native.boltffi_method_class_9vmate_ffi4Core15answer_handover(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), __boltffi_requestId_wire.directBuffer(), __boltffi_requestId_wire.size(), attempt.toLong(), limitSecs.toInt())
-                } finally {
-                    __boltffi_flow_wire.close()
-                    __boltffi_requestId_wire.close()
-                }
-            },
-            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core15answer_handover_poll(future, contHandle) },
-            complete = { future ->
-                try { Native.boltffi_async_method_class_9vmate_ffi4Core15answer_handover_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } }
-            },
-            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core15answer_handover_free(future) },
-            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core15answer_handover_cancel(future) },
-        )
-    }
-
-    suspend fun connectedApps(flow: String): ConnectedApps {
-        return boltffiCallAsync(
-            createFuture = {
-                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-                val __boltffi_flow_writer = __boltffi_flow_wire.writer
-                __boltffi_flow_writer.writeString(flow)
-                try {
-                    Native.boltffi_method_class_9vmate_ffi4Core14connected_apps(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size())
-                } finally {
-                    __boltffi_flow_wire.close()
-                }
-            },
-            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core14connected_apps_poll(future, contHandle) },
-            complete = { future ->
-                val __boltffi_result = try { Native.boltffi_async_method_class_9vmate_ffi4Core14connected_apps_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } } ?: throw IllegalStateException("null buffer returned")
-                val __boltffi_reader = WireReader(__boltffi_result)
-                ConnectedApps.fromReader(__boltffi_reader)
-            },
-            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core14connected_apps_free(future) },
-            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core14connected_apps_cancel(future) },
-        )
-    }
-
-    suspend fun linkPhone(flow: String) {
-        boltffiCallAsync(
-            createFuture = {
-                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-                val __boltffi_flow_writer = __boltffi_flow_wire.writer
-                __boltffi_flow_writer.writeString(flow)
-                try {
-                    Native.boltffi_method_class_9vmate_ffi4Core10link_phone(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size())
-                } finally {
-                    __boltffi_flow_wire.close()
-                }
-            },
-            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core10link_phone_poll(future, contHandle) },
-            complete = { future ->
-                try { Native.boltffi_async_method_class_9vmate_ffi4Core10link_phone_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } }
-            },
-            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core10link_phone_free(future) },
-            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core10link_phone_cancel(future) },
-        )
-    }
-
-    suspend fun createKey(flow: String, outings: Boolean, pairCode: String?, name: String?): NewKey {
-        return boltffiCallAsync(
-            createFuture = {
-                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-                val __boltffi_flow_writer = __boltffi_flow_wire.writer
-                __boltffi_flow_writer.writeString(flow)
-                val __boltffi_pairCode_wire = WireWriterPool.acquire(1 + (pairCode?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0))
-                val __boltffi_pairCode_writer = __boltffi_pairCode_wire.writer
-                __boltffi_pairCode_writer.writeOptionalValue(pairCode, { __boltffi_pairCode_writer, __boltffi_value_0 -> __boltffi_pairCode_writer.writeString(__boltffi_value_0) })
-                val __boltffi_name_wire = WireWriterPool.acquire(1 + (name?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0))
-                val __boltffi_name_writer = __boltffi_name_wire.writer
-                __boltffi_name_writer.writeOptionalValue(name, { __boltffi_name_writer, __boltffi_value_0 -> __boltffi_name_writer.writeString(__boltffi_value_0) })
-                try {
-                    Native.boltffi_method_class_9vmate_ffi4Core10create_key(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), outings, __boltffi_pairCode_wire.directBuffer(), __boltffi_pairCode_wire.size(), __boltffi_name_wire.directBuffer(), __boltffi_name_wire.size())
-                } finally {
-                    __boltffi_flow_wire.close()
-                    __boltffi_pairCode_wire.close()
-                    __boltffi_name_wire.close()
-                }
-            },
-            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core10create_key_poll(future, contHandle) },
-            complete = { future ->
-                val __boltffi_result = try { Native.boltffi_async_method_class_9vmate_ffi4Core10create_key_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } } ?: throw IllegalStateException("null buffer returned")
-                val __boltffi_reader = WireReader(__boltffi_result)
-                NewKey.fromReader(__boltffi_reader)
-            },
-            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core10create_key_free(future) },
-            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core10create_key_cancel(future) },
-        )
-    }
-
-    suspend fun renameKey(flow: String, id: String, name: String) {
-        boltffiCallAsync(
-            createFuture = {
-                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-                val __boltffi_flow_writer = __boltffi_flow_wire.writer
-                __boltffi_flow_writer.writeString(flow)
-                val __boltffi_id_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(id))
-                val __boltffi_id_writer = __boltffi_id_wire.writer
-                __boltffi_id_writer.writeString(id)
-                val __boltffi_name_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(name))
-                val __boltffi_name_writer = __boltffi_name_wire.writer
-                __boltffi_name_writer.writeString(name)
-                try {
-                    Native.boltffi_method_class_9vmate_ffi4Core10rename_key(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), __boltffi_id_wire.directBuffer(), __boltffi_id_wire.size(), __boltffi_name_wire.directBuffer(), __boltffi_name_wire.size())
-                } finally {
-                    __boltffi_flow_wire.close()
-                    __boltffi_id_wire.close()
-                    __boltffi_name_wire.close()
-                }
-            },
-            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core10rename_key_poll(future, contHandle) },
-            complete = { future ->
-                try { Native.boltffi_async_method_class_9vmate_ffi4Core10rename_key_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } }
-            },
-            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core10rename_key_free(future) },
-            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core10rename_key_cancel(future) },
-        )
-    }
-
-    suspend fun pairApp(flow: String, code: String): PairApp? {
-        return boltffiCallAsync(
-            createFuture = {
-                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-                val __boltffi_flow_writer = __boltffi_flow_wire.writer
-                __boltffi_flow_writer.writeString(flow)
-                val __boltffi_code_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(code))
-                val __boltffi_code_writer = __boltffi_code_wire.writer
-                __boltffi_code_writer.writeString(code)
-                try {
-                    Native.boltffi_method_class_9vmate_ffi4Core8pair_app(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), __boltffi_code_wire.directBuffer(), __boltffi_code_wire.size())
-                } finally {
-                    __boltffi_flow_wire.close()
-                    __boltffi_code_wire.close()
-                }
-            },
-            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core8pair_app_poll(future, contHandle) },
-            complete = { future ->
-                val __boltffi_result = try { Native.boltffi_async_method_class_9vmate_ffi4Core8pair_app_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } } ?: throw IllegalStateException("null buffer returned")
-                val __boltffi_reader = WireReader(__boltffi_result)
-                __boltffi_reader.readOptionalValue({ __boltffi_reader -> PairApp.fromReader(__boltffi_reader) })
-            },
-            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core8pair_app_free(future) },
-            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core8pair_app_cancel(future) },
-        )
-    }
-
-    suspend fun revokeKey(flow: String, id: String) {
-        boltffiCallAsync(
-            createFuture = {
-                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-                val __boltffi_flow_writer = __boltffi_flow_wire.writer
-                __boltffi_flow_writer.writeString(flow)
-                val __boltffi_id_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(id))
-                val __boltffi_id_writer = __boltffi_id_wire.writer
-                __boltffi_id_writer.writeString(id)
-                try {
-                    Native.boltffi_method_class_9vmate_ffi4Core10revoke_key(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), __boltffi_id_wire.directBuffer(), __boltffi_id_wire.size())
-                } finally {
-                    __boltffi_flow_wire.close()
-                    __boltffi_id_wire.close()
-                }
-            },
-            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core10revoke_key_poll(future, contHandle) },
-            complete = { future ->
-                try { Native.boltffi_async_method_class_9vmate_ffi4Core10revoke_key_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } }
-            },
-            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core10revoke_key_free(future) },
-            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core10revoke_key_cancel(future) },
-        )
-    }
-
-    suspend fun moveKeys(flow: String, from: String?): UInt {
-        return boltffiCallAsync(
-            createFuture = {
-                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-                val __boltffi_flow_writer = __boltffi_flow_wire.writer
-                __boltffi_flow_writer.writeString(flow)
-                val __boltffi_from_wire = WireWriterPool.acquire(1 + (from?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0))
-                val __boltffi_from_writer = __boltffi_from_wire.writer
-                __boltffi_from_writer.writeOptionalValue(from, { __boltffi_from_writer, __boltffi_value_0 -> __boltffi_from_writer.writeString(__boltffi_value_0) })
-                try {
-                    Native.boltffi_method_class_9vmate_ffi4Core9move_keys(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), __boltffi_from_wire.directBuffer(), __boltffi_from_wire.size())
-                } finally {
-                    __boltffi_flow_wire.close()
-                    __boltffi_from_wire.close()
-                }
-            },
-            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core9move_keys_poll(future, contHandle) },
-            complete = { future ->
-                try { Native.boltffi_async_method_class_9vmate_ffi4Core9move_keys_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } }.toUInt()
-            },
-            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core9move_keys_free(future) },
-            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core9move_keys_cancel(future) },
-        )
-    }
-
-    suspend fun setKeyOutings(flow: String, id: String, outings: Boolean) {
-        boltffiCallAsync(
-            createFuture = {
-                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-                val __boltffi_flow_writer = __boltffi_flow_wire.writer
-                __boltffi_flow_writer.writeString(flow)
-                val __boltffi_id_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(id))
-                val __boltffi_id_writer = __boltffi_id_wire.writer
-                __boltffi_id_writer.writeString(id)
-                try {
-                    Native.boltffi_method_class_9vmate_ffi4Core15set_key_outings(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), __boltffi_id_wire.directBuffer(), __boltffi_id_wire.size(), outings)
-                } finally {
-                    __boltffi_flow_wire.close()
-                    __boltffi_id_wire.close()
-                }
-            },
-            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core15set_key_outings_poll(future, contHandle) },
-            complete = { future ->
-                try { Native.boltffi_async_method_class_9vmate_ffi4Core15set_key_outings_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } }
-            },
-            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core15set_key_outings_free(future) },
-            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core15set_key_outings_cancel(future) },
-        )
-    }
-
-    suspend fun setKeySession(flow: String, id: String, session: Boolean) {
-        boltffiCallAsync(
-            createFuture = {
-                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-                val __boltffi_flow_writer = __boltffi_flow_wire.writer
-                __boltffi_flow_writer.writeString(flow)
-                val __boltffi_id_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(id))
-                val __boltffi_id_writer = __boltffi_id_wire.writer
-                __boltffi_id_writer.writeString(id)
-                try {
-                    Native.boltffi_method_class_9vmate_ffi4Core15set_key_session(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), __boltffi_id_wire.directBuffer(), __boltffi_id_wire.size(), session)
-                } finally {
-                    __boltffi_flow_wire.close()
-                    __boltffi_id_wire.close()
-                }
-            },
-            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core15set_key_session_poll(future, contHandle) },
-            complete = { future ->
-                try { Native.boltffi_async_method_class_9vmate_ffi4Core15set_key_session_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } }
-            },
-            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core15set_key_session_free(future) },
-            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core15set_key_session_cancel(future) },
-        )
-    }
-
-    suspend fun pendingSessionRequests(flow: String): List<SessionRequest> {
-        return boltffiCallAsync(
-            createFuture = {
-                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-                val __boltffi_flow_writer = __boltffi_flow_wire.writer
-                __boltffi_flow_writer.writeString(flow)
-                try {
-                    Native.boltffi_method_class_9vmate_ffi4Core24pending_session_requests(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size())
-                } finally {
-                    __boltffi_flow_wire.close()
-                }
-            },
-            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core24pending_session_requests_poll(future, contHandle) },
-            complete = { future ->
-                val __boltffi_result = try { Native.boltffi_async_method_class_9vmate_ffi4Core24pending_session_requests_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } } ?: throw IllegalStateException("null buffer returned")
-                val __boltffi_reader = WireReader(__boltffi_result)
-                __boltffi_reader.readSequence({ __boltffi_reader -> SessionRequest.fromReader(__boltffi_reader) })
-            },
-            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core24pending_session_requests_free(future) },
-            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core24pending_session_requests_cancel(future) },
-        )
-    }
-
-    suspend fun regnoSharing(flow: String): RegnoSharing {
-        return boltffiCallAsync(
-            createFuture = {
-                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-                val __boltffi_flow_writer = __boltffi_flow_wire.writer
-                __boltffi_flow_writer.writeString(flow)
-                try {
-                    Native.boltffi_method_class_9vmate_ffi4Core13regno_sharing(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size())
-                } finally {
-                    __boltffi_flow_wire.close()
-                }
-            },
-            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core13regno_sharing_poll(future, contHandle) },
-            complete = { future ->
-                RegnoSharing.fromValue(Native.boltffi_async_method_class_9vmate_ffi4Core13regno_sharing_complete(future))
-            },
-            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core13regno_sharing_free(future) },
-            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core13regno_sharing_cancel(future) },
-        )
-    }
-
-    suspend fun askRegnoSharing(flow: String, ask: RegnoAsk): RegnoSharing {
-        return boltffiCallAsync(
-            createFuture = {
-                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-                val __boltffi_flow_writer = __boltffi_flow_wire.writer
-                __boltffi_flow_writer.writeString(flow)
-                try {
-                    Native.boltffi_method_class_9vmate_ffi4Core17ask_regno_sharing(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), ask.value)
-                } finally {
-                    __boltffi_flow_wire.close()
-                }
-            },
-            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core17ask_regno_sharing_poll(future, contHandle) },
-            complete = { future ->
-                RegnoSharing.fromValue(try { Native.boltffi_async_method_class_9vmate_ffi4Core17ask_regno_sharing_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } })
-            },
-            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core17ask_regno_sharing_free(future) },
-            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core17ask_regno_sharing_cancel(future) },
-        )
-    }
-
-    suspend fun setRegnoSharing(flow: String, answer: RegnoAnswer): RegnoSharing {
-        return boltffiCallAsync(
-            createFuture = {
-                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-                val __boltffi_flow_writer = __boltffi_flow_wire.writer
-                __boltffi_flow_writer.writeString(flow)
-                try {
-                    Native.boltffi_method_class_9vmate_ffi4Core17set_regno_sharing(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), answer.value)
-                } finally {
-                    __boltffi_flow_wire.close()
-                }
-            },
-            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core17set_regno_sharing_poll(future, contHandle) },
-            complete = { future ->
-                RegnoSharing.fromValue(try { Native.boltffi_async_method_class_9vmate_ffi4Core17set_regno_sharing_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } })
-            },
-            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core17set_regno_sharing_free(future) },
-            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core17set_regno_sharing_cancel(future) },
-        )
-    }
-
-    suspend fun serverAccount(flow: String): ServerAccount {
-        return boltffiCallAsync(
-            createFuture = {
-                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-                val __boltffi_flow_writer = __boltffi_flow_wire.writer
-                __boltffi_flow_writer.writeString(flow)
-                try {
-                    Native.boltffi_method_class_9vmate_ffi4Core14server_account(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size())
-                } finally {
-                    __boltffi_flow_wire.close()
-                }
-            },
-            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core14server_account_poll(future, contHandle) },
-            complete = { future ->
-                val __boltffi_result = try { Native.boltffi_async_method_class_9vmate_ffi4Core14server_account_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } } ?: throw IllegalStateException("null buffer returned")
-                val __boltffi_reader = WireReader(__boltffi_result)
-                ServerAccount.fromReader(__boltffi_reader)
-            },
-            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core14server_account_free(future) },
-            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core14server_account_cancel(future) },
-        )
-    }
-
-    suspend fun serverSignIns(flow: String): List<ServerSignIn> {
-        return boltffiCallAsync(
-            createFuture = {
-                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-                val __boltffi_flow_writer = __boltffi_flow_wire.writer
-                __boltffi_flow_writer.writeString(flow)
-                try {
-                    Native.boltffi_method_class_9vmate_ffi4Core15server_sign_ins(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size())
-                } finally {
-                    __boltffi_flow_wire.close()
-                }
-            },
-            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core15server_sign_ins_poll(future, contHandle) },
-            complete = { future ->
-                val __boltffi_result = try { Native.boltffi_async_method_class_9vmate_ffi4Core15server_sign_ins_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } } ?: throw IllegalStateException("null buffer returned")
-                val __boltffi_reader = WireReader(__boltffi_result)
-                __boltffi_reader.readSequence({ __boltffi_reader -> ServerSignIn.fromReader(__boltffi_reader) })
-            },
-            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core15server_sign_ins_free(future) },
-            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core15server_sign_ins_cancel(future) },
-        )
-    }
-
-    suspend fun serverDevice(flow: String): ServerDevice {
-        return boltffiCallAsync(
-            createFuture = {
-                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-                val __boltffi_flow_writer = __boltffi_flow_wire.writer
-                __boltffi_flow_writer.writeString(flow)
-                try {
-                    Native.boltffi_method_class_9vmate_ffi4Core13server_device(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size())
-                } finally {
-                    __boltffi_flow_wire.close()
-                }
-            },
-            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core13server_device_poll(future, contHandle) },
-            complete = { future ->
-                val __boltffi_result = try { Native.boltffi_async_method_class_9vmate_ffi4Core13server_device_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } } ?: throw IllegalStateException("null buffer returned")
-                val __boltffi_reader = WireReader(__boltffi_result)
-                ServerDevice.fromReader(__boltffi_reader)
-            },
-            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core13server_device_free(future) },
-            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core13server_device_cancel(future) },
-        )
-    }
-
-    suspend fun forwardingPhones(flow: String): List<MailPhone> {
-        return boltffiCallAsync(
-            createFuture = {
-                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-                val __boltffi_flow_writer = __boltffi_flow_wire.writer
-                __boltffi_flow_writer.writeString(flow)
-                try {
-                    Native.boltffi_method_class_9vmate_ffi4Core17forwarding_phones(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size())
-                } finally {
-                    __boltffi_flow_wire.close()
-                }
-            },
-            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core17forwarding_phones_poll(future, contHandle) },
-            complete = { future ->
-                val __boltffi_result = try { Native.boltffi_async_method_class_9vmate_ffi4Core17forwarding_phones_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } } ?: throw IllegalStateException("null buffer returned")
-                val __boltffi_reader = WireReader(__boltffi_result)
-                __boltffi_reader.readSequence({ __boltffi_reader -> MailPhone.fromReader(__boltffi_reader) })
-            },
-            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core17forwarding_phones_free(future) },
-            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core17forwarding_phones_cancel(future) },
-        )
-    }
-
-    suspend fun removePhone(flow: String, id: String) {
-        boltffiCallAsync(
-            createFuture = {
-                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-                val __boltffi_flow_writer = __boltffi_flow_wire.writer
-                __boltffi_flow_writer.writeString(flow)
-                val __boltffi_id_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(id))
-                val __boltffi_id_writer = __boltffi_id_wire.writer
-                __boltffi_id_writer.writeString(id)
-                try {
-                    Native.boltffi_method_class_9vmate_ffi4Core12remove_phone(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), __boltffi_id_wire.directBuffer(), __boltffi_id_wire.size())
-                } finally {
-                    __boltffi_flow_wire.close()
-                    __boltffi_id_wire.close()
-                }
-            },
-            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core12remove_phone_poll(future, contHandle) },
-            complete = { future ->
-                try { Native.boltffi_async_method_class_9vmate_ffi4Core12remove_phone_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } }
-            },
-            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core12remove_phone_free(future) },
-            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core12remove_phone_cancel(future) },
-        )
-    }
-
-    suspend fun sendServerSemester(flow: String) {
-        boltffiCallAsync(
-            createFuture = {
-                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-                val __boltffi_flow_writer = __boltffi_flow_wire.writer
-                __boltffi_flow_writer.writeString(flow)
-                try {
-                    Native.boltffi_method_class_9vmate_ffi4Core20send_server_semester(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size())
-                } finally {
-                    __boltffi_flow_wire.close()
-                }
-            },
-            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core20send_server_semester_poll(future, contHandle) },
-            complete = { future ->
-                try { Native.boltffi_async_method_class_9vmate_ffi4Core20send_server_semester_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } }
-            },
-            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core20send_server_semester_free(future) },
-            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core20send_server_semester_cancel(future) },
-        )
-    }
-
-    suspend fun setServerStorage(flow: String, enabled: Boolean) {
-        boltffiCallAsync(
-            createFuture = {
-                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-                val __boltffi_flow_writer = __boltffi_flow_wire.writer
-                __boltffi_flow_writer.writeString(flow)
-                try {
-                    Native.boltffi_method_class_9vmate_ffi4Core18set_server_storage(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), enabled)
-                } finally {
-                    __boltffi_flow_wire.close()
-                }
-            },
-            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core18set_server_storage_poll(future, contHandle) },
-            complete = { future ->
-                try { Native.boltffi_async_method_class_9vmate_ffi4Core18set_server_storage_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } }
-            },
-            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core18set_server_storage_free(future) },
-            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core18set_server_storage_cancel(future) },
-        )
-    }
-
-    suspend fun setVaultOptions(flow: String, options: VaultOptions) {
-        boltffiCallAsync(
-            createFuture = {
-                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-                val __boltffi_flow_writer = __boltffi_flow_wire.writer
-                __boltffi_flow_writer.writeString(flow)
-                val __boltffi_options_wire = WireWriterPool.acquire(options.wireSize())
-                val __boltffi_options_writer = __boltffi_options_wire.writer
-                options.writeTo(__boltffi_options_writer)
-                try {
-                    Native.boltffi_method_class_9vmate_ffi4Core17set_vault_options(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), __boltffi_options_wire.directBuffer(), __boltffi_options_wire.size())
-                } finally {
-                    __boltffi_flow_wire.close()
-                    __boltffi_options_wire.close()
-                }
-            },
-            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core17set_vault_options_poll(future, contHandle) },
-            complete = { future ->
-                try { Native.boltffi_async_method_class_9vmate_ffi4Core17set_vault_options_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } }
-            },
-            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core17set_vault_options_free(future) },
-            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core17set_vault_options_cancel(future) },
-        )
-    }
-
-    suspend fun saveServerPassword(flow: String, gmail: GmailGrant?) {
-        boltffiCallAsync(
-            createFuture = {
-                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-                val __boltffi_flow_writer = __boltffi_flow_wire.writer
-                __boltffi_flow_writer.writeString(flow)
-                val __boltffi_gmail_wire = WireWriterPool.acquire(1 + (gmail?.let { __boltffi_value_0 -> __boltffi_value_0.wireSize() } ?: 0))
-                val __boltffi_gmail_writer = __boltffi_gmail_wire.writer
-                __boltffi_gmail_writer.writeOptionalValue(gmail, { __boltffi_gmail_writer, __boltffi_value_0 -> __boltffi_value_0.writeTo(__boltffi_gmail_writer) })
-                try {
-                    Native.boltffi_method_class_9vmate_ffi4Core20save_server_password(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), __boltffi_gmail_wire.directBuffer(), __boltffi_gmail_wire.size())
-                } finally {
-                    __boltffi_flow_wire.close()
-                    __boltffi_gmail_wire.close()
-                }
-            },
-            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core20save_server_password_poll(future, contHandle) },
-            complete = { future ->
-                try { Native.boltffi_async_method_class_9vmate_ffi4Core20save_server_password_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } }
-            },
-            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core20save_server_password_free(future) },
-            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core20save_server_password_cancel(future) },
-        )
-    }
-
-    suspend fun resendServerPassword(flow: String, gmail: GmailGrant?): Boolean {
-        return boltffiCallAsync(
-            createFuture = {
-                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-                val __boltffi_flow_writer = __boltffi_flow_wire.writer
-                __boltffi_flow_writer.writeString(flow)
-                val __boltffi_gmail_wire = WireWriterPool.acquire(1 + (gmail?.let { __boltffi_value_0 -> __boltffi_value_0.wireSize() } ?: 0))
-                val __boltffi_gmail_writer = __boltffi_gmail_wire.writer
-                __boltffi_gmail_writer.writeOptionalValue(gmail, { __boltffi_gmail_writer, __boltffi_value_0 -> __boltffi_value_0.writeTo(__boltffi_gmail_writer) })
-                try {
-                    Native.boltffi_method_class_9vmate_ffi4Core22resend_server_password(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), __boltffi_gmail_wire.directBuffer(), __boltffi_gmail_wire.size())
-                } finally {
-                    __boltffi_flow_wire.close()
-                    __boltffi_gmail_wire.close()
-                }
-            },
-            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core22resend_server_password_poll(future, contHandle) },
-            complete = { future ->
-                try { Native.boltffi_async_method_class_9vmate_ffi4Core22resend_server_password_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } }
-            },
-            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core22resend_server_password_free(future) },
-            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core22resend_server_password_cancel(future) },
-        )
-    }
-
-    suspend fun forgetServerPassword(flow: String) {
-        boltffiCallAsync(
-            createFuture = {
-                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-                val __boltffi_flow_writer = __boltffi_flow_wire.writer
-                __boltffi_flow_writer.writeString(flow)
-                try {
-                    Native.boltffi_method_class_9vmate_ffi4Core22forget_server_password(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size())
-                } finally {
-                    __boltffi_flow_wire.close()
-                }
-            },
-            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core22forget_server_password_poll(future, contHandle) },
-            complete = { future ->
-                try { Native.boltffi_async_method_class_9vmate_ffi4Core22forget_server_password_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } }
-            },
-            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core22forget_server_password_free(future) },
-            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core22forget_server_password_cancel(future) },
-        )
-    }
-
-    suspend fun signOutOfServer(flow: String, everywhere: Boolean) {
-        boltffiCallAsync(
-            createFuture = {
-                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-                val __boltffi_flow_writer = __boltffi_flow_wire.writer
-                __boltffi_flow_writer.writeString(flow)
-                try {
-                    Native.boltffi_method_class_9vmate_ffi4Core18sign_out_of_server(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), everywhere)
-                } finally {
-                    __boltffi_flow_wire.close()
-                }
-            },
-            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core18sign_out_of_server_poll(future, contHandle) },
-            complete = { future ->
-                try { Native.boltffi_async_method_class_9vmate_ffi4Core18sign_out_of_server_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } }
-            },
-            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core18sign_out_of_server_free(future) },
-            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core18sign_out_of_server_cancel(future) },
-        )
-    }
-
-    suspend fun deleteServerAccount(flow: String) {
-        boltffiCallAsync(
-            createFuture = {
-                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-                val __boltffi_flow_writer = __boltffi_flow_wire.writer
-                __boltffi_flow_writer.writeString(flow)
-                try {
-                    Native.boltffi_method_class_9vmate_ffi4Core21delete_server_account(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size())
-                } finally {
-                    __boltffi_flow_wire.close()
-                }
-            },
-            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core21delete_server_account_poll(future, contHandle) },
-            complete = { future ->
-                try { Native.boltffi_async_method_class_9vmate_ffi4Core21delete_server_account_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } }
-            },
-            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core21delete_server_account_free(future) },
-            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core21delete_server_account_cancel(future) },
-        )
-    }
-
-    suspend fun clearServerSignIns(flow: String): Boolean {
-        return boltffiCallAsync(
-            createFuture = {
-                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-                val __boltffi_flow_writer = __boltffi_flow_wire.writer
-                __boltffi_flow_writer.writeString(flow)
-                try {
-                    Native.boltffi_method_class_9vmate_ffi4Core21clear_server_sign_ins(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size())
-                } finally {
-                    __boltffi_flow_wire.close()
-                }
-            },
-            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core21clear_server_sign_ins_poll(future, contHandle) },
-            complete = { future ->
-                try { Native.boltffi_async_method_class_9vmate_ffi4Core21clear_server_sign_ins_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } }
-            },
-            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core21clear_server_sign_ins_free(future) },
-            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core21clear_server_sign_ins_cancel(future) },
-        )
-    }
-
-    suspend fun clearServerSession(flow: String) {
-        boltffiCallAsync(
-            createFuture = {
-                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-                val __boltffi_flow_writer = __boltffi_flow_wire.writer
-                __boltffi_flow_writer.writeString(flow)
-                try {
-                    Native.boltffi_method_class_9vmate_ffi4Core20clear_server_session(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size())
-                } finally {
-                    __boltffi_flow_wire.close()
-                }
-            },
-            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core20clear_server_session_poll(future, contHandle) },
-            complete = { future ->
-                try { Native.boltffi_async_method_class_9vmate_ffi4Core20clear_server_session_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } }
-            },
-            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core20clear_server_session_free(future) },
-            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core20clear_server_session_cancel(future) },
-        )
-    }
-
-    suspend fun removeForwardingPhone(flow: String, id: String) {
-        boltffiCallAsync(
-            createFuture = {
-                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-                val __boltffi_flow_writer = __boltffi_flow_wire.writer
-                __boltffi_flow_writer.writeString(flow)
-                val __boltffi_id_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(id))
-                val __boltffi_id_writer = __boltffi_id_wire.writer
-                __boltffi_id_writer.writeString(id)
-                try {
-                    Native.boltffi_method_class_9vmate_ffi4Core23remove_forwarding_phone(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), __boltffi_id_wire.directBuffer(), __boltffi_id_wire.size())
-                } finally {
-                    __boltffi_flow_wire.close()
-                    __boltffi_id_wire.close()
-                }
-            },
-            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core23remove_forwarding_phone_poll(future, contHandle) },
-            complete = { future ->
-                try { Native.boltffi_async_method_class_9vmate_ffi4Core23remove_forwarding_phone_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } }
-            },
-            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core23remove_forwarding_phone_free(future) },
-            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core23remove_forwarding_phone_cancel(future) },
-        )
-    }
-
-    suspend fun deleteForwardingEverywhere(flow: String) {
-        boltffiCallAsync(
-            createFuture = {
-                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-                val __boltffi_flow_writer = __boltffi_flow_wire.writer
-                __boltffi_flow_writer.writeString(flow)
-                try {
-                    Native.boltffi_method_class_9vmate_ffi4Core28delete_forwarding_everywhere(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size())
-                } finally {
-                    __boltffi_flow_wire.close()
-                }
-            },
-            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core28delete_forwarding_everywhere_poll(future, contHandle) },
-            complete = { future ->
-                try { Native.boltffi_async_method_class_9vmate_ffi4Core28delete_forwarding_everywhere_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } }
-            },
-            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core28delete_forwarding_everywhere_free(future) },
-            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core28delete_forwarding_everywhere_cancel(future) },
-        )
-    }
-
-    suspend fun deleteServerDevice(flow: String): Boolean {
-        return boltffiCallAsync(
-            createFuture = {
-                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-                val __boltffi_flow_writer = __boltffi_flow_wire.writer
-                __boltffi_flow_writer.writeString(flow)
-                try {
-                    Native.boltffi_method_class_9vmate_ffi4Core20delete_server_device(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size())
-                } finally {
-                    __boltffi_flow_wire.close()
-                }
-            },
-            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core20delete_server_device_poll(future, contHandle) },
-            complete = { future ->
-                try { Native.boltffi_async_method_class_9vmate_ffi4Core20delete_server_device_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } }
-            },
-            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core20delete_server_device_free(future) },
-            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core20delete_server_device_cancel(future) },
-        )
-    }
-
-    suspend fun devClearSession(flow: String) {
-        boltffiCallAsync(
-            createFuture = {
-                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-                val __boltffi_flow_writer = __boltffi_flow_wire.writer
-                __boltffi_flow_writer.writeString(flow)
-                try {
-                    Native.boltffi_method_class_9vmate_ffi4Core17dev_clear_session(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size())
-                } finally {
-                    __boltffi_flow_wire.close()
-                }
-            },
-            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core17dev_clear_session_poll(future, contHandle) },
-            complete = { future ->
-                try { Native.boltffi_async_method_class_9vmate_ffi4Core17dev_clear_session_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } }
-            },
-            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core17dev_clear_session_free(future) },
-            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core17dev_clear_session_cancel(future) },
-        )
-    }
-
-    suspend fun devSetAccount(flow: String, username: String, password: String) {
-        boltffiCallAsync(
-            createFuture = {
-                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-                val __boltffi_flow_writer = __boltffi_flow_wire.writer
-                __boltffi_flow_writer.writeString(flow)
-                val __boltffi_username_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(username))
-                val __boltffi_username_writer = __boltffi_username_wire.writer
-                __boltffi_username_writer.writeString(username)
-                val __boltffi_password_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(password))
-                val __boltffi_password_writer = __boltffi_password_wire.writer
-                __boltffi_password_writer.writeString(password)
-                try {
-                    Native.boltffi_method_class_9vmate_ffi4Core15dev_set_account(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), __boltffi_username_wire.directBuffer(), __boltffi_username_wire.size(), __boltffi_password_wire.directBuffer(), __boltffi_password_wire.size())
-                } finally {
-                    __boltffi_flow_wire.close()
-                    __boltffi_username_wire.close()
-                    __boltffi_password_wire.close()
-                }
-            },
-            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core15dev_set_account_poll(future, contHandle) },
-            complete = { future ->
-                try { Native.boltffi_async_method_class_9vmate_ffi4Core15dev_set_account_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } }
-            },
-            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core15dev_set_account_free(future) },
-            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core15dev_set_account_cancel(future) },
-        )
-    }
-
-    fun devClearCache(flow: String, scope: CacheScope) {
-        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-        val __boltffi_flow_writer = __boltffi_flow_wire.writer
-        __boltffi_flow_writer.writeString(flow)
-        try {
-            try { Native.boltffi_method_class_9vmate_ffi4Core15dev_clear_cache(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), scope.value) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } }
-        } finally {
-            __boltffi_flow_wire.close()
-        }
-    }
-
-    fun devResetSemester(flow: String) {
-        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-        val __boltffi_flow_writer = __boltffi_flow_wire.writer
-        __boltffi_flow_writer.writeString(flow)
-        try {
-            try { Native.boltffi_method_class_9vmate_ffi4Core18dev_reset_semester(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size()) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } }
-        } finally {
-            __boltffi_flow_wire.close()
-        }
-    }
-
-    fun devClearAttendance(flow: String): Boolean {
-        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-        val __boltffi_flow_writer = __boltffi_flow_wire.writer
-        __boltffi_flow_writer.writeString(flow)
-        try {
-            return try { Native.boltffi_method_class_9vmate_ffi4Core20dev_clear_attendance(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size()) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } }
-        } finally {
-            __boltffi_flow_wire.close()
-        }
-    }
-
-    fun devDropLatestHistory(flow: String): UInt {
-        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-        val __boltffi_flow_writer = __boltffi_flow_wire.writer
-        __boltffi_flow_writer.writeString(flow)
-        try {
-            return try { Native.boltffi_method_class_9vmate_ffi4Core23dev_drop_latest_history(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size()) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } }.toUInt()
-        } finally {
-            __boltffi_flow_wire.close()
-        }
-    }
-
-    fun devSimulateChanges(flow: String): UInt {
-        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-        val __boltffi_flow_writer = __boltffi_flow_wire.writer
-        __boltffi_flow_writer.writeString(flow)
-        try {
-            return try { Native.boltffi_method_class_9vmate_ffi4Core20dev_simulate_changes(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size()) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } }.toUInt()
-        } finally {
-            __boltffi_flow_wire.close()
-        }
-    }
-
-    suspend fun devCookieEditorJson(flow: String): String? {
-        return boltffiCallAsync(
-            createFuture = {
-                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-                val __boltffi_flow_writer = __boltffi_flow_wire.writer
-                __boltffi_flow_writer.writeString(flow)
-                try {
-                    Native.boltffi_method_class_9vmate_ffi4Core22dev_cookie_editor_json(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size())
-                } finally {
-                    __boltffi_flow_wire.close()
-                }
-            },
-            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core22dev_cookie_editor_json_poll(future, contHandle) },
-            complete = { future ->
-                val __boltffi_result = try { Native.boltffi_async_method_class_9vmate_ffi4Core22dev_cookie_editor_json_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } } ?: throw IllegalStateException("null buffer returned")
-                val __boltffi_reader = WireReader(__boltffi_result)
-                __boltffi_reader.readOptionalValue({ __boltffi_reader -> __boltffi_reader.readString() })
-            },
-            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core22dev_cookie_editor_json_free(future) },
-            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core22dev_cookie_editor_json_cancel(future) },
-        )
-    }
-
     fun devForwardingServer(flow: String): String {
         val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
         val __boltffi_flow_writer = __boltffi_flow_wire.writer
@@ -25908,19 +25459,31 @@ class Core internal constructor(private val __boltffi_handle: java.util.concurre
         }
     }
 
-    fun devSetForwardingServer(flow: String, url: String?) {
-        val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
-        val __boltffi_flow_writer = __boltffi_flow_wire.writer
-        __boltffi_flow_writer.writeString(flow)
-        val __boltffi_url_wire = WireWriterPool.acquire(1 + (url?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0))
-        val __boltffi_url_writer = __boltffi_url_wire.writer
-        __boltffi_url_writer.writeOptionalValue(url, { __boltffi_url_writer, __boltffi_value_0 -> __boltffi_url_writer.writeString(__boltffi_value_0) })
-        try {
-            try { Native.boltffi_method_class_9vmate_ffi4Core25dev_set_forwarding_server(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), __boltffi_url_wire.directBuffer(), __boltffi_url_wire.size()) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } }
-        } finally {
-            __boltffi_flow_wire.close()
-            __boltffi_url_wire.close()
-        }
+    suspend fun devAction(flow: String, action: DevAction): DevOutcome {
+        return boltffiCallAsync(
+            createFuture = {
+                val __boltffi_flow_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(flow))
+                val __boltffi_flow_writer = __boltffi_flow_wire.writer
+                __boltffi_flow_writer.writeString(flow)
+                val __boltffi_action_wire = WireWriterPool.acquire(action.wireSize())
+                val __boltffi_action_writer = __boltffi_action_wire.writer
+                action.writeTo(__boltffi_action_writer)
+                try {
+                    Native.boltffi_method_class_9vmate_ffi4Core10dev_action(this.boltffiHandle(), __boltffi_flow_wire.directBuffer(), __boltffi_flow_wire.size(), __boltffi_action_wire.directBuffer(), __boltffi_action_wire.size())
+                } finally {
+                    __boltffi_flow_wire.close()
+                    __boltffi_action_wire.close()
+                }
+            },
+            poll = { future, contHandle -> Native.boltffi_async_method_class_9vmate_ffi4Core10dev_action_poll(future, contHandle) },
+            complete = { future ->
+                val __boltffi_result = try { Native.boltffi_async_method_class_9vmate_ffi4Core10dev_action_complete(future) } catch (__boltffi_error: BoltFfiErrorBufferException) { run { val __boltffi_error_reader = WireReader(__boltffi_error.bytes); throw CoreError.fromReader(__boltffi_error_reader) } } ?: throw IllegalStateException("null buffer returned")
+                val __boltffi_reader = WireReader(__boltffi_result)
+                DevOutcome.fromReader(__boltffi_reader)
+            },
+            free = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core10dev_action_free(future) },
+            cancel = { future -> Native.boltffi_async_method_class_9vmate_ffi4Core10dev_action_cancel(future) },
+        )
     }
 }
 
@@ -26348,69 +25911,6 @@ fun activeMessMenu(docs: List<Doc>): Doc? {
 }
 
 /**
- * To finish at `goal`% with `attended` of `held` and `left` still to come:
- * how many must be attended (none when attending all still falls short) and
- * how many can be missed. Strict arithmetic at the chosen goal.
- */
-fun attendanceGoalSplit(goal: Int, attended: Int, held: Int, left: Int): GoalSplit {
-    val __boltffi_result = Native.boltffi_function_12vmate_domain21attendance_goal_split(goal, attended, held, left) ?: throw IllegalStateException("null buffer returned")
-    val __boltffi_reader = WireReader(__boltffi_result)
-    return GoalSplit.fromReader(__boltffi_reader)
-}
-
-/**
- * The problems with a general outing, by field, as of unix ms `at_ms` (read in India).
- */
-fun checkGeneralOuting(rules: GeneralOutingRules, place: String, purpose: String, leaving: OutingMoment, returning: OutingMoment, atMs: Long): GeneralOutingCheck {
-    val __boltffi_rules_wire = WireWriterPool.acquire(rules.wireSize())
-    val __boltffi_rules_writer = __boltffi_rules_wire.writer
-    rules.writeTo(__boltffi_rules_writer)
-    val __boltffi_place_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(place))
-    val __boltffi_place_writer = __boltffi_place_wire.writer
-    __boltffi_place_writer.writeString(place)
-    val __boltffi_purpose_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(purpose))
-    val __boltffi_purpose_writer = __boltffi_purpose_wire.writer
-    __boltffi_purpose_writer.writeString(purpose)
-    try {
-        val __boltffi_result = Native.boltffi_function_12vmate_domain20check_general_outing(__boltffi_rules_wire.directBuffer(), __boltffi_rules_wire.size(), __boltffi_place_wire.directBuffer(), __boltffi_place_wire.size(), __boltffi_purpose_wire.directBuffer(), __boltffi_purpose_wire.size(), leaving.toDirectBuffer(), returning.toDirectBuffer(), atMs) ?: throw IllegalStateException("null buffer returned")
-        val __boltffi_reader = WireReader(__boltffi_result)
-        return GeneralOutingCheck.fromReader(__boltffi_reader)
-    } finally {
-        __boltffi_rules_wire.close()
-        __boltffi_place_wire.close()
-        __boltffi_purpose_wire.close()
-    }
-}
-
-/**
- * The problems with a weekend outing, by field, as of `at_ms`'s day in India.
- */
-fun checkWeekendOuting(rules: WeekendOutingRules, purpose: String, day: Int?, contact: String, atMs: Long): WeekendOutingCheck {
-    val __boltffi_rules_wire = WireWriterPool.acquire(rules.wireSize())
-    val __boltffi_rules_writer = __boltffi_rules_wire.writer
-    rules.writeTo(__boltffi_rules_writer)
-    val __boltffi_purpose_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(purpose))
-    val __boltffi_purpose_writer = __boltffi_purpose_wire.writer
-    __boltffi_purpose_writer.writeString(purpose)
-    val __boltffi_day_wire = WireWriterPool.acquire(if (day == null) 1 else 5)
-    val __boltffi_day_writer = __boltffi_day_wire.writer
-    __boltffi_day_writer.writeOptionalI32(day)
-    val __boltffi_contact_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(contact))
-    val __boltffi_contact_writer = __boltffi_contact_wire.writer
-    __boltffi_contact_writer.writeString(contact)
-    try {
-        val __boltffi_result = Native.boltffi_function_12vmate_domain20check_weekend_outing(__boltffi_rules_wire.directBuffer(), __boltffi_rules_wire.size(), __boltffi_purpose_wire.directBuffer(), __boltffi_purpose_wire.size(), __boltffi_day_wire.directBuffer(), __boltffi_day_wire.size(), __boltffi_contact_wire.directBuffer(), __boltffi_contact_wire.size(), atMs) ?: throw IllegalStateException("null buffer returned")
-        val __boltffi_reader = WireReader(__boltffi_result)
-        return WeekendOutingCheck.fromReader(__boltffi_reader)
-    } finally {
-        __boltffi_rules_wire.close()
-        __boltffi_purpose_wire.close()
-        __boltffi_day_wire.close()
-        __boltffi_contact_wire.close()
-    }
-}
-
-/**
  * The meal being served at `minute` of the day, else the next one; None after dinner.
  */
 fun currentOrNextMeal(minute: Int, windows: List<MealWindow>): Meal? {
@@ -26541,43 +26041,6 @@ fun encodeSavedFiles(files: List<StoredSavedFile>): String {
 }
 
 /**
- * Whether `paper` is written already at unix ms `at_ms` (read in India).
- */
-fun examPaperDone(paper: ScheduledPaper, atMs: Long): Boolean {
-    val __boltffi_paper_wire = WireWriterPool.acquire(paper.wireSize())
-    val __boltffi_paper_writer = __boltffi_paper_wire.writer
-    paper.writeTo(__boltffi_paper_writer)
-    try {
-        return Native.boltffi_function_12vmate_domain15exam_paper_done(__boltffi_paper_wire.directBuffer(), __boltffi_paper_wire.size(), atMs)
-    } finally {
-        __boltffi_paper_wire.close()
-    }
-}
-
-/**
- * Where the general outing form starts, opened at unix ms `at_ms`.
- */
-fun generalOutingTimes(rules: GeneralOutingRules, atMs: Long): GeneralOutingTimes {
-    val __boltffi_rules_wire = WireWriterPool.acquire(rules.wireSize())
-    val __boltffi_rules_writer = __boltffi_rules_wire.writer
-    rules.writeTo(__boltffi_rules_writer)
-    try {
-        val __boltffi_result = Native.boltffi_function_12vmate_domain20general_outing_times(__boltffi_rules_wire.directBuffer(), __boltffi_rules_wire.size(), atMs) ?: throw IllegalStateException("null buffer returned")
-        val __boltffi_reader = WireReader(__boltffi_result)
-        return GeneralOutingTimes.fromReader(__boltffi_reader)
-    } finally {
-        __boltffi_rules_wire.close()
-    }
-}
-
-/**
- * The last day the return date picker offers for a trip leaving on `day`.
- */
-fun generalReturnLastDay(day: Int): Int {
-    return Native.boltffi_function_12vmate_domain23general_return_last_day(day)
-}
-
-/**
  * [`LEGACY_PREF_KEYS`], for Kotlin to read.
  */
 fun legacyPrefKeys(): List<String> {
@@ -26679,36 +26142,6 @@ fun pageIdName(page: PageId): String {
 }
 
 /**
- * The planner: the semester GPA of `courses`, the CGPA after it from
- * `cgpa` over `completed_credits` (as typed), and what `target` (else
- * the next quarter point) needs.
- */
-fun planGpa(courses: List<PlannedCourse>, cgpa: String, completedCredits: String, target: Double?): GpaPlan {
-    val __boltffi_courses_wire = WireWriterPool.acquire(4 + courses.sumOf { __boltffi_value_0 -> val __boltffi_size: kotlin.Int = __boltffi_value_0.wireSize(); __boltffi_size })
-    val __boltffi_courses_writer = __boltffi_courses_wire.writer
-    __boltffi_courses_writer.writeSequence(courses, courses.size, { __boltffi_courses_writer, __boltffi_value_0 -> __boltffi_value_0.writeTo(__boltffi_courses_writer) })
-    val __boltffi_cgpa_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(cgpa))
-    val __boltffi_cgpa_writer = __boltffi_cgpa_wire.writer
-    __boltffi_cgpa_writer.writeString(cgpa)
-    val __boltffi_completedCredits_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(completedCredits))
-    val __boltffi_completedCredits_writer = __boltffi_completedCredits_wire.writer
-    __boltffi_completedCredits_writer.writeString(completedCredits)
-    val __boltffi_target_wire = WireWriterPool.acquire(if (target == null) 1 else 9)
-    val __boltffi_target_writer = __boltffi_target_wire.writer
-    __boltffi_target_writer.writeOptionalF64(target)
-    try {
-        val __boltffi_result = Native.boltffi_function_12vmate_domain8plan_gpa(__boltffi_courses_wire.directBuffer(), __boltffi_courses_wire.size(), __boltffi_cgpa_wire.directBuffer(), __boltffi_cgpa_wire.size(), __boltffi_completedCredits_wire.directBuffer(), __boltffi_completedCredits_wire.size(), __boltffi_target_wire.directBuffer(), __boltffi_target_wire.size()) ?: throw IllegalStateException("null buffer returned")
-        val __boltffi_reader = WireReader(__boltffi_result)
-        return GpaPlan.fromReader(__boltffi_reader)
-    } finally {
-        __boltffi_courses_wire.close()
-        __boltffi_cgpa_wire.close()
-        __boltffi_completedCredits_wire.close()
-        __boltffi_target_wire.close()
-    }
-}
-
-/**
  * [`Problem::of`] for Kotlin, which passes the `CoreException` it caught.
  */
 fun problemOf(error: CoreError, flow: String, server: Boolean): Problem {
@@ -26739,24 +26172,6 @@ fun problemToasts(problem: Problem, showBackgroundErrors: Boolean): Boolean {
         return Native.boltffi_function_12vmate_domain14problem_toasts(__boltffi_problem_wire.directBuffer(), __boltffi_problem_wire.size(), showBackgroundErrors)
     } finally {
         __boltffi_problem_wire.close()
-    }
-}
-
-/**
- * Exact attendance percentage (not VTOP's rounded figure) and 75% standing
- * after attending `attend`, missing `skip`, and turning `od` absences into
- * present (sessions for labs).
- */
-fun projectAttendance(course: AttendanceCourse, attend: Int, skip: Int, od: Int): AttendanceProjection {
-    val __boltffi_course_wire = WireWriterPool.acquire(course.wireSize())
-    val __boltffi_course_writer = __boltffi_course_wire.writer
-    course.writeTo(__boltffi_course_writer)
-    try {
-        val __boltffi_result = Native.boltffi_function_12vmate_domain18project_attendance(__boltffi_course_wire.directBuffer(), __boltffi_course_wire.size(), attend, skip, od) ?: throw IllegalStateException("null buffer returned")
-        val __boltffi_reader = WireReader(__boltffi_result)
-        return AttendanceProjection.fromReader(__boltffi_reader)
-    } finally {
-        __boltffi_course_wire.close()
     }
 }
 
@@ -26803,27 +26218,6 @@ fun readMessMenu(tables: List<MessTable>, name: String, nowYear: Int, nowMonth: 
     } finally {
         __boltffi_tables_wire.close()
         __boltffi_name_wire.close()
-    }
-}
-
-/**
- * `courses`' GPA, with credits looked up by code in `history` (P and other
- * grades without points, and courses without credits, left out).
- */
-fun semesterSummary(courses: List<GradeCourse>, history: GradeHistory?): SemesterSummary {
-    val __boltffi_courses_wire = WireWriterPool.acquire(4 + courses.sumOf { __boltffi_value_0 -> val __boltffi_size: kotlin.Int = __boltffi_value_0.wireSize(); __boltffi_size })
-    val __boltffi_courses_writer = __boltffi_courses_wire.writer
-    __boltffi_courses_writer.writeSequence(courses, courses.size, { __boltffi_courses_writer, __boltffi_value_0 -> __boltffi_value_0.writeTo(__boltffi_courses_writer) })
-    val __boltffi_history_wire = WireWriterPool.acquire(1 + (history?.let { __boltffi_value_0 -> __boltffi_value_0.wireSize() } ?: 0))
-    val __boltffi_history_writer = __boltffi_history_wire.writer
-    __boltffi_history_writer.writeOptionalValue(history, { __boltffi_history_writer, __boltffi_value_0 -> __boltffi_value_0.writeTo(__boltffi_history_writer) })
-    try {
-        val __boltffi_result = Native.boltffi_function_12vmate_domain16semester_summary(__boltffi_courses_wire.directBuffer(), __boltffi_courses_wire.size(), __boltffi_history_wire.directBuffer(), __boltffi_history_wire.size()) ?: throw IllegalStateException("null buffer returned")
-        val __boltffi_reader = WireReader(__boltffi_result)
-        return SemesterSummary.fromReader(__boltffi_reader)
-    } finally {
-        __boltffi_courses_wire.close()
-        __boltffi_history_wire.close()
     }
 }
 
@@ -26932,12 +26326,6 @@ fun activitySave(cacheDir: String, since: Long) {
     }
 }
 
-fun batchedPages(): List<String> {
-    val __boltffi_result = Native.boltffi_function_9vmate_ffi13batched_pages() ?: throw IllegalStateException("null buffer returned")
-    val __boltffi_reader = WireReader(__boltffi_result)
-    return __boltffi_reader.readSequence({ __boltffi_reader -> __boltffi_reader.readString() })
-}
-
 fun biometricBackoffSecs(): ULong {
     return Native.boltffi_function_9vmate_ffi22biometric_backoff_secs().toULong()
 }
@@ -26946,19 +26334,6 @@ fun defaultServer(): String {
     val __boltffi_result = Native.boltffi_function_9vmate_ffi14default_server() ?: throw IllegalStateException("null buffer returned")
     val __boltffi_reader = WireReader(__boltffi_result)
     return __boltffi_reader.readString()
-}
-
-fun gmailOtp(messageJson: String, since: Long): String? {
-    val __boltffi_messageJson_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(messageJson))
-    val __boltffi_messageJson_writer = __boltffi_messageJson_wire.writer
-    __boltffi_messageJson_writer.writeString(messageJson)
-    try {
-        val __boltffi_result = Native.boltffi_function_9vmate_ffi9gmail_otp(__boltffi_messageJson_wire.directBuffer(), __boltffi_messageJson_wire.size(), since) ?: throw IllegalStateException("null buffer returned")
-        val __boltffi_reader = WireReader(__boltffi_result)
-        return __boltffi_reader.readOptionalValue({ __boltffi_reader -> __boltffi_reader.readString() })
-    } finally {
-        __boltffi_messageJson_wire.close()
-    }
 }
 
 fun gmailParseClient(bytes: ByteArray): GmailClient {
@@ -27033,4 +26408,173 @@ fun vtopIntermediateCa(): String {
     val __boltffi_result = Native.boltffi_function_9vmate_ffi20vtop_intermediate_ca() ?: throw IllegalStateException("null buffer returned")
     val __boltffi_reader = WireReader(__boltffi_result)
     return __boltffi_reader.readString()
+}
+
+/**
+ * To finish at `goal`% with `attended` of `held` and `left` still to come:
+ * how many must be attended (none when attending all still falls short) and
+ * how many can be missed. Strict arithmetic at the chosen goal.
+ */
+fun attendanceGoalSplit(goal: Int, attended: Int, held: Int, left: Int): GoalSplit {
+    val __boltffi_result = Native.boltffi_function_14vtop_analytics21attendance_goal_split(goal, attended, held, left) ?: throw IllegalStateException("null buffer returned")
+    val __boltffi_reader = WireReader(__boltffi_result)
+    return GoalSplit.fromReader(__boltffi_reader)
+}
+
+/**
+ * The problems with a general outing, by field, as of unix ms `at_ms` (read in India).
+ */
+fun checkGeneralOuting(rules: GeneralOutingRules, place: String, purpose: String, leaving: OutingMoment, returning: OutingMoment, atMs: Long): GeneralOutingCheck {
+    val __boltffi_rules_wire = WireWriterPool.acquire(rules.wireSize())
+    val __boltffi_rules_writer = __boltffi_rules_wire.writer
+    rules.writeTo(__boltffi_rules_writer)
+    val __boltffi_place_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(place))
+    val __boltffi_place_writer = __boltffi_place_wire.writer
+    __boltffi_place_writer.writeString(place)
+    val __boltffi_purpose_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(purpose))
+    val __boltffi_purpose_writer = __boltffi_purpose_wire.writer
+    __boltffi_purpose_writer.writeString(purpose)
+    try {
+        val __boltffi_result = Native.boltffi_function_14vtop_analytics20check_general_outing(__boltffi_rules_wire.directBuffer(), __boltffi_rules_wire.size(), __boltffi_place_wire.directBuffer(), __boltffi_place_wire.size(), __boltffi_purpose_wire.directBuffer(), __boltffi_purpose_wire.size(), leaving.toDirectBuffer(), returning.toDirectBuffer(), atMs) ?: throw IllegalStateException("null buffer returned")
+        val __boltffi_reader = WireReader(__boltffi_result)
+        return GeneralOutingCheck.fromReader(__boltffi_reader)
+    } finally {
+        __boltffi_rules_wire.close()
+        __boltffi_place_wire.close()
+        __boltffi_purpose_wire.close()
+    }
+}
+
+/**
+ * The problems with a weekend outing, by field, as of `at_ms`'s day in India.
+ */
+fun checkWeekendOuting(rules: WeekendOutingRules, purpose: String, day: Int?, contact: String, atMs: Long): WeekendOutingCheck {
+    val __boltffi_rules_wire = WireWriterPool.acquire(rules.wireSize())
+    val __boltffi_rules_writer = __boltffi_rules_wire.writer
+    rules.writeTo(__boltffi_rules_writer)
+    val __boltffi_purpose_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(purpose))
+    val __boltffi_purpose_writer = __boltffi_purpose_wire.writer
+    __boltffi_purpose_writer.writeString(purpose)
+    val __boltffi_day_wire = WireWriterPool.acquire(if (day == null) 1 else 5)
+    val __boltffi_day_writer = __boltffi_day_wire.writer
+    __boltffi_day_writer.writeOptionalI32(day)
+    val __boltffi_contact_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(contact))
+    val __boltffi_contact_writer = __boltffi_contact_wire.writer
+    __boltffi_contact_writer.writeString(contact)
+    try {
+        val __boltffi_result = Native.boltffi_function_14vtop_analytics20check_weekend_outing(__boltffi_rules_wire.directBuffer(), __boltffi_rules_wire.size(), __boltffi_purpose_wire.directBuffer(), __boltffi_purpose_wire.size(), __boltffi_day_wire.directBuffer(), __boltffi_day_wire.size(), __boltffi_contact_wire.directBuffer(), __boltffi_contact_wire.size(), atMs) ?: throw IllegalStateException("null buffer returned")
+        val __boltffi_reader = WireReader(__boltffi_result)
+        return WeekendOutingCheck.fromReader(__boltffi_reader)
+    } finally {
+        __boltffi_rules_wire.close()
+        __boltffi_purpose_wire.close()
+        __boltffi_day_wire.close()
+        __boltffi_contact_wire.close()
+    }
+}
+
+/**
+ * Whether `paper` is written already at unix ms `at_ms` (read in India).
+ */
+fun examPaperDone(paper: ScheduledPaper, atMs: Long): Boolean {
+    val __boltffi_paper_wire = WireWriterPool.acquire(paper.wireSize())
+    val __boltffi_paper_writer = __boltffi_paper_wire.writer
+    paper.writeTo(__boltffi_paper_writer)
+    try {
+        return Native.boltffi_function_14vtop_analytics15exam_paper_done(__boltffi_paper_wire.directBuffer(), __boltffi_paper_wire.size(), atMs)
+    } finally {
+        __boltffi_paper_wire.close()
+    }
+}
+
+/**
+ * Where the general outing form starts, opened at unix ms `at_ms`.
+ */
+fun generalOutingTimes(rules: GeneralOutingRules, atMs: Long): GeneralOutingTimes {
+    val __boltffi_rules_wire = WireWriterPool.acquire(rules.wireSize())
+    val __boltffi_rules_writer = __boltffi_rules_wire.writer
+    rules.writeTo(__boltffi_rules_writer)
+    try {
+        val __boltffi_result = Native.boltffi_function_14vtop_analytics20general_outing_times(__boltffi_rules_wire.directBuffer(), __boltffi_rules_wire.size(), atMs) ?: throw IllegalStateException("null buffer returned")
+        val __boltffi_reader = WireReader(__boltffi_result)
+        return GeneralOutingTimes.fromReader(__boltffi_reader)
+    } finally {
+        __boltffi_rules_wire.close()
+    }
+}
+
+/**
+ * The last day the return date picker offers for a trip leaving on `day`.
+ */
+fun generalReturnLastDay(day: Int): Int {
+    return Native.boltffi_function_14vtop_analytics23general_return_last_day(day)
+}
+
+/**
+ * The planner: the semester GPA of `courses`, the CGPA after it from
+ * `cgpa` over `completed_credits` (as typed), and what `target` (else
+ * the next quarter point) needs.
+ */
+fun planGpa(courses: List<PlannedCourse>, cgpa: String, completedCredits: String, target: Double?): GpaPlan {
+    val __boltffi_courses_wire = WireWriterPool.acquire(4 + courses.sumOf { __boltffi_value_0 -> val __boltffi_size: kotlin.Int = __boltffi_value_0.wireSize(); __boltffi_size })
+    val __boltffi_courses_writer = __boltffi_courses_wire.writer
+    __boltffi_courses_writer.writeSequence(courses, courses.size, { __boltffi_courses_writer, __boltffi_value_0 -> __boltffi_value_0.writeTo(__boltffi_courses_writer) })
+    val __boltffi_cgpa_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(cgpa))
+    val __boltffi_cgpa_writer = __boltffi_cgpa_wire.writer
+    __boltffi_cgpa_writer.writeString(cgpa)
+    val __boltffi_completedCredits_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(completedCredits))
+    val __boltffi_completedCredits_writer = __boltffi_completedCredits_wire.writer
+    __boltffi_completedCredits_writer.writeString(completedCredits)
+    val __boltffi_target_wire = WireWriterPool.acquire(if (target == null) 1 else 9)
+    val __boltffi_target_writer = __boltffi_target_wire.writer
+    __boltffi_target_writer.writeOptionalF64(target)
+    try {
+        val __boltffi_result = Native.boltffi_function_14vtop_analytics8plan_gpa(__boltffi_courses_wire.directBuffer(), __boltffi_courses_wire.size(), __boltffi_cgpa_wire.directBuffer(), __boltffi_cgpa_wire.size(), __boltffi_completedCredits_wire.directBuffer(), __boltffi_completedCredits_wire.size(), __boltffi_target_wire.directBuffer(), __boltffi_target_wire.size()) ?: throw IllegalStateException("null buffer returned")
+        val __boltffi_reader = WireReader(__boltffi_result)
+        return GpaPlan.fromReader(__boltffi_reader)
+    } finally {
+        __boltffi_courses_wire.close()
+        __boltffi_cgpa_wire.close()
+        __boltffi_completedCredits_wire.close()
+        __boltffi_target_wire.close()
+    }
+}
+
+/**
+ * Exact attendance percentage (not VTOP's rounded figure) and 75% standing
+ * after attending `attend`, missing `skip`, and turning `od` absences into
+ * present (sessions for labs).
+ */
+fun projectAttendance(course: AttendanceCourse, attend: Int, skip: Int, od: Int): AttendanceProjection {
+    val __boltffi_course_wire = WireWriterPool.acquire(course.wireSize())
+    val __boltffi_course_writer = __boltffi_course_wire.writer
+    course.writeTo(__boltffi_course_writer)
+    try {
+        val __boltffi_result = Native.boltffi_function_14vtop_analytics18project_attendance(__boltffi_course_wire.directBuffer(), __boltffi_course_wire.size(), attend, skip, od) ?: throw IllegalStateException("null buffer returned")
+        val __boltffi_reader = WireReader(__boltffi_result)
+        return AttendanceProjection.fromReader(__boltffi_reader)
+    } finally {
+        __boltffi_course_wire.close()
+    }
+}
+
+/**
+ * `courses`' GPA, with credits looked up by code in `history` (P and other
+ * grades without points, and courses without credits, left out).
+ */
+fun semesterSummary(courses: List<GradeCourse>, history: GradeHistory?): SemesterSummary {
+    val __boltffi_courses_wire = WireWriterPool.acquire(4 + courses.sumOf { __boltffi_value_0 -> val __boltffi_size: kotlin.Int = __boltffi_value_0.wireSize(); __boltffi_size })
+    val __boltffi_courses_writer = __boltffi_courses_wire.writer
+    __boltffi_courses_writer.writeSequence(courses, courses.size, { __boltffi_courses_writer, __boltffi_value_0 -> __boltffi_value_0.writeTo(__boltffi_courses_writer) })
+    val __boltffi_history_wire = WireWriterPool.acquire(1 + (history?.let { __boltffi_value_0 -> __boltffi_value_0.wireSize() } ?: 0))
+    val __boltffi_history_writer = __boltffi_history_wire.writer
+    __boltffi_history_writer.writeOptionalValue(history, { __boltffi_history_writer, __boltffi_value_0 -> __boltffi_value_0.writeTo(__boltffi_history_writer) })
+    try {
+        val __boltffi_result = Native.boltffi_function_14vtop_analytics16semester_summary(__boltffi_courses_wire.directBuffer(), __boltffi_courses_wire.size(), __boltffi_history_wire.directBuffer(), __boltffi_history_wire.size()) ?: throw IllegalStateException("null buffer returned")
+        val __boltffi_reader = WireReader(__boltffi_result)
+        return SemesterSummary.fromReader(__boltffi_reader)
+    } finally {
+        __boltffi_courses_wire.close()
+        __boltffi_history_wire.close()
+    }
 }

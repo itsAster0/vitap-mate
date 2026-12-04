@@ -326,6 +326,7 @@ impl Core {
                 }
             }
             self.on_server_changed();
+            self.push_forwarding();
             Ok(())
         })
     }

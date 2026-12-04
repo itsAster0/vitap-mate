@@ -254,6 +254,11 @@ impl Core {
 }
 
 impl Core {
+    /// Pushes the current [`Forwarding`] view into [`crate::shell::ShellHub`].
+    pub(crate) fn push_forwarding(&self) {
+        self.events.shell.set_forwarding(self.forwarding_view());
+    }
+
     /// The saved address; Off without one (or with a file that doesn't read).
     fn mailbox_state(&self) -> MailboxState {
         let Some(stored) = self.read::<StoredMailbox>(FILE) else {
@@ -270,6 +275,7 @@ impl Core {
         let Some(stored) = state.stored() else {
             self.remove_file(FILE);
             self.remove_file(PROGRESS_FILE);
+            self.push_forwarding();
             return;
         };
         self.write(FILE, &stored);
@@ -279,6 +285,7 @@ impl Core {
         {
             self.write(PROGRESS_FILE, &updated);
         }
+        self.push_forwarding();
     }
 
     async fn rejoin_kept(&self, flow: &str, prove: bool) -> Result<RejoinOutcome, CoreError> {
@@ -620,6 +627,7 @@ impl Core {
         next(&state, &mut progress);
         if progress != before {
             self.write(PROGRESS_FILE, &progress);
+            self.push_forwarding();
         }
     }
 

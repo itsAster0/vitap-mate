@@ -38,7 +38,7 @@ use crate::Core;
 use crate::runtime::{Runtime, TimedOut};
 use crate::settings::SettingsStore;
 use vmate_domain::activity::{PageFetched, SyncKind, SyncOutcome, SyncResult};
-use vmate_domain::policy::page_state::{PageData, PageId};
+use vmate_domain::policy::page_state::{PageContent, PageData, PageId};
 use vmate_domain::policy::problem::{CoreError, Problem};
 use vmate_domain::policy::queue::{QueueConfig, RunKey, RunSource};
 use vmate_domain::policy::settings_rows::{SettingChange, Settings, TunableKey};
@@ -175,6 +175,11 @@ pub(crate) trait PageFetcher: Send + Sync {
     /// Cached summary (`updated_at` and item count) of `page` with `item`.
     fn cached_page(&self, page: PageId, item: &str, flow: &str) -> Option<PageData>;
 
+    /// Decoded cached payload of `page` with `item` for delta [`watch`] snapshots.
+    fn cached_content(&self, _page: PageId, _item: &str, _flow: &str) -> Option<PageContent> {
+        None
+    }
+
     /// Fetches and saves `page` with `item` in `flow`.
     fn fetch_page(
         self: Arc<Self>,
@@ -274,6 +279,10 @@ impl PageFetcher for Core {
 
     fn cached_page(&self, page: PageId, item: &str, flow: &str) -> Option<PageData> {
         watch::cached(page, self, flow, item)
+    }
+
+    fn cached_content(&self, page: PageId, item: &str, flow: &str) -> Option<PageContent> {
+        watch::cached_content(page, self, flow, item)
     }
 
     fn fetch_page(

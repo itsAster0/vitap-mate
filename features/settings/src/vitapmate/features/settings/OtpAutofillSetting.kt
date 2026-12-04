@@ -25,14 +25,12 @@ import vitapmate.ui.ago
 fun OtpAutofillSetting() {
     val env = LocalSettingsEnv.current
     var open by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(Unit) { MailForwarding.load("settings") }
     val picked = OtpAutofill.state.selected()
     val forwarding = MailForwarding.status
     val account = Gmail.account
     val warning = otpWarning()
     val hint = warning ?: when (picked) {
         OtpSource.FORWARDING -> when (forwarding) {
-            null -> "…"
             is Forwarding.Off -> "Mail forwarding · not set up yet, so OTPs are typed by hand"
             is Forwarding.Waiting -> "Mail forwarding · finish setting up in Gmail"
             is Forwarding.On -> "Mail forwarding" + (forwarding.lastOtpAt?.let { " · last OTP ${ago(it)}" } ?: "")

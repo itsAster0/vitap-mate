@@ -199,6 +199,7 @@ impl Core {
         )]
         let _ = self.cancel_otp(flow.to_owned()).await;
         self.gmail_disconnect(flow.to_owned()).await;
+        self.push_forwarding();
         span("forget_student", flow).in_scope(|| {
             if let Some(photo) = self.settings().avatar_path {
                 match fs::remove_file(photo) {

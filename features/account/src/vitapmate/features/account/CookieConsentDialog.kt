@@ -104,7 +104,7 @@ fun CookieAskSetting(kind: CookieKind, title: String, tag: String) {
         scope.launch {
             orNull {
                 coreFlow(if (ask) "consent.ask" else "consent.skip") { c, f ->
-                    if (ask) c.forgetCookieConsent(f, kind) else c.rememberCookieConsent(f, kind)
+                    c.setCookieConsent(f, kind, !ask)
                 }
             }
             version++
