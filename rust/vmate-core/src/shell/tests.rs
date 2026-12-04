@@ -148,7 +148,7 @@ fn each_change_reaches_the_view() {
     };
     core.events.shell.set_gmail(Some(gmail.clone()));
     assert_eq!(view().gmail, Some(gmail));
-    smol::block_on(core.gmail_disconnect("f".into()));
+    futures_lite::future::block_on(core.gmail_disconnect("f".into()));
     assert_eq!(view().gmail, None);
 
     assert!(matches!(view().forwarding, Forwarding::Off { .. }));

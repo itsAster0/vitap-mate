@@ -1,6 +1,6 @@
 use std::sync::{Arc, Mutex};
 
-use smol::future::{block_on, poll_once};
+use futures_lite::future::{block_on, poll_once};
 
 use crate::runtime::{Clock, ManualClock};
 use crate::sync::activity::{Activity, ActivityState, KEEP};

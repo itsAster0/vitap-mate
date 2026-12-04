@@ -79,13 +79,15 @@ pub(super) fn edge_error(path: &str, error: CallError) -> EdgeError {
     }
 }
 
-/// `work`, or `CallError::Closed` once `timeout` passed.
+/// `work`, or `CallError::Closed` once `timeout` passed on `clock`.
 async fn within<T>(
+    clock: &dyn crate::runtime::Clock,
     timeout: Duration,
     work: impl Future<Output = Result<T, CallError>>,
 ) -> Result<T, CallError> {
     let work = std::pin::pin!(work);
-    let late = std::pin::pin!(vtop_client::sync::sleep(timeout));
+    let ms = u64::try_from(timeout.as_millis()).unwrap_or(u64::MAX);
+    let late = std::pin::pin!(clock.sleep(ms));
     match select(work, late).await {
         Either::Left((done, _)) => done,
         Either::Right(_) => Err(CallError::Closed),
@@ -157,9 +159,13 @@ impl Core {
             TIMEOUT
         };
         let started = Instant::now();
-        let (answer, served) = within(timeout, backend.run(kind, path, args).map(Ok))
-            .await
-            .unwrap_or_else(|late| (Err(late), Served::Server));
+        let (answer, served) = within(
+            self.shared.runtime.clock().as_ref(),
+            timeout,
+            backend.run(kind, path, args).map(Ok),
+        )
+        .await
+        .unwrap_or_else(|late| (Err(late), Served::Server));
         let outcome = match &answer {
             Ok(_) => "ok",
             Err(CallError::Closed) => "offline",

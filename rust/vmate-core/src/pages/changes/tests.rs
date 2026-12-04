@@ -56,6 +56,29 @@ fn core_records_only_after_a_primed_copy() {
     let _ = fs::remove_dir_all(dir);
 }
 
+#[cfg(unix)]
+#[test]
+fn unchanged_refresh_skips_rewriting_changes_json() {
+    use std::os::unix::fs::MetadataExt;
+
+    let dir = std::env::temp_dir().join(format!("changes-no-fsync-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(dir.join(format!("{PAGES}/S"))).unwrap();
+    let core = Core::for_test(&dir);
+    core.write_plain(SELECTED, &"S".to_string());
+    let file = format!("{PAGES}/S/{ATTENDANCE}");
+    // First write primes changes.json.
+    core.write(&file, &att("30", "36", "84%"));
+    let inode_after_prime = fs::metadata(core.at(FILE)).unwrap().ino();
+    // Unchanged refresh must not call write_atomic (which would allocate a new inode).
+    core.write(&file, &att("30", "36", "84%"));
+    assert_eq!(
+        fs::metadata(core.at(FILE)).unwrap().ino(),
+        inode_after_prime
+    );
+    let _ = fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn notification_watermark_uses_24h_default_filters_kinds_and_advances_only_after_posted() {
     use std::sync::Arc;

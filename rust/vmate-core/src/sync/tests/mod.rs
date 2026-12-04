@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex};
 
 use futures::FutureExt;
 use futures::future::BoxFuture;
-use smol::future::block_on;
+use futures_lite::future::block_on;
 
 use super::{
     HISTORY_RETRY_MS, PageFetcher, Schedule, SyncPage, SyncSource, biometric_days,
@@ -161,7 +161,7 @@ enum Answer {
     /// Never answers.
     Hang,
     /// Signals `entered` and waits until `release` closes.
-    Gate(smol::channel::Sender<()>, smol::channel::Receiver<()>),
+    Gate(async_channel::Sender<()>, async_channel::Receiver<()>),
 }
 
 #[derive(Default)]
@@ -474,7 +474,7 @@ fn sign_out_mid_sync_cancels() {
 fn sync_joins_in_flight_page_fetch_without_second_request() {
     let lab = lab("join-flight");
     let att_key = lab.core.run_key(PageId::Attendance, "");
-    let (release, hold) = smol::channel::bounded::<()>(1);
+    let (release, hold) = async_channel::bounded::<()>(1);
     let held = lab.core.schedule.flight.start(
         att_key.clone(),
         "f.watch",
@@ -508,8 +508,8 @@ fn fetch_all_second_caller_joins_running_one_and_shows_it() {
         key: TunableKey::FetchLanesMax,
         value: Some(1),
     });
-    let (entered_tx, entered_rx) = smol::channel::bounded(1);
-    let (release_tx, release_rx) = smol::channel::bounded(1);
+    let (entered_tx, entered_rx) = async_channel::bounded(1);
+    let (release_tx, release_rx) = async_channel::bounded(1);
     lab.fake
         .answer("attendance", Answer::Gate(entered_tx, release_rx));
     let joined = lab.core.schedule.flight.watch_joined(&RunKey::FetchAll);
@@ -554,8 +554,8 @@ fn histories_respect_tries_window_and_forget_on_sign_out() {
         fn on_screen(&self) -> bool {
             false
         }
-        fn resumed(&self) -> smol::channel::Receiver<()> {
-            smol::channel::bounded(1).1
+        fn resumed(&self) -> async_channel::Receiver<()> {
+            async_channel::bounded(1).1
         }
         fn mark_unattended(&self, _flow: &str, _on: bool) {}
         fn report_background_problem(&self, _problem: Problem) {}

@@ -8,18 +8,19 @@ use vmate_shared::base64::{Engine as _, engine::general_purpose::STANDARD};
 
 use super::{
     ACCOUNT_PASSWORD_ALIAS, CookiePort, NetPort, PlatformCleanup, PlatformConfig, SecretOpen,
-    SecretPort, SystemPort, WsHub, convex_network, http_transport, password_cipher, proof_network,
-    secret_box, shared_cookies, url_opener,
+    SecretPort, SystemPort, WsHub, convex_network, password_cipher, proof_network, secret_box,
+    url_opener,
 };
 use crate::Core;
 use crate::events::SecretError;
 use crate::remote::account_proof::{ProofFrame, ProofOpened, ProofSocketOpened};
 use crate::store::account::{Opening, Sealing};
-use crate::transport::{Header, HttpRequest, HttpResponse, TransportError};
+use crate::transport::{Header, HttpRequest, HttpResponse, NetTransport, TransportError};
 use convex_client::ConvexSocketListener;
 use vmate_domain::activity::FlowCtx;
 use vmate_domain::dev::DevConfig;
 use vmate_domain::server::ProofConnectivity;
+use vtop_client::client::{Hop, Transport};
 
 static SEQ: AtomicU64 = AtomicU64::new(0);
 
@@ -333,21 +334,21 @@ async fn net_cookie_and_system_adapters_forward_to_ports() {
     let system = Arc::new(FakeSystemPort::new());
     let ws = Arc::new(WsHub::default());
 
-    let http = http_transport(net.clone());
+    let http = NetTransport(net.clone());
     let resp = http
-        .send(HttpRequest {
+        .send(Hop {
             method: "POST".into(),
             url: "https://example.test/x".into(),
             headers: Vec::new(),
             body: b"hi".to_vec(),
-            timeout_ms: 1000,
-            connect_timeout_ms: 1000,
+            timeout: std::time::Duration::from_secs(1),
+            connect_timeout: std::time::Duration::from_secs(1),
             download_to: None,
         })
         .await
         .unwrap();
     assert_eq!(resp.status, 200);
-    assert_eq!(resp.body, b"hi");
+    assert_eq!(resp.bytes().await.unwrap(), b"hi");
 
     let convex = convex_network(net.clone(), ws.clone());
     let listener = Arc::new(RecordingConvexListener::default());
@@ -355,18 +356,25 @@ async fn net_cookie_and_system_adapters_forward_to_ports() {
     let opened = net.ws_opened.lock().unwrap().clone();
     assert_eq!(opened, vec![(1, "wss://example.test".to_string())]);
     assert!(sock.send("hello".into()));
-    sock.disconnect();
-    assert_eq!(*net.ws_sent.lock().unwrap(), vec![(1, "hello".to_string())]);
-    assert_eq!(*net.ws_disconnected.lock().unwrap(), vec![1]);
-
     ws.on_open(1);
     ws.on_text(1, "msg".into());
-    ws.on_closed(1, "done".into());
-    // Entry is removed on close, so late events are ignored.
+    // Disconnecting removes the listener immediately so late callbacks never leak or fire.
+    sock.disconnect();
     ws.on_text(1, "late".into());
+    ws.on_closed(1, "after-disconnect".into());
+    assert_eq!(*net.ws_sent.lock().unwrap(), vec![(1, "hello".to_string())]);
+    assert_eq!(*net.ws_disconnected.lock().unwrap(), vec![1]);
+    assert_eq!(*listener.events.lock().unwrap(), vec!["open", "text:msg"]);
+
+    // Server-initiated close delivers on_closed and removes the listener entry.
+    let listener2 = Arc::new(RecordingConvexListener::default());
+    let _sock2 = convex.open("wss://example.test/2".into(), listener2.clone());
+    ws.on_open(2);
+    ws.on_closed(2, "done".into());
+    ws.on_text(2, "late".into());
     assert_eq!(
-        *listener.events.lock().unwrap(),
-        vec!["open", "text:msg", "closed:done"]
+        *listener2.events.lock().unwrap(),
+        vec!["open", "closed:done"]
     );
 
     let proof = proof_network(net.clone(), system.clone());
@@ -417,16 +425,15 @@ async fn net_cookie_and_system_adapters_forward_to_ports() {
     assert_eq!(*net.proof_shutdowns.lock().unwrap(), vec![42]);
     assert_eq!(proof.trust_roots(), vec![vec![0x30, 0x82]]);
 
-    let shared = shared_cookies(cookies.clone());
-    shared.set_cookies("https://vtop.test".into(), vec!["a=1".into()]);
+    cookies.set_cookies("https://vtop.test".into(), vec!["a=1".into()]);
     assert_eq!(
-        shared.cookie("https://vtop.test".into()),
+        cookies.cookie("https://vtop.test".into()),
         Some("a=1".into())
     );
-    shared.flush();
+    cookies.flush();
     assert_eq!(*cookies.flushed.lock().unwrap(), 1);
-    shared.clear();
-    assert_eq!(shared.cookie("https://vtop.test".into()), None);
+    cookies.clear();
+    assert_eq!(cookies.cookie("https://vtop.test".into()), None);
 
     let urls = url_opener(system.clone());
     urls.open("https://accounts.google.com".into());

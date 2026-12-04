@@ -5,11 +5,12 @@ use std::fs::{self, File};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use tracing::{debug, info, warn};
+use vtop_analytics::changes_diff::ChangeStore;
 
 use crate::device::Device;
 use crate::inspector::history;
@@ -34,8 +35,8 @@ pub(crate) struct Locks {
     pub(crate) forwarding: Mutex<()>,
     /// The forwarding addresses still to leave on the server.
     pub(crate) forwarding_leave: Mutex<()>,
-    /// The change inbox.
-    pub(crate) changes: Mutex<()>,
+    /// The change inbox, kept decoded once read so unchanged refreshes skip disk I/O.
+    pub(crate) changes: Mutex<Option<ChangeStore>>,
     /// Developer's demo recording.
     pub(crate) demo: Mutex<()>,
     /// `regno_sharing.json`.
@@ -88,6 +89,14 @@ impl Core {
             _ => {}
         }
         self.shared.decoded.forget(&path);
+        if file == changes::FILE {
+            *self
+                .shared
+                .locks
+                .changes
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner) = None;
+        }
     }
 
     /// Where `file` lives: the change inbox in the cache folder, everything
@@ -111,43 +120,62 @@ impl Core {
         &self,
         file: &str,
     ) -> Option<T> {
+        self.read_kept_arc(file).map(Arc::unwrap_or_clone)
+    }
+
+    /// Like [`Core::read_kept`], returning a shared `Arc<T>` so internal read-only callers avoid
+    /// cloning large decoded payloads on cache hits.
+    pub(crate) fn read_kept_arc<T: DeserializeOwned + Send + Sync + 'static>(
+        &self,
+        file: &str,
+    ) -> Option<Arc<T>> {
         if file.starts_with(&format!("{PAGES}/")) || file == SEMESTERS || file == SELECTED {
             self.shared
                 .decoded
-                .read(&self.at(file), |bytes| decode(file, bytes))
+                .read_arc(&self.at(file), |bytes| decode(file, bytes))
         } else {
-            self.read(file)
+            self.read(file).map(Arc::new)
         }
     }
 
-    /// Writes `value` as JSON through a temporary file, so a crash never
-    /// leaves half a file. A page compared for the change inbox records
-    /// what changed against the copy it replaces.
+    /// Writes `value` as JSON through a temporary file, returning any serialization or I/O error.
+    /// A page compared for the change inbox records what changed against the copy it replaces.
+    pub(crate) fn try_write<T: Serialize + 'static>(
+        &self,
+        file: &str,
+        value: &T,
+    ) -> io::Result<()> {
+        let bytes = serde_json::to_vec(value).map_err(io::Error::other)?;
+        self.record_changes(file, value, &bytes);
+        self.write_bytes(file, &bytes)
+    }
+
+    /// [`Core::try_write`] without the change inbox (the inbox's own file, `device.json`, etc.).
+    pub(crate) fn try_write_plain(&self, file: &str, value: &impl Serialize) -> io::Result<()> {
+        let bytes = serde_json::to_vec(value).map_err(io::Error::other)?;
+        self.write_bytes(file, &bytes)
+    }
+
+    /// Fire-and-forget [`Core::try_write`]: logs any error and carries on.
     pub(crate) fn write<T: Serialize + 'static>(&self, file: &str, value: &T) {
-        match serde_json::to_vec(value) {
-            Ok(bytes) => {
-                self.record_changes(file, value, &bytes);
-                self.write_bytes(file, &bytes);
-            }
-            Err(error) => warn!(file, %error, "not saved"),
+        if let Err(error) = self.try_write(file, value) {
+            warn!(file, %error, "not saved");
         }
     }
 
-    /// [`Core::write`] without the change inbox (the inbox's own file).
+    /// Fire-and-forget [`Core::try_write_plain`]: logs any error and carries on.
     pub(crate) fn write_plain(&self, file: &str, value: &impl Serialize) {
-        match serde_json::to_vec(value) {
-            Ok(bytes) => self.write_bytes(file, &bytes),
-            Err(error) => warn!(file, %error, "not saved"),
+        if let Err(error) = self.try_write_plain(file, value) {
+            warn!(file, %error, "not saved");
         }
     }
 
-    pub(crate) fn write_bytes(&self, file: &str, bytes: &[u8]) {
+    /// Writes raw `bytes` atomically and invalidates any cached decoded entry for `file`.
+    pub(crate) fn write_bytes(&self, file: &str, bytes: &[u8]) -> io::Result<()> {
         let path = self.at(file);
         let result = write_atomic(&path, bytes);
         self.shared.decoded.forget(&path);
-        if let Err(error) = result {
-            warn!(file, %error, "not saved");
-        }
+        result
     }
 }
 
@@ -183,7 +211,7 @@ impl Core {
                     }
                 } else if orphan(&name, own) {
                     match fs::remove_file(&path) {
-                        Ok(()) => removed += 1,
+                        Ok(()) => removed = removed.saturating_add(1),
                         Err(error) => warn!(%error, "temporary file not removed"),
                     }
                 }

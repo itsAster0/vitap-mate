@@ -114,7 +114,7 @@ impl Activity {
         let started_at = self.clock.now_ms();
         let entry = {
             let mut tracker = self.lock();
-            tracker.next_id += 1;
+            tracker.next_id = tracker.next_id.saturating_add(1);
             ActivityEntry {
                 id: tracker.next_id,
                 flow: flow.into(),

@@ -3,7 +3,7 @@
 use std::sync::atomic::{AtomicI32, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
-use smol::future::block_on;
+use futures_lite::future::block_on;
 
 use super::{ap1, ap2};
 use crate::runtime::{ManualClock, Runtime};
@@ -83,13 +83,13 @@ impl Lab {
 
 /// Opens once, for every run waiting on it.
 struct Gate {
-    open: smol::channel::Sender<()>,
-    wait: smol::channel::Receiver<()>,
+    open: async_channel::Sender<()>,
+    wait: async_channel::Receiver<()>,
 }
 
 impl Gate {
     fn new() -> Self {
-        let (open, wait) = smol::channel::bounded(1);
+        let (open, wait) = async_channel::bounded(1);
         Self { open, wait }
     }
 

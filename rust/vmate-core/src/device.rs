@@ -7,7 +7,7 @@ use std::sync::{MutexGuard, PoisonError};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use tracing::info;
+use tracing::{info, warn};
 use vmate_shared::{device_sig, mail_seal};
 
 use crate::remote::backend::Jwt;
@@ -20,7 +20,7 @@ use vmate_domain::policy::server_code::ServerCode;
 const FILE: &str = "device.json";
 
 /// No `Debug`: it holds the private keys.
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Device {
     pub(crate) seed: String,
     pub(crate) seal_secret: String,
@@ -121,15 +121,55 @@ impl Core {
     }
 
     pub(crate) fn keep_jwt(&self, jwt: Option<Jwt>) {
-        self.update_device(|d| d.jwt = jwt);
+        self.update_device_or_create(false, |d| d.jwt = jwt);
+    }
+
+    /// Updates both `refresh` and `jwt` in a single atomic write of `device.json`.
+    pub(crate) fn keep_refresh_and_jwt(&self, refresh: Option<Refresh>, jwt: Option<Jwt>) {
+        let create = refresh.is_some() || jwt.is_some();
+        self.update_device_or_create(create, |d| {
+            d.refresh = refresh;
+            d.jwt = jwt;
+        });
     }
 
     fn update_device(&self, change: impl FnOnce(&mut Device)) {
+        self.update_device_or_create(false, change);
+    }
+
+    fn update_device_or_create(&self, create: bool, change: impl FnOnce(&mut Device)) {
         let mut kept = self.kept_device();
-        if let Some(device) = &mut *kept {
-            change(device);
-            self.write_plain(FILE, &*device);
+        let (mut next, created) = match &*kept {
+            Some(device) => (device.clone(), false),
+            None if create => {
+                let (seal_secret, seal_key) = mail_seal::generate_keypair();
+                (
+                    Device {
+                        seed: device_sig::generate_seed(),
+                        seal_secret,
+                        seal_key,
+                        refresh: None,
+                        jwt: None,
+                        push_token: None,
+                        clock_offset: 0,
+                    },
+                    true,
+                )
+            }
+            None => return,
+        };
+        change(&mut next);
+        if !created && kept.as_ref() == Some(&next) {
+            return;
         }
+        if let Err(error) = self.try_write_plain(FILE, &next) {
+            warn!(file = FILE, %error, "not saved");
+            return;
+        }
+        if created {
+            info!("device keys made");
+        }
+        *kept = Some(next);
     }
 
     /// This install's id on the server (derived from its key) and whether it has an FCM token.
@@ -143,10 +183,7 @@ impl Core {
     /// Keeps (or, None, drops) the refresh token. Clearing it does not create `device.json` if
     /// none exists yet.
     pub(crate) fn keep_refresh(&self, refresh: Option<Refresh>) {
-        if refresh.is_some() {
-            self.device();
-        }
-        self.update_device(|d| d.refresh = refresh);
+        self.update_device_or_create(refresh.is_some(), |d| d.refresh = refresh);
     }
 
     /// Current unix time in seconds adjusted for the server's clock (`unix_now() + clock_offset`).

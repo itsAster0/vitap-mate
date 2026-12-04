@@ -60,7 +60,7 @@ fn panic_message(payload: Box<dyn std::any::Any + Send>) -> String {
 }
 
 fn log_async_panic(reason: &str) {
-    vmate_core::obs::set_sink(android_log::platform_sink());
+    android_log::ensure_sink();
     let mut fields = HashMap::new();
     fields.insert("reason".to_owned(), reason.to_owned());
     vmate_core::obs::log_event(
@@ -172,7 +172,11 @@ impl Core {
         secrets: Arc<dyn SecretPort>,
         system: Arc<dyn SystemPort>,
     ) -> Result<Self, CoreError> {
-        vmate_core::obs::set_sink(android_log::platform_sink());
+        debug_assert!(
+            !data_dir.is_empty() && !cache_dir.is_empty(),
+            "Core::new requires non-empty data_dir and cache_dir"
+        );
+        android_log::ensure_sink();
         let core = vmate_core::Core::new(
             flow,
             data_dir,
@@ -217,14 +221,17 @@ impl Core {
     }
 
     pub fn ws_on_open(&self, id: u64) {
+        debug_assert!(id > 0, "ws_on_open handle id must be > 0");
         self.0.ws_on_open(id);
     }
 
     pub fn ws_on_text(&self, id: u64, text: String) {
+        debug_assert!(id > 0, "ws_on_text handle id must be > 0");
         self.0.ws_on_text(id, text);
     }
 
     pub fn ws_on_closed(&self, id: u64, reason: String) {
+        debug_assert!(id > 0, "ws_on_closed handle id must be > 0");
         self.0.ws_on_closed(id, reason);
     }
 }
@@ -232,6 +239,10 @@ impl Core {
 #[boltffi::export]
 impl SettingsStore {
     pub fn open(dir: String) -> Self {
+        debug_assert!(
+            !dir.is_empty(),
+            "SettingsStore::open requires non-empty dir"
+        );
         Self(vmate_core::SettingsStore::open(dir))
     }
 
@@ -301,6 +312,10 @@ impl LiveWatch {
 #[boltffi::export]
 impl LogView {
     pub fn new(cache_dir: String, max: u32) -> Self {
+        debug_assert!(
+            !cache_dir.is_empty(),
+            "LogView::new requires non-empty cache_dir"
+        );
         Self(vmate_core::LogView::new(cache_dir, max))
     }
 

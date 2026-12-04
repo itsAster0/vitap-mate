@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 
 use futures::FutureExt;
 use futures::future::BoxFuture;
-use smol::future::block_on;
+use futures_lite::future::block_on;
 
 use super::{PageListener, PageWatch, line_fields};
 use crate::Core;
@@ -85,10 +85,10 @@ fn log_fields_match_kotlin() {
 struct FakeFetcher {
     schedule: Schedule,
     settings: Arc<Mutex<Settings>>,
-    resumed: Mutex<Vec<smol::channel::Sender<()>>>,
+    resumed: Mutex<Vec<async_channel::Sender<()>>>,
     saved: Mutex<Option<PageData>>,
     answer: Mutex<Option<PageData>>,
-    gate: Mutex<Option<smol::channel::Receiver<()>>>,
+    gate: Mutex<Option<async_channel::Receiver<()>>>,
     fetches: AtomicUsize,
 }
 
@@ -136,8 +136,8 @@ impl FakeFetcher {
     }
 
     /// Fetches wait until the returned sender closes.
-    fn gated(&self) -> smol::channel::Sender<()> {
-        let (open, wait) = smol::channel::bounded(1);
+    fn gated(&self) -> async_channel::Sender<()> {
+        let (open, wait) = async_channel::bounded(1);
         *self.gate.lock().unwrap() = Some(wait);
         open
     }
@@ -164,8 +164,8 @@ impl PageFetcher for FakeFetcher {
         false
     }
 
-    fn resumed(&self) -> smol::channel::Receiver<()> {
-        let (tx, rx) = smol::channel::unbounded();
+    fn resumed(&self) -> async_channel::Receiver<()> {
+        let (tx, rx) = async_channel::unbounded();
         self.resumed.lock().unwrap().push(tx);
         rx
     }
@@ -209,7 +209,7 @@ impl PageFetcher for FakeFetcher {
 }
 
 /// Every status, in order.
-struct Heard(smol::channel::Sender<PageStatus>);
+struct Heard(async_channel::Sender<PageStatus>);
 
 impl PageListener for Heard {
     fn on_snapshot(&self, snapshot: PageSnapshot) {
@@ -218,7 +218,7 @@ impl PageListener for Heard {
 }
 
 /// Every full snapshot (status + delta content), in order.
-struct HeardSnapshots(smol::channel::Sender<PageSnapshot>);
+struct HeardSnapshots(async_channel::Sender<PageSnapshot>);
 
 impl PageListener for HeardSnapshots {
     fn on_snapshot(&self, snapshot: PageSnapshot) {
@@ -244,7 +244,7 @@ fn lab() -> Lab {
 }
 
 impl Lab {
-    fn open(&self) -> (Arc<PageWatch>, smol::channel::Receiver<PageStatus>) {
+    fn open(&self) -> (Arc<PageWatch>, async_channel::Receiver<PageStatus>) {
         self.open_page(PageId::Marks, "")
     }
 
@@ -252,8 +252,8 @@ impl Lab {
         &self,
         page: PageId,
         item: &str,
-    ) -> (Arc<PageWatch>, smol::channel::Receiver<PageStatus>) {
-        let (heard, statuses) = smol::channel::unbounded();
+    ) -> (Arc<PageWatch>, async_channel::Receiver<PageStatus>) {
+        let (heard, statuses) = async_channel::unbounded();
         let watch = PageWatch::open(
             self.fetcher.clone(),
             "f.open",
@@ -265,7 +265,7 @@ impl Lab {
     }
 
     /// [`Lab::open`], once its fetch holds a lane (it shows Loading a moment before).
-    fn open_fetching(&self) -> (Arc<PageWatch>, smol::channel::Receiver<PageStatus>) {
+    fn open_fetching(&self) -> (Arc<PageWatch>, async_channel::Receiver<PageStatus>) {
         let flight = &self.fake.schedule.flight;
         let marks = self.fake.run_key(PageId::Marks, "");
         let changes = flight.watch_running();
@@ -288,7 +288,7 @@ impl Lab {
 
 /// The next status that matches.
 fn until(
-    statuses: &smol::channel::Receiver<PageStatus>,
+    statuses: &async_channel::Receiver<PageStatus>,
     wanted: impl Fn(&PageStatus) -> bool,
 ) -> PageStatus {
     loop {
@@ -402,7 +402,7 @@ fn waiting_text_after_300ms_names_running_page() {
         key: TunableKey::FetchLanesMax,
         value: Some(1),
     });
-    let (open, hold) = smol::channel::bounded::<()>(1);
+    let (open, hold) = async_channel::bounded::<()>(1);
     let blocker = lab.fake.schedule.flight.start(
         lab.fake.run_key(PageId::Attendance, ""),
         "f.b",
@@ -592,7 +592,7 @@ use crate::sync::asking;
 use crate::test_vtop::{SEMESTER, Vtop, signed_in};
 use vmate_domain::policy::queue::RunSource;
 
-fn watch(core: &Arc<Core>, page: PageId) -> (Arc<PageWatch>, smol::channel::Receiver<PageStatus>) {
+fn watch(core: &Arc<Core>, page: PageId) -> (Arc<PageWatch>, async_channel::Receiver<PageStatus>) {
     watch_item(core, page, "")
 }
 
@@ -600,8 +600,8 @@ fn watch_item(
     core: &Arc<Core>,
     page: PageId,
     item: &str,
-) -> (Arc<PageWatch>, smol::channel::Receiver<PageStatus>) {
-    let (heard, statuses) = smol::channel::unbounded();
+) -> (Arc<PageWatch>, async_channel::Receiver<PageStatus>) {
+    let (heard, statuses) = async_channel::unbounded();
     let watch = core
         .clone()
         .page_watch("f.open".into(), page, item.into(), Arc::new(Heard(heard)));
@@ -805,12 +805,12 @@ fn grade_details_wait_for_a_lane() {
 /// Holds the only lane with a page run until the sender closes.
 fn hold_lane_with_a_page(
     core: &Arc<Core>,
-) -> (smol::channel::Sender<()>, crate::sync::RunResult<()>) {
+) -> (async_channel::Sender<()>, crate::sync::RunResult<()>) {
     core.settings.set(SettingChange::Tunable {
         key: TunableKey::FetchLanesMax,
         value: Some(1),
     });
-    let (release, hold) = smol::channel::bounded::<()>(1);
+    let (release, hold) = async_channel::bounded::<()>(1);
     let blocker = core.schedule.flight.start(
         core.run_key(PageId::Profile, ""),
         "f.hold",
@@ -856,7 +856,7 @@ fn delta_snapshots_send_content_only_when_version_changes() {
     lab.fake.saved(Some(at(50)));
     lab.fake.answer(100);
     let gate = lab.fake.gated();
-    let (tx, snapshots) = smol::channel::unbounded();
+    let (tx, snapshots) = async_channel::unbounded();
     let watch = PageWatch::open(
         lab.fetcher.clone(),
         "f.open",
@@ -953,4 +953,46 @@ fn delta_snapshots_send_content_only_when_version_changes() {
         reloaded.content,
         Some(PageContent::Marks { ref data }) if data.updated_at == 200
     ));
+}
+
+#[test]
+fn listener_callback_may_reenter_watch_without_deadlocking() {
+    let lab = lab();
+    lab.fake.saved(Some(at(50)));
+    lab.fake
+        .schedule
+        .mark_fetched(&lab.fake.run_key(PageId::Marks, ""));
+
+    let watch_slot: Arc<Mutex<Option<Arc<PageWatch>>>> = Arc::default();
+    let (done_tx, done_rx) = async_channel::bounded(1);
+
+    struct Reentrant {
+        watch: Arc<Mutex<Option<Arc<PageWatch>>>>,
+        done: async_channel::Sender<()>,
+    }
+
+    impl PageListener for Reentrant {
+        fn on_snapshot(&self, _snapshot: PageSnapshot) {
+            if let Some(watch) = self.watch.lock().unwrap().as_ref() {
+                watch.shown(true);
+                watch.stop();
+            }
+            let _ = self.done.try_send(());
+        }
+    }
+
+    let watch = PageWatch::open(
+        lab.fetcher.clone(),
+        "f.reenter",
+        PageId::Marks,
+        "",
+        Arc::new(Reentrant {
+            watch: watch_slot.clone(),
+            done: done_tx,
+        }),
+    );
+    *watch_slot.lock().unwrap() = Some(watch.clone());
+    block_on(done_rx.recv()).unwrap();
+    // If WatchState had been held across on_snapshot, calling shown()/stop() above would deadlock.
+    watch.stop();
 }

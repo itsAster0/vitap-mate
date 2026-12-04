@@ -1,5 +1,5 @@
 //! VTOP's cookies in the app's one cookie store: Android's `CookieManager`, which the web view
-//! uses too, so both are one VTOP session (no copying). Kotlin implements [`SharedCookies`]
+//! uses too, so both are one VTOP session (no copying). Kotlin implements [`CookiePort`]
 //! over it; vtop-client reads the `Cookie` header from it before each hop and stores each hop's
 //! `Set-Cookie` in it, so a redirect's cookies land before the next hop.
 //!
@@ -13,28 +13,18 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use tracing::info;
 use vtop_client::session::{CookieStore, ResettableJar};
 
-/// Internal cookie-store adapter (bridged from [`crate::CookiePort`]). Called off the main thread.
-pub trait SharedCookies: Send + Sync {
-    /// The `Cookie` header for `url`; None without cookies.
-    fn cookie(&self, url: String) -> Option<String>;
-    /// Stores each `Set-Cookie` value as if `url` had sent it.
-    fn set_cookies(&self, url: String, set_cookies: Vec<String>);
-    /// Removes VTOP's cookies and saves.
-    fn clear(&self);
-    /// Saves the cookies to disk now.
-    fn flush(&self);
-}
+use crate::host::CookiePort;
 
 /// The core's cookie store (none in host tests: every session keeps its own jar) and the
 /// session whose cookies are its.
 #[derive(Default)]
 pub(crate) struct Shared {
-    store: Option<Arc<dyn SharedCookies>>,
+    store: Option<Arc<dyn CookiePort>>,
     active: Mutex<Weak<SessionCookies>>,
 }
 
 impl Shared {
-    pub(crate) fn new(store: Arc<dyn SharedCookies>) -> Self {
+    pub(crate) fn new(store: Arc<dyn CookiePort>) -> Self {
         info!("cookies: shared");
         Self {
             store: Some(store),
@@ -63,7 +53,7 @@ enum Place {
     /// Not the app's session (yet): a jar of its own.
     Own(ResettableJar),
     /// The signed-in session: the shared store.
-    Shared(Arc<dyn SharedCookies>),
+    Shared(Arc<dyn CookiePort>),
     /// Replaced by another session: none, and nothing is stored.
     Gone,
 }
@@ -102,11 +92,19 @@ impl SessionCookies {
         {
             *lock(&before.0) = Place::Gone;
         }
-        let mut place = lock(&self.0);
-        if let Place::Own(jar) = &*place
-            && carry
-        {
-            let lines = jar.set_cookie_lines();
+        let lines = {
+            let mut place = lock(&self.0);
+            let lines = if let Place::Own(jar) = &*place
+                && carry
+            {
+                Some(jar.set_cookie_lines())
+            } else {
+                None
+            };
+            *place = Place::Shared(store.clone());
+            lines
+        };
+        if let Some(lines) = lines {
             store.clear();
             for (url, line) in &lines {
                 store.set_cookies(url.clone(), vec![line.clone()]);
@@ -114,7 +112,6 @@ impl SessionCookies {
             store.flush();
             info!(cookies = lines.len(), "cookies moved to the shared store");
         }
-        *place = Place::Shared(store);
     }
 
     /// Whether these are the shared store's cookies.
@@ -129,7 +126,7 @@ impl SessionCookies {
         }
     }
 
-    fn store(&self) -> Option<Arc<dyn SharedCookies>> {
+    fn store(&self) -> Option<Arc<dyn CookiePort>> {
         match &*lock(&self.0) {
             Place::Shared(store) => Some(store.clone()),
             _ => None,

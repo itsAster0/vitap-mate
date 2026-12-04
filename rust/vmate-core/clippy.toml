@@ -6,6 +6,7 @@ disallowed-methods = [
     { path = "vtop_client::client::VtopClient::export_persisted_session", reason = "exports the VTOP session: gate a send on consent::allowed" },
     { path = "vtop_client::client::VtopClient::cookie_header", reason = "exports the VTOP cookies: gate a send on consent::allowed" },
     { path = "vtop_client::client::VtopClient::cookie_bytes", reason = "exports the VTOP cookies: gate a send on consent::allowed" },
+    { path = "std::time::SystemTime::now", reason = "domain logic reads time from Runtime's Clock so tests and DST stay deterministic" },
 ]
 
 # Same as ../clippy.toml (clippy reads only the nearest file).

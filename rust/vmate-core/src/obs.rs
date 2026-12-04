@@ -7,6 +7,7 @@
 
 use std::collections::HashMap;
 use std::collections::hash_map::RandomState;
+use std::fmt::Write as _;
 use std::fs::{self, File, OpenOptions};
 use std::hash::BuildHasher;
 use std::io::Write;
@@ -93,6 +94,10 @@ pub(crate) fn drop_rolled_log(cache_dir: &Path) {
 pub(crate) fn mint_flow_id(name: &str) -> String {
     static NEXT: AtomicU64 = AtomicU64::new(1);
     let seq = NEXT.fetch_add(1, Ordering::Relaxed);
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "flow ID entropy uses wall clock, never domain time"
+    )]
     let nanos = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |since| since.as_nanos() as u64);
@@ -163,6 +168,7 @@ pub(crate) fn build_state_dump(input: StateDumpInput<'_>) -> String {
 struct LogFile {
     path: PathBuf,
     file: File,
+    bytes_written: u64,
 }
 
 static LOG: Mutex<Option<LogFile>> = Mutex::new(None);
@@ -220,7 +226,14 @@ pub fn obs_init(data_dir: String) {
     let opened = fs::create_dir_all(path.parent().unwrap_or(&path))
         .and_then(|()| OpenOptions::new().create(true).append(true).open(&path));
     match opened {
-        Ok(file) => *log = Some(LogFile { path, file }),
+        Ok(file) => {
+            let bytes_written = file.metadata().map_or(0, |meta| meta.len());
+            *log = Some(LogFile {
+                path,
+                file,
+                bytes_written,
+            });
+        }
         Err(error) => platform_sink().log("error", &format!("obs log file not opened: {error}")),
     }
 }
@@ -270,6 +283,10 @@ fn format_line(
     msg: &str,
     fields: Map<String, Value>,
 ) -> (String, Map<String, Value>) {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "log line timestamp uses wall clock"
+    )]
     let millis = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |since| since.as_millis() as u64);
@@ -284,11 +301,30 @@ fn format_line(
     {
         line.insert("regno".into(), regno.into());
     }
-    let text: String = fields
-        .iter()
-        .map(|(key, value)| format!(" {key}={}", plain(value)))
-        .collect();
-    let sink_text = format!("{src} {msg}{text}");
+    let mut sink_text = String::with_capacity(
+        src.len()
+            .saturating_add(msg.len())
+            .saturating_add(fields.len().saturating_mul(16))
+            .saturating_add(2),
+    );
+    sink_text.push_str(src);
+    sink_text.push(' ');
+    sink_text.push_str(msg);
+    for (key, value) in &fields {
+        sink_text.push(' ');
+        sink_text.push_str(key);
+        sink_text.push('=');
+        match value.as_str() {
+            Some(text) => sink_text.push_str(text),
+            None => {
+                #[expect(
+                    clippy::let_underscore_must_use,
+                    reason = "writing to a String is infallible"
+                )]
+                let _ = write!(sink_text, "{value}");
+            }
+        }
+    }
     line.extend(fields);
     (sink_text, line)
 }
@@ -296,30 +332,51 @@ fn format_line(
 fn emit(sink: &dyn LogSink, level: &str, src: &str, msg: &str, fields: Map<String, Value>) {
     let (sink_text, line) = format_line(level, src, msg, fields);
     sink.log(level, &sink_text);
-    let mut log = locked(&LOG);
-    let Some(log) = log.as_mut() else { return };
+    let Ok(mut encoded) = serde_json::to_vec(&Value::Object(line)) else {
+        return;
+    };
+    encoded.push(b'\n');
+    let mut guard = locked(&LOG);
+    let Some(log) = guard.as_mut() else { return };
     // Logging never breaks the app: a full disk only loses lines.
-    if log.file.metadata().is_ok_and(|meta| meta.len() > MAX_BYTES) {
-        #[expect(
-            clippy::let_underscore_must_use,
-            reason = "the log can't report its own write failure"
-        )]
-        let _ = fs::rename(&log.path, log.path.with_extension("jsonl.1"));
-        if let Ok(file) = File::create(&log.path) {
-            log.file = file;
+    if log.bytes_written > MAX_BYTES {
+        let rolled = log.path.with_extension("jsonl.1");
+        if fs::rename(&log.path, &rolled).is_ok() {
+            match File::create(&log.path) {
+                Ok(file) => {
+                    log.file = file;
+                    log.bytes_written = 0;
+                }
+                Err(_) => {
+                    // Opening the replacement failed; try reopening or close so we don't keep
+                    // writing past the cap into the rolled file.
+                    if let Ok(file) = OpenOptions::new().create(true).append(true).open(&log.path) {
+                        log.bytes_written = file.metadata().map_or(0, |meta| meta.len());
+                        log.file = file;
+                    } else {
+                        *guard = None;
+                        return;
+                    }
+                }
+            }
         }
     }
-    #[expect(
-        clippy::let_underscore_must_use,
-        reason = "the log can't report its own write failure"
-    )]
-    let _ = writeln!(log.file, "{}", Value::Object(line));
+    if log.file.write_all(&encoded).is_ok() {
+        log.bytes_written = log.bytes_written.saturating_add(encoded.len() as u64);
+    }
 }
 
 fn plain(value: &Value) -> String {
     value
         .as_str()
         .map_or_else(|| value.to_string(), str::to_string)
+}
+
+fn into_plain(value: Value) -> String {
+    match value {
+        Value::String(text) => text,
+        other => other.to_string(),
+    }
 }
 
 /// Fields and start time of an open span.
@@ -343,17 +400,23 @@ const REDACTED: &str = "[redacted]";
 /// HTTP error code, while `pair_code` or `otp_code` is a secret. Numbers and bools are never
 /// redacted (counts, lengths, times and flags), only text.
 fn secret_name(name: &str) -> bool {
-    let parts: Vec<&str> = name.split(['_', '.']).collect();
-    let any = |words: &[&str]| {
-        parts.iter().any(|part| {
-            words.contains(part)
-                || part
-                    .strip_suffix('s')
-                    .is_some_and(|one| words.contains(&one))
-        })
-    };
-    let code = parts.len() > 1 && any(&["code"]) && !any(&PLAIN_CODES);
-    code || any(&SECRET_PARTS)
+    let mut count = 0_usize;
+    let mut has_code = false;
+    let mut has_plain = false;
+    for part in name.split(['_', '.']) {
+        count = count.saturating_add(1);
+        let base = part.strip_suffix('s').unwrap_or(part);
+        if SECRET_PARTS.contains(&part) || SECRET_PARTS.contains(&base) {
+            return true;
+        }
+        if part == "code" || base == "code" {
+            has_code = true;
+        }
+        if PLAIN_CODES.contains(&part) || PLAIN_CODES.contains(&base) {
+            has_plain = true;
+        }
+    }
+    count > 1 && has_code && !has_plain
 }
 
 struct Fields<'a>(&'a mut Map<String, Value>);
@@ -395,8 +458,14 @@ impl Fields<'_> {
     }
 }
 
-fn level_name(level: &Level) -> String {
-    level.as_str().to_lowercase()
+fn level_name(level: &Level) -> &'static str {
+    match *level {
+        Level::TRACE => "trace",
+        Level::DEBUG => "debug",
+        Level::INFO => "info",
+        Level::WARN => "warn",
+        Level::ERROR => "error",
+    }
 }
 
 /// Builds every line from `tracing` events and span closes and forwards to a [`LogSink`].
@@ -439,31 +508,33 @@ impl<S: Subscriber + for<'a> LookupSpan<'a>> Layer<S> for Pipeline {
             .flat_map(|scope| scope.from_root())
         {
             if let Some(data) = span.extensions().get::<SpanData>() {
-                line.extend(data.fields.clone());
+                for (key, value) in &data.fields {
+                    // A span's outcome/error belong to its close line only.
+                    if key != "outcome" && key != "error" {
+                        line.insert(key.clone(), value.clone());
+                    }
+                }
             }
         }
-        // A span's outcome belongs to its close line only.
-        line.remove("outcome");
-        line.remove("error");
         let span_src = line.remove("src");
         let mut fields = Map::new();
         event.record(&mut Fields(&mut fields));
-        let msg = fields.remove("message").as_ref().map_or_default(plain);
+        let msg = fields.remove("message").map_or_default(into_plain);
         // Our own events take the call's src; vtop-client's keep their target.
         let src = match (fields.remove("src"), span_src) {
-            (Some(src), _) => plain(&src),
+            (Some(src), _) => into_plain(src),
             (None, Some(src))
                 if meta.target().starts_with("vmate_core")
                     || meta.target().starts_with("vmate_ffi") =>
             {
-                plain(&src)
+                into_plain(src)
             }
             _ => meta.target().to_string(),
         };
         line.extend(fields);
         emit(
             self.sink.as_ref(),
-            &level_name(meta.level()),
+            level_name(meta.level()),
             &src,
             &msg,
             line,
@@ -495,8 +566,7 @@ impl<S: Subscriber + for<'a> LookupSpan<'a>> Layer<S> for Pipeline {
         }
         let src = fields
             .remove("src")
-            .as_ref()
-            .map_or_else(|| span.name().to_string(), plain);
+            .map_or_else(|| span.name().to_string(), into_plain);
         let failed = fields.get("outcome").is_some_and(|outcome| outcome != "ok");
         fields.insert("ms".into(), (started.elapsed().as_millis() as u64).into());
         emit(
@@ -510,12 +580,15 @@ impl<S: Subscriber + for<'a> LookupSpan<'a>> Layer<S> for Pipeline {
 
     fn on_enter(&self, id: &Id, ctx: Context<'_, S>) {
         let Some(span) = ctx.span(id) else { return };
-        let name = span
-            .extensions()
+        let ext = span.extensions();
+        match ext
             .get::<SpanData>()
-            .and_then(|data| data.fields.get("src").map(plain))
-            .unwrap_or_else(|| span.name().to_string());
-        self.sink.trace_begin(&name);
+            .and_then(|data| data.fields.get("src"))
+        {
+            Some(Value::String(name)) if !name.is_empty() => self.sink.trace_begin(name),
+            Some(Value::String(_)) | None => self.sink.trace_begin(span.name()),
+            Some(other) => self.sink.trace_begin(&plain(other)),
+        }
     }
 
     fn on_exit(&self, _id: &Id, _ctx: Context<'_, S>) {

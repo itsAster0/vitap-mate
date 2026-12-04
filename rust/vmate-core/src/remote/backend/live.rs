@@ -1,9 +1,10 @@
-//! Live subscriptions ([`Core::live_watch`]) and the single `Condvar`-driven JWT renewal
+//! Live subscriptions ([`Core::live_watch`]) and the single `Runtime`-scheduled JWT renewal
 //! coordinator that keeps watched queries authenticated.
 
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Condvar, Mutex, PoisonError, Weak};
-use std::time::{Duration, Instant};
+use std::sync::{Arc, Mutex, PoisonError, Weak};
+use std::time::Duration;
 
 use serde_json::Value;
 use tracing::{info, warn};
@@ -48,12 +49,26 @@ impl From<EdgeError> for LiveError {
     }
 }
 
+/// Invokes `listener.on_change()`, logging and absorbing any panic (including Kotlin throws).
+fn tell_change(listener: &dyn LiveListener) {
+    if catch_unwind(AssertUnwindSafe(|| listener.on_change())).is_err() {
+        warn!(event = "live_change", "live listener failed");
+    }
+}
+
+/// Invokes `listener.on_error(error)`, logging and absorbing any panic (including Kotlin throws).
+fn tell_error(listener: &dyn LiveListener, error: LiveError) {
+    if catch_unwind(AssertUnwindSafe(|| listener.on_error(error))).is_err() {
+        warn!(event = "live_error", "live listener failed");
+    }
+}
+
 pub(super) struct ActiveWatch {
     backend: Arc<dyn Backend>,
     id: u64,
     /// While any is held, the JWT is renewed before it runs out ([`Renewal`]).
     held: Arc<()>,
-    wake: Arc<Condvar>,
+    shared: Weak<Shared>,
 }
 
 /// One [`Core::live_watch`]; follows only while the app is on screen (`Core::app_shown`), and
@@ -88,13 +103,12 @@ impl LiveWatch {
             return;
         };
         let held = Arc::new(());
-        let (wake, start) = {
+        let start_run_id = {
             let mut state = core.shared.backend_state();
-            let start = state.renewal.watch(&held, &self.flow);
-            (state.renewal.wake.clone(), start)
+            state.renewal.watch(&held, &self.flow)
         };
-        if start {
-            run_renewal_coordinator(Arc::downgrade(core), core.shared.clone());
+        if let Some(run_id) = start_run_id {
+            run_renewal_coordinator(Arc::downgrade(core), core.shared.clone(), run_id);
         }
         let weak_core = Arc::downgrade(core);
         let renew_flow = self.flow.clone();
@@ -115,7 +129,7 @@ impl LiveWatch {
                         .and_modify(|n| *n = n.saturating_add(1))
                         .or_insert(1);
                 }
-                listener.on_change();
+                tell_change(listener.as_ref());
             }
             Err(error) => {
                 let error = edge_error(path, error);
@@ -134,7 +148,7 @@ impl LiveWatch {
                         warn!(path, gen = watch_gen, "this install was removed on the server");
                     }
                 }
-                listener.on_error(LiveError::from(error));
+                tell_error(listener.as_ref(), LiveError::from(error));
             }
         };
         let id = backend.watch(path, self.args.clone(), Box::new(on_update));
@@ -149,7 +163,7 @@ impl LiveWatch {
                     backend: backend.clone(),
                     id,
                     held: held.clone(),
-                    wake: wake.clone(),
+                    shared: Arc::downgrade(&core.shared),
                 });
                 true
             }
@@ -157,7 +171,7 @@ impl LiveWatch {
         if !installed {
             backend.unwatch(id);
             drop(held);
-            wake.notify_all();
+            core.shared.backend_state().renewal.poke();
         }
     }
 
@@ -170,7 +184,9 @@ impl LiveWatch {
         if let Some(active) = taken {
             active.backend.unwatch(active.id);
             drop(active.held);
-            active.wake.notify_all();
+            if let Some(shared) = active.shared.upgrade() {
+                shared.backend_state().renewal.poke();
+            }
         }
     }
 
@@ -199,25 +215,27 @@ impl Drop for LiveWatch {
 }
 
 impl Core {
-    /// Coalesces an immediate watch renewal onto the single coordinator thread.
+    /// Coalesces an immediate watch renewal onto the single coordinator task.
     pub(super) fn request_watch_renewal(
         self: &Arc<Self>,
         flow: &str,
         listener: Arc<dyn LiveListener>,
     ) {
-        let start = self
+        let start_run_id = self
             .shared
             .backend_state()
             .renewal
             .request_now(flow, listener);
-        if start {
-            run_renewal_coordinator(Arc::downgrade(self), self.shared.clone());
+        if let Some(run_id) = start_run_id {
+            run_renewal_coordinator(Arc::downgrade(self), self.shared.clone(), run_id);
         }
     }
 }
 
 /// How often the live-watch renewal coordinator checks again while waiting.
 const KEEP_CHECK: Duration = Duration::from_secs(30);
+const KEEP_CHECK_MS: i64 = 30_000;
+const POST_OK_COOLDOWN_MS: i64 = 1_000;
 
 /// Phase of the single live-watch JWT renewal coordinator.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -236,10 +254,11 @@ enum RenewDecision {
     Stop,
 }
 
-/// Single `Condvar`-driven coordinator for proactive JWT renewal and coalesced watch
-/// `unauthenticated` recovery, replacing per-watch threads and `thread::sleep`.
+/// Single `Runtime`-scheduled coordinator for proactive JWT renewal and coalesced watch
+/// `unauthenticated` recovery, using [`crate::runtime::Clock`] and a capacity-1 wake channel.
 pub(super) struct Renewal {
-    pub(super) wake: Arc<Condvar>,
+    wake_tx: async_channel::Sender<()>,
+    wake_rx: async_channel::Receiver<()>,
     phase: RenewPhase,
     watched: Vec<Weak<()>>,
     /// Immediate renewal requested by one or more watches hearing `unauthenticated`.
@@ -249,100 +268,120 @@ pub(super) struct Renewal {
     /// Listeners waiting for the outcome of an immediate renewal (notified with `no_identity`
     /// only if no identity can be taken).
     pending: Vec<Arc<dyn LiveListener>>,
-    /// Backoff deadline after a transient renewal failure.
-    retry_after: Option<Instant>,
-    /// Bumped on every wakeup signal so `wait_timeout` never misses a wake between checks.
+    /// Backoff deadline (runtime clock ms) after a transient renewal failure or recent success.
+    retry_after_ms: Option<i64>,
+    /// Bumped on every wakeup signal under the state lock so sleeps never miss a wake.
     signal: u64,
-    /// True while the single coordinator OS thread is alive.
+    /// Monotonic id of the active coordinator task so a cancelled old task never clobbers a new one.
+    run_id: u64,
+    /// True while the single coordinator task is active.
     running: bool,
+    /// Active coordinator task; cancelled automatically when dropped with `Core`/`Shared`.
+    task: Option<async_executor::Task<()>>,
 }
 
 impl Default for Renewal {
     fn default() -> Self {
+        let (wake_tx, wake_rx) = async_channel::bounded(1);
         Self {
-            wake: Arc::new(Condvar::new()),
+            wake_tx,
+            wake_rx,
             phase: RenewPhase::Idle,
             watched: Vec::new(),
             renew_now: false,
             flow: String::new(),
             pending: Vec::new(),
-            retry_after: None,
+            retry_after_ms: None,
             signal: 0,
+            run_id: 0,
             running: false,
+            task: None,
         }
     }
 }
 
 impl Renewal {
-    /// Registers a held watch; returns true when the caller must start the coordinator thread.
-    pub(super) fn watch(&mut self, held: &Arc<()>, flow: &str) -> bool {
+    fn bump_and_wake(&mut self) {
+        self.signal = self.signal.saturating_add(1);
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "capacity-1 wake channel: Full means a wake is already pending"
+        )]
+        let _ = self.wake_tx.try_send(());
+    }
+
+    fn ensure_running(&mut self) -> Option<u64> {
+        if self.phase == RenewPhase::Idle {
+            self.phase = RenewPhase::Scheduled;
+        }
+        if !self.running {
+            self.running = true;
+            self.run_id = self.run_id.saturating_add(1);
+            Some(self.run_id)
+        } else {
+            None
+        }
+    }
+
+    /// Registers a held watch; returns `Some(run_id)` when the caller must start the coordinator task.
+    pub(super) fn watch(&mut self, held: &Arc<()>, flow: &str) -> Option<u64> {
         self.watched.push(Arc::downgrade(held));
         if self.flow.is_empty() {
             self.flow = flow.to_owned();
         }
-        self.signal += 1;
-        if self.phase == RenewPhase::Idle {
-            self.phase = RenewPhase::Scheduled;
-        }
-        let start = !self.running;
-        self.running = true;
-        self.wake.notify_all();
+        let start = self.ensure_running();
+        self.bump_and_wake();
         start
     }
 
     /// Requests an immediate coalesced renewal for a watch that heard `unauthenticated`; returns
-    /// true when the caller must start the coordinator thread.
-    fn request_now(&mut self, flow: &str, listener: Arc<dyn LiveListener>) -> bool {
+    /// `Some(run_id)` when the caller must start the coordinator task.
+    fn request_now(&mut self, flow: &str, listener: Arc<dyn LiveListener>) -> Option<u64> {
         self.renew_now = true;
-        self.retry_after = None;
+        self.retry_after_ms = None;
         self.flow = flow.to_owned();
         if !self.pending.iter().any(|kept| Arc::ptr_eq(kept, &listener)) {
             self.pending.push(listener);
         }
-        self.signal += 1;
-        if self.phase == RenewPhase::Idle {
-            self.phase = RenewPhase::Scheduled;
-        }
-        let start = !self.running;
-        self.running = true;
-        self.wake.notify_all();
+        let start = self.ensure_running();
+        self.bump_and_wake();
         start
     }
 
-    /// Clears transient retry backoff and wakes the coordinator without spawning another thread.
+    /// Clears transient retry backoff and wakes the coordinator without spawning another task.
     pub(super) fn poke(&mut self) {
-        self.retry_after = None;
-        self.signal += 1;
-        self.wake.notify_all();
+        self.retry_after_ms = None;
+        self.bump_and_wake();
     }
 
     /// Pure decision for the coordinator loop's next step.
-    fn decide(&mut self, due_ms: Option<i64>, now_ms: i64, now: Instant) -> RenewDecision {
+    fn decide(&mut self, due_ms: Option<i64>, now_ms: i64, clock_ms: i64) -> RenewDecision {
         self.watched.retain(|held| held.strong_count() > 0);
         if self.watched.is_empty() && !self.renew_now {
             self.phase = RenewPhase::Idle;
-            self.retry_after = None;
+            self.retry_after_ms = None;
             self.pending.clear();
             self.running = false;
             return RenewDecision::Stop;
         }
         if self.renew_now {
             self.renew_now = false;
-            self.retry_after = None;
+            self.retry_after_ms = None;
             self.phase = RenewPhase::Renewing;
             return RenewDecision::Run {
                 flow: self.flow.clone(),
             };
         }
-        if let Some(until) = self.retry_after {
-            if until > now {
+        if let Some(until_ms) = self.retry_after_ms {
+            let left_ms = until_ms.saturating_sub(clock_ms);
+            if left_ms > 0 {
                 self.phase = RenewPhase::Scheduled;
                 return RenewDecision::Wait {
-                    duration: until.saturating_duration_since(now).min(KEEP_CHECK),
+                    duration: Duration::from_millis(left_ms.unsigned_abs()).min(KEEP_CHECK),
                     signal: self.signal,
                 };
             }
-            self.retry_after = None;
+            self.retry_after_ms = None;
         }
         if let Some(wait) = renew_in(due_ms, now_ms) {
             self.phase = RenewPhase::Scheduled;
@@ -363,24 +402,24 @@ impl Renewal {
     fn finish(
         &mut self,
         result: &Result<(), CoreError>,
-        now: Instant,
+        clock_ms: i64,
     ) -> (bool, Vec<Arc<dyn LiveListener>>) {
         let pending = std::mem::take(&mut self.pending);
         match result {
             Ok(()) => {
-                self.retry_after = Some(now + Duration::from_secs(1));
+                self.retry_after_ms = Some(clock_ms.saturating_add(POST_OK_COOLDOWN_MS));
                 self.phase = RenewPhase::Scheduled;
                 (false, Vec::new())
             }
             Err(CoreError::NotSignedIn | CoreError::ConsentDenied | CoreError::RegnoNotShared) => {
                 self.renew_now = false;
-                self.retry_after = None;
+                self.retry_after_ms = None;
                 self.phase = RenewPhase::Idle;
                 self.running = false;
                 (true, pending)
             }
             Err(_) => {
-                self.retry_after = Some(now + KEEP_CHECK);
+                self.retry_after_ms = Some(clock_ms.saturating_add(KEEP_CHECK_MS));
                 self.phase = RenewPhase::Scheduled;
                 (false, Vec::new())
             }
@@ -388,79 +427,108 @@ impl Renewal {
     }
 }
 
-/// Runs the single live-watch JWT renewal coordinator thread until no watches remain, no
-/// identity is available, or the [`Core`] is dropped.
-pub(super) fn run_renewal_coordinator(core: Weak<Core>, shared: Arc<Shared>) {
-    let fallback_shared = shared.clone();
-    let spawned = std::thread::Builder::new()
-        .name("convex-keep-jwt".into())
-        .spawn(move || {
-            loop {
-                let Some(strong) = core.upgrade() else {
-                    let mut state = shared.backend_state();
-                    state.renewal.phase = RenewPhase::Idle;
-                    state.renewal.running = false;
-                    return;
-                };
-                let now_ms = strong.server_now_ms();
-                let now = Instant::now();
-                let decision = {
-                    let mut state = shared.backend_state();
-                    let due = state.auth.renew_due_ms();
-                    state.renewal.decide(due, now_ms, now)
-                };
-                match decision {
-                    RenewDecision::Stop => return,
-                    RenewDecision::Wait { duration, signal } => {
-                        // Drop the strong Core reference before sleeping so Core can be dropped.
-                        drop(strong);
-                        let state = shared.backend_state();
-                        if state.renewal.signal == signal {
-                            let wake = state.renewal.wake.clone();
-                            let (_guard, _timeout) = wake
-                                .wait_timeout(state, duration)
-                                .unwrap_or_else(PoisonError::into_inner);
-                        }
+/// Ensures `renewal.running` is never left stuck true if the coordinator task exits, cancels, or
+/// unwinds unexpectedly.
+struct RunningGuard {
+    shared: Arc<Shared>,
+    run_id: u64,
+}
+
+impl Drop for RunningGuard {
+    fn drop(&mut self) {
+        let mut state = self.shared.backend_state();
+        if state.renewal.run_id == self.run_id {
+            state.renewal.phase = RenewPhase::Idle;
+            state.renewal.running = false;
+        }
+    }
+}
+
+/// Runs the single live-watch JWT renewal coordinator task on `shared.runtime` until no watches
+/// remain, no identity is available, or the [`Core`] is dropped.
+pub(super) fn run_renewal_coordinator(core: Weak<Core>, shared: Arc<Shared>, run_id: u64) {
+    let runtime = shared.runtime.clone();
+    let task_shared = shared.clone();
+    let task = runtime.spawn("convex-keep-jwt", async move {
+        let _guard = RunningGuard {
+            shared: task_shared.clone(),
+            run_id,
+        };
+        let clock = task_shared.runtime.clock().clone();
+        loop {
+            let Some(strong) = core.upgrade() else {
+                return;
+            };
+            let now_ms = strong.server_now_ms();
+            let clock_ms = clock.now_ms();
+            let (decision, wake_rx) = {
+                let mut state = task_shared.backend_state();
+                let due = state.auth.renew_due_ms();
+                (
+                    state.renewal.decide(due, now_ms, clock_ms),
+                    state.renewal.wake_rx.clone(),
+                )
+            };
+            match decision {
+                RenewDecision::Stop => return,
+                RenewDecision::Wait { duration, signal } => {
+                    // Drop the strong Core reference before sleeping so Core can be dropped.
+                    drop(strong);
+                    // Drain any stale wake, then recheck `signal` under lock so no wake is lost.
+                    while wake_rx.try_recv().is_ok() {}
+                    if task_shared.backend_state().renewal.signal == signal {
+                        let wait_ms = u64::try_from(duration.as_millis()).unwrap_or(u64::MAX);
+                        futures_lite::future::or(clock.sleep(wait_ms), async {
+                            #[expect(
+                                clippy::let_underscore_must_use,
+                                reason = "channel closure simply ends the wait"
+                            )]
+                            let _ = wake_rx.recv().await;
+                        })
+                        .await;
                     }
-                    RenewDecision::Run { flow } => {
-                        let renewed = futures::executor::block_on(strong.identity(
-                            &flow,
-                            "live watch renewal",
-                            false,
-                        ));
-                        match &renewed {
-                            Ok(()) => {}
-                            Err(
-                                CoreError::NotSignedIn
-                                | CoreError::ConsentDenied
-                                | CoreError::RegnoNotShared,
-                            ) => {
-                                info!("live watches: no identity, stops following");
-                            }
-                            Err(error) => warn!(%error, "live watches: no new jwt"),
+                }
+                RenewDecision::Run { flow } => {
+                    let renewed = strong.identity(&flow, "live watch renewal", false).await;
+                    match &renewed {
+                        Ok(()) => {}
+                        Err(
+                            CoreError::NotSignedIn
+                            | CoreError::ConsentDenied
+                            | CoreError::RegnoNotShared,
+                        ) => {
+                            info!("live watches: no identity, stops following");
                         }
-                        let (stop, notify) = shared
-                            .backend_state()
-                            .renewal
-                            .finish(&renewed, Instant::now());
-                        drop(strong);
-                        for listener in notify {
-                            listener.on_error(LiveError::NoIdentity {
+                        Err(error) => warn!(%error, "live watches: no new jwt"),
+                    }
+                    let (stop, notify) = task_shared
+                        .backend_state()
+                        .renewal
+                        .finish(&renewed, clock.now_ms());
+                    drop(strong);
+                    for listener in notify {
+                        tell_error(
+                            listener.as_ref(),
+                            LiveError::NoIdentity {
                                 message: "Sign in again to follow changes.".into(),
-                            });
-                        }
-                        if stop {
-                            return;
-                        }
+                            },
+                        );
+                    }
+                    if stop {
+                        return;
                     }
                 }
             }
-        });
-    if let Err(error) = spawned {
-        warn!(%error, "live watches: renewal not started");
-        let mut state = fallback_shared.backend_state();
-        state.renewal.phase = RenewPhase::Idle;
-        state.renewal.running = false;
+        }
+    });
+    let mut state = shared.backend_state();
+    if state.renewal.run_id == run_id && state.renewal.running {
+        let old = state.renewal.task.replace(task);
+        drop(state);
+        drop(old);
+    } else {
+        drop(state);
+        drop(task);
     }
 }
 

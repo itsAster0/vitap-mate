@@ -78,7 +78,7 @@ enum Step {
 #[derive(Default)]
 struct SweepState {
     running: bool,
-    task: Option<smol::Task<()>>,
+    task: Option<async_executor::Task<()>>,
     #[cfg(test)]
     done: Vec<oneshot::Sender<Step>>,
 }

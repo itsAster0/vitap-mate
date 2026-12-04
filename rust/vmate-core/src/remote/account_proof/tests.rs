@@ -37,7 +37,7 @@ struct FakeNetwork {
     /// Tokio handle so the fake verifier can spawn even when called from smol (`vtop-rt`) threads.
     rt: tokio::runtime::Handle,
     /// Optional gate to pause a proof while testing concurrent callers joining.
-    gate: Mutex<Option<(smol::channel::Sender<()>, smol::channel::Receiver<()>)>>,
+    gate: Mutex<Option<(async_channel::Sender<()>, async_channel::Receiver<()>)>>,
 }
 
 struct FakeSocket {
@@ -72,6 +72,10 @@ impl ProofSocket for FakeSocket {
     }
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "test X.509 cert verification checks current wall time"
+)]
 fn now_unix() -> UnixTime {
     let secs = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -528,8 +532,8 @@ async fn a_background_proof_gets_the_refresh_token_once() {
 async fn a_second_background_proof_joins_the_running_one() {
     let (core, edge, _server, network) = setup("background-join", Page::Honest).await;
     let core = core.into_arc();
-    let (entered_tx, entered_rx) = smol::channel::bounded(1);
-    let (release_tx, release_rx) = smol::channel::bounded(1);
+    let (entered_tx, entered_rx) = async_channel::bounded(1);
+    let (release_tx, release_rx) = async_channel::bounded(1);
     *network.gate.lock().unwrap() = Some((entered_tx, release_rx));
     let joined = core
         .schedule

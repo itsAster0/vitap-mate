@@ -18,8 +18,7 @@ use crate::remote::account_proof::{
     ProofFrame, ProofNetwork, ProofOpened, ProofSocket, ProofSocketOpened,
 };
 use crate::store::account::{Opening, PasswordCipher, Sealing};
-use crate::store::cookies::SharedCookies;
-use crate::transport::{Header, HttpRequest, HttpResponse, HttpTransport, TransportError};
+use crate::transport::{Header, HttpRequest, HttpResponse, TransportError};
 use convex_client::{ConvexNetwork, ConvexSocket, ConvexSocketListener};
 pub use vmate_domain::dev::PlatformConfig;
 pub use vmate_domain::host::{PlatformCleanup, SecretOpen};
@@ -128,6 +127,16 @@ impl WsHub {
             listener.on_closed(reason);
         }
     }
+
+    pub(crate) fn unregister(&self, id: u64) {
+        let removed = self
+            .listeners
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&id);
+        // Drop outside the lock so a listener Drop cannot re-enter WsHub.
+        drop(removed);
+    }
 }
 
 impl Core {
@@ -149,6 +158,7 @@ impl Core {
 
 struct ConvexSocketHandle {
     net: Arc<dyn NetPort>,
+    ws: Arc<WsHub>,
     id: u64,
 }
 
@@ -158,6 +168,7 @@ impl ConvexSocket for ConvexSocketHandle {
     }
 
     fn disconnect(&self) {
+        self.ws.unregister(self.id);
         self.net.ws_disconnect(self.id);
     }
 }
@@ -182,24 +193,18 @@ impl ProofSocket for ProofSocketHandle {
     }
 }
 
-struct NetAdapter {
+struct ConvexAdapter {
     net: Arc<dyn NetPort>,
     ws: Arc<WsHub>,
 }
 
-#[async_trait::async_trait]
-impl HttpTransport for NetAdapter {
-    async fn send(&self, request: HttpRequest) -> Result<HttpResponse, TransportError> {
-        self.net.http_send(request).await
-    }
-}
-
-impl ConvexNetwork for NetAdapter {
+impl ConvexNetwork for ConvexAdapter {
     fn open(&self, url: String, listener: Arc<dyn ConvexSocketListener>) -> Arc<dyn ConvexSocket> {
         let id = self.ws.register(listener);
         self.net.ws_open(id, url);
         Arc::new(ConvexSocketHandle {
             net: self.net.clone(),
+            ws: self.ws.clone(),
             id,
         })
     }
@@ -240,26 +245,6 @@ impl ProofNetwork for ProofAdapter {
 
     fn trust_roots(&self) -> Vec<Vec<u8>> {
         self.system.trust_roots()
-    }
-}
-
-struct CookieAdapter(Arc<dyn CookiePort>);
-
-impl SharedCookies for CookieAdapter {
-    fn cookie(&self, url: String) -> Option<String> {
-        self.0.cookie(url)
-    }
-
-    fn set_cookies(&self, url: String, set_cookies: Vec<String>) {
-        self.0.set_cookies(url, set_cookies);
-    }
-
-    fn clear(&self) {
-        self.0.clear();
-    }
-
-    fn flush(&self) {
-        self.0.flush();
     }
 }
 
@@ -345,6 +330,17 @@ impl SecretBox for SecretBoxAdapter {
             SecretOpen::Unavailable { reason } => Err(SecretError::Unavailable { reason }),
         }
     }
+
+    fn remove(&self, name: String) -> Result<(), SecretError> {
+        let path = self.path(&name);
+        match fs::remove_file(&path) {
+            Ok(()) => Ok(()),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+            Err(error) => Err(SecretError::Unavailable {
+                reason: error.to_string(),
+            }),
+        }
+    }
 }
 
 struct UrlAdapter(Arc<dyn SystemPort>);
@@ -355,15 +351,8 @@ impl UrlOpener for UrlAdapter {
     }
 }
 
-pub(crate) fn http_transport(net: Arc<dyn NetPort>) -> Arc<dyn HttpTransport> {
-    Arc::new(NetAdapter {
-        net,
-        ws: Arc::new(WsHub::default()),
-    })
-}
-
 pub(crate) fn convex_network(net: Arc<dyn NetPort>, ws: Arc<WsHub>) -> Arc<dyn ConvexNetwork> {
-    Arc::new(NetAdapter { net, ws })
+    Arc::new(ConvexAdapter { net, ws })
 }
 
 pub(crate) fn proof_network(
@@ -371,10 +360,6 @@ pub(crate) fn proof_network(
     system: Arc<dyn SystemPort>,
 ) -> Arc<dyn ProofNetwork> {
     Arc::new(ProofAdapter { net, system })
-}
-
-pub(crate) fn shared_cookies(cookies: Arc<dyn CookiePort>) -> Arc<dyn SharedCookies> {
-    Arc::new(CookieAdapter(cookies))
 }
 
 pub(crate) fn password_cipher(secrets: Arc<dyn SecretPort>) -> Arc<dyn PasswordCipher> {

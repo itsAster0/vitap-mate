@@ -18,7 +18,7 @@ use std::fs;
 use std::sync::PoisonError;
 
 use serde::de::DeserializeOwned;
-use tracing::info;
+use tracing::{info, warn};
 use vtop_analytics::changes_diff::{
     Change, ChangeKind, ChangeStore, Context, NotificationBatch, Version, add, compared, detect,
     kind_name, prime, trim, upgraded,
@@ -225,9 +225,9 @@ impl Core {
             }
         }
         if let Some(data) =
-            self.read_kept::<TimetableData>(&format!("{PAGES}/{semester}/{TIMETABLE}"))
+            self.read_kept_arc::<TimetableData>(&format!("{PAGES}/{semester}/{TIMETABLE}"))
         {
-            for slot in data.slots {
+            for slot in &data.slots {
                 if !slot.name.trim().is_empty() {
                     names
                         .entry(slot.course_code.trim().to_string())
@@ -239,26 +239,40 @@ impl Core {
     }
 
     pub(super) fn store(&self) -> ChangeStore {
-        let _one = self
+        let mut kept = self
             .shared
             .locks
             .changes
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
-        upgraded(self.read::<ChangeStore>(FILE).unwrap_or_default())
+        kept.get_or_insert_with(|| upgraded(self.read::<ChangeStore>(FILE).unwrap_or_default()))
+            .clone()
     }
 
     pub(super) fn update_store(&self, change: impl FnOnce(&mut ChangeStore)) {
-        let _one = self
-            .shared
-            .locks
-            .changes
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        let mut store = upgraded(self.read::<ChangeStore>(FILE).unwrap_or_default());
-        change(&mut store);
-        self.write_plain(FILE, &store);
-        let unseen = store.unseen_count();
+        let unseen = {
+            let mut kept = self
+                .shared
+                .locks
+                .changes
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            let current = kept.get_or_insert_with(|| {
+                upgraded(self.read::<ChangeStore>(FILE).unwrap_or_default())
+            });
+            let mut next = current.clone();
+            change(&mut next);
+            if next == *current {
+                return;
+            }
+            if let Err(error) = self.try_write_plain(FILE, &next) {
+                warn!(file = FILE, %error, "not saved");
+                return;
+            }
+            let unseen = next.unseen_count();
+            *current = next;
+            unseen
+        };
         self.events
             .shell
             .update(|view| view.unseen_changes = unseen);

@@ -5,7 +5,7 @@
 use std::fs;
 use std::io::ErrorKind;
 use std::path::Path;
-use std::time::{Duration, SystemTime};
+use std::time::Duration;
 
 use serde_json::json;
 use tracing::{info, warn};
@@ -50,9 +50,7 @@ pub(crate) fn vtop_config(shared: &Shared) -> VtopConfig {
 /// Whether `saved` may be restored under the session-reuse limit.
 pub(crate) fn reusable(shared: &Shared, saved: &PersistedVtopSession) -> bool {
     let minutes = shared.dev.as_ref().map_or(0, |c| c.session_reuse_minutes);
-    let now_ms = SystemTime::now()
-        .duration_since(SystemTime::UNIX_EPOCH)
-        .map_or(0, |elapsed| elapsed.as_millis() as u64);
+    let now_ms = u64::try_from(shared.runtime.clock().now_ms()).unwrap_or(0);
     let ok = within(saved.saved_at_epoch_ms, now_ms, minutes);
     if !ok {
         info!(

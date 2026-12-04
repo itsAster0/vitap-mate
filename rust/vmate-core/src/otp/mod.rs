@@ -22,7 +22,6 @@ use std::time::Duration;
 
 use futures::future::{Either, select};
 use tracing::{info, warn};
-use vtop_client::sync::sleep;
 
 use crate::{Core, Slot, traced};
 use vmate_domain::policy::problem::CoreError;
@@ -65,7 +64,7 @@ impl Board {
     /// A new session's id, for [`Board::prompt`] and [`Board::close`].
     pub(crate) fn session(&self) -> u64 {
         let mut state = self.state();
-        state.next_session += 1;
+        state.next_session = state.next_session.saturating_add(1);
         state.next_session
     }
 
@@ -83,7 +82,7 @@ impl Board {
             let mut state = self.state();
             let before = state.challenge();
             change(&mut state);
-            state.version += 1;
+            state.version = state.version.saturating_add(1);
             let after = state.challenge();
             if before != after
                 && let Some(listener) = &state.listener
@@ -106,7 +105,7 @@ impl Board {
             let id = match &state.shown {
                 Some(shown) if shown.session == session => shown.challenge.id,
                 _ => {
-                    state.next_id += 1;
+                    state.next_id = state.next_id.saturating_add(1);
                     state.next_id
                 }
             };
@@ -231,8 +230,15 @@ impl Core {
         logins: u64,
         failed: CoreError,
     ) -> Result<(), CoreError> {
-        self.wait_for_otp_until(slot, flow, logins, failed, sleep(WAIT))
-            .await
+        let wait_ms = u64::try_from(WAIT.as_millis()).unwrap_or(u64::MAX);
+        self.wait_for_otp_until(
+            slot,
+            flow,
+            logins,
+            failed,
+            self.shared.runtime.clock().sleep(wait_ms),
+        )
+        .await
     }
 
     /// [`Core::wait_for_otp`], giving up when `deadline` is done.

@@ -31,7 +31,7 @@ fn student(status: &AccountStatus) -> Option<String> {
 /// The phase, and the task that follows the account ([`Core::follow_account`]).
 pub(crate) struct Phase {
     now: Mutex<AppPhase>,
-    accounts: OnceLock<smol::channel::Sender<Option<String>>>,
+    accounts: OnceLock<async_channel::Sender<Option<String>>>,
 }
 
 impl Default for Phase {
@@ -132,11 +132,10 @@ impl Core {
             self.schedule
                 .runtime
                 .spawn(&leave.clone(), async move {
-                    core.events.set_unattended(&leave, true);
-                    if let Err(error) = core.leave_old_forwarding(leave.clone()).await {
+                    let _unattended = core.events.mark_unattended(leave.clone());
+                    if let Err(error) = core.leave_old_forwarding(leave).await {
                         warn!(error = error.kind(), "old addresses not left");
                     }
-                    core.events.set_unattended(&leave, false);
                 })
                 .detach();
         }
@@ -240,7 +239,7 @@ impl Core {
             if self.phase.accounts.get().is_some() {
                 return;
             }
-            let (accounts, heard) = smol::channel::unbounded();
+            let (accounts, heard) = async_channel::unbounded();
             if let Some(status) = &watch.heard {
                 #[expect(
                     clippy::let_underscore_must_use,
@@ -270,9 +269,10 @@ impl Core {
     pub fn onboarding_done(&self, flow: String) {
         span("onboarding_done", &flow).in_scope(|| {
             info!("onboarding done");
-            self.settings.set(SettingChange::Onboarded { value: true });
-            self.settings
-                .set(SettingChange::OnboardingPending { value: false });
+            self.settings.set_many([
+                SettingChange::Onboarded { value: true },
+                SettingChange::OnboardingPending { value: false },
+            ]);
             self.step_phase(SessionEvent::OnboardingDone);
         });
     }

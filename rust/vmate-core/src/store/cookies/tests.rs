@@ -7,7 +7,7 @@ pub(crate) struct Memory {
     pub(crate) clears: Mutex<u32>,
 }
 
-impl SharedCookies for Memory {
+impl CookiePort for Memory {
     fn cookie(&self, url: String) -> Option<String> {
         self.jar.header_for(&url)
     }
@@ -84,4 +84,30 @@ fn without_a_shared_store_a_session_keeps_its_own_jar() {
     cookies.set_cookies(VTOP, &["JSESSIONID=a; Path=/vtop"]);
     assert!(!cookies.is_shared());
     assert_eq!(cookies.header_for(VTOP).as_deref(), Some("JSESSIONID=a"));
+}
+
+#[test]
+fn activate_drops_place_lock_before_calling_cookie_port() {
+    let session_slot: Arc<Mutex<Option<Arc<SessionCookies>>>> = Arc::default();
+    struct ReentrantPort(Arc<Mutex<Option<Arc<SessionCookies>>>>);
+    impl CookiePort for ReentrantPort {
+        fn cookie(&self, _url: String) -> Option<String> {
+            None
+        }
+        fn set_cookies(&self, _url: String, _cookies: Vec<String>) {
+            // Re-entering SessionCookies during activate must not deadlock.
+            if let Some(session) = self.0.lock().unwrap().as_ref() {
+                assert!(session.is_shared());
+            }
+        }
+        fn clear(&self) {}
+        fn flush(&self) {}
+    }
+    let port = Arc::new(ReentrantPort(session_slot.clone()));
+    let shared = Shared::new(port);
+    let session = SessionCookies::new();
+    session.set_cookies(VTOP, &["JSESSIONID=reenter; Path=/vtop"]);
+    *session_slot.lock().unwrap() = Some(session.clone());
+    session.activate(&shared, true);
+    assert!(session.is_shared());
 }

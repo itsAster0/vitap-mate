@@ -1,6 +1,6 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use smol::future;
+use futures_lite::future;
 
 use super::*;
 
@@ -12,7 +12,7 @@ fn manual() -> (Runtime, ManualClock) {
 #[test]
 fn spawn_runs_detached_from_caller() {
     let (runtime, _) = manual();
-    let (tx, rx) = smol::channel::bounded(1);
+    let (tx, rx) = async_channel::bounded(1);
     let mut caller = Box::pin(async {
         runtime
             .spawn("f1", async move { tx.send(7).await.unwrap() })
@@ -28,7 +28,7 @@ fn spawn_runs_detached_from_caller() {
 fn dropped_task_stops_before_next_await() {
     let (runtime, clock) = manual();
     let finished = Arc::new(AtomicBool::new(false));
-    let (tx, rx) = smol::channel::bounded(1);
+    let (tx, rx) = async_channel::bounded(1);
     let task = runtime.spawn("f1", {
         let finished = finished.clone();
         let clock = clock.clone();
@@ -67,8 +67,8 @@ fn two_runtimes_run_concurrently_and_shut_down_cleanly_on_drop() {
     assert_eq!(rt_a.now_ms(), 0);
     assert_eq!(rt_b.now_ms(), 0);
 
-    let (tx_a, rx_a) = smol::channel::bounded(1);
-    let (tx_b, rx_b) = smol::channel::bounded(1);
+    let (tx_a, rx_a) = async_channel::bounded(1);
+    let (tx_b, rx_b) = async_channel::bounded(1);
 
     let sleep_a = rt_a.sleep(50);
     let task_a = rt_a.spawn("a", async move {

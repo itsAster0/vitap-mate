@@ -117,7 +117,9 @@ impl Core {
         let slot = self.install(crate::Session::new(account, &self.shared)?);
         self.save(&slot, &*slot.read().await);
         // After the save, which drops the last account's files (this one among them).
-        self.write_bytes(FILE, &bytes);
+        if let Err(error) = self.write_bytes(FILE, &bytes) {
+            tracing::warn!(file = FILE, %error, "not saved");
+        }
         obs::set_regno(Some(USERNAME.into()));
         info!(pages = bundle.pages.len(), "demo signed in");
         Ok(SignIn::Done)

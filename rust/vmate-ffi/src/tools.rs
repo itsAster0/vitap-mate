@@ -444,7 +444,9 @@ impl Core {
 
 #[boltffi::export]
 pub fn obs_init(data_dir: String) {
-    vmate_core::obs::init(data_dir, android_log::platform_sink());
+    debug_assert!(!data_dir.is_empty(), "obs_init requires non-empty data_dir");
+    android_log::ensure_sink();
+    vmate_core::obs::obs_init(data_dir);
 }
 
 #[boltffi::export]
@@ -455,7 +457,7 @@ pub fn log_event(
     msg: String,
     fields: HashMap<String, String>,
 ) {
-    vmate_core::obs::set_sink(android_log::platform_sink());
+    android_log::ensure_sink();
     vmate_core::log_event(level, src, flow, msg, fields);
 }
 

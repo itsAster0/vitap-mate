@@ -552,19 +552,19 @@ fn asks_of_one_action_share_one_dialog() {
         "Check server account",
         "vmate.aster0.dev",
     ));
-    assert!(smol::future::block_on(smol::future::poll_once(&mut first)).is_none());
-    assert!(smol::future::block_on(smol::future::poll_once(&mut second)).is_none());
+    assert!(futures_lite::future::block_on(futures_lite::future::poll_once(&mut first)).is_none());
+    assert!(futures_lite::future::block_on(futures_lite::future::poll_once(&mut second)).is_none());
     assert_eq!(core.shared.consent().machine.cookie_prompt_count(), 1);
     let ConsentAsk::Cookie { id, .. } = events.current() else {
         panic!("expected cookie prompt");
     };
     core.consent_answer("f1".into(), id, ConsentAnswer::Send);
     assert_eq!(
-        smol::future::block_on(first),
+        futures_lite::future::block_on(first),
         CookieAnswer::Allow { remember: false }
     );
     assert_eq!(
-        smol::future::block_on(second),
+        futures_lite::future::block_on(second),
         CookieAnswer::Allow { remember: false }
     );
     assert_eq!(events.current(), ConsentAsk::None);
@@ -583,12 +583,12 @@ fn timeout_is_cancel() {
         "Load connected apps",
         "vmate.aster0.dev",
     ));
-    assert!(smol::future::block_on(smol::future::poll_once(&mut asked)).is_none());
+    assert!(futures_lite::future::block_on(futures_lite::future::poll_once(&mut asked)).is_none());
     assert!(matches!(events.current(), ConsentAsk::Cookie { .. }));
     clock.advance(499);
-    assert!(smol::future::block_on(smol::future::poll_once(&mut asked)).is_none());
+    assert!(futures_lite::future::block_on(futures_lite::future::poll_once(&mut asked)).is_none());
     clock.advance(1);
-    assert_eq!(smol::future::block_on(asked), CookieAnswer::Deny);
+    assert_eq!(futures_lite::future::block_on(asked), CookieAnswer::Deny);
     assert_eq!(events.current(), ConsentAsk::None);
 }
 
@@ -604,10 +604,10 @@ fn app_left_is_cancel() {
         "Give a connected app your VTOP session",
         "vmate.aster0.dev",
     ));
-    assert!(smol::future::block_on(smol::future::poll_once(&mut asked)).is_none());
+    assert!(futures_lite::future::block_on(futures_lite::future::poll_once(&mut asked)).is_none());
     assert!(matches!(events.current(), ConsentAsk::Cookie { .. }));
     core.app_shown("f".into(), false);
-    assert_eq!(smol::future::block_on(asked), CookieAnswer::Deny);
+    assert_eq!(futures_lite::future::block_on(asked), CookieAnswer::Deny);
     assert_eq!(events.current(), ConsentAsk::None);
 }
 
@@ -624,7 +624,9 @@ fn cancelled_ask_takes_its_dialog_away() {
             "Load your connected apps",
             "vmate.aster0.dev",
         ));
-        assert!(smol::future::block_on(smol::future::poll_once(&mut asked)).is_none());
+        assert!(
+            futures_lite::future::block_on(futures_lite::future::poll_once(&mut asked)).is_none()
+        );
         assert!(matches!(events.current(), ConsentAsk::Cookie { .. }));
     }
     assert_eq!(events.current(), ConsentAsk::None);
@@ -651,15 +653,15 @@ fn cancelled_ask_keeps_a_dialog_others_wait_on() {
         "Check server account",
         "vmate.aster0.dev",
     ));
-    assert!(smol::future::block_on(smol::future::poll_once(&mut first)).is_none());
-    assert!(smol::future::block_on(smol::future::poll_once(&mut second)).is_none());
+    assert!(futures_lite::future::block_on(futures_lite::future::poll_once(&mut first)).is_none());
+    assert!(futures_lite::future::block_on(futures_lite::future::poll_once(&mut second)).is_none());
     drop(first);
     let ConsentAsk::Cookie { id, .. } = events.current() else {
         panic!("dialog should remain for second waiter");
     };
     core.consent_answer("f2".into(), id, ConsentAnswer::Send);
     assert_eq!(
-        smol::future::block_on(second),
+        futures_lite::future::block_on(second),
         CookieAnswer::Allow { remember: false }
     );
     assert_eq!(events.current(), ConsentAsk::None);
@@ -668,7 +670,7 @@ fn cancelled_ask_keeps_a_dialog_others_wait_on() {
 #[test]
 fn ask_while_not_shown_answers_cancel_at_once() {
     let (core, _clock, events) = manual_core();
-    let answer = smol::future::block_on(ask_cookie(
+    let answer = futures_lite::future::block_on(ask_cookie(
         &core.shared,
         "f",
         CookieKind::Account,
@@ -685,7 +687,7 @@ fn unattended_never_sends_cookie_even_when_remembered() {
     let (core, _clock, events) = manual_core();
     core.app_shown("f".into(), true);
     events.unattended.lock().unwrap().insert("bg".into());
-    assert!(!smol::future::block_on(allowed(
+    assert!(!futures_lite::future::block_on(allowed(
         &core.shared,
         "bg",
         CookieKind::Account,
@@ -697,7 +699,7 @@ fn unattended_never_sends_cookie_even_when_remembered() {
     assert_eq!(events.count(), 0);
     core.remember_cookie_consent("f".into(), CookieKind::Account)
         .unwrap();
-    assert!(!smol::future::block_on(allowed(
+    assert!(!futures_lite::future::block_on(allowed(
         &core.shared,
         "bg",
         CookieKind::Account,
@@ -722,7 +724,7 @@ fn handover_expired_shows_expired() {
         server: "vmate.aster0.dev".into(),
     };
     let mut asked = Box::pin(ask_handover(&core.shared, "f", ask.clone()));
-    assert!(smol::future::block_on(smol::future::poll_once(&mut asked)).is_none());
+    assert!(futures_lite::future::block_on(futures_lite::future::poll_once(&mut asked)).is_none());
     assert!(matches!(
         events.current(),
         ConsentAsk::Handover {
@@ -731,7 +733,7 @@ fn handover_expired_shows_expired() {
         }
     ));
     clock.advance(500);
-    assert!(!smol::future::block_on(asked));
+    assert!(!futures_lite::future::block_on(asked));
     let ConsentAsk::Handover {
         id,
         phase,
@@ -753,13 +755,13 @@ fn regno_answer_goes_back_and_sheet_goes() {
     let (core, _clock, events) = manual_core();
     core.app_shown("f".into(), true);
     let mut asked = Box::pin(ask_regno(&core.shared, "f"));
-    assert!(smol::future::block_on(smol::future::poll_once(&mut asked)).is_none());
+    assert!(futures_lite::future::block_on(futures_lite::future::poll_once(&mut asked)).is_none());
     let ConsentAsk::Regno { id, flow } = events.current() else {
         panic!("expected regno prompt");
     };
     assert_eq!(flow, "f");
     core.consent_answer("f".into(), id, ConsentAnswer::Share);
-    assert_eq!(smol::future::block_on(asked), RegnoAnswer::Share);
+    assert_eq!(futures_lite::future::block_on(asked), RegnoAnswer::Share);
     assert_eq!(events.current(), ConsentAsk::None);
 }
 
@@ -767,7 +769,7 @@ fn regno_answer_goes_back_and_sheet_goes() {
 fn regno_not_shown_is_dismissed_at_once() {
     let (core, _clock, events) = manual_core();
     assert_eq!(
-        smol::future::block_on(ask_regno(&core.shared, "f")),
+        futures_lite::future::block_on(ask_regno(&core.shared, "f")),
         RegnoAnswer::Dismissed
     );
     assert_eq!(events.count(), 0);
@@ -779,9 +781,12 @@ fn regno_timeout_is_dismissed() {
     core.app_shown("f".into(), true);
     core.shared.consent().wait_ms_override = Some(250);
     let mut asked = Box::pin(ask_regno(&core.shared, "f"));
-    assert!(smol::future::block_on(smol::future::poll_once(&mut asked)).is_none());
+    assert!(futures_lite::future::block_on(futures_lite::future::poll_once(&mut asked)).is_none());
     clock.advance(250);
-    assert_eq!(smol::future::block_on(asked), RegnoAnswer::Dismissed);
+    assert_eq!(
+        futures_lite::future::block_on(asked),
+        RegnoAnswer::Dismissed
+    );
     assert_eq!(events.current(), ConsentAsk::None);
 }
 
@@ -790,9 +795,12 @@ fn regno_leaving_the_app_is_dismissed() {
     let (core, _clock, events) = manual_core();
     core.app_shown("f".into(), true);
     let mut asked = Box::pin(ask_regno(&core.shared, "f"));
-    assert!(smol::future::block_on(smol::future::poll_once(&mut asked)).is_none());
+    assert!(futures_lite::future::block_on(futures_lite::future::poll_once(&mut asked)).is_none());
     core.app_shown("f".into(), false);
-    assert_eq!(smol::future::block_on(asked), RegnoAnswer::Dismissed);
+    assert_eq!(
+        futures_lite::future::block_on(asked),
+        RegnoAnswer::Dismissed
+    );
     assert_eq!(events.current(), ConsentAsk::None);
 }
 
@@ -802,7 +810,9 @@ fn regno_cancelled_ask_takes_its_sheet_away() {
     core.app_shown("f".into(), true);
     {
         let mut asked = Box::pin(ask_regno(&core.shared, "f"));
-        assert!(smol::future::block_on(smol::future::poll_once(&mut asked)).is_none());
+        assert!(
+            futures_lite::future::block_on(futures_lite::future::poll_once(&mut asked)).is_none()
+        );
         assert!(matches!(events.current(), ConsentAsk::Regno { .. }));
     }
     assert_eq!(events.current(), ConsentAsk::None);
@@ -813,15 +823,18 @@ fn newer_regno_ask_closes_older() {
     let (core, _clock, events) = manual_core();
     core.app_shown("f".into(), true);
     let mut first = Box::pin(ask_regno(&core.shared, "f1"));
-    assert!(smol::future::block_on(smol::future::poll_once(&mut first)).is_none());
+    assert!(futures_lite::future::block_on(futures_lite::future::poll_once(&mut first)).is_none());
     let mut second = Box::pin(ask_regno(&core.shared, "f2"));
-    assert!(smol::future::block_on(smol::future::poll_once(&mut second)).is_none());
-    assert_eq!(smol::future::block_on(first), RegnoAnswer::Dismissed);
+    assert!(futures_lite::future::block_on(futures_lite::future::poll_once(&mut second)).is_none());
+    assert_eq!(
+        futures_lite::future::block_on(first),
+        RegnoAnswer::Dismissed
+    );
     let ConsentAsk::Regno { id, flow } = events.current() else {
         panic!("expected second regno prompt");
     };
     assert_eq!(flow, "f2");
     core.consent_answer("f2".into(), id, ConsentAnswer::NotNow);
-    assert_eq!(smol::future::block_on(second), RegnoAnswer::NotNow);
+    assert_eq!(futures_lite::future::block_on(second), RegnoAnswer::NotNow);
     assert_eq!(events.current(), ConsentAsk::None);
 }

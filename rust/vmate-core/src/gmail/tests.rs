@@ -12,8 +12,10 @@ use tracing_subscriber::layer::{Context, Layer, SubscriberExt};
 
 use super::*;
 use crate::events::{SecretBox, SecretError, UrlOpener};
+use crate::host::NetPort;
+use crate::remote::account_proof::{ProofFrame, ProofOpened};
 use crate::runtime::{Clock, ManualClock};
-use crate::transport::{Foreign, HttpRequest, HttpResponse, HttpTransport, TransportError};
+use crate::transport::{Header, HttpRequest, HttpResponse, NetTransport, TransportError};
 
 #[derive(Default)]
 pub(crate) struct MemorySecrets(Mutex<HashMap<String, Vec<u8>>>);
@@ -26,6 +28,11 @@ impl SecretBox for MemorySecrets {
 
     fn open(&self, name: String) -> Result<Option<Vec<u8>>, SecretError> {
         Ok(self.0.lock().unwrap().get(&name).cloned())
+    }
+
+    fn remove(&self, name: String) -> Result<(), SecretError> {
+        self.0.lock().unwrap().remove(&name);
+        Ok(())
     }
 }
 
@@ -52,8 +59,8 @@ impl FakeHttp {
 }
 
 #[async_trait::async_trait]
-impl HttpTransport for FakeHttp {
-    async fn send(&self, request: HttpRequest) -> Result<HttpResponse, TransportError> {
+impl NetPort for FakeHttp {
+    async fn http_send(&self, request: HttpRequest) -> Result<HttpResponse, TransportError> {
         self.seen.lock().unwrap().push(request);
         self.responses
             .lock()
@@ -65,6 +72,31 @@ impl HttpTransport for FakeHttp {
                 })
             })
     }
+
+    fn ws_open(&self, _id: u64, _url: String) {}
+    fn ws_send(&self, _id: u64, _text: String) -> bool {
+        false
+    }
+    fn ws_disconnect(&self, _id: u64) {}
+    async fn proof_ws_open(
+        &self,
+        _url: String,
+        _headers: Vec<Header>,
+        _timeout_ms: u32,
+    ) -> Result<ProofOpened, TransportError> {
+        Err(TransportError::Other {
+            reason: "unused".into(),
+        })
+    }
+    async fn proof_ws_send(&self, _id: u64, _frame: ProofFrame) -> Result<(), TransportError> {
+        Err(TransportError::Other {
+            reason: "unused".into(),
+        })
+    }
+    async fn proof_ws_receive(&self, _id: u64) -> Result<Option<ProofFrame>, TransportError> {
+        Ok(None)
+    }
+    fn proof_ws_shutdown(&self, _id: u64) {}
 }
 
 type OpenHook = Box<dyn Fn(&str) + Send + Sync>;
@@ -120,7 +152,7 @@ fn setup(
     let http = Arc::new(FakeHttp::default());
     let urls = Arc::new(FakeUrls::default());
     let shared = Shared {
-        http: Some(Arc::new(Foreign(http.clone()))),
+        http: Some(Arc::new(NetTransport(http.clone()))),
         secrets: Some(secrets.clone()),
         urls: Some(urls.clone()),
         ..Shared::default()
@@ -541,8 +573,8 @@ fn unreachable_exchange_retries_until_reachable() {
             .await
             .map_err(map_api_error)
     }));
-    assert!(smol::future::block_on(smol::future::poll_once(&mut fut)).is_none());
+    assert!(futures_lite::future::block_on(futures_lite::future::poll_once(&mut fut)).is_none());
     clock.advance(RETRY_BASE_MS);
-    let res = smol::future::block_on(fut).unwrap();
+    let res = futures_lite::future::block_on(fut).unwrap();
     assert_eq!(res.access_token, "ya29.ok");
 }

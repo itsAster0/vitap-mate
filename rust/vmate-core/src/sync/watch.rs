@@ -9,6 +9,7 @@
 #[path = "tests/watch.rs"]
 mod tests;
 
+use std::collections::VecDeque;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -38,15 +39,16 @@ use vmate_domain::policy::settings_rows::TunableKey;
 pub(crate) struct PageRow {
     /// The spec of a page that is one request with no arguments, with the item it has then.
     spec: Option<(&'static str, &'static str)>,
-    /// The saved copy of the page with `item`, read in `flow`.
-    pub(crate) cached: fn(&Core, String, String) -> Option<PageData>,
-    /// The decoded saved payload of the page with `item`, read in `flow`.
-    pub(crate) cached_content: fn(&Core, String, String) -> Option<PageContent>,
-    /// The page with `item` fetched (and saved) in `flow`.
-    pub(crate) fetch: FetchPage,
+    /// The saved copy and decoded payload of the page with `item`, read in `flow` in one pass.
+    cached: fn(&Core, String, String) -> Option<(PageData, PageContent)>,
+    /// The page with `item` fetched (and saved) in `flow`, returning summary and decoded payload.
+    fetch: FetchPageWithContent,
 }
 
-type FetchPage = fn(Arc<Core>, String, String) -> BoxFuture<'static, Result<PageData, CoreError>>;
+type FetchedSlot = Arc<Mutex<Option<(PageData, Option<PageContent>)>>>;
+
+type FetchPageWithContent =
+    fn(Arc<Core>, String, String) -> BoxFuture<'static, Result<(PageData, PageContent), CoreError>>;
 
 /// A [`PageRow`]: its saved copy, its [`PageContent`] variant and its fetch (over the item `$i`),
 /// and the [`PageData`] of what either gives (`$v`).
@@ -55,12 +57,17 @@ macro_rules! row {
      $cached:expr, $fetch:expr, |$v:ident| $data:expr) => {
         PageRow {
             spec: $spec,
-            cached: |$c, $f, $i| $cached.map(|$v| $data),
-            cached_content: |$c, $f, $i| $cached.map(|data| PageContent::$variant { data }),
+            cached: |$c, $f, $i| {
+                $cached.map(|$v| {
+                    let summary = $data;
+                    (summary, PageContent::$variant { data: $v })
+                })
+            },
             fetch: |$c, $f, $i| {
                 async move {
                     let $v = $fetch.await?;
-                    Ok($data)
+                    let summary = $data;
+                    Ok((summary, PageContent::$variant { data: $v }))
                 }
                 .boxed()
             },
@@ -148,9 +155,19 @@ pub(crate) fn of_spec(name: &str) -> Option<(PageId, &'static str)> {
     })
 }
 
+/// The saved copy and decoded payload of `page` with `item` in a single read + analytics pass.
+pub(crate) fn cached_with_content(
+    page: PageId,
+    core: &Core,
+    flow: &str,
+    item: &str,
+) -> Option<(PageData, PageContent)> {
+    (row(page).cached)(core, flow.to_owned(), item.to_owned())
+}
+
 /// The saved copy of `page` with `item`; None when there is none or it doesn't read.
 pub(crate) fn cached(page: PageId, core: &Core, flow: &str, item: &str) -> Option<PageData> {
-    (row(page).cached)(core, flow.to_owned(), item.to_owned())
+    cached_with_content(page, core, flow, item).map(|(data, _)| data)
 }
 
 /// The decoded saved payload of `page` with `item`; None when there is none or it doesn't read.
@@ -160,7 +177,17 @@ pub(crate) fn cached_content(
     flow: &str,
     item: &str,
 ) -> Option<PageContent> {
-    (row(page).cached_content)(core, flow.to_owned(), item.to_owned())
+    cached_with_content(page, core, flow, item).map(|(_, content)| content)
+}
+
+/// `page` with `item` fetched and saved in `flow`, returning both summary and decoded payload.
+pub(crate) fn fetch_with_content(
+    page: PageId,
+    core: Arc<Core>,
+    flow: String,
+    item: String,
+) -> BoxFuture<'static, Result<(PageData, PageContent), CoreError>> {
+    (row(page).fetch)(core, flow, item)
 }
 
 /// `page` with `item` fetched and saved in `flow`.
@@ -170,7 +197,9 @@ pub(crate) fn fetch(
     flow: String,
     item: String,
 ) -> BoxFuture<'static, Result<PageData, CoreError>> {
-    (row(page).fetch)(core, flow, item)
+    fetch_with_content(page, core, flow, item)
+        .map(|res| res.map(|(data, _)| data))
+        .boxed()
 }
 
 /// Hears a watched page's snapshots; Kotlin implements it. Called on the core's threads, in
@@ -252,17 +281,53 @@ fn line_fields(
     fields
 }
 
+/// Upper bound on queued snapshots per watch so a stalled listener cannot grow memory unboundedly.
+const MAX_PENDING_SNAPSHOTS: usize = 64;
+
+struct QueuedSnapshot {
+    seq: u64,
+    snapshot: PageSnapshot,
+}
+
 struct WatchState {
     status: PageStatus,
     /// Last `(semester, updated_at)` whose [`PageContent`] was delivered to the listener.
     delivered: Option<(Option<String>, i64)>,
+    /// Monotonic sequence number for snapshots enqueued for ordered delivery.
+    seq: u64,
+    /// Snapshots waiting for the single delivery task, in strict transition order.
+    pending: VecDeque<QueuedSnapshot>,
     /// While this watch is driving status events for an active [`Flight`] run: `(run.flow, user)`.
     watching_flow: Option<(String, bool)>,
-    tasks: Vec<smol::Task<()>>,
+    tasks: Vec<async_executor::Task<()>>,
     shown: bool,
     closed: bool,
     /// Dropped on [`PageWatch::stop`] to wake any in-flight `fetch_in` / `note_waiting`.
-    close_tx: Option<smol::channel::Sender<()>>,
+    close_tx: Option<async_channel::Sender<()>>,
+}
+
+impl WatchState {
+    fn assert_invariants(&self) {
+        if self.closed {
+            debug_assert!(
+                self.pending.is_empty(),
+                "closed PageWatch must not retain pending snapshots"
+            );
+            debug_assert!(
+                self.watching_flow.is_none(),
+                "closed PageWatch must not watch a flow"
+            );
+        }
+        if matches!(
+            self.status,
+            PageStatus::Loading { .. } | PageStatus::Failed { .. }
+        ) {
+            debug_assert!(
+                self.delivered.is_none(),
+                "non-Ready PageWatch must not retain a delivered content version"
+            );
+        }
+    }
 }
 
 /// One screen's page ([`Core::page_watch`]).
@@ -274,10 +339,12 @@ pub struct PageWatch {
     key: RunKey,
     listener: Arc<dyn PageListener>,
     opened_ms: i64,
-    /// Held while the listener is told, so statuses arrive in order and none after close.
+    /// Short-lived state lock; never held across disk I/O, analytics, or JNI callbacks.
     state: Mutex<WatchState>,
+    /// Coalescing capacity-1 wake channel for the single ordered delivery task.
+    deliver_tx: async_channel::Sender<()>,
     /// Closed when [`PageWatch::stop`] drops `close_tx`.
-    closed_rx: smol::channel::Receiver<()>,
+    closed_rx: async_channel::Receiver<()>,
     /// Ends when the open sequence did (the cache, the just-fetched check, the open fetch).
     #[cfg_attr(not(test), expect(dead_code, reason = "tests wait on it"))]
     opened: Shared<BoxFuture<'static, ()>>,
@@ -329,24 +396,35 @@ impl PageWatch {
         if self.lock().closed {
             return;
         }
-        let Some(data) = self.fetcher.cached_page(self.page, &self.item, &flow) else {
+        let semester = self.fetcher.selected_semester();
+        let Some((data, content)) = self
+            .fetcher
+            .cached_page_with_content(self.page, &self.item, &flow)
+        else {
             return;
         };
-        let mut state = self.lock();
-        if state.closed {
-            return;
-        }
-        let status = next(
-            state.status.clone(),
-            PageEvent::CacheReloaded {
-                data,
-                flow: flow.clone(),
-            },
-        );
-        if status != state.status {
-            state.status = status.clone();
+        let changed = {
+            let mut state = self.lock();
+            if state.closed {
+                return;
+            }
+            let status = next(
+                state.status.clone(),
+                PageEvent::CacheReloaded {
+                    data,
+                    flow: flow.clone(),
+                },
+            );
+            if status != state.status {
+                state.status = status.clone();
+                self.enqueue(&mut state, status.clone(), semester, content);
+                Some(status)
+            } else {
+                None
+            }
+        };
+        if let Some(status) = changed {
             self.write_line("reloaded", &flow, &status, &[]);
-            self.tell(&mut state, status);
         }
     }
 
@@ -372,12 +450,15 @@ impl PageWatch {
             }
             state.closed = true;
             state.watching_flow = None;
+            state.pending.clear();
+            state.assert_invariants();
             (
                 std::mem::take(&mut state.tasks),
                 state.shown,
                 state.close_tx.take(),
             )
         };
+        self.deliver_tx.close();
         drop(close_tx);
         if shown {
             self.fetcher
@@ -404,7 +485,8 @@ impl PageWatch {
     ) -> Arc<Self> {
         let key = fetcher.run_key(page, item);
         let (done, opened) = oneshot::channel::<()>();
-        let (close_tx, closed_rx) = smol::channel::bounded(1);
+        let (close_tx, closed_rx) = async_channel::bounded(1);
+        let (deliver_tx, deliver_rx) = async_channel::bounded(1);
         let watch = Arc::new(Self {
             opened_ms: fetcher.schedule().runtime.clock().now_ms(),
             fetcher,
@@ -415,19 +497,53 @@ impl PageWatch {
             state: Mutex::new(WatchState {
                 status: PageStatus::Loading { waiting: None },
                 delivered: None,
+                seq: 0,
+                pending: VecDeque::new(),
                 watching_flow: None,
                 tasks: Vec::new(),
                 shown: false,
                 closed: false,
                 close_tx: Some(close_tx),
             }),
+            deliver_tx,
             closed_rx,
             opened: opened.map(|_| ()).boxed().shared(),
         });
         watch.read_cache(flow);
+        let deliver_weak = Arc::downgrade(&watch);
+        let deliver_task = watch.fetcher.schedule().runtime.spawn(flow, async move {
+            let mut last_seq = 0u64;
+            while deliver_rx.recv().await.is_ok() {
+                loop {
+                    let Some(watch) = deliver_weak.upgrade() else {
+                        return;
+                    };
+                    let next_item = {
+                        let mut state = watch.lock();
+                        if state.closed {
+                            return;
+                        }
+                        state.pending.pop_front()
+                    };
+                    let Some(QueuedSnapshot { seq, snapshot }) = next_item else {
+                        break;
+                    };
+                    debug_assert!(
+                        seq > last_seq,
+                        "PageWatch delivered snapshot out of order: seq={seq}, last={last_seq}"
+                    );
+                    last_seq = seq;
+                    if catch_unwind(AssertUnwindSafe(|| watch.listener.on_snapshot(snapshot)))
+                        .is_err()
+                    {
+                        warn!(page = watch.page.name(), "page listener failed");
+                    }
+                }
+            }
+        });
         let weak = Arc::downgrade(&watch);
         let resumed = watch.fetcher.resumed();
-        let task = watch.fetcher.schedule().runtime.spawn(flow, async move {
+        let open_task = watch.fetcher.schedule().runtime.spawn(flow, async move {
             if let Some(watch) = weak.upgrade() {
                 watch.on_open().await;
             }
@@ -441,7 +557,13 @@ impl PageWatch {
                 watch.on_resume().await;
             }
         });
-        watch.lock().tasks.push(task);
+        {
+            let mut state = watch.lock();
+            if !state.closed {
+                state.tasks.push(deliver_task);
+                state.tasks.push(open_task);
+            }
+        }
         watch
     }
 
@@ -466,8 +588,12 @@ impl PageWatch {
 
     /// Shows the cached copy, before any fetch.
     fn read_cache(&self, flow: &str) {
-        match self.fetcher.cached_page(self.page, &self.item, flow) {
-            Some(data) => self.on(
+        let semester = self.fetcher.selected_semester();
+        match self
+            .fetcher
+            .cached_page_with_content(self.page, &self.item, flow)
+        {
+            Some((data, content)) => self.on_with_content(
                 PageEvent::CacheLoaded {
                     data,
                     flow: flow.into(),
@@ -475,6 +601,8 @@ impl PageWatch {
                 "cached",
                 flow,
                 &[],
+                semester,
+                content,
             ),
             None => self.log("no_cache", flow, &[]),
         }
@@ -584,7 +712,7 @@ impl PageWatch {
             has_cache,
             priority: None,
         };
-        let got: Arc<Mutex<Option<PageData>>> = Arc::default();
+        let got: FetchedSlot = Arc::default();
         let flight = &self.fetcher.schedule().flight;
         let run = flight.start(
             self.key.clone(),
@@ -594,7 +722,7 @@ impl PageWatch {
         );
         // Either this watch is already driving status updates for `run.flow` (a second refresh on
         // the same screen), or this call becomes the driver for `run.flow`.
-        let driver = {
+        let started_line = {
             let mut state = self.lock();
             if state.closed {
                 return Ok(());
@@ -602,7 +730,7 @@ impl PageWatch {
             match &mut state.watching_flow {
                 Some((active_flow, asked)) if *active_flow == run.flow => {
                     *asked |= user;
-                    false
+                    None
                 }
                 slot => {
                     *slot = Some((run.flow.clone(), user));
@@ -613,11 +741,16 @@ impl PageWatch {
                     };
                     state.status = next(state.status.clone(), PageEvent::FetchStarted);
                     let status = state.status.clone();
-                    self.write_line(what, flow, &status, &[("trigger", trigger.to_owned())]);
-                    self.tell(&mut state, status);
-                    true
+                    self.enqueue(&mut state, status.clone(), None, None);
+                    Some((what, status))
                 }
             }
+        };
+        let driver = if let Some((what, status)) = started_line {
+            self.write_line(what, flow, &status, &[("trigger", trigger.to_owned())]);
+            true
+        } else {
+            false
         };
         if !driver {
             self.log(
@@ -628,7 +761,7 @@ impl PageWatch {
                     ("running", run.flow.clone()),
                 ],
             );
-            let outcome = smol::future::or(async { Some(run.result.await) }, async {
+            let outcome = futures_lite::future::or(async { Some(run.result.await) }, async {
                 self.closed_rx.recv().await.ok();
                 None
             })
@@ -649,7 +782,7 @@ impl PageWatch {
             ];
             self.log("join", flow, &extra);
         }
-        let outcome = smol::future::or(
+        let outcome = futures_lite::future::or(
             async {
                 let (_, outcome) =
                     futures::join!(self.note_waiting(run.started.clone()), run.result.clone());
@@ -678,18 +811,26 @@ impl PageWatch {
         match outcome {
             Ok(()) => {
                 // When we joined another caller (sync, sweep, history sync), our download did
-                // not run, so read what that caller saved to disk.
-                let data = got
+                // not run, so read what that caller saved to disk outside the state lock.
+                let semester = self.fetcher.selected_semester();
+                let fetched = got
                     .lock()
                     .unwrap_or_else(PoisonError::into_inner)
                     .take()
-                    .or_else(|| self.fetcher.cached_page(self.page, &self.item, &run.flow));
-                if let Some(data) = data {
+                    .or_else(|| {
+                        self.fetcher
+                            .cached_page_with_content(self.page, &self.item, &run.flow)
+                    });
+                if let Some((data, content)) = fetched {
+                    let content = content.or_else(|| {
+                        self.fetcher
+                            .cached_content(self.page, &self.item, &run.flow)
+                    });
                     let event = PageEvent::FetchSucceeded {
                         data,
                         flow: run.flow.clone(),
                     };
-                    self.on(event, "fresh", flow, &[]);
+                    self.on_with_content(event, "fresh", flow, &[], semester, content);
                 } else {
                     self.on(
                         PageEvent::FetchDropped {
@@ -746,7 +887,7 @@ impl PageWatch {
     fn download(
         &self,
         flow: String,
-        got: Arc<Mutex<Option<PageData>>>,
+        got: FetchedSlot,
     ) -> impl Future<Output = Result<(), CoreError>> + Send + 'static {
         let fetcher = self.fetcher.clone();
         let page = self.page;
@@ -756,13 +897,15 @@ impl PageWatch {
             let clock = fetcher.schedule().runtime.clock().clone();
             let start = clock.now_ms();
             let prompts = fetcher.otp_mark();
-            let data = fetcher
+            let fetched = fetcher
                 .schedule()
                 .activity
                 .track(
                     &label,
                     &flow,
-                    fetcher.clone().fetch_page(page, &item, flow.clone()),
+                    fetcher
+                        .clone()
+                        .fetch_page_with_content(page, &item, flow.clone()),
                 )
                 .await?;
             let ms = clock.now_ms() - start;
@@ -787,7 +930,7 @@ impl PageWatch {
                     })
                     .detach();
             }
-            *got.lock().unwrap_or_else(PoisonError::into_inner) = Some(data);
+            *got.lock().unwrap_or_else(PoisonError::into_inner) = Some(fetched);
             Ok(())
         }
     }
@@ -807,7 +950,7 @@ impl PageWatch {
                 }
             }
         };
-        smol::future::or(
+        futures_lite::future::or(
             async {
                 started.await;
             },
@@ -827,20 +970,36 @@ impl PageWatch {
         let status = next(state.status.clone(), PageEvent::WaitingChanged(text));
         if status != state.status {
             state.status = status.clone();
-            self.tell(&mut state, status);
+            self.enqueue(&mut state, status, None, None);
         }
     }
 
-    /// `event` applied, logged as `what` and told; nothing after close.
+    /// `event` applied, logged as `what` and queued for delivery; nothing after close.
     fn on(&self, event: PageEvent, what: &str, flow: &str, extra: &[(&'static str, String)]) {
-        let mut state = self.lock();
-        if state.closed {
-            return;
-        }
-        state.status = next(state.status.clone(), event);
-        let status = state.status.clone();
+        self.on_with_content(event, what, flow, extra, None, None);
+    }
+
+    /// `event` applied with pre-decoded `content` (read outside the lock), logged and queued.
+    fn on_with_content(
+        &self,
+        event: PageEvent,
+        what: &str,
+        flow: &str,
+        extra: &[(&'static str, String)],
+        semester: Option<String>,
+        content: Option<PageContent>,
+    ) {
+        let status = {
+            let mut state = self.lock();
+            if state.closed {
+                return;
+            }
+            state.status = next(state.status.clone(), event);
+            let status = state.status.clone();
+            self.enqueue(&mut state, status.clone(), semester, content);
+            status
+        };
         self.write_line(what, flow, &status, extra);
-        self.tell(&mut state, status);
     }
 
     fn log(&self, what: &str, flow: &str, extra: &[(&'static str, String)]) {
@@ -866,22 +1025,26 @@ impl PageWatch {
         );
     }
 
-    /// Tells the listener, under the state lock, attaching decoded content only on initial cached
-    /// delivery or when `(semester, updated_at)` changed; a listener that panics is logged.
-    fn tell(&self, state: &mut WatchState, status: PageStatus) {
-        let content = match &status {
-            PageStatus::Ready {
-                updated_at, flow, ..
-            } => {
-                let version = (self.fetcher.selected_semester(), *updated_at);
+    /// Queues a snapshot for the single ordered delivery task, attaching decoded content only on
+    /// initial cached delivery or when `(semester, updated_at)` changed. Runs purely in memory
+    /// under `state` so no disk I/O, analytics, or JNI callback ever executes while locked.
+    fn enqueue(
+        &self,
+        state: &mut WatchState,
+        status: PageStatus,
+        semester: Option<String>,
+        content: Option<PageContent>,
+    ) {
+        let attached = match &status {
+            PageStatus::Ready { updated_at, .. } => {
+                let version = (semester, *updated_at);
                 if state.delivered.as_ref() == Some(&version) {
                     None
                 } else {
-                    let decoded = self.fetcher.cached_content(self.page, &self.item, flow);
-                    if decoded.is_some() {
+                    if content.is_some() {
                         state.delivered = Some(version);
                     }
-                    decoded
+                    content
                 }
             }
             PageStatus::Loading { .. } | PageStatus::Failed { .. } => {
@@ -889,10 +1052,32 @@ impl PageWatch {
                 None
             }
         };
-        let snapshot = PageSnapshot { status, content };
-        if catch_unwind(AssertUnwindSafe(|| self.listener.on_snapshot(snapshot))).is_err() {
-            warn!(page = self.page.name(), "page listener failed");
+        state.seq = state.seq.saturating_add(1);
+        let seq = state.seq;
+        if state.pending.len() >= MAX_PENDING_SNAPSHOTS {
+            if let Some(pos) = state
+                .pending
+                .iter()
+                .position(|q| q.snapshot.content.is_none())
+            {
+                state.pending.remove(pos);
+            } else {
+                state.pending.pop_front();
+            }
         }
+        state.pending.push_back(QueuedSnapshot {
+            seq,
+            snapshot: PageSnapshot {
+                status,
+                content: attached,
+            },
+        });
+        state.assert_invariants();
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "capacity-1 wake channel: Full means delivery is already scheduled"
+        )]
+        let _ = self.deliver_tx.try_send(());
     }
 }
 

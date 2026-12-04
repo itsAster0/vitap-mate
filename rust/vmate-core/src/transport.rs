@@ -1,7 +1,7 @@
 //! VTOP traffic through the app's HTTP stack (OkHttp): Kotlin implements
-//! [`HttpTransport`] for one hop; vtop-client follows redirects, decides retries and reads and
-//! writes the cookies (in the app's `CookieManager`, see [`crate::store::cookies`]). Mail forwarding sends its edge calls through it too. Without one set (host tests),
-//! vtop-client's default transport.
+//! [`crate::host::NetPort`] for one hop; vtop-client follows redirects, decides retries and reads and
+//! writes the cookies (in the app's `CookieManager`, see [`crate::store::cookies`]). Mail forwarding
+//! sends its edge calls through it too. Without one set (host tests), vtop-client's default transport.
 
 use std::cell::RefCell;
 use std::sync::Arc;
@@ -9,6 +9,7 @@ use std::sync::Arc;
 use vtop_client::client::{Hop, HopFuture, HopResponse, Transport};
 
 use crate::Shared;
+use crate::host::NetPort;
 pub use vmate_domain::host::{Header, HttpRequest, HttpResponse, TransportError};
 
 thread_local! {
@@ -27,20 +28,16 @@ pub(crate) async fn with_flow<F: Future>(flow: String, work: F) -> F::Output {
     crate::runtime::scoped(&FLOW, flow, work).await
 }
 
-#[async_trait::async_trait]
-pub trait HttpTransport: Send + Sync {
-    async fn send(&self, request: HttpRequest) -> Result<HttpResponse, TransportError>;
-}
+/// Direct [`vtop_client::client::Transport`] over [`NetPort::http_send`].
+pub(crate) struct NetTransport(pub(crate) Arc<dyn NetPort>);
 
-pub(crate) struct Foreign(pub(crate) Arc<dyn HttpTransport>);
-
-impl std::fmt::Debug for Foreign {
+impl std::fmt::Debug for NetTransport {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.write_str("Foreign")
+        formatter.write_str("NetTransport")
     }
 }
 
-impl Transport for Foreign {
+impl Transport for NetTransport {
     fn send(&self, hop: Hop) -> HopFuture<'_> {
         Box::pin(async move {
             use vtop_client::client::TransportError as Core;
@@ -66,11 +63,15 @@ impl Transport for Foreign {
                     .download_to
                     .map(|path| path.to_string_lossy().into_owned()),
             };
-            let response = self.0.send(request).await.map_err(|error| match error {
-                TransportError::Timeout { reason } => Core::Timeout(reason),
-                TransportError::Connect { reason } => Core::Connect(reason),
-                TransportError::Other { reason } => Core::Other(reason),
-            })?;
+            let response = self
+                .0
+                .http_send(request)
+                .await
+                .map_err(|error| match error {
+                    TransportError::Timeout { reason } => Core::Timeout(reason),
+                    TransportError::Connect { reason } => Core::Connect(reason),
+                    TransportError::Other { reason } => Core::Other(reason),
+                })?;
             let headers = response.headers.into_iter();
             let headers = headers.map(|h| (h.name, h.value)).collect();
             Ok(match response.saved_size {
@@ -81,8 +82,9 @@ impl Transport for Foreign {
     }
 }
 
-/// The app's transport ([`crate::Platform::http`]), else vtop-client's default (none in the app
-/// build: vtop-client comes without reqwest), behind the route switch ([`crate::remote::route::Routed`]).
+/// The app's transport ([`NetTransport`] over [`NetPort`]), else vtop-client's default (none in
+/// the app build: vtop-client comes without reqwest), behind the route switch
+/// ([`crate::remote::route::Routed`]).
 pub(crate) fn current(shared: &Arc<Shared>) -> vtop_client::VtopResult<Arc<dyn Transport>> {
     let inner = match &shared.http {
         Some(transport) => transport.clone(),

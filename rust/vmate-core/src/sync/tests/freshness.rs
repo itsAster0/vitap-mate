@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex};
 
 use futures::FutureExt;
 use futures::future::BoxFuture;
-use smol::future::block_on;
+use futures_lite::future::block_on;
 
 use super::*;
 use crate::runtime::{Clock, ManualClock, Runtime};
@@ -18,7 +18,7 @@ struct FakeFetcher {
     problems: Mutex<Vec<Problem>>,
     calendar_at: Mutex<Option<i64>>,
     calendar_result: Mutex<Option<Result<usize, CoreError>>>,
-    calendar_gate: Mutex<Option<(smol::channel::Sender<()>, smol::channel::Receiver<()>)>>,
+    calendar_gate: Mutex<Option<(async_channel::Sender<()>, async_channel::Receiver<()>)>>,
     calendar_fetches: AtomicUsize,
     exam_days: Mutex<Vec<i32>>,
     exams_result: Mutex<Option<Result<usize, CoreError>>>,
@@ -62,9 +62,9 @@ impl FakeFetcher {
     }
 
     /// Next calendar fetch signals `entered` and waits until `release` closes.
-    fn gate_calendar(&self) -> (smol::channel::Receiver<()>, smol::channel::Sender<()>) {
-        let (entered_tx, entered_rx) = smol::channel::bounded(1);
-        let (release_tx, release_rx) = smol::channel::bounded(1);
+    fn gate_calendar(&self) -> (async_channel::Receiver<()>, async_channel::Sender<()>) {
+        let (entered_tx, entered_rx) = async_channel::bounded(1);
+        let (release_tx, release_rx) = async_channel::bounded(1);
         *self.calendar_gate.lock().unwrap() = Some((entered_tx, release_rx));
         (entered_rx, release_tx)
     }
@@ -107,8 +107,8 @@ impl PageFetcher for FakeFetcher {
         false
     }
 
-    fn resumed(&self) -> smol::channel::Receiver<()> {
-        smol::channel::bounded(1).1
+    fn resumed(&self) -> async_channel::Receiver<()> {
+        async_channel::bounded(1).1
     }
 
     fn mark_unattended(&self, _flow: &str, _on: bool) {}

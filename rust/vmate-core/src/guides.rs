@@ -31,6 +31,8 @@ const UPDATES: &str = "updates.json";
 const FORWARDING: &str = "forwarding.json";
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const TIMEOUT: Duration = Duration::from_secs(15);
+/// Hard cap on a single guide JSON or image download (2 MiB).
+const MAX_GUIDE_BYTES: usize = 2 * 1024 * 1024;
 
 #[derive(Deserialize)]
 struct WireUpdates {
@@ -245,10 +247,26 @@ impl Core {
                 304 if file.is_file() => Ok(file),
                 200 => {
                     let etag = response.header("ETag").map(str::to_owned);
-                    let bytes = response
-                        .bytes()
+                    if response
+                        .content_length()
+                        .is_some_and(|len| len > MAX_GUIDE_BYTES as u64)
+                    {
+                        warn!(path, "guide response exceeds size limit");
+                        return Err(GuideError::Unreachable);
+                    }
+                    let mut response = response;
+                    let mut bytes = Vec::new();
+                    while let Some(chunk) = response
+                        .chunk()
                         .await
-                        .map_err(|_| GuideError::Unreachable)?;
+                        .map_err(|_| GuideError::Unreachable)?
+                    {
+                        if bytes.len().saturating_add(chunk.len()) > MAX_GUIDE_BYTES {
+                            warn!(path, "guide response exceeds size limit");
+                            return Err(GuideError::Unreachable);
+                        }
+                        bytes.extend_from_slice(&chunk);
+                    }
                     let keep = || -> std::io::Result<()> {
                         if let Some(parent) = file.parent() {
                             fs::create_dir_all(parent)?;

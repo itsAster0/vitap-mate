@@ -160,7 +160,7 @@ pub(crate) trait PageFetcher: Send + Sync {
     fn settings(&self) -> Settings;
     fn selected_semester(&self) -> Option<String>;
     fn on_screen(&self) -> bool;
-    fn resumed(&self) -> smol::channel::Receiver<()>;
+    fn resumed(&self) -> async_channel::Receiver<()>;
     fn mark_unattended(&self, flow: &str, on: bool);
     fn report_background_problem(&self, problem: Problem);
 
@@ -180,6 +180,18 @@ pub(crate) trait PageFetcher: Send + Sync {
         None
     }
 
+    /// Reads both the cached summary and decoded payload in a single pass.
+    fn cached_page_with_content(
+        &self,
+        page: PageId,
+        item: &str,
+        flow: &str,
+    ) -> Option<(PageData, Option<PageContent>)> {
+        let data = self.cached_page(page, item, flow)?;
+        let content = self.cached_content(page, item, flow);
+        Some((data, content))
+    }
+
     /// Fetches and saves `page` with `item` in `flow`.
     fn fetch_page(
         self: Arc<Self>,
@@ -187,6 +199,19 @@ pub(crate) trait PageFetcher: Send + Sync {
         item: &str,
         flow: String,
     ) -> BoxFuture<'static, Result<PageData, CoreError>>;
+
+    /// Fetches and saves `page` with `item` in `flow`, returning both summary and decoded payload
+    /// in a single pass when available.
+    fn fetch_page_with_content(
+        self: Arc<Self>,
+        page: PageId,
+        item: &str,
+        flow: String,
+    ) -> BoxFuture<'static, Result<(PageData, Option<PageContent>), CoreError>> {
+        self.fetch_page(page, item, flow)
+            .map(|res| res.map(|data| (data, None)))
+            .boxed()
+    }
 
     /// Cached `updated_at` (unix seconds) of the semester list.
     fn cached_semesters_at(&self, _flow: &str) -> Option<i64> {
@@ -244,7 +269,7 @@ impl PageFetcher for Core {
         self.events.on_screen()
     }
 
-    fn resumed(&self) -> smol::channel::Receiver<()> {
+    fn resumed(&self) -> async_channel::Receiver<()> {
         self.events.resumed()
     }
 
@@ -279,6 +304,16 @@ impl PageFetcher for Core {
         watch::cached_content(page, self, flow, item)
     }
 
+    fn cached_page_with_content(
+        &self,
+        page: PageId,
+        item: &str,
+        flow: &str,
+    ) -> Option<(PageData, Option<PageContent>)> {
+        watch::cached_with_content(page, self, flow, item)
+            .map(|(data, content)| (data, Some(content)))
+    }
+
     fn fetch_page(
         self: Arc<Self>,
         page: PageId,
@@ -286,6 +321,17 @@ impl PageFetcher for Core {
         flow: String,
     ) -> BoxFuture<'static, Result<PageData, CoreError>> {
         watch::fetch(page, self, flow, item.to_owned())
+    }
+
+    fn fetch_page_with_content(
+        self: Arc<Self>,
+        page: PageId,
+        item: &str,
+        flow: String,
+    ) -> BoxFuture<'static, Result<(PageData, Option<PageContent>), CoreError>> {
+        watch::fetch_with_content(page, self, flow, item.to_owned())
+            .map(|res| res.map(|(data, content)| (data, Some(content))))
+            .boxed()
     }
 
     fn cached_semesters_at(&self, flow: &str) -> Option<i64> {
@@ -530,7 +576,7 @@ struct Run {
     kind: SyncKind,
     page_timeout_ms: Option<u64>,
     counts: Arc<SyncCounts>,
-    rounds: smol::lock::Mutex<OtpRounds>,
+    rounds: async_lock::Mutex<OtpRounds>,
 }
 
 /// How a queued page ended.
@@ -591,7 +637,7 @@ impl Run {
                             rounds.stopped = true;
                             return Err(Stop::Otp);
                         }
-                        rounds.rounds += 1;
+                        rounds.rounds = rounds.rounds.saturating_add(1);
                     }
                 }
                 Err(FlightError::Cancelled) => return Err(Stop::Cancelled),
@@ -746,18 +792,6 @@ impl Run {
     }
 }
 
-/// Marks a flow unattended while it lives.
-struct Unattended<'a> {
-    core: &'a Core,
-    flow: String,
-}
-
-impl Drop for Unattended<'_> {
-    fn drop(&mut self) {
-        self.core.events.set_unattended(&self.flow, false);
-    }
-}
-
 /// Shows the shell a `FetchAll` run ended or was cancelled.
 struct FetchAllEvent<'a>(&'a Core);
 
@@ -850,13 +884,8 @@ impl Core {
     ) -> SyncResult {
         // Background runs never ask: consent uses the chosen route only with its "Don't ask
         // again" ticked, else Direct.
-        let _unattended = (kind == SyncKind::Background).then(|| {
-            self.events.set_unattended(&flow, true);
-            Unattended {
-                core: &self,
-                flow: flow.clone(),
-            }
-        });
+        let _unattended =
+            (kind == SyncKind::Background).then(|| self.events.mark_unattended(flow.clone()));
         let run = Run {
             core: self.clone(),
             source,
@@ -868,7 +897,7 @@ impl Core {
             kind,
             page_timeout_ms,
             counts,
-            rounds: smol::lock::Mutex::default(),
+            rounds: async_lock::Mutex::default(),
         };
         let outcome = match run.pages().await {
             Ok(()) => {

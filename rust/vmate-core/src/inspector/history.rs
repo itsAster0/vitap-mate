@@ -17,6 +17,8 @@ use crate::store::write_atomic;
 use vmate_domain::policy::inspector_runs::{PageHit, Run, RunStep, RunTrigger, StepState};
 
 const FILE: &str = "activity.jsonl";
+/// Upper bound on log lines scanned when archiving finished runs (app.jsonl + .1 hold ~2 MiB).
+const MAX_SAVE_LOG_LINES: usize = 20_000;
 
 /// Serialises the file's read-modify-writes.
 static LOCK: Mutex<()> = Mutex::new(());
@@ -150,23 +152,28 @@ fn path(cache: &Path) -> PathBuf {
     cache.join(FILE)
 }
 
+fn load_unlocked(cache: &Path) -> Vec<Run> {
+    let text = fs::read_to_string(path(cache)).unwrap_or_default();
+    text.lines().rev().filter_map(decode).collect()
+}
+
 /// Every saved run, newest first; unreadable lines are skipped.
 pub(super) fn load(cache: &Path) -> Vec<Run> {
     let _lock = locked(&LOCK);
-    let text = fs::read_to_string(path(cache)).unwrap_or_default();
-    text.lines().rev().filter_map(decode).collect()
+    load_unlocked(cache)
 }
 
 /// Saves the finished runs in `<cache_dir>/logs` that aren't saved yet, oldest first. `since`
 /// is when this process started (flows before it without an end were cut off). Blocking.
 pub fn activity_save(cache_dir: String, since: i64) {
     let cache = Path::new(&cache_dir);
-    // By id, not time: a run stamped while the phone's clock was ahead would hold back every later one.
-    let saved: HashSet<String> = load(cache).into_iter().map(|run| run.id).collect();
-    let view = LogView::open(cache, usize::MAX);
+    let view = LogView::open(cache, MAX_SAVE_LOG_LINES);
     view.poll();
-    let text: String = view
-        .finished_runs(since)
+    let candidates = view.finished_runs(since);
+    let _lock = locked(&LOCK);
+    // By id, not time: a run stamped while the phone's clock was ahead would hold back every later one.
+    let saved: HashSet<String> = load_unlocked(cache).into_iter().map(|run| run.id).collect();
+    let text: String = candidates
         .iter()
         .rev()
         .filter(|run| !run.running && !run.waiting && !saved.contains(&run.id))
@@ -176,7 +183,6 @@ pub fn activity_save(cache_dir: String, since: i64) {
     if text.is_empty() {
         return;
     }
-    let _lock = locked(&LOCK);
     let written = OpenOptions::new()
         .create(true)
         .append(true)

@@ -96,26 +96,49 @@ impl Core {
             .map(|regno| regno.to_ascii_uppercase())
     }
 
-    /// Runs the side effects emitted by [`auth::AuthMachine`] outside the state lock.
+    /// Runs the side effects emitted by [`auth::AuthMachine`] outside the state lock, coalescing
+    /// consecutive `SaveRefresh` + `SaveJwt` effects into a single atomic write of `device.json`.
     pub(super) fn run_effects(&self, effects: Vec<Effect>) {
+        let mut pending_refresh: Option<Option<Refresh>> = None;
+        let mut pending_jwt: Option<Option<super::Jwt>> = None;
+        let flush_device = |refresh: &mut Option<Option<Refresh>>,
+                            jwt: &mut Option<Option<super::Jwt>>| {
+            match (refresh.take(), jwt.take()) {
+                (Some(r), Some(j)) => self.keep_refresh_and_jwt(r, j),
+                (Some(r), None) => self.keep_refresh(r),
+                (None, Some(j)) => self.keep_jwt(j),
+                (None, None) => {}
+            }
+        };
         for effect in effects {
             match effect {
-                Effect::SetSocketAuth(jwt) => {
-                    let backend = if jwt.is_some() {
-                        self.backend().ok()
-                    } else {
-                        self.shared.backend_state().backend.clone()
-                    };
-                    if let Some(backend) = backend {
-                        backend.set_auth(jwt);
+                Effect::SaveRefresh(refresh) => {
+                    pending_refresh = Some(refresh);
+                }
+                Effect::SaveJwt(jwt) => {
+                    pending_jwt = Some(jwt);
+                }
+                other => {
+                    flush_device(&mut pending_refresh, &mut pending_jwt);
+                    match other {
+                        Effect::SetSocketAuth(jwt) => {
+                            let backend = if jwt.is_some() {
+                                self.backend().ok()
+                            } else {
+                                self.shared.backend_state().backend.clone()
+                            };
+                            if let Some(backend) = backend {
+                                backend.set_auth(jwt);
+                            }
+                        }
+                        Effect::KeepSignOut(kept) => self.write(KEPT_SIGN_OUT, &kept),
+                        Effect::ForgetForwarding => self.forget_any_forwarding(),
+                        Effect::SaveRefresh(_) | Effect::SaveJwt(_) => {}
                     }
                 }
-                Effect::SaveRefresh(refresh) => self.keep_refresh(refresh),
-                Effect::SaveJwt(jwt) => self.keep_jwt(jwt),
-                Effect::KeepSignOut(kept) => self.write(KEPT_SIGN_OUT, &kept),
-                Effect::ForgetForwarding => self.forget_any_forwarding(),
             }
         }
+        flush_device(&mut pending_refresh, &mut pending_jwt);
         self.shared.identity_may_have_changed();
     }
 

@@ -6,8 +6,10 @@ use vtop_client::SessionState;
 use vtop_client::types::{AcademicCalendarData, BiometricData, CalendarEntry};
 
 use super::*;
+use crate::host::NetPort;
+use crate::remote::account_proof::{ProofFrame, ProofOpened};
 use crate::runtime::ManualClock;
-use crate::transport::{Foreign, HttpRequest, HttpResponse, HttpTransport, TransportError};
+use crate::transport::{Header, HttpRequest, HttpResponse, NetTransport, TransportError};
 use crate::{Account, Session, Shared};
 use vmate_domain::policy::problem::ProblemKind;
 use vmate_domain::policy::settings_rows::SettingChange;
@@ -22,8 +24,8 @@ struct ScriptedHttp {
 }
 
 #[async_trait::async_trait]
-impl HttpTransport for ScriptedHttp {
-    async fn send(&self, request: HttpRequest) -> Result<HttpResponse, TransportError> {
+impl NetPort for ScriptedHttp {
+    async fn http_send(&self, request: HttpRequest) -> Result<HttpResponse, TransportError> {
         self.calls.lock().unwrap().push(request.url.clone());
         self.replies.lock().unwrap().pop_front().unwrap_or_else(|| {
             Err(TransportError::Connect {
@@ -31,6 +33,31 @@ impl HttpTransport for ScriptedHttp {
             })
         })
     }
+
+    fn ws_open(&self, _id: u64, _url: String) {}
+    fn ws_send(&self, _id: u64, _text: String) -> bool {
+        false
+    }
+    fn ws_disconnect(&self, _id: u64) {}
+    async fn proof_ws_open(
+        &self,
+        _url: String,
+        _headers: Vec<Header>,
+        _timeout_ms: u32,
+    ) -> Result<ProofOpened, TransportError> {
+        Err(TransportError::Other {
+            reason: "unused".into(),
+        })
+    }
+    async fn proof_ws_send(&self, _id: u64, _frame: ProofFrame) -> Result<(), TransportError> {
+        Err(TransportError::Other {
+            reason: "unused".into(),
+        })
+    }
+    async fn proof_ws_receive(&self, _id: u64) -> Result<Option<ProofFrame>, TransportError> {
+        Ok(None)
+    }
+    fn proof_ws_shutdown(&self, _id: u64) {}
 }
 
 fn bio_html() -> HttpResponse {
@@ -65,7 +92,7 @@ fn setup(
         calls: Mutex::new(Vec::new()),
     });
     let shared = Shared {
-        http: Some(Arc::new(Foreign(http.clone()))),
+        http: Some(Arc::new(NetTransport(http.clone()))),
         ..Shared::default()
     };
     let core = Core::for_test_with_clock(&dir, shared, Arc::new(clock.clone()));

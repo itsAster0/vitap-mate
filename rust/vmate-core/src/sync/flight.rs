@@ -180,7 +180,7 @@ pub(crate) type QueueLog = Arc<dyn Fn(&str, &str, &[(&'static str, String)]) + S
 
 struct Handle {
     go: Option<oneshot::Sender<bool>>,
-    task: Option<smol::Task<()>>,
+    task: Option<async_executor::Task<()>>,
     result: Outcome,
     started: Shared<BoxFuture<'static, bool>>,
 }
@@ -189,12 +189,12 @@ struct Handle {
 struct State {
     queue: FetchQueue,
     /// Told when the pages holding a lane change ([`Flight::watch_running`]).
-    watchers: Vec<smol::channel::Sender<()>>,
+    watchers: Vec<async_channel::Sender<()>>,
     /// The runs by ticket id, until they end.
     handles: HashMap<u64, Handle>,
     /// Test-only: told when a caller joins an active run of `key`.
     #[cfg(test)]
-    join_watchers: HashMap<RunKey, Vec<smol::channel::Sender<()>>>,
+    join_watchers: HashMap<RunKey, Vec<async_channel::Sender<()>>>,
 }
 
 struct Inner {
@@ -212,8 +212,14 @@ pub(crate) struct Flight {
 /// What [`Inner::step`] decided, with the handle parts each effect needs, done outside the lock.
 enum Act {
     Go(oneshot::Sender<bool>),
-    Drop(Option<oneshot::Sender<bool>>, Option<smol::Task<()>>),
-    Cancel(Option<oneshot::Sender<bool>>, Option<smol::Task<()>>),
+    Drop(
+        Option<oneshot::Sender<bool>>,
+        Option<async_executor::Task<()>>,
+    ),
+    Cancel(
+        Option<oneshot::Sender<bool>>,
+        Option<async_executor::Task<()>>,
+    ),
     Log(&'static str, String, Vec<(&'static str, String)>),
 }
 
@@ -261,7 +267,12 @@ impl Flight {
                     );
                     #[cfg(test)]
                     if let Some(watchers) = state.join_watchers.get_mut(&key) {
-                        watchers.retain(|watcher| watcher.try_send(()).is_ok());
+                        watchers.retain(|watcher| {
+                            !matches!(
+                                watcher.try_send(()),
+                                Err(async_channel::TrySendError::Closed(()))
+                            )
+                        });
                     }
                     (t.id, outcome, started, t.flow, true, acts)
                 } else {
@@ -467,16 +478,16 @@ impl Flight {
     }
 
     /// Told (with nothing) each time [`Flight::running_pages`] changes, until dropped.
-    pub(crate) fn watch_running(&self) -> smol::channel::Receiver<()> {
-        let (watcher, changes) = smol::channel::unbounded();
+    pub(crate) fn watch_running(&self) -> async_channel::Receiver<()> {
+        let (watcher, changes) = async_channel::bounded(1);
         self.inner.lock().watchers.push(watcher);
         changes
     }
 
     /// Test-only: told each time a caller joins an active run of `key`.
     #[cfg(test)]
-    pub(crate) fn watch_joined(&self, key: &RunKey) -> smol::channel::Receiver<()> {
-        let (watcher, joined) = smol::channel::unbounded();
+    pub(crate) fn watch_joined(&self, key: &RunKey) -> async_channel::Receiver<()> {
+        let (watcher, joined) = async_channel::bounded(1);
         self.inner
             .lock()
             .join_watchers
@@ -547,10 +558,13 @@ impl Inner {
         let next = std::mem::take(&mut state.queue).next(event, now, (self.config)());
         state.queue = next.queue;
         if state.queue.running_pages() != before {
-            // Unbounded: a send fails only for a watcher that went, which is dropped here.
-            state
-                .watchers
-                .retain(|watcher| watcher.try_send(()).is_ok());
+            // Bounded(1): Full means the watcher already has a pending wake; Closed means it went.
+            state.watchers.retain(|watcher| {
+                !matches!(
+                    watcher.try_send(()),
+                    Err(async_channel::TrySendError::Closed(()))
+                )
+            });
         }
         next.effects
             .into_iter()

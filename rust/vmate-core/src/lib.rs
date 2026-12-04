@@ -1,5 +1,39 @@
 //! The app's core: one signed-in VTOP client, its session and
 //! a JSON cache in the app's data directory, and ready-to-draw records.
+//!
+//! # Lock Hierarchy
+//!
+//! Every `std::sync::Mutex` in this crate follows two hard rules and a strict nesting order:
+//!
+//! 1. **Never hold a `std::sync::Mutex` across a foreign/JNI callback** (`NetPort`, `CookiePort`,
+//!    `SecretPort`, `SystemPort`, `AppEvents`, `ShellListener`, `PageListener`, `LiveListener`,
+//!    `OtpEntryListener`, `BiometricProgress`). Extract/clone what is needed under the lock, drop
+//!    the guard, and then invoke the host call (wrapped in `catch_unwind` for listener callbacks).
+//! 2. **Never hold a hot state `Mutex` across blocking disk I/O (`write_atomic`/`fsync`)** when
+//!    readers contend on the same state. File read-modify-writes serialize through dedicated file
+//!    locks (`store::Locks` or `SettingsStore::write_lock`) so readers (`SettingsStore::get`,
+//!    `PageWatch`, `ShellHub`) never stall on `fsync`.
+//!
+//! When locks must nest, acquire them strictly from outer to inner (never in reverse):
+//!
+//! 1. **Async serializers** (`Shared::identity_turn`, `Shared::regno_ask`, `Shared::gmail_lock`,
+//!    `Slot` `RwLock`) — may be held across `.await`; never acquired while holding a sync `Mutex`.
+//! 2. **Session slot** (`Core::slot`) — dropped before calling `account_changed()`,
+//!    `identity_may_have_changed()`, or `otp::Board::close_all()`.
+//! 3. **File locks** (`store::Locks`: `account` → `forwarding`; `changes`; `device`; `demo`;
+//!    `regno`; `forwarding_leave`; `SettingsStore::write_lock`) — `account` may nest `forwarding`
+//!    (`Core::forget_held`); `SettingsStore::write_lock` may nest `SettingsStore::state`.
+//! 4. **Cookie stores** (`store::cookies::Shared::active` → `SessionCookies`) — `active` is
+//!    dropped before locking `SessionCookies`; neither is held across `CookiePort` JNI calls.
+//! 5. **Subsystem state locks** (`Shared::backend`, `Shared::route`, `Shared::consent`,
+//!    `Shared::handover`, `Shared::docs`, `Shared::gmail`, `Core::phase`, `SettingsStore::state`,
+//!    `otp::Board`, `sync::watch::PageWatch::state`, `sync::flight::Inner::state`,
+//!    `sync::activity::Activity::state`, `host::WsHub::listeners`) — independent siblings; never
+//!    acquire two subsystem locks at once.
+//! 6. **Leaf locks** (`ShellHub`, `store::decoded::Decoded`, `obs::LOG`, `obs::REGNO`,
+//!    `events::Shown`, `events::unattended`, `events::resumed`, `sync::Schedule::fetched`) —
+//!    never acquire any other lock, never perform blocking I/O (except `obs::LOG`), and never call
+//!    out over JNI.
 
 // Deep async futures (fetch_pages through traced and with_flow) nest
 // deeper than the default 128 when the compiler proves them Send.
@@ -97,7 +131,6 @@ pub use remote::keys::pair_code;
 pub use settings::SettingsStore;
 pub use shell::{ShellListener, ShellView, ShellWatch, shell_boot};
 pub use store::account::{Opening, PasswordCipher, Sealing};
-pub use store::cookies::SharedCookies;
 pub use sync::{PageListener, PageWatch};
 pub use transport::vtop_intermediate_ca;
 
@@ -415,10 +448,8 @@ impl Shared {
         let ws = Arc::new(host::WsHub::default());
         Self {
             dev: Some(config.dev),
-            http: Some(Arc::new(transport::Foreign(host::http_transport(
-                net.clone(),
-            )))),
-            cookies: store::cookies::Shared::new(host::shared_cookies(cookies)),
+            http: Some(Arc::new(transport::NetTransport(net.clone()))),
+            cookies: store::cookies::Shared::new(cookies),
             convex: Some(host::convex_network(net.clone(), ws.clone())),
             ws,
             proof: Some(host::proof_network(net, system.clone())),
@@ -509,14 +540,14 @@ impl Core {
     pub fn select_semester(&self, flow: String, id: String) -> Result<(), CoreError> {
         traced_sync("select_semester", &flow, || {
             if !self
-                .read_kept::<SemesterData>(SEMESTERS)
+                .read_kept_arc::<SemesterData>(SEMESTERS)
                 .is_some_and(|list| list.semesters.iter().any(|semester| semester.id == id))
             {
                 return Err(CoreError::Other {
                     reason: format!("unknown semester {id}"),
                 });
             }
-            self.write(SELECTED, &id);
+            self.try_write(SELECTED, &id)?;
             info!(semester = %id, "semester selected");
             Ok(())
         })

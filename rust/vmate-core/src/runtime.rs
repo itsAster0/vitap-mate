@@ -1,9 +1,9 @@
 //! The app's executor: work that outlives the call that started it (the fetch queue's runs, the
 //! sweep, sync, consent timeouts) runs here, on smol, never on the futures Kotlin polls.
 //!
-//! Each [`Runtime`] owns its own [`smol::Executor`] and worker threads (`vtop-rt-*`) and shuts
+//! Each [`Runtime`] owns its own [`async_executor::Executor`] and worker threads (`vtop-rt-*`) and shuts
 //! them down cleanly on [`Drop`], so multiple instances (including parallel tests) never share
-//! executor state or interfere. A [`smol::Task`] cancels when dropped, so dropping a handle is how
+//! executor state or interfere. A [`async_executor::Task`] cancels when dropped, so dropping a handle is how
 //! work stops; `.detach()` lets it run on. Time goes through [`Clock`], so tests drive it by hand
 //! ([`ManualClock`]).
 
@@ -61,6 +61,10 @@ pub(crate) trait Clock: Send + Sync {
 pub(crate) struct SystemClock(pub(crate) i64);
 
 impl Clock for SystemClock {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "SystemClock is the single wall-clock source behind Runtime's Clock"
+    )]
     fn now_ms(&self) -> i64 {
         SystemTime::now()
             .duration_since(SystemTime::UNIX_EPOCH)
@@ -70,7 +74,7 @@ impl Clock for SystemClock {
 
     fn sleep(&self, ms: u64) -> Pin<Box<dyn Future<Output = ()> + Send>> {
         Box::pin(async move {
-            smol::Timer::after(Duration::from_millis(ms)).await;
+            async_io::Timer::after(Duration::from_millis(ms)).await;
         })
     }
 }
@@ -79,13 +83,13 @@ impl Clock for SystemClock {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct TimedOut;
 
-/// Instance-owned async runtime: its own `smol::Executor`, [`Clock`], shutdown signal and worker
+/// Instance-owned async runtime: its own `async_executor::Executor`, [`Clock`], shutdown signal and worker
 /// threads joined on [`Drop`].
 pub(crate) struct Runtime {
-    executor: Arc<smol::Executor<'static>>,
+    executor: Arc<async_executor::Executor<'static>>,
     clock: Arc<dyn Clock>,
     shutdown: Arc<AtomicBool>,
-    shutdown_tx: Option<smol::channel::Sender<()>>,
+    shutdown_tx: Option<async_channel::Sender<()>>,
     workers: Vec<JoinHandle<()>>,
 }
 
@@ -102,9 +106,9 @@ impl Runtime {
     }
 
     fn with_threads(clock: Arc<dyn Clock>, threads: usize) -> Self {
-        let executor = Arc::new(smol::Executor::new());
+        let executor = Arc::new(async_executor::Executor::new());
         let shutdown = Arc::new(AtomicBool::new(false));
-        let (shutdown_tx, shutdown_rx) = smol::channel::bounded::<()>(1);
+        let (shutdown_tx, shutdown_rx) = async_channel::bounded::<()>(1);
         let mut workers = Vec::with_capacity(threads);
 
         for index in 0..threads {
@@ -114,7 +118,7 @@ impl Runtime {
             let started = std::thread::Builder::new()
                 .name(format!("vtop-rt-{index}"))
                 .spawn(move || {
-                    smol::block_on(exec.run(async move {
+                    futures_lite::future::block_on(exec.run(async move {
                         if stop.load(Ordering::Acquire) {
                             return;
                         }
@@ -160,7 +164,7 @@ impl Runtime {
         &self,
         flow: &str,
         fut: impl Future<Output = T> + Send + 'static,
-    ) -> smol::Task<T> {
+    ) -> async_executor::Task<T> {
         self.executor
             .spawn(fut.instrument(info_span!("task", flow)))
     }
@@ -174,12 +178,12 @@ impl Runtime {
         &self,
         work: impl FnOnce() -> T + Send + 'static,
     ) -> impl Future<Output = T> + Send + 'static {
-        smol::unblock(work)
+        blocking::unblock(work)
     }
 
     /// `fut`'s output, or [`TimedOut`] once `ms` pass on the clock first.
     pub(crate) async fn timeout<F: Future>(&self, ms: u64, fut: F) -> Result<F::Output, TimedOut> {
-        smol::future::or(async { Ok(fut.await) }, async {
+        futures_lite::future::or(async { Ok(fut.await) }, async {
             self.sleep(ms).await;
             Err(TimedOut)
         })

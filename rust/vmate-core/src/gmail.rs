@@ -9,7 +9,7 @@
 
 use std::collections::HashSet;
 use std::fs;
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, PoisonError};
@@ -36,6 +36,9 @@ const SCOPE: &str = "https://www.googleapis.com/auth/gmail.modify";
 const AUTH: &str = "https://accounts.google.com/o/oauth2/v2/auth";
 const CLIENT_SUFFIX: &str = ".apps.googleusercontent.com";
 const MAX_CLIENT_BYTES: usize = 64 * 1024;
+/// Cap on the loopback OAuth redirect request line and total accepted connections.
+const MAX_REDIRECT_LINE_BYTES: u64 = 8_192;
+const MAX_REDIRECT_ACCEPTS: usize = 32;
 
 /// How long the browser sign-in may take.
 const SIGN_IN_MS: u64 = 10 * 60_000;
@@ -235,15 +238,16 @@ impl Core {
                 if let Some(secrets) = &self.shared.secrets {
                     #[expect(
                         clippy::let_underscore_must_use,
-                        reason = "clearing the secret box on disconnect is best-effort"
+                        reason = "removing the sealed file on disconnect is best-effort"
                     )]
-                    let _ = secrets.seal(SECRET_NAME.into(), Vec::new());
+                    let _ = secrets.remove(SECRET_NAME.into());
+                } else {
+                    #[expect(
+                        clippy::let_underscore_must_use,
+                        reason = "the sealed file may already be absent on disconnect"
+                    )]
+                    let _ = fs::remove_file(self.at(SECRET_FILE));
                 }
-                #[expect(
-                    clippy::let_underscore_must_use,
-                    reason = "the sealed file may already be absent on disconnect"
-                )]
-                let _ = fs::remove_file(self.at(SECRET_FILE));
                 existing
             };
             if let Some(account) = old {
@@ -738,7 +742,7 @@ async fn await_redirect(
         cancelled: cancelled.clone(),
         armed: true,
     };
-    let wait = smol::unblock(move || accept_redirect(listener, &expected_state, &cancelled));
+    let wait = blocking::unblock(move || accept_redirect(listener, &expected_state, &cancelled));
     let result = shared.runtime.timeout(sign_in_ms, wait).await;
     match result {
         Ok(res) => {
@@ -754,7 +758,7 @@ fn accept_redirect(
     expected_state: &str,
     cancelled: &AtomicBool,
 ) -> Result<String, GmailError> {
-    loop {
+    for _ in 0..MAX_REDIRECT_ACCEPTS {
         let Ok((mut stream, _)) = listener.accept() else {
             return Err(GmailError::timeout());
         };
@@ -768,7 +772,7 @@ fn accept_redirect(
         let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
         let mut line = String::new();
         {
-            let mut reader = BufReader::new(&stream);
+            let mut reader = BufReader::new(&stream).take(MAX_REDIRECT_LINE_BYTES);
             #[expect(
                 clippy::let_underscore_must_use,
                 reason = "empty or closed request line is handled as missing params"
@@ -819,6 +823,7 @@ fn accept_redirect(
             return Ok(code.to_owned());
         }
     }
+    Err(GmailError::timeout())
 }
 
 fn reply_http(stream: &mut TcpStream, status: u16, text: &str) {

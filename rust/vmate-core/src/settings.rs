@@ -50,6 +50,9 @@ fn live_stores() -> &'static Mutex<HashMap<PathBuf, Weak<SettingsStore>>> {
 pub struct SettingsStore {
     dir: PathBuf,
     path: PathBuf,
+    /// Serialises mutations and `write_atomic`/`fsync` so concurrent writers never interleave
+    /// while readers (`get`, `needs_import`) read `state` without stalling on disk I/O.
+    write_lock: Mutex<()>,
     state: Mutex<State>,
 }
 
@@ -83,6 +86,7 @@ impl SettingsStore {
         let store = Arc::new(Self {
             dir: dir.clone(),
             path,
+            write_lock: Mutex::new(()),
             state: Mutex::new(State {
                 current,
                 has_file,
@@ -110,27 +114,50 @@ impl SettingsStore {
             .has_file
     }
 
-    /// Applies `change`, persists `settings.json` atomically, tells the shells and returns the
-    /// updated snapshot.
+    /// Applies `change`, persists `settings.json` atomically before updating in-memory state,
+    /// tells the shells and returns the current snapshot.
     pub fn set(&self, change: SettingChange) -> Settings {
-        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
-        state.current.apply(change);
-        let snapshot = state.current.clone();
-        if let Err(error) = self.persist(&snapshot) {
+        self.set_many([change])
+    }
+
+    /// Applies `changes` in a single atomic persist and single shell notification.
+    pub(crate) fn set_many(&self, changes: impl IntoIterator<Item = SettingChange>) -> Settings {
+        let _write = self
+            .write_lock
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let next = {
+            let state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+            let mut candidate = state.current.clone();
+            for change in changes {
+                candidate.apply(change);
+            }
+            if candidate == state.current && state.has_file {
+                return state.current.clone();
+            }
+            candidate
+        };
+        if let Err(error) = self.persist(&next) {
             warn!(file = FILE, %error, "not saved");
-        } else {
-            state.has_file = true;
+            return self.get();
         }
+        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        state.current = next.clone();
+        state.has_file = true;
         state.tell_shells();
-        snapshot
+        next
     }
 
     /// Parses Flutter-era SharedPreferences values, writes `settings.json` atomically, and only
     /// updates in-memory state if the disk write succeeds.
     pub fn import(&self, prefs: HashMap<String, PrefValue>) -> Result<Settings, CoreError> {
         let imported = from_prefs(&prefs);
-        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        let _write = self
+            .write_lock
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
         self.persist(&imported)?;
+        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
         state.current = imported.clone();
         state.has_file = true;
         state.tell_shells();
@@ -142,10 +169,14 @@ impl SettingsStore {
     /// Applies the `LEGACY_PREF_KEYS` values Kotlin found over the current settings and saves
     /// them; memory changes only once the file is written.
     pub fn import_legacy(&self, prefs: HashMap<String, PrefValue>) -> Result<Settings, CoreError> {
-        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
-        let mut next = state.current.clone();
+        let _write = self
+            .write_lock
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let mut next = self.get();
         apply_legacy(&mut next, &prefs);
         self.persist(&next)?;
+        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
         state.current = next.clone();
         state.has_file = true;
         state.tell_shells();

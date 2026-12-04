@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 
 use futures::FutureExt;
 use futures::future::BoxFuture;
-use smol::future::{block_on, poll_once};
+use futures_lite::future::{block_on, poll_once};
 
 use super::*;
 use crate::runtime::{Clock, ManualClock, Runtime};
@@ -25,7 +25,7 @@ struct FakeFetcher {
     fetched_ids: Mutex<Vec<String>>,
     page_result: Mutex<Result<(), CoreError>>,
     page_advance_ms: Mutex<u64>,
-    page_gate: Mutex<Option<(smol::channel::Sender<()>, smol::channel::Receiver<()>)>>,
+    page_gate: Mutex<Option<(async_channel::Sender<()>, async_channel::Receiver<()>)>>,
     clock: ManualClock,
     semester: Mutex<Option<String>>,
     calendar_calls: AtomicUsize,
@@ -104,9 +104,9 @@ impl FakeFetcher {
         *self.page_advance_ms.lock().unwrap() = ms;
     }
 
-    fn gate_next_page(&self) -> (smol::channel::Receiver<()>, smol::channel::Sender<()>) {
-        let (entered_tx, entered_rx) = smol::channel::bounded(1);
-        let (release_tx, release_rx) = smol::channel::bounded(1);
+    fn gate_next_page(&self) -> (async_channel::Receiver<()>, async_channel::Sender<()>) {
+        let (entered_tx, entered_rx) = async_channel::bounded(1);
+        let (release_tx, release_rx) = async_channel::bounded(1);
         *self.page_gate.lock().unwrap() = Some((entered_tx, release_rx));
         (entered_rx, release_tx)
     }
@@ -149,8 +149,8 @@ impl PageFetcher for FakeFetcher {
         self.on_screen.load(Ordering::SeqCst)
     }
 
-    fn resumed(&self) -> smol::channel::Receiver<()> {
-        smol::channel::bounded(1).1
+    fn resumed(&self) -> async_channel::Receiver<()> {
+        async_channel::bounded(1).1
     }
 
     fn mark_unattended(&self, flow: &str, on: bool) {
@@ -377,7 +377,7 @@ fn sweep_stops_at_first_failure_slow_or_dropped() {
         for candidate in SWEEP_CANDIDATES {
             lab.fake.set_cached(candidate.id(), stale_at);
         }
-        let (release, hold) = smol::channel::bounded::<()>(1);
+        let (release, hold) = async_channel::bounded::<()>(1);
         let blocker = lab.fake.schedule.flight.start(
             RunKey::Page {
                 page: PageId::Profile,
@@ -557,7 +557,7 @@ fn sweep_history_joins_shared_flight_key_and_refetches_after() {
     assert_eq!(key.to_string(), "attendance_detail/CSE1001.theory/SEM1");
 
     // Hold an in-flight run on the unified key (without holding activity so sweep enters Flight).
-    let (release, hold) = smol::channel::bounded::<()>(1);
+    let (release, hold) = async_channel::bounded::<()>(1);
     let held =
         lab.fake
             .schedule
@@ -601,7 +601,7 @@ fn sweep_page_joins_page_watch_fetch() {
     {
         let lab = lab();
         let att_key = lab.fake.run_key(PageId::Attendance, "");
-        let (release, hold) = smol::channel::bounded::<()>(1);
+        let (release, hold) = async_channel::bounded::<()>(1);
         let held = lab.fake.schedule.flight.start(
             att_key.clone(),
             "f.watch",
@@ -630,7 +630,7 @@ fn sweep_page_joins_page_watch_fetch() {
     // 2) Sweep starts attendance first -> a PageWatch opening attendance joins the sweep's
     //    Flight run instead of sending a second attendance request.
     {
-        struct Heard(smol::channel::Sender<PageStatus>);
+        struct Heard(async_channel::Sender<PageStatus>);
         impl PageListener for Heard {
             fn on_snapshot(&self, snapshot: PageSnapshot) {
                 let _ = self.0.try_send(snapshot.status);
@@ -647,7 +647,7 @@ fn sweep_page_joins_page_watch_fetch() {
         block_on(entered.recv()).unwrap();
 
         let joined = lab.fake.schedule.flight.watch_joined(&att_key);
-        let (tx, rx) = smol::channel::unbounded();
+        let (tx, rx) = async_channel::unbounded();
         let _watch = PageWatch::open(
             lab.fetcher.clone(),
             "f.open",

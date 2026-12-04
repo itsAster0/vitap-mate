@@ -13,10 +13,12 @@ use crate::Shared;
 use crate::events::SecretBox;
 use crate::gmail::SECRET_NAME;
 use crate::gmail::tests::{MemorySecrets, gmail_message_json, sample_sealed_json};
+use crate::host::NetPort;
 use crate::host::SystemPort;
+use crate::remote::account_proof::{ProofFrame, ProofOpened};
 use crate::remote::consent;
 use crate::runtime::{Clock, ManualClock};
-use crate::transport::{Foreign, HttpRequest, HttpResponse, HttpTransport, TransportError};
+use crate::transport::{Header, HttpRequest, HttpResponse, NetTransport, TransportError};
 use vmate_domain::server::ProofConnectivity;
 
 /// When the pending code was mailed (unix seconds): the lab's clock starts here.
@@ -66,13 +68,7 @@ impl LabHttp {
             }));
     }
 
-    fn push_vtop(
-        &self,
-        status: u16,
-        url: &str,
-        headers: Vec<crate::transport::Header>,
-        body: impl Into<Vec<u8>>,
-    ) {
+    fn push_vtop(&self, status: u16, url: &str, headers: Vec<Header>, body: impl Into<Vec<u8>>) {
         self.vtop_responses
             .lock()
             .unwrap()
@@ -87,8 +83,8 @@ impl LabHttp {
 }
 
 #[async_trait::async_trait]
-impl HttpTransport for LabHttp {
-    async fn send(&self, request: HttpRequest) -> Result<HttpResponse, TransportError> {
+impl NetPort for LabHttp {
+    async fn http_send(&self, request: HttpRequest) -> Result<HttpResponse, TransportError> {
         let (seen, responses) = if request.url.contains("vtop.vitap.ac.in") {
             (&self.vtop_seen, &self.vtop_responses)
         } else {
@@ -101,6 +97,31 @@ impl HttpTransport for LabHttp {
             })
         })
     }
+
+    fn ws_open(&self, _id: u64, _url: String) {}
+    fn ws_send(&self, _id: u64, _text: String) -> bool {
+        false
+    }
+    fn ws_disconnect(&self, _id: u64) {}
+    async fn proof_ws_open(
+        &self,
+        _url: String,
+        _headers: Vec<Header>,
+        _timeout_ms: u32,
+    ) -> Result<ProofOpened, TransportError> {
+        Err(TransportError::Other {
+            reason: "unused".into(),
+        })
+    }
+    async fn proof_ws_send(&self, _id: u64, _frame: ProofFrame) -> Result<(), TransportError> {
+        Err(TransportError::Other {
+            reason: "unused".into(),
+        })
+    }
+    async fn proof_ws_receive(&self, _id: u64) -> Result<Option<ProofFrame>, TransportError> {
+        Ok(None)
+    }
+    fn proof_ws_shutdown(&self, _id: u64) {}
 }
 
 /// Extracts the `otpCode` field from VTOP's multipart form body.
@@ -137,7 +158,7 @@ impl Lab {
         let http = Arc::new(LabHttp::default());
         let cleanups = Arc::new(Cleanups::default());
         let shared = Shared {
-            http: Some(Arc::new(Foreign(http.clone()))),
+            http: Some(Arc::new(NetTransport(http.clone()))),
             secrets: Some(secrets),
             system: Some(cleanups.clone()),
             ..Shared::default()
@@ -222,7 +243,7 @@ impl Lab {
         self.http.push_vtop(
             200,
             "https://vtop.vitap.ac.in/vtop/resendSecurityOtp",
-            vec![crate::transport::Header {
+            vec![Header {
                 name: "Date".into(),
                 // Unix 1_763_700_180 == ISSUED + 180.
                 value: "Fri, 21 Nov 2025 04:43:00 GMT".into(),
@@ -250,7 +271,7 @@ impl Lab {
         self.cleanups.0.lock().unwrap().clone()
     }
 
-    fn solve(&self) -> smol::Task<Option<PauseReason>> {
+    fn solve(&self) -> async_executor::Task<Option<PauseReason>> {
         let core = self.core.clone();
         self.core
             .shared
@@ -270,7 +291,7 @@ fn a_solve_without_autofill_set_up_stops_at_once() {
     fs::create_dir_all(&dir).unwrap();
     let core = Core::for_test(&dir).into_arc();
     assert_eq!(
-        smol::block_on(core.solve_otp("f", Some(1))),
+        futures_lite::future::block_on(core.solve_otp("f", Some(1))),
         Some(PauseReason::NotSetUp)
     );
 }

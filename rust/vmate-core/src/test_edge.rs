@@ -441,6 +441,10 @@ pub(crate) fn paths(edge: &Arc<Mutex<Edge>>) -> Vec<String> {
     edge.requests.iter().map(|r| r.path.clone()).collect()
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "test fake edge mints JWT expiry against wall clock"
+)]
 pub(crate) fn now() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)

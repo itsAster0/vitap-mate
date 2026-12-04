@@ -33,6 +33,8 @@ pub trait SecretBox: Send + Sync {
     fn seal(&self, name: String, bytes: Vec<u8>) -> Result<(), SecretError>;
     /// None when there is none, or it no longer opens (the key went with a restore).
     fn open(&self, name: String) -> Result<Option<Vec<u8>>, SecretError>;
+    /// Removes the sealed file for `name` without sealing empty bytes.
+    fn remove(&self, name: String) -> Result<(), SecretError>;
 }
 
 /// Opens `url` in the browser (bridged from [`crate::SystemPort`]).
@@ -112,7 +114,7 @@ pub(crate) struct Events {
     pub(crate) shell: Arc<ShellHub>,
     shown: Mutex<Shown>,
     /// Page watches, told each time the app comes back ([`Events::resumed`]).
-    resumed: Mutex<Vec<smol::channel::Sender<()>>>,
+    resumed: Mutex<Vec<async_channel::Sender<()>>>,
     /// Flows Rust runs unattended itself (background sync), whatever Kotlin says.
     unattended: Mutex<std::collections::HashSet<String>>,
     /// A test's shell watch ([`Core::watch_shell_for_test`]), stopped when replaced.
@@ -120,7 +122,29 @@ pub(crate) struct Events {
     pub(crate) test_watch: Mutex<Option<Arc<crate::shell::ShellWatch>>>,
 }
 
+/// Marks a flow unattended until dropped, so early returns or cancellation always clear it.
+pub(crate) struct UnattendedGuard {
+    events: Arc<Events>,
+    flow: String,
+}
+
+impl Drop for UnattendedGuard {
+    fn drop(&mut self) {
+        self.events.set_unattended(&self.flow, false);
+    }
+}
+
 impl Events {
+    /// Marks `flow` unattended and returns a guard that clears it on drop.
+    pub(crate) fn mark_unattended(self: &Arc<Self>, flow: impl Into<String>) -> UnattendedGuard {
+        let flow = flow.into();
+        self.set_unattended(&flow, true);
+        UnattendedGuard {
+            events: self.clone(),
+            flow,
+        }
+    }
+
     /// `push` on the listener, if any. A panic (a Kotlin throw arrives as one) is logged and
     /// stops here, so the task that pushed carries on.
     pub(crate) fn tell(&self, what: &str, push: impl FnOnce(&dyn AppEvents)) {
@@ -205,18 +229,23 @@ impl Events {
             (before, *state)
         };
         if now.resumes != before.resumes {
-            // Unbounded: a send fails only for a watch that closed, which is dropped here.
+            // Bounded(1): Full means the watch already has a wake queued; Closed means it stopped.
             self.resumed
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
-                .retain(|watch| watch.try_send(()).is_ok());
+                .retain(|watch| {
+                    !matches!(
+                        watch.try_send(()),
+                        Err(async_channel::TrySendError::Closed(()))
+                    )
+                });
         }
         (before.on_screen(), now)
     }
 
     /// Told (with nothing) each time the app comes back on screen, until dropped.
-    pub(crate) fn resumed(&self) -> smol::channel::Receiver<()> {
-        let (watch, resumes) = smol::channel::unbounded();
+    pub(crate) fn resumed(&self) -> async_channel::Receiver<()> {
+        let (watch, resumes) = async_channel::bounded(1);
         self.resumed
             .lock()
             .unwrap_or_else(PoisonError::into_inner)

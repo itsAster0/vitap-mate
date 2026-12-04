@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex};
 use vmate_shared::{device_sig, mail_seal};
 use vtop_client::types::PersistedVtopSession;
 
+use crate::host::CookiePort;
 use crate::inspector::LogView;
 use crate::pages::changes::FILE as CHANGES_FILE;
 use crate::remote::consent::FILE as CONSENT_FILE;
@@ -16,7 +17,7 @@ use crate::remote::forwarding::FILE as FORWARDING_FILE;
 use crate::remote::regno::FILE as REGNO_FILE;
 use crate::settings::SettingsStore;
 use crate::store::account::{Opening, PasswordCipher, Sealing};
-use crate::store::cookies::{Shared as SharedCookieSlot, SharedCookies};
+use crate::store::cookies::Shared as SharedCookieSlot;
 use crate::{ACCOUNT, Core, SELECTED, SEMESTERS, SESSION, Shared};
 use vmate_domain::account::AccountStatus;
 use vmate_domain::account::RejectedBy;
@@ -115,7 +116,7 @@ impl PasswordCipher for TestCipher {
     }
 }
 
-/// In-memory `SharedCookies` double recording cookie migrations from legacy `session.json`.
+/// In-memory `CookiePort` double recording cookie migrations from legacy `session.json`.
 #[derive(Default)]
 struct TestCookies {
     stored: Mutex<Vec<String>>,
@@ -123,7 +124,7 @@ struct TestCookies {
     flushed: Mutex<u32>,
 }
 
-impl SharedCookies for TestCookies {
+impl CookiePort for TestCookies {
     fn cookie(&self, _url: String) -> Option<String> {
         let stored = self.stored.lock().unwrap();
         (!stored.is_empty()).then(|| stored.join("; "))

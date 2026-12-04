@@ -20,10 +20,14 @@ vmate-shared = { path = "../vmate-shared" }
 # The account proof's prover; it runs on any executor, so no tokio here either.
 vtop-proof = { path = "../vtop-proof", optional = true }
 futures = "0.3"
-# The app's own executor (runtime.rs): work that outlives its caller (the fetch queue, the sweep,
-# sync, consent timeouts) with task handles that cancel on drop, a timer and `unblock`. Not
-# tokio, and its sockets stay unused: the network is the platform's.
-smol = "2"
+# Direct smol sub-crates (runtime.rs): executor, timer, channels, locks, blocking pool and
+# futures helpers without pulling unused async-net, async-fs, async-process or async-signal.
+async-channel = "2"
+async-executor = "1"
+async-io = "2"
+async-lock = "3"
+blocking = "1"
+futures-lite = "2"
 async-trait = "0.1"
 serde = { workspace = true }
 serde_json = { workspace = true }

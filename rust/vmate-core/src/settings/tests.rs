@@ -465,3 +465,31 @@ fn open_shares_live_instance_so_core_sees_updates() {
     assert!(!store_b.get().auto_refresh);
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn set_failure_leaves_in_memory_state_unchanged_and_set_many_coalesces() {
+    let dir = scratch("set-fail");
+    let blocked = dir.join("settings.json");
+    fs::create_dir(&blocked).unwrap();
+    fs::write(blocked.join("keep"), "x").unwrap();
+
+    let store = SettingsStore::open(dir.to_string_lossy().into_owned());
+    let got = store.set(SettingChange::ThemeMode {
+        value: ThemeMode::Dark,
+    });
+    assert_eq!(got.theme_mode, ThemeMode::System);
+    assert_eq!(store.get().theme_mode, ThemeMode::System);
+    let _ = fs::remove_dir_all(&dir);
+
+    let dir2 = scratch("set-many");
+    let shell = Arc::new(ShellHub::default());
+    let store2 = SettingsStore::open(dir2.to_string_lossy().into_owned());
+    store2.watch(&shell);
+    let s = store2.set_many([
+        SettingChange::Onboarded { value: true },
+        SettingChange::OnboardingPending { value: false },
+    ]);
+    assert!(s.onboarded && !s.onboarding_pending);
+    assert_eq!(shell.view().version, 1, "coalesced into one shell update");
+    let _ = fs::remove_dir_all(&dir2);
+}

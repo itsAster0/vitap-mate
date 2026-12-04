@@ -158,7 +158,7 @@ fn the_sheet_shows_what_autofill_watches_and_what_filled_the_code() {
 }
 
 /// Tells each auto-fill step.
-struct Heard(smol::channel::Sender<AutofillStep>);
+struct Heard(async_channel::Sender<AutofillStep>);
 
 impl OtpEntryListener for Heard {
     fn on_entry(&self, _view: OtpEntryView) {}
@@ -168,8 +168,8 @@ impl OtpEntryListener for Heard {
 }
 
 /// The sheet for the lab's pending code, its steps, and auto-fill's wait between looks (ms).
-fn sheet(lab: &Lab) -> (Arc<OtpEntry>, smol::channel::Receiver<AutofillStep>, u64) {
-    let (tell, steps) = smol::channel::unbounded();
+fn sheet(lab: &Lab) -> (Arc<OtpEntry>, async_channel::Receiver<AutofillStep>, u64) {
+    let (tell, steps) = async_channel::unbounded();
     let entry = OtpEntry::new("x".into(), ISSUED, Arc::new(Heard(tell)));
     let every = u64::try_from(lab.core.settings().tunable(TunableKey::OtpPoll)).unwrap() * 1000;
     (entry, steps, every)
@@ -245,4 +245,20 @@ async fn autofill_stops_once_the_code_expires() {
     // Expiring asked VTOP for a new code: the next round watches for it, so the sheet stays shut.
     assert_eq!(steps.recv().await, Ok(AutofillStep::Ended { open: false }));
     assert!(lab.cleanups().is_empty());
+}
+
+#[test]
+fn panicking_otp_listener_does_not_unwind() {
+    struct Panicking;
+    impl OtpEntryListener for Panicking {
+        fn on_entry(&self, _view: OtpEntryView) {
+            panic!("kotlin on_entry threw");
+        }
+        fn on_autofill(&self, _step: AutofillStep) {
+            panic!("kotlin on_autofill threw");
+        }
+    }
+    let entry = OtpEntry::new("x".into(), 10, Arc::new(Panicking));
+    entry.apply(Event::Tick);
+    entry.tell_autofill(AutofillStep::Watching);
 }

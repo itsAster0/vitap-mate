@@ -205,6 +205,34 @@ impl AuthMachine {
         }
     }
 
+    fn assert_invariants(&self) {
+        debug_assert!(
+            self.generation >= 1,
+            "AuthMachine::generation must stay >= 1"
+        );
+        if let Phase::Ready(jwt) = &self.phase {
+            debug_assert!(
+                self.jwt_epoch >= 1,
+                "AuthMachine::Phase::Ready requires jwt_epoch >= 1"
+            );
+            debug_assert!(
+                !jwt.token.is_empty(),
+                "AuthMachine::Phase::Ready requires a non-empty JWT token"
+            );
+            debug_assert!(
+                self.removed.is_none(),
+                "AuthMachine::Phase::Ready must not carry a stale removal error"
+            );
+        }
+        if let Some((removed_gen, _)) = &self.removed {
+            debug_assert!(
+                *removed_gen <= self.generation,
+                "AuthMachine::removed generation ({removed_gen}) exceeded current ({})",
+                self.generation
+            );
+        }
+    }
+
     pub(crate) fn stamp(&self) -> Stamp {
         Stamp {
             generation: self.generation,
@@ -298,8 +326,9 @@ impl AuthMachine {
                 && saved.expires_at_ms - RENEW_AHEAD_MS > input.now_ms
         }) {
             // A restart: the JWT from before still holds, so no `auth:token` call.
-            self.jwt_epoch += 1;
+            self.jwt_epoch = self.jwt_epoch.saturating_add(1);
             self.phase = Phase::Ready(saved.clone());
+            self.assert_invariants();
             info!(
                 from = "unauthenticated",
                 to = self.phase.name(),
@@ -345,6 +374,7 @@ impl AuthMachine {
                 Blocked::ConsentDenied
             })
         };
+        self.assert_invariants();
         (step, effects)
     }
 
@@ -356,6 +386,7 @@ impl AuthMachine {
             regno: regno.to_ascii_uppercase(),
             until_ms: now_ms + PROVED_TICKET_MS,
         });
+        self.assert_invariants();
     }
 
     /// Records a newly issued JWT from `auth:token`, and the refresh token when it sent one (a
@@ -373,11 +404,11 @@ impl AuthMachine {
         let server = normalize_server(server);
         let regno = regno.to_ascii_uppercase();
         if source != GrantKind::Refresh {
-            self.generation += 1;
+            self.generation = self.generation.saturating_add(1);
         }
         self.proved = None;
         self.removed = None;
-        self.jwt_epoch += 1;
+        self.jwt_epoch = self.jwt_epoch.saturating_add(1);
         let jwt = Jwt {
             server: server.clone(),
             regno: regno.clone(),
@@ -385,6 +416,7 @@ impl AuthMachine {
             expires_at_ms,
         };
         self.phase = Phase::Ready(jwt.clone());
+        self.assert_invariants();
         let stamp = self.stamp();
         info!(
             from,
@@ -441,6 +473,7 @@ impl AuthMachine {
         if removed {
             self.removed = Some((self.generation, error.message().to_string()));
         }
+        self.assert_invariants();
         (true, effects)
     }
 
@@ -478,6 +511,7 @@ impl AuthMachine {
             self.generation,
             "This phone was removed from your account. Sign in again.".into(),
         ));
+        self.assert_invariants();
         (true, effects)
     }
 
@@ -516,11 +550,12 @@ impl AuthMachine {
     /// old client can't touch the new server's state.
     pub(crate) fn on_server_changed(&mut self) -> Vec<Effect> {
         let from = self.phase.name();
-        self.generation += 1;
-        self.jwt_epoch += 1;
+        self.generation = self.generation.saturating_add(1);
+        self.jwt_epoch = self.jwt_epoch.saturating_add(1);
         self.phase = Phase::Unauthenticated;
         self.proved = None;
         self.removed = None;
+        self.assert_invariants();
         info!(
             from,
             to = self.phase.name(),
@@ -541,10 +576,11 @@ impl AuthMachine {
     ) {
         let from = self.phase.name();
         if bump_generation {
-            self.generation += 1;
+            self.generation = self.generation.saturating_add(1);
         }
-        self.jwt_epoch += 1;
+        self.jwt_epoch = self.jwt_epoch.saturating_add(1);
         self.phase = Phase::Unauthenticated;
+        self.assert_invariants();
         info!(
             from,
             to = self.phase.name(),
@@ -566,11 +602,12 @@ impl AuthMachine {
         effects: &mut Vec<Effect>,
     ) {
         let from = self.phase.name();
-        self.generation += 1;
-        self.jwt_epoch += 1;
+        self.generation = self.generation.saturating_add(1);
+        self.jwt_epoch = self.jwt_epoch.saturating_add(1);
         self.phase = Phase::Unauthenticated;
         self.proved = None;
         self.removed = None;
+        self.assert_invariants();
         info!(
             from,
             to = self.phase.name(),

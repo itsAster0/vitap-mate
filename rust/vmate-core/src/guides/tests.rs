@@ -52,3 +52,42 @@ fn an_image_path_stays_in_the_guides_folder() {
         assert_eq!(safe(bad), None);
     }
 }
+
+#[tokio::test]
+async fn oversized_guide_response_is_rejected_without_saving() {
+    use std::sync::Arc;
+    use vtop_client::client::{HopFuture, HopResponse, Transport};
+
+    #[derive(Debug)]
+    struct HugeTransport;
+    impl Transport for HugeTransport {
+        fn send(&self, hop: Hop) -> HopFuture<'_> {
+            Box::pin(async move {
+                Ok(HopResponse::whole(
+                    200,
+                    Vec::new(),
+                    hop.url,
+                    vec![b'x'; MAX_GUIDE_BYTES + 1],
+                ))
+            })
+        }
+    }
+
+    let dir = std::env::temp_dir().join(format!("vmate-core-guides-cap-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    let core = Core::for_test_on(
+        &dir,
+        crate::Shared {
+            http: Some(Arc::new(HugeTransport)),
+            ..crate::Shared::default()
+        },
+    );
+    let err = core
+        .fetch_updates_guide("f".into(), 3_000_000)
+        .await
+        .unwrap_err();
+    assert_eq!(err, GuideError::Unreachable);
+    assert!(core.cached_updates_guide(3_000_000).is_none());
+    let _ = fs::remove_dir_all(&dir);
+}

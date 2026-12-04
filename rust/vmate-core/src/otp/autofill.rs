@@ -218,8 +218,8 @@ impl Core {
 /// The wait between looks: with forwarding while the app is on screen, until forwarded mail
 /// lands (at most [`BACKSTOP_MS`]); else, or once mail can't be followed, the interval.
 pub(crate) struct Wake {
-    woken: Option<smol::channel::Receiver<()>>,
-    _watch: Option<smol::Task<()>>,
+    woken: Option<async_channel::Receiver<()>>,
+    _watch: Option<async_executor::Task<()>>,
 }
 
 impl Wake {
@@ -230,7 +230,7 @@ impl Wake {
                 _watch: None,
             };
         }
-        let (tx, woken) = smol::channel::bounded(1);
+        let (tx, woken) = async_channel::bounded(1);
         let (core_run, flow_run) = (core.clone(), flow.to_owned());
         let watch = core.shared.runtime.spawn(flow, async move {
             let listener = Arc::new(Woken(tx.clone()));
@@ -265,7 +265,7 @@ impl Wake {
 }
 
 /// Wakes [`Wake`] on each change of the inbox; closes it when the inbox can't be followed.
-struct Woken(smol::channel::Sender<()>);
+struct Woken(async_channel::Sender<()>);
 
 impl LiveListener for Woken {
     fn on_change(&self) {

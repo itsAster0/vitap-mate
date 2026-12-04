@@ -79,13 +79,13 @@ fn listener_panic_is_caught_and_logged() {
             .tell("background_problem", |e| e.on_background_problem(offline()));
         "carried on"
     });
-    assert_eq!(smol::future::block_on(task), "carried on");
+    assert_eq!(futures_lite::future::block_on(task), "carried on");
 
     // The pool still runs work, and a later listener hears it.
     let counts = Arc::new(Counts(Mutex::new(0)));
     core.set_events(counts.clone());
     let pushing = core.clone();
-    smol::future::block_on(core.schedule.runtime.spawn("f2", async move {
+    futures_lite::future::block_on(core.schedule.runtime.spawn("f2", async move {
         pushing
             .events
             .tell("background_problem", |e| e.on_background_problem(offline()));

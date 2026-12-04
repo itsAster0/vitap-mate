@@ -45,7 +45,7 @@ struct State {
     /// Each request: the spec's name, then its argument values.
     asked: Vec<String>,
     /// Requests wait while this is open.
-    hold: Option<smol::channel::Receiver<()>>,
+    hold: Option<async_channel::Receiver<()>>,
 }
 
 /// VTOP for [`signed_in`]'s core: it answers every spec with its snapshot (an error without
@@ -53,14 +53,14 @@ struct State {
 #[derive(Clone)]
 pub(crate) struct Vtop {
     state: Arc<Mutex<State>>,
-    pub(crate) entered: smol::channel::Receiver<String>,
-    tell: smol::channel::Sender<String>,
+    pub(crate) entered: async_channel::Receiver<String>,
+    tell: async_channel::Sender<String>,
 }
 
 impl Vtop {
     /// Requests wait until the returned sender is closed (or dropped).
-    pub(crate) fn shut(&self) -> smol::channel::Sender<()> {
-        let (open, hold) = smol::channel::bounded(1);
+    pub(crate) fn shut(&self) -> async_channel::Sender<()> {
+        let (open, hold) = async_channel::bounded(1);
         self.state.lock().unwrap().hold = Some(hold);
         open
     }
@@ -106,7 +106,7 @@ pub(crate) fn signed_in(name: &str, clock: &ManualClock) -> (Arc<Core>, Vtop) {
     let dir = std::env::temp_dir().join(format!("vmate-core-vtop-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    let (tell, entered) = smol::channel::unbounded();
+    let (tell, entered) = async_channel::unbounded();
     let vtop = Vtop {
         state: Arc::default(),
         entered,

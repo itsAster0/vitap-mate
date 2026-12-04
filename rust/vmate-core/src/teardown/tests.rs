@@ -59,7 +59,7 @@ fn a_first_sign_in_picks_onboards_and_signing_out_ends_it() {
     let (core, _told, dir) = core("phase");
     let phase = || core.events.shell.view().phase.clone();
     assert_eq!(phase(), AppPhase::Booting);
-    smol::block_on(core.clone().on_account(Some(user("22BCE1"))));
+    futures_lite::future::block_on(core.clone().on_account(Some(user("22BCE1"))));
     assert_eq!(
         phase(),
         AppPhase::PickingSemester {
@@ -102,7 +102,7 @@ fn a_first_sign_in_picks_onboards_and_signing_out_ends_it() {
             first_time: false,
         }
     );
-    smol::block_on(core.clone().on_account(None));
+    futures_lite::future::block_on(core.clone().on_account(None));
     assert_eq!(phase(), AppPhase::SignedOut);
     let _ = fs::remove_dir_all(&dir);
 }
@@ -122,9 +122,9 @@ fn another_student_loses_the_last_ones_photo_and_setup() {
     assert!(!core.is_another_student("22BCE0001"));
     assert!(core.is_another_student("22BCE0002"));
     // The same student again keeps it all.
-    smol::block_on(core.clone().on_account(Some(user("22BCE0001"))));
+    futures_lite::future::block_on(core.clone().on_account(Some(user("22BCE0001"))));
     assert!(photo.exists());
-    smol::block_on(core.clone().on_account(Some(user("22BCE0002"))));
+    futures_lite::future::block_on(core.clone().on_account(Some(user("22BCE0002"))));
     assert!(!photo.exists());
     let s = core.settings();
     assert_eq!(

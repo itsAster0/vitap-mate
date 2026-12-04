@@ -6,11 +6,9 @@
 //! cookies or notification contents are logged.
 
 use std::sync::{MutexGuard, PoisonError};
-use std::time::Duration;
 
 use futures::future::{Either, select};
 use tracing::info;
-use vtop_client::sync::sleep;
 
 use crate::remote::consent;
 use crate::{Core, Shared, traced, traced_sync};
@@ -72,7 +70,12 @@ impl Core {
             // In a block, so a late answer is dropped before the timeout goes.
             let answered = {
                 let answer = std::pin::pin!(self.answer_session_request(&flow, &request_id));
-                let late = std::pin::pin!(sleep(Duration::from_secs(limit_secs.into())));
+                let late = std::pin::pin!(
+                    self.shared
+                        .runtime
+                        .clock()
+                        .sleep(u64::from(limit_secs).saturating_mul(1_000))
+                );
                 match select(answer, late).await {
                     Either::Left((answered, _)) => Some(answered),
                     Either::Right(_) => None,

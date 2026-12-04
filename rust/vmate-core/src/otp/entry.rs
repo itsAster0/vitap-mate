@@ -8,6 +8,7 @@
 //! collapsed.
 
 use std::collections::HashSet;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 
 use tracing::{info, warn};
@@ -15,7 +16,6 @@ use tracing::{info, warn};
 use super::autofill::{PullError, Wake};
 use crate::Core;
 use crate::host::PlatformCleanup;
-use crate::runtime::Runtime;
 use crate::sync::{flow_id, log};
 use vmate_domain::gmail::GmailOtp;
 use vmate_domain::policy::otp_autofill::OTP_LIFETIME_S;
@@ -312,7 +312,7 @@ pub(crate) fn next(mut entry: Entry, event: Event) -> (Entry, Effect) {
             entry.phase = Phase::Active {
                 remaining: LIFETIME_S,
             };
-            entry.round += 1;
+            entry.round = entry.round.saturating_add(1);
             Effect::None
         }
         Event::ResendFailed { message } => {
@@ -383,9 +383,8 @@ pub trait OtpEntryListener: Send + Sync {
 pub struct OtpEntry {
     entry: Mutex<Entry>,
     listener: Arc<dyn OtpEntryListener>,
-    runtime: Runtime,
-    countdown: Mutex<Option<smol::Task<()>>>,
-    autofill: Mutex<Option<smol::Task<()>>>,
+    countdown: Mutex<Option<async_executor::Task<()>>>,
+    autofill: Mutex<Option<async_executor::Task<()>>>,
     /// The Gmail message auto-fill last found, tidied once VTOP takes its code.
     gmail: Mutex<Option<GmailOtp>>,
 }
@@ -395,7 +394,6 @@ impl OtpEntry {
         Arc::new(Self {
             entry: Mutex::new(Entry::new(&message, issued_at)),
             listener,
-            runtime: Runtime::default(),
             countdown: Mutex::new(None),
             autofill: Mutex::new(None),
             gmail: Mutex::new(None),
@@ -406,12 +404,14 @@ impl OtpEntry {
         self.lock().view()
     }
 
-    /// Starts the countdown; an auto-resend goes to `core` in flow `flow`. Later calls restart
-    /// it. Stops on [`OtpEntry::stop`] or once the sheet lets go of the entry.
+    /// Starts the countdown on `core`'s shared runtime; an auto-resend goes to `core` in flow
+    /// `flow`. Later calls restart it. Stops on [`OtpEntry::stop`] or once the sheet lets go of
+    /// the entry.
     pub fn start(self: Arc<Self>, core: Arc<Core>, flow: String) {
         let entry = Arc::downgrade(&self);
-        let clock = self.runtime.clock().clone();
-        let task = self.runtime.spawn(&flow.clone(), async move {
+        let runtime = core.shared.runtime.clone();
+        let clock = runtime.clock().clone();
+        let task = runtime.spawn(&flow.clone(), async move {
             loop {
                 clock.sleep(1000).await;
                 let Some(entry) = Weak::upgrade(&entry) else {
@@ -500,9 +500,8 @@ impl OtpEntry {
     /// [`PULL_TIMEOUT_MS`]) and tells the sheet each code worth trying ([`AutofillStep`]). Call
     /// it for each round; it replaces the last round's, and [`OtpEntry::stop`] stops it.
     pub fn autofill(self: Arc<Self>, core: Arc<Core>, src: String) {
-        let task = self
-            .runtime
-            .spawn(&src.clone(), watch(Arc::downgrade(&self), core, src));
+        let runtime = core.shared.runtime.clone();
+        let task = runtime.spawn(&src.clone(), watch(Arc::downgrade(&self), core, src));
         *self.autofill.lock().unwrap_or_else(PoisonError::into_inner) = Some(task);
     }
 
@@ -526,7 +525,7 @@ async fn watch(entry: Weak<OtpEntry>, core: Arc<Core>, src: String) {
         gmail_reconnect,
     });
     let Some(source) = in_use else { return };
-    this.listener.on_autofill(AutofillStep::Watching);
+    this.tell_autofill(AutofillStep::Watching);
     let issued_at = this.view().issued_at;
     drop(this);
     let (name, from) = match source {
@@ -577,7 +576,7 @@ async fn watch(entry: Weak<OtpEntry>, core: Arc<Core>, src: String) {
                 break;
             }
         };
-        pulls += 1;
+        pulls = pulls.saturating_add(1);
         if let Some(found) = found {
             if let Some(otp) = &found.gmail {
                 read.push(otp.message_id.clone());
@@ -587,7 +586,7 @@ async fn watch(entry: Weak<OtpEntry>, core: Arc<Core>, src: String) {
                 code: found.code.clone(),
             }) == Effect::Fill
             {
-                filled += 1;
+                filled = filled.saturating_add(1);
                 log(
                     "info",
                     &src,
@@ -595,8 +594,7 @@ async fn watch(entry: Weak<OtpEntry>, core: Arc<Core>, src: String) {
                     &format!("otp filled from {from}"),
                     vec![("pulls", pulls.to_string())],
                 );
-                this.listener
-                    .on_autofill(AutofillStep::Fill { code: found.code });
+                this.tell_autofill(AutofillStep::Fill { code: found.code });
             }
         }
         drop(this);
@@ -620,7 +618,7 @@ async fn watch(entry: Weak<OtpEntry>, core: Arc<Core>, src: String) {
         let now = this.view();
         // Nothing will come this round or the next: open, so the student types the code.
         let open = off || (!now.resending && !now.will_auto_resend);
-        this.listener.on_autofill(AutofillStep::Ended { open });
+        this.tell_autofill(AutofillStep::Ended { open });
     }
     if off || refused {
         // The address is gone or Google refused: settings show it.
@@ -634,6 +632,18 @@ impl OtpEntry {
         self.entry.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    fn tell_entry(&self, view: OtpEntryView) {
+        if catch_unwind(AssertUnwindSafe(|| self.listener.on_entry(view))).is_err() {
+            warn!(event = "otp_entry", "otp listener failed");
+        }
+    }
+
+    fn tell_autofill(&self, step: AutofillStep) {
+        if catch_unwind(AssertUnwindSafe(|| self.listener.on_autofill(step))).is_err() {
+            warn!(event = "otp_autofill", "otp listener failed");
+        }
+    }
+
     /// Moves the entry on and tells the sheet when it changed.
     fn apply(&self, event: Event) -> Effect {
         let (changed, effect) = {
@@ -645,7 +655,7 @@ impl OtpEntry {
             ((view != before).then_some(view), effect)
         };
         if let Some(view) = changed {
-            self.listener.on_entry(view);
+            self.tell_entry(view);
         }
         effect
     }

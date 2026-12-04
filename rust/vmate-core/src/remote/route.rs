@@ -158,12 +158,12 @@ impl Core {
     /// Saves the choice; earlier failures are forgotten so it is tried straight away.
     pub fn set_route(&self, flow: String, route: Route) -> Result<(), CoreError> {
         traced_sync("set_route", &flow, || {
-            self.write(
+            self.try_write(
                 FILE,
                 &Stored {
                     route: route.into(),
                 },
-            );
+            )?;
             self.shared.routes().plan.choose(route);
             info!(?route, "route chosen");
             Ok(())

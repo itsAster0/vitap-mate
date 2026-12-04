@@ -27,7 +27,7 @@ pub(crate) struct ShellHub(Mutex<Hub>);
 struct Hub {
     view: Arc<ShellView>,
     /// One per watch, capacity 1: a full one already means "look again".
-    wakes: Vec<smol::channel::Sender<()>>,
+    wakes: Vec<async_channel::Sender<()>>,
     /// Every view, for tests that check each step.
     #[cfg(test)]
     history: Vec<Arc<ShellView>>,
@@ -74,7 +74,7 @@ impl ShellHub {
         hub.wakes.retain(|wake| {
             !matches!(
                 wake.try_send(()),
-                Err(smol::channel::TrySendError::Closed(()))
+                Err(async_channel::TrySendError::Closed(()))
             )
         });
     }
@@ -113,8 +113,8 @@ impl ShellHub {
     }
 
     /// A new watch's wake, already woken so it hears the view now.
-    fn subscribe(&self) -> smol::channel::Receiver<()> {
-        let (wake, woken) = smol::channel::bounded(1);
+    fn subscribe(&self) -> async_channel::Receiver<()> {
+        let (wake, woken) = async_channel::bounded(1);
         #[expect(
             clippy::let_underscore_must_use,
             reason = "a new channel with room for one"
@@ -126,7 +126,7 @@ impl ShellHub {
 }
 
 /// One [`Core::watch_shell`]; dropping or stopping it ends the pushes.
-pub struct ShellWatch(Mutex<Option<smol::Task<()>>>);
+pub struct ShellWatch(Mutex<Option<async_executor::Task<()>>>);
 
 impl ShellWatch {
     /// No push starts after this returns. (Named `stop` rather than `close` to avoid clashing
@@ -174,7 +174,7 @@ impl Core {
             .unwrap_or_else(PoisonError::into_inner)
             .replace(watch);
         if let Some(task) = last.and_then(|last| last.0.lock().unwrap().take()) {
-            smol::block_on(task.cancel());
+            futures_lite::future::block_on(task.cancel());
         }
     }
 }

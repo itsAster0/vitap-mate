@@ -83,7 +83,7 @@ impl LogView {
             .rposition(|&byte| byte == b'\n')
             .map_or(0, |at| at + 1);
         bytes.truncate(end);
-        *offset += end as u64;
+        *offset = offset.saturating_add(end as u64);
         last_lines(&bytes, self.max)
     }
 }
