@@ -8,6 +8,7 @@ import android.content.IntentFilter
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
@@ -93,13 +94,13 @@ object Docs {
         get() = sortState.value
         set(value) {
             pickedSort.set(value)
-            sortState.value = value
+            if (Looper.myLooper() == Looper.getMainLooper()) sortState.value = value else AppScope.launch { sortState.value = value }
             scope.launch {
                 ready.await()
                 lock.withLock {
                     // Null: a later pick's write already saved it.
                     val latest = pickedSort.getAndSet(null) ?: return@withLock
-                    sortState.value = latest
+                    withContext(Dispatchers.Main) { sortState.value = latest }
                     flow("docs.sort") { f -> AppCore.await().docAction(f, DocAction.SetSort(latest)) }
                 }
             }
@@ -114,15 +115,14 @@ object Docs {
     fun init(context: Context) {
         if (app != null) return
         val ctx = context.applicationContext
-        MessTimings.load(ctx)
         Downloads.init(ctx)
         // Docs follow their files when the student picks another folder.
         Downloads.onMoved = { moves -> scope.launch { remap(moves) } }
-        val d = File(ctx.filesDir, "docs")
-        dir = d
         app = ctx
         scope.launch {
+            dir = File(ctx.filesDir, "docs")
             try {
+                MessTimings.load(ctx)
                 lock.withLock {
                     attempt {
                         flow("docs.init") { f ->
@@ -132,13 +132,13 @@ object Docs {
                             val picked = pickedSort.getAndSet(null)
                             val activeSort = picked ?: savedSort
                             if (picked != null) core.docAction(f, DocAction.SetSort(picked))
-                            sortState.value = activeSort
+                            withContext(Dispatchers.Main) { sortState.value = activeSort }
                         }
                     }.onFailure { Log.error("docs", "index unreadable: ${it::class.simpleName}") }
                 }
             } finally {
                 ready.complete(Unit)
-                readState.value = true
+                withContext(Dispatchers.Main) { readState.value = true }
             }
             // Where Rust used to stream course files, with any partial ones: nothing writes there now.
             File(ctx.filesDir, "downloads").deleteRecursively()
@@ -210,14 +210,20 @@ object Docs {
     suspend fun save(name: String, mime: String?, file: File, source: String, id: String? = null, flow: String? = null): Doc =
         add(name, mime, source, id, flow, file.length()) { file.inputStream() }
 
-    /** Copies a picked file (Storage Access Framework) into the download folder, under its display name without the extension. */
+    /** Copies a picked file (Storage Access Framework) into the download folder, streaming without buffering whole in memory. */
     suspend fun import(context: Context, uri: Uri, flow: String? = null): Doc {
         val resolver = context.contentResolver
-        val display = withContext(Dispatchers.IO) {
-            resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
-        } ?: "Document"
-        val bytes = withContext(Dispatchers.IO) { (resolver.openInputStream(uri) ?: error("can't read the file")).use { it.readBytes() } }
-        return save(display, withContext(Dispatchers.IO) { resolver.getType(uri) }, bytes, "import", null, flow)
+        val (display, mime) = withContext(Dispatchers.IO) {
+            val name = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+                ?: "Document"
+            name to resolver.getType(uri)
+        }
+        val fileName = fileNameOf(display, mime)
+        val (dest, size) = Downloads.saveStream(fileName, mimeOf(fileName, mime), flow) {
+            resolver.openInputStream(uri) ?: error("can't read the file")
+        }
+        return register(dest, fileName, size, "import", null, flow)
     }
 
     /** A picked or shared file copied to the cache, not in Docs yet: its name (with an extension) and type. */
@@ -415,8 +421,8 @@ object Docs {
     private suspend fun add(name: String, mime: String?, source: String, id: String?, flow: String?, size: Long, open: () -> InputStream): Doc {
         val fileName = fileNameOf(name, mime)
         // Outside the lock: the first save may wait for the student to pick a folder.
-        val uri = Downloads.save(fileName, mimeOf(fileName, mime), size, flow, open)
-        return register(uri, fileName, size, source, id, flow)
+        val (uri, written) = Downloads.saveStream(fileName, mimeOf(fileName, mime), flow, open)
+        return register(uri, fileName, if (size > 0L) size else written, source, id, flow)
     }
 
     /** [name] made safe for the folder, with an extension from [mime] when it has none. */
@@ -510,7 +516,7 @@ object Docs {
                 val copy = byName[fileName]?.let(Uri::parse)?.takeIf { Downloads.exists(it) }
                 val uri = when {
                     copy != null -> copy.also { linked++ }
-                    file.exists() -> attempt { Downloads.saveQuietly(fileName, mimeOf(fileName, null), file.readBytes()) }
+                    file.exists() -> attempt { Downloads.saveQuietly(fileName, mimeOf(fileName, null)) { file.inputStream() } }
                         .onFailure { Log.warn("docs", "move failed: ${it::class.simpleName}", f) }.getOrNull()?.also { written++ }
                     else -> null
                 }

@@ -67,9 +67,10 @@ fun AttendanceScreen() {
     ) { data ->
         // Read again when a history lands too: what is held but not posted yet counts from it.
         val outlook = if (insights) rememberOutlook(data to Histories.arrived.values.sum()) else emptyMap()
-        val labs = data.courses.count { it.isLab }
+        val labs = remember(data.courses) { data.courses.count { it.isLab } }
         // With one kind only there is no filter and no pager.
-        val pages = if (labs in 1..<data.courses.size) Kind.entries else listOf(Kind.All)
+        val pages = remember(labs, data.courses.size) { if (labs in 1..<data.courses.size) Kind.entries else listOf(Kind.All) }
+        val counts = remember(data.courses.size, labs) { mapOf(Kind.All to data.courses.size, Kind.Theory to data.courses.size - labs, Kind.Lab to labs) }
         // A swipe that lands on another list moves the filter with it.
         val pager = rememberSyncedPager(pages, filter) { kind ->
             filter = kind
@@ -82,8 +83,10 @@ fun AttendanceScreen() {
             val kind = pages.getOrNull(pager.settledPage) ?: return@LaunchedEffect
             StateRegistry.report("ui.attendance", mapOf("filter" to kind.name.lowercase(), "shown" to data.courses.of(kind).size, "debarred" to data.courses.count { it.debarred }))
         }
-        val canSkipDay = insights && outlook.values.any { it.days.isNotEmpty() }
-        if (!insights && skipDay) skipDay = false
+        val canSkipDay = remember(insights, outlook) { insights && outlook.values.any { it.days.isNotEmpty() } }
+        LaunchedEffect(insights) {
+            if (!insights && skipDay) skipDay = false
+        }
         Column(Modifier.fillMaxSize()) {
             if (pages.size > 1 || canSkipDay) Row(
                 Modifier.padding(start = Space.sm, top = Space.xs, end = Space.sm, bottom = Space.sm),
@@ -91,7 +94,7 @@ fun AttendanceScreen() {
             ) {
                 if (pages.size > 1) KindFilter(
                     pages[pager.targetPage],
-                    mapOf(Kind.All to data.courses.size, Kind.Theory to data.courses.size - labs, Kind.Lab to labs),
+                    counts,
                     onSelect = { kind ->
                         filter = kind
                         scope.launch { pager.animateScrollToPage(pages.indexOf(kind)) }
@@ -118,7 +121,7 @@ fun AttendanceScreen() {
                 CourseList(data.courses.of(pages[i]), lists[pages[i].ordinal], outlook, { open = it }, Modifier.testTag("attendance.list.${pages[i].name.lowercase()}"))
             }
         }
-        if (skipDay) SkipDaySheet(data.courses, outlook) { skipDay = false }
+        if (insights && skipDay) SkipDaySheet(data.courses, outlook) { skipDay = false }
         // A course gone after a refresh closes its sheet.
         data.courses.firstOrNull { it.key == open }?.let { course ->
             CourseSheet(course.key, course.name.ifBlank { course.code }) {

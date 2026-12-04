@@ -1,7 +1,14 @@
 package vitapmate.data
 
 import android.content.Context
+import android.os.Looper
 import androidx.core.content.edit
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import vitapmate.core.PrefValue
 import vitapmate.core.SettingChange
 import vitapmate.core.SettingsStore
@@ -13,24 +20,45 @@ import vitapmate.core.Settings as RustSettings
 
 /**
  * App settings, read from the shell ([AppStore]) as Compose state via [current]; every write goes
- * through [set] to Rust's [SettingsStore] (`files/settings.json`), which owns them.
+ * through [set] / [apply] to Rust's [SettingsStore] (`files/settings.json`), serialized off the
+ * main thread.
  */
 object Settings {
     @Volatile private var store: SettingsStore? = null
+    private val storeReady = CompletableDeferred<SettingsStore>()
+    private val writerDispatcher = Dispatchers.IO.limitedParallelism(1)
+    private val writerScope = CoroutineScope(SupervisorJob() + writerDispatcher)
+    private val mainLooper: Looper? by lazy { runCatching { Looper.getMainLooper() }.getOrNull() }
 
     const val WALLPAPER = "wallpaper"
 
-    /** The current settings snapshot from [AppStore]; Compose state. */
-    val current: RustSettings get() = AppStore.view.settings
+    /**
+     * The current settings snapshot: Compose state on the main thread, and the latest synchronized
+     * flow value off the main thread so background workers never observe a stale post.
+     */
+    val current: RustSettings
+        get() = if (mainLooper != null && Looper.myLooper() == mainLooper) AppStore.view.settings else AppStore.flow.value.settings
 
     /** Reads Rust's settings now, for a caller that needs a change Rust made itself before its push lands. */
     fun refresh() {
         store?.let { AppStore.settings(it.get()) }
     }
 
-    /** Applies [change] through Rust's [SettingsStore]; nothing before [load] opens the store. */
+    /** Enqueues [change] for Rust's [SettingsStore] in FIFO order off the main thread. */
     fun set(change: SettingChange) {
-        store?.let { AppStore.settings(it.set(change)) }
+        writerScope.launch { writeChange(change) }
+    }
+
+    /** Applies [change] to Rust's [SettingsStore] off the main thread and suspends until written. */
+    suspend fun apply(change: SettingChange) {
+        withContext(writerDispatcher) { writeChange(change) }
+    }
+
+    private suspend fun writeChange(change: SettingChange) {
+        val s = store ?: storeReady.await()
+        runCatching { s.set(change) }
+            .onSuccess { AppStore.settings(it) }
+            .onFailure { Log.warn("settings", "write failed: ${it::class.simpleName}") }
     }
 
     /**
@@ -69,6 +97,7 @@ object Settings {
         importLegacy(app, s)
         // Set last: once [store] is visible, every value has been read.
         store = s
+        storeReady.complete(s)
     }
 
     /** Values older versions kept in other SharedPreferences ([legacyPrefKeys]): to Rust once, then removed. */

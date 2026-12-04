@@ -51,12 +51,12 @@ class ColorTablesTest {
     @Test
     fun tablesMatchMaterialkolor() {
         val vc = ViewingConditions.DEFAULT
-        // The port in ColorTables.kt must match materialkolor's CAM16 hue.
+        // Colors.kt's cam16Hue must match materialkolor's CAM16 hue.
         val rnd = Random(1)
         repeat(5000) {
             val argb = rnd.nextInt() or (0xFF shl 24)
             val want = Hct.fromInt(argb).hue
-            val got = cam16Hue(argb, vc.rgbD, vc.fl)
+            val got = cam16Hue(argb)
             val d = kotlin.math.abs(want - got).let { minOf(it, 360 - it) }
             assertTrue(d < 0.01, "hue $want vs $got for ${argb.toString(16)}")
         }
@@ -116,7 +116,7 @@ class ColorTablesTest {
         var worst = 0
         repeat(3000) {
             val accent = Color(rnd.nextInt() or (0xFF shl 24))
-            val hue = cam16Hue(accent.toArgb(), vc.rgbD, vc.fl)
+            val hue = cam16Hue(accent.toArgb())
             for (dark in listOf(false, true)) for (seed in seeds) {
                 val h = Hct.fromInt(seed.toArgb())
                 val diff = 180 - kotlin.math.abs(kotlin.math.abs(h.hue - hue) - 180)
@@ -131,26 +131,5 @@ class ColorTablesTest {
             }
         }
         assertTrue(worst <= 8, "turned tones off by $worst/255")
-    }
-
-    /** A copy of `cam16Hue` in Colors.kt (private there), checked against materialkolor above. */
-    private fun cam16Hue(argb: Int, rgbD: DoubleArray, fl: Double): Double {
-        fun lin(c: Int): Double = (c / 255.0).let { if (it <= 0.040449936) it / 12.92 else Math.pow((it + 0.055) / 1.055, 2.4) } * 100
-        val r = lin(argb shr 16 and 0xFF)
-        val g = lin(argb shr 8 and 0xFF)
-        val b = lin(argb and 0xFF)
-        val x = 0.41233895 * r + 0.35762064 * g + 0.18051042 * b
-        val y = 0.2126 * r + 0.7152 * g + 0.0722 * b
-        val z = 0.01932141 * r + 0.11916382 * g + 0.95034478 * b
-        fun adapt(c: Double, d: Double): Double {
-            val f = Math.pow(fl * kotlin.math.abs(c * d) / 100, 0.42)
-            return Math.signum(c * d) * 400 * f / (f + 27.13)
-        }
-        val ra = adapt(0.401288 * x + 0.650173 * y - 0.051461 * z, rgbD[0])
-        val ga = adapt(-0.250268 * x + 1.204414 * y + 0.045854 * z, rgbD[1])
-        val ba = adapt(-0.002079 * x + 0.048952 * y + 0.953127 * z, rgbD[2])
-        val a = (11 * ra - 12 * ga + ba) / 11
-        val bb = (ra + ga - 2 * ba) / 9
-        return (Math.toDegrees(kotlin.math.atan2(bb, a)) + 360) % 360
     }
 }

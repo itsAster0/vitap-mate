@@ -25,7 +25,6 @@ import vitapmate.data.coreFlow
 import vitapmate.core.PlatformCleanup
 import vitapmate.data.offMain
 import vitapmate.data.Foreground
-import vitapmate.data.Gmail
 import vitapmate.data.Settings
 import vitapmate.features.account.CookieConsentDialog
 import vitapmate.features.account.HandoverSheet
@@ -37,15 +36,11 @@ import vitapmate.features.settings.AppIcon
 import vitapmate.core.ThemeMode
 import vitapmate.ui.Palette
 import vitapmate.ui.AppTheme
-import kotlin.time.Duration.Companion.microseconds
-import kotlin.time.Duration.Companion.milliseconds
 
 class MainActivity : ComponentActivity() {
     private val openRequest = OpenRequest()
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        // Settings first: the core reads the developer settings when it starts.
-        Settings.load(applicationContext)
         AppCore.onPlatformCleanup = { kind ->
             when (kind) {
                 PlatformCleanup.RESCHEDULE_BACKGROUND_SYNC -> BackgroundSync.apply(applicationContext)
@@ -54,6 +49,8 @@ class MainActivity : ComponentActivity() {
                 PlatformCleanup.CLEAR_WEB_VIEW_COOKIES -> {}
             }
         }
+        // Starts core-init off Main: .so load, settings.json and legacy SharedPreferences migration
+        // all run there before AppStore flips out of AppPhase.Booting.
         AppCore.start(applicationContext)
         // Another student can only sign in from the app's screens: followed from here on.
         AppScope.launch { attempt { coreFlow("account.follow") { core, f -> core.followAccount(f) } } }
@@ -101,8 +98,10 @@ class MainActivity : ComponentActivity() {
                 val config = LocalConfiguration.current
                 val own = LocalDensity.current
                 // Settings → Appearance → Display size scales that, or (System) leaves the phone's own.
-                val fitted = if (config.smallestScreenWidthDp >= 600) own.density else (own.density * config.smallestScreenWidthDp / 412f).coerceIn(own.density * 0.85f, own.density * 1.15f)
-                val density = if (s.displaySize == 0) own else Density(fitted * s.displaySize / 100f, own.fontScale)
+                val density = remember(own, config.smallestScreenWidthDp, s.displaySize) {
+                    val fitted = if (config.smallestScreenWidthDp >= 600) own.density else (own.density * config.smallestScreenWidthDp / 412f).coerceIn(own.density * 0.85f, own.density * 1.15f)
+                    if (s.displaySize == 0) own else Density(fitted * s.displaySize / 100f, own.fontScale)
+                }
                 CompositionLocalProvider(LocalOpenRequest provides openRequest, LocalDensity provides density) {
                     App()
                     MessImportHost { openRequest.screen = messFeature.id }

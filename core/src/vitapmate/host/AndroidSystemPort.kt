@@ -23,7 +23,13 @@ class AndroidSystemPort(
 ) : SystemPort {
     override fun openUrl(url: String) {
         runCatching {
-            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            val uri = Uri.parse(url)
+            val scheme = uri.scheme?.lowercase()
+            if (scheme != "http" && scheme != "https") {
+                Log.warn("core", "refused link with scheme: ${scheme ?: "none"}")
+                return
+            }
+            context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }.onFailure { Log.warn("core", "link not opened: ${it::class.simpleName}") }
     }
 
@@ -52,8 +58,12 @@ class AndroidSystemPort(
     override fun onPlatformCleanup(kind: PlatformCleanup) {
         when (kind) {
             PlatformCleanup.CLEAR_WEB_VIEW_COOKIES -> {
-                runCatching { CookieManager.getInstance().removeAllCookies(null) }
-                    .onFailure { Log.warn("host", "web view cookies not cleared: ${it::class.simpleName}") }
+                runCatching {
+                    CookieManager.getInstance().apply {
+                        removeAllCookies(null)
+                        flush()
+                    }
+                }.onFailure { Log.warn("host", "web view cookies not cleared: ${it::class.simpleName}") }
             }
             else -> runCatching { onCleanup(kind) }
                 .onFailure { Log.warn("host", "platform cleanup $kind failed: ${it::class.simpleName}") }

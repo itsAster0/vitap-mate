@@ -39,7 +39,7 @@ private fun toneAt(hex: String, i: Int): Tone {
 }
 
 /** [argb]'s CAM16 hue in degrees, as material-color-utilities' `Cam16.fromInt` (default viewing conditions). */
-private fun cam16Hue(argb: Int): Double {
+internal fun cam16Hue(argb: Int): Double {
     fun lin(c: Int): Double = (c / 255.0).let { if (it <= 0.040449936) it / 12.92 else ((it + 0.055) / 1.055).pow(2.4) } * 100
     val r = lin(argb shr 16 and 0xFF)
     val g = lin(argb shr 8 and 0xFF)

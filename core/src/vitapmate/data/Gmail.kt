@@ -26,8 +26,8 @@ object Gmail {
     val SENDER: String get() = vtopOtpSender()
     private const val CLIENT_SUFFIX = ".apps.googleusercontent.com"
 
-    /** A Desktop-app OAuth client from Google Cloud's JSON. No `toString`: it holds the secret. */
-    class Client(internal val raw: GmailClient) {
+    /** A Desktop-app OAuth client from Google Cloud's JSON. Redacted `toString`: it holds the secret. */
+    data class Client(internal val raw: GmailClient) {
         val id: String get() = raw.id
         val secret: String? get() = raw.secret
         val project: String get() = raw.project
@@ -35,10 +35,12 @@ object Gmail {
         /** `123456…abcd.apps.googleusercontent.com`, for showing. */
         val shortId: String
             get() = id.removeSuffix(CLIENT_SUFFIX).let { if (it.length <= 10) it else "${it.take(6)}…${it.takeLast(4)}" } + CLIENT_SUFFIX
+
+        override fun toString(): String = "Client($shortId)"
     }
 
-    /** The connected account. No `toString`: it holds the tokens. */
-    class Account(private val raw: GmailAccount) {
+    /** The connected account. Redacted `toString`: it holds the tokens. */
+    data class Account(private val raw: GmailAccount) {
         val email: String get() = raw.email
         val client: Client = Client(raw.client)
         val refreshToken: String get() = raw.refreshToken
@@ -51,6 +53,8 @@ object Gmail {
 
         /** Days until the grant ends (0 on the last day), or null when it doesn't end. */
         val daysLeft: Long? get() = raw.daysLeft
+
+        override fun toString(): String = "Account($email)"
     }
 
     /** What went wrong: [message] for the student, [id] stable, for logs. */
@@ -79,7 +83,7 @@ object Gmail {
         try {
             val saved = mapErrors { AppCore.await().gmailConnect(flow, client.raw, regno) }
             Account(saved).also {
-                Settings.set(SettingChange.OtpSource(OtpSource.GMAIL))
+                Settings.apply(SettingChange.OtpSource(OtpSource.GMAIL))
                 AppCore.await().syncHealthResumeIf(flow, SyncResume.GMAIL)
             }
         } finally {

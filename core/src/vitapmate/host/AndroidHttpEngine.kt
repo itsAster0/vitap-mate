@@ -50,10 +50,9 @@ class AndroidHttpEngine(context: Context) : HttpClient {
     private val protocols = ConcurrentHashMap<String, String>()
 
     override suspend fun send(request: HttpRequest): HttpResponse {
-        val hop = suspend { exchange(request) }
-        if (request.timeoutMs == 0u) return hop()
-        return withTimeoutOrNull(request.timeoutMs.toLong()) { hop() }
-            ?: throw TransportError.Timeout("timed out after ${request.timeoutMs} ms")
+        val timeoutMs = if (request.timeoutMs == 0u) DEFAULT_READ_TIMEOUT_MS.toLong() else request.timeoutMs.toLong()
+        return withTimeoutOrNull(timeoutMs) { exchange(request) }
+            ?: throw TransportError.Timeout("timed out after $timeoutMs ms")
     }
 
     private suspend fun exchange(request: HttpRequest): HttpResponse = suspendCancellableCoroutine { continuation ->
@@ -146,7 +145,12 @@ class AndroidHttpEngine(context: Context) : HttpClient {
                         return
                     }
                 } else {
-                    body.write(ByteArray(buffer.remaining()).also(buffer::get))
+                    val remaining = buffer.remaining()
+                    if (body.size() + remaining > MAX_IN_MEMORY_BODY_BYTES) {
+                        failWrite(IOException("response body exceeds $MAX_IN_MEMORY_BODY_BYTES bytes"), r)
+                        return
+                    }
+                    body.write(ByteArray(remaining).also(buffer::get))
                 }
                 buffer.clear()
                 r.read(buffer)
@@ -168,7 +172,13 @@ class AndroidHttpEngine(context: Context) : HttpClient {
             .setHttpMethod(request.method)
             .setCacheDisabled(true)
         request.headers.forEach { builder.addHeader(it.name, it.value) }
-        if (request.body.isNotEmpty() && request.method != "GET" && request.method != "HEAD") builder.setUploadDataProvider(Upload(request.body), executor)
+        if (request.method != "GET" && request.method != "HEAD") {
+            if (request.body.isNotEmpty()) {
+                builder.setUploadDataProvider(Upload(request.body), executor)
+            } else if (request.method == "POST" && request.headers.none { it.name.equals("content-length", ignoreCase = true) }) {
+                builder.addHeader("Content-Length", "0")
+            }
+        }
         val call = builder.build()
         continuation.invokeOnCancellation { call.cancel() }
         call.start()

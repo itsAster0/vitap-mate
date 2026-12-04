@@ -10,13 +10,16 @@ import java.net.SocketException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import javax.net.ssl.SSLException
 import javax.net.ssl.SSLHandshakeException
 import javax.net.ssl.SSLSocketFactory
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.withTimeoutOrNull
@@ -26,6 +29,7 @@ import vitapmate.core.NetPort
 import vitapmate.core.ProofOpened
 import vitapmate.core.TransportError
 import vitapmate.data.PROOF_IDLE_MS
+import vitapmate.data.PROOF_MAX_MESSAGE
 import vitapmate.data.Refused
 import vitapmate.data.SocketEvents
 import vitapmate.data.WebSocket
@@ -103,28 +107,52 @@ class AndroidNetPort internal constructor(
     }
 
     private fun emitWs(event: WsEvent) {
+        var overflow: WebSocket? = null
+        var shouldDrain = false
         val sink = synchronized(wsLock) {
             val current = wsSink
             if (current == null || drainingWs) {
-                pendingWsEvents.addLast(event)
-                return
+                overflow = enqueuePendingWs(event)
+                null
+            } else if (pendingWsEvents.isNotEmpty()) {
+                overflow = enqueuePendingWs(event)
+                drainingWs = true
+                shouldDrain = true
+                current
+            } else {
+                current
             }
-            current
         }
-        deliverWs(sink, event)
+        overflow?.disconnect()
+        if (sink == null) return
+        if (shouldDrain) drainPendingWs(sink) else deliverWs(sink, event)
+    }
+
+    private fun enqueuePendingWs(event: WsEvent): WebSocket? {
+        if (pendingWsEvents.size < MAX_PENDING_WS_EVENTS) {
+            pendingWsEvents.addLast(event)
+            return null
+        }
+        pendingWsEvents.removeFirst()
+        pendingWsEvents.addLast(event)
+        return if (event !is WsEvent.Closed) wsSockets[event.id] else null
     }
 
     private fun drainPendingWs(sink: WsSink) {
-        while (true) {
-            val next = synchronized(wsLock) {
-                val item = pendingWsEvents.removeFirstOrNull()
-                if (item == null) {
-                    drainingWs = false
-                    return
+        try {
+            while (true) {
+                val next = synchronized(wsLock) {
+                    val item = pendingWsEvents.removeFirstOrNull()
+                    if (item == null) {
+                        drainingWs = false
+                        return
+                    }
+                    item
                 }
-                item
+                deliverWs(sink, next)
             }
-            deliverWs(sink, next)
+        } finally {
+            synchronized(wsLock) { drainingWs = false }
         }
     }
 
@@ -157,38 +185,51 @@ class AndroidNetPort internal constructor(
         wsSockets[id]?.disconnect()
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     override suspend fun proofWsOpen(url: String, headers: List<Header>, timeoutMs: UInt): ProofOpened {
-        val inbox = Channel<ProofFrame>(Channel.UNLIMITED)
+        val id = nextProofId.incrementAndGet().toULong()
+        val inbox = Channel<ProofFrame>(PROOF_INBOX_CAPACITY)
         // The upgrade's status: 101 opened, 0 never answered (see failure), else refused.
         val upgrade = CompletableDeferred<Refused>()
         var failure = ""
+        val closed = AtomicBoolean(false)
+        var socketRef: WebSocket? = null
         val events = object : SocketEvents {
             override fun opened() {
                 upgrade.complete(Refused(SWITCHING))
             }
             override fun text(text: String) {
-                inbox.trySend(ProofFrame.Text(text))
+                if (!inbox.trySend(ProofFrame.Text(text)).isSuccess) socketRef?.disconnect()
             }
             override fun binary(data: ByteArray) {
-                inbox.trySend(ProofFrame.Binary(data))
+                if (!inbox.trySend(ProofFrame.Binary(data)).isSuccess) socketRef?.disconnect()
             }
             override fun closed(reason: String, refused: Refused?) {
+                closed.set(true)
                 failure = reason
                 upgrade.complete(refused ?: Refused(0))
                 inbox.close()
+                // Keep the entry until unread frames finish draining in proofWsReceive.
+                if (inbox.isEmpty) proofSockets.remove(id)
             }
         }
-        val socket = WebSocket(url, events, scope, tls, cleartext, headers.map { it.name to it.value }, PROOF_IDLE_MS)
+        val socket = WebSocket(url, events, scope, tls, cleartext, headers.map { it.name to it.value }, PROOF_IDLE_MS, PROOF_MAX_MESSAGE)
+        socketRef = socket
         socket.start()
-        val answer = withTimeoutOrNull(timeoutMs.toLong()) { upgrade.await() }
-            ?: run {
-                socket.disconnect()
-                throw TransportError.Timeout("upgrade")
-            }
+        val answer = try {
+            withTimeoutOrNull(timeoutMs.toLong()) { upgrade.await() }
+        } catch (e: CancellationException) {
+            socket.disconnect()
+            throw e
+        } ?: run {
+            socket.disconnect()
+            throw TransportError.Timeout("upgrade")
+        }
         return when {
             answer.code == SWITCHING -> {
-                val id = nextProofId.incrementAndGet().toULong()
-                proofSockets[id] = ProofSocketState(socket, inbox)
+                val state = ProofSocketState(socket, inbox)
+                proofSockets[id] = state
+                if (closed.get() && inbox.isEmpty) proofSockets.remove(id, state)
                 ProofOpened.Open(id)
             }
             answer.code != 0 -> ProofOpened.Refused(answer.code.toUShort(), answer.body)
@@ -208,7 +249,9 @@ class AndroidNetPort internal constructor(
 
     override suspend fun proofWsReceive(id: ULong): ProofFrame? {
         val state = proofSockets[id] ?: return null
-        return state.inbox.receiveCatching().getOrNull()
+        val frame = state.inbox.receiveCatching().getOrNull()
+        if (frame == null) proofSockets.remove(id, state)
+        return frame
     }
 
     override fun proofWsShutdown(id: ULong) {
@@ -228,6 +271,8 @@ class AndroidNetPort internal constructor(
 
     private companion object {
         const val SWITCHING = 101
+        const val MAX_PENDING_WS_EVENTS = 1024
+        const val PROOF_INBOX_CAPACITY = 256
         /** Failures that mean the network (a dropped link, a captive portal's TLS), shown as offline. */
         val UNREACHABLE = setOf(
             ConnectException::class, UnknownHostException::class, NoRouteToHostException::class, SocketException::class,

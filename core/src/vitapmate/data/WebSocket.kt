@@ -10,6 +10,7 @@ import java.io.InputStream
 import java.net.InetSocketAddress
 import java.net.ProtocolException
 import java.net.Socket
+import java.net.SocketException
 import java.net.URI
 import java.net.UnknownServiceException
 import java.security.MessageDigest
@@ -22,7 +23,9 @@ import javax.net.ssl.SSLPeerUnverifiedException
 import javax.net.ssl.SSLSocket
 import javax.net.ssl.SSLSocketFactory
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.asExecutor
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -51,8 +54,17 @@ internal const val PROOF_IDLE_MS = 90_000
 /** How long a close waits for the other side's close before the socket is shut. */
 internal const val CLOSE_WAIT_MS = 5_000L
 
-/** The largest message read; a bigger one fails the socket. */
-private const val MAX_MESSAGE = 64 shl 20
+/** The largest message read by default (Convex snapshots); a bigger one fails the socket. */
+internal const val MAX_MESSAGE = 64 shl 20
+
+/** Proof sockets carry small TLSNotary protocol frames only. */
+internal const val PROOF_MAX_MESSAGE = 512 shl 10
+
+/** Bounded outbound queue so a stalled peer cannot buffer unbounded frames in memory. */
+private const val OUTBOX_CAPACITY = 256
+
+/** Maximum number of status + header lines accepted in an HTTP upgrade response. */
+private const val MAX_HEADER_LINES = 128
 
 /** One frame as read: unmasked [payload]. */
 internal class Frame(val fin: Boolean, val opcode: Int, val payload: ByteArray)
@@ -87,9 +99,11 @@ internal class WebSocket(
     private val cleartext: (String) -> Boolean,
     private val headers: List<Pair<String, String>> = emptyList(),
     private val idleMs: Int = IDLE_MS,
+    private val maxMessage: Int = MAX_MESSAGE,
 ) {
-    private val outbox = Channel<ByteArray>(Channel.UNLIMITED)
+    private val outbox = Channel<ByteArray>(OUTBOX_CAPACITY)
     private val closing = AtomicBoolean()
+    private val upgraded = AtomicBoolean()
     private val socket = Socket()
     private var writer: Job? = null
 
@@ -102,9 +116,15 @@ internal class WebSocket(
     fun sendBinary(data: ByteArray): Boolean = !closing.get() && outbox.trySend(masked(OP_BINARY, data)).isSuccess
 
     fun disconnect() {
-        if (startClose()) scope.launch {
+        if (!startClose()) return
+        if (!upgraded.get()) {
+            // Before upgrade completes there is no writer to send a close frame; shut the socket now.
+            Dispatchers.IO.asExecutor().execute { runCatching { socket.close() } }
+            return
+        }
+        scope.launch {
             delay(CLOSE_WAIT_MS)
-            socket.close()
+            runCatching { socket.close() }
         }
     }
 
@@ -125,6 +145,7 @@ internal class WebSocket(
             val host = uri.host ?: throw ProtocolException("no host")
             val port = uri.port.takeIf { it != -1 } ?: if (secure) 443 else 80
             if (!secure && !cleartext(host)) throw UnknownServiceException("cleartext not permitted")
+            if (closing.get()) throw SocketException("closed")
             socket.connect(InetSocketAddress(host, port), CONNECT_MS)
             socket.soTimeout = HANDSHAKE_READ_MS
             socket.tcpNoDelay = true
@@ -143,8 +164,13 @@ internal class WebSocket(
                         output.flush()
                     }
                 } catch (_: IOException) {
-                    socket.close()
+                    runCatching { socket.close() }
                 }
+            }
+            upgraded.set(true)
+            if (closing.get()) {
+                runCatching { socket.close() }
+                throw SocketException("closed")
             }
             events.opened()
             read(input)
@@ -157,7 +183,7 @@ internal class WebSocket(
         closing.set(true)
         outbox.close()
         runCatching { top.close() }
-        socket.close()
+        runCatching { socket.close() }
         events.closed(reason, refused)
     }
 
@@ -173,13 +199,13 @@ internal class WebSocket(
         val message = ByteArrayOutputStream()
         var type: Int? = null
         while (true) {
-            val frame = readFrame(input)
+            val frame = readFrame(input, maxMessage)
             when (frame.opcode) {
                 OP_TEXT, OP_BINARY, OP_CONTINUATION -> {
                     if ((frame.opcode == OP_CONTINUATION) != (type != null)) throw ProtocolException("bad fragment")
                     if (type == null) type = frame.opcode
                     message.write(frame.payload)
-                    if (message.size() > MAX_MESSAGE) throw ProtocolException("message too big")
+                    if (message.size() > maxMessage) throw ProtocolException("message too big")
                     if (frame.fin) {
                         if (type == OP_TEXT) events.text(String(message.toByteArray(), Charsets.UTF_8)) else events.binary(message.toByteArray())
                         message.reset()
@@ -230,7 +256,7 @@ internal fun frame(opcode: Int, payload: ByteArray, mask: ByteArray? = null, fin
 }
 
 /** The next frame from [input], unmasked; checks the reserved bits and control frames' rules. */
-internal fun readFrame(input: InputStream): Frame {
+internal fun readFrame(input: InputStream, maxMessage: Int = MAX_MESSAGE): Frame {
     val data = DataInputStream(input)
     val b0 = data.readUnsignedByte()
     val b1 = data.readUnsignedByte()
@@ -243,7 +269,7 @@ internal fun readFrame(input: InputStream): Frame {
         else -> n.toLong()
     }
     if (opcode >= OP_CLOSE && (length > 125 || !fin)) throw ProtocolException("bad control frame")
-    if (length !in 0..MAX_MESSAGE.toLong()) throw ProtocolException("frame too big")
+    if (length !in 0..maxMessage.toLong()) throw ProtocolException("frame too big")
     val mask = if (b1 and 0x80 != 0) ByteArray(4).also(data::readFully) else null
     val payload = ByteArray(length.toInt()).also(data::readFully)
     return Frame(fin, opcode, mask?.let(payload::xor) ?: payload)
@@ -253,6 +279,11 @@ private fun ByteArray.xor(mask: ByteArray) = ByteArray(size) { (this[it].toInt()
 
 /** The HTTP/1.1 upgrade request for [url] with [key] and [headers]. */
 internal fun upgradeRequest(url: URI, key: String, headers: List<Pair<String, String>> = emptyList()): String {
+    for ((name, value) in headers) {
+        if (name.isEmpty() || ':' in name || '\r' in name || '\n' in name || '\r' in value || '\n' in value) {
+            throw ProtocolException("invalid header")
+        }
+    }
     val path = url.rawPath.ifEmpty { "/" } + (url.rawQuery?.let { "?$it" } ?: "")
     val host = if (url.port == -1) url.host else "${url.host}:${url.port}"
     val extra = headers.joinToString("") { (name, value) -> "$name: $value\r\n" }
@@ -281,6 +312,7 @@ internal fun readHead(input: InputStream): List<String> {
         }
         val text = line.trimEnd('\r').toString()
         if (text.isEmpty()) return lines
+        if (lines.size >= MAX_HEADER_LINES) throw ProtocolException("too many headers")
         lines += text
         line.clear()
     }

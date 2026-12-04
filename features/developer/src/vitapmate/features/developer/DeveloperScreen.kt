@@ -131,7 +131,12 @@ fun DeveloperScreen(host: DeveloperHost) {
                 if (OtpPrompt.pending) OtpPrompt.cancel()
                 dev("dev.clear_session") { c, f -> c.devAction(f, DevAction.ClearSession) }?.let {
                     // The web view's cookies are the same session's.
-                    offMain("ui.dev", "web view cookies") { android.webkit.CookieManager.getInstance().removeAllCookies(null) }
+                    offMain("ui.dev", "web view cookies") {
+                        android.webkit.CookieManager.getInstance().apply {
+                            removeAllCookies(null)
+                            flush()
+                        }
+                    }
                     showToast("Session cleared", "The next fetch signs in again.")
                 } ?: showToast("Didn't work", "See flow dev.clear_session in the Inspector.", tone = ToastTone.Error)
             }
@@ -142,8 +147,10 @@ fun DeveloperScreen(host: DeveloperHost) {
             SettingAction.TEST_NOTIFICATION -> scope.launch { offMain("ui.dev", "test notification") { host.onTestNotification() } }
             SettingAction.PREVIEW_LIVE_UPDATES -> scope.launch { offMain("ui.dev", "live preview") { host.onPreviewLiveUpdates() } }
             SettingAction.PREVIEW_UPDATE -> previewUpdate = true
-            SettingAction.RESET_TIMES -> {
-                tunables().forEach { Settings.set(SettingChange.Tunable(it.key, null)) }
+            SettingAction.RESET_TIMES -> scope.launch {
+                withContext(Dispatchers.IO) {
+                    tunables().forEach { Settings.apply(SettingChange.Tunable(it.key, null)) }
+                }
                 Log.info("ui.dev", "tunables reset")
                 showToast("Defaults back", "Timeout and session reuse apply from the next launch.")
             }
@@ -197,9 +204,10 @@ fun DeveloperScreen(host: DeveloperHost) {
         }
     }
 
+    val groups = remember(rows) { rows.groups() }
     Page("Developer", DEVELOPER) { padding ->
         LazyColumn(contentPadding = padding) {
-            items(rows.groups()) { SettingsGroup(it, custom, onSwitch, onAction) }
+            items(groups) { SettingsGroup(it, custom, onSwitch, onAction) }
         }
     }
 

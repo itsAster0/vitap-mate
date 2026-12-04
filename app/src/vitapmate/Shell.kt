@@ -102,13 +102,13 @@ private val NavBarSpatial = spring<IntOffset>(dampingRatio = 0.92f, stiffness = 
 /** Signed in: the screen on top of the back stack, the floating nav bar over it on tab roots. */
 @Composable
 fun Shell(nav: Nav) {
-    val tabs = navTabs
+    val tabs = rememberNavTabs()
     val barScroll = rememberNavBarScrollState()
     val scope = rememberCoroutineScope()
     // Keeps each tab's saveable state (scroll, selections) while another tab is shown.
     val tabStates = rememberSaveableStateHolder()
     val reselect = remember { MutableSharedFlow<Unit>(extraBufferCapacity = 1) }
-    val keys = nav.stack.map { it.key }
+    val keys by remember(nav) { derivedStateOf { nav.stack.map { it.key } } }
     // Connected apps' session requests, answered on screen as the server lists them.
     val context = LocalContext.current.applicationContext
     LaunchedEffect(Unit) { Push.follow(context) }
@@ -184,8 +184,12 @@ fun Shell(nav: Nav) {
             }
     }
 
-    val displayStack: List<DisplayEntry> = nav.stack.mapIndexed { i, r ->
-        if (i == 0 && (r as? Route.Screen)?.id in tabs) DisplayEntry.Tabs else DisplayEntry.Single(r)
+    val displayStack: List<DisplayEntry> by remember(nav, tabs) {
+        derivedStateOf {
+            nav.stack.mapIndexed { i, r ->
+                if (i == 0 && (r as? Route.Screen)?.id in tabs) DisplayEntry.Tabs else DisplayEntry.Single(r)
+            }
+        }
     }
 
     Box(Modifier.fillMaxSize().nestedScroll(barScroll.connection)) {
@@ -265,8 +269,9 @@ fun Shell(nav: Nav) {
                     barScroll.limit = 0f
                 }
             }
+            val tabFeatures by remember(tabs) { derivedStateOf { tabs.mapNotNull(::featureById) } }
             NavBar(
-                tabs = tabs.mapNotNull(::featureById),
+                tabs = tabFeatures,
                 selectedIndex = activeTabIndex,
                 position = { (tabPager.currentPage + tabPager.currentPageOffsetFraction).coerceIn(0f, (tabs.size - 1).coerceAtLeast(0).toFloat()) },
                 scroll = barScroll,
@@ -332,11 +337,12 @@ private fun Entry(route: Route, tabStates: SaveableStateHolder) {
         is Route.Detail -> {
             val detail = featureById(route.feature)?.detail ?: return Page(route.title, "detail") { ComingSoon(route.feature) }
             val nav = LocalNav.current
+            val openDetail = remember(route.feature, nav) { DetailOpener(route.feature) { feature, item, title -> nav.push(Route.Detail(feature, item, title)) } }
             Page(route.title, "detail.${route.feature}") { padding ->
                 Box(Modifier.padding(top = padding.calculateTopPadding())) {
                     CompositionLocalProvider(
                         LocalContentPadding provides PaddingValues(bottom = padding.calculateBottomPadding()),
-                        LocalOpenDetail provides DetailOpener(route.feature) { feature, item, title -> nav.push(Route.Detail(feature, item, title)) },
+                        LocalOpenDetail provides openDetail,
                     ) {
                         detail(route.item)
                     }
@@ -355,7 +361,7 @@ private fun Entry(route: Route, tabStates: SaveableStateHolder) {
                 val context = LocalContext.current
                 val rows = rememberSettingsRows(SettingsPage.DEVELOPER)
                 val onSwitch = rememberSwitchEffects()
-                DeveloperScreen(
+                val host = remember(rows, onSwitch, context) {
                     DeveloperHost(
                         rows = rows,
                         onSwitch = onSwitch,
@@ -369,8 +375,9 @@ private fun Entry(route: Route, tabStates: SaveableStateHolder) {
                                 UpdatePreviewKind.BLOCKED -> PlayUpdate.preview(null, blocked = true)
                             }
                         },
-                    ),
-                )
+                    )
+                }
+                DeveloperScreen(host)
             }
             ACCOUNT -> AccountScreen()
             CONNECTED_APPS -> ConnectedAppsScreen()
@@ -381,11 +388,12 @@ private fun Entry(route: Route, tabStates: SaveableStateHolder) {
                 val f = featureById(route.id) ?: return Page(route.id, route.id) { ComingSoon(route.id) }
                 if (f.fullScreen) return Box(Modifier.fillMaxSize().testTag("screen.${f.id}")) { f.content() }
                 val nav = LocalNav.current
+                val openDetail = remember(f.id, nav) { DetailOpener(f.id) { feature, item, title -> nav.push(Route.Detail(feature, item, title)) } }
                 Page(f.label, f.id, f.actions) { padding ->
                     Box(Modifier.padding(top = padding.calculateTopPadding()).padding(horizontal = 8.dp)) {
                         CompositionLocalProvider(
                             LocalContentPadding provides PaddingValues(bottom = padding.calculateBottomPadding()),
-                            LocalOpenDetail provides DetailOpener(f.id) { feature, item, title -> nav.push(Route.Detail(feature, item, title)) },
+                            LocalOpenDetail provides openDetail,
                         ) {
                             tabStates.SaveableStateProvider("tab.${f.id}") { f.content() }
                         }

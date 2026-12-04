@@ -89,8 +89,13 @@ class PageHandle<T> internal constructor(
         }
     }
 
+    internal fun failOpen(cause: Throwable) {
+        watch.completeExceptionally(cause)
+    }
+
     internal fun close() {
         closed = true
+        watch.completeExceptionally(IllegalStateException("page watch closed"))
         current?.stop()
         report(onScreen = false)
     }
@@ -100,12 +105,17 @@ class PageHandle<T> internal constructor(
         val next = snapshot.status
         status = next
         if (next is PageStatus.Ready) {
-            val fresh = snapshot.content?.let(extract)
-            if (fresh != null) {
-                data = fresh
-                dataAt = next.updatedAt
-                // A fetch caches the semester list when there was none.
-                if (SemesterChoice.semesters == null) scope.launch { SemesterChoice.readCache(next.flow) }
+            val content = snapshot.content
+            if (content != null) {
+                val fresh = extract(content)
+                if (fresh != null) {
+                    data = fresh
+                    dataAt = next.updatedAt
+                    // A fetch caches the semester list when there was none.
+                    if (SemesterChoice.semesters == null) scope.launch { SemesterChoice.readCache(next.flow) }
+                } else {
+                    Log.warn("ui.$id", "unexpected page content: ${content::class.simpleName}", next.flow)
+                }
             }
         }
         state = stateOf(next)
@@ -220,7 +230,10 @@ internal fun <T> rememberPageHandle(page: PageId, item: String, extract: (PageCo
                     val core = AppCore.await()
                     handle.opened(withContext(Dispatchers.IO) { core.pageWatch(f, page, item, handle) })
                 }
-            }.onFailure { Log.warn("ui.${handle.id}", "not watched: ${it::class.simpleName}") }
+            }.onFailure {
+                handle.failOpen(it)
+                Log.warn("ui.${handle.id}", "not watched: ${it::class.simpleName}")
+            }
         }
         onDispose { handle.close() }
     }
@@ -274,6 +287,11 @@ object OtpPrompt {
 object Histories {
     /** Bumped per course key when its history lands, so an open sheet reads it again. */
     val arrived = mutableStateMapOf<String, Int>()
+
+    /** Clears arrived markers on sign-out or semester switch; call on the main thread. */
+    internal fun clear() {
+        arrived.clear()
+    }
 
     /**
      * Flow `<src>.histories` (log src `ui.<src>`): fetches the course keys [due] lists; how many

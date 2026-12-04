@@ -10,6 +10,7 @@ import java.net.Socket
 import java.net.URI
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import javax.net.ssl.SSLSocketFactory
 import kotlin.test.AfterTest
@@ -26,7 +27,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import vitapmate.core.ProofOpened
 import vitapmate.core.Header
 import vitapmate.core.ProofFrame
@@ -86,6 +89,27 @@ class WebSocketTest {
         val request = upgradeRequest(URI("ws://127.0.0.1:3210/api/sync?x=1"), key)
         assertTrue(request.startsWith("GET /api/sync?x=1 HTTP/1.1\r\nHost: 127.0.0.1:3210\r\n"))
         assertTrue(request.endsWith("Sec-WebSocket-Version: 13\r\n\r\n"))
+    }
+
+    @Test
+    fun `readHead rejects excessive header lines and upgradeRequest rejects CRLF injection`() {
+        val key = "dGhlIHNhbXBsZSBub25jZQ=="
+        val uri = URI("ws://127.0.0.1:3210/proof")
+        assertFailsWith<ProtocolException> { upgradeRequest(uri, key, listOf("X-Bad\r\nEvil" to "1")) }
+        assertFailsWith<ProtocolException> { upgradeRequest(uri, key, listOf("X-Bad" to "1\r\nInjected: yes")) }
+        assertFailsWith<ProtocolException> { upgradeRequest(uri, key, listOf("X-Bad" to "1\nInjected: yes")) }
+        assertFailsWith<ProtocolException> { upgradeRequest(uri, key, listOf("X:Bad" to "1")) }
+        assertFailsWith<ProtocolException> { upgradeRequest(uri, key, listOf("" to "1")) }
+
+        val tooManyHeaders = buildString {
+            append("HTTP/1.1 101 Switching Protocols\r\n")
+            repeat(128) { append("X-H-$it: v\r\n") }
+            append("\r\n")
+        }
+        assertFailsWith<ProtocolException> { readHead(ByteArrayInputStream(tooManyHeaders.encodeToByteArray())) }
+
+        val oversizedForProof = frame(OP_BINARY, ByteArray(PROOF_MAX_MESSAGE + 1))
+        assertFailsWith<ProtocolException> { readFrame(ByteArrayInputStream(oversizedForProof), PROOF_MAX_MESSAGE) }
     }
 
     // Loopback: a tiny server on this machine and the real client.
@@ -275,5 +299,59 @@ class WebSocketTest {
         val refused = assertIs<ProofOpened.Refused>(answer)
         assertEquals(403.toUShort(), refused.status)
         assertEquals("nope!", refused.body.decodeToString())
+    }
+
+    @Test
+    fun `drainPendingWs exception does not wedge drainingWs`() {
+        val socket = open(attached = false)
+        handshake()
+        write(frame(OP_TEXT, "first".encodeToByteArray()))
+        write(frame(OP_TEXT, "second".encodeToByteArray()))
+        // Wait briefly for the reader to buffer the open + two text frames while unattached.
+        val threw = AtomicBoolean(false)
+        val flakySink = object : WsSink {
+            override fun onOpen(id: ULong) {
+                if (threw.compareAndSet(false, true)) throw IllegalStateException("simulated JNI failure")
+                events += "open"
+            }
+
+            override fun onText(id: ULong, text: String) {
+                events += "text $text"
+            }
+
+            override fun onClosed(id: ULong, reason: String) {
+                events += "closed: $reason"
+            }
+        }
+        // Send a ping and wait for pong so we know open + first + second are already buffered.
+        write(frame(OP_PING, "sync".encodeToByteArray()))
+        assertEquals(OP_PONG, readFrame(input).opcode)
+
+        assertFailsWith<IllegalStateException> { socket.port.attach(flakySink) }
+
+        // A new frame must drain remaining buffered events and deliver itself in order (not wedged).
+        write(frame(OP_TEXT, "third".encodeToByteArray()))
+        assertEquals("text first", next())
+        assertEquals("text second", next())
+        assertEquals("text third", next())
+        socket.disconnect()
+        assertEquals(OP_CLOSE, readFrame(input).opcode)
+    }
+
+    @Test
+    fun `cancelling proofWsOpen disconnects the underlying socket promptly`() = runBlocking {
+        val port = AndroidNetPort(scope, SSLSocketFactory.getDefault() as SSLSocketFactory) { true }
+        val pending = proof(port, timeoutMs = 30_000u)
+        // Accept TCP and consume upgrade request, then intentionally withhold the 101 response.
+        peer = server.accept().apply { soTimeout = 2_000 }
+        input = BufferedInputStream(peer.getInputStream())
+        readHead(input)
+
+        pending.cancelAndJoin()
+
+        // Socket must be closed immediately on cancellation rather than leaking or waiting 30 s.
+        withTimeout(2_000) {
+            assertEquals(-1, input.read())
+        }
     }
 }

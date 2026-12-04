@@ -25,7 +25,9 @@ object AndroidSecretPort : SecretPort {
     private const val STORE = "AndroidKeyStore"
     private const val CIPHER = "AES/GCM/NoPadding"
     private const val IV = 12
+    private const val MAX_CAUSE_DEPTH = 16
     private val keyLock = Any()
+    private var cachedStore: KeyStore? = null
 
     override fun seal(alias: String, plain: ByteArray): ByteArray = try {
         val cipher = Cipher.getInstance(CIPHER).apply { init(Cipher.ENCRYPT_MODE, key(alias)) }
@@ -46,7 +48,7 @@ object AndroidSecretPort : SecretPort {
         } catch (e: Exception) {
             // Another key's ciphertext (restore or reinstall) never opens; some Keystores wrap
             // BadPaddingException / KeyPermanentlyInvalidatedException inside ProviderException.
-            if (generateSequence<Throwable>(e) { it.cause }.any { it is BadPaddingException || it is KeyPermanentlyInvalidatedException }) {
+            if (generateSequence<Throwable>(e) { it.cause }.take(MAX_CAUSE_DEPTH).any { it is BadPaddingException || it is KeyPermanentlyInvalidatedException }) {
                 SecretOpen.WrongKey
             } else {
                 val reason = e::class.simpleName ?: "Exception"
@@ -58,7 +60,7 @@ object AndroidSecretPort : SecretPort {
 
     private fun key(alias: String): SecretKey = synchronized(keyLock) {
         val keyAlias = "vitapmate.$alias"
-        val store = KeyStore.getInstance(STORE).apply { load(null) }
+        val store = cachedStore ?: KeyStore.getInstance(STORE).apply { load(null) }.also { cachedStore = it }
         (store.getKey(keyAlias, null) as? SecretKey)?.let { return it }
         val spec = KeyGenParameterSpec.Builder(keyAlias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
             .setBlockModes(KeyProperties.BLOCK_MODE_GCM)

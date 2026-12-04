@@ -189,7 +189,7 @@ object LiveUpdates {
         val h24 = DateFormat.is24HourFormat(context)
         val started = at >= startMs
         val title = SpannableString("${p.exam}: ${p.paper.name}")
-        val lead = ((startMs - e.fromMs) / 60_000).toInt()
+        val lead = ((startMs - e.fromMs) / 60_000).toInt().coerceAtLeast(1)
         val length = ((endMs - startMs) / 60_000).toInt().coerceAtLeast(1)
         val wait = Notification.ProgressStyle.Segment(lead)
         val sitting = Notification.ProgressStyle.Segment(length)

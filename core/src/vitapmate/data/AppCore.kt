@@ -45,6 +45,7 @@ var accountVersion by mutableIntStateOf(0)
  */
 fun signOut(everywhere: Boolean = false) {
     AppScope.launch {
+        Histories.clear()
         coreFlow("sign_out") { core, f ->
             Log.info("ui.settings", "sign out", f, mapOf("everywhere" to "$everywhere"))
             core.signOut(f, everywhere)
@@ -94,7 +95,6 @@ object AppCore {
     fun start(context: Context) {
         // The activity, FCM, WorkManager and widgets each call this, on their own threads.
         if (!started.compareAndSet(false, true)) return
-        Settings.load(context)
         Log.catchUncaught()
         val app = context.applicationContext
         val system = AndroidSystemPort(app) { kind ->
@@ -107,9 +107,11 @@ object AppCore {
         StateDump.register(app, Settings::snapshot)
         Docs.init(app)
         Gmail.init(app)
-        val dir = context.filesDir.path
         thread(name = "core-init") {
             runCatching {
+                // Cold-start .so load, settings.json and SharedPreferences migration stay off Main.
+                Settings.load(app)
+                val dir = app.filesDir.path
                 // Logs, the change inbox and Activity history live in the cache folder, which
                 // the student can clear; older versions kept them in files/.
                 File(app.filesDir, "logs").deleteRecursively()

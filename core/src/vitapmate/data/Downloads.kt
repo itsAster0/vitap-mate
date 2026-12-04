@@ -70,8 +70,9 @@ object Downloads {
      * null for Downloads/vitapmate. Saves at once share one prompt.
      */
     suspend fun target(): Uri? {
-        val ask = synchronized(this) {
-            if (Settings.current.downloadFolder != DownloadFolder.Unasked) null else prompt ?: CompletableDeferred<Unit>().also { prompt = it }
+        val ask = withContext(Dispatchers.Main.immediate) {
+            if (Settings.current.downloadFolder != DownloadFolder.Unasked) null
+            else prompt ?: CompletableDeferred<Unit>().also { prompt = it }
         }
         ask?.await()
         return folder
@@ -86,7 +87,7 @@ object Downloads {
             val where = "${MediaStore.MediaColumns.RELATIVE_PATH} = ? AND ${MediaStore.MediaColumns.DISPLAY_NAME} = ?"
             ctx.contentResolver.query(MediaStore.Downloads.EXTERNAL_CONTENT_URI, arrayOf(MediaStore.MediaColumns._ID), where, arrayOf("${Environment.DIRECTORY_DOWNLOADS}/$SUBDIR/", name), null)
                 ?.use { c -> if (c.moveToFirst()) android.content.ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, c.getLong(0)) else null }
-        }.getOrNull()
+        }.onFailure { Log.warn("downloads", "adopt query failed: ${it::class.simpleName}") }.getOrNull()
         // DownloadManager publishes the entry a moment after it reports the download done.
         var found: Uri? = null
         var tries = 0
@@ -104,22 +105,27 @@ object Downloads {
     fun label(): String = folder?.let { DocumentsContract.getTreeDocumentId(it).substringAfterLast(':').ifEmpty { "Chosen folder" } } ?: DEFAULT_LABEL
 
     /** Saves [bytes] as [name] in the folder, asking for one the first time; returns where. */
-    suspend fun save(name: String, mime: String, bytes: ByteArray, flow: String? = null): Uri = save(name, mime, bytes.size.toLong(), flow) { bytes.inputStream() }
+    suspend fun save(name: String, mime: String, bytes: ByteArray, flow: String? = null): Uri =
+        saveStream(name, mime, flow) { bytes.inputStream() }.first
 
-    /** Streams what [open] reads ([size] bytes) to [name] in the folder, as [save]; never whole in memory. */
-    suspend fun save(name: String, mime: String, size: Long, flow: String? = null, open: () -> InputStream): Uri {
+    /** Streams what [open] reads to [name] in the folder, as [save]; never whole in memory. */
+    suspend fun save(name: String, mime: String, flow: String? = null, open: () -> InputStream): Uri =
+        saveStream(name, mime, flow, open).first
+
+    /** Streams what [open] reads to [name] in the folder and returns its URI and actual byte count. */
+    internal suspend fun saveStream(name: String, mime: String, flow: String? = null, open: () -> InputStream): Pair<Uri, Long> {
         target()
         return lock.withLock {
-            val uri = withContext(Dispatchers.IO) { write(folder, name, mime, open) }
+            val (uri, bytes) = withContext(Dispatchers.IO) { write(folder, name, mime, open) }
             val count = record(uri, name, mime, flow ?: "downloads.save")
-            Log.info("downloads", "saved", flow, mapOf("bytes" to "$size", "chosen" to "${folder != null}", "count" to "$count"))
-            uri
+            Log.info("downloads", "saved", flow, mapOf("bytes" to "$bytes", "chosen" to "${folder != null}", "count" to "$count"))
+            uri to bytes
         }
     }
 
     /** Saves without asking for a folder (the chosen one, else Downloads/vitapmate): Docs' move out of app storage. */
-    suspend fun saveQuietly(name: String, mime: String, bytes: ByteArray): Uri = lock.withLock {
-        withContext(Dispatchers.IO) { write(folder, name, mime) { bytes.inputStream() } }.also { record(it, name, mime, "downloads.save") }
+    suspend fun saveQuietly(name: String, mime: String, open: () -> InputStream): Uri = lock.withLock {
+        withContext(Dispatchers.IO) { write(folder, name, mime, open).first }.also { record(it, name, mime, "downloads.save") }
     }
 
     /** Deletes a file this app saved, and forgets it in Rust. */
@@ -164,7 +170,7 @@ object Downloads {
                 }
             }
         }
-    }.getOrNull()
+    }.onFailure { Log.warn("downloads", "list failed: ${it::class.simpleName}") }.getOrNull()
 
     /** What the app saved, by file name: its URI (the newest when a name repeats). */
     suspend fun savedByName(): Map<String, String> = lock.withLock {
@@ -180,18 +186,31 @@ object Downloads {
     fun choose(tree: Uri?, onFailed: (Int) -> Unit = {}) {
         val context = app ?: return
         val old = folder
-        // The picker's grant lasts until the process ends; this keeps it across restarts.
-        tree?.let { scope.launch { offMain("downloads", "folder permission") { context.contentResolver.takePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) } } }
-        val waiting = synchronized(this) {
-            Settings.set(SettingChange.DownloadFolder(tree?.let { DownloadFolder.Chosen(it.toString()) } ?: DownloadFolder.Default))
-            prompt.also { prompt = null }
-        }
-        waiting?.complete(Unit)
-        if (old == tree) return
         scope.launch {
+            // The picker's grant lasts until the process ends; take persistable permission before
+            // completing the prompt or moving files so every write has durable access.
+            if (tree != null) {
+                offMain("downloads", "folder permission") {
+                    context.contentResolver.takePersistableUriPermission(
+                        tree,
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+                    )
+                }
+            }
+            Settings.apply(SettingChange.DownloadFolder(tree?.let { DownloadFolder.Chosen(it.toString()) } ?: DownloadFolder.Default))
+            val waiting = withContext(Dispatchers.Main.immediate) {
+                prompt.also { prompt = null }
+            }
+            waiting?.complete(Unit)
+            if (old == tree) return@launch
             flow("downloads.move") { f ->
                 val failed = lock.withLock { move(context, tree, f) }
-                if (old != null) runCatching { context.contentResolver.releasePersistableUriPermission(old, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
+                if (old != null) runCatching {
+                    context.contentResolver.releasePersistableUriPermission(
+                        old,
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+                    )
+                }.onFailure { Log.warn("downloads", "release permission failed: ${it::class.simpleName}", f) }
                 if (failed > 0) onFailed(failed)
             }
         }
@@ -207,13 +226,19 @@ object Downloads {
         var failed = 0
         for (item in items) {
             val from = Uri.parse(item.uri)
-            val bytes = withContext(Dispatchers.IO) { runCatching { resolver.openInputStream(from)?.use { it.readBytes() } }.getOrNull() }
-            if (bytes == null) {
+            val source = withContext(Dispatchers.IO) {
+                runCatching { resolver.openInputStream(from) }
+                    .onFailure { Log.warn("downloads", "move open failed: ${it::class.simpleName}", flow) }
+                    .getOrNull()
+            }
+            if (source == null) {
                 withContext(Dispatchers.IO) { core.downloadAction(flow, DownloadAction.Forget(item.uri)) }
                 gone++
                 continue
             }
-            withContext(Dispatchers.IO) { runCatching { write(to, item.name, item.mime) { bytes.inputStream() } } }
+            withContext(Dispatchers.IO) {
+                runCatching { source.use { stream -> write(to, item.name, item.mime) { stream }.first } }
+            }
                 .onSuccess { uri ->
                     withContext(Dispatchers.IO) {
                         delete(context, from)
@@ -222,7 +247,8 @@ object Downloads {
                     moves[from.toString()] = uri.toString()
                     moved++
                 }
-                .onFailure {
+                .onFailure { e ->
+                    Log.warn("downloads", "move write failed: ${e::class.simpleName}", flow)
                     failed++
                 }
         }
@@ -231,14 +257,20 @@ object Downloads {
         return failed
     }
 
-    private fun write(tree: Uri?, name: String, mime: String, open: () -> InputStream): Uri {
+    private fun write(tree: Uri?, name: String, mime: String, open: () -> InputStream): Pair<Uri, Long> {
         val context = ctx
         val resolver = context.contentResolver
         if (tree != null) {
             val parent = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
             val doc = DocumentsContract.createDocument(resolver, parent, mime, name) ?: error("can't create the file")
-            open().use { input -> (resolver.openOutputStream(doc) ?: error("can't write the file")).use { input.copyTo(it) } }
-            return doc
+            try {
+                val bytes = open().use { input -> (resolver.openOutputStream(doc) ?: error("can't write the file")).use { input.copyTo(it) } }
+                return doc to bytes
+            } catch (e: Throwable) {
+                runCatching { DocumentsContract.deleteDocument(resolver, doc) }
+                    .onFailure { Log.warn("downloads", "partial SAF cleanup failed: ${it::class.simpleName}") }
+                throw e
+            }
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val values = ContentValues().apply {
@@ -248,9 +280,15 @@ object Downloads {
                 put(MediaStore.MediaColumns.IS_PENDING, 1)
             }
             val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: error("can't create the file")
-            open().use { input -> (resolver.openOutputStream(uri) ?: error("can't write the file")).use { input.copyTo(it) } }
-            resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
-            return uri
+            try {
+                val bytes = open().use { input -> (resolver.openOutputStream(uri) ?: error("can't write the file")).use { input.copyTo(it) } }
+                resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+                return uri to bytes
+            } catch (e: Throwable) {
+                runCatching { resolver.delete(uri, null, null) }
+                    .onFailure { Log.warn("downloads", "partial MediaStore cleanup failed: ${it::class.simpleName}") }
+                throw e
+            }
         }
         // API 28: the public Downloads needs WRITE_EXTERNAL_STORAGE (manifest, maxSdk 28); without
         // it, the app's own external Downloads.
@@ -261,8 +299,13 @@ object Downloads {
         var file = File(dir, name)
         var n = 1
         while (file.exists()) file = File(dir, "${name.substringBeforeLast('.')} (${n++})" + (name.substringAfterLast('.', "").takeIf { it.isNotEmpty() }?.let { ".$it" } ?: ""))
-        open().use { input -> file.outputStream().use { input.copyTo(it) } }
-        return Uri.fromFile(file)
+        try {
+            val bytes = open().use { input -> file.outputStream().use { input.copyTo(it) } }
+            return Uri.fromFile(file) to bytes
+        } catch (e: Throwable) {
+            if (!file.delete() && file.exists()) Log.warn("downloads", "partial file cleanup failed")
+            throw e
+        }
     }
 
     private fun delete(context: Context, uri: Uri) {
@@ -272,7 +315,7 @@ object Downloads {
                 DocumentsContract.isDocumentUri(context, uri) && uri.authority != MediaStore.AUTHORITY -> DocumentsContract.deleteDocument(context.contentResolver, uri)
                 else -> context.contentResolver.delete(uri, null, null)
             }
-        }
+        }.onFailure { Log.warn("downloads", "delete failed: ${it::class.simpleName}") }
     }
 
     /** Returns [Core] after migrating any legacy `"downloads"` SharedPreferences `saved` list once. */

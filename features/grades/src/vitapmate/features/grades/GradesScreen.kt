@@ -51,20 +51,23 @@ fun GradesScreen() {
     val details = remember { Details() }
     val planner = remember { Planner() }
     val insights = Settings.current.calculatedInsights
-    val views = if (insights) View.entries else listOf(View.Semester, View.History)
-    if (view !in views) view = View.Semester
-    val pager = rememberSyncedPager(views, view) { to ->
+    val views = remember(insights) { if (insights) View.entries else listOf(View.Semester, View.History) }
+    val activeView = if (view in views) view else View.Semester
+    LaunchedEffect(views, view) {
+        if (view !in views) view = View.Semester
+    }
+    val pager = rememberSyncedPager(views, activeView) { to ->
         view = to
         flow("grades.view") { id -> Log.info("ui.grades", "view ${to.name.lowercase()} (swipe)", id, mapOf("view" to to.name.lowercase(), "by" to "swipe")) }
     }
     val lists = View.entries.map { rememberLazyListState() }
     ScrollToTopOnReselect(lists[views[pager.currentPage.coerceIn(0, views.lastIndex)].ordinal])
     val historyData = (history.state as? PageState.Ready)?.data
-    LaunchedEffect(view, shown, expanded, filter, historyData, planner.rows.size) {
+    LaunchedEffect(activeView, shown, expanded, filter, historyData, planner.rows.size) {
         StateRegistry.report(
             "ui.grades",
             mapOf(
-                "view" to view.name.lowercase(),
+                "view" to activeView.name.lowercase(),
                 "semester" to shown?.semesterId,
                 "viewed" to viewed,
                 "courses" to shown?.courses?.size,

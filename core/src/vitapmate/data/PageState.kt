@@ -32,9 +32,6 @@ sealed interface PageActivity {
 
     /** The last refresh failed with [problem]; the data was kept. */
     data class Stale(val problem: Problem) : PageActivity
-
-    /** After a fetch that ended without an answer (cancelled, or dropped from the queue). */
-    fun settled(): PageActivity = if (this is Refreshing) Idle else this
 }
 
 /**
@@ -88,7 +85,7 @@ inline fun <T> attempt(block: () -> T): Result<T> = try {
     Result.success(block())
 } catch (e: CancellationException) {
     throw e
-} catch (e: Throwable) {
+} catch (e: Exception) {
     Result.failure(e)
 }
 

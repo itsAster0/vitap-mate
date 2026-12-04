@@ -3,8 +3,10 @@ package vitapmate.host
 import android.content.Context
 import android.net.ConnectivityManager
 import android.util.Base64
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
+import java.io.InputStream
 import java.io.InterruptedIOException
 import java.net.HttpURLConnection
 import java.net.InetSocketAddress
@@ -32,6 +34,12 @@ import vitapmate.core.vtopIntermediateCa
 import vitapmate.core.Header
 import vitapmate.core.HttpRequest
 import vitapmate.observability.Log
+
+/** Cap on in-memory HTTP responses (when not streaming to `downloadTo`) to prevent OOM. */
+internal const val MAX_IN_MEMORY_BODY_BYTES = 16 * 1024 * 1024
+
+/** Default per-read socket timeout when Rust leaves `timeoutMs == 0u`. */
+internal const val DEFAULT_READ_TIMEOUT_MS = 30_000
 
 /** Single-hop HTTP stack used behind [AndroidNetPort]. */
 internal interface HttpClient {
@@ -92,7 +100,9 @@ class AndroidHttp(private val inspectProxy: String?, private val inspectCas: Lis
      */
     private suspend fun exchange(request: HttpRequest): HttpResponse = suspendCancellableCoroutine { continuation ->
         val conn = URL(request.url).openConnection(proxy) as HttpURLConnection
-        continuation.invokeOnCancellation { conn.disconnect() }
+        continuation.invokeOnCancellation {
+            Dispatchers.IO.asExecutor().execute { runCatching { conn.disconnect() } }
+        }
         Dispatchers.IO.asExecutor().execute {
             runCatching { blocking(conn, request) }.fold(
                 onSuccess = { response ->
@@ -111,7 +121,7 @@ class AndroidHttp(private val inspectProxy: String?, private val inspectCas: Lis
         conn.instanceFollowRedirects = false
         conn.useCaches = false
         conn.connectTimeout = request.connectTimeoutMs.toInt()
-        conn.readTimeout = 0
+        conn.readTimeout = if (request.timeoutMs == 0u) DEFAULT_READ_TIMEOUT_MS else request.timeoutMs.coerceAtMost(Int.MAX_VALUE.toUInt()).toInt()
         conn.requestMethod = request.method
         request.headers.forEach { conn.addRequestProperty(it.name, it.value) }
         request.body.takeUnless { request.method == "GET" || request.method == "HEAD" }?.let { body ->
@@ -132,11 +142,24 @@ class AndroidHttp(private val inspectProxy: String?, private val inspectCas: Lis
                     throw e
                 }
             }
-            HttpResponse(code.toUShort(), headers, request.url, if (saved == null) input.readBytes() else ByteArray(0), saved?.toULong())
+            HttpResponse(code.toUShort(), headers, request.url, if (saved == null) readBounded(input, MAX_IN_MEMORY_BODY_BYTES) else ByteArray(0), saved?.toULong())
         }
     }
 
     private companion object {
+        fun readBounded(input: InputStream, maxBytes: Int): ByteArray {
+            val out = ByteArrayOutputStream()
+            val buf = ByteArray(8 * 1024)
+            var total = 0
+            while (true) {
+                val n = input.read(buf)
+                if (n < 0) break
+                total += n
+                if (total > maxBytes) throw IOException("response body exceeds $maxBytes bytes")
+                out.write(buf, 0, n)
+            }
+            return out.toByteArray()
+        }
         /**
          * Mirrors reqwest's `is_timeout` / `is_connect`; the platform's messages carry no URL query.
          * A SocketException (a pooled connection dropped while backgrounded: "connection abort",

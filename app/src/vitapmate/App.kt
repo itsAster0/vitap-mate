@@ -63,13 +63,23 @@ fun App() {
     // A problem's "Sign in": signed in (VTOP rejected the password, or turned the saved details
     // down), they are fixed on the Account page in place, so the cache stays; signed out, the
     // login screen is already up.
-    val signIn: () -> Unit = {
-        if (AppStore.view.account.username != null) {
-            Log.info("ui.shell", "update password")
-            nav.push(Route.Screen(ACCOUNT))
-        } else {
-            Log.info("ui.shell", "sign in again")
-            nav.goTab(navTabs.first())
+    val signIn: () -> Unit = remember(nav) {
+        {
+            if (AppStore.view.account.username != null) {
+                Log.info("ui.shell", "update password")
+                nav.push(Route.Screen(ACCOUNT))
+            } else {
+                Log.info("ui.shell", "sign in again")
+                nav.goTab(navTabs.first())
+            }
+        }
+    }
+    val pageHost = remember { PageHost { title, tag, actions, content -> ShellPage(title, tag, actions, content) } }
+    val inspector = remember(nav) { InspectorOpener { nav.push(Route.FlowLog(it)) } }
+    val openInsights: () -> Unit = remember(nav) {
+        {
+            Log.info("ui.shell", "open insights setting")
+            nav.push(Route.Screen(INSIGHTS_SETTING))
         }
     }
     // Update priority 5: nothing of the app until it's updated.
@@ -113,14 +123,11 @@ fun App() {
     }
     CompositionLocalProvider(
         LocalNav provides nav,
-        LocalPage provides PageHost { title, tag, actions, content -> ShellPage(title, tag, actions, content) },
+        LocalPage provides pageHost,
         LocalSettingsEnv provides settingsEnv,
-        LocalInspector provides InspectorOpener { nav.push(Route.FlowLog(it)) },
+        LocalInspector provides inspector,
         LocalSignIn provides signIn,
-        LocalOpenInsights provides {
-            Log.info("ui.shell", "open insights setting")
-            nav.push(Route.Screen(INSIGHTS_SETTING))
-        },
+        LocalOpenInsights provides openInsights,
         LocalUser provides user,
     ) {
         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).semantics { testTagsAsResourceId = true }) {
