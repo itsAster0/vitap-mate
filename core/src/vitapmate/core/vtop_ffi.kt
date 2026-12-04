@@ -139,7 +139,6 @@ import vitapmate.domain.FfiConverterTypePageFetched
 import vitapmate.domain.FfiConverterTypePageId
 import vitapmate.domain.FfiConverterTypePageStatus
 import vitapmate.domain.FfiConverterTypePairApp
-import vitapmate.domain.FfiConverterTypePauseReason
 import vitapmate.domain.FfiConverterTypePendingDownload
 import vitapmate.domain.FfiConverterTypePlanCourse
 import vitapmate.domain.FfiConverterTypePrefValue
@@ -221,7 +220,6 @@ import vitapmate.domain.PageFetched
 import vitapmate.domain.PageId
 import vitapmate.domain.PageStatus
 import vitapmate.domain.PairApp
-import vitapmate.domain.PauseReason
 import vitapmate.domain.PendingDownload
 import vitapmate.domain.PlanCourse
 import vitapmate.domain.PrefValue
@@ -331,7 +329,6 @@ import vitapmate.domain.RustBuffer as RustBufferPageFetched
 import vitapmate.domain.RustBuffer as RustBufferPageId
 import vitapmate.domain.RustBuffer as RustBufferPageStatus
 import vitapmate.domain.RustBuffer as RustBufferPairApp
-import vitapmate.domain.RustBuffer as RustBufferPauseReason
 import vitapmate.domain.RustBuffer as RustBufferPendingDownload
 import vitapmate.domain.RustBuffer as RustBufferPlanCourse
 import vitapmate.domain.RustBuffer as RustBufferPrefValue
@@ -1085,6 +1082,9 @@ internal interface UniffiCallbackInterfaceOtpListenerMethod0 : com.sun.jna.Callb
 internal interface UniffiCallbackInterfaceOtpEntryListenerMethod0 : com.sun.jna.Callback {
     fun callback(`uniffiHandle`: Long,`view`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
+internal interface UniffiCallbackInterfaceOtpEntryListenerMethod1 : com.sun.jna.Callback {
+    fun callback(`uniffiHandle`: Long,`step`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
+}
 internal interface UniffiCallbackInterfacePageListenerMethod0 : com.sun.jna.Callback {
     fun callback(`uniffiHandle`: Long,`status`: RustBufferPageStatus.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
@@ -1120,9 +1120,6 @@ internal interface UniffiCallbackInterfaceSettingsListenerMethod0 : com.sun.jna.
 }
 internal interface UniffiCallbackInterfaceAccountListenerMethod0 : com.sun.jna.Callback {
     fun callback(`uniffiHandle`: Long,`status`: RustBufferAccountStatus.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
-}
-internal interface UniffiCallbackInterfaceSyncOtpMethod0 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`issuedAt`: RustBuffer.ByValue,`flow`: RustBuffer.ByValue,`uniffiFutureCallback`: UniffiForeignFutureCompleteI8,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,)
 }
 @Structure.FieldOrder("uniffiFree", "uniffiClone", "send", "disconnect")
 internal open class UniffiVTableCallbackInterfaceConvexSocket(
@@ -1345,22 +1342,25 @@ internal open class UniffiVTableCallbackInterfaceOtpListener(
     }
 
 }
-@Structure.FieldOrder("uniffiFree", "uniffiClone", "onEntry")
+@Structure.FieldOrder("uniffiFree", "uniffiClone", "onEntry", "onAutofill")
 internal open class UniffiVTableCallbackInterfaceOtpEntryListener(
     @JvmField internal var `uniffiFree`: UniffiCallbackInterfaceFree? = null,
     @JvmField internal var `uniffiClone`: UniffiCallbackInterfaceClone? = null,
     @JvmField internal var `onEntry`: UniffiCallbackInterfaceOtpEntryListenerMethod0? = null,
+    @JvmField internal var `onAutofill`: UniffiCallbackInterfaceOtpEntryListenerMethod1? = null,
 ) : Structure() {
     class UniffiByValue(
         `uniffiFree`: UniffiCallbackInterfaceFree? = null,
         `uniffiClone`: UniffiCallbackInterfaceClone? = null,
         `onEntry`: UniffiCallbackInterfaceOtpEntryListenerMethod0? = null,
-    ): UniffiVTableCallbackInterfaceOtpEntryListener(`uniffiFree`,`uniffiClone`,`onEntry`,), Structure.ByValue
+        `onAutofill`: UniffiCallbackInterfaceOtpEntryListenerMethod1? = null,
+    ): UniffiVTableCallbackInterfaceOtpEntryListener(`uniffiFree`,`uniffiClone`,`onEntry`,`onAutofill`,), Structure.ByValue
 
    internal fun uniffiSetValue(other: UniffiVTableCallbackInterfaceOtpEntryListener) {
         `uniffiFree` = other.`uniffiFree`
         `uniffiClone` = other.`uniffiClone`
         `onEntry` = other.`onEntry`
+        `onAutofill` = other.`onAutofill`
     }
 
 }
@@ -1509,25 +1509,6 @@ internal open class UniffiVTableCallbackInterfaceAccountListener(
         `uniffiFree` = other.`uniffiFree`
         `uniffiClone` = other.`uniffiClone`
         `changed` = other.`changed`
-    }
-
-}
-@Structure.FieldOrder("uniffiFree", "uniffiClone", "get")
-internal open class UniffiVTableCallbackInterfaceSyncOtp(
-    @JvmField internal var `uniffiFree`: UniffiCallbackInterfaceFree? = null,
-    @JvmField internal var `uniffiClone`: UniffiCallbackInterfaceClone? = null,
-    @JvmField internal var `get`: UniffiCallbackInterfaceSyncOtpMethod0? = null,
-) : Structure() {
-    class UniffiByValue(
-        `uniffiFree`: UniffiCallbackInterfaceFree? = null,
-        `uniffiClone`: UniffiCallbackInterfaceClone? = null,
-        `get`: UniffiCallbackInterfaceSyncOtpMethod0? = null,
-    ): UniffiVTableCallbackInterfaceSyncOtp(`uniffiFree`,`uniffiClone`,`get`,), Structure.ByValue
-
-   internal fun uniffiSetValue(other: UniffiVTableCallbackInterfaceSyncOtp) {
-        `uniffiFree` = other.`uniffiFree`
-        `uniffiClone` = other.`uniffiClone`
-        `get` = other.`get`
     }
 
 }
@@ -1990,8 +1971,6 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_vtop_ffi_checksum_method_core_sync_health(
     ): Int
-    external fun uniffi_vtop_ffi_checksum_method_core_sync_health_after_otp(
-    ): Int
     external fun uniffi_vtop_ffi_checksum_method_core_sync_health_resume_if(
     ): Int
     external fun uniffi_vtop_ffi_checksum_method_core_follow_account(
@@ -2078,10 +2057,6 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_vtop_ffi_checksum_method_otpentry_autofill(
     ): Int
-    external fun uniffi_vtop_ffi_checksum_method_otpentry_autofill_failed(
-    ): Int
-    external fun uniffi_vtop_ffi_checksum_method_otpentry_found(
-    ): Int
     external fun uniffi_vtop_ffi_checksum_method_otpentry_reissued(
     ): Int
     external fun uniffi_vtop_ffi_checksum_method_otpentry_resend(
@@ -2095,6 +2070,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_vtop_ffi_checksum_method_otpentry_view(
     ): Int
     external fun uniffi_vtop_ffi_checksum_method_otpentrylistener_on_entry(
+    ): Int
+    external fun uniffi_vtop_ffi_checksum_method_otpentrylistener_on_autofill(
     ): Int
     external fun uniffi_vtop_ffi_checksum_method_pagelistener_on_status(
     ): Int
@@ -2144,8 +2121,6 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_vtop_ffi_checksum_method_accountlistener_changed(
     ): Int
-    external fun uniffi_vtop_ffi_checksum_method_syncotp_get(
-    ): Int
     external fun uniffi_vtop_ffi_checksum_constructor_core_new(
     ): Int
     external fun uniffi_vtop_ffi_checksum_constructor_logview_new(
@@ -2183,7 +2158,6 @@ internal object UniffiLib {
         uniffiCallbackInterfaceProofSocket.register(this)
         uniffiCallbackInterfaceSecretPort.register(this)
         uniffiCallbackInterfaceSettingsListener.register(this)
-        uniffiCallbackInterfaceSyncOtp.register(this)
         uniffiCallbackInterfaceSystemPort.register(this)
         uniffiCallbackInterfaceUdpSocket.register(this)
         vitapmate.domain.uniffiEnsureInitialized()
@@ -2603,13 +2577,11 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_vtop_ffi_fn_method_core_histories_refresh(`ptr`: Long,`flow`: RustBuffer.ByValue,`src`: RustBuffer.ByValue,`semester`: RustBuffer.ByValue,`keys`: RustBuffer.ByValue,
     ): Long
-    external fun uniffi_vtop_ffi_fn_method_core_sync(`ptr`: Long,`flow`: RustBuffer.ByValue,`kind`: RustBufferSyncKind.ByValue,`pageTimeoutMs`: RustBuffer.ByValue,`otp`: Long,
+    external fun uniffi_vtop_ffi_fn_method_core_sync(`ptr`: Long,`flow`: RustBuffer.ByValue,`kind`: RustBufferSyncKind.ByValue,`pageTimeoutMs`: RustBuffer.ByValue,
     ): Long
     external fun uniffi_vtop_ffi_fn_method_core_set_sync_health(`ptr`: Long,`flow`: RustBuffer.ByValue,`health`: RustBufferSyncHealth.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBufferSyncHealth.ByValue
     external fun uniffi_vtop_ffi_fn_method_core_sync_health(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBufferSyncHealth.ByValue
-    external fun uniffi_vtop_ffi_fn_method_core_sync_health_after_otp(`ptr`: Long,`flow`: RustBuffer.ByValue,`why`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBufferSyncHealth.ByValue
     external fun uniffi_vtop_ffi_fn_method_core_sync_health_resume_if(`ptr`: Long,`flow`: RustBuffer.ByValue,`cleared`: RustBufferSyncResume.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBufferSyncHealth.ByValue
@@ -2753,12 +2725,8 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_vtop_ffi_fn_constructor_otpentry_new(`message`: RustBuffer.ByValue,`issuedAt`: Long,`listener`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Long
-    external fun uniffi_vtop_ffi_fn_method_otpentry_autofill(`ptr`: Long,`on`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_vtop_ffi_fn_method_otpentry_autofill(`ptr`: Long,`core`: Long,`src`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
-    external fun uniffi_vtop_ffi_fn_method_otpentry_autofill_failed(`ptr`: Long,`message`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    external fun uniffi_vtop_ffi_fn_method_otpentry_found(`ptr`: Long,`code`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Byte
     external fun uniffi_vtop_ffi_fn_method_otpentry_reissued(`ptr`: Long,`issuedAt`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     external fun uniffi_vtop_ffi_fn_method_otpentry_resend(`ptr`: Long,`core`: Long,`flow`: RustBuffer.ByValue,
@@ -2778,6 +2746,8 @@ internal object UniffiLib {
     external fun uniffi_vtop_ffi_fn_init_callback_vtable_otpentrylistener(`vtable`: UniffiVTableCallbackInterfaceOtpEntryListener,
     ): Unit
     external fun uniffi_vtop_ffi_fn_method_otpentrylistener_on_entry(`ptr`: Long,`view`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_vtop_ffi_fn_method_otpentrylistener_on_autofill(`ptr`: Long,`step`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     external fun uniffi_vtop_ffi_fn_clone_pagelistener(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Long
@@ -2883,14 +2853,6 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_vtop_ffi_fn_method_accountlistener_changed(`ptr`: Long,`status`: RustBufferAccountStatus.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
-    external fun uniffi_vtop_ffi_fn_clone_syncotp(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Long
-    external fun uniffi_vtop_ffi_fn_free_syncotp(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    external fun uniffi_vtop_ffi_fn_init_callback_vtable_syncotp(`vtable`: UniffiVTableCallbackInterfaceSyncOtp,
-    ): Unit
-    external fun uniffi_vtop_ffi_fn_method_syncotp_get(`ptr`: Long,`issuedAt`: RustBuffer.ByValue,`flow`: RustBuffer.ByValue,
-    ): Long
     external fun uniffi_vtop_ffi_fn_method_forwardingphase_busy(`ptr`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_vtop_ffi_fn_method_forwardingphase_finish(`ptr`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -3054,7 +3016,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_vtop_ffi_checksum_func_obs_init() and 0xFFFF) != 61953) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_func_otp_lifetime_secs() and 0xFFFF) != 35455) {
+    if ((lib.uniffi_vtop_ffi_checksum_func_otp_lifetime_secs() and 0xFFFF) != 49892) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_func_biometric_backoff_secs() and 0xFFFF) != 32703) {
@@ -3684,16 +3646,13 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_vtop_ffi_checksum_method_core_histories_refresh() and 0xFFFF) != 46597) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_sync() and 0xFFFF) != 53306) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_core_sync() and 0xFFFF) != 20181) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_method_core_set_sync_health() and 0xFFFF) != 41398) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_method_core_sync_health() and 0xFFFF) != 63503) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_vtop_ffi_checksum_method_core_sync_health_after_otp() and 0xFFFF) != 64880) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_method_core_sync_health_resume_if() and 0xFFFF) != 11322) {
@@ -3822,13 +3781,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_vtop_ffi_checksum_method_otplistener_on_challenge() and 0xFFFF) != 26219) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_otpentry_autofill() and 0xFFFF) != 19988) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_vtop_ffi_checksum_method_otpentry_autofill_failed() and 0xFFFF) != 33039) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_vtop_ffi_checksum_method_otpentry_found() and 0xFFFF) != 37298) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_otpentry_autofill() and 0xFFFF) != 39114) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_method_otpentry_reissued() and 0xFFFF) != 33904) {
@@ -3840,7 +3793,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_vtop_ffi_checksum_method_otpentry_start() and 0xFFFF) != 57146) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vtop_ffi_checksum_method_otpentry_stop() and 0xFFFF) != 41531) {
+    if ((lib.uniffi_vtop_ffi_checksum_method_otpentry_stop() and 0xFFFF) != 65017) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_method_otpentry_submit() and 0xFFFF) != 33169) {
@@ -3850,6 +3803,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_method_otpentrylistener_on_entry() and 0xFFFF) != 42930) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_vtop_ffi_checksum_method_otpentrylistener_on_autofill() and 0xFFFF) != 56948) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_method_pagelistener_on_status() and 0xFFFF) != 26848) {
@@ -3922,9 +3878,6 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_method_accountlistener_changed() and 0xFFFF) != 20161) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_vtop_ffi_checksum_method_syncotp_get() and 0xFFFF) != 65031) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vtop_ffi_checksum_constructor_core_new() and 0xFFFF) != 13003) {
@@ -8104,9 +8057,10 @@ public interface CoreInterface {
     /**
      * Fetches VTOP's pages in `flow`: semesters and attendance first, then the rest through
      * the queue. Each page gets `page_timeout_ms` once it has a lane (None: the transports'
-     * own timeouts). A background run is unattended.
+     * own timeouts). A background run is unattended and fills in the OTP by itself; Fetch all
+     * waits for the prompt.
      */
-    suspend fun `sync`(`flow`: kotlin.String, `kind`: SyncKind, `pageTimeoutMs`: kotlin.ULong?, `otp`: SyncOtp): SyncResult
+    suspend fun `sync`(`flow`: kotlin.String, `kind`: SyncKind, `pageTimeoutMs`: kotlin.ULong?): SyncResult
     
     /**
      * Sets it (sync turned on, or auto-fill not set up).
@@ -8117,11 +8071,6 @@ public interface CoreInterface {
      * How background sync stands now.
      */
     fun `syncHealth`(): SyncHealth
-    
-    /**
-     * After a run's OTP auto-fill ([`SyncHealth::after_otp`]).
-     */
-    fun `syncHealthAfterOtp`(`flow`: kotlin.String, `why`: PauseReason?): SyncHealth
     
     /**
      * Active again when paused for what the student just fixed.
@@ -12790,10 +12739,11 @@ open class Core: Disposable, AutoCloseable, CoreInterface
     /**
      * Fetches VTOP's pages in `flow`: semesters and attendance first, then the rest through
      * the queue. Each page gets `page_timeout_ms` once it has a lane (None: the transports'
-     * own timeouts). A background run is unattended.
+     * own timeouts). A background run is unattended and fills in the OTP by itself; Fetch all
+     * waits for the prompt.
      */
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `sync`(`flow`: kotlin.String, `kind`: SyncKind, `pageTimeoutMs`: kotlin.ULong?, `otp`: SyncOtp) : SyncResult {
+    override suspend fun `sync`(`flow`: kotlin.String, `kind`: SyncKind, `pageTimeoutMs`: kotlin.ULong?) : SyncResult {
         return uniffiRustCallAsync(
         callWithHandle { uniffiHandle ->
             UniffiLib.uniffi_vtop_ffi_fn_method_core_sync(
@@ -12802,7 +12752,6 @@ open class Core: Disposable, AutoCloseable, CoreInterface
         FfiConverterString.lower(`flow`),
         FfiConverterTypeSyncKind.lower(`kind`),
         FfiConverterOptionalULong.lower(`pageTimeoutMs`),
-        FfiConverterTypeSyncOtp.lower(`otp`),
             )
         },
         { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
@@ -12843,24 +12792,6 @@ open class Core: Disposable, AutoCloseable, CoreInterface
     UniffiLib.uniffi_vtop_ffi_fn_method_core_sync_health(
         it,
         _status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * After a run's OTP auto-fill ([`SyncHealth::after_otp`]).
-     */override fun `syncHealthAfterOtp`(`flow`: kotlin.String, `why`: PauseReason?): SyncHealth {
-            return FfiConverterTypeSyncHealth.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_core_sync_health_after_otp(
-        it,
-        
-        FfiConverterString.lower(`flow`),
-        FfiConverterOptionalTypePauseReason.lower(`why`),_status)
 }
     }
     )
@@ -14655,20 +14586,13 @@ public object FfiConverterTypeNetPort: FfiConverter<NetPort, Long> {
 public interface OtpEntryInterface {
     
     /**
-     * Whether auto-fill is in use, for the auto-resend.
+     * Fills in the code by itself from the auto-fill in use: the forwarded OTP (flow
+     * `forwarding.poll`) or VTOP's mail in Gmail (flow `gmail.poll`), with lines to `src`. It
+     * looks every [`TunableKey::OtpPoll`] while the code is live (each look at most
+     * [`PULL_TIMEOUT_MS`]) and tells the sheet each code worth trying ([`AutofillStep`]). Call
+     * it for each round; it replaces the last round's, and [`OtpEntry::stop`] stops it.
      */
-    fun `autofill`(`on`: kotlin.Boolean)
-    
-    /**
-     * Auto-fill stopped with `message` (the grant was revoked, or forwarding is off).
-     */
-    fun `autofillFailed`(`message`: kotlin.String)
-    
-    /**
-     * Auto-fill found `code`: true when it is worth putting in the field (not turned down nor
-     * tried already, and nothing with VTOP).
-     */
-    fun `found`(`code`: kotlin.String): kotlin.Boolean
+    fun `autofill`(`core`: Core, `src`: kotlin.String)
     
     /**
      * A fresh sign-in under the same prompt mailed a code at `issued_at`.
@@ -14687,7 +14611,7 @@ public interface OtpEntryInterface {
     fun `start`(`core`: Core, `flow`: kotlin.String)
     
     /**
-     * Stops the countdown.
+     * Stops the countdown and auto-fill.
      */
     fun `stop`()
     
@@ -14819,52 +14743,23 @@ open class OtpEntry: Disposable, AutoCloseable, OtpEntryInterface
 
     
     /**
-     * Whether auto-fill is in use, for the auto-resend.
-     */override fun `autofill`(`on`: kotlin.Boolean)
+     * Fills in the code by itself from the auto-fill in use: the forwarded OTP (flow
+     * `forwarding.poll`) or VTOP's mail in Gmail (flow `gmail.poll`), with lines to `src`. It
+     * looks every [`TunableKey::OtpPoll`] while the code is live (each look at most
+     * [`PULL_TIMEOUT_MS`]) and tells the sheet each code worth trying ([`AutofillStep`]). Call
+     * it for each round; it replaces the last round's, and [`OtpEntry::stop`] stops it.
+     */override fun `autofill`(`core`: Core, `src`: kotlin.String)
         = 
     callWithHandle {
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_vtop_ffi_fn_method_otpentry_autofill(
         it,
         
-        FfiConverterBoolean.lower(`on`),_status)
+        FfiConverterTypeCore.lower(`core`),
+        FfiConverterString.lower(`src`),_status)
 }
     }
     
-    
-
-    
-    /**
-     * Auto-fill stopped with `message` (the grant was revoked, or forwarding is off).
-     */override fun `autofillFailed`(`message`: kotlin.String)
-        = 
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_otpentry_autofill_failed(
-        it,
-        
-        FfiConverterString.lower(`message`),_status)
-}
-    }
-    
-    
-
-    
-    /**
-     * Auto-fill found `code`: true when it is worth putting in the field (not turned down nor
-     * tried already, and nothing with VTOP).
-     */override fun `found`(`code`: kotlin.String): kotlin.Boolean {
-            return FfiConverterBoolean.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vtop_ffi_fn_method_otpentry_found(
-        it,
-        
-        FfiConverterString.lower(`code`),_status)
-}
-    }
-    )
-    }
     
 
     
@@ -14928,7 +14823,7 @@ open class OtpEntry: Disposable, AutoCloseable, OtpEntryInterface
 
     
     /**
-     * Stops the countdown.
+     * Stops the countdown and auto-fill.
      */override fun `stop`()
         = 
     callWithHandle {
@@ -15123,6 +15018,8 @@ public interface OtpEntryListener {
     
     fun `onEntry`(`view`: OtpEntryView)
     
+    fun `onAutofill`(`step`: AutofillStep)
+    
     companion object
 }
 
@@ -15243,6 +15140,19 @@ open class OtpEntryListenerImpl: Disposable, AutoCloseable, OtpEntryListener
     
     
 
+    override fun `onAutofill`(`step`: AutofillStep)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vtop_ffi_fn_method_otpentrylistener_on_autofill(
+        it,
+        
+        FfiConverterTypeAutofillStep.lower(`step`),_status)
+}
+    }
+    
+    
+
     
 
     
@@ -15273,6 +15183,18 @@ internal object uniffiCallbackInterfaceOtpEntryListener {
             uniffiTraitInterfaceCall(uniffiCallStatus, makeCall, writeReturn)
         }
     }
+    internal object `onAutofill`: UniffiCallbackInterfaceOtpEntryListenerMethod1 {
+        override fun callback(`uniffiHandle`: Long,`step`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
+            val uniffiObj = FfiConverterTypeOtpEntryListener.handleMap.get(uniffiHandle)
+            val makeCall = { ->
+                uniffiObj.`onAutofill`(
+                    FfiConverterTypeAutofillStep.lift(`step`),
+                )
+            }
+            val writeReturn = { _: Unit -> Unit }
+            uniffiTraitInterfaceCall(uniffiCallStatus, makeCall, writeReturn)
+        }
+    }
 
     internal object uniffiFree: UniffiCallbackInterfaceFree {
         override fun callback(handle: Long) {
@@ -15290,6 +15212,7 @@ internal object uniffiCallbackInterfaceOtpEntryListener {
         uniffiFree,
         uniffiClone,
         `onEntry`,
+        `onAutofill`,
     )
 
     // Registers the foreign callback with the Rust side.
@@ -17948,362 +17871,6 @@ public object FfiConverterTypeSettingsStore: FfiConverter<SettingsStore, Long> {
 
 
 /**
- * Gets the OTP VTOP asked for accepted (background: auto-fill alone; Fetch all: the prompt).
- */
-public interface SyncOtp {
-    
-    /**
-     * VTOP mailed the code at `issued_at` (unix seconds; None when unknown); true once VTOP
-     * accepted one, false to stop the run.
-     */
-    suspend fun `get`(`issuedAt`: kotlin.ULong?, `flow`: kotlin.String): kotlin.Boolean
-    
-    companion object
-}
-
-/**
- * Gets the OTP VTOP asked for accepted (background: auto-fill alone; Fetch all: the prompt).
- */
-open class SyncOtpImpl: Disposable, AutoCloseable, SyncOtp
-{
-
-    @Suppress("UNUSED_PARAMETER")
-    /**
-     * @suppress
-     */
-    constructor(withHandle: UniffiWithHandle, handle: Long) {
-        this.handle = handle
-        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(handle))
-    }
-
-    /**
-     * @suppress
-     *
-     * This constructor can be used to instantiate a fake object. Only used for tests. Any
-     * attempt to actually use an object constructed this way will fail as there is no
-     * connected Rust object.
-     */
-    @Suppress("UNUSED_PARAMETER")
-    constructor(noHandle: NoHandle) {
-        this.handle = 0
-        this.cleanable = null
-    }
-
-    protected val handle: Long
-    protected val cleanable: UniffiCleaner.Cleanable?
-
-    private val wasDestroyed = AtomicBoolean(false)
-    private val callCounter = AtomicLong(1)
-
-    /**
-     * Whether the current object has been destroyed and its reference is gone in the Rust side.
-     */
-    val uniffiIsDestroyed: Boolean get() = wasDestroyed.get()
-
-    override fun destroy() {
-        // Only allow a single call to this method.
-        // TODO: maybe we should log a warning if called more than once?
-        if (this.wasDestroyed.compareAndSet(false, true)) {
-            // This decrement always matches the initial count of 1 given at creation time.
-            if (this.callCounter.decrementAndGet() == 0L) {
-                cleanable?.clean()
-            }
-        }
-    }
-
-    @Synchronized
-    override fun close() {
-        this.destroy()
-    }
-
-    internal inline fun <R> callWithHandle(block: (handle: Long) -> R): R {
-        // Check and increment the call counter, to keep the object alive.
-        // This needs a compare-and-set retry loop in case of concurrent updates.
-        do {
-            val c = this.callCounter.get()
-            if (c == 0L) {
-                throw IllegalStateException("${this.javaClass.simpleName} object has already been destroyed")
-            }
-            if (c == Long.MAX_VALUE) {
-                throw IllegalStateException("${this.javaClass.simpleName} call counter would overflow")
-            }
-        } while (! this.callCounter.compareAndSet(c, c + 1L))
-        // Now we can safely do the method call without the handle being freed concurrently.
-        try {
-            return block(this.uniffiCloneHandle())
-        } finally {
-            // This decrement always matches the increment we performed above.
-            if (this.callCounter.decrementAndGet() == 0L) {
-                cleanable?.clean()
-            }
-        }
-    }
-
-    // Use a static inner class instead of a closure so as not to accidentally
-    // capture `this` as part of the cleanable's action.
-    private class UniffiCleanAction(private val handle: Long) : Runnable {
-        override fun run() {
-            if (handle == 0.toLong()) {
-                // Fake object created with `NoHandle`, don't try to free.
-                return;
-            }
-            uniffiRustCall { status ->
-                UniffiLib.uniffi_vtop_ffi_fn_free_syncotp(handle, status)
-            }
-        }
-    }
-
-    /**
-     * @suppress
-     */
-    fun uniffiCloneHandle(): Long {
-        if (handle == 0.toLong()) {
-            throw InternalException("uniffiCloneHandle() called on NoHandle object");
-        }
-        return uniffiRustCall() { status ->
-            UniffiLib.uniffi_vtop_ffi_fn_clone_syncotp(handle, status)
-        }
-    }
-
-    
-    /**
-     * VTOP mailed the code at `issued_at` (unix seconds; None when unknown); true once VTOP
-     * accepted one, false to stop the run.
-     */
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `get`(`issuedAt`: kotlin.ULong?, `flow`: kotlin.String) : kotlin.Boolean {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_vtop_ffi_fn_method_syncotp_get(
-                uniffiHandle,
-                
-        FfiConverterOptionalULong.lower(`issuedAt`),
-        FfiConverterString.lower(`flow`),
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_poll_i8(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_vtop_ffi_rust_future_complete_i8(future, continuation) },
-        { future -> UniffiLib.ffi_vtop_ffi_rust_future_free_i8(future) },
-        // lift function
-        { FfiConverterBoolean.lift(it) },
-        // Error FFI converter
-        UniffiNullRustCallStatusErrorHandler,
-    )
-    }
-
-    
-
-    
-
-
-    
-    
-    /**
-     * @suppress
-     */
-    companion object
-    
-}
-
-
-
-// Put the implementation in an object so we don't pollute the top-level namespace
-internal object uniffiCallbackInterfaceSyncOtp {
-    internal object `get`: UniffiCallbackInterfaceSyncOtpMethod0 {
-        override fun callback(`uniffiHandle`: Long,`issuedAt`: RustBuffer.ByValue,`flow`: RustBuffer.ByValue,`uniffiFutureCallback`: UniffiForeignFutureCompleteI8,`uniffiCallbackData`: Long,`uniffiOutDroppedCallback`: UniffiForeignFutureDroppedCallbackStruct,) {
-            val uniffiObj = FfiConverterTypeSyncOtp.handleMap.get(uniffiHandle)
-            val makeCall = suspend { ->
-                uniffiObj.`get`(
-                    FfiConverterOptionalULong.lift(`issuedAt`),
-                    FfiConverterString.lift(`flow`),
-                )
-            }
-            val uniffiHandleSuccess = { returnValue: kotlin.Boolean ->
-                val uniffiResult = UniffiForeignFutureResultI8.UniffiByValue(
-                    FfiConverterBoolean.lower(returnValue),
-                    UniffiRustCallStatus.ByValue()
-                )
-                uniffiResult.write()
-                uniffiFutureCallback.callback(uniffiCallbackData, uniffiResult)
-            }
-            val uniffiHandleError = { callStatus: UniffiRustCallStatus.ByValue ->
-                uniffiFutureCallback.callback(
-                    uniffiCallbackData,
-                    UniffiForeignFutureResultI8.UniffiByValue(
-                        0.toByte(),
-                        callStatus,
-                    ),
-                )
-            }
-            uniffiTraitInterfaceCallAsync(
-                makeCall,
-                uniffiHandleSuccess,
-                uniffiHandleError,
-                uniffiOutDroppedCallback
-            )
-        }
-    }
-
-    internal object uniffiFree: UniffiCallbackInterfaceFree {
-        override fun callback(handle: Long) {
-            FfiConverterTypeSyncOtp.handleMap.remove(handle)
-        }
-    }
-
-    internal object uniffiClone: UniffiCallbackInterfaceClone {
-        override fun callback(handle: Long): Long {
-            return FfiConverterTypeSyncOtp.handleMap.clone(handle)
-        }
-    }
-
-    internal var vtable = UniffiVTableCallbackInterfaceSyncOtp.UniffiByValue(
-        uniffiFree,
-        uniffiClone,
-        `get`,
-    )
-
-    // Registers the foreign callback with the Rust side.
-    // This method is generated for each callback interface.
-    internal fun register(lib: UniffiLib) {
-        lib.uniffi_vtop_ffi_fn_init_callback_vtable_syncotp(vtable)
-    }
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeSyncOtp: FfiConverter<SyncOtp, Long> {
-    internal val handleMap = UniffiHandleMap<SyncOtp>()
-
-    override fun lower(value: SyncOtp): Long {
-        if (value is SyncOtpImpl) {
-             // Rust-implemented object.  Clone the handle and return it
-            return value.uniffiCloneHandle()
-         } else {
-            // Kotlin object, generate a new vtable handle and return that.
-            return handleMap.insert(value)
-         }
-    }
-
-    override fun lift(value: Long): SyncOtp {
-        if ((value and 1.toLong()) == 0.toLong()) {
-            // Rust-generated handle, construct a new class that uses the handle to implement the
-            // interface
-            return SyncOtpImpl(UniffiWithHandle, value)
-        } else {
-            // Kotlin-generated handle, get the object from the handle map
-            return handleMap.remove(value)
-        }
-    }
-
-    override fun read(buf: ByteBuffer): SyncOtp {
-        return lift(buf.getLong())
-    }
-
-    override fun allocationSize(value: SyncOtp) = 8UL
-
-    override fun write(value: SyncOtp, buf: ByteBuffer) {
-        buf.putLong(lower(value))
-    }
-}
-
-
-// This template implements a class for working with a Rust struct via a handle
-// to the live Rust struct on the other side of the FFI.
-//
-// There's some subtlety here, because we have to be careful not to operate on a Rust
-// struct after it has been dropped, and because we must expose a public API for freeing
-// theq Kotlin wrapper object in lieu of reliable finalizers. The core requirements are:
-//
-//   * Each instance holds an opaque handle to the underlying Rust struct.
-//     Method calls need to read this handle from the object's state and pass it in to
-//     the Rust FFI.
-//
-//   * When an instance is no longer needed, its handle should be passed to a
-//     special destructor function provided by the Rust FFI, which will drop the
-//     underlying Rust struct.
-//
-//   * Given an instance, calling code is expected to call the special
-//     `destroy` method in order to free it after use, either by calling it explicitly
-//     or by using a higher-level helper like the `use` method. Failing to do so risks
-//     leaking the underlying Rust struct.
-//
-//   * We can't assume that calling code will do the right thing, and must be prepared
-//     to handle Kotlin method calls executing concurrently with or even after a call to
-//     `destroy`, and to handle multiple (possibly concurrent!) calls to `destroy`.
-//
-//   * We must never allow Rust code to operate on the underlying Rust struct after
-//     the destructor has been called, and must never call the destructor more than once.
-//     Doing so may trigger memory unsafety.
-//
-//   * To mitigate many of the risks of leaking memory and use-after-free unsafety, a `Cleaner`
-//     is implemented to call the destructor when the Kotlin object becomes unreachable.
-//     This is done in a background thread. This is not a panacea, and client code should be aware that
-//      1. the thread may starve if some there are objects that have poorly performing
-//     `drop` methods or do significant work in their `drop` methods.
-//      2. the thread is shared across the whole library. This can be tuned by using `android_cleaner = true`,
-//         or `android = true` in the [`kotlin` section of the `uniffi.toml` file](https://mozilla.github.io/uniffi-rs/kotlin/configuration.html).
-//
-// If we try to implement this with mutual exclusion on access to the handle, there is the
-// possibility of a race between a method call and a concurrent call to `destroy`:
-//
-//    * Thread A starts a method call, reads the value of the handle, but is interrupted
-//      before it can pass the handle over the FFI to Rust.
-//    * Thread B calls `destroy` and frees the underlying Rust struct.
-//    * Thread A resumes, passing the already-read handle value to Rust and triggering
-//      a use-after-free.
-//
-// One possible solution would be to use a `ReadWriteLock`, with each method call taking
-// a read lock (and thus allowed to run concurrently) and the special `destroy` method
-// taking a write lock (and thus blocking on live method calls). However, we aim not to
-// generate methods with any hidden blocking semantics, and a `destroy` method that might
-// block if called incorrectly seems to meet that bar.
-//
-// So, we achieve our goals by giving each instance an associated `AtomicLong` counter to track
-// the number of in-flight method calls, and an `AtomicBoolean` flag to indicate whether `destroy`
-// has been called. These are updated according to the following rules:
-//
-//    * The initial value of the counter is 1, indicating a live object with no in-flight calls.
-//      The initial value for the flag is false.
-//
-//    * At the start of each method call, we atomically check the counter.
-//      If it is 0 then the underlying Rust struct has already been destroyed and the call is aborted.
-//      If it is nonzero them we atomically increment it by 1 and proceed with the method call.
-//
-//    * At the end of each method call, we atomically decrement and check the counter.
-//      If it has reached zero then we destroy the underlying Rust struct.
-//
-//    * When `destroy` is called, we atomically flip the flag from false to true.
-//      If the flag was already true we silently fail.
-//      Otherwise we atomically decrement and check the counter.
-//      If it has reached zero then we destroy the underlying Rust struct.
-//
-// Astute readers may observe that this all sounds very similar to the way that Rust's `Arc<T>` works,
-// and indeed it is, with the addition of a flag to guard against multiple calls to `destroy`.
-//
-// The overall effect is that the underlying Rust struct is destroyed only when `destroy` has been
-// called *and* all in-flight method calls have completed, avoiding violating any of the expectations
-// of the underlying Rust code.
-//
-// This makes a cleaner a better alternative to _not_ calling `destroy()` as
-// and when the object is finished with, but the abstraction is not perfect: if the Rust object's `drop`
-// method is slow, and/or there are many objects to cleanup, and it's on a low end Android device, then the cleaner
-// thread may be starved, and the app will leak memory.
-//
-// In this case, `destroy`ing manually may be a better solution.
-//
-// The cleaner can live side by side with the manual calling of `destroy`. In the order of responsiveness, uniffi objects
-// with Rust peers are reclaimed:
-//
-// 1. By calling the `destroy` method of the object, which calls `rustObject.free()`. If that doesn't happen:
-// 2. When the object becomes unreachable, AND the Cleaner thread gets to call `rustObject.free()`. If the thread is starved then:
-// 3. The memory is reclaimed when the process terminates.
-//
-// [1] https://stackoverflow.com/questions/24376768/can-java-finalize-an-object-when-it-is-still-in-scope/24380219
-//
-
-
-/**
  * OS integration port: browser launch, network capabilities, system trust roots, cleanup hooks.
  */
 public interface SystemPort {
@@ -19432,6 +18999,11 @@ data class OtpEntryView (
      * Bumps on each resent code.
      */
     val `round`: kotlin.UInt
+    , 
+    /**
+     * What filled in the code, or what auto-fill watches for it.
+     */
+    val `source`: kotlin.String?
     
 ){
     
@@ -19459,6 +19031,7 @@ public object FfiConverterTypeOtpEntryView: FfiConverterRustBuffer<OtpEntryView>
             FfiConverterOptionalString.read(buf),
             FfiConverterULong.read(buf),
             FfiConverterUInt.read(buf),
+            FfiConverterOptionalString.read(buf),
         )
     }
 
@@ -19473,7 +19046,8 @@ public object FfiConverterTypeOtpEntryView: FfiConverterRustBuffer<OtpEntryView>
             FfiConverterString.allocationSize(value.`message`) +
             FfiConverterOptionalString.allocationSize(value.`error`) +
             FfiConverterULong.allocationSize(value.`issuedAt`) +
-            FfiConverterUInt.allocationSize(value.`round`)
+            FfiConverterUInt.allocationSize(value.`round`) +
+            FfiConverterOptionalString.allocationSize(value.`source`)
     )
 
     override fun write(value: OtpEntryView, buf: ByteBuffer) {
@@ -19488,6 +19062,7 @@ public object FfiConverterTypeOtpEntryView: FfiConverterRustBuffer<OtpEntryView>
             FfiConverterOptionalString.write(value.`error`, buf)
             FfiConverterULong.write(value.`issuedAt`, buf)
             FfiConverterUInt.write(value.`round`, buf)
+            FfiConverterOptionalString.write(value.`source`, buf)
     }
 }
 
@@ -19562,6 +19137,121 @@ public object FfiConverterTypePlatform: FfiConverterRustBuffer<Platform> {
             FfiConverterString.write(value.`deviceLabel`, buf)
     }
 }
+
+
+
+/**
+ * What auto-fill asks of the sheet.
+ */
+sealed class AutofillStep {
+    
+    /**
+     * It watches the mail: the sheet stays its pill until a code comes or the wait ends.
+     */
+    object Watching : AutofillStep()
+    
+    
+    /**
+     * Put `code` in the field and submit it.
+     */
+    data class Fill(
+        val `code`: kotlin.String) : AutofillStep()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * It stopped watching this round. `open`: nothing more will come by itself, so the sheet
+     * opens for the student to type the code. `reload`: forwarding or Gmail changed (the
+     * address is gone, or Google refused), so their settings show it.
+     */
+    data class Ended(
+        val `open`: kotlin.Boolean, 
+        val `reload`: kotlin.Boolean) : AutofillStep()
+        
+    {
+        
+
+        companion object
+    }
+    
+
+    
+
+    
+    
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeAutofillStep : FfiConverterRustBuffer<AutofillStep>{
+    override fun read(buf: ByteBuffer): AutofillStep {
+        return when(buf.getInt()) {
+            1 -> AutofillStep.Watching
+            2 -> AutofillStep.Fill(
+                FfiConverterString.read(buf),
+                )
+            3 -> AutofillStep.Ended(
+                FfiConverterBoolean.read(buf),
+                FfiConverterBoolean.read(buf),
+                )
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: AutofillStep): ULong = when(value) {
+        is AutofillStep.Watching -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is AutofillStep.Fill -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`code`)
+            )
+        }
+        is AutofillStep.Ended -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterBoolean.allocationSize(value.`open`)
+                + FfiConverterBoolean.allocationSize(value.`reload`)
+            )
+        }
+    }
+
+    override fun write(value: AutofillStep, buf: ByteBuffer) {
+        when(value) {
+            is AutofillStep.Watching -> {
+                buf.putInt(1)
+                Unit
+            }
+            is AutofillStep.Fill -> {
+                buf.putInt(2)
+                FfiConverterString.write(value.`code`, buf)
+                Unit
+            }
+            is AutofillStep.Ended -> {
+                buf.putInt(3)
+                FfiConverterBoolean.write(value.`open`, buf)
+                FfiConverterBoolean.write(value.`reload`, buf)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+}
+
+
 
 
 
@@ -21481,38 +21171,6 @@ public object FfiConverterOptionalTypeForwardingOp: FfiConverterRustBuffer<Forwa
 /**
  * @suppress
  */
-public object FfiConverterOptionalTypePauseReason: FfiConverterRustBuffer<PauseReason?> {
-    override fun read(buf: ByteBuffer): PauseReason? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypePauseReason.read(buf)
-    }
-
-    override fun allocationSize(value: PauseReason?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypePauseReason.allocationSize(value)
-        }
-    }
-
-    override fun write(value: PauseReason?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypePauseReason.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
 public object FfiConverterOptionalTypeForwardingPhase: FfiConverterRustBuffer<ForwardingPhase?> {
     override fun read(buf: ByteBuffer): ForwardingPhase? {
         if (buf.get().toInt() == 0) {
@@ -22755,8 +22413,6 @@ object GuideExceptionExternalErrorHandler : UniffiRustCallStatusErrorHandler<Gui
 
 
 
-
-
         /**
          * Parses a Desktop-app OAuth client JSON downloaded from Google Cloud.
          */
@@ -22819,7 +22475,7 @@ object GuideExceptionExternalErrorHandler : UniffiRustCallStatusErrorHandler<Gui
     
 
         /**
-         * [`LIFETIME_S`], for the sheet's progress bar and background sync's wait.
+         * [`LIFETIME_S`], for the sheet's progress bar.
          */ fun `otpLifetimeSecs`(): kotlin.UInt {
             return FfiConverterUInt.lift(
     uniffiRustCall() { _status ->

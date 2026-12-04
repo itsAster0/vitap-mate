@@ -252,8 +252,8 @@ object OtpPrompt : OtpListener {
     val pending: Boolean get() = challenge.value != null
 
     /**
-     * Waits for the code of the sign-in that asked for it (the Account page's `NeedsOtp`, Fetch
-     * all's): opens the prompt; true once VTOP accepted the code, false when the student closed
+     * Waits for the code of the sign-in that asked for it (the Account page's `NeedsOtp`): opens
+     * the prompt; true once VTOP accepted the code, false when the student closed
      * it or it failed otherwise (in the log).
      */
     suspend fun await(flow: String): Boolean = attempt { withContext(Dispatchers.IO) { AppCore.await().awaitOtp(flow) } }.isSuccess

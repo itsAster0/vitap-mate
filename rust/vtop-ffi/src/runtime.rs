@@ -145,10 +145,6 @@ impl Runtime {
     }
 
     /// Current wall time in Unix milliseconds from this runtime's clock.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "used by Phase 4 callers and tests")
-    )]
     pub(crate) fn now_ms(&self) -> i64 {
         self.clock.now_ms()
     }

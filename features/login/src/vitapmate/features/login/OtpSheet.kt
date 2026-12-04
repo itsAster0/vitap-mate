@@ -18,6 +18,7 @@ import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.MailCheck
 import kotlinx.coroutines.launch
 import vitapmate.core.Core
+import vitapmate.core.otpLifetimeSecs
 import vitapmate.data.AppCore
 import vitapmate.observability.logAction
 import vitapmate.ui.AppTheme
@@ -50,7 +51,7 @@ internal fun OtpSheet(
     val scope = rememberCoroutineScope()
     LaunchedEffect(challenge) { orNull { core() }?.let { challenge.countDown(it) } }
     val submit by rememberUpdatedState(onSubmit)
-    LaunchedEffect(challenge, challenge.round) { challenge.autofill { if (challenge.canSubmit) submit() } }
+    LaunchedEffect(challenge, challenge.round) { orNull { core() }?.let { c -> challenge.autofill(c) { if (challenge.canSubmit) submit() } } }
     fun minimize(open: Boolean) {
         challenge.minimized = !open
         val what = if (open) "reopen_otp" else "minimize_otp"
@@ -122,7 +123,7 @@ internal fun OtpSheet(
                 )
             }
             Spacer(Modifier.height(Space.md))
-            ProgressBar(challenge.remaining / OtpAutofill.LIFETIME_S.toFloat(), scheme.primary, Modifier.testTag("otp.timeleft"))
+            ProgressBar(challenge.remaining / otpLifetimeSecs().toFloat(), scheme.primary, Modifier.testTag("otp.timeleft"))
             Spacer(Modifier.height(Space.xs))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(

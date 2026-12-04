@@ -23,7 +23,7 @@ import vitapmate.ui.AppSheet
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
 fun OtpAutofillSheet(onDismiss: () -> Unit) {
-    val selected = OtpAutofill.selected()
+    val selected = OtpAutofill.state.selected()
     // On close, the server hears of a new pick or Gmail grant, for its saved password.
     val opened = remember { OtpAutofill.serverKey() }
     DisposableEffect(Unit) { onDispose { if (OtpAutofill.serverKey() != opened) OtpAutofill.tellServer() } }

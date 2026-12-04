@@ -24,7 +24,7 @@ import vitapmate.ui.AppTheme
 fun OtpAutofillSetting() {
     var open by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(Unit) { MailForwarding.load("settings") }
-    val picked = OtpAutofill.selected()
+    val picked = OtpAutofill.state.selected()
     val forwarding = MailForwarding.status
     val account = Gmail.account
     val warning = otpWarning()
@@ -53,7 +53,7 @@ fun OtpAutofillSetting() {
  * Warning for the picked OTP auto-fill (the row's warning, also in Settings' "Needs you"):
  * forwarding's typed-OTP hint from Rust, or Gmail's grant ending within 2 days. Null otherwise.
  */
-fun otpWarning(): String? = when (OtpAutofill.selected()) {
+fun otpWarning(): String? = when (OtpAutofill.state.selected()) {
     OtpSource.FORWARDING -> (MailForwarding.status as? Forwarding.On)?.let { on ->
         when (on.hint) {
             is ForwardingHint.TypedOtp -> "Mail forwarding · OTP typed by hand, check your filter"

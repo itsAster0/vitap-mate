@@ -40,6 +40,24 @@ impl Core {
         self.tell_sync_health(self.sync_health());
     }
 
+    /// After a run's OTP auto-fill ([`SyncHealth::after_otp`]).
+    pub(crate) fn sync_health_after_otp(
+        &self,
+        flow: String,
+        why: Option<PauseReason>,
+    ) -> SyncHealth {
+        if let Some(why) = &why {
+            crate::obs::log_event(
+                "info".into(),
+                "sync".into(),
+                Some(flow.clone()),
+                format!("otp not solved: {}", why.id()),
+                std::collections::HashMap::new(),
+            );
+        }
+        self.change_sync_health(&flow, |health| health.after_otp(why))
+    }
+
     fn tell_sync_health(&self, now: SyncHealth) {
         let paused = match &now {
             SyncHealth::Paused { reason } => Some(reason.text()),
@@ -62,20 +80,6 @@ impl Core {
     /// Sets it (sync turned on, or auto-fill not set up).
     pub fn set_sync_health(&self, flow: String, health: SyncHealth) -> SyncHealth {
         self.change_sync_health(&flow, |_| health)
-    }
-
-    /// After a run's OTP auto-fill ([`SyncHealth::after_otp`]).
-    pub fn sync_health_after_otp(&self, flow: String, why: Option<PauseReason>) -> SyncHealth {
-        if let Some(why) = &why {
-            crate::obs::log_event(
-                "info".into(),
-                "sync".into(),
-                Some(flow.clone()),
-                format!("otp not solved: {}", why.id()),
-                std::collections::HashMap::new(),
-            );
-        }
-        self.change_sync_health(&flow, |health| health.after_otp(why))
     }
 
     /// Active again when paused for what the student just fixed.

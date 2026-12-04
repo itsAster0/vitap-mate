@@ -41,6 +41,7 @@ mod mess_menu;
 mod now;
 mod obs;
 mod otp;
+mod otp_autofill;
 mod otp_entry;
 mod page_watch;
 mod pages;
@@ -91,7 +92,6 @@ pub use remote::consent::{ConsentAnswer, ConsentAsk};
 pub use settings::{SettingsListener, SettingsStore};
 pub use store::account::{AccountListener, Opening, PasswordCipher, Sealing};
 pub use store::cookies::SharedCookies;
-pub use sync::SyncOtp;
 
 uniffi::setup_scaffolding!();
 

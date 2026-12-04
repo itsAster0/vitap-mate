@@ -16,7 +16,7 @@ pub(crate) use activity::{Activity, ActivityPush};
 #[cfg(test)]
 pub(crate) use flight::RunResult;
 pub(crate) use flight::{Flight, FlightError, QueueLog, RunOpts, asking};
-pub(crate) use freshness::Freshness;
+pub(crate) use freshness::{Freshness, flow_id, log};
 pub(crate) use sweep::Sweep;
 pub(crate) use tries::Tries;
 use vmate_domain::policy::queue::{QueueConfig, RunKey};

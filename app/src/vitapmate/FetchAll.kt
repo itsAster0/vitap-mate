@@ -10,7 +10,6 @@ import vitapmate.data.AppScope
 import vitapmate.data.attempt
 import vitapmate.data.OtpPrompt
 import vitapmate.domain.SyncKind
-import vitapmate.core.SyncOtp
 import vitapmate.domain.SyncOutcome
 import vitapmate.data.AppCore
 import vitapmate.data.FetchAllState
@@ -41,12 +40,7 @@ object FetchAll {
                     if (otp != null) "Waiting for the OTP…" else label?.let { "Fetching ${it.substringAfter(": ").replace('_', ' ')}…" }
                 }.collect { text -> text?.let { status = it } }
             }
-            // The fetches wait for the code themselves; one that still wanted it waits again here
-            // (the prompt stayed open past Rust's wait), or stops the run when it was closed.
-            val otp = object : SyncOtp {
-                override suspend fun get(issuedAt: ULong?, flow: String): Boolean = OtpPrompt.await(flow)
-            }
-            val result = attempt { flow("sync.all") { f -> AppCore.await().sync(f, SyncKind.FETCH_ALL, null, otp) } }.getOrNull()
+            val result = attempt { flow("sync.all") { f -> AppCore.await().sync(f, SyncKind.FETCH_ALL, null) } }.getOrNull()
             follow.cancel()
             status = when (result?.outcome) {
                 SyncOutcome.DONE -> if (result.failed == 0u) "Fetched ${result.fetched} pages" else "Fetched ${result.fetched} pages, ${result.failed} failed"

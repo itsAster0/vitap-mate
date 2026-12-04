@@ -2,8 +2,10 @@
 //! which it is expired and Resend unlocks; what VTOP's answer to a submit or resend does; which
 //! auto-filled codes are worth trying; and whether an accepted code was typed by hand while
 //! forwarding is the pick. Transitions are pure ([`next`]); [`OtpEntry`] drives them, ticks on
-//! the [`Runtime`] and tells the sheet each state ([`OtpEntryListener`]). The sheet keeps only
-//! the code being typed and whether it is collapsed.
+//! the [`Runtime`] and tells the sheet each state ([`OtpEntryListener`]). Its auto-fill
+//! ([`OtpEntry::autofill`]) watches the source in use and puts each code worth trying in the
+//! field ([`AutofillStep`]). The sheet keeps only the code being typed and whether it is
+//! collapsed.
 
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
@@ -11,19 +13,26 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use tracing::{info, warn};
 
 use crate::Core;
+use crate::otp_autofill::{PullError, Wake};
 use crate::runtime::Runtime;
+use crate::schedule::{flow_id, log};
+use vmate_domain::contract::GmailOtp;
+use vmate_domain::policy::otp_autofill::OTP_LIFETIME_S;
 use vmate_domain::policy::problem::Problem;
 use vmate_domain::policy::problem::{CoreError, OtpRejection};
-use vmate_domain::policy::settings_rows::OtpSource;
+use vmate_domain::policy::settings_rows::{OtpSource, TunableKey};
 
-/// How long a code stays good, in seconds. Assumed: VTOP's mail and pages don't say.
-const LIFETIME_S: u32 = 180;
+#[expect(clippy::cast_possible_truncation, reason = "three minutes fit a u32")]
+const LIFETIME_S: u32 = OTP_LIFETIME_S as u32;
+const RECONNECT_GMAIL: &str = "Gmail needs reconnecting: Settings → OTP auto-fill";
+/// One look at the mail may take this long.
+const PULL_TIMEOUT_MS: u64 = 8_000;
 const DEFAULT_MESSAGE: &str = "VTOP sent a 6-digit code to your registered email.";
 const EXPIRED_MESSAGE: &str = "The code expired. Ask for a new one to continue.";
 const RESENT_MESSAGE: &str = "VTOP sent a new code to your registered email.";
 const CODE_LEN: usize = 6;
 
-/// [`LIFETIME_S`], for the sheet's progress bar and background sync's wait.
+/// [`LIFETIME_S`], for the sheet's progress bar.
 #[uniffi::export]
 pub fn otp_lifetime_secs() -> u32 {
     LIFETIME_S
@@ -60,6 +69,10 @@ pub(crate) struct Entry {
     rejected: HashSet<String>,
     /// Codes auto-fill put in: an accepted code not in here was typed by hand.
     autofilled: HashSet<String>,
+    /// The source auto-fill watches this round.
+    watching: Option<OtpSource>,
+    /// What filled in the code, or what is watched for it, for the sheet.
+    source: Option<String>,
 }
 
 pub(crate) enum Event {
@@ -94,9 +107,14 @@ pub(crate) enum Event {
     Found {
         code: String,
     },
+    /// This round's auto-fill: the source in use, or none (`gmail_reconnect`: Gmail is the
+    /// pick but needs reconnecting).
     Autofill {
-        on: bool,
+        source: Option<OtpSource>,
+        gmail_reconnect: bool,
     },
+    /// This round's auto-fill stopped watching.
+    Unwatched,
     /// Auto-fill stopped: the grant was revoked, or forwarding is off.
     AutofillFailed {
         message: String,
@@ -143,6 +161,8 @@ impl Entry {
             auto_resent: false,
             rejected: HashSet::new(),
             autofilled: HashSet::new(),
+            watching: None,
+            source: None,
         }
     }
 
@@ -193,6 +213,7 @@ impl Entry {
             error: self.error.clone(),
             issued_at: self.issued_at,
             round: self.round,
+            source: self.source.clone(),
         }
     }
 }
@@ -305,13 +326,30 @@ pub(crate) fn next(mut entry: Entry, event: Event) -> (Entry, Effect) {
             let live = !matches!(entry.phase, Phase::Submitting { .. } | Phase::Done);
             if fresh && live {
                 entry.autofilled.insert(code);
+                if let Some(source) = entry.watching {
+                    entry.source = Some(format!("From your {}", from(source)));
+                }
                 Effect::Fill
             } else {
                 Effect::None
             }
         }
-        Event::Autofill { on } => {
-            entry.autofill = on;
+        Event::Autofill {
+            source,
+            gmail_reconnect,
+        } => {
+            entry.autofill = source.is_some();
+            entry.watching = source;
+            match source {
+                Some(source) => entry.source = Some(format!("Watching your {}…", from(source))),
+                None if gmail_reconnect => entry.source = Some(RECONNECT_GMAIL.into()),
+                None => {}
+            }
+            Effect::None
+        }
+        Event::Unwatched => {
+            entry.watching = None;
+            entry.source = None;
             Effect::None
         }
         Event::AutofillFailed { message } => {
@@ -324,6 +362,14 @@ pub(crate) fn next(mut entry: Entry, event: Event) -> (Entry, Effect) {
         }
     };
     (entry, effect)
+}
+
+/// Where auto-fill looks, for the sheet.
+fn from(source: OtpSource) -> &'static str {
+    match source {
+        OtpSource::Forwarding => "forwarded mail",
+        OtpSource::Gmail => "Gmail",
+    }
 }
 
 /// What the sheet draws.
@@ -346,12 +392,28 @@ pub struct OtpEntryView {
     pub issued_at: u64,
     /// Bumps on each resent code.
     pub round: u32,
+    /// What filled in the code, or what auto-fill watches for it.
+    pub source: Option<String>,
+}
+
+/// What auto-fill asks of the sheet.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum AutofillStep {
+    /// It watches the mail: the sheet stays its pill until a code comes or the wait ends.
+    Watching,
+    /// Put `code` in the field and submit it.
+    Fill { code: String },
+    /// It stopped watching this round. `open`: nothing more will come by itself, so the sheet
+    /// opens for the student to type the code. `reload`: forwarding or Gmail changed (the
+    /// address is gone, or Google refused), so their settings show it.
+    Ended { open: bool, reload: bool },
 }
 
 /// Told every state of the entry, on Rust's threads.
 #[uniffi::export(with_foreign)]
 pub trait OtpEntryListener: Send + Sync {
     fn on_entry(&self, view: OtpEntryView);
+    fn on_autofill(&self, step: AutofillStep);
 }
 
 /// One OTP prompt's entry, for VTOP's `message` and the code mailed at `issued_at`.
@@ -361,6 +423,9 @@ pub struct OtpEntry {
     listener: Arc<dyn OtpEntryListener>,
     runtime: Runtime,
     countdown: Mutex<Option<smol::Task<()>>>,
+    autofill: Mutex<Option<smol::Task<()>>>,
+    /// The Gmail message auto-fill last found, tidied once VTOP takes its code.
+    gmail: Mutex<Option<GmailOtp>>,
 }
 
 #[uniffi::export]
@@ -372,6 +437,8 @@ impl OtpEntry {
             listener,
             runtime: Runtime::default(),
             countdown: Mutex::new(None),
+            autofill: Mutex::new(None),
+            gmail: Mutex::new(None),
         })
     }
 
@@ -401,12 +468,11 @@ impl OtpEntry {
             .unwrap_or_else(PoisonError::into_inner) = Some(task);
     }
 
-    /// Stops the countdown.
+    /// Stops the countdown and auto-fill.
     pub fn stop(&self) {
-        self.countdown
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .take();
+        for task in [&self.countdown, &self.autofill] {
+            task.lock().unwrap_or_else(PoisonError::into_inner).take();
+        }
     }
 
     /// Submits `code` in flow `flow`: true once VTOP accepts it; false when it turned it down,
@@ -420,9 +486,25 @@ impl OtpEntry {
         if self.apply(Event::Submit { code: code.clone() }) != Effect::Submit(code.clone()) {
             return Ok(false);
         }
-        let (event, result) = match core.submit_otp(flow.clone(), code).await {
+        let (event, result) = match core.submit_otp(flow.clone(), code.clone()).await {
             Ok(()) => {
                 info!("otp accepted");
+                let filled = self
+                    .gmail
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .take();
+                if let Some(otp) = filled.filter(|otp| otp.code == code) {
+                    // Gmail clean-up runs after the prompt has closed.
+                    let (tidy, flow) = (core.clone(), flow.clone());
+                    core.shared
+                        .runtime
+                        .spawn(
+                            &flow.clone(),
+                            async move { tidy.gmail_tidy_up(flow, otp).await },
+                        )
+                        .detach();
+                }
                 let gmail_picked = core.settings().otp_source == Some(OtpSource::Gmail);
                 if let Effect::NoteTyped { at } = self.apply(Event::Accepted { gmail_picked }) {
                     core.note_typed_otp(flow, i64::try_from(at).unwrap_or(0));
@@ -452,26 +534,138 @@ impl OtpEntry {
         self.apply(Event::Resend) == Effect::Resend && self.resent(&core, &flow).await
     }
 
-    /// Auto-fill found `code`: true when it is worth putting in the field (not turned down nor
-    /// tried already, and nothing with VTOP).
-    pub fn found(&self, code: String) -> bool {
-        self.apply(Event::Found { code }) == Effect::Fill
-    }
-
-    /// Whether auto-fill is in use, for the auto-resend.
-    pub fn autofill(&self, on: bool) {
-        self.apply(Event::Autofill { on });
-    }
-
-    /// Auto-fill stopped with `message` (the grant was revoked, or forwarding is off).
-    pub fn autofill_failed(&self, message: String) {
-        self.apply(Event::AutofillFailed { message });
+    /// Fills in the code by itself from the auto-fill in use: the forwarded OTP (flow
+    /// `forwarding.poll`) or VTOP's mail in Gmail (flow `gmail.poll`), with lines to `src`. It
+    /// looks every [`TunableKey::OtpPoll`] while the code is live (each look at most
+    /// [`PULL_TIMEOUT_MS`]) and tells the sheet each code worth trying ([`AutofillStep`]). Call
+    /// it for each round; it replaces the last round's, and [`OtpEntry::stop`] stops it.
+    pub fn autofill(self: Arc<Self>, core: Arc<Core>, src: String) {
+        let task = self
+            .runtime
+            .spawn(&src.clone(), watch(Arc::downgrade(&self), core, src));
+        *self.autofill.lock().unwrap_or_else(PoisonError::into_inner) = Some(task);
     }
 
     /// A fresh sign-in under the same prompt mailed a code at `issued_at`.
     pub fn reissued(&self, issued_at: u64) {
         self.apply(Event::Reissued { issued_at });
     }
+}
+
+/// One round of [`OtpEntry::autofill`]. Polling goes on after a fill: an older code (sent up to
+/// a minute before this round) can come first and be turned down, and the right one comes a
+/// moment later.
+async fn watch(entry: Weak<OtpEntry>, core: Arc<Core>, src: String) {
+    let flow = flow_id();
+    let state = core.autofill_state(&flow);
+    let in_use = state.in_use();
+    let gmail_reconnect = state.selected() == OtpSource::Gmail && state.gmail_needs_reconnect;
+    let Some(this) = entry.upgrade() else { return };
+    this.apply(Event::Autofill {
+        source: in_use,
+        gmail_reconnect,
+    });
+    let Some(source) = in_use else { return };
+    this.listener.on_autofill(AutofillStep::Watching);
+    let issued_at = this.view().issued_at;
+    drop(this);
+    let (name, from) = match source {
+        OtpSource::Forwarding => ("forwarding.poll", "forwarded mail"),
+        OtpSource::Gmail => ("gmail.poll", "Gmail"),
+    };
+    let step = |ev: &str| vec![("step", name.to_owned()), ("ev", ev.to_owned())];
+    log(
+        "info",
+        "flow",
+        &flow,
+        &format!("{name} start"),
+        step("start"),
+    );
+    log(
+        "info",
+        &src,
+        &flow,
+        &format!("waiting for an otp from {from}"),
+        vec![("since", issued_at.to_string())],
+    );
+    let wake = Wake::new(&core, &flow, source);
+    let (mut pulls, mut filled, mut off, mut refused) = (0u32, 0u32, false, false);
+    // Gmail messages already looked at.
+    let mut read = Vec::new();
+    loop {
+        let Some(this) = entry.upgrade() else { return };
+        let view = this.view();
+        if view.remaining == 0 || view.done {
+            break;
+        }
+        let look = core.pull_otp(&flow, source, view.issued_at, &read);
+        let found = match core.shared.runtime.timeout(PULL_TIMEOUT_MS, look).await {
+            Ok(Ok(found)) => found,
+            Ok(Err(PullError::Retry)) | Err(_) => None,
+            // A revoked grant or a refusal isn't worth another look.
+            Ok(Err(PullError::Gmail(error))) => {
+                this.apply(Event::AutofillFailed {
+                    message: error.to_string(),
+                });
+                refused = true;
+                break;
+            }
+            Ok(Err(PullError::ForwardingOff { reason, .. })) => {
+                log("info", &src, &flow, "forwarding is off", vec![]);
+                this.apply(Event::AutofillFailed { message: reason });
+                off = true;
+                break;
+            }
+        };
+        pulls += 1;
+        if let Some(found) = found {
+            if let Some(otp) = &found.gmail {
+                read.push(otp.message_id.clone());
+            }
+            *this.gmail.lock().unwrap_or_else(PoisonError::into_inner) = found.gmail;
+            if this.apply(Event::Found {
+                code: found.code.clone(),
+            }) == Effect::Fill
+            {
+                filled += 1;
+                log(
+                    "info",
+                    &src,
+                    &flow,
+                    &format!("otp filled from {from}"),
+                    vec![("pulls", pulls.to_string())],
+                );
+                this.listener
+                    .on_autofill(AutofillStep::Fill { code: found.code });
+            }
+        }
+        drop(this);
+        let every = u64::try_from(core.settings().tunable(TunableKey::OtpPoll)).unwrap_or(1);
+        wake.next(&core, every * 1000).await;
+    }
+    let what = if filled == 0 {
+        format!("no otp from {from}")
+    } else {
+        format!("no otp from {from} accepted")
+    };
+    log(
+        "info",
+        &src,
+        &flow,
+        &what,
+        vec![("pulls", pulls.to_string()), ("filled", filled.to_string())],
+    );
+    if let Some(this) = entry.upgrade() {
+        this.apply(Event::Unwatched);
+        let now = this.view();
+        // Nothing will come this round or the next: open, so the student types the code.
+        let open = off || (!now.resending && !now.will_auto_resend);
+        this.listener.on_autofill(AutofillStep::Ended {
+            open,
+            reload: off || refused,
+        });
+    }
+    log("info", "flow", &flow, &format!("{name} done"), step("done"));
 }
 
 impl OtpEntry {

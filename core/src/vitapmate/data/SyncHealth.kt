@@ -5,7 +5,7 @@ import vitapmate.domain.SyncHealth
 
 /**
  * How background sync stands, as Rust last told it ([vitapmate.core.AppEvents.onSyncHealth]):
- * Rust keeps it with the settings and changes it (`Core.setSyncHealth`, `syncHealthAfterOtp`,
+ * Rust keeps it with the settings and changes it (`Core.setSyncHealth`, a background sync's OTP,
  * `syncHealthResumeIf`, and after each background run).
  */
 object SyncHealthState {

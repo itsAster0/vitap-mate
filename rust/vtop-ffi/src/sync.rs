@@ -3,8 +3,9 @@
 //!
 //! Semesters and attendance go first, then the rest through the fetch queue's lanes (several at
 //! once on a fast link; Fetch all as the student's, background sync at the lowest priority). A
-//! page that fails is logged and skipped; the others still run. When VTOP asks for the OTP,
-//! [`SyncOtp`] must get it accepted, asked once however many pages need it, or the run stops.
+//! page that fails is logged and skipped; the others still run. When VTOP asks for the OTP, it
+//! must be accepted (background: auto-fill alone, [`Core::solve_otp`]; Fetch all: the prompt),
+//! asked once however many pages need it, or the run stops.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
@@ -25,15 +26,6 @@ use vmate_domain::policy::problem::CoreError;
 use vmate_domain::policy::queue::{RunKey, RunSource};
 use vmate_domain::policy::settings_rows::SettingChange;
 use vmate_domain::policy::sync_health::{PauseReason, SyncHealth};
-
-/// Gets the OTP VTOP asked for accepted (background: auto-fill alone; Fetch all: the prompt).
-#[uniffi::export(with_foreign)]
-#[async_trait::async_trait]
-pub trait SyncOtp: Send + Sync {
-    /// VTOP mailed the code at `issued_at` (unix seconds; None when unknown); true once VTOP
-    /// accepted one, false to stop the run.
-    async fn get(&self, issued_at: Option<u64>, flow: String) -> bool;
-}
 
 /// One page a run fetches: the semester list, or a page with its item (see [`PageId`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -97,6 +89,10 @@ pub(crate) trait SyncSource: Send + Sync {
     fn pending_outing(&self, flow: &str) -> bool;
     /// Drops the half-done sign-in waiting on a code nobody gives.
     fn cancel_otp(&self, flow: String) -> BoxFuture<'static, ()>;
+    /// Gets the OTP mailed at `issued_at` (unix seconds; None when unknown) accepted for a
+    /// `kind` run: true once VTOP took one, false to stop the run.
+    fn otp(&self, flow: String, kind: SyncKind, issued_at: Option<u64>)
+    -> BoxFuture<'static, bool>;
 }
 
 struct CoreSource(Arc<Core>);
@@ -168,6 +164,29 @@ impl SyncSource for CoreSource {
         }
         .boxed()
     }
+
+    fn otp(
+        &self,
+        flow: String,
+        kind: SyncKind,
+        issued_at: Option<u64>,
+    ) -> BoxFuture<'static, bool> {
+        let core = self.0.clone();
+        async move {
+            match kind {
+                // The fetches wait for the prompt themselves; one that still wanted the code
+                // waits again (the prompt stayed open past their wait), or stops once closed.
+                SyncKind::FetchAll => core.await_otp(flow).await.is_ok(),
+                SyncKind::Background => {
+                    let why = core.solve_otp(&flow, issued_at).await;
+                    let solved = why.is_none();
+                    core.sync_health_after_otp(flow, why);
+                    solved
+                }
+            }
+        }
+        .boxed()
+    }
 }
 
 /// The newest `n` of the 14 days to `today` not in `complete`, newest first; today always
@@ -221,7 +240,6 @@ struct SyncCounts {
 struct Run {
     core: Arc<Core>,
     source: Arc<dyn SyncSource>,
-    otp: Arc<dyn SyncOtp>,
     flow: String,
     label: &'static str,
     kind: SyncKind,
@@ -283,7 +301,8 @@ impl Run {
                         return Err(Stop::Otp);
                     }
                     if rounds.rounds == round {
-                        if !self.otp.get(issued_at, self.flow.clone()).await {
+                        let solved = self.source.otp(self.flow.clone(), self.kind, issued_at);
+                        if !solved.await {
                             rounds.stopped = true;
                             return Err(Stop::Otp);
                         }
@@ -474,7 +493,6 @@ impl Core {
         flow: String,
         kind: SyncKind,
         page_timeout_ms: Option<u64>,
-        otp: Arc<dyn SyncOtp>,
         source: Arc<dyn SyncSource>,
     ) -> SyncResult {
         if kind == SyncKind::FetchAll {
@@ -501,7 +519,7 @@ impl Core {
                     let _done = FetchAllEvent(&core);
                     Ok(core
                         .clone()
-                        .run_sync_now(flow_run, kind, page_timeout_ms, otp, source, counts)
+                        .run_sync_now(flow_run, kind, page_timeout_ms, source, counts)
                         .await)
                 });
             return match run.result.await {
@@ -530,7 +548,6 @@ impl Core {
             flow,
             kind,
             page_timeout_ms,
-            otp,
             source,
             Arc::new(SyncCounts::default()),
         )
@@ -542,7 +559,6 @@ impl Core {
         flow: String,
         kind: SyncKind,
         page_timeout_ms: Option<u64>,
-        otp: Arc<dyn SyncOtp>,
         source: Arc<dyn SyncSource>,
         counts: Arc<SyncCounts>,
     ) -> SyncResult {
@@ -558,7 +574,6 @@ impl Core {
         let run = Run {
             core: self.clone(),
             source,
-            otp,
             flow: flow.clone(),
             label: match kind {
                 SyncKind::Background => "Background sync",
@@ -744,17 +759,16 @@ impl Core {
 impl Core {
     /// Fetches VTOP's pages in `flow`: semesters and attendance first, then the rest through
     /// the queue. Each page gets `page_timeout_ms` once it has a lane (None: the transports'
-    /// own timeouts). A background run is unattended.
+    /// own timeouts). A background run is unattended and fills in the OTP by itself; Fetch all
+    /// waits for the prompt.
     pub async fn sync(
         self: Arc<Self>,
         flow: String,
         kind: SyncKind,
         page_timeout_ms: Option<u64>,
-        otp: Arc<dyn SyncOtp>,
     ) -> SyncResult {
         let source = Arc::new(CoreSource(self.clone()));
-        self.sync_with(flow, kind, page_timeout_ms, otp, source)
-            .await
+        self.sync_with(flow, kind, page_timeout_ms, source).await
     }
 
     /// Fetches the class histories of `keys` in `flow` (`<src>.histories`, log src `ui.<src>`);

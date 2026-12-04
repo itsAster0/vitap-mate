@@ -30,13 +30,10 @@ import kotlinx.coroutines.withContext
 import vitapmate.domain.Change
 import vitapmate.domain.ChangeKind
 import vitapmate.core.Core
-import vitapmate.domain.PauseReason
 import vitapmate.domain.SyncHealth
 import vitapmate.domain.SyncKind
-import vitapmate.core.SyncOtp
 import vitapmate.data.AppCore
 import vitapmate.data.AppScope
-import vitapmate.domain.OtpSource
 import vitapmate.data.Settings
 import vitapmate.data.StoreCap
 import vitapmate.data.coreFlow
@@ -64,11 +61,7 @@ object BackgroundSync {
      * Whether it can be turned on: OTP auto-fill is set up and ready; for mail forwarding, an OTP
      * got through or Gmail's confirmation arrived (the student may also mark setup done).
      */
-    fun available(): Boolean = when (OtpAutofill.inUse()) {
-        null -> false
-        OtpSource.FORWARDING -> MailForwarding.readyForSync
-        OtpSource.GMAIL -> true
-    }
+    fun available(): Boolean = OtpAutofill.state.backgroundSyncAvailable()
 
     /** Schedules or cancels the job to match the settings; call after any of them changes. */
     fun apply(context: Context) {
@@ -207,22 +200,15 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         }
         flow("sync.background", unattended = true) { f ->
             MailForwarding.load("sync")
-            if (!BackgroundSync.available()) {
-                val reason = if (OtpAutofill.selected() == OtpSource.GMAIL) PauseReason.GmailReconnect else PauseReason.NotSetUp
+            OtpAutofill.state.syncBlocked()?.let { reason ->
                 withContext(Dispatchers.IO) { AppCore.await().setSyncHealth(f, SyncHealth.Paused(reason)) }
                 Log.info("sync", "skipped: ${reason::class.simpleName}", f)
                 return@flow
             }
-            // Rust keeps the health: a rejected password pauses it, a run that fetched something clears it.
-            val otp = object : SyncOtp {
-                override suspend fun get(issuedAt: ULong?, flow: String): Boolean {
-                    val why = OtpAutofill.solve(flow, issuedAt?.toLong())
-                    withContext(Dispatchers.IO) { AppCore.await().syncHealthAfterOtp(flow, why) }
-                    return why == null
-                }
-            }
+            // Rust fills in the OTP and keeps the health: a code that won't come or a rejected
+            // password pauses it, a run that fetched something clears it.
             val result = flow("sync.background.pages", unattended = true) { p ->
-                AppCore.await().sync(p, SyncKind.BACKGROUND, PAGE_TIMEOUT_MS.toULong(), otp)
+                AppCore.await().sync(p, SyncKind.BACKGROUND, PAGE_TIMEOUT_MS.toULong())
             }
             Widgets.refresh(app)
             CalendarSync.sync(app, unattended = true)

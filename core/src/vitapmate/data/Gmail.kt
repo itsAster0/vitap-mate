@@ -12,7 +12,6 @@ import vitapmate.domain.GmailAccount
 import vitapmate.domain.OtpSource
 import vitapmate.domain.GmailClient
 import vitapmate.domain.GmailException as CoreGmailException
-import vitapmate.domain.GmailOtp
 import vitapmate.domain.SyncResume
 import vitapmate.core.gmailParseClient
 import vitapmate.observability.Log
@@ -54,23 +53,8 @@ object Gmail {
         val daysLeft: Long? get() = raw.daysLeft
     }
 
-    /** A code found in the mailbox; [messageId] so a code VTOP turns down isn't tried again. */
-    class Otp(internal val raw: GmailOtp) {
-        val code: String get() = raw.code
-        val messageId: String get() = raw.messageId
-    }
-
     /** What went wrong: [message] for the student, [id] stable, for logs. */
-    sealed class GmailError(val id: String, val message: String) {
-        /** Google wasn't reached, or its answer didn't come back: worth another try. */
-        sealed class Network(id: String, message: String) : GmailError(id, message)
-
-        class Unreachable(message: String) : Network("unreachable", message)
-        class Offline(message: String) : Network("offline", message)
-        class Other(id: String, message: String) : GmailError(id, message)
-    }
-
-    class GmailException(val error: GmailError, cause: Throwable? = null) : Exception(error.message, cause)
+    class GmailException(val id: String, message: String, cause: Throwable? = null) : Exception(message, cause)
 
     /** The connected account, or null. Compose mirror of Rust's saved account. */
     var account by mutableStateOf<Account?>(null)
@@ -89,8 +73,8 @@ object Gmail {
         app = context.applicationContext
     }
 
-    /** Reads the saved account from Rust (`SecretPort`). */
-    internal fun load(core: Core, flow: String) {
+    /** Reads the saved account from Rust (`SecretPort`); again after OTP auto-fill found Google refusing. */
+    fun load(core: Core, flow: String) {
         account = core.gmailAccount(flow)?.let(::Account)
     }
 
@@ -132,53 +116,34 @@ object Gmail {
         }
     }
 
-    /**
-     * One look at the mailbox for VTOP's OTP sent after [since] (unix seconds), skipping the
-     * messages in [tried]; null when it hasn't arrived.
-     */
-    suspend fun findOtp(since: Long, tried: Set<String>, flow: String): Otp? = withContext(Dispatchers.IO) {
-        val core = AppCore.await()
-        try {
-            mapErrors { core.gmailFindOtp(flow, since * 1000L, tried.toList())?.let(::Otp) }
-        } catch (e: GmailException) {
-            if (e.error.id == "ended") account = core.gmailAccount(flow)?.let(::Account)
-            throw e
-        }
-    }
-
-    /** Trashes the OTP mail, or marks it read; best effort. */
-    suspend fun tidyUp(otp: Otp, flow: String) = withContext(Dispatchers.IO) {
-        attempt { AppCore.await().gmailTidyUp(flow, otp.raw) }
-            .onFailure { Log.warn("core.gmail", "tidy up failed: ${it::class.simpleName}", flow) }
-    }
-
     private inline fun <T> mapErrors(block: () -> T): T = try {
         block()
     } catch (e: CoreGmailException) {
-        throw GmailException(e.toGmailError(), e)
+        val (id, reason) = e.idAndReason()
+        throw GmailException(id, reason, e)
     }
 
-    private fun CoreGmailException.toGmailError(): GmailError = when (this) {
-        is CoreGmailException.Unreachable -> GmailError.Unreachable(reason)
-        is CoreGmailException.Offline -> GmailError.Offline(reason)
-        is CoreGmailException.BadFile -> GmailError.Other("bad_file", reason)
-        is CoreGmailException.BadJson -> GmailError.Other("bad_json", reason)
-        is CoreGmailException.WrongClientType -> GmailError.Other("wrong_client_type", reason)
-        is CoreGmailException.BadClientId -> GmailError.Other("bad_client_id", reason)
-        is CoreGmailException.NoTokens -> GmailError.Other("no_tokens", reason)
-        is CoreGmailException.NoScope -> GmailError.Other("no_scope", reason)
-        is CoreGmailException.NoEmail -> GmailError.Other("no_email", reason)
-        is CoreGmailException.WrongAccount -> GmailError.Other("wrong_account", reason)
-        is CoreGmailException.GmailOff -> GmailError.Other("gmail_off", reason)
-        is CoreGmailException.NotConnected -> GmailError.Other("not_connected", reason)
-        is CoreGmailException.SignInRefused -> GmailError.Other(code, reason)
-        is CoreGmailException.BadState -> GmailError.Other("bad_state", reason)
-        is CoreGmailException.Timeout -> GmailError.Other("timeout", reason)
-        is CoreGmailException.Unauthorized -> GmailError.Other("unauthorized", reason)
-        is CoreGmailException.Forbidden -> GmailError.Other("forbidden", reason)
-        is CoreGmailException.InvalidGrant -> GmailError.Other("invalid_grant", reason)
-        is CoreGmailException.InvalidClient -> GmailError.Other("invalid_client", reason)
-        is CoreGmailException.Http -> GmailError.Other("http_$status", reason)
-        is CoreGmailException.Ended -> GmailError.Other("ended", reason)
+    private fun CoreGmailException.idAndReason(): Pair<String, String> = when (this) {
+        is CoreGmailException.Unreachable -> "unreachable" to reason
+        is CoreGmailException.Offline -> "offline" to reason
+        is CoreGmailException.BadFile -> "bad_file" to reason
+        is CoreGmailException.BadJson -> "bad_json" to reason
+        is CoreGmailException.WrongClientType -> "wrong_client_type" to reason
+        is CoreGmailException.BadClientId -> "bad_client_id" to reason
+        is CoreGmailException.NoTokens -> "no_tokens" to reason
+        is CoreGmailException.NoScope -> "no_scope" to reason
+        is CoreGmailException.NoEmail -> "no_email" to reason
+        is CoreGmailException.WrongAccount -> "wrong_account" to reason
+        is CoreGmailException.GmailOff -> "gmail_off" to reason
+        is CoreGmailException.NotConnected -> "not_connected" to reason
+        is CoreGmailException.SignInRefused -> code to reason
+        is CoreGmailException.BadState -> "bad_state" to reason
+        is CoreGmailException.Timeout -> "timeout" to reason
+        is CoreGmailException.Unauthorized -> "unauthorized" to reason
+        is CoreGmailException.Forbidden -> "forbidden" to reason
+        is CoreGmailException.InvalidGrant -> "invalid_grant" to reason
+        is CoreGmailException.InvalidClient -> "invalid_client" to reason
+        is CoreGmailException.Http -> "http_$status" to reason
+        is CoreGmailException.Ended -> "ended" to reason
     }
 }

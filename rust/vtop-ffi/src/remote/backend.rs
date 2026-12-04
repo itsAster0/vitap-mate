@@ -32,7 +32,8 @@ use crate::{Core, Shared};
 use vmate_domain::policy::problem::CoreError;
 
 use auth::{AuthMachine, Effect};
-use live::{LiveListener, LiveWatch, Renewal};
+pub(crate) use live::LiveListener;
+use live::{LiveWatch, Renewal};
 use vmate_domain::contract::LiveTopic;
 use vmate_domain::contract::ProofConnectivity;
 // Also here for `keys.rs`'s doc link, which the Kotlin bindings copy word for word.

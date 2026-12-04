@@ -785,6 +785,16 @@ internal object UniffiLib {
     ): Byte
     external fun uniffi_vmate_domain_fn_method_messsheet_items_for(`ptr`: RustBuffer.ByValue,`day`: Int,`meal`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    external fun uniffi_vmate_domain_fn_method_autofillstate_background_sync_available(`ptr`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
+    external fun uniffi_vmate_domain_fn_method_autofillstate_in_use(`ptr`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_vmate_domain_fn_method_autofillstate_ready(`ptr`: RustBuffer.ByValue,`source`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
+    external fun uniffi_vmate_domain_fn_method_autofillstate_selected(`ptr`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_vmate_domain_fn_method_autofillstate_sync_blocked(`ptr`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     external fun uniffi_vmate_domain_fn_method_settings_effective_skip_advice(`ptr`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Byte
     external fun uniffi_vmate_domain_fn_method_settings_mess_windows(`ptr`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -2484,7 +2494,7 @@ public object FfiConverterTypeAttendedClass: FfiConverterRustBuffer<AttendedClas
  * Snapshot of the student's auto-fill pick and both sources' current readiness.
  */
 data class AutofillState (
-    val `picked`: AutofillSource?
+    val `picked`: OtpSource?
     , 
     val `forwardingUsable`: kotlin.Boolean
     , 
@@ -2495,6 +2505,74 @@ data class AutofillState (
     val `gmailNeedsReconnect`: kotlin.Boolean
     
 ){
+    
+    /**
+     * Whether background sync can be enabled: OTP auto-fill is in use, and for mail forwarding,
+     * an OTP got through or Gmail's confirmation arrived.
+     */ fun `backgroundSyncAvailable`(): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vmate_domain_fn_method_autofillstate_background_sync_available(FfiConverterTypeAutofillState.lower(this),
+        _status)
+}
+    )
+    }
+    
+
+    
+    /**
+     * The source the OTP prompt reads, or `None` when the selected source isn't set up or needs
+     * reconnecting.
+     */ fun `inUse`(): OtpSource? {
+            return FfiConverterOptionalTypeOtpSource.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vmate_domain_fn_method_autofillstate_in_use(FfiConverterTypeAutofillState.lower(this),
+        _status)
+}
+    )
+    }
+    
+
+    
+    /**
+     * Whether `source` can currently supply OTP codes.
+     */ fun `ready`(`source`: OtpSource): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vmate_domain_fn_method_autofillstate_ready(FfiConverterTypeAutofillState.lower(this),
+        
+        FfiConverterTypeOtpSource.lower(`source`),_status)
+}
+    )
+    }
+    
+
+    
+    /**
+     * The active pick; before the student picks one, whichever is set up (forwarding first).
+     */ fun `selected`(): OtpSource {
+            return FfiConverterTypeOtpSource.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vmate_domain_fn_method_autofillstate_selected(FfiConverterTypeAutofillState.lower(this),
+        _status)
+}
+    )
+    }
+    
+
+    
+    /**
+     * Why background sync can't run, or None when it can.
+     */ fun `syncBlocked`(): PauseReason? {
+            return FfiConverterOptionalTypePauseReason.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vmate_domain_fn_method_autofillstate_sync_blocked(FfiConverterTypeAutofillState.lower(this),
+        _status)
+}
+    )
+    }
+    
+
     
 
     
@@ -2509,7 +2587,7 @@ data class AutofillState (
 public object FfiConverterTypeAutofillState: FfiConverterRustBuffer<AutofillState> {
     override fun read(buf: ByteBuffer): AutofillState {
         return AutofillState(
-            FfiConverterOptionalTypeAutofillSource.read(buf),
+            FfiConverterOptionalTypeOtpSource.read(buf),
             FfiConverterBoolean.read(buf),
             FfiConverterBoolean.read(buf),
             FfiConverterBoolean.read(buf),
@@ -2518,7 +2596,7 @@ public object FfiConverterTypeAutofillState: FfiConverterRustBuffer<AutofillStat
     }
 
     override fun allocationSize(value: AutofillState) = (
-            FfiConverterOptionalTypeAutofillSource.allocationSize(value.`picked`) +
+            FfiConverterOptionalTypeOtpSource.allocationSize(value.`picked`) +
             FfiConverterBoolean.allocationSize(value.`forwardingUsable`) +
             FfiConverterBoolean.allocationSize(value.`forwardingReadyForSync`) +
             FfiConverterBoolean.allocationSize(value.`gmailConnected`) +
@@ -2526,7 +2604,7 @@ public object FfiConverterTypeAutofillState: FfiConverterRustBuffer<AutofillStat
     )
 
     override fun write(value: AutofillState, buf: ByteBuffer) {
-            FfiConverterOptionalTypeAutofillSource.write(value.`picked`, buf)
+            FfiConverterOptionalTypeOtpSource.write(value.`picked`, buf)
             FfiConverterBoolean.write(value.`forwardingUsable`, buf)
             FfiConverterBoolean.write(value.`forwardingReadyForSync`, buf)
             FfiConverterBoolean.write(value.`gmailConnected`, buf)
@@ -15445,43 +15523,6 @@ public object FfiConverterTypeAssistantAsk : FfiConverterRustBuffer<AssistantAsk
                 Unit
             }
         }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
-    }
-}
-
-
-
-
-
-/**
- * Which source supplies VTOP's emailed OTP codes.
- */
-
-enum class AutofillSource {
-    
-    FORWARDING,
-    GMAIL;
-
-    
-
-
-    companion object
-}
-
-
-/**
- * @suppress
- */
-public object FfiConverterTypeAutofillSource: FfiConverterRustBuffer<AutofillSource> {
-    override fun read(buf: ByteBuffer) = try {
-        AutofillSource.values()[buf.getInt() - 1]
-    } catch (e: IndexOutOfBoundsException) {
-        throw RuntimeException("invalid enum value, something is very wrong!!", e)
-    }
-
-    override fun allocationSize(value: AutofillSource) = 4UL
-
-    override fun write(value: AutofillSource, buf: ByteBuffer) {
-        buf.putInt(value.ordinal + 1)
     }
 }
 
@@ -33957,38 +33998,6 @@ public object FfiConverterOptionalTypeWrappedTraps: FfiConverterRustBuffer<Wrapp
 /**
  * @suppress
  */
-public object FfiConverterOptionalTypeAutofillSource: FfiConverterRustBuffer<AutofillSource?> {
-    override fun read(buf: ByteBuffer): AutofillSource? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeAutofillSource.read(buf)
-    }
-
-    override fun allocationSize(value: AutofillSource?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeAutofillSource.allocationSize(value)
-        }
-    }
-
-    override fun write(value: AutofillSource?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeAutofillSource.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
 public object FfiConverterOptionalTypeCalendarKind: FfiConverterRustBuffer<CalendarKind?> {
     override fun read(buf: ByteBuffer): CalendarKind? {
         if (buf.get().toInt() == 0) {
@@ -34363,6 +34372,38 @@ public object FfiConverterOptionalTypePageContent: FfiConverterRustBuffer<PageCo
         } else {
             buf.put(1)
             FfiConverterTypePageContent.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypePauseReason: FfiConverterRustBuffer<PauseReason?> {
+    override fun read(buf: ByteBuffer): PauseReason? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypePauseReason.read(buf)
+    }
+
+    override fun allocationSize(value: PauseReason?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypePauseReason.allocationSize(value)
+        }
+    }
+
+    override fun write(value: PauseReason?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypePauseReason.write(value, buf)
         }
     }
 }

@@ -141,7 +141,7 @@ private class Connecting(private val scope: CoroutineScope) {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Gmail.GmailException) {
-                Log.info(SRC, "connect failed: ${e.error.id}")
+                Log.info(SRC, "connect failed: ${e.id}")
                 problem = e.message
             } catch (e: Throwable) {
                 Log.warn(SRC, "connect failed: ${e::class.simpleName}")
@@ -234,7 +234,7 @@ private fun Setup(connecting: Connecting) {
                     connecting.problem = null
                     Log.info(SRC, "client imported", id)
                 } catch (e: Gmail.GmailException) {
-                    Log.info(SRC, "client refused: ${e.error.id}", id)
+                    Log.info(SRC, "client refused: ${e.id}", id)
                     connecting.problem = e.message
                 } catch (e: CancellationException) {
                     throw e

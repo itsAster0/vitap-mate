@@ -8,7 +8,7 @@ use futures::FutureExt;
 use futures::future::BoxFuture;
 use smol::future::block_on;
 
-use super::{HISTORY_RETRY_MS, SyncOtp, SyncPage, SyncSource, biometric_days, next_after};
+use super::{HISTORY_RETRY_MS, SyncPage, SyncSource, biometric_days, next_after};
 use crate::Core;
 use crate::events::{AppEvents, Events};
 use crate::remote::consent::ConsentAsk;
@@ -162,6 +162,9 @@ struct Fake {
     state: Arc<Mutex<FakeState>>,
     accepted: Arc<AtomicBool>,
     events: Arc<Events>,
+    /// OTP asks; each accepts the code when `gives`.
+    asked: Arc<AtomicU32>,
+    gives: bool,
 }
 
 impl Fake {
@@ -229,23 +232,18 @@ impl SyncSource for Fake {
         self.state.lock().unwrap().cancelled_otp += 1;
         futures::future::ready(()).boxed()
     }
-}
 
-/// Counts asks; accepts the code (`gives`) or not.
-struct Otp {
-    asked: AtomicU32,
-    gives: bool,
-    accepted: Arc<AtomicBool>,
-}
-
-#[async_trait::async_trait]
-impl SyncOtp for Otp {
-    async fn get(&self, _issued_at: Option<u64>, _flow: String) -> bool {
+    fn otp(
+        &self,
+        _flow: String,
+        _kind: SyncKind,
+        _issued_at: Option<u64>,
+    ) -> BoxFuture<'static, bool> {
         self.asked.fetch_add(1, Ordering::SeqCst);
         if self.gives {
             self.accepted.store(true, Ordering::SeqCst);
         }
-        self.gives
+        futures::future::ready(self.gives).boxed()
     }
 }
 
@@ -272,6 +270,8 @@ fn lab(name: &str) -> Lab {
         state: Arc::default(),
         accepted: Arc::default(),
         events: events.clone(),
+        asked: Arc::default(),
+        gives: true,
     };
     Lab {
         core: Core {
@@ -286,22 +286,20 @@ fn lab(name: &str) -> Lab {
 }
 
 impl Lab {
-    fn otp(&self, gives: bool) -> Arc<Otp> {
-        Arc::new(Otp {
-            asked: AtomicU32::new(0),
+    /// The fake, with the OTP given or not.
+    fn otp(&self, gives: bool) -> Fake {
+        Fake {
             gives,
-            accepted: self.fake.accepted.clone(),
-        })
+            ..self.fake.clone()
+        }
     }
 
-    fn sync(&self, kind: SyncKind, timeout: Option<u64>, otp: Arc<Otp>) -> SyncResult {
-        block_on(self.core.clone().sync_with(
-            "f.sync".into(),
-            kind,
-            timeout,
-            otp,
-            Arc::new(self.fake.clone()),
-        ))
+    fn sync(&self, kind: SyncKind, timeout: Option<u64>, otp: Fake) -> SyncResult {
+        block_on(
+            self.core
+                .clone()
+                .sync_with("f.sync".into(), kind, timeout, Arc::new(otp)),
+        )
     }
 
     /// [`Lab::sync`] on its own thread, to act on it meanwhile.
@@ -309,11 +307,11 @@ impl Lab {
         &self,
         kind: SyncKind,
         timeout: Option<u64>,
-        otp: Arc<Otp>,
+        otp: Fake,
     ) -> std::thread::JoinHandle<SyncResult> {
-        let (core, fake) = (self.core.clone(), self.fake.clone());
+        let core = self.core.clone();
         std::thread::spawn(move || {
-            block_on(core.sync_with("f.sync".into(), kind, timeout, otp, Arc::new(fake)))
+            block_on(core.sync_with("f.sync".into(), kind, timeout, Arc::new(otp)))
         })
     }
 
@@ -375,10 +373,9 @@ fn otp_asked_once_for_many_pages() {
             state.otp_pages.insert(page.into());
         }
     }
-    let otp = lab.otp(true);
-    let result = lab.sync(SyncKind::FetchAll, None, otp.clone());
+    let result = lab.sync(SyncKind::FetchAll, None, lab.otp(true));
     assert_eq!(SyncOutcome::Done, result.outcome);
-    assert_eq!(1, otp.asked.load(Ordering::SeqCst));
+    assert_eq!(1, lab.fake.asked.load(Ordering::SeqCst));
     assert_eq!(0, result.failed);
     for page in ["timetable", "marks", "exams", "calendar"] {
         assert!(lab.fake.fetched().contains(&page.to_owned()), "{page}");
@@ -410,10 +407,9 @@ fn stop_at_otp_cancels_pending_otp() {
         .unwrap()
         .otp_pages
         .insert("semesters".into());
-    let otp = lab.otp(false);
-    let result = lab.sync(SyncKind::FetchAll, None, otp.clone());
+    let result = lab.sync(SyncKind::FetchAll, None, lab.otp(false));
     assert_eq!(SyncOutcome::StoppedAtOtp, result.outcome);
-    assert_eq!(1, otp.asked.load(Ordering::SeqCst));
+    assert_eq!(1, lab.fake.asked.load(Ordering::SeqCst));
     assert_eq!(1, lab.fake.state.lock().unwrap().cancelled_otp);
     assert!(lab.fake.fetched().is_empty());
 }
@@ -617,13 +613,8 @@ fn fetch_all_over_the_core_runs_on_one_lane() {
         key: TunableKey::FetchLanesMax,
         value: Some(1),
     });
-    let otp = Arc::new(Otp {
-        asked: AtomicU32::new(0),
-        gives: false,
-        accepted: Arc::default(),
-    });
     // FetchAll (no lane) over page runs (the lane) over the requests in them (run in place).
-    let result = block_on(core.clone().sync("f".into(), SyncKind::FetchAll, None, otp));
+    let result = block_on(core.clone().sync("f".into(), SyncKind::FetchAll, None));
     assert_eq!(result.outcome, SyncOutcome::Done);
     let asked = vtop.asked();
     for page in [
