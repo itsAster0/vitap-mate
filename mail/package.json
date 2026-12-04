@@ -8,6 +8,7 @@
     "dev": "wrangler dev"
   },
   "dependencies": {
+    "@vmate/edge-kit": "link:../packages/edge-kit",
     "postal-mime": "4.2.1"
   },
   "devDependencies": {

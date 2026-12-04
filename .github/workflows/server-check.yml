@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
     paths:
+      - "packages/edge-kit/**"
       - "backend/**"
       - "mail/**"
       - "proxy/**"
@@ -13,6 +14,7 @@ on:
       - ".github/workflows/server-check.yml"
   pull_request:
     paths:
+      - "packages/edge-kit/**"
       - "backend/**"
       - "mail/**"
       - "proxy/**"
@@ -30,6 +32,28 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  edge-kit:
+    name: Check edge-kit
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: packages/edge-kit
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Set up bun
+        uses: jdx/mise-action@c37c93293d6b742fc901e1406b8f764f6fb19dac # v2
+        with:
+          install_args: bun
+          cache: true
+
+      - name: Test
+        run: bun test
+
   backend:
     name: Check backend
     runs-on: ubuntu-latest

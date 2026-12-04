@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { MAIL_PATH, type MailBody, logError } from "./convex";
+import { logError } from "@vmate/edge-kit/errors";
+import { MAIL_PATH, type MailBody } from "./convex";
 import { type Deps, type Env, type IncomingMail, type Queued, type QueuedMessage, RETRY_FOR_MS, backoff, handleEmail, handleQueue } from "./index";
 
 /** A minute after the test mail's `Date:`, in ms. */

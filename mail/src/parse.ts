@@ -3,9 +3,11 @@
 // authenticated its sender's domain. Everything else is dropped.
 // The mail is parsed in memory and nothing about its content is logged.
 
+import { ADDRESS_PREFIX, ID_ALPHABET, ID_LEN, isId } from "@vmate/edge-kit/mailbox";
+import { VTOP_SENDER } from "@vmate/edge-kit/vtop";
 import PostalMime, { type Header, type RawEmail } from "postal-mime";
 
-export const VTOP_SENDER = "noreply.sdc@vitap.ac.in";
+export { ADDRESS_PREFIX, ID_ALPHABET, ID_LEN, isId, VTOP_SENDER };
 export const GMAIL_FORWARDING_SENDER = "forwarding-noreply@google.com";
 /** Cloudflare Email Routing's authserv-id in the `Authentication-Results` it adds. */
 export const CLOUDFLARE_AUTHSERV = "mx.cloudflare.net";
@@ -15,10 +17,6 @@ const CONFIRM_LINK = /https:\/\/(?:[a-z0-9-]+\.)*google\.com\/mail\/vf-[A-Za-z0-
 
 // Addresses are `otp+<id>@<domain>`: one Email Routing rule (`otp@<domain>`) catches
 // every plus address, as a subdomain can have no catch-all.
-export const ADDRESS_PREFIX = "otp+";
-export const ID_LEN = 10;
-/** No `l`, `o`, `0` or `1`, so an id read aloud or typed is unambiguous. */
-export const ID_ALPHABET = "abcdefghijkmnpqrstuvwxyz23456789";
 
 export type GmailConfirm = { code: string | null; link: string | null; requester: string | null };
 
@@ -30,10 +28,6 @@ export type Parsed =
 /** Lower-cases A-Z only, so indexes into the result match the input. */
 function asciiLower(text: string): string {
   return text.replace(/[A-Z]/g, (c) => c.toLowerCase());
-}
-
-export function isId(id: string): boolean {
-  return id.length === ID_LEN && [...id].every((c) => ID_ALPHABET.includes(c));
 }
 
 /** The mailbox id in a recipient address, if it is one of ours. */

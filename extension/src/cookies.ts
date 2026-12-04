@@ -1,6 +1,7 @@
+import { VTOP_DOMAIN } from "@vmate/edge-kit/vtop";
 import { validateCookies, type CookieEditorCookie } from "./bridge";
 
-export const VTOP_DOMAIN = "vtop.vitap.ac.in";
+export { VTOP_DOMAIN };
 
 /** The parts of `chrome.cookies` used here, so tests can pass a fake. */
 export type CookieApi = {

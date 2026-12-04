@@ -2,6 +2,7 @@
 // address belongs to a student's account from the start, so a new phone of
 // theirs joins the same address.
 
+import { ADDRESS_PREFIX, ID_ALPHABET, ID_LEN, isId } from "@vmate/edge-kit/mailbox";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { leastRecent } from "./accountState";
@@ -9,15 +10,12 @@ import { randomBytes } from "./crypto";
 import { fail } from "./errors";
 import { env, now } from "./util";
 
-export const ID_LEN = 10;
-/** No `l`, `o`, `0` or `1`, so an id read aloud or typed is unambiguous. */
-export const ID_ALPHABET = "abcdefghijkmnpqrstuvwxyz23456789";
+export { ADDRESS_PREFIX, ID_ALPHABET, ID_LEN, isId };
 /** How long a sealed box waits to be collected. */
 export const SEALED_TTL_SECS = 300;
 /** How long Gmail's confirmation is kept readable for phones that join during setup. It holds
  * the student's Gmail address and a live link, so not for good. */
 export const CONFIRMATION_TTL_SECS = 24 * 3600;
-export const ADDRESS_PREFIX = "otp+";
 /** Installs one address forwards to, at most. Adding one more drops the one seen least recently. */
 export const MAX_MEMBERS = 5;
 /** An install not seen for this long is dropped when another joins. */
@@ -31,10 +29,6 @@ export function newId(): string {
     randomBytes(ID_LEN),
     (byte) => ID_ALPHABET[byte % ID_ALPHABET.length],
   ).join("");
-}
-
-export function isId(id: string): boolean {
-  return id.length === ID_LEN && [...id].every((c) => ID_ALPHABET.includes(c));
 }
 
 export function mailDomain(): string {

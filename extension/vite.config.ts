@@ -1,3 +1,4 @@
+import { VTOP_ORIGIN } from "@vmate/edge-kit/vtop";
 import { execSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -28,7 +29,7 @@ function finishManifest(
       const path = resolve(import.meta.dirname, outDir, "manifest.json");
       const manifest = JSON.parse(readFileSync(path, "utf8"));
       const origin = new URL(bridgeUrl).origin;
-      manifest.host_permissions = ["https://vtop.vitap.ac.in/*", `${origin}/*`];
+      manifest.host_permissions = [`${VTOP_ORIGIN}/*`, `${origin}/*`];
       if (firefox) {
         const { service_worker, ...background } = manifest.background;
         manifest.background = { ...background, scripts: [service_worker] };

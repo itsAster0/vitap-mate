@@ -54,8 +54,8 @@ run = [
 ]
 
 [tasks.check]
-description = "Run what CI runs: check-rust, check-kotlin, check-backend, check-workers, check-deploy and check-ext"
-depends = ["check-rust", "check-kotlin", "check-backend", "check-workers", "check-deploy", "check-ext"]
+description = "Run what CI runs: check-rust, check-kotlin, check-edge-kit, check-backend, check-workers, check-deploy and check-ext"
+depends = ["check-rust", "check-kotlin", "check-edge-kit", "check-backend", "check-workers", "check-deploy", "check-ext"]
 
 [tasks.check-changed]
 description = "Only the checks for what the working copy changes (jj diff, else git diff): per-crate fmt, clippy and test, cargo deny, Kotlin tests and detekt, backend, Workers, deploy, extension (-n: list them)"
@@ -84,6 +84,11 @@ run = [
 [tasks.check-kotlin]
 description = "Kotlin as App Build runs it: core and design tests, then detekt"
 run = ["./kotlin test", "mise run detekt"]
+
+[tasks.check-edge-kit]
+description = "The shared packages/edge-kit package (zero dependencies): unit tests"
+dir = "packages/edge-kit"
+run = ["bun test"]
 
 [tasks.check-backend]
 description = "The Convex backend as Server Check runs it: type checks and tests"

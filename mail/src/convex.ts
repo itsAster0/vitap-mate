@@ -1,6 +1,7 @@
 // The mail's way to Convex: `POST {CONVEX_URL}/internal/mail` with `MAIL_TOKEN`
 // (docs/plans/2026-11-23-backend-v3-api.md, "Mail Worker → Convex").
 
+import { logError } from "@vmate/edge-kit/errors";
 import type { Parsed } from "./parse";
 
 export const MAIL_PATH = "/internal/mail";
@@ -34,23 +35,6 @@ export function mailBody(addressId: string, mail: Parsed): MailBody {
     otp: mail.kind === "otp" ? mail.code : null,
     gmailConfirm: mail.kind === "gmail_confirm" ? mail.confirm : null,
   };
-}
-
-/** An unexpected failure, at error level, with the error's name, message and the top of its
- * stack. A SyntaxError's message is left out, as it quotes the text it could not parse. Never
- * pass mail bodies, codes or tokens. */
-export function logError(message: string, err?: unknown): void {
-  if (!(err instanceof Error)) {
-    console.error(err === undefined ? message : `${message}: ${typeof err}`);
-    return;
-  }
-  const frames = (err.stack ?? "")
-    .split("\n")
-    .map((l) => l.trim())
-    .filter((l) => l.startsWith("at "))
-    .slice(0, 3);
-  const text = err instanceof SyntaxError ? "" : err.message.replace(/\s+/g, " ").slice(0, 200);
-  console.error(`${message}: ${err.name}${text ? `: ${text}` : ""}${frames.length ? ` (${frames.join("; ")})` : ""}`);
 }
 
 export async function postMail(env: MailEnv, body: MailBody, fetch: Fetch): Promise<Outcome> {

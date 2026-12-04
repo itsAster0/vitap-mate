@@ -14,13 +14,14 @@ else
   files=$( { git diff --name-only HEAD; git ls-files --others --exclude-standard; } | sort -u)
 fi
 
-crates=() whole=false deny=false kotlin=false backend=false workers=false deploy=false ext=false
+crates=() whole=false deny=false kotlin=false edge_kit=false backend=false workers=false deploy=false ext=false
 while IFS= read -r f; do
   case "$f" in
+    packages/edge-kit/*) edge_kit=true backend=true workers=true ext=true ;;
     backend/*) backend=true ;;
     mail/* | proxy/*) workers=true ;;
     deploy/*) deploy=true ;;
-    rust/vmate-shared/vectors/*) backend=true crates+=("vmate-shared") ;;
+    rust/vmate-shared/vectors/*) backend=true workers=true crates+=("vmate-shared") ;;
     rust/vtop-convex/* | rust/vps/* | rust/*.md) ;;
     rust/Cargo.toml | rust/Cargo.lock | rust/deny.toml) whole=true deny=true ;;
     rust/.cargo/*) whole=true ;;
@@ -66,12 +67,13 @@ if $kotlin; then
   run . ./kotlin test
   run . mise run detekt
 fi
+$edge_kit && run . mise run check-edge-kit
 $backend && run . mise run check-backend
 $workers && run . mise run check-workers
 $deploy && run . mise run check-deploy
 $ext && run . mise run check-ext
 
-if [ ${#pkgs[@]} -eq 0 ] && ! $deny && ! $kotlin && ! $backend && ! $workers && ! $deploy && ! $ext; then
+if [ ${#pkgs[@]} -eq 0 ] && ! $deny && ! $kotlin && ! $edge_kit && ! $backend && ! $workers && ! $deploy && ! $ext; then
   echo "no checks for the changed files"
 fi
 if [ ${#failed[@]} -gt 0 ]; then

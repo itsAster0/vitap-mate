@@ -4,11 +4,13 @@ on:
   push:
     branches: [main]
     paths:
+      - "packages/edge-kit/**"
       - "extension/**"
       - "!**/*.md"
       - ".github/workflows/extension-build.yml"
   pull_request:
     paths:
+      - "packages/edge-kit/**"
       - "extension/**"
       - "!**/*.md"
       - ".github/workflows/extension-build.yml"

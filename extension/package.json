@@ -26,6 +26,7 @@
   },
   "trustedDependencies": ["esbuild"],
   "dependencies": {
+    "@vmate/edge-kit": "link:../packages/edge-kit",
     "convex": "1.51.0",
     "uqr": "0.1.3"
   }

@@ -1,5 +1,9 @@
 // Small things every module uses.
 
+import { describeError, logError as logEdgeError } from "@vmate/edge-kit/errors";
+
+export { describeError };
+
 /** Unix seconds. */
 export function now(): number {
   return Math.floor(Date.now() / 1000);
@@ -55,26 +59,7 @@ export function logWarn(trace: Trace, message: string): void {
  * of its stack. A SyntaxError's message is left out, as it quotes the text it could not parse
  * (an engine reply can hold cookies or a session). Same rules as `log`. */
 export function logError(trace: Trace, message: string, err?: unknown): void {
-  console.error(traced(trace, err === undefined ? message : `${message}: ${describeError(err)}`));
-}
-
-/** `name: message (at …; at …)` of a thrown value, short enough for one log line.
- * Scrubs `/mcp/<key>` path segments so access keys never leak in error logs. */
-export function describeError(err: unknown): string {
-  if (!(err instanceof Error)) return typeof err;
-  const text =
-    err instanceof SyntaxError
-      ? ""
-      : err.message
-          .replace(/\/mcp\/[^\s/?#"')]+/g, "/mcp/…")
-          .replace(/\s+/g, " ")
-          .slice(0, 200);
-  const frames = (err.stack ?? "")
-    .split("\n")
-    .map((l) => l.trim())
-    .filter((l) => l.startsWith("at "))
-    .slice(0, 3);
-  return `${err.name}${text ? `: ${text}` : ""}${frames.length ? ` (${frames.join("; ")})` : ""}`;
+  logEdgeError(traced(trace, message), err);
 }
 
 function traced(trace: Trace, message: string): string {

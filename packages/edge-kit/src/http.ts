@@ -1,0 +1,39 @@
+// Web-standard HTTP helpers shared across Convex and the Workers.
+
+/** Extracts the token from an `Authorization: Bearer <token>` header, or `""` when absent. */
+export function bearerToken(req: Request): string {
+  const value = req.headers.get("authorization") ?? "";
+  return value.startsWith("Bearer ") ? value.slice("Bearer ".length).trim() : "";
+}
+
+/** Reads `req`'s body up to `limit` bytes, returning null if `content-length` or the streamed
+ * bytes exceed it. */
+export async function readBodyCapped(req: Request, limit: number): Promise<ArrayBuffer | null> {
+  const declared = Number(req.headers.get("content-length"));
+  if (Number.isFinite(declared) && declared > limit) return null;
+  if (!req.body) return new ArrayBuffer(0);
+  const reader = req.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > limit) {
+        await reader.cancel();
+        return null;
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const out = new Uint8Array(size);
+  let at = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, at);
+    at += chunk.byteLength;
+  }
+  return out.buffer;
+}

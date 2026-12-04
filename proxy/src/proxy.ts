@@ -4,6 +4,12 @@
 // phone uses this origin as VTOP's, so redirects and cookies are kept on it.
 // Only VTOP's own `/vtop/` paths are forwarded, to VTOP and nowhere else.
 
+import { logError } from "@vmate/edge-kit/errors";
+import { readBodyCapped } from "@vmate/edge-kit/http";
+import { VTOP_ORIGIN } from "@vmate/edge-kit/vtop";
+
+export { VTOP_ORIGIN };
+
 /** An error reply, `{ code, error }`: the phone's proxy route reads a JSON 502-504 as this
  * Worker failing, and VTOP's own errors are HTML. */
 function error(status: number, code: string, message: string): Response {
@@ -13,8 +19,6 @@ function error(status: number, code: string, message: string): Response {
 function notFound(): Response {
   return error(404, "not_found", "Only VTOP's /vtop/ paths go through here.");
 }
-
-export const VTOP_ORIGIN = "https://vtop.vitap.ac.in";
 
 /** How long VTOP gets to start answering. Under the app's own 30 s limit,
  * so the phone hears "VTOP is slow" from here instead of giving up and
@@ -78,55 +82,6 @@ function hostOnly(cookie: string): string {
     .split(";")
     .filter((part) => part.trim().toLowerCase().split("=")[0] !== "domain")
     .join(";");
-}
-
-/** Reads `req`'s body up to `limit` bytes, returning null if `content-length`
- * or the streamed bytes exceed it. */
-async function readBodyCapped(req: Request, limit: number): Promise<ArrayBuffer | null> {
-  const declared = Number(req.headers.get("content-length"));
-  if (Number.isFinite(declared) && declared > limit) return null;
-  if (!req.body) return new ArrayBuffer(0);
-  const reader = req.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  try {
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      size += value.byteLength;
-      if (size > limit) {
-        await reader.cancel();
-        return null;
-      }
-      chunks.push(value);
-    }
-  } finally {
-    reader.releaseLock();
-  }
-  const out = new Uint8Array(size);
-  let at = 0;
-  for (const chunk of chunks) {
-    out.set(chunk, at);
-    at += chunk.byteLength;
-  }
-  return out.buffer;
-}
-
-/** An unexpected failure, at error level, with the error's name, message and the top of its
- * stack. A SyntaxError's message is left out, as it quotes the text it could not parse. Never
- * pass cookies, bodies or URLs (a query can hold a token). */
-function logError(message: string, err?: unknown): void {
-  if (!(err instanceof Error)) {
-    console.error(err === undefined ? message : `${message}: ${typeof err}`);
-    return;
-  }
-  const frames = (err.stack ?? "")
-    .split("\n")
-    .map((l) => l.trim())
-    .filter((l) => l.startsWith("at "))
-    .slice(0, 3);
-  const text = err instanceof SyntaxError ? "" : err.message.replace(/\s+/g, " ").slice(0, 200);
-  console.error(`${message}: ${err.name}${text ? `: ${text}` : ""}${frames.length ? ` (${frames.join("; ")})` : ""}`);
 }
 
 export async function proxyVtop(

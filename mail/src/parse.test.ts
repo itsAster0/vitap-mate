@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { firstSixDigitCode, idFromAddress, isId, parseMail } from "./parse";
+import otpMailVectors from "../../rust/vmate-shared/vectors/otp_mail.json";
+import { GMAIL_FORWARDING_SENDER, VTOP_SENDER, firstSixDigitCode, idFromAddress, isId, parseMail } from "./parse";
 
 /** A minute after the test mails' `Date:`. */
 const NOW = 1792231260;
@@ -11,7 +12,14 @@ function dkimPass(from: string): string {
   return `Authentication-Results: mx.cloudflare.net;\r\n dkim=pass header.d=${domain} header.s=google header.b=abc;\r\n spf=pass (mx.cloudflare.net: domain of x@gmail.com) smtp.mailfrom=x@gmail.com`;
 }
 
-function raw(from: string, subject: string, body: string, contentType: string, auth = dkimPass(from)): string {
+function raw(
+  from: string,
+  subject: string,
+  body: string,
+  contentType: string,
+  auth = dkimPass(from),
+  transferEncoding = "quoted-printable",
+): string {
   return [
     auth,
     `From: ${from}`,
@@ -20,7 +28,7 @@ function raw(from: string, subject: string, body: string, contentType: string, a
     "Date: Fri, 17 Oct 2026 10:00:00 +0000",
     "MIME-Version: 1.0",
     `Content-Type: ${contentType}; charset=UTF-8`,
-    "Content-Transfer-Encoding: quoted-printable",
+    `Content-Transfer-Encoding: ${transferEncoding}`,
     "",
     body,
   ].join("\r\n");
@@ -167,6 +175,45 @@ describe("parseMail", () => {
       for (const auth of forged) expect(await parseMail(otp(auth), NOW)).toBeNull();
       const gmail = raw("forwarding-noreply@google.com", "Confirmation code: 123", "Confirmation code: 123", "text/plain", "X-Spam: no");
       expect(await parseMail(gmail, NOW)).toBeNull();
+    });
+  });
+
+  describe("golden otp_mail.json vectors", () => {
+    it("matches canonical sender constants", () => {
+      expect(VTOP_SENDER).toBe(otpMailVectors.sender);
+      expect(GMAIL_FORWARDING_SENDER).toBe(otpMailVectors.gmailForwardingSender);
+    });
+
+    it("matches every sixDigitCodes vector", () => {
+      for (const v of otpMailVectors.sixDigitCodes) {
+        expect(firstSixDigitCode(v.text), v.name).toBe(v.expected);
+      }
+    });
+
+    it("matches every otp vector", async () => {
+      for (const v of otpMailVectors.otp) {
+        const encoding = v.quotedPrintable ? "quoted-printable" : "8bit";
+        const mail = raw(v.from, v.subject, v.body, v.contentType, dkimPass(v.from), encoding);
+        const parsed = await parseMail(mail, NOW);
+        if (v.expected === null) {
+          expect(parsed, v.name).toBeNull();
+        } else {
+          expect(parsed, v.name).toEqual({ kind: "otp", code: v.expected, sentAt: 1792231200 });
+        }
+      }
+    });
+
+    it("matches every gmailConfirm vector", async () => {
+      for (const v of otpMailVectors.gmailConfirm) {
+        const encoding = v.quotedPrintable ? "quoted-printable" : "8bit";
+        const mail = raw(v.from, v.subject, v.body, v.contentType, dkimPass(v.from), encoding);
+        const parsed = await parseMail(mail, NOW);
+        if (v.expected === null) {
+          expect(parsed, v.name).toBeNull();
+        } else {
+          expect(parsed, v.name).toEqual({ kind: "gmail_confirm", confirm: v.expected, sentAt: 1792231200 });
+        }
+      }
     });
   });
 });

@@ -1,0 +1,27 @@
+// Safe, one-line error formatting and logging shared across Convex and the Workers.
+
+/** `name: message (at …; at …)` of a thrown value, short enough for one log line.
+ * Omits `SyntaxError` messages (which quote unparsed payloads) and scrubs `/mcp/<key>`
+ * path segments so access keys never leak in error logs. */
+export function describeError(err: unknown): string {
+  if (!(err instanceof Error)) return typeof err;
+  const text =
+    err instanceof SyntaxError
+      ? ""
+      : err.message
+          .replace(/\/mcp\/[^\s/?#"')]+/g, "/mcp/…")
+          .replace(/\s+/g, " ")
+          .slice(0, 200);
+  const frames = (err.stack ?? "")
+    .split("\n")
+    .map((l) => l.trim())
+    .filter((l) => l.startsWith("at "))
+    .slice(0, 3);
+  return `${err.name}${text ? `: ${text}` : ""}${frames.length ? ` (${frames.join("; ")})` : ""}`;
+}
+
+/** An unexpected failure, at error level, with `describeError(err)` appended when `err` is
+ * provided. Never pass cookies, passwords, mail bodies, OTPs, keys or tokens in `message`. */
+export function logError(message: string, err?: unknown): void {
+  console.error(err === undefined ? message : `${message}: ${describeError(err)}`);
+}

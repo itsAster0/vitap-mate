@@ -4,6 +4,7 @@
 // `fromFields`), and phones, keys and sign-ins live in their own tables. No
 // Convex APIs here, so it is tested on its own.
 
+import { VTOP_DOMAIN } from "@vmate/edge-kit/vtop";
 import { sha256HexSync } from "./sha256";
 
 /** Personal access key for clients (extension, MCP). */
@@ -134,7 +135,7 @@ export function parseRequestError(raw: string): RequestError {
 
 // ---- cookies --------------------------------------------------------------------------
 
-export const VTOP_DOMAIN = "vtop.vitap.ac.in";
+export { VTOP_DOMAIN };
 
 /** A cookie as the Cookie-Editor extension installs it. */
 export interface CookieEditorCookie {

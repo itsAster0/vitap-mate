@@ -11,7 +11,8 @@ import {
   progressText,
   type CookieEditorCookie,
 } from "./bridge";
-import { VTOP_DOMAIN, installCookies } from "./cookies";
+import { VTOP_DOMAIN, VTOP_ORIGIN } from "@vmate/edge-kit/vtop";
+import { installCookies } from "./cookies";
 import { BROWSER_NAME } from "./format";
 import {
   CANCELLED,
@@ -51,7 +52,7 @@ export const PHONE_HINT = "Open VITAP Mate on your phone to approve. The notific
 
 export type { LastLogin, LoginPhase, LoginState, PageMessage, StateMessage };
 
-const VTOP_CONTENT_URL = "https://vtop.vitap.ac.in/vtop/content";
+const VTOP_CONTENT_URL = `${VTOP_ORIGIN}/vtop/content`;
 const START_TIMEOUT_MS = 15000;
 const STATUS_TIMEOUT_MS = 10000;
 /** Chrome stops a quiet service worker after 30 s, socket or not; a call every 20 s keeps a

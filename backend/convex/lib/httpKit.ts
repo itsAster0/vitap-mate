@@ -1,6 +1,7 @@
 // What the HTTP actions share: bearer tokens, the internal tokens, CORS, and
 // a ConvexError turned back into the edge's `{ code, error }` reply.
 
+import { bearerToken, readBodyCapped } from "@vmate/edge-kit/http";
 import type { RouteSpec } from "convex/server";
 import { type ActionCtx, httpAction } from "../_generated/server";
 import { hashesEqual, sha256Hex } from "./crypto";
@@ -30,14 +31,11 @@ export function clientIp(req: Request, hops = proxyHops()): string | null {
   return entries[Math.max(0, entries.length - hops)] ?? null;
 }
 
-export function bearer(req: Request): string {
-  const value = req.headers.get("authorization") ?? "";
-  return value.startsWith("Bearer ") ? value.slice("Bearer ".length).trim() : "";
-}
+export { bearerToken as bearer, bearerToken, readBodyCapped };
 
 /** The caller holds `token`. Compared as hashes, so the time taken says nothing about it. */
 export async function holds(req: Request, token: string | undefined): Promise<boolean> {
-  return !!token && hashesEqual(await sha256Hex(token), await sha256Hex(bearer(req)));
+  return !!token && hashesEqual(await sha256Hex(token), await sha256Hex(bearerToken(req)));
 }
 
 /** Whether header `name` holds `token` (compared as hashes, like [holds]). */
@@ -70,38 +68,6 @@ const STATUS: Record<string, number> = {
   no_saved_credentials: 409,
   rate_limited: 429,
 };
-
-/** Reads `req`'s body up to `limit` bytes, returning null if `content-length` or the streamed
- * bytes exceed it. */
-export async function readBodyCapped(req: Request, limit: number): Promise<ArrayBuffer | null> {
-  const declared = Number(req.headers.get("content-length"));
-  if (Number.isFinite(declared) && declared > limit) return null;
-  if (!req.body) return new ArrayBuffer(0);
-  const reader = req.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  try {
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      size += value.byteLength;
-      if (size > limit) {
-        await reader.cancel();
-        return null;
-      }
-      chunks.push(value);
-    }
-  } finally {
-    reader.releaseLock();
-  }
-  const out = new Uint8Array(size);
-  let at = 0;
-  for (const chunk of chunks) {
-    out.set(chunk, at);
-    at += chunk.byteLength;
-  }
-  return out.buffer;
-}
 
 async function handle(ctx: ActionCtx, req: Request, handler: (ctx: ActionCtx, req: Request) => Promise<Response>): Promise<Response> {
   try {

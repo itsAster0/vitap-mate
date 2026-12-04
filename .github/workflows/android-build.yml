@@ -5,6 +5,7 @@ on:
     # Parts of the repo the app is not built from: the backend, the Workers, the deploy, the
     # engine's crates, the gateway, the browser extension and docs.
     paths-ignore:
+      - "packages/edge-kit/**"
       - "backend/**"
       - "mail/**"
       - "proxy/**"
@@ -24,6 +25,7 @@ on:
       - "**/*.md"
   pull_request:
     paths-ignore:
+      - "packages/edge-kit/**"
       - "backend/**"
       - "mail/**"
       - "proxy/**"

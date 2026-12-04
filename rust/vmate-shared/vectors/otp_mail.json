@@ -1,0 +1,274 @@
+{
+  "comment": "Shared OTP and Gmail forwarding confirmation email parsing contract: rust/vtop-proto/src/gmail.rs and mail/src/parse.ts must agree on `sender`, `sixDigitCodes`, and every `otp` case; mail/src/parse.ts also checks `gmailConfirm`.",
+  "sender": "noreply.sdc@vitap.ac.in",
+  "gmailForwardingSender": "forwarding-noreply@google.com",
+  "sixDigitCodes": [
+    {
+      "name": "plain sentence",
+      "text": "Your OTP is 401295. Valid 5 min",
+      "expected": "401295"
+    },
+    {
+      "name": "skips longer run",
+      "text": "ref 12345678 then 654321",
+      "expected": "654321"
+    },
+    {
+      "name": "skips shorter run",
+      "text": "no code 12345",
+      "expected": null
+    },
+    {
+      "name": "skips five and seven digit runs",
+      "text": "ref 12345 and 1234567",
+      "expected": null
+    },
+    {
+      "name": "leading zeros preserved",
+      "text": "OTP: 004219",
+      "expected": "004219"
+    },
+    {
+      "name": "non-digit boundaries",
+      "text": "code=847291!",
+      "expected": "847291"
+    },
+    {
+      "name": "hyphenated digits are not six",
+      "text": "123-456",
+      "expected": null
+    },
+    {
+      "name": "first six-digit run wins",
+      "text": "first 111222 then 333444",
+      "expected": "111222"
+    }
+  ],
+  "otp": [
+    {
+      "name": "plain text with display name",
+      "from": "VTOP <noreply.sdc@vitap.ac.in>",
+      "subject": "VTOP Login OTP",
+      "contentType": "text/plain",
+      "quotedPrintable": false,
+      "body": "Dear student, your OTP is 401295. Valid 5 min.\r\n",
+      "expected": "401295"
+    },
+    {
+      "name": "html body ignores tag attributes and longer numbers",
+      "from": "noreply.sdc@vitap.ac.in",
+      "subject": "VTOP Login OTP",
+      "contentType": "text/html",
+      "quotedPrintable": false,
+      "body": "<html><body><p style=\"color:#123456\">Your OTP</p><b>738201</b><p>ref 12345678</p></body></html>",
+      "expected": "738201"
+    },
+    {
+      "name": "quoted-printable html with soft line break splitting code",
+      "from": "VTOP <noreply.sdc@vitap.ac.in>",
+      "subject": "VTOP Login OTP",
+      "contentType": "text/html",
+      "quotedPrintable": true,
+      "body": "<td style=3D\"font-size:20px\">OTP: 11=\r\n2233</td>",
+      "expected": "112233"
+    },
+    {
+      "name": "html ignores style, script, comments and separates table cells",
+      "from": "VTOP <noreply.sdc@vitap.ac.in>",
+      "subject": "VTOP Login OTP",
+      "contentType": "text/html",
+      "quotedPrintable": false,
+      "body": "<html><head><style>.otp { color: #654321; } td{background:#112233}</style><script type=\"text/javascript\">var n = 999999;</script></head><body bgcolor=\"#223344\"><!-- id 555555 --><table><tr><td>123</td><td>456</td></tr></table><p style=\"color:#123456\">Your OTP is <b>482913</b></p></body></html>",
+      "expected": "482913"
+    },
+    {
+      "name": "html strips uppercase STYLE tag",
+      "from": "noreply.sdc@vitap.ac.in",
+      "subject": "VTOP Login OTP",
+      "contentType": "text/html",
+      "quotedPrintable": false,
+      "body": "<STYLE>.x{width:111111px}</style>OTP 909090",
+      "expected": "909090"
+    },
+    {
+      "name": "uppercase sender address",
+      "from": "VTOP <NOREPLY.SDC@VITAP.AC.IN>",
+      "subject": "VTOP Login OTP",
+      "contentType": "text/plain",
+      "quotedPrintable": false,
+      "body": "Security OTP code 654321",
+      "expected": "654321"
+    },
+    {
+      "name": "quoted display name with comma",
+      "from": "\"VTOP, VIT-AP\" <Noreply.SDC@vitap.ac.in>",
+      "subject": "VTOP Login OTP",
+      "contentType": "text/plain",
+      "quotedPrintable": false,
+      "body": "Your OTP is 314159",
+      "expected": "314159"
+    },
+    {
+      "name": "bare sender with surrounding whitespace",
+      "from": "  noreply.sdc@vitap.ac.in  ",
+      "subject": "VTOP Login OTP",
+      "contentType": "text/plain",
+      "quotedPrintable": false,
+      "body": "Your OTP is 271828",
+      "expected": "271828"
+    },
+    {
+      "name": "valid sender with no six-digit code",
+      "from": "noreply.sdc@vitap.ac.in",
+      "subject": "Your password was changed",
+      "contentType": "text/plain",
+      "quotedPrintable": false,
+      "body": "ref 12345 and 1234567",
+      "expected": null
+    },
+    {
+      "name": "unrelated sender rejected",
+      "from": "someone@example.com",
+      "subject": "VTOP Login OTP",
+      "contentType": "text/plain",
+      "quotedPrintable": false,
+      "body": "Your OTP is 401295",
+      "expected": null
+    },
+    {
+      "name": "lookalike prefix sender rejected",
+      "from": "VTOP <fake-noreply.sdc@vitap.ac.in>",
+      "subject": "VTOP Login OTP",
+      "contentType": "text/plain",
+      "quotedPrintable": false,
+      "body": "Your OTP is 401295",
+      "expected": null
+    },
+    {
+      "name": "lookalike domain suffix sender rejected",
+      "from": "noreply.sdc@vitap.ac.in.example.com",
+      "subject": "VTOP Login OTP",
+      "contentType": "text/plain",
+      "quotedPrintable": false,
+      "body": "Your OTP is 401295",
+      "expected": null
+    },
+    {
+      "name": "spoofed display name sender rejected",
+      "from": "\"noreply.sdc@vitap.ac.in\" <someone@example.com>",
+      "subject": "VTOP Login OTP",
+      "contentType": "text/plain",
+      "quotedPrintable": false,
+      "body": "Your OTP is 401295",
+      "expected": null
+    }
+  ],
+  "gmailConfirm": [
+    {
+      "name": "standard Gmail confirmation with code, link, and requester",
+      "from": "Gmail Team <forwarding-noreply@google.com>",
+      "subject": "(#987654321) Gmail Forwarding Confirmation - Receive Mail from student@gmail.com",
+      "contentType": "text/plain",
+      "quotedPrintable": false,
+      "body": "student@gmail.com has requested to automatically forward mail to your email\r\nConfirmation code: 987654321\r\nTo allow, click the link below:\r\nhttps://mail-settings.google.com/mail/vf-%5BANGjdJ8%5D-abc123",
+      "expected": {
+        "code": "987654321",
+        "link": "https://mail-settings.google.com/mail/vf-%5BANGjdJ8%5D-abc123",
+        "requester": "student@gmail.com"
+      }
+    },
+    {
+      "name": "Workspace confirmation with link only and no code",
+      "from": "forwarding-noreply@google.com",
+      "subject": "(VIT-AP University Forwarding Confirmation - Receive Mail from student@vitapstudent.ac.in",
+      "contentType": "text/plain",
+      "quotedPrintable": false,
+      "body": "student@vitapstudent.ac.in has requested to automatically forward mail to your email\r\nTo allow, click the link below:\r\nhttps://mail.google.com/mail/vf-%5BANGjdJ8%5D-xyz789",
+      "expected": {
+        "code": null,
+        "link": "https://mail.google.com/mail/vf-%5BANGjdJ8%5D-xyz789",
+        "requester": "student@vitapstudent.ac.in"
+      }
+    },
+    {
+      "name": "confirmation with subject hash code only",
+      "from": "Gmail Team <forwarding-noreply@google.com>",
+      "subject": "(#123456789) Gmail Forwarding Confirmation - Receive Mail from alice@gmail.com",
+      "contentType": "text/plain",
+      "quotedPrintable": false,
+      "body": "Please enter the confirmation code shown in the subject.",
+      "expected": {
+        "code": "123456789",
+        "link": null,
+        "requester": "alice@gmail.com"
+      }
+    },
+    {
+      "name": "HTML confirmation email",
+      "from": "Gmail Team <forwarding-noreply@google.com>",
+      "subject": "Gmail Forwarding Confirmation - Receive Mail from bob@vitapstudent.ac.in",
+      "contentType": "text/html",
+      "quotedPrintable": false,
+      "body": "<p>Confirmation code:&nbsp;<b>555666777</b></p><p>https://mail.google.com/mail/vf-token_123</p>",
+      "expected": {
+        "code": "555666777",
+        "link": "https://mail.google.com/mail/vf-token_123",
+        "requester": "bob@vitapstudent.ac.in"
+      }
+    },
+    {
+      "name": "rejects evil host suffix on google.com",
+      "from": "forwarding-noreply@google.com",
+      "subject": "Forwarding Confirmation",
+      "contentType": "text/plain",
+      "quotedPrintable": false,
+      "body": "Click https://mail.google.com.evil.example/mail/vf-abc",
+      "expected": null
+    },
+    {
+      "name": "rejects lookalike google domain",
+      "from": "forwarding-noreply@google.com",
+      "subject": "Forwarding Confirmation",
+      "contentType": "text/plain",
+      "quotedPrintable": false,
+      "body": "Click https://evilgoogle.com/mail/vf-abc",
+      "expected": null
+    },
+    {
+      "name": "rejects non-https confirmation link",
+      "from": "forwarding-noreply@google.com",
+      "subject": "Forwarding Confirmation",
+      "contentType": "text/plain",
+      "quotedPrintable": false,
+      "body": "Click http://mail.google.com/mail/vf-abc",
+      "expected": null
+    },
+    {
+      "name": "rejects path traversal in confirmation link",
+      "from": "forwarding-noreply@google.com",
+      "subject": "Forwarding Confirmation",
+      "contentType": "text/plain",
+      "quotedPrintable": false,
+      "body": "Click https://www.google.com/mail/vf-/../../url?q=https://evil.example",
+      "expected": null
+    },
+    {
+      "name": "rejects confirmation with neither code nor link",
+      "from": "forwarding-noreply@google.com",
+      "subject": "Forwarding Confirmation - Receive Mail from student@gmail.com",
+      "contentType": "text/plain",
+      "quotedPrintable": false,
+      "body": "Just a status notice with no code or link.",
+      "expected": null
+    },
+    {
+      "name": "rejects confirmation from non-Google sender",
+      "from": "forwarding-noreply@evil.example",
+      "subject": "(#987654321) Gmail Forwarding Confirmation - Receive Mail from student@gmail.com",
+      "contentType": "text/plain",
+      "quotedPrintable": false,
+      "body": "Confirmation code: 987654321\r\nhttps://mail-settings.google.com/mail/vf-abc123",
+      "expected": null
+    }
+  ]
+}
