@@ -1,22 +1,27 @@
 # VTOP code architecture
 
 ```
-rust/                    Cargo workspace
-├── vtop-ffi/            the app's crate: UniFFI `Core`, cache, session, records, logs (obs.rs)
-├── vtop-proto/          parsers, types and HTTP shapes as page machines, with no I/O
-├── vtop-core/           the VTOP client: runs vtop-proto's machines over a Transport, no FFI
-├── vtop-shared/         formats shared by app, engine and edge (wire_page, mail_seal, ...)
-├── vtop-bridge/         the Engine: axum service over vtop-core, on hawk
-├── vtop-mcp/            MCP tools served by the Engine behind the edge's /mcp
-├── vtop-tlsn/           TLSNotary proofs of VTOP's /vtop/content (the account proof): prover for the app, verifier for the Engine
-├── vtop-wire/           UDP mode's transport (Noise IK, Reed-Solomon), used by the app and the gateway
-└── vtop-gateway/        UDP mode's gateway: vtop-wire in, the Engine's /engine/fetch out; makes its own weekly keys (on a Linode in Chennai)
+rust/                    12-crate Cargo workspace
+├── vtop-proto/          sans-I/O parsers, types, VITAP_INTERMEDIATE_CA_PEM (sectigo_dv_r36.pem) and HTTP shapes as page machines
+├── vtop-client/         VTOP client: runs vtop-proto's machines over a Transport (#![forbid(unsafe_code)], async_lock::RwLock, optional reqwest)
+├── vtop-tlsn/           TLSNotary proofs of VTOP's /vtop/content (account proof): prover for the app, verifier for vtop-verifier
+├── vtop-mcp/            MCP tools served by vtop-engine behind the backend's /mcp
+├── vtop-engine/         the Engine binary: axum service over vtop-client + vtop-mcp, on hawk
+├── vtop-verifier/       stateless TLSNotary verifier binary (hawk + standby on nest)
+├── vmate-shared/        formats shared by app, engine and backend (device_sig, mail_seal, tokens, wire_page, page_dictionary) + golden vectors
+├── vm1/                 UDP mode's transport (Noise IK, Reed-Solomon, 0 VTOP logic), used by the app and vm1-gateway
+├── vm1-gateway/         UDP-to-HTTPS relay: vm1 in, vtop-engine's /engine/fetch out; weekly keys (on a Linode in Chennai)
+├── vmate-domain/        pure app domain (0 I/O, 0 async, 0 SystemTime, clippy.toml-enforced, #![cfg_attr(not(feature = "ffi"), forbid(unsafe_code))]): secret newtypes, page models, calculators, policy; optional ffi feature for BoltFFI
+├── vmate-core/          OS-neutral app runtime & orchestration (0 FFI, 0 target_os cfg, #![forbid(unsafe_code)]): Core, cache, session, routes, Convex wire codec, ShellHub, PageWatch, WsHub, otp_autofill, teardown, obs.rs; optional proof & udp features
+└── vmate-ffi/           thin BoltFFI 0.32.1 staticlib (libvmate_ffi.so, VmateFfi.kt), calling only vmate-core's public API, plus Android LogSink / Perfetto ATrace
 backend/                 self-hosted Convex in front of the Engine (TypeScript, at the repo root; backend/README.md)
 mail/ proxy/             the Cloudflare Email Worker and the Proxy route's Worker
-deploy/                  alchemy.run.ts: deploys the Engine, the gateway and the Workers
+deploy/                  alchemy.run.ts: deploys the Engine, the gateway, the verifier and the Workers
 ```
 
-## vtop-core
+## vtop-client
+
+`#![forbid(unsafe_code)]`.
 
 | Module | Holds |
 | --- | --- |
@@ -27,24 +32,25 @@ deploy/                  alchemy.run.ts: deploys the Engine, the gateway and the
 | `client/hostel.rs` | outing apply and cancel, and the pass |
 | `client/course_page.rs` | the course page's files and the course plan |
 | `client/transport.rs` | the `Transport` trait: one hop, no redirects, no cookies |
-| `client/http.rs` | the reqwest client: headers, VTOP intermediate CA, timeouts, pool |
+| `client/http.rs` | the optional `reqwest` client: headers, `vtop_proto::VITAP_INTERMEDIATE_CA_PEM`, timeouts, pool |
 | `session.rs` | auth state, CSRF, registration number, resettable cookie jar, `SessionState` |
-| `gmail.rs` | reads the OTP mail from the student's Gmail |
-| `sync.rs` | the async lock and the timer, with no runtime |
+| `gmail.rs` | reads the OTP mail from the student's Gmail (under `reqwest`; parser re-exported from `vtop-proto` otherwise) |
+| `sync.rs` | `async_lock::RwLock` and a timer wheel, with no runtime |
 
-The parsers, page machines, page registry, inputs, types and `VtopError` are
-vtop-proto's, re-exported here at their old paths. `vtop_proto::spec` lists
-every read page once as a `PageSpec`: its name and arguments (what the app
-sends the engine), its cache file and its machine. `VtopClient::fetch` runs
-any of them, and the engine serves everything in `spec::each`, so a new read
-page is a parser, a machine and a spec.
+The parsers, page machines, page registry, inputs, types, `VITAP_INTERMEDIATE_CA_PEM`
+(`vtop-proto/assets/sectigo_dv_r36.pem`) and `VtopError` are `vtop-proto`'s,
+re-exported here at their paths. `vtop_proto::spec` lists every read page once
+as a `PageSpec`: its name and arguments (what the app sends the engine), its
+cache file and its machine. `VtopClient::fetch` runs any of them, and
+`vtop-engine` serves everything in `spec::each`, so a new read page is a parser,
+a machine and a spec.
 
 A few design points:
 
 - **Fetchers take `&self`.** Mutable session data sits behind a mutex that is
   never held across an `.await`, so several fetches can run on one client.
   Login and OTP take `&mut self`. Restored-cookie validation is serialised by
-  an async lock, so concurrent first fetches cost one `/vtop/content` hit.
+  an `async_lock::RwLock`, so concurrent first fetches cost one `/vtop/content` hit.
 - **One HTTP client per `VtopClient`, for its whole life.** Resetting a
   session empties the cookie jar in place instead of rebuilding the client, so
   keep-alive connections and TLS sessions survive re-logins.
@@ -55,25 +61,57 @@ A few design points:
   Cookie values, passwords, OTPs, CSRF tokens and API keys are never logged,
   only cookie names and URLs.
 
-## The app's crate (vtop-ffi)
+## App crates (`vmate-domain`, `vmate-core`, `vmate-ffi`)
 
-`vtop-ffi` wraps `vtop-core` for the app with UniFFI proc macros. Its
-`src/` is grouped by what a module is about:
+App logic is split into three layered crates:
+
+- **`vmate-domain`** — pure app domain: 0 I/O, 0 async, 0 `SystemTime`, 0
+  `std::fs`, 0 `std::net` (enforced by `vmate-domain/clippy.toml`),
+  `#![cfg_attr(not(feature = "ffi"), forbid(unsafe_code))]`. Holds
+  `foundations/` (redacting secret newtypes in `secret.rs`, `docs.rs`,
+  `session_phase.rs`), `pages/` (ready-to-draw records, calculators, wrapped,
+  outing forms/views, grades plan, marks, exams, calendar diff, changes diff,
+  biometric, course page, mess menu, profile, nav tabs), `policy/`
+  (`route_plan.rs`, `consent.rs`, `handover_board.rs`, `otp_autofill.rs`,
+  `page_state.rs`, `problem.rs`, `queue.rs`, `settings_rows.rs`,
+  `sync_health.rs`, `inspector_runs.rs`, `server_code.rs`, `tries.rs`) and
+  `contract.rs` (shared FFI/core data types and `shell_boot`). Its optional
+  `ffi` feature enables BoltFFI `#[data]`/`#[error]`/`#[data(impl)]` and
+  `boltffi::scaffolding!()`.
+- **`vmate-core`** — OS-neutral app runtime and orchestration: 0 FFI, 0
+  `#[cfg(target_os = ...)]`, `#![forbid(unsafe_code)]`. Its `src/` is grouped
+  by domain:
 
 | Place | Holds |
 | --- | --- |
-| `lib.rs` | `Core`, `CoreError`, the shared types and the session slot |
-| `session.rs` | sign-in, the OTP prompt, signing in again, sign-out |
-| `shell.rs` | `ShellView`, the app-wide state the shell draws, kept by `ShellHub` and pushed by `Core::watch_shell` (coalesced, in version order) |
-| `otp.rs` | the OTP prompt the app's sheet shows (the shell's `otp`); a re-login the student watches waits there for the code instead of failing |
-| `pages/` | one file per feature (`attendance.rs`, `timetable.rs`, `marks.rs`, `exams.rs`, `outing.rs`, ...) with its own `#[uniffi::export] impl Core` block and ready-to-draw records (`records.rs`), the change inbox (`changes.rs`) and Gmail's OTP (`gmail.rs`) |
-| `remote/` | everything that talks to our servers: `backend.rs` (its exported calls; + `backend/`: Convex calls in `rpc.rs`, auth state machine in `auth.rs`, identity lifecycle in `identity.rs`, live watches in `live.rs`), `edge.rs` (the edge's URL and the session cookies sent to it), `route.rs` (+ `route/`), `udp.rs`, `consent.rs`, `keys.rs` (Connected apps), `handover.rs` (+ `handover/`: a connected app's session request, from arrival to its one answer), `forwarding.rs` and `server.rs` (the server account: Account, Connected apps' storage, the OTP sheet's phones, Developer) |
-| `store.rs` (+ `store/`) | the file reads and writes; `decoded.rs` (decoded copies) and `cookies.rs` (the shared cookie store) |
-| top level | `transport.rs` (Kotlin's HTTP hop), `device.rs` (this install's keys), `dev.rs` (Developer), `demo.rs`, `web.rs`, `obs.rs` (logs), `macros.rs` (`signed_in!`) |
+| `lib.rs` | `Core`, `Shared`, the session slot and generic `fetch`/`page`/`read_page` |
+| `host.rs` | the 4 coarse host ports (`NetPort`, `CookiePort`, `SecretPort`, `SystemPort`) and `WsHub` (routing `u64` WebSocket handles) |
+| `runtime.rs` | instance-owned `smol` executor and `Clock` (`ManualClock` in tests) |
+| `session.rs`, `teardown.rs` | sign-in, OTP prompt, re-login, sign-out, `AppPhase` and student teardown |
+| `shell.rs` | `ShellHub`, pushing coalesced `ShellView` snapshots in version order via `Core::watch_shell` |
+| `otp.rs`, `otp_entry.rs`, `otp_autofill.rs` | OTP prompt shown in the shell, OTP entry state and Rust auto-fill solver |
+| `page_watch.rs`, `schedule/` | `PageWatch` (`ROWS`), fetch queue (`flight.rs`), open-app sweep (`sweep.rs`), freshness, activity and retry tries |
+| `pages/` | one file per feature (`attendance.rs`, `timetable.rs`, `marks.rs`, `exams.rs`, `outing.rs`, ...) plus `changes.rs`, `gmail.rs`, `biometric_job.rs`, `wrapped.rs` |
+| `convex/` | local typed Convex wire codec (`wire.rs`, no `convex_sync_types` or `anyhow`), `base_client/`, `client.rs`, `socket.rs`, `value.rs` |
+| `remote/` | `backend.rs` (+ `backend/{rpc,auth,identity,live}.rs`), `edge.rs`, `route.rs` (+ `route/batch.rs`), `udp.rs`, `plugins.rs` (`IdentityProver` under feature `proof`, `UdpRoute` under feature `udp`), `consent.rs`, `regno.rs`, `account_proof.rs`, `keys.rs`, `handover.rs`, `forwarding.rs`, `server.rs` |
+| `store.rs` (+ `store/`) | crash-safe JSON file I/O, `account.rs`, `decoded.rs` (4 MB LRU decoded copies) and `cookies.rs` (shared cookie store) |
+| top level | `transport.rs`, `device.rs`, `dev.rs`, `demo.rs`, `docs.rs`, `gmail.rs`, `guides.rs`, `mess_menu.rs`, `now.rs`, `settings.rs`, `semester_choice.rs`, `sync.rs`, `sync_health.rs`, `assistant.rs`, `inspector.rs`, `events.rs`, `obs.rs` (OS-neutral `tracing` + `LogSink`), `vtop_recent.rs`, `web.rs`, `macros.rs` (`signed_in!`) |
 
-Every call takes the caller's flow id first. `mise run rust-android` builds
-`libvtop_ffi.so` into `app/jniLibs/` and generates the Kotlin bindings
-(`core/src/vitapmate/core/vtop_ffi.kt`).
+- **`vmate-ffi`** — thin BoltFFI 0.32.1 `staticlib` (`crate-type = ["staticlib"]`,
+  `rust/boltffi.toml` + `rust/boltffi.dev.toml`, JNI via NDK clang
+  `jni_glue.c`, zero JNA, Swift-ready). Follows the `lauxlib` rule: calls only
+  `vmate-core`'s public API. Keeps typed `Core` exports (`lib.rs`, flow id
+  first, async exports wrapped in `catch_unwind`), bridges the 4 host ports and
+  listeners (`host.rs`), and supplies Android logcat + Perfetto `ATrace` via
+  `LogSink` (`android_log.rs`).
+
+`mise run rust-android` runs `boltffi pack android --release --deny-skipped`
+(with `-Zbuild-std`, `-Zfmt-debug=shallow`, `export_c_symbols = false`,
+`-landroid -Wl,--icf=all -Wl,-s -Wl,-z,max-page-size=16384`) to build
+`libvmate_ffi.so` for `arm64-v8a` and `armeabi-v7a` into `app/jniLibs/` and
+copies the generated Kotlin bindings to `core/src/vitapmate/core/VmateFfi.kt`.
+`mise run rust-android-dev` builds `arm64-v8a` only via `rust/boltffi.dev.toml`
+without full LTO or `-Zbuild-std`.
 
 - **Pages.** A feature's `fetch_x` calls `Core::fetch(&spec::X, ...)`,
   which fetches the page for the picked semester and saves it at
@@ -81,7 +119,7 @@ Every call takes the caller's flow id first. `mise run rust-android` builds
   Both ask the route first (the server or UDP) and fall back to
   `VtopClient::fetch` on the phone. `cached_x` reads the saved copy with
   `read_page`.
-- **Decoded copies** (`store/decoded.rs`). The semester list, the pick and every
+- **Decoded copies** (`vmate-core/src/store/decoded.rs`). The semester list, the pick and every
   page stay decoded in memory after the first read, keyed by path and
   type, so screens that read the same page many times parse it once. A
   copy is used only while the file's length, modified time and inode are
@@ -89,90 +127,99 @@ Every call takes the caller's flow id first. `mise run rust-android` builds
   another student, Developer's clears and a forgotten pick drop what they
   remove. At most 4 MB of JSON is kept per core (on `Shared`, so a core's
   budget and clears are its own), the least recently used going first.
-- **Route policy** (`remote/route/plan.rs`). Which route to try, the 5-minute
+- **Route policy** (`vmate-domain/src/policy/route_plan.rs`). Which route to try, the 5-minute
   skips and the steps of a server fetch (consent, the fetch, one sign-in
   again) are pure: no I/O and no clock, the caller passes `now`.
-  `remote/route.rs` runs its steps on the core's plan.
-- **Per-core state** (`Shared` in `lib.rs`). The route plan, cookie consent,
-  the Developer config and the app's pieces live on `Core`, and every VTOP
+  `vmate-core/src/remote/route.rs` runs its steps on the core's plan.
+- **Per-core state** (`Shared` in `vmate-core/src/lib.rs`). The route plan, cookie consent,
+  the Developer config, `Runtime` and the app's pieces live on `Core`, and every VTOP
   client's transport (`Routed`) holds the same `Arc`. Kotlin hands `Core::new`
-  one `Platform` record (the HTTP transport, the shared cookie store, the UDP,
-  Convex and proof sockets, the cookie gate, the password cipher, the Developer
-  config and the phone's name), so leaving one out doesn't compile.
-- **The saved password** (`store/account.rs`). `account.json` holds it sealed
-  by `PasswordCipher` (Kotlin's `AccountPassword`: an AES-GCM key in the
-  Android Keystore); a plain-text file from an older version is sealed once,
-  when the core opens, and kept as it is while the Keystore fails. A copy restored
-  on another phone, or after a reinstall, doesn't open (`Opening::WrongKey`): the
-  password is gone and the student signs in again. A Keystore that fails for a
-  moment (`Opening::Unavailable`) leaves the student signed in: `Core::current`
-  opens it again on the next call (`CoreError::PasswordLocked` until then). Beside the
-  password the file keeps whether VTOP rejected it, on this phone's sign-in
+  a `PlatformConfig` and the 4 coarse host ports (`NetPort`, `CookiePort`,
+  `SecretPort`, `SystemPort`), so leaving one out doesn't compile.
+- **The saved password** (`vmate-core/src/store/account.rs`). `account.json` holds it sealed
+  by `SecretPort` (Kotlin's `AndroidSecretPort`: an AES-GCM key in the
+  Android Keystore under `"vitapmate.account.password"`); a plain-text file
+  from an older version is sealed once, when the core opens, and kept as it is
+  while the Keystore fails. A copy restored on another phone, or after a
+  reinstall, doesn't open (`Opening::WrongKey`): the password is gone and the
+  student signs in again. A Keystore that fails for a moment
+  (`Opening::Unavailable`) leaves the student signed in: `Core::current` opens
+  it again on the next call (`CoreError::PasswordLocked` until then). Beside
+  the password the file keeps whether VTOP rejected it, on this phone's sign-in
   (`rejected`, the session's `SessionPhase::PasswordRejected` in memory) or the
   server's (`server_rejected`, from the `credentials_rejected` push, until the
-  student signs in again). Kotlin hears who is signed in and where their account
-  stands (`AccountStatus`: signed out, or the installed student's username once
-  their account is saved, with a `Standing`: good, demo, password rejected by the
-  phone or the server) from the shell's `account` (`Core::watch_shell`) and keeps no
-  copy of its own: the app's phase follows it, and another username lets go of the
-  last student's Kotlin things (`AccountTeardown.follow`). A sign-in still waiting
-  for its first OTP changes nothing it reports. Kotlin gets the plain text only from `saved_password`, for the
-  Account page. The log pipeline stays
-  process-wide: `obs_init` runs before the core, so Kotlin's start-up lines
-  (Gmail) reach the log file.
+  student signs in again). Kotlin hears who is signed in and where their
+  account stands (`AccountStatus`: signed out, or the installed student's
+  username once their account is saved, with a `Standing`: good, demo,
+  password rejected by the phone or the server) from the shell's `account`
+  (`Core::watch_shell` → `AppStore`, with synchronous `shellBoot(settings)`
+  before `Core` starts) and keeps no copy of its own: Rust's `teardown.rs`
+  drives `AppPhase` and requests platform cleanup via
+  `SystemPort::on_platform_cleanup`. A sign-in still waiting for its first OTP
+  changes nothing it reports. Kotlin gets the plain text only from
+  `saved_password`, for the Account page. The log pipeline stays process-wide:
+  `obs_init` runs before the core, so Kotlin's start-up lines (Gmail) reach the
+  log file.
 
 ## VTOP from the phone
 
 ```
-feature screen → rememberPage (core) → Core (UniFFI, JNA) → vtop-core → Transport → VTOP
+feature screen → rememberPage (core) → Core (BoltFFI, JNI) → vmate-core → vtop-client → Transport → VTOP
 ```
 
-- **Transport.** vtop-core sends one hop at a time through its `Transport` trait;
-  Rust follows redirects and decides retries. In the app, Kotlin carries the hop
-  (`HttpTransport`: HttpURLConnection in `VtopHttp.kt`, or Android's `HttpEngine` on
-  Android 14+ in `VtopHttpEngine.kt`, which speaks HTTP/3 to the edge). The
-  server builds vtop-core with its `reqwest` feature. The app build has no tokio:
-  UniFFI's async calls run on Kotlin's polling, and `vtop_core::sync` has the
-  async lock and the timer the client needs. Downloads go straight to a file.
+- **Transport.** `vtop-client` sends one hop at a time through its `Transport` trait;
+  Rust follows redirects and decides retries. In the app, `NetPort` (`AndroidNetPort.kt`)
+  carries HTTP hops (`AndroidHttp.kt` with `HttpURLConnection`, or `AndroidHttpEngine.kt`
+  with Android 14+'s `HttpEngine`, which speaks HTTP/3 to the edge), Convex and proof
+  WebSockets, and UDP (`AndroidUdp.kt`), passing sockets across FFI as opaque `u64`
+  handle IDs (`WsHub` receives Convex events through `Core::ws_on_open`, `ws_on_text`,
+  `ws_on_closed`). The server builds `vtop-client` with its `reqwest` feature. The app
+  build has no `tokio`: BoltFFI's async calls run on Kotlin's polling, `vmate-core`
+  runs background tasks on `smol`, and `vtop_client::sync` provides `async_lock::RwLock`
+  and the timer wheel the client needs. Downloads go straight to a file.
 - **Cookies.** Rust's `CookieStore` reads and writes Android's `CookieManager`
-  through the foreign trait `SharedCookies` (`VtopCookies.kt`), so the web view
-  and Rust share one session.
-- **Routes** (`vtop-ffi/src/remote/route.rs`, Settings → Connection). Direct sends to
+  through `CookiePort` (`VtopCookies.kt`), so the web view and Rust share one session.
+- **Routes** (`vmate-core/src/remote/route.rs`, Settings → Connection). Direct sends to
   VTOP. Proxy swaps VTOP's origin for the edge's `/vtop/` on each hop
   (`Routed`), so cookies, redirects and the parsers never see the edge. Server
   sends read pages to the edge's `/v1/vtop/fetch` with the phone's session and,
   when it expired, signs in through `/v1/vtop/login`; writes, downloads and the
   web view stay on the phone. Udp sends the same request to the gateway first
-  (`remote/udp.rs`, a Kotlin `DatagramSocket` in `VtopUdp.kt`). A route that fails is
+  (`vmate-core/src/remote/udp.rs`, gated by feature `udp` behind `UdpRoute` in
+  `remote/plugins.rs`, over `NetPort`'s `AndroidUdp.kt`). A route that fails is
   skipped for 5 minutes and the request goes on to Direct. The log line
   `route used` names the route each call took. The open-app sweep sends its
-  pages as one batch (`Core::fetch_pages`, `remote/route/batch.rs`,
+  pages as one batch (`Core::fetch_pages`, `vmate-core/src/remote/route/batch.rs`,
   `/v1/vtop/fetch-batch`), asked about once; on Direct, or a server without
   batches, they are fetched a few at a time on the phone.
-- **Cookie consent** (`vtop-ffi/src/remote/consent.rs`). Every path that sends the
+- **Cookie consent** (`vmate-core/src/remote/consent.rs`, guarded by
+  `vmate-core/clippy.toml` `disallowed-methods`). Every path that sends the
   VTOP session (or the saved password) to our servers calls `consent::allowed`
   first: Proxy, Server and Udp, the server OTP, Connected apps, saving the password,
-  mail forwarding and a connected app's session request. Kotlin's
-  `CookieConsent` (the `CookieGate`) shows a dialog with what
-  goes where and why: Send, Cancel and "Don't ask again" per kind (route,
-  account, handover; kept in `consent.json`, dropped on
-  sign-out or another student). Each kind's tick is a switch: Connection's "Ask before
+  mail forwarding and a connected app's session request. Rust owns pending
+  prompts, coalescing, timeouts (`TunableKey::CookieAsk`) and background
+  cancellation, pushing the active prompt in `ShellView::consent` (`ConsentAsk`)
+  for Kotlin (`CookieConsent`, `RegnoConsent`, `HandoverConsent`) to render and
+  answer through `Core::consent_answer`: Send, Cancel and "Don't ask again" per
+  kind (route, account, handover; kept in `consent.json`, dropped on sign-out or
+  another student). Each kind's tick is a switch: Connection's "Ask before
   sending your VTOP cookie" (route) and Connected apps' "Ask before handing over your
-  cookie" (handover), through `remember_cookie_consent` and `forget_cookie_consent`. It fails closed: no gate, an empty flow, the
-  app not shown or a background flow (`flow(name, unattended = true)`: the
-  open-app sweep and background sync) is a no, except a route send with the
-  route's tick, so background runs follow the chosen route. A no on a
-  route fetches Direct without the 5-minute skip; elsewhere it is
-  `ConsentDenied`. Calls nobody started (the semester push)
-  never ask and send only with the tick. A session request while the
-  app is away only posts a notification; tapping it opens the app and asks.
-  Each request's lifecycle (notified, answering, done) is Rust's
-  (`remote/handover/board.rs`, pure); Kotlin's `Push.handover` only posts or
-  cancels the notification and starts the answer as its effects say, and
+  cookie" (handover), through `remember_cookie_consent` and `forget_cookie_consent`.
+  It fails closed: no shell watching, an empty flow, the app not shown or a
+  background flow (`flow(name, unattended = true)`: the open-app sweep and
+  background sync) is a no, except a route send with the route's tick, so
+  background runs follow the chosen route. A no on a route fetches Direct
+  without the 5-minute skip; elsewhere it is `ConsentDenied`. Calls nobody
+  started (the semester push) never ask and send only with the tick. A session
+  request while the app is away only posts a notification; tapping it opens the
+  app and asks. Each request's lifecycle (notified, answering, done) is pure
+  Rust (`vmate-domain/src/policy/handover_board.rs`); `vmate-core/src/remote/handover.rs`
+  drives it, emitting handover status events on `AppEvents`, Kotlin's
+  `Push.handover` posts or cancels the notification as its effects say, and
   `Core::answer_handover` sends one answer within the deadline.
-- **Registration number** (`vtop-ffi/src/remote/regno.rs`). A server identity names
+- **Registration number** (`vmate-core/src/remote/regno.rs`). A server identity names
   the student, so none is taken until they said Share on the "Share your registration
-  number?" sheet (Kotlin's `RegnoSheet`, asked through `CookieGate::ask_regno`). The answer
+  number?" sheet (Kotlin's `RegnoConsent` rendering `ShellView::consent`). The answer
   (Unasked, Shared, Declined) is kept per student in `regno_sharing.json`; a sign-out or
   another student empties it but keeps the file, and an install with no file (from before
   the question) counts each student it holds a refresh token or forwarding
@@ -205,14 +252,15 @@ feature screen → rememberPage (core) → Core (UniFFI, JNA) → vtop-core → 
   meanwhile waits for its JWT instead of proving again. Saving the password:
   asked, Connected apps' "Save your password on the server?" dialog is the
   consent; unasked, it needs a remembered `Account` yes.
-- **Account proof** (`vtop-ffi/src/remote/account_proof.rs`, `vtop-tlsn`,
-  API.md "Account proof"). The phone proves its regno with TLSNotary in
+- **Account proof** (`vmate-core/src/remote/account_proof.rs`, gated by feature
+  `proof` behind `IdentityProver` in `remote/plugins.rs`, `vtop-tlsn`,
+  `vtop-verifier`, API.md "Account proof"). The phone proves its regno with TLSNotary in
   proxy mode: `POST /v1/account/prove/start` gives a single-use challenge
   (2 minutes, kept in the install's `Device` object), then the phone opens
   the signed WebSocket `GET /v1/account/prove?challenge=`. The edge uses
-  the challenge up and relays binary messages to the engine's
-  `/engine/proof?device=&challenge=` (`INTERNAL_TOKEN`, at most 4 at once).
-  The engine dials VTOP itself and relays the phone's TLS to it; the phone
+  the challenge up and relays binary messages to `vtop-verifier`'s
+  `/engine/proof?device=&challenge=` (`VERIFIER_TOKEN`, at most 4 at once).
+  The verifier dials VTOP itself and relays the phone's TLS to it; the phone
   sends one fixed `GET /vtop/content?n=<binding>`, binding =
   `hex(SHA-256("vitapmate-tlsn-v1:" + challenge + ":" + device))[..32]`,
   revealing all of it but the 32-hex-digit `JSESSIONID`, and reveals the
@@ -224,8 +272,9 @@ feature screen → rememberPage (core) → Core (UniFFI, JNA) → vtop-core → 
   received) and sends its verdict (regno, owner hash) as the last text
   message; the edge mints the token as after a cookie check and sends the
   phone `{ accountToken, expiresAt, registrationNumber }`. Kotlin carries
-  the socket (`ProofNetwork`, `Platform::proof`). tlsn's
-  sessions end on its mux's close handshake, not on EOF, and it does not
+  the socket over `NetPort` (`proof_ws_*` handle IDs) and supplies system CAs
+  through `SystemPort::trust_roots` alongside `vtop_proto::VITAP_INTERMEDIATE_CA_PEM`.
+  `tlsn`'s sessions end on its mux's close handshake, not on EOF, and it does not
   always flush, so both ends' pipe sinks are channels drained by a writer
   loop (`vtop_tlsn::session::Pipe`); the phone's writer joins what the
   prover queued meanwhile into one message of at most 64 KiB, so a proof
@@ -246,7 +295,7 @@ registration number, no VTOP cookies): the sealed session's and password's ages,
 when VTOP last rejected the password, the forwarding address, the phone count,
 the last 10 sign-ins and each key's last 10 uses (extension or MCP, from the
 `x-vtop-client` header), for older apps. The app reads `account:view` instead, once, into
-`ServerAccount` and `ServerStorage` (`vtop-ffi/src/remote/server.rs`): storage for connected
+`ServerAccount` and `ServerStorage` (`vmate-core/src/remote/server.rs`): storage for connected
 apps is off by default (`settings.cacheSession`); on, the server keeps the sessions phones hand
 over (`SessionOnly`), and with a saved password it signs in by itself (`OfflineSignIn`, with
 its `VaultOptions`). Turning it off deletes both on the server. Account shows the link and
@@ -263,7 +312,7 @@ Connected apps → Pair a browser; the app makes an access key with that
 ## UDP mode
 
 ```
-phone ──UDP (vtop-wire)──► gateway ──HTTP──► Engine /engine/fetch ──► VTOP
+phone ──UDP (vm1)──► vm1-gateway ──HTTP──► vtop-engine /engine/fetch ──► VTOP
              (hawk, Chennai: the same compose, over NetBird)
 ```
 
@@ -279,7 +328,7 @@ keeps them for 6 hours, or until the gateway says it has another key.
   bytes. Measured on netem (100 ms each way): a 300-byte page at 1 kbit/s
   took 40 s over TLS/TCP and about 4 s on a saved UDP session; a 2 KB page
   at 8 kbit/s with 30% loss took 18 s against about 3 s.
-- **Transport** (`vtop-wire`): Noise IK with the gateway's key from the
+- **Transport** (`vm1`): Noise IK with the gateway's key from the
   edge, the request inside message 1 (one round trip). Later packets use
   the split keys with an explicit counter, so sessions survive restarts; the
   client saves the end of a 1024-counter block before using it, and each
@@ -287,12 +336,12 @@ keeps them for 6 hours, or until the gateway says it has another key.
   symbols, paced at the client's measured rate; the client spots losses from
   expected arrival times and asks for fresh symbols. Rate, round trip and
   loss are kept per network.
-- **Gateway** (`vtop-gateway`): no VTOP logic. It calls `/engine/fetch`
+- **Gateway** (`vm1-gateway`): no VTOP logic. It calls `/engine/fetch`
   (`/engine/fetch-batch` for a batch, and the `/engine/vtop-login*` routes) with `GATEWAY_TOKEN`, returning
   the answer byte for byte. It keeps each device's VTOP session for six
   hours so requests carry an 8-byte hash instead of the cookies
-  (`vtop_shared::wire_page`).
-- **Keys** (`vtop-gateway/src/keys.rs`): the gateway makes its own key pair
+  (`vmate_shared::wire_page`).
+- **Keys** (`vm1-gateway/src/keys.rs`): the gateway makes its own key pair
   every Monday 00:00 IST, keeps the one before for a week and deletes
   older ones, in `$GATEWAY_DATA_DIR/udp-keys.json` (owner-only). At start
   and after each rotation it posts
@@ -328,19 +377,24 @@ Workers and then the Convex functions.
 
 ## Tests
 
-- `vtop-proto/tests/parsers.rs`: fixture HTML → JSON snapshots, plus truncated
-  pages that must not panic. Fixtures are synthetic or redacted.
-- `vtop-core/src/client/tests.rs`: session reuse against an in-process mock VTOP.
-- `vtop-bridge`: the engine routes (session, seal, sign-in with a forwarded
-  or Gmail OTP, the proof route over a real WebSocket).
+- `vtop-proto/tests/parsers.rs` and `vtop-proto/tests/frozen.rs`: fixture HTML → JSON
+  snapshots, truncated pages that must not panic, and frozen release cache snapshots.
+  Fixtures are synthetic or redacted.
+- `vtop-client/src/client/tests.rs`: session reuse against an in-process mock VTOP.
+- `vtop-engine`: the engine routes (session, seal, sign-in with a forwarded or Gmail OTP).
+- `vtop-verifier/src/tests.rs`: stateless TLSNotary proof verifier queue and relay.
 - `vtop-tlsn/tests`: the content policy (`content.rs`) and real tlsn
   sessions against a fake VTOP (`e2e.rs`, feature `fake-vtop`): relays
   swapping the device or challenge, signed out, smuggled headers,
   `Set-Cookie`, planted copies, over-cap reveals, another server.
-- `vtop-wire`: framing, Reed-Solomon, the loss estimate, and client ↔
+- `vm1` (`vm1/src/tests.rs`): framing, Reed-Solomon, the loss estimate, and client ↔
   gateway over localhost UDP (30% loss, restarts, replays, two processes).
-- `vtop-gateway`: the client through the gateway to a mock engine.
-- `backend/` (`bunx vitest run`): accounts, devices, mail OTP, account proofs' challenges and relay; `mail/` and `proxy/` (`bun run test`).
-- `vtop-ffi/src/tests.rs`, `<module>/tests.rs` (`pages/outing/`, `remote/forwarding/`, ...) and next to
-  each module: the app's crate; `test_edge.rs` is the mock edge they share.
-- `vtop-core/examples/parse_bench.rs`: parser timings on fixtures or raw pages.
+- `vm1-gateway`: the client through the gateway to a mock engine.
+- `vmate-shared/vectors` and `backend/convex/lib/vectors.test.ts`: cross-language golden vectors.
+- `vmate-domain/src/`: pure unit tests next to each module (zero I/O, no runtime).
+- `vmate-core/src/tests.rs`, `vmate-core/src/store/upgrade_tests.rs`, and
+  `<module>/tests.rs` (`pages/outing/`, `remote/forwarding/`, ...): the app core;
+  `test_edge.rs` and `test_vtop.rs` are the shared mock edge and mock VTOP.
+- `backend/` (`bunx vitest run`): accounts, devices, mail OTP, account proofs' challenges
+  and relay; `mail/` and `proxy/` (`bun run test`).
+- `vtop-client/examples/parse_bench.rs`: parser timings on fixtures or raw pages.

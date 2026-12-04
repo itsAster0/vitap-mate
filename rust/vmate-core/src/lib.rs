@@ -3,6 +3,7 @@
 
 // Deep async futures (fetch_pages through traced and with_flow) nest
 // deeper than the default 128 when the compiler proves them Send.
+#![forbid(unsafe_code)]
 #![recursion_limit = "256"]
 #![cfg_attr(
     not(test),

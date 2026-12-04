@@ -6,6 +6,7 @@
 //!
 //! Logging goes through the [`log`] facade with the targets `rust.auth` and
 //! `rust.network`. Cookies, passwords, OTPs and CSRF tokens are never logged.
+#![forbid(unsafe_code)]
 #![cfg_attr(
     not(test),
     deny(

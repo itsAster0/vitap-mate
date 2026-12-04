@@ -7,6 +7,7 @@ publish = false
 description = "VTOP client, session handling and HTML parsers, with no FFI dependencies"
 
 [dependencies]
+async-lock = "3.5"
 vmate-shared = { path = "../vmate-shared" }
 vtop-proto = { path = "../vtop-proto" }
 # The server's transport and the Gmail OTP reader. The app (vmate-core) leaves
