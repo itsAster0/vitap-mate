@@ -1,6 +1,6 @@
 // Server sign-ins with saved credentials, one engine step per call: the first step runs at once,
 // one that stops at VTOP's OTP resumes when the forwarded mail comes, and the sweep ends one
-// whose mail never came. Also the gateway's way in (`/v1/app/login` with the phone's JWT).
+// whose mail never came.
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { REGNO, TOKENS, advance, codeOf, engine, phone, prove, setup, type T } from "../test/kit";
@@ -161,52 +161,6 @@ describe("server sign-ins", () => {
     // Opened once already: a second start is turned away.
     expect(await t.mutation(internal.logins.open, { requestId })).toBeNull();
     expect(await t.run((ctx) => ctx.db.query("logins").collect())).toHaveLength(1);
-  });
-
-  it("serve the UDP gateway over HTTP with the phone's JWT", async () => {
-    const t = await setup();
-    const { as } = await student(t);
-    otpEngine("654321");
-    const started = await as.fetch("/v1/app/login", { method: "POST", body: JSON.stringify({ flow: "udp-1" }) });
-    expect(started.status).toBe(202);
-    const { requestId } = (await started.json()) as { requestId: string };
-    expect((await as.fetch(`/v1/app/login/${requestId}`)).status).toBe(202);
-    await mail(t, "654321");
-    await drain(t);
-    const done = await as.fetch(`/v1/app/login/${requestId}`);
-    expect([done.status, await done.json()]).toEqual([200, { status: "ok", session: SESSION }]);
-    expect((await as.fetch("/v1/app/login/nope")).status).toBe(404);
-    const anonymous = await t.fetch("/v1/app/login", { method: "POST", body: "{}" });
-    expect([anonymous.status, ((await anonymous.json()) as { code: string }).code]).toEqual([401, "unauthenticated"]);
-    const badEnc = await as.fetch("/v1/app/login/%E0%A4%A");
-    expect(badEnc.status).toBe(400);
-    await as.mutation(api.app.sessionClear, { flow: "f" });
-    // Timed-out sign-in returns 504 vtop_timeout.
-    const slow = await as.fetch("/v1/app/login", { method: "POST", body: JSON.stringify({ flow: "udp-2" }) });
-    const slowId = ((await slow.json()) as { requestId: string }).requestId;
-    advance(REQUEST_TIMEOUT_SECS);
-    const timedOut = await as.fetch(`/v1/app/login/${slowId}`);
-    expect([timedOut.status, ((await timedOut.json()) as { code: string }).code]).toEqual([504, "vtop_timeout"]);
-    // No saved credentials -> 409, demo -> 403, removed device -> 401.
-    await as.mutation(api.account.forgetCredentials, { flow: "f" });
-    const noCreds = await as.fetch("/v1/app/login", { method: "POST", body: "{}" });
-    expect([noCreds.status, ((await noCreds.json()) as { code: string }).code]).toEqual([409, "no_saved_credentials"]);
-    const p2 = await phone(2);
-    const demo = await t.action(api.auth.token, await p2.signed("auth:token", { demo: true, device: p2.device }));
-    const asDemo = t.withIdentity({ subject: p2.deviceId, regno: demo.regno, acct: demo.account, demo: true });
-    const demoRes = await asDemo.fetch("/v1/app/login", { method: "POST", body: "{}" });
-    expect([demoRes.status, ((await demoRes.json()) as { code: string }).code]).toEqual([403, "demo_unavailable"]);
-    // Restore vault and verify invalid_credentials -> 401.
-    await t.run(async (ctx) => {
-      const row = (await ctx.db.query("accounts").first())!;
-      await ctx.db.patch(row._id, { sealedVault: "vault", vaultSavedAt: Math.floor(Date.now() / 1000) });
-    });
-    engine((path) => (path === "/engine/login" ? Response.json({ status: "invalid_credentials" }) : undefined));
-    const rejected = await as.fetch("/v1/app/login", { method: "POST", body: "{}" });
-    expect([rejected.status, ((await rejected.json()) as { code: string }).code]).toEqual([401, "invalid_credentials"]);
-    await as.mutation(api.auth.signOut, { flow: "f" });
-    const removed = await as.fetch("/v1/app/login", { method: "POST", body: "{}" });
-    expect([removed.status, ((await removed.json()) as { code: string }).code]).toEqual([401, "device_removed"]);
   });
 
   it("marks a pending login request expired at its TTL so live app:loginResult re-runs", async () => {

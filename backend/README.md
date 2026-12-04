@@ -24,9 +24,7 @@ convex/guides.ts        public queries serving guides/*.json
 convex/identity.ts      internal caller check for actions
 convex/mail.ts          forwarding addresses (register, join), the sealed inbox, mail in
 convex/oauth.ts         MCP OAuth (register, authorize, token)
-convex/udp.ts           udp:keys and /internal/udp-keys gateway reports
-convex/vtop.ts          vtop:fetch, fetchBatch and login* on the engine
-convex/http.ts          HTTP actions: key routes, pairing, OAuth, /mcp, /v1/app/login, /guides/*, /internal/*
+convex/http.ts          HTTP actions: key routes, pairing, OAuth, /mcp, /guides/*, /internal/*
 convex/push.ts          FCM (off without FIREBASE_CREDENTIALS_JSON)
 convex/sweeps.ts        periodic cleanup backstops for expired rows, run by crons.ts
 convex/crons.ts         cron schedules (5 min and 15 min sweeps)

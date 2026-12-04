@@ -1,4 +1,4 @@
-// Account management, device lifecycle, engine-proxied VTOP calls, guides,
+// Account management, device lifecycle, guides,
 // scheduled expiry transitions, sweeps and FCM pushes.
 
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -12,7 +12,6 @@ import { DEMO_INACTIVE_SECS } from "./auth";
 import { CONFIRMATION_TTL_SECS, SEALED_TTL_SECS } from "./lib/mailboxes";
 import { sha256Hex } from "./lib/crypto";
 import { GUIDE_FILES } from "./lib/guideFiles";
-import { PACKED_PAGE } from "./vtop";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -314,44 +313,7 @@ describe("the install", () => {
 });
 
 
-describe("VTOP on the engine", () => {
-  it("passes the body on and answers JSON, packed pages and the engine's errors", async () => {
-    const t = await setup();
-    const { as } = await prove(t, await phone(1));
-    const calls = engine((path, body) => {
-      if (path === "/engine/fetch") return Response.json({ data: { semesters: [] } });
-      if (path === "/engine/fetch-batch" && (body as { dictionary?: string }).dictionary) {
-        return new Response(new Uint8Array([1, 2, 3]), { headers: { "content-type": PACKED_PAGE } });
-      }
-      if (path === "/engine/fetch-batch") return Response.json({ code: "session_expired", error: "Sign in again." }, { status: 401 });
-    });
-    const session = { cookies: "a=b", csrf_token: "c", registration_number: REGNO };
-    expect(await as.action(api.vtop.fetch, { flow: "f9", session, name: "semesters", args: {} })).toEqual({ data: { semesters: [] } });
-    expect(calls[0].body).toEqual({ session, name: "semesters", args: {} });
-    expect(calls[0].headers.get("x-vtop-regno")).toBe(REGNO);
-    expect(calls[0].headers.get("x-vtop-flow")).toBe("f9");
-    const packed = await as.action(api.vtop.fetchBatch, { flow: "f", session, semester: "S", pages: [{ name: "x" }], dictionary: "d" });
-    expect(new Uint8Array(packed as ArrayBuffer)).toEqual(new Uint8Array([1, 2, 3]));
-    expect(await codeOf(as.action(api.vtop.fetchBatch, { flow: "f", session, semester: "S", pages: [] }))).toBe("session_expired");
-    expect(await codeOf(as.action(api.vtop.fetch, { flow: "f", session: { cookies: "x".repeat(70_000) }, name: "semesters" }))).toBe("too_large");
-    await expect(as.action(api.vtop.fetch, { flow: "f", junk: 1 } as never)).rejects.toThrow();
-    await expect(as.action(api.vtop.fetchBatch, { flow: "f", session, pages: "nope" } as never)).rejects.toThrow();
-  });
-
-  it("signs in on the server before any account, signed by the install", async () => {
-    const t = await setup();
-    const p = await phone(1);
-    const calls = engine((path) => (path === "/engine/vtop-login" ? Response.json({ status: "otp_required" }) : undefined));
-    const body = { username: "u", password: "p" };
-    expect(await t.action(api.vtop.login, await p.signed("vtop:login", body))).toEqual({ status: "otp_required" });
-    expect(calls[0].body).toEqual(body);
-    expect(await codeOf(t.action(api.vtop.login, await p.signed("vtop:loginOtp", body)))).toBe("bad_signature");
-    // Per username, however many device keys ask: 5 at once, then about one a minute.
-    for (let i = 0; i < 4; i++) await t.action(api.vtop.login, await (await phone(10 + i)).signed("vtop:login", body));
-    expect(await codeOf(t.action(api.vtop.login, await (await phone(20)).signed("vtop:login", { username: " U ", password: "p" })))).toBe("too_many_sign_ins");
-    expect(await t.action(api.vtop.login, await p.signed("vtop:login", { username: "someone-else", password: "p" }))).toEqual({ status: "otp_required" });
-  });
-
+describe("app", () => {
   it("app:login needs saved credentials", async () => {
     const t = await setup();
     const { as } = await prove(t, await phone(1));
@@ -606,8 +568,8 @@ describe("FCM", () => {
     const { enginePost } = await import("./lib/engine");
     vi.stubEnv("ENGINE_URL", "https://engine.test");
     vi.stubEnv("INTERNAL_TOKEN", "");
-    expect(() => enginePost("/engine/fetch", {})).toThrow("INTERNAL_TOKEN is not configured");
+    expect(() => enginePost("/engine/session", {})).toThrow("INTERNAL_TOKEN is not configured");
     vi.stubEnv("INTERNAL_TOKEN", "   ");
-    expect(() => enginePost("/engine/fetch", {})).toThrow("INTERNAL_TOKEN is not configured");
+    expect(() => enginePost("/engine/session", {})).toThrow("INTERNAL_TOKEN is not configured");
   });
 });

@@ -5,9 +5,9 @@
 //
 // - Convex's env holds the v3 secrets, and the resources below read theirs from it
 //   (`convexEnv`), so there is one copy. It is served at vmate.aster0.dev by hawk's Caddy.
-// - hawk (the Linode fedora-in-maa): Convex, the engine, the verifier and the UDP gateway in one
+// - hawk (the Linode fedora-in-maa): Convex, the engine and the verifier in one
 //   compose, hawk/compose.yaml, which hawk/up.sh copies to /opt/vmate and starts. The
-//   engine, verifier and gateway images are built on nest and pushed to GHCR; hawk logs in
+//   engine and verifier images are built on nest and pushed to GHCR; hawk logs in
 //   only for the pull. Convex's ENGINE_URL is the engine on hawk's NetBird address.
 // - Verifier standby on nest (its NetBird address): hawk's Caddy sends /proof to hawk's
 //   verifier, else nest's (the infra repo's Caddyfile).
@@ -58,7 +58,6 @@ const engineEnv = Effect.gen(function* () {
   return {
     CONVEX_URL,
     INTERNAL_TOKEN: yield* convexEnv("INTERNAL_TOKEN"),
-    GATEWAY_TOKEN: yield* convexEnv("GATEWAY_TOKEN"),
     // The v2 engine's key: vaults and sessions sealed on v2 still open.
     VAULT_KEY: yield* Config.Redacted("VAULT_KEY"),
     RUST_LOG: "warn,vtop_engine=info",
@@ -165,17 +164,10 @@ export const Proxy = Cloudflare.Worker("Proxy", {
   observability: { enabled: true, logs: { enabled: true, invocationLogs: false } },
 }).pipe(adopt(true));
 
-/** Convex, the engine, the verifier and the gateway on hawk (hawk/compose.yaml). Runs again when
+/** Convex, the engine and the verifier on hawk (hawk/compose.yaml). Runs again when
  * an image, a secret or a file in hawk/ changes. */
 const Hawk = (engine: Image, verifier: Image) =>
   Effect.gen(function* () {
-    const gateway = yield* Docker.Image("GatewayImage", {
-      context: yield* nest,
-      // With the host, or Alchemy pushes the bare name to Docker Hub.
-      name: "ghcr.io/itsaster0/vitapmate-gateway",
-      registry: yield* ghcr,
-      build: { context: "../rust", dockerfile: "Dockerfile.gateway", platform: "linux/amd64" },
-    });
     const env = yield* engineEnv;
     const registry = yield* ghcr;
     return yield* Command.Exec("Hawk", {
@@ -188,11 +180,9 @@ const Hawk = (engine: Image, verifier: Image) =>
           Config.withDefault(`root@${HAWK_IP}`),
         ),
         ENGINE_IMAGE: engine.repoDigest ?? engine.imageRef,
-        GATEWAY_IMAGE: gateway.repoDigest ?? gateway.imageRef,
         VERIFIER_IMAGE: verifier.repoDigest ?? verifier.imageRef,
         CONVEX_URL: env.CONVEX_URL,
         INTERNAL_TOKEN: env.INTERNAL_TOKEN,
-        GATEWAY_TOKEN: env.GATEWAY_TOKEN,
         VAULT_KEY: env.VAULT_KEY,
         VERIFIER_TOKEN: yield* convexEnv("VERIFIER_TOKEN"),
         // hawk logs in for the pull only (hawk/up.sh), so the images need not be public.

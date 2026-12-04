@@ -304,11 +304,4 @@ export default defineSchema({
   })
     .index("by_account", ["accountId"])
     .index("by_expiresAt", ["expiresAt"]),
-
-  /** The UDP gateway's latest report (one row). */
-  udpGateway: defineTable({
-    host: v.string(),
-    ports: v.array(v.number()),
-    keys: v.array(v.object({ id: v.string(), publicKey: v.string(), from: v.number(), until: v.number() })),
-  }),
 });

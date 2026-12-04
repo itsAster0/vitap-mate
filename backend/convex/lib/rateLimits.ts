@@ -14,10 +14,6 @@ export const rateLimits = new RateLimiter(components.rateLimiter, {
   proofGlobal: { kind: "token bucket", rate: 60, period: MINUTE, capacity: 20 },
   /** Tickets from all installs together: only so a flood of fresh keys can't fill the table. */
   proofTickets: { kind: "token bucket", rate: 600, period: MINUTE, capacity: 200 },
-  /** Server-route sign-ins, before any account: per VTOP username and in total, so a flood of
-   * new device keys can't get students locked out or VTOP blocking the engine. */
-  loginUser: { kind: "token bucket", rate: 10, period: 10 * MINUTE, capacity: 5 },
-  loginGlobal: { kind: "token bucket", rate: 120, period: MINUTE, capacity: 40 },
   /** OAuth clients registered: per IP so one caller can't crowd out real apps, with a higher
    * global ceiling. */
   oauthRegisterIp: { kind: "token bucket", rate: 10, period: HOUR, capacity: 10 },

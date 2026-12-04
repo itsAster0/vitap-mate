@@ -51,8 +51,6 @@ import type * as proxy from "../proxy.js";
 import type * as push from "../push.js";
 import type * as sessions from "../sessions.js";
 import type * as sweeps from "../sweeps.js";
-import type * as udp from "../udp.js";
-import type * as vtop from "../vtop.js";
 
 import type {
   ApiFromModules,
@@ -104,8 +102,6 @@ declare const fullApi: ApiFromModules<{
   push: typeof push;
   sessions: typeof sessions;
   sweeps: typeof sweeps;
-  udp: typeof udp;
-  vtop: typeof vtop;
 }>;
 
 /**

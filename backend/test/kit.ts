@@ -14,7 +14,7 @@ export const modules = import.meta.glob(["../convex/**/*.ts", "!../convex/**/*.t
 
 export const T0 = 1_800_000_000;
 export const REGNO = "22BCE0001";
-export const TOKENS = { INTERNAL_TOKEN: "internal-test", MAIL_TOKEN: "mail-test", GATEWAY_TOKEN: "gateway-test", VERIFIER_TOKEN: "verifier-test" };
+export const TOKENS = { INTERNAL_TOKEN: "internal-test", MAIL_TOKEN: "mail-test", VERIFIER_TOKEN: "verifier-test" };
 
 export type T = ReturnType<typeof convexTest>;
 

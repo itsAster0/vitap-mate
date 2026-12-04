@@ -3,17 +3,17 @@
 # images and secrets in the environment. Secrets reach hawk on ssh's stdin, never a command line.
 set -euo pipefail
 cd "$(dirname "$0")"
-: "${HAWK:?}" "${ENGINE_IMAGE:?}" "${GATEWAY_IMAGE:?}" "${VERIFIER_IMAGE:?}" "${CONVEX_URL:?}" "${INTERNAL_TOKEN:?}" \
-  "${GATEWAY_TOKEN:?}" "${VAULT_KEY:?}" "${VERIFIER_TOKEN:?}" "${GHCR_USERNAME:?}" "${GHCR_TOKEN:?}"
+: "${HAWK:?}" "${ENGINE_IMAGE:?}" "${VERIFIER_IMAGE:?}" "${CONVEX_URL:?}" "${INTERNAL_TOKEN:?}" \
+  "${VAULT_KEY:?}" "${VERIFIER_TOKEN:?}" "${GHCR_USERNAME:?}" "${GHCR_TOKEN:?}"
 remote() { ssh -o BatchMode=yes "$HAWK" "$@"; }
 
 remote 'mkdir -p /opt/vmate'
 scp -q -o BatchMode=yes compose.yaml "$HAWK:/opt/vmate/compose.yaml"
-printf 'ENGINE_IMAGE=%s\nGATEWAY_IMAGE=%s\nVERIFIER_IMAGE=%s\nGATEWAY_TOKEN=%s\n' "$ENGINE_IMAGE" "$GATEWAY_IMAGE" "$VERIFIER_IMAGE" "$GATEWAY_TOKEN" |
+printf 'ENGINE_IMAGE=%s\nVERIFIER_IMAGE=%s\n' "$ENGINE_IMAGE" "$VERIFIER_IMAGE" |
   remote 'umask 077 && cat > /opt/vmate/.env'
-printf 'CONVEX_URL=%s\nINTERNAL_TOKEN=%s\nGATEWAY_TOKEN=%s\nVAULT_KEY=%s\n' "$CONVEX_URL" "$INTERNAL_TOKEN" "$GATEWAY_TOKEN" "$VAULT_KEY" |
+printf 'CONVEX_URL=%s\nINTERNAL_TOKEN=%s\nVAULT_KEY=%s\n' "$CONVEX_URL" "$INTERNAL_TOKEN" "$VAULT_KEY" |
   remote 'umask 077 && cat > /opt/vmate/engine.env'
-# The verifier gets only its own token: no VAULT_KEY, INTERNAL_TOKEN or GATEWAY_TOKEN.
+# The verifier gets only its own token: no VAULT_KEY or INTERNAL_TOKEN.
 printf 'VERIFIER_TOKEN=%s\n' "$VERIFIER_TOKEN" |
   remote 'umask 077 && cat > /opt/vmate/verifier.env'
 

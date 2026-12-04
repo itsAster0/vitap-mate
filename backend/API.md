@@ -3,7 +3,7 @@
 Self-hosted Convex at `https://vmate.aster0.dev` (on hawk, behind hawk's Caddy).
 Phones use Convex functions over the WebSocket (`/api/*`); this document covers
 the HTTP actions (`backend/convex/http.ts`) used by the browser extension, MCP
-clients, the UDP gateway, the mail Worker and the TLSNotary verifier, plus the
+clients, the mail Worker and the TLSNotary verifier, plus the
 Convex → engine contract.
 
 JSON in and out unless noted. Errors are `{ "code": "...", "error": "human text" }`
@@ -19,8 +19,7 @@ RFC 3339.
 | Kind | How |
 |---|---|
 | **key** | Access key (extension, MCP): `Authorization: Bearer vtm_…` (or `/mcp/<key>`). |
-| **phone JWT** | Phone ES256 access JWT from `auth:token`: `Authorization: Bearer <jwt>`. |
-| **internal** | Per-caller bearer token: `GATEWAY_TOKEN` (`/internal/udp-keys`), `VERIFIER_TOKEN` (`/internal/proof-ticket`, `/internal/proof-done`), `MAIL_TOKEN` (`/internal/mail`). |
+| **internal** | Per-caller bearer token: `VERIFIER_TOKEN` (`/internal/proof-ticket`, `/internal/proof-done`), `MAIL_TOKEN` (`/internal/mail`). |
 | **none** | Public. |
 
 Client IP for per-IP rate limits and `/mcp` forwarding is taken from
@@ -45,9 +44,6 @@ Client IP for per-IP rate limits and `/mcp` forwarding is taken from
 | `POST` | `/authorize/poll` | none | Pairing page polls for app approval (`no-store`). |
 | `POST` | `/token` | none | Swaps an authorization code + PKCE verifier for an access key (`no-store`). |
 | `GET`/`POST`/`DELETE`/`OPTIONS`/`PUT`/`PATCH` | `/mcp`, `/mcp/{key}` | key | MCP JSON-RPC, forwarded to the engine. |
-| `POST` | `/v1/app/login` | phone JWT | Server sign-in with saved credentials for the UDP gateway (`no-store`). |
-| `GET` | `/v1/app/login/{requestId}` | phone JWT | Polls a pending `/v1/app/login` (`no-store`). |
-| `POST` | `/internal/udp-keys` | `GATEWAY_TOKEN` | UDP gateway reports its host, ports and weekly public keys (`204`). |
 | `POST` | `/internal/proof-ticket` | `VERIFIER_TOKEN` | Verifier consumes an open TLSNotary proof ticket. |
 | `POST` | `/internal/proof-done` | `VERIFIER_TOKEN` | Verifier reports a proof verdict (`204`). |
 | `POST` | `/internal/mail` | `MAIL_TOKEN` | Mail Worker delivers a forwarded OTP or Gmail confirmation. |
@@ -116,14 +112,6 @@ are forwarded to `ENGINE_URL` with `x-forwarded-for` set from `PROXY_HOPS`
 with CORS). Forwarded engine responses carry CORS headers, and engine `401`
 responses get `WWW-Authenticate` added if missing.
 
-## UDP gateway sign-in (`/v1/app/login`)
-
-Authenticated with a real phone's ES256 access JWT (`Authorization: Bearer <jwt>`;
-demo returns `403 demo_unavailable`). Responses carry `cache-control: no-store`.
-
-- **`POST /v1/app/login`** — `{ flow? }` → `200 { status: "ok", session: { cookies, csrf_token, registration_number } }` or `202 { status: "pending", requestId }` (while waiting for forwarded OTP mail). Errors: `409 no_saved_credentials`, `401 invalid_credentials`, `504 vtop_timeout`, `503 server_login_failed`.
-- **`GET /v1/app/login/{requestId}`** — polls the pending sign-in (`200`, `202`, `404 request_not_found`, `401 invalid_credentials`, `504 vtop_timeout`, `503 server_login_failed`).
-
 ## Internal routes
 
 Each internal route accepts only its own bearer token (`401 unauthorized`
@@ -131,7 +119,6 @@ otherwise):
 
 | Route | Token | Request | Response |
 |---|---|---|---|
-| `POST /internal/udp-keys` | `GATEWAY_TOKEN` | `{ host, ports: [int], keys: [{ id, publicKey, from, until }] }` (1–16 ports, 1–8 unpadded X25519 keys) | `204`; `400 bad_request` |
 | `POST /internal/proof-ticket` | `VERIFIER_TOKEN` | `{ ticket }` (32 lower-case hex) | `200 { device }`; `404 challenge_invalid`; `429 too_many_proofs` (ticket stays open) |
 | `POST /internal/proof-done` | `VERIFIER_TOKEN` | `{ ticket, regno }` or `{ ticket, code }` | `204`; `400 bad_request`; `404 challenge_invalid`. On `regno`, Convex asks the engine's `/engine/owner-hash` for the mailbox owner hash |
 | `POST /internal/mail` | `MAIL_TOKEN` | `{ addressId, receivedAt, otp?, gmailConfirm?: { code?, link?, requester? } }` (`receivedAt` in ms) | `200 { ok: true }` (or `{ ok: true, delivered: 0 }` for unclaimed); `400 bad_request`; `404 mailbox_not_found` |
@@ -147,12 +134,12 @@ readable as Convex queries (`guides:updates`, `guides:forwarding`, `guides:demo`
 ## Convex functions (phones & extension)
 
 Phones talk to Convex over `/api/*` using signed `vm1` calls (`auth:proveStart`,
-`auth:token`, `vtop:login*`) or their ES256 access JWT (`account:view`,
+`auth:token`) or their ES256 access JWT (`account:view`,
 `account:signIns`, `account:setSettings`, `account:saveCredentials`,
 `account:forgetCredentials`, `account:setSemester`, `account:removeDevice`,
 `account:clearSignIns`, `account:remove`, `app:*`, `auth:signOut`, `devices:*`,
-`keys:*`, `mail:*`, `pair:info`, `sessions:*`, `vtop:fetch*`),
-plus public queries (`guides:*`, `proxy:info`, `udp:keys`). `account:view`
+`keys:*`, `mail:*`, `pair:info`, `sessions:*`),
+plus public queries (`guides:*`, `proxy:info`). `account:view`
 includes `sessionSavedAt`, `sessionSource`, `vaultExpiresAt` and
 `settings.cacheSession` (`false` by default for new accounts; missing on legacy
 rows reads as `sealedVault !== null`); `sessions:pending` reports `pushSent` per
@@ -164,8 +151,7 @@ directly to `rust/vtop-verifier`, falling back to the standby verifier on nest).
 
 Every Convex → engine call carries `Authorization: Bearer <INTERNAL_TOKEN>` plus
 `x-vtop-flow` and `x-vtop-regno` trace headers (except `/mcp`, which preserves
-the client's key). The UDP gateway calls `/engine/fetch*` and `/engine/vtop-login*`
-with `GATEWAY_TOKEN`.
+the client's key).
 
 | Route | Purpose |
 |---|---|
@@ -174,8 +160,6 @@ with `GATEWAY_TOKEN`.
 | `POST /engine/login` | One step of server sign-in: `{ account, sealedVault, forwarding }` or `{ account, sealedState, otp }` → tagged `LoginStepped` (`ok`, `otp_needed`, `invalid_credentials`, `vault_unusable`, `forwarding_required`, `gmail_revoked`, `failed` with optional `code` + `reason`). |
 | `POST /engine/mcp/evict` | Evict the MCP server's in-memory session and key caches for `{ keyHashes: [sha256Hex] }` → `{ evicted }`. Called when storage turns off, a session is cleared, a key is revoked, or an account is deleted. |
 | `POST /engine/owner-hash` | `{ registrationNumber }` → `{ ownerHash }` (keyed by `VAULT_KEY`). |
-| `POST /engine/fetch`, `/engine/fetch-batch` | Fetch one or 1–16 pages on a phone's session (JSON or `application/vnd.vmate.page+br`). |
-| `POST /engine/vtop-login`, `…/otp`, `…/resend` | Server-route sign-in for a phone. |
 | `POST /internal/mail-otp/owner` | Legacy session owner check (`{ cookies }` → `{ ownerHash, registrationNumber }`). |
 | `ANY /mcp`, `/mcp/{key}` | MCP tools (`vtop-mcp`). |
 
@@ -184,7 +168,7 @@ with `GATEWAY_TOKEN`.
 Convex deployment env (listed in `backend/.env.example`, set via `bunx convex env set`):
 
 - **Required:** `JWT_PRIVATE_JWK`, `JWT_PUBLIC_JWK`, `INTERNAL_TOKEN`,
-  `MAIL_TOKEN`, `GATEWAY_TOKEN`, `VERIFIER_TOKEN`,
+  `MAIL_TOKEN`, `VERIFIER_TOKEN`,
   `ENGINE_URL`, `PUBLIC_URL`, `MAIL_DOMAIN`, `PROXY_HOPS` (`1` behind hawk's
   Caddy).
 - **Optional (unset or empty turns off / uses default):** `ALLOWED_ORIGINS`

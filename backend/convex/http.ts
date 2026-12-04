@@ -1,5 +1,5 @@
 // HTTP actions on the same paths as the old edge (API.md), so the
-// extension, MCP clients, the engine, the gateway and the mail Worker don't
+// extension, MCP clients, the engine and the mail Worker don't
 // change: key routes, pairing, OAuth, `/mcp`, `/internal/*` and `/healthz`.
 // Phones use functions over the socket instead (see the contract,
 // docs/plans/2026-11-23-backend-v3-api.md).
@@ -20,11 +20,8 @@ import { seal } from "./lib/mailSeal";
 import { page, pairingPage } from "./lib/oauthPage";
 import { ALPHABET, POLL_AFTER_MS, pairCode } from "./lib/pairing";
 import { accountId, env, logError, logWarn, now, str } from "./lib/util";
-import { actionCaller } from "./lib/identity";
 import { hostOf, redirectMatches, redirectUriOk, s256 } from "./oauth";
 import { begin, cachedCookies } from "./sessions";
-import { type LoginAnswer, loginFor } from "./app";
-import { parseGateway } from "./udp";
 
 export const VERSION = "3.2.0";
 
@@ -396,34 +393,7 @@ for (const method of ["GET", "POST", "DELETE", "OPTIONS", "PUT", "PATCH"] as con
   http.route({ pathPrefix: "/mcp/", method, handler: route(mcp) });
 }
 
-// ---- the engine, the gateway and the mail Worker ------------------------------------------------
-
-// ---- the UDP gateway's sign-in for a phone (`app:login` over HTTP, with the phone's JWT) ----------
-
-const LOGIN_ERROR_STATUS: Record<string, number> = {
-  invalid_credentials: 401,
-  request_not_found: 404,
-  vtop_timeout: 504,
-};
-
-/** A sign-in answer for the UDP gateway: pending is `202`, followed at its `requestId`. */
-function loginReply(answer: LoginAnswer): Response {
-  if (answer.status === "error") return error(LOGIN_ERROR_STATUS[answer.code] ?? 503, answer.code, answer.error, { headers: NO_STORE });
-  return Response.json(answer, { status: answer.status === "ok" ? 200 : 202, headers: NO_STORE });
-}
-
-post("/v1/app/login", async (ctx, req) => loginReply(await loginFor(ctx, str((await jsonBody(req))?.flow) ?? "udp")));
-
-http.route({
-  pathPrefix: "/v1/app/login/",
-  method: "GET",
-  handler: route(async (ctx, req) => {
-    const me = await actionCaller(ctx);
-    if (!me.account) return error(403, "demo_unavailable", "The demo account can't do this.");
-    const requestId = decodeSegment(new URL(req.url).pathname.slice("/v1/app/login/".length)).trim();
-    return loginReply(await ctx.runQuery(internal.app.loginRequest, { accountId: me.account._id, requestId }));
-  }),
-});
+// ---- the engine, the verifier and the mail Worker -----------------------------------------------
 
 /** The internal token, or the route's own. */
 function internalRoute(path: string, token: () => Array<string | undefined>, handler: (ctx: ActionCtx, req: Request) => Promise<Response>) {
@@ -432,14 +402,6 @@ function internalRoute(path: string, token: () => Array<string | undefined>, han
     return notInternal();
   });
 }
-
-internalRoute("/internal/udp-keys", () => [process.env.GATEWAY_TOKEN], async (ctx, req) => {
-  const gateway = parseGateway(await jsonBody(req));
-  if (!gateway) return error(400, "bad_request", "Expected { host, ports, keys: [{ id, publicKey, from, until }] }.");
-  await ctx.runMutation(internal.udp.report, gateway);
-  console.log(`udp: the gateway reported ${gateway.keys.length} key(s)`);
-  return empty();
-});
 
 // The verifier's own token opens these two routes and nothing else.
 const verifierTokens = () => [process.env.VERIFIER_TOKEN];

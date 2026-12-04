@@ -1,5 +1,5 @@
 // HTTP routes: access keys and pairing, OAuth 2.1 for MCP clients, `/mcp`,
-// gateway keys, and internal token checks.
+// and internal token checks.
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { REGNO, TOKENS, advance, codeOf, engine, phone, prove, setup, type T } from "../test/kit";
@@ -45,18 +45,10 @@ describe("basics", () => {
 
   it("guard the internal routes with their own tokens", async () => {
     const t = await setup();
-    const report = { host: "gw.test", ports: [443], keys: [{ id: "k1", publicKey: "A".repeat(43), from: 1, until: 2 }] };
-    expect((await post(t, "/internal/udp-keys", report)).status).toBe(401);
-    expect((await post(t, "/internal/udp-keys", report, { authorization: `Bearer ${TOKENS.MAIL_TOKEN}` })).status).toBe(401);
-    expect(await codeOf(t.query(api.udp.keys, {}))).toBe("udp_unavailable");
-    expect((await post(t, "/internal/udp-keys", report, { authorization: `Bearer ${TOKENS.GATEWAY_TOKEN}` })).status).toBe(204);
-    expect(await t.query(api.udp.keys, {})).toEqual(report);
-    expect((await post(t, "/internal/udp-keys", { host: "x" }, { authorization: `Bearer ${TOKENS.GATEWAY_TOKEN}` })).status).toBe(400);
-    // The gateway's token opens nothing else.
-    expect((await post(t, "/internal/proof-ticket", { ticket: "0".repeat(32) }, { authorization: `Bearer ${TOKENS.GATEWAY_TOKEN}` })).status).toBe(401);
-    // Nor does the engine's: only the verifier's opens the proof routes.
+    // Only the verifier's token opens the proof routes; the engine's or mail Worker's does not.
+    expect((await post(t, "/internal/proof-ticket", { ticket: "0".repeat(32) })).status).toBe(401);
     expect((await post(t, "/internal/proof-ticket", { ticket: "0".repeat(32) }, { authorization: `Bearer ${TOKENS.INTERNAL_TOKEN}` })).status).toBe(401);
-    expect((await post(t, "/internal/udp-keys", report, { authorization: `Bearer ${TOKENS.INTERNAL_TOKEN}` })).status).toBe(401);
+    expect((await post(t, "/internal/mail", { addressId: "kkkkkkkkkk", receivedAt: 1 }, { authorization: `Bearer ${TOKENS.INTERNAL_TOKEN}` })).status).toBe(401);
   });
 
   it("let the verifier's token open the proof routes only", async () => {
@@ -67,8 +59,6 @@ describe("basics", () => {
     expect((await post(t, "/internal/proof-ticket", ticket, verifier)).status).toBe(404);
     expect((await post(t, "/internal/proof-done", { ...ticket, code: "proof_failed" }, verifier)).status).toBe(404);
     expect((await post(t, "/internal/proof-ticket", ticket, { authorization: `Bearer ${TOKENS.MAIL_TOKEN}` })).status).toBe(401);
-    const report = { host: "gw.test", ports: [443], keys: [{ id: "k1", publicKey: "A".repeat(43), from: 1, until: 2 }] };
-    expect((await post(t, "/internal/udp-keys", report, verifier)).status).toBe(401);
     expect((await post(t, "/internal/mail", { addressId: "kkkkkkkkkk", receivedAt: 1 }, verifier)).status).toBe(401);
     // Unset, no token works for it.
     vi.stubEnv("VERIFIER_TOKEN", "");

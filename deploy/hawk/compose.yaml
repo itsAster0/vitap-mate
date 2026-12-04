@@ -36,7 +36,7 @@ services:
       start_period: 20s
 
   # The engine (rust/vtop-engine), on hawk's NetBird address only: Convex's container (its
-  # ENGINE_URL) and the gateway reach it there.
+  # ENGINE_URL) reaches it there.
   engine:
     image: ${ENGINE_IMAGE:?}
     restart: unless-stopped
@@ -75,30 +75,6 @@ services:
       QUEUE_WAIT_SECS: "60"
       PROXY_HOPS: "1"
       RUST_LOG: warn,vtop_verifier=info
-    logging: *logs
-
-  # The UDP gateway (rust/vm1-gateway): host networking, so it sees each phone's real address
-  # (its Noise sessions are keyed by it). Caddy holds UDP 443 and nginx 50000-50200, so it takes
-  # 3478-3481 (open in the Linode and host firewalls).
-  gateway:
-    image: ${GATEWAY_IMAGE:?}
-    restart: unless-stopped
-    mem_limit: 100m
-    memswap_limit: 100m
-    network_mode: host
-    volumes:
-      - /root/vitapmate-gateway/resolv.conf:/etc/resolv.conf:ro
-      - /root/vitapmate-gateway/data:/data
-    environment:
-      ENGINE_URL: http://100.126.178.2:8090
-      # Convex's HTTP actions on the same machine: its OTP polls never leave hawk.
-      CONVEX_URL: http://127.0.0.1:3411
-      GATEWAY_TOKEN: ${GATEWAY_TOKEN:?}
-      UDP_HOST: 172.232.115.40
-      BIND: 0.0.0.0
-      UDP_PORTS: 3478,3479,3480,3481
-      GATEWAY_DATA_DIR: /data
-      RUST_LOG: warn,vm1_gateway=info
     logging: *logs
 
 volumes:
