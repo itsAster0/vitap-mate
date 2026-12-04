@@ -40,7 +40,7 @@ internal fun DayView(data: BiometricDay, isToday: Boolean) {
     val list = rememberLazyListState()
     ScrollToTopOnReselect(list)
     val h24 = is24Hour()
-    val insights = Settings.calculatedInsights
+    val insights = Settings.current.calculatedInsights
     LazyColumn(
         Modifier.fillMaxSize().testTag("biometric.list"),
         list,

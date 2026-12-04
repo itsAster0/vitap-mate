@@ -66,7 +66,7 @@ fun AvatarMenu(expanded: Boolean, onDismiss: () -> Unit, vtopPhoto: String? = nu
                 modifier = Modifier.testTag("avatar.vtop"),
             )
         }
-        if (Settings.avatarPath != null) {
+        if (Settings.current.avatarPath != null) {
             DropdownMenuItem(
                 text = { Text("Remove photo") },
                 onClick = {

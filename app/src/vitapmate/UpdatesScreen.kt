@@ -27,16 +27,18 @@ import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Sparkles
 import vitapmate.ui.AppTheme
 import vitapmate.ui.ConnectedChoice
+import vitapmate.ui.GroupSegment
+import vitapmate.ui.ListGroup
+import vitapmate.ui.Page
 import vitapmate.ui.ProblemView
 import vitapmate.ui.StatusChip
+import vitapmate.ui.Tile
+import vitapmate.ui.UPDATES
 import vitapmate.ui.heroCookie
 import vitapmate.ui.rememberGuide
 import vitapmate.core.GuideRelease
 import vitapmate.core.GuideSection
 import vitapmate.ui.tappable
-
-/** Route id of More → About. */
-const val UPDATES = "updates"
 
 private const val WEBSITE = "https://aster0.dev/vitapmate"
 private const val GITHUB = "https://github.com/itsAster0/vitap-mate"

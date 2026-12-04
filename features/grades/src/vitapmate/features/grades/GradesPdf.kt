@@ -10,7 +10,7 @@ import vitapmate.data.Settings
 /** The saved grade history as a PDF: CGPA and credits, then a table for each exam session. Null without a history. */
 internal suspend fun gradesPdf(context: Context, flow: String): File? {
     val h = AppCore.await().cachedGradeHistory(flow) ?: return null
-    val insights = Settings.calculatedInsights
+    val insights = Settings.current.calculatedInsights
     return PdfExport.write(
         context,
         "grade-history",

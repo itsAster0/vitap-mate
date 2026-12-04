@@ -60,7 +60,7 @@ private const val UPCOMING_SHOWN = 3
 @Composable
 internal fun CourseScreen(courseId: String) {
     var picked by rememberSaveable(courseId) { mutableStateOf<String?>(null) }
-    val insights = Settings.calculatedInsights
+    val insights = Settings.current.calculatedInsights
     val page = rememberPage(
         PageId.COURSE_PAGE_COURSE,
         { core, flow -> core.cachedCourseView(flow, courseId, picked, insights) },
@@ -129,7 +129,7 @@ private fun Plan(view: CourseView, plan: CoursePlan, onSwitch: () -> Unit) {
             }
         }
     }
-    val insights = Settings.calculatedInsights
+    val insights = Settings.current.calculatedInsights
     val lectures = plan.lectures.filter { !withMaterialOnly || it.materials.isNotEmpty() }
     val upcoming = if (insights) lectures.filter { (it.day ?: Int.MIN_VALUE) >= today } else emptyList()
     val covered = if (insights) lectures.filter { (it.day ?: Int.MIN_VALUE) < today }.reversed() else emptyList()

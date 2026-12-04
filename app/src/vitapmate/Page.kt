@@ -10,6 +10,10 @@ import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.ArrowLeft
 import com.composables.icons.lucide.Lucide
 import vitapmate.ui.AppTopBar
+import vitapmate.ui.LocalNav
+import vitapmate.ui.LocalRoute
+import vitapmate.ui.Route
+import vitapmate.ui.SETTINGS
 
 /** Height the floating nav bar takes at the bottom (bar + its gap), excluding the gesture area. */
 val BarSpace = 96.dp
@@ -27,7 +31,7 @@ val LocalIsTabRoot = staticCompositionLocalOf { false }
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun Page(
+fun ShellPage(
     title: String,
     tag: String,
     actions: @Composable RowScope.() -> Unit = {},

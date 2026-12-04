@@ -12,14 +12,18 @@ import com.composables.icons.lucide.Sparkles
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import vitapmate.core.AssistantAsk
-import vitapmate.data.AppCore
 import vitapmate.core.DocKind
+import vitapmate.core.SettingChange
+import vitapmate.data.AppCore
 import vitapmate.data.Docs
 import vitapmate.data.Settings
 import vitapmate.data.messTables
 import vitapmate.observability.Log
 import vitapmate.observability.flow
 import vitapmate.observability.logAction
+import vitapmate.ui.GroupItem
+import vitapmate.ui.ItemSwitch
+import vitapmate.ui.ListGroup
 import vitapmate.ui.rememberHaptics
 
 /**
@@ -164,7 +168,7 @@ abstract class AssistantFunctions : AppFunctionService() {
     /** Rust's answer to [ask] (none: "null") from the app's cache, off the main thread; refused while the setting is off. */
     private suspend fun read(name: String, ask: suspend () -> AssistantAsk?): String = flow("assistant.$name") { f ->
         Settings.load(applicationContext)
-        if (!Settings.assistant) {
+        if (!Settings.current.assistant) {
             Log.info("assistant", "refused: off", f)
             throw AppFunctionPermissionRequiredException("The student has not turned on Assistant in vitapmate's settings")
         }
@@ -179,8 +183,9 @@ fun AssistantSetting() {
     if (android.os.Build.VERSION.SDK_INT < 36) return
     val scope = rememberCoroutineScope()
     val haptics = rememberHaptics()
+    val onNow = Settings.current.assistant
     val set = { on: Boolean ->
-        Settings.assistant = on
+        Settings.set(SettingChange.Assistant(on))
         haptics.toggle(on)
         scope.logAction("settings.assistant", "ui.settings", "assistant ${if (on) "on" else "off"}")
     }
@@ -190,9 +195,9 @@ fun AssistantSetting() {
             "settings.assistant",
             Lucide.Sparkles,
             "Gemini can ask for your classes, attendance, exams, marks, grades, outings and mess menu",
-            onClick = { set(!Settings.assistant) },
-            trailing = { ItemSwitch(Settings.assistant, { set(it) }) },
-            on = Settings.assistant,
+            onClick = { set(!onNow) },
+            trailing = { ItemSwitch(onNow, { set(it) }) },
+            on = onNow,
         )
     }
 }

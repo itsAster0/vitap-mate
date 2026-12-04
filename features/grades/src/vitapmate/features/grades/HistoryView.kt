@@ -43,7 +43,7 @@ internal fun HistoryView(
         isEmpty = { false },
         empty = {},
     ) { history ->
-        val insights = Settings.calculatedInsights
+        val insights = Settings.current.calculatedInsights
         val sessions = history.sessions.mapNotNull { session ->
             val courses = if (filter == null) session.courses else session.courses.filter { it.grade == filter }
             if (courses.isEmpty()) null else session to courses

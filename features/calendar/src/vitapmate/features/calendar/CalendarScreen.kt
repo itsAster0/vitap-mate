@@ -126,7 +126,7 @@ private fun CalendarContent(cal: AcademicCalendar) {
     }
 
     val list = rememberLazyListState()
-    val insights = Settings.calculatedInsights
+    val insights = Settings.current.calculatedInsights
     ScrollToTopOnReselect(list)
     LazyColumn(
         Modifier.fillMaxSize().testTag("calendar.list"),

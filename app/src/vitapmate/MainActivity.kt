@@ -23,15 +23,19 @@ import vitapmate.data.AppScope
 import vitapmate.data.attempt
 import vitapmate.data.coreFlow
 import vitapmate.core.PlatformCleanup
-import vitapmate.features.login.MailForwarding
 import vitapmate.data.offMain
 import vitapmate.data.Foreground
 import vitapmate.data.Gmail
 import vitapmate.data.Settings
+import vitapmate.features.account.CookieConsentDialog
+import vitapmate.features.account.HandoverSheet
+import vitapmate.features.account.RegnoSheet
 import vitapmate.features.docs.MessImportHost
 import vitapmate.features.docs.MessImport
 import vitapmate.features.docs.messFeature
+import vitapmate.features.settings.AppIcon
 import vitapmate.core.ThemeMode
+import vitapmate.ui.MailForwarding
 import vitapmate.ui.Palette
 import vitapmate.ui.AppTheme
 import kotlin.time.Duration.Companion.microseconds
@@ -72,7 +76,7 @@ class MainActivity : ComponentActivity() {
         // The splash leaves as soon as the first frame is drawn (nothing holds it): a quick fade
         // with the icon growing a little, even mid-animation.
         // An icon picked before the splash followed it.
-        if (savedInstanceState == null) AppScope.launch { AppIcon.syncSplash(this@MainActivity, AppIcon.current(this@MainActivity)) }
+        if (savedInstanceState == null) AppScope.launch { AppIcon.syncSplash(this@MainActivity, splashStyleOf(AppIcon.current(this@MainActivity))) }
         if (Build.VERSION.SDK_INT >= 31) {
             splashScreen.setOnExitAnimationListener { view ->
                 view.iconView?.animate()?.scaleX(1.15f)?.scaleY(1.15f)?.setDuration(180)?.start()
@@ -82,7 +86,8 @@ class MainActivity : ComponentActivity() {
         // Before the first frame (Android 15 is edge-to-edge anyway); the bars' icons follow the theme below.
         SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT).let { enableEdgeToEdge(it, it) }
         setContent {
-            val dark = when (Settings.themeMode) {
+            val s = Settings.current
+            val dark = when (s.themeMode) {
                 ThemeMode.SYSTEM -> isSystemInDarkTheme()
                 ThemeMode.LIGHT -> false
                 ThemeMode.DARK -> true
@@ -93,15 +98,15 @@ class MainActivity : ComponentActivity() {
                 enableEdgeToEdge(style, style)
                 onDispose {}
             }
-            val choice = Settings.colorChoice
-            AppTheme(dark, if (choice == Settings.WALLPAPER) null else Palette.entries.firstOrNull { it.name == choice } ?: Palette.Default, Settings.pureBlack) {
+            val choice = s.colorChoice
+            AppTheme(dark, if (choice == Settings.WALLPAPER) null else Palette.entries.firstOrNull { it.name == choice } ?: Palette.Default, s.pureBlack) {
                 // Every phone lays out as a 412 dp wide one, within 15% of its own display size;
                 // the font size stays the user's, and tablets keep their own density.
                 val config = LocalConfiguration.current
                 val own = LocalDensity.current
                 // Settings → Appearance → Display size scales that, or (System) leaves the phone's own.
                 val fitted = if (config.smallestScreenWidthDp >= 600) own.density else (own.density * config.smallestScreenWidthDp / 412f).coerceIn(own.density * 0.85f, own.density * 1.15f)
-                val density = if (Settings.displaySize == 0) own else Density(fitted * Settings.displaySize / 100f, own.fontScale)
+                val density = if (s.displaySize == 0) own else Density(fitted * s.displaySize / 100f, own.fontScale)
                 CompositionLocalProvider(LocalOpenRequest provides openRequest, LocalDensity provides density) {
                     App()
                     MessImportHost { openRequest.screen = messFeature.id }

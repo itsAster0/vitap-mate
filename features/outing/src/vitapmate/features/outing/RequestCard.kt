@@ -78,7 +78,7 @@ internal fun RequestCard(
         }
         if (request.`when`.isNotEmpty()) {
             // The trip: the first line at the start, the time away as a pill, the next line at the end.
-            val insights = Settings.calculatedInsights
+            val insights = Settings.current.calculatedInsights
             val away = request.`when`.firstOrNull { it.label == "Away" }
             val shownAway = away.takeIf { insights }
             val awayTone = if (request.standing == OutingStanding.APPROVED) tones.success else neutralTone

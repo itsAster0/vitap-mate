@@ -4,6 +4,7 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.vector.*
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.vector.PathNode
+import vitapmate.ui.MORE
 
 private val Black = SolidColor(Color.Black)
 

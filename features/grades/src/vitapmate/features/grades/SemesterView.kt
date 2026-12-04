@@ -55,7 +55,7 @@ internal fun SemesterView(
             empty = { EmptyView(Lucide.School, "No grades for this semester", Modifier.testTag("grades.empty")) },
             modifier = Modifier.weight(1f),
         ) { grades ->
-            val insights = Settings.calculatedInsights
+            val insights = Settings.current.calculatedInsights
             val summary = if (insights) remember(grades, history) { semesterSummary(grades.courses, history) } else null
             LazyColumn(
                 Modifier.fillMaxSize().testTag("grades.list.semester"),

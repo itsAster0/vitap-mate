@@ -34,7 +34,7 @@ while IFS= read -r f; do
         [ "$f" = "rust/$crate/Cargo.toml" ] && deny=true
       fi
       ;;
-    core/* | design/* | features/* | app/* | project.yaml | detekt.yml) kotlin=true ;;
+    core/* | design/* | widgets/* | features/* | app/* | project.yaml | detekt.yml) kotlin=true ;;
     extension/*) ext=true ;;
   esac
 done <<< "$files"

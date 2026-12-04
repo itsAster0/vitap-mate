@@ -80,7 +80,7 @@ private fun TimetableContent(tt: Timetable) {
     val now = rememberNow()
     val today by remember { derivedStateOf { istDay(now.value) } }
     val semester = SemesterChoice.selected
-    val insights = Settings.calculatedInsights
+    val insights = Settings.current.calculatedInsights
     // Bumped when the academic calendar arrives, so the days are read again with it.
     var calendars by remember { mutableIntStateOf(0) }
     LaunchedEffect(tt.updatedAt, semester, insights) { if (insights && orNull { AppCore.await().timetableCalendarIfOld(tt.semesterId) } == true) calendars++ }
@@ -89,7 +89,7 @@ private fun TimetableContent(tt: Timetable) {
     // Bumped when class histories arrive, so held classes show what VTOP posted.
     var histories by remember { mutableIntStateOf(0) }
     LaunchedEffect(tt.updatedAt, semester, today, calendars, insights) {
-        if (insights && Settings.autoRefresh && Histories.sync("timetable", tt.semesterId) { c, id -> c.staleAttendanceDetails(id, mondayOf(today), WINDOW) } > 0) histories++
+        if (insights && Settings.current.autoRefresh && Histories.sync("timetable", tt.semesterId) { c, id -> c.staleAttendanceDetails(id, mondayOf(today), WINDOW) } > 0) histories++
     }
     val extra by produceState<Extra?>(null, tt, today, semester, calendars, histories, insights) {
         value = flow("timetable.days") { id -> withContext(Dispatchers.IO) { loadExtra(id, tt, today, insights) } }

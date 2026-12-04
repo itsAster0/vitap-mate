@@ -4,10 +4,12 @@ modules:
   - app
   - core
   - design
+  - features/account
   - features/attendance
   - features/biometric
   - features/calendar
   - features/coursepage
+  - features/developer
   - features/docs
   - features/exams
   - features/grades
@@ -15,6 +17,8 @@ modules:
   - features/marks
   - features/outing
   - features/profile
+  - features/settings
   - features/timetable
   - features/vtop
   - features/wrapped
+  - widgets

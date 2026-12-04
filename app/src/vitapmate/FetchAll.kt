@@ -6,14 +6,14 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
-import vitapmate.data.Activity
+import vitapmate.data.AppCore
 import vitapmate.data.AppScope
-import vitapmate.data.attempt
 import vitapmate.data.OtpPrompt
+import vitapmate.data.attempt
+import vitapmate.data.enforceStoreCap
+import vitapmate.data.isRunning
 import vitapmate.core.SyncKind
 import vitapmate.core.SyncOutcome
-import vitapmate.data.AppCore
-import vitapmate.data.StoreCap
 import vitapmate.observability.flow
 
 /**
@@ -36,7 +36,7 @@ object FetchAll {
         AppScope.launch {
             // The page being fetched, from the activity entries the sync adds, or the OTP its sign-in waits for.
             val follow = launch {
-                AppStore.flow.map { Activity.of(it.activity) }.map { s -> s.running.lastOrNull { it.label.startsWith(LABEL) }?.label }.distinctUntilChanged().combine(OtpPrompt.challenge) { label, otp ->
+                AppStore.flow.map { view -> view.activity.lastOrNull { it.isRunning && it.label.startsWith(LABEL) }?.label }.distinctUntilChanged().combine(OtpPrompt.challenge) { label, otp ->
                     if (otp != null) "Waiting for the OTP…" else label?.let { "Fetching ${it.substringAfter(": ").replace('_', ' ')}…" }
                 }.collect { text -> text?.let { status = it } }
             }
@@ -50,7 +50,7 @@ object FetchAll {
                 // Signed out meanwhile: nothing to say.
                 SyncOutcome.CANCELLED -> null
             }
-            flow("store.after_fetch_all") { StoreCap.enforce(it) }
+            flow("store.after_fetch_all") { enforceStoreCap(it) }
         }
     }
 

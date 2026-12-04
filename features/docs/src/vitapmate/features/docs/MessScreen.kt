@@ -39,6 +39,7 @@ import vitapmate.ui.LocalContentPadding
 import vitapmate.ui.LocalOpenDetail
 import vitapmate.ui.Space
 import vitapmate.ui.formatDay
+import vitapmate.ui.monthName
 import vitapmate.ui.rememberNow
 
 /** Taps of "Later", so every view of the menu asks Rust again. */

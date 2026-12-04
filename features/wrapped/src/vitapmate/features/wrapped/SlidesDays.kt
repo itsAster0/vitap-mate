@@ -22,11 +22,9 @@ import vitapmate.core.WrappedPhase
 import vitapmate.core.WrappedReport
 import vitapmate.core.WrappedTitle
 import vitapmate.ui.Corners
+import vitapmate.ui.monthName
 
 // The semester day by day: the attendance mosaic and the attendance arc.
-
-/** "September" for 9. */
-private fun monthName(month: Int) = java.time.Month.of(month.coerceIn(1, 12)).getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.US)
 
 /** A percent as drawn: rounded up, as VTOP rounds. */
 private fun shown(percent: Double) = ceil(percent - 1e-9).toInt()

@@ -37,7 +37,7 @@ import vitapmate.ui.tappable
 internal fun MarksCard(course: MarksCourse, expanded: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
     val motion = MaterialTheme.motionScheme
-    val insights = Settings.calculatedInsights
+    val insights = Settings.current.calculatedInsights
     val name = course.name.ifBlank { course.code }
     val latest = if (insights) course.latest?.let { course.assessments.getOrNull(it) } else null
     val assessed = course.maxWeighted > 0

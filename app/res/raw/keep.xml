@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Resolved by name from the `widgets` module so widgets stay decoupled from `app`'s R class. -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@drawable/widget_*" />

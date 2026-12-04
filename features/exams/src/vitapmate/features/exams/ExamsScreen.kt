@@ -109,7 +109,7 @@ fun ExamsScreen() {
                     )
                 }
                 // How far through the shown exam: one segment per dated paper, written ones filled.
-                val insights = Settings.calculatedInsights
+                val insights = Settings.current.calculatedInsights
                 val shown = groups[pager.targetPage.coerceIn(0, groups.lastIndex)].papers.filter { it.day != null }
                 if (insights && shown.isNotEmpty()) {
                     val written = shown.count { it in done }

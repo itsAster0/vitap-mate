@@ -1,5 +1,7 @@
 package vitapmate.features.login
 
+import vitapmate.ui.OtpAutofill
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.*
 import androidx.compose.material3.*
@@ -9,6 +11,7 @@ import com.composables.icons.lucide.Forward
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Mail
 import vitapmate.core.OtpSource
+import vitapmate.core.SettingChange
 import vitapmate.data.Settings
 import vitapmate.observability.Log
 import vitapmate.ui.ConnectedChoice
@@ -39,7 +42,7 @@ fun OtpAutofillSheet(onDismiss: () -> Unit) {
                 selected,
                 onSelect = {
                     Log.info("ui.otp_autofill", "picked ${it.name.lowercase()}")
-                    Settings.otpSource = it
+                    Settings.set(SettingChange.OtpSource(it))
                 },
                 tag = "otp_autofill",
                 key = { it.name.lowercase() },

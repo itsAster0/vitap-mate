@@ -1,10 +1,22 @@
 package vitapmate
 
+import vitapmate.core.SettingChange
 import vitapmate.data.offMain
 import vitapmate.data.AppStore
 import vitapmate.data.demo
 import vitapmate.data.Settings
 import vitapmate.observability.Log
+import vitapmate.ui.CONNECTED_APPS
+import vitapmate.ui.Chevron
+import vitapmate.ui.GroupItem
+import vitapmate.ui.INBOX
+import vitapmate.ui.INSPECTOR
+import vitapmate.ui.ListGroup
+import vitapmate.ui.LocalNav
+import vitapmate.ui.MORE
+import vitapmate.ui.Page
+import vitapmate.ui.Route
+import vitapmate.ui.UPDATES
 import vitapmate.ui.rememberHaptics
 import vitapmate.ui.showToast
 import androidx.compose.foundation.background
@@ -166,13 +178,6 @@ fun sectionShape(index: Int): Shape = when (index) {
     else -> MaterialShapes.Cookie7Sided.toShape()
 }
 
-@Composable
-fun Chevron() = Icon(Lucide.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-
-/** A row's value on the right (e.g. the version), in the muted colour. */
-@Composable
-fun TrailingValue(text: String) = Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-
 /** The installed version name and code ("1.4.0 (52)"); none for a build without a name. */
 @Composable
 fun rememberAppVersion(): String? {
@@ -203,10 +208,10 @@ fun rememberDeveloperTaps(): () -> Unit {
             left == 0L -> {
                 taps[0] = 0
                 haptics.confirm()
-                if (Settings.developerEnabled) {
+                if (Settings.current.developerEnabled) {
                     showToast("Developer is already on", "")
                 } else {
-                    Settings.developerEnabled = true
+                    Settings.set(SettingChange.DeveloperEnabled(true))
                     Log.info("ui.settings", "developer on")
                     showToast("Developer is on", "Under Diagnostics in Settings.")
                 }

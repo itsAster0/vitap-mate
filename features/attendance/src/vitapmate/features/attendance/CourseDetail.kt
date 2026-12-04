@@ -94,7 +94,7 @@ internal fun CourseDetail(key: String, title: String? = null) {
     }
     PageScaffold(state, { page.refresh(if (title != null) "retry" else "pull") }, isEmpty = { false }, empty = {}, pullToRefresh = title == null) { detail ->
         val course = detail.course
-        val insights = Settings.calculatedInsights
+        val insights = Settings.current.calculatedInsights
         if (!insights && tab != DetailTab.Overview) tab = DetailTab.Overview
         LaunchedEffect(detail, tab, insights) {
             StateRegistry.report(
@@ -219,7 +219,7 @@ private fun Hero(course: AttendanceCourse, insights: Boolean, over: Boolean) {
                 )
                 Column(Modifier.weight(1f).padding(start = Space.md, bottom = Space.sm), horizontalAlignment = Alignment.End) {
                     if (insights) {
-                        (course.debarLine ?: course.advice(showSkip = Settings.effectiveSkipAdvice).takeIf { !over })?.let {
+                        (course.debarLine ?: course.advice(showSkip = Settings.current.effectiveSkipAdvice()).takeIf { !over })?.let {
                             Text(it, style = MaterialTheme.typography.titleSmallEmphasized.nums(fontWeight = FontWeight.Bold), color = ink, textAlign = TextAlign.End)
                         }
                         Text(standing.label, style = MaterialTheme.typography.labelMedium, color = ink.copy(alpha = 0.8f), textAlign = TextAlign.End)

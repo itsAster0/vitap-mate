@@ -4,6 +4,8 @@ import android.text.format.DateFormat
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import java.text.SimpleDateFormat
+import java.time.Month
+import java.time.format.TextStyle
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
@@ -53,6 +55,23 @@ fun compactMinutes(minutes: Int): String {
     val h = minutes / 60
     val m = minutes % 60
     return if (h == 0) "${m}m" else if (m == 0) "${h}h" else "${h}h ${m}m"
+}
+
+/** "November" for 11. */
+fun monthName(month: Int): String = Month.of(month.coerceIn(1, 12)).getDisplayName(TextStyle.FULL, Locale.US)
+
+/** Day of the month of an epoch day. */
+fun dayOfMonth(day: Int): Int = formatDay(day, "d").toInt()
+
+/** "just now", "5 min ago", "3 h ago", "2 d ago" for unix seconds [at]. */
+fun ago(at: Long): String {
+    val s = System.currentTimeMillis() / 1000 - at
+    return when {
+        s < 60 -> "just now"
+        s < 3600 -> "${s / 60} min ago"
+        s < 86_400 -> "${s / 3600} h ago"
+        else -> "${s / 86_400} d ago"
+    }
 }
 
 /** "Tomorrow", a weekday name within the coming week, else "Tue 6 Oct". */

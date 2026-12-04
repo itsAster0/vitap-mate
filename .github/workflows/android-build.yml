@@ -73,7 +73,7 @@ jobs:
       - name: Run detekt
         run: |
           curl -fLo detekt.jar "https://github.com/detekt/detekt/releases/download/v$DETEKT/detekt-cli-$DETEKT-all.jar"
-          java -jar detekt.jar --input app/src,core/src,design/src,features \
+          java -jar detekt.jar --input app/src,core/src,design/src,widgets/src,features \
             --excludes '**/VmateFfi.kt' --config detekt.yml --build-upon-default-config
   build-apk:
     name: Build APK

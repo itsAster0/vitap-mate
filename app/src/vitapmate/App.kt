@@ -16,17 +16,32 @@ import vitapmate.data.AppCore
 import vitapmate.data.AppScope
 import vitapmate.data.coreFlow
 import vitapmate.core.AppPhase
+import vitapmate.core.CustomRow
 import vitapmate.data.InspectorOpener
 import vitapmate.data.LocalInspector
 import vitapmate.data.attempt
+import vitapmate.features.developer.FlowScreen
+import vitapmate.features.docs.MessTimingsSheet
+import vitapmate.features.docs.messTimingsSummary
 import vitapmate.features.login.ChooseSemester
 import vitapmate.features.login.FetchOtpOverlay
 import vitapmate.features.login.LoginScreen
+import vitapmate.features.login.OtpAutofillSheet
+import vitapmate.features.settings.AppIcon
+import vitapmate.features.settings.LocalSettingsEnv
+import vitapmate.features.settings.SettingsEnv
 import vitapmate.observability.Log
+import vitapmate.ui.ACCOUNT
 import vitapmate.ui.DownloadFolderPrompt
 import vitapmate.ui.EmptyState
+import vitapmate.ui.INSIGHTS_SETTING
+import vitapmate.ui.LocalNav
 import vitapmate.ui.LocalOpenInsights
+import vitapmate.ui.LocalPage
 import vitapmate.ui.LocalSignIn
+import vitapmate.ui.LocalUser
+import vitapmate.ui.PageHost
+import vitapmate.ui.Route
 import vitapmate.ui.ToastHost
 
 /**
@@ -59,8 +74,47 @@ fun App() {
     }
     // Update priority 5: nothing of the app until it's updated.
     if (PlayUpdate.blocked) return UpdateRequired()
+    val settingsEnv = remember {
+        SettingsEnv(
+            classModeSupported = ClassMode::supported,
+            classModeGranted = ClassMode::granted,
+            allowClassMode = ClassMode::allow,
+            liveUpdatesSupported = LiveUpdates::supported,
+            liveUpdatesPromotable = LiveUpdates::promotable,
+            refreshLiveUpdates = { ctx, trigger -> LiveUpdates.refresh(ctx, trigger); LiveUpdates.outings(ctx, trigger) },
+            syncAvailable = BackgroundSync::available,
+            applySync = BackgroundSync::apply,
+            onInsightsChanged = { ctx ->
+                Widgets.refresh(ctx)
+                LiveUpdates.refresh(ctx, "settings.insights")
+                ClassMode.refresh(ctx, "classmode.insights")
+                CalendarSync.sync(ctx, "calendar.insights")
+            },
+            otpAutofillSheet = { onDismiss -> OtpAutofillSheet(onDismiss) },
+            messTimingsSummary = { messTimingsSummary() },
+            messTimingsSheet = { onDismiss -> MessTimingsSheet(onDismiss) },
+            extraCustomRow = { id ->
+                when (id) {
+                    CustomRow.CLASS_MODE -> ClassModeSetting()
+                    CustomRow.ASSISTANT -> AssistantSetting()
+                    CustomRow.CALENDAR -> CalendarSync.Setting()
+                    else -> Unit
+                }
+            },
+            navTabs = { navTabs },
+            tabChoices = tabChoices,
+            featureById = ::featureById,
+            featureAvailable = ::available,
+            messOrExamsId = MessOrExams.ID,
+            launcherForeground = R.drawable.ic_launcher_foreground,
+            launcherForegroundLight = R.drawable.ic_launcher_foreground_light,
+            splashStyle = ::splashStyleOf,
+        )
+    }
     CompositionLocalProvider(
         LocalNav provides nav,
+        LocalPage provides PageHost { title, tag, actions, content -> ShellPage(title, tag, actions, content) },
+        LocalSettingsEnv provides settingsEnv,
         LocalInspector provides InspectorOpener { nav.push(Route.FlowLog(it)) },
         LocalSignIn provides signIn,
         LocalOpenInsights provides {
@@ -106,3 +160,12 @@ private val AppPhase.user: String?
         is AppPhase.Onboarding -> user
         is AppPhase.Ready -> user
     }
+
+/** Android splash style resource for each [AppIcon]. */
+internal fun splashStyleOf(icon: AppIcon): Int = when (icon) {
+    AppIcon.Yellow -> 0
+    AppIcon.Orange -> R.style.Splash_Orange
+    AppIcon.Green -> R.style.Splash_Green
+    AppIcon.Blue -> R.style.Splash_Blue
+    AppIcon.White -> R.style.Splash_White
+}

@@ -23,17 +23,19 @@ import java.util.Locale
 import vitapmate.data.Activity
 import vitapmate.data.OtpPrompt
 import vitapmate.data.SemesterChoice
+import vitapmate.data.isRunning
+import vitapmate.data.problem
+import vitapmate.features.developer.ActivitySheet
+import vitapmate.features.settings.SemesterPickerSheet
 import vitapmate.ui.AppTheme
 import vitapmate.ui.Avatar
 import vitapmate.ui.Feature
+import vitapmate.ui.LocalUser
 import vitapmate.ui.PdfMenu
 import vitapmate.ui.rememberHaptics
 import vitapmate.ui.rememberNow
 import vitapmate.ui.seasonIcon
 import vitapmate.ui.shortSemesterName
-
-/** The signed-in username, for the avatar; null while unknown. */
-val LocalUser = staticCompositionLocalOf<String?> { null }
 
 /** "Refreshing attendance" as "Attendance": the spinner next to it already says it is loading, and the bar is short. */
 private fun thing(label: String) = label.removePrefix("Refreshing ").removePrefix("Loading ").replaceFirstChar { it.uppercase() }
@@ -47,9 +49,10 @@ private fun thing(label: String) = label.removePrefix("Refreshing ").removePrefi
 fun TabBarLead() {
     var activity by rememberSaveable { mutableStateOf(false) }
     val now by rememberNow()
-    val work = Activity.state
-    val running = work.running.lastOrNull()
-    val label = running?.let { thing(it.label) + (work.running.size - 1).let { more -> if (more > 0) " +$more" else "" } }
+    val entries = Activity.entries
+    val running = entries.lastOrNull { it.isRunning }
+    val runningCount = entries.count { it.isRunning }
+    val label = running?.let { thing(it.label) + (runningCount - 1).let { more -> if (more > 0) " +$more" else "" } }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
             Modifier.clip(MaterialTheme.shapes.large).clickable(onClickLabel = "show activity") { activity = true }.padding(horizontal = 8.dp, vertical = 6.dp).testTag("bar.activity"),
@@ -72,7 +75,7 @@ fun TabBarLead() {
                 }
             }
         }
-        AnimatedVisibility(work.offline && running == null, enter = scaleIn() + fadeIn(), exit = scaleOut() + fadeOut()) {
+        AnimatedVisibility(Activity.offline && running == null, enter = scaleIn() + fadeIn(), exit = scaleOut() + fadeOut()) {
             IconButton({ activity = true }, Modifier.testTag("bar.offline")) {
                 Icon(Lucide.CloudOff, "Offline", Modifier.size(20.dp), tint = AppTheme.tones.warning.base)
             }
@@ -89,8 +92,7 @@ fun TabBarLead() {
 @Composable
 fun ActivityTitle(title: String) {
     var activity by rememberSaveable { mutableStateOf(false) }
-    val work = Activity.state
-    val running = work.running.lastOrNull()?.label?.let(::thing)
+    val running = Activity.entries.lastOrNull { it.isRunning }?.label?.let(::thing)
     Box(Modifier.clip(MaterialTheme.shapes.large).clickable(onClickLabel = "show activity") { activity = true }.testTag("bar.activity")) {
         AnimatedContent(
             running,
@@ -124,10 +126,9 @@ fun AccountButton(feature: Feature?, onClick: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     val pdf = feature?.pdf
     val otp by OtpPrompt.challenge.collectAsState()
-    val work = Activity.state
     val dot = when {
         otp != null -> tones.accentTone.base
-        work.offline || work.recent.firstOrNull()?.problem != null -> tones.warning.base
+        Activity.latestFinished?.problem != null -> tones.warning.base
         else -> null
     }
     Box {

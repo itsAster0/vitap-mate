@@ -1,0 +1,15 @@
+# Home-screen and lock-screen widgets (Glance). Package stays `vitapmate` so manifest receiver names don't change.
+product:
+  type: lib
+  platforms: [android]
+
+apply:
+  - ../android-lib.module-template.yaml
+
+dependencies:
+  - //design
+  - androidx.glance:glance-appwidget:1.2.0
+
+settings:
+  android:
+    namespace: vitapmate.widgets

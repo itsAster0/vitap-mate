@@ -54,6 +54,7 @@ import vitapmate.ui.Tone
 import vitapmate.ui.ToneBadge
 import vitapmate.ui.clock
 import vitapmate.ui.formatDay
+import vitapmate.ui.monthName
 import vitapmate.ui.formatMinutes
 import vitapmate.ui.is24Hour
 import vitapmate.ui.isoWeekday
@@ -68,9 +69,6 @@ internal fun mealIcon(meal: Meal): ImageVector = when (meal) {
     Meal.SNACKS -> Lucide.Cookie
     Meal.DINNER -> Lucide.Moon
 }
-
-/** "November" for 11. */
-fun monthName(month: Int): String = formatDay(epochDay(2000, month, 1), "MMMM")
 
 /**
  * [menu] on sheet [sheetIndex] as the monthly mess menu: opens on today with all its meals, the

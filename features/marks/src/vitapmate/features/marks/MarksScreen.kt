@@ -151,7 +151,7 @@ private fun CourseList(courses: List<MarksCourse>, state: LazyListState, expande
         items(courses, key = { it.key }) { course ->
             MarksCard(course, course.key in expanded, onToggle = { onToggle(course) }, Modifier.animateItem())
         }
-        if (!Settings.calculatedInsights) item("insights.hint") { InsightsHint(Modifier.animateItem()) }
+        if (!Settings.current.calculatedInsights) item("insights.hint") { InsightsHint(Modifier.animateItem()) }
         item("updated") { UpdatedFooter() }
     }
 }

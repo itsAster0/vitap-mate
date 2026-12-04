@@ -156,7 +156,7 @@ private fun DayContent(
 ) = Column(Modifier.fillMaxWidth()) {
     val date = d.day.day
     val minuteNow = d.minuteNow
-    val insights = Settings.calculatedInsights
+    val insights = Settings.current.calculatedInsights
     when {
         d.done -> DaySummary(d.slots, d.labFats, d.isToday, showPosted = insights)
         d.current != null || d.next != null -> FocusCard(d, today, attendance, h24, onOpen, insights = insights)

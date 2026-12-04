@@ -1,0 +1,14 @@
+# Developer options, Inspector, flow logs, Activity and Sync history: depends on design (and through it core), never on another feature.
+product:
+  type: lib
+  platforms: [android]
+
+apply:
+  - ../../android-lib.module-template.yaml
+
+dependencies:
+  - //design
+
+settings:
+  android:
+    namespace: vitapmate.features.developer

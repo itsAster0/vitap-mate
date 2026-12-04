@@ -128,7 +128,7 @@ private fun Note(text: String) = Text(
 @Composable
 private fun AttendanceBox(record: AttendanceCourse, onClick: () -> Unit) {
     val tone = toneOf(record)
-    val skips = Settings.effectiveSkipAdvice
+    val skips = Settings.current.effectiveSkipAdvice()
     Row(
         Modifier.fillMaxWidth()
             .tappable(onClick, "Open attendance details", Role.Button, haptic = true)

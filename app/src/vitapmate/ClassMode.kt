@@ -17,6 +17,7 @@ import com.composables.icons.lucide.Lucide
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import vitapmate.core.SettingChange
 import vitapmate.data.AppCore
 import vitapmate.data.offMain
 import vitapmate.data.Foreground
@@ -27,7 +28,11 @@ import vitapmate.observability.Log
 import vitapmate.observability.flow
 import vitapmate.observability.logAction
 import vitapmate.ui.AppTheme
+import vitapmate.ui.GroupItem
+import vitapmate.ui.ItemSwitch
+import vitapmate.ui.ListGroup
 import vitapmate.ui.rememberHaptics
+import vitapmate.ui.rememberOnResume
 
 /**
  * Settings → In class (Android 10+, off by default): a Do Not Disturb rule of the app's own
@@ -53,7 +58,7 @@ object ClassMode {
         flow(flowName) { f ->
             val app = context.applicationContext
             Settings.load(app)
-            val on = Settings.classMode
+            val on = Settings.current.classMode
             val at = clockMs()
             val now = offMain("classmode", "timetable", f) { AppCore.await().now(f, at) }
             now?.let { offMain("classmode", "alarm", f) { LiveUpdates.alarm(app, it, at) } }
@@ -106,8 +111,9 @@ fun ClassModeSetting() {
     val granted by rememberOnResume(true) { ClassMode.granted(context) }
     LaunchedEffect(Foreground.resumes) { ClassMode.refresh(context, "classmode.settings") }
     val allow = { ClassMode.allow(context) }
+    val onNow = Settings.current.classMode
     val set = { on: Boolean ->
-        Settings.classMode = on
+        Settings.set(SettingChange.ClassMode(on))
         haptics.toggle(on)
         if (on && !granted) allow() else scope.launch { ClassMode.refresh(context, "classmode.settings") }
         scope.logAction("settings.class_mode", "ui.settings", "class mode ${if (on) "on" else "off"}")
@@ -118,11 +124,11 @@ fun ClassModeSetting() {
             "settings.class_mode",
             Lucide.BellOff,
             "Do Not Disturb is on during each class, and for an exam from reporting time until it ends",
-            onClick = { set(!Settings.classMode) },
-            trailing = { ItemSwitch(Settings.classMode, { set(it) }) },
-            on = Settings.classMode,
+            onClick = { set(!onNow) },
+            trailing = { ItemSwitch(onNow, { set(it) }) },
+            on = onNow,
         )
-        if (Settings.classMode && !granted) GroupItem(
+        if (onNow && !granted) GroupItem(
             "Allow Do Not Disturb access",
             "settings.class_mode.allow",
             Lucide.ExternalLink,

@@ -53,7 +53,7 @@ internal fun GradeDetailsPanel(course: GradeCourse, details: GradeDetails?, load
                 details.cutoffs.forEach { Cutoff(it, achieved = it.grade == course.grade) }
             }
         }
-        val insights = Settings.calculatedInsights
+        val insights = Settings.current.calculatedInsights
         if (!insights && details.grandTotal.isNotEmpty() && details.sections.size > 1) {
             Row(Modifier.fillMaxWidth().padding(top = Space.md), verticalAlignment = Alignment.CenterVertically) {
                 Label("Grand total", Modifier.weight(1f))

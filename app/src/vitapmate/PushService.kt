@@ -27,7 +27,7 @@ import vitapmate.core.HandoverEffect
 import vitapmate.core.HandoverEvent
 import vitapmate.core.HandoverStatus
 import vitapmate.core.KeyKind
-import vitapmate.data.HandoverConsent
+import vitapmate.data.Consent
 import vitapmate.core.LiveTopic
 import vitapmate.data.AppCore
 import vitapmate.data.offMain
@@ -43,6 +43,8 @@ import vitapmate.data.problemOf
 import vitapmate.data.toasts
 import vitapmate.observability.Log
 import vitapmate.observability.flow
+import vitapmate.ui.SETTINGS
+import vitapmate.ui.canNotify
 import vitapmate.ui.showToast
 
 /**
@@ -118,7 +120,7 @@ object Push {
 
     private suspend fun answer(requestId: String, attemptId: ULong) =
         flow("push.session_request") { f ->
-            val limit = Settings.tunable(TunableKey.SESSION_ANSWER) + Settings.tunable(TunableKey.COOKIE_ASK)
+            val limit = Settings.current.tunable(TunableKey.SESSION_ANSWER) + Settings.current.tunable(TunableKey.COOKIE_ASK)
             val result = attempt { withContext(Dispatchers.IO) { AppCore.await().answerHandover(f, requestId, attemptId, limit.toUInt()) } }
             Log.info("push", "session request", f, mapOf("answered" to "${result.isSuccess}", "error" to (result.exceptionOrNull()?.let { it::class.simpleName } ?: "-")))
             // On screen, say so: the app waiting on it only times out.
@@ -200,7 +202,7 @@ object Push {
     private val watching = AtomicBoolean(false)
 
     /**
-     * Each approved answer's progress ([HandoverConsent.statuses]) as one notification per
+     * Each approved answer's progress ([Consent.handoverStatuses]) as one notification per
      * request: sending, then signed in or why not. Statuses of requests not approved on this
      * phone are ignored. Once per process.
      */
@@ -209,7 +211,7 @@ object Push {
         val app = context.applicationContext
         AppScope.launch {
             val approved = mutableMapOf<String, HandoverAsker?>()
-            HandoverConsent.statuses.collect { (requestId, status) ->
+            Consent.handoverStatuses.collect { (requestId, status) ->
                 if (status is HandoverStatus.Fetching) approved[requestId] = status.asker
                 if (requestId !in approved) return@collect
                 val who = approved[requestId]?.keyLabel ?: "A connected app"
@@ -251,8 +253,7 @@ object Push {
         NotificationManagerCompat.from(context).notify(id, n.build())
     }
 
-    internal fun canNotify(context: Context) =
-        Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+    private fun canNotify(context: Context) = context.canNotify()
 
     /** A session request while the app is away: tapping opens the app, which asks ([HandoverEvent.Tapped]). */
     private fun connectedAppsChannel(context: Context) = context.getSystemService(NotificationManager::class.java)

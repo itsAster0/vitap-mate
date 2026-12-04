@@ -17,6 +17,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 import vitapmate.ui.AppTheme
+import vitapmate.ui.dayOfMonth
 import vitapmate.ui.formatDay
 import vitapmate.ui.nums
 import vitapmate.ui.rememberPillEdges
@@ -98,6 +99,3 @@ fun WeekStrip(dates: List<Int>, today: Int, selectedDay: Int, position: () -> Fl
         }
     }
 }
-
-/** Day of the month of an epoch day. */
-fun dayOfMonth(day: Int): Int = formatDay(day, "d").toInt()

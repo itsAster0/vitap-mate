@@ -42,13 +42,17 @@ import vitapmate.observability.Log
 import vitapmate.observability.flow
 import vitapmate.observability.logAction
 import vitapmate.ui.AppTheme
+import vitapmate.ui.Chevron
 import vitapmate.ui.EmptyView
+import vitapmate.ui.GroupItem
+import vitapmate.ui.INBOX
+import vitapmate.ui.LocalNav
+import vitapmate.ui.Page
+import vitapmate.ui.Route
 import vitapmate.ui.clock
 import vitapmate.ui.formatDay
 import vitapmate.ui.is24Hour
 import vitapmate.ui.tappable
-
-const val INBOX = "inbox"
 
 /**
  * A screen to open from outside (a change notification, a launcher shortcut); the shell opens it

@@ -10,6 +10,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import vitapmate.core.ClassUp
+import vitapmate.core.SettingChange
 import vitapmate.data.AppCore
 import vitapmate.data.AppScope
 import vitapmate.data.offMain
@@ -37,8 +38,8 @@ class ClassTile : TileService() {
                 Settings.load(app)
                 AppCore.start(app)
                 if (toggle && ClassMode.supported()) {
-                    val on = !Settings.classMode
-                    Settings.classMode = on
+                    val on = !Settings.current.classMode
+                    Settings.set(SettingChange.ClassMode(on))
                     Log.info("classmode", "tile", f, mapOf("on" to "$on"))
                     if (on && !withContext(Dispatchers.IO) { ClassMode.granted(app) }) allow() else ClassMode.refresh(app, "classmode.tile")
                 }
@@ -48,7 +49,7 @@ class ClassTile : TileService() {
                 tile.label = "In class"
                 tile.state = when {
                     !ClassMode.supported() -> Tile.STATE_UNAVAILABLE
-                    Settings.classMode -> Tile.STATE_ACTIVE
+                    Settings.current.classMode -> Tile.STATE_ACTIVE
                     else -> Tile.STATE_INACTIVE
                 }
                 if (Build.VERSION.SDK_INT >= 29) tile.subtitle = next ?: "No more classes today"

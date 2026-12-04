@@ -1,5 +1,7 @@
 package vitapmate.features.login
 
+import vitapmate.ui.MailForwarding
+
 import vitapmate.data.attempt
 import android.os.Handler
 import android.os.Looper

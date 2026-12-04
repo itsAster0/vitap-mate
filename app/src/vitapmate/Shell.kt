@@ -27,13 +27,47 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 import vitapmate.core.SettingsPage
 import vitapmate.data.Foreground
+import vitapmate.features.account.AccountScreen
+import vitapmate.features.account.ConnectedAppsScreen
+import vitapmate.features.account.ConnectionScreen
+import vitapmate.features.developer.ActivityScreen
+import vitapmate.features.developer.DeveloperHost
+import vitapmate.features.developer.DeveloperScreen
+import vitapmate.features.developer.FlowScreen
+import vitapmate.features.developer.InspectorScreen
+import vitapmate.features.developer.SyncHistoryScreen
+import vitapmate.features.developer.UpdatePreviewKind
+import vitapmate.features.settings.BackgroundSyncSetting
+import vitapmate.features.settings.SettingsPageScreen
+import vitapmate.features.settings.SettingsScreen
+import vitapmate.features.settings.TabsScreen
+import vitapmate.features.settings.rememberSettingsRows
+import vitapmate.features.settings.rememberSwitchEffects
 import vitapmate.observability.Log
 import vitapmate.observability.StateRegistry
+import vitapmate.ui.ACCOUNT
+import vitapmate.ui.ACTIVITY
+import vitapmate.ui.ACTIVITY_HISTORY
+import vitapmate.ui.CONNECTED_APPS
+import vitapmate.ui.CONNECTION
+import vitapmate.ui.DEVELOPER
 import vitapmate.ui.DetailOpener
+import vitapmate.ui.INBOX
+import vitapmate.ui.INSIGHTS_SETTING
+import vitapmate.ui.INSPECTOR
 import vitapmate.ui.LocalContentPadding
+import vitapmate.ui.LocalNav
 import vitapmate.ui.LocalOpenDetail
+import vitapmate.ui.LocalRoute
 import vitapmate.ui.LocalTabReselect
+import vitapmate.ui.MORE
+import vitapmate.ui.Nav
 import vitapmate.ui.NavBarSpace
+import vitapmate.ui.Page
+import vitapmate.ui.Route
+import vitapmate.ui.SETTINGS
+import vitapmate.ui.SYNC_HISTORY
+import vitapmate.ui.UPDATES
 
 /** Entry in [NavDisplay]: all bar tabs share [Tabs] (gliding in [HorizontalPager]); pushed screens are [Single]. */
 private sealed interface DisplayEntry {
@@ -316,8 +350,28 @@ private fun Entry(route: Route, tabStates: SaveableStateHolder) {
             INSPECTOR -> InspectorScreen()
             ACTIVITY -> ActivityScreen()
             ACTIVITY_HISTORY -> ActivityScreen(showOlder = true)
-            SYNC_HISTORY -> SyncHistoryScreen()
-            DEVELOPER -> DeveloperScreen()
+            SYNC_HISTORY -> SyncHistoryScreen(BackgroundSync::nextRunAt) { details -> BackgroundSyncSetting(details) }
+            DEVELOPER -> {
+                val context = LocalContext.current
+                val rows = rememberSettingsRows(SettingsPage.DEVELOPER)
+                val onSwitch = rememberSwitchEffects()
+                DeveloperScreen(
+                    DeveloperHost(
+                        rows = rows,
+                        onSwitch = onSwitch,
+                        onSyncNow = { BackgroundSync.runNow(context) },
+                        onTestNotification = { BackgroundSync.notifyTest(context) },
+                        onPreviewLiveUpdates = { LiveUpdates.preview(context) },
+                        onPreviewUpdate = { kind ->
+                            when (kind) {
+                                UpdatePreviewKind.AVAILABLE -> PlayUpdate.preview(UpdatePill.Available)
+                                UpdatePreviewKind.READY -> PlayUpdate.preview(UpdatePill.Ready)
+                                UpdatePreviewKind.BLOCKED -> PlayUpdate.preview(null, blocked = true)
+                            }
+                        },
+                    ),
+                )
+            }
             ACCOUNT -> AccountScreen()
             CONNECTED_APPS -> ConnectedAppsScreen()
             CONNECTION -> ConnectionScreen()

@@ -31,6 +31,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import vitapmate.core.CalendarRow
+import vitapmate.core.SettingChange
 import vitapmate.core.SyncEvent
 import vitapmate.data.AppCore
 import vitapmate.data.offMain
@@ -42,6 +43,9 @@ import vitapmate.observability.Log
 import vitapmate.observability.flow
 import vitapmate.observability.logAction
 import vitapmate.ui.AppTheme
+import vitapmate.ui.GroupItem
+import vitapmate.ui.ItemSwitch
+import vitapmate.ui.ListGroup
 import vitapmate.ui.Palette
 import vitapmate.ui.rememberHaptics
 
@@ -66,13 +70,13 @@ object CalendarSync {
 
     /** Brings the calendar in step with the cache; off (and logged) once the permission is gone. */
     suspend fun sync(context: Context, flowName: String = "calendar.sync", unattended: Boolean = false) {
-        if (!Settings.calendarSync) return
+        if (!Settings.current.calendarSync) return
         val app = context.applicationContext
         flow(flowName, unattended) { f ->
             offMain("calendar", "sync", f) {
                 lock.withLock {
                     if (!granted(app)) {
-                        Settings.calendarSync = false
+                        Settings.set(SettingChange.CalendarSync(false))
                         return@withLock Log.warn("calendar", "permission revoked, turned off", f)
                     }
                     val c = attempt { AppCore.await() }
@@ -166,8 +170,9 @@ object CalendarSync {
         var refused by remember { mutableStateOf(false) }
         // Read again on return from the system setting.
         val allowed = remember(Foreground.resumes) { granted(context) }
+        val onNow = Settings.current.calendarSync
         val turn = { on: Boolean ->
-            Settings.calendarSync = on
+            Settings.set(SettingChange.CalendarSync(on))
             haptics.toggle(on)
             scope.launch { if (on) sync(context) else remove(context) }
             scope.logAction("settings.calendar_sync", "ui.settings", "calendar sync ${if (on) "on" else "off"}")
@@ -185,9 +190,9 @@ object CalendarSync {
                 "settings.calendar_sync",
                 Lucide.CalendarSyncIcon,
                 if (refused && !allowed) "Stays off without calendar access" else "Classes for the next two weeks, exams and holidays, in Google Calendar and on your watch",
-                onClick = { set(!Settings.calendarSync) },
-                trailing = { ItemSwitch(Settings.calendarSync, { set(it) }) },
-                on = Settings.calendarSync,
+                onClick = { set(!onNow) },
+                trailing = { ItemSwitch(onNow, { set(it) }) },
+                on = onNow,
             )
             if (refused && !allowed) GroupItem(
                 "Allow calendar access",

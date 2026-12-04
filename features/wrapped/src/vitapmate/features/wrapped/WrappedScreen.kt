@@ -37,6 +37,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import vitapmate.core.Core
+import vitapmate.core.SettingChange
 import vitapmate.core.WrappedReport
 import vitapmate.data.AppCore
 import vitapmate.data.BiometricFetch
@@ -106,7 +107,7 @@ internal fun WrappedScreen() {
             phase = Phase.Done
             return@LaunchedEffect
         }
-        if (semester !in Settings.wrappedSeen) Settings.wrappedSeen += semester
+        if (semester !in Settings.current.wrappedSeen) Settings.set(SettingChange.WrappedSeen((Settings.current.wrappedSeen + semester).distinct().sorted()))
         flow("wrapped.open") { f ->
             var problem: Problem? = null
             /** Reads the cache again; a failure (a Rust panic) keeps the story on screen, else shows Unexpected. */
@@ -263,7 +264,10 @@ private fun Story(report: WrappedReport, semester: String, name: String?, campus
     val state = remember(semester) { StoryState() }
     val at = index.coerceIn(0, slides.lastIndex)
     val slide = slides[at]
-    var privacy by remember(semester) { mutableStateOf(Privacy(semester in Settings.wrappedHideGrades, Settings.wrappedHideName, Settings.wrappedHideHostel)) }
+    var privacy by remember(semester) {
+        val s = Settings.current
+        mutableStateOf(Privacy(semester in s.wrappedHideGrades, s.wrappedHideName, s.wrappedHideHostel))
+    }
     var sharing by remember { mutableStateOf<Slide?>(null) }
     var capture by remember { mutableStateOf<Capture?>(null) }
     LaunchedEffect(slide.name, slides.size) {
@@ -276,9 +280,11 @@ private fun Story(report: WrappedReport, semester: String, name: String?, campus
     }
     fun keep(p: Privacy) {
         privacy = p
-        Settings.wrappedHideGrades = if (p.grades) Settings.wrappedHideGrades + semester else Settings.wrappedHideGrades - semester
-        Settings.wrappedHideName = p.name
-        Settings.wrappedHideHostel = p.hostel
+        val current = Settings.current.wrappedHideGrades.toSet()
+        val next = (if (p.grades) current + semester else current - semester).sorted()
+        Settings.set(SettingChange.WrappedHideGrades(next))
+        Settings.set(SettingChange.WrappedHideName(p.name))
+        Settings.set(SettingChange.WrappedHideHostel(p.hostel))
     }
     /** Draws [target] as a share image (as [privacy] says) and hands it to [use] in flow `wrapped.<action>`; a failure shows a toast. */
     fun export(target: Slide, wallpaper: Boolean, action: String, use: suspend (ImageBitmap, String) -> Unit) {

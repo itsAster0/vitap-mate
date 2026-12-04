@@ -46,7 +46,7 @@ fun AttendanceScreen() {
     var filter by rememberSaveable { mutableStateOf(Kind.All) }
     var open by rememberSaveable { mutableStateOf<String?>(null) }
     var skipDay by rememberSaveable { mutableStateOf(false) }
-    val insights = Settings.calculatedInsights
+    val insights = Settings.current.calculatedInsights
     // After each fetch of the summary, histories that fell behind it are fetched again in the
     // background; the refresh spinner doesn't wait. A newer refresh cancels the last run.
     val fresh = (page.state as? PageState.Ready)?.takeIf { it.activity !is PageActivity.Refreshing }?.updatedAt
@@ -138,8 +138,8 @@ private fun List<AttendanceCourse>.of(kind: Kind) = when (kind) {
 @Composable
 private fun CourseList(courses: List<AttendanceCourse>, state: LazyListState, outlook: Map<String, AttendancePlan>, onOpen: (String) -> Unit, modifier: Modifier) {
     val scope = rememberCoroutineScope()
-    val insights = Settings.calculatedInsights
-    val showSkip = Settings.effectiveSkipAdvice
+    val insights = Settings.current.calculatedInsights
+    val showSkip = Settings.current.effectiveSkipAdvice()
     LazyColumn(
         modifier.fillMaxSize(),
         state,

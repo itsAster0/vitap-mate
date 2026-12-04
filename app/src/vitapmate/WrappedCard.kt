@@ -21,6 +21,8 @@ import vitapmate.data.coreFlow
 import vitapmate.features.wrapped.wrappedFeature
 import vitapmate.observability.Log
 import vitapmate.ui.AppTheme
+import vitapmate.ui.LocalNav
+import vitapmate.ui.Route
 import vitapmate.ui.formatDay
 import vitapmate.ui.heroCookie
 import vitapmate.ui.tappable
@@ -36,7 +38,7 @@ fun WrappedCard() {
     val nav = LocalNav.current
     // Read again after each VTOP run (a calendar that arrives while More is open), like the
     // Changes count; Settings.wrappedSeen is state, so opening Wrapped turns the card into the row.
-    val last = Activity.state.recent.firstOrNull()?.flow
+    val last = Activity.latestFinished?.flow
     val report by produceState<WrappedReport?>(null, SemesterChoice.selected, last) {
         value = attempt {
             coreFlow("more.wrapped", Core::cachedWrapped)
@@ -50,7 +52,7 @@ fun WrappedCard() {
     val tones = AppTheme.tones
     val open = { nav.push(Route.Screen(wrappedFeature.id)) }
     val outer = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
-    if (r.semesterId in Settings.wrappedSeen) {
+    if (r.semesterId in Settings.current.wrappedSeen) {
         Row(
             outer.height(60.dp).clip(CircleShape).background(tones.accentTone.subtle).heroCookie()
                 .tappable(open, "${r.semesterName} wrapped", Role.Button)

@@ -1,5 +1,7 @@
 package vitapmate.features.login
 
+import vitapmate.ui.MailForwarding
+
 import vitapmate.ui.copyText
 import android.content.Context
 import androidx.compose.foundation.background
@@ -35,6 +37,7 @@ import vitapmate.core.GmailConfirmation
 import vitapmate.core.SetupStep
 import vitapmate.ui.nums
 import vitapmate.ui.AppTheme
+import vitapmate.ui.ago
 import vitapmate.ui.Button
 import vitapmate.ui.ButtonVariant
 import vitapmate.ui.Dot
@@ -497,15 +500,4 @@ internal fun Step(
 
 internal fun copy(context: Context, label: String, text: String) {
     if (context.copyText(label, text)) MailForwarding.note("Copied", label)
-}
-
-/** "just now", "5 min ago", "3 h ago", "2 d ago" for unix seconds [at]. */
-fun ago(at: Long): String {
-    val s = System.currentTimeMillis() / 1000 - at
-    return when {
-        s < 60 -> "just now"
-        s < 3600 -> "${s / 60} min ago"
-        s < 86_400 -> "${s / 3600} h ago"
-        else -> "${s / 86_400} d ago"
-    }
 }

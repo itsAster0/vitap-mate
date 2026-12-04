@@ -206,7 +206,7 @@ run = 'bun fastlane/notes.ts "${usage_since:-}"'
 
 [tasks.detekt]
 description = "Lint the Kotlin with detekt (brew install detekt): detekt.yml on top of the defaults, as CI runs it"
-run = "detekt --input app/src,core/src,design/src,features --excludes '**/VmateFfi.kt' --config detekt.yml --build-upon-default-config"
+run = "detekt --input app/src,core/src,design/src,widgets/src,features --excludes '**/VmateFfi.kt' --config detekt.yml --build-upon-default-config"
 
 # The adb tasks below use the SDK's adb ($ANDROID_HOME, else ~/Library/Android/sdk), which
 # talks to the device in $ANDROID_SERIAL when it is set.

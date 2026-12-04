@@ -15,13 +15,14 @@ import com.composables.icons.lucide.Columns3
 import com.composables.icons.lucide.ListTodo
 import com.composables.icons.lucide.Lucide
 import kotlinx.coroutines.launch
-import vitapmate.data.Settings
+import vitapmate.core.SettingChange
 import vitapmate.core.TimetableViewMode
+import vitapmate.data.Settings
 import vitapmate.observability.Log
 import vitapmate.observability.flow
 
 /** The saved view ([Settings.timetableView]). */
-fun timetableViewMode(): TimetableViewMode = Settings.timetableView
+fun timetableViewMode(): TimetableViewMode = Settings.current.timetableView
 
 /**
  * Top bar action that flips between the agenda and the weekly grid; the icon shows the view
@@ -42,7 +43,7 @@ fun TimetableViewToggleButton() {
             scope.launch {
                 flow("timetable.toggle") { id ->
                     val next = if (current == TimetableViewMode.AGENDA) TimetableViewMode.WEEKLY else TimetableViewMode.AGENDA
-                    Settings.timetableView = next
+                    Settings.set(SettingChange.TimetableView(next))
                     Log.info("ui.timetable", "view ${next.name.lowercase()}", id, mapOf("view" to next.name.lowercase()))
                 }
             }

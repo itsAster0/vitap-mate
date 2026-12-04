@@ -15,6 +15,7 @@ import vitapmate.core.TimetableDay
 import vitapmate.ui.AppTheme
 import vitapmate.ui.Tone
 import vitapmate.ui.clock
+import vitapmate.ui.dayOfMonth
 import vitapmate.ui.formatDay
 import vitapmate.ui.nums
 

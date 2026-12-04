@@ -17,6 +17,7 @@ import vitapmate.core.CalendarDay
 import vitapmate.core.CalendarMark
 import vitapmate.core.CalendarMonth
 import vitapmate.ui.AppTheme
+import vitapmate.ui.dayOfMonth
 import vitapmate.ui.formatDay
 import vitapmate.ui.nums
 import vitapmate.ui.tappable
@@ -127,7 +128,7 @@ private fun DayCell(
             Alignment.Center,
         ) {
             Text(
-                "${dayOfMonth(day)}",
+                "${dayOfMonth(day.day)}",
                 style = MaterialTheme.typography.bodyMedium.nums(
                     fontWeight = if (isToday) FontWeight.Bold else FontWeight.Medium,
                     color = when {
@@ -141,5 +142,3 @@ private fun DayCell(
         }
     }
 }
-
-private fun dayOfMonth(day: CalendarDay) = day.date.takeLast(2).toInt()

@@ -59,7 +59,7 @@ fun BiometricScreen() {
             firstPage = page
             return@LaunchedEffect
         }
-        if (!Settings.autoRefresh) return@LaunchedEffect
+        if (!Settings.current.autoRefresh) return@LaunchedEffect
         snapshotFlow { page.state }.first { it !is PageState.Loading } as? PageState.Ready ?: return@LaunchedEffect
         if (orNull { coreFlow("biometric.pick") { c, f -> c.biometricRefetch(f, day) } } == true) page.refresh("pick", user = false)
     }

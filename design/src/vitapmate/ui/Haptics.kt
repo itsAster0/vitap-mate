@@ -33,7 +33,7 @@ class Haptics(private val view: View) {
     fun open() = play(H.CONTEXT_CLICK)
 
     private fun play(constant: Int) {
-        if (Settings.haptics) view.performHapticFeedback(constant)
+        if (Settings.current.haptics) view.performHapticFeedback(constant)
     }
 }
 

@@ -13,6 +13,7 @@ import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
 import androidx.compose.runtime.mutableStateOf
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import java.io.File
 import java.io.InputStream
 import java.util.concurrent.atomic.AtomicReference
@@ -150,6 +151,20 @@ object Docs {
 
     /** Where [doc]'s file is; null while it is still in app storage from before. */
     fun uriOf(doc: Doc): Uri? = doc.uri?.let(Uri::parse)
+
+    /**
+     * [doc]'s content URI in the download folder, shared as is; a plain file (Android 9 and older,
+     * when the public Downloads wasn't writable) goes through the app's FileProvider instead.
+     * Null while the document is still being moved there from app storage.
+     */
+    fun shareableUriOf(context: Context, doc: Doc): Uri? = uriOf(doc)?.let { uri ->
+        val path = uri.path
+        if (uri.scheme == "file" && path != null) FileProvider.getUriForFile(context, "${context.packageName}.logs", File(path)) else uri
+    }
+
+    /** MIME type inferred from [fileName]'s extension, else [fallback], else `application/octet-stream`. */
+    fun mimeOf(fileName: String, fallback: String? = null): String =
+        MimeTypeMap.getSingleton().getMimeTypeFromExtension(fileName.substringAfterLast('.', "").lowercase()) ?: fallback ?: "application/octet-stream"
 
     /** [doc]'s file in the download folder, to read. */
     private fun fileOf(doc: Doc): Uri = uriOf(doc) ?: error("not in the download folder yet")
@@ -396,9 +411,6 @@ object Docs {
             }
         }
     }
-
-    private fun mimeOf(fileName: String, fallback: String?): String =
-        MimeTypeMap.getSingleton().getMimeTypeFromExtension(fileName.substringAfterLast('.', "").lowercase()) ?: fallback ?: "application/octet-stream"
 
     private suspend fun add(name: String, mime: String?, source: String, id: String?, flow: String?, size: Long, open: () -> InputStream): Doc {
         val fileName = fileNameOf(name, mime)

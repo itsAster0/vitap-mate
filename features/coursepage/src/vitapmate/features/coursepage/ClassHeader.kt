@@ -37,7 +37,7 @@ internal fun ClassHeader(view: CourseView, today: Int, onSwitch: (() -> Unit)?, 
     val section = view.sections.firstOrNull { it.classId == view.selected } ?: return
     val scheme = MaterialTheme.colorScheme
     val tones = AppTheme.tones
-    val insights = Settings.calculatedInsights
+    val insights = Settings.current.calculatedInsights
     val lectures = view.plan?.lectures.orEmpty()
     Column(
         modifier.fillMaxWidth().clip(MaterialTheme.shapes.extraLarge).background(tones.accentTone.subtle).heroCookie()

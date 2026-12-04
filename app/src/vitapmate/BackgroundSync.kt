@@ -35,14 +35,14 @@ import vitapmate.core.SyncKind
 import vitapmate.data.AppCore
 import vitapmate.data.AppScope
 import vitapmate.data.Settings
-import vitapmate.data.StoreCap
 import vitapmate.data.coreFlow
-import vitapmate.features.login.MailForwarding
-import vitapmate.features.login.OtpAutofill
+import vitapmate.data.enforceStoreCap
 import vitapmate.core.activitySave
 import vitapmate.observability.Inspector
 import vitapmate.observability.Log
 import vitapmate.observability.flow
+import vitapmate.ui.MailForwarding
+import vitapmate.ui.OtpAutofill
 
 /**
  * Settings → Background sync: a WorkManager job every [Settings.syncHours] (on a network) that
@@ -66,11 +66,11 @@ object BackgroundSync {
     /** Schedules or cancels the job to match the settings; call after any of them changes. */
     fun apply(context: Context) {
         val work = WorkManager.getInstance(context)
-        if (!Settings.backgroundSync) {
+        if (!Settings.current.backgroundSync) {
             work.cancelUniqueWork(WORK)
             return
         }
-        val hours = Settings.syncHours.toLong()
+        val hours = Settings.current.syncHours.toLong()
         val request = PeriodicWorkRequestBuilder<SyncWorker>(hours, TimeUnit.HOURS)
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             .setInitialDelay(hours, TimeUnit.HOURS)
@@ -194,7 +194,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         val app = applicationContext
         Settings.load(app)
         AppCore.start(app)
-        if (!Settings.backgroundSync) {
+        if (!Settings.current.backgroundSync) {
             Log.info("sync", "skipped: background sync is off")
             return Result.success()
         }
@@ -222,7 +222,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             val notified = if (posted) batch.changes.size else 0
             Log.info("sync", "background done", f, mapOf("outcome" to result.outcome.name.lowercase(), "fetched" to "${result.fetched}", "notified" to "$notified"))
             withContext(Dispatchers.IO) { activitySave(app.cacheDir.path, Inspector.startedAt) }
-            StoreCap.enforce(f)
+            enforceStoreCap(f)
         }
         return Result.success()
     }

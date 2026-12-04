@@ -1,5 +1,8 @@
 package vitapmate.features.login
 
+import vitapmate.ui.MailForwarding
+import vitapmate.ui.ForwardingFeedback
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*

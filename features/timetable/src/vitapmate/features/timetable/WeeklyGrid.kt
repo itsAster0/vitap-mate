@@ -28,6 +28,7 @@ import vitapmate.ui.AppTheme
 import vitapmate.ui.LocalContentPadding
 import vitapmate.ui.PressScale
 import vitapmate.ui.clock
+import vitapmate.ui.dayOfMonth
 import vitapmate.ui.isoWeekday
 import vitapmate.ui.nums
 

@@ -10,6 +10,7 @@ import kotlinx.coroutines.withContext
 import vitapmate.core.Core
 import vitapmate.core.GmailAccount
 import vitapmate.core.OtpSource
+import vitapmate.core.SettingChange
 import vitapmate.core.GmailClient
 import vitapmate.core.GmailError as CoreGmailException
 import vitapmate.core.SyncResume
@@ -92,7 +93,7 @@ object Gmail {
             val saved = mapErrors { AppCore.await().gmailConnect(flow, client.raw, regno) }
             Account(saved).also {
                 account = it
-                Settings.otpSource = OtpSource.GMAIL
+                Settings.set(SettingChange.OtpSource(OtpSource.GMAIL))
                 AppCore.await().syncHealthResumeIf(flow, SyncResume.GMAIL)
             }
         } finally {

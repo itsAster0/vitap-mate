@@ -60,7 +60,7 @@ object LiveUpdates {
     fun promotable(context: Context): Boolean =
         Build.VERSION.SDK_INT >= 36 && context.getSystemService(NotificationManager::class.java).canPostPromotedNotifications()
 
-    private fun allowed(context: Context) = supported() && Settings.liveUpdates &&
+    private fun allowed(context: Context) = supported() && Settings.current.liveUpdates &&
         context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
     /** Brings the class update and its alarm in step with the setting and Rust's `now`. */

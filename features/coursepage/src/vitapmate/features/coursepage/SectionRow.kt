@@ -30,7 +30,7 @@ import vitapmate.ui.tappable
 internal fun SectionRow(section: CourseSection, selected: Boolean, onPress: () -> Unit, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
     val accent = AppTheme.tones.accentTone
-    val mine = Settings.calculatedInsights && section.mine
+    val mine = Settings.current.calculatedInsights && section.mine
     Card(
         modifier.fillMaxWidth()
             .tappable(onPress, section.faculty, Role.Button, haptic = true, pressedScale = 0.98f)

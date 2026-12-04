@@ -49,7 +49,7 @@ fun GradesScreen() {
     var shown by remember { mutableStateOf<Grades?>(null) }
     val details = remember { Details() }
     val planner = remember { Planner() }
-    val insights = Settings.calculatedInsights
+    val insights = Settings.current.calculatedInsights
     val views = if (insights) View.entries else listOf(View.Semester, View.History)
     if (view !in views) view = View.Semester
     val pager = rememberSyncedPager(views, view) { to ->

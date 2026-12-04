@@ -22,6 +22,9 @@ import vitapmate.features.timetable.timetableFeature
 import vitapmate.features.vtop.vtopFeature
 import vitapmate.features.wrapped.wrappedFeature
 import vitapmate.ui.Feature
+import vitapmate.ui.INSPECTOR
+import vitapmate.ui.MORE
+import vitapmate.ui.SETTINGS
 
 /** More's sections, three features to a row. */
 val featureGroups: List<Pair<String, List<Feature>>> = listOf(
@@ -39,12 +42,6 @@ val featureGroups: List<Pair<String, List<Feature>>> = listOf(
 val features: List<Feature> = featureGroups.flatMap { it.second } + wrappedFeature
 
 /** Screens the shell itself provides; they can be tabs too. Their content is drawn by [Shell]. */
-const val MORE = "more"
-const val SETTINGS = "settings"
-/** Settings scrolled to the insights toggle (a screen's hint while insights are off). */
-const val INSIGHTS_SETTING = "settings.insights"
-const val INSPECTOR = "inspector"
-
 val builtIns: List<Feature> = listOf(
     Feature(MORE, "More", Lucide.LayoutGrid) {},
     Feature(SETTINGS, "Settings", Lucide.Settings) {},

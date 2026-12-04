@@ -14,6 +14,12 @@ import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Sparkles
 import vitapmate.data.SemesterChoice
 import vitapmate.data.Settings
+import vitapmate.features.settings.BackgroundSyncSetting
+import vitapmate.features.settings.InsightsSetting
+import vitapmate.features.settings.LiveUpdatesSetting
+import vitapmate.features.settings.OtpAutofillSetting
+import vitapmate.features.settings.SyncOptions
+import vitapmate.ui.ListGroup
 import vitapmate.ui.Space
 import vitapmate.ui.shortSemesterName
 
@@ -55,7 +61,7 @@ fun Onboarding(onDone: () -> Unit) {
                     ListGroup("OTP auto-fill", footer = "Fills in VTOP's code for you, so the app can check for changes while it's closed.") { OtpAutofillSetting() }
                 }
                 BackgroundSyncSetting {}
-                if (Settings.backgroundSync) SyncOptions()
+                if (Settings.current.backgroundSync) SyncOptions()
                 CalendarSync.Setting()
                 Spacer(Modifier.height(Space.lg))
             }

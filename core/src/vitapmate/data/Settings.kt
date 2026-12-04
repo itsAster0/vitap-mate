@@ -2,223 +2,33 @@ package vitapmate.data
 
 import android.content.Context
 import androidx.core.content.edit
-import vitapmate.core.ChangeKind
-import vitapmate.core.OtpSource
 import vitapmate.core.PrefValue
 import vitapmate.core.SettingChange
 import vitapmate.core.SettingsStore
-import vitapmate.core.ThemeMode
-import vitapmate.core.TimetableViewMode
-import vitapmate.core.TunableKey
 import vitapmate.core.legacyPrefKeys
-import vitapmate.core.navTabsNormalize
 import vitapmate.core.settingsPrefKeys
 import vitapmate.core.tunables
 import vitapmate.observability.Log
 import vitapmate.core.Settings as RustSettings
 
 /**
- * App settings, read from the shell ([AppStore]) as Compose state; every write goes to Rust's
- * [SettingsStore] (`files/settings.json`), which owns them.
+ * App settings, read from the shell ([AppStore]) as Compose state via [current]; every write goes
+ * through [set] to Rust's [SettingsStore] (`files/settings.json`), which owns them.
  */
 object Settings {
     @Volatile private var store: SettingsStore? = null
 
-    private val state: RustSettings get() = AppStore.view.settings
-
     const val WALLPAPER = "wallpaper"
 
-    private fun applyChange(change: SettingChange, fallback: (RustSettings) -> RustSettings) {
-        val s = store
-        AppStore.settings(if (s != null) s.set(change) else fallback(state))
-    }
-
-    /** Whether attendance shows how many classes can be skipped. */
-    var showSkipAdvice: Boolean
-        get() = state.showSkipAdvice
-        set(value) = applyChange(SettingChange.ShowSkipAdvice(value)) { it.copy(showSkipAdvice = value) }
-
-    /** Whether app-computed totals, GPAs, projections, cross-page joins and calculators are shown. */
-    var calculatedInsights: Boolean
-        get() = state.calculatedInsights
-        set(value) = applyChange(SettingChange.CalculatedInsights(value)) { it.copy(calculatedInsights = value) }
-
-    /** Whether skip advice is active: requires [calculatedInsights] to be on too. */
-    val effectiveSkipAdvice: Boolean get() = state.effectiveSkipAdvice()
-
-    /**
-     * Whether Connected apps' note "storage stayed on because you saved your password" was read
-     * (or the student chose storage there): it shows once.
-     */
-    var storageNoteSeen: Boolean
-        get() = state.storageNoteSeen
-        set(value) = applyChange(SettingChange.StorageNoteSeen(value)) { it.copy(storageNoteSeen = value) }
-
-    /**
-     * Which one fills in VTOP's OTP: one at a time. Set when one is set up or connected, or chosen
-     * with "Use this for OTPs"; null before either is. The other stays set up, on standby.
-     */
-    var otpSource: OtpSource?
-        get() = state.otpSource
-        set(value) = applyChange(SettingChange.OtpSource(value)) { it.copy(otpSource = value) }
-
-    /** Haptic feedback on taps, toggles, refreshes and results (the system's touch feedback setting still applies). */
-    var haptics: Boolean
-        get() = state.haptics
-        set(value) = applyChange(SettingChange.Haptics(value)) { it.copy(haptics = value) }
-
-    /**
-     * The Flutter app's "Auto Refresh": pages fetch on their own (on open, when old, on return to
-     * the app, the open-app sweep). Off, only a page with nothing saved fetches by itself.
-     */
-    var autoRefresh: Boolean
-        get() = state.autoRefresh
-        set(value) = applyChange(SettingChange.AutoRefresh(value)) { it.copy(autoRefresh = value) }
-
-    /** Failures of work the student didn't ask for (auto refresh, the sweep) show as toasts too; off, they only log. */
-    var showBackgroundErrors: Boolean
-        get() = state.showBackgroundErrors
-        set(value) = applyChange(SettingChange.ShowBackgroundErrors(value)) { it.copy(showBackgroundErrors = value) }
-
-    /** The timetable's view; the Flutter app's key and values (anything else, like the removed "daily" view, opens the agenda). */
-    var timetableView: TimetableViewMode
-        get() = state.timetableView
-        set(value) = applyChange(SettingChange.TimetableView(value)) { it.copy(timetableView = value) }
-
-    /** Light, dark, or as the phone is set. */
-    var themeMode: ThemeMode
-        get() = state.themeMode
-        set(value) = applyChange(SettingChange.ThemeMode(value)) { it.copy(themeMode = value) }
-
-    /** The colours: [WALLPAPER], a palette's name (the design module's `Palette`), or null for the default. */
-    var colorChoice: String?
-        get() = state.colorChoice
-        set(value) = applyChange(SettingChange.ColorChoice(value)) { it.copy(colorChoice = value) }
-
-    /** Black backgrounds in dark mode (OLED screens). */
-    var pureBlack: Boolean
-        get() = state.pureBlack
-        set(value) = applyChange(SettingChange.PureBlack(value)) { it.copy(pureBlack = value) }
-
-    /** Settings → Appearance → Display size: one of Rust's `displaySizes()`. */
-    var displaySize: Int
-        get() = state.displaySize
-        set(value) = applyChange(SettingChange.DisplaySize(value)) { it.copy(displaySize = value) }
-
-    /** The student's chosen avatar photo (a file in the app's private files), or null for the initial. */
-    var avatarPath: String?
-        get() = state.avatarPath
-        set(value) = applyChange(SettingChange.AvatarPath(value)) { it.copy(avatarPath = value) }
-
-    /**
-     * The nav bar's tabs, feature ids in order (Rust's rules: at most 5, always "more").
-     * Ids of features that no longer exist may be in it; the app skips them.
-     */
-    val navTabs: List<String> get() = state.navTabs
-
-    fun setNavTabs(ids: List<String>) = applyChange(SettingChange.NavTabs(ids)) { it.copy(navTabs = navTabsNormalize(ids)) }
-
-    /**
-     * Developer listed in Settings, as on Android: turned on by tapping the version 7 times,
-     * off from the switch at the top of Developer. Kept across launches.
-     */
-    var developerEnabled: Boolean
-        get() = state.developerEnabled
-        set(value) = applyChange(SettingChange.DeveloperEnabled(value)) { it.copy(developerEnabled = value) }
-
-    /** Developer → Inspect Traffic: from the next launch, VTOP requests use the Wi-Fi proxy and trust user CAs. */
-    var inspectTraffic: Boolean
-        get() = state.inspectTraffic
-        set(value) = applyChange(SettingChange.InspectTraffic(value)) { it.copy(inspectTraffic = value) }
-
-    /**
-     * Developer → HttpEngine, on by default: from the next launch, on Android 14+ (where the
-     * phone has HttpEngine) and with Inspect Traffic off, requests go through `AndroidHttpEngine`
-     * (HTTP/3 where the server offers it); otherwise the platform's HttpURLConnection.
-     */
-    var httpEngine: Boolean
-        get() = state.httpEngine
-        set(value) = applyChange(SettingChange.HttpEngine(value)) { it.copy(httpEngine = value) }
-
-    /**
-     * Background sync (WorkManager, every [syncHours]): off by default, and offered only while OTP
-     * auto-fill works, since nobody can type a code in the background.
-     */
-    var backgroundSync: Boolean
-        get() = state.backgroundSync
-        set(value) = applyChange(SettingChange.BackgroundSync(value)) { it.copy(backgroundSync = value) }
-
-    /** Live updates (Android 16+): the class on now and outing requests as promoted notifications; off by default. */
-    var liveUpdates: Boolean
-        get() = state.liveUpdates
-        set(value) = applyChange(SettingChange.LiveUpdates(value)) { it.copy(liveUpdates = value) }
-
-    /** In class: Do Not Disturb while a class or exam is on (ClassMode); off by default. */
-    var classMode: Boolean
-        get() = state.classMode
-        set(value) = applyChange(SettingChange.ClassMode(value)) { it.copy(classMode = value) }
-
-    /** Assistant (Android 16+): the saved timetable and attendance for Android's app functions; off by default. */
-    var assistant: Boolean
-        get() = state.assistant
-        set(value) = applyChange(SettingChange.Assistant(value)) { it.copy(assistant = value) }
-
-    /** Calendar: classes, exams and the academic calendar in a calendar on the phone (app's CalendarSync); off by default. */
-    var calendarSync: Boolean
-        get() = state.calendarSync
-        set(value) = applyChange(SettingChange.CalendarSync(value)) { it.copy(calendarSync = value) }
-
-    /** Semester ids whose Wrapped was opened. */
-    var wrappedSeen: Set<String>
-        get() = state.wrappedSeen.toSet()
-        set(value) {
-            val sorted = value.sorted()
-            applyChange(SettingChange.WrappedSeen(sorted)) { it.copy(wrappedSeen = sorted) }
-        }
-
-    /** Semester ids whose Wrapped share images hide grades and marks. */
-    var wrappedHideGrades: Set<String>
-        get() = state.wrappedHideGrades.toSet()
-        set(value) {
-            val sorted = value.sorted()
-            applyChange(SettingChange.WrappedHideGrades(sorted)) { it.copy(wrappedHideGrades = sorted) }
-        }
-
-    /** Wrapped share images leave out the first name. */
-    var wrappedHideName: Boolean
-        get() = state.wrappedHideName
-        set(value) = applyChange(SettingChange.WrappedHideName(value)) { it.copy(wrappedHideName = value) }
-
-    /** Wrapped share images leave out hostel times and outings. */
-    var wrappedHideHostel: Boolean
-        get() = state.wrappedHideHostel
-        set(value) = applyChange(SettingChange.WrappedHideHostel(value)) { it.copy(wrappedHideHostel = value) }
-
-    /** Hours between background syncs, one of Rust's `syncHourChoices()`. */
-    var syncHours: Int
-        get() = state.syncHours
-        set(value) = applyChange(SettingChange.SyncHours(value)) { it.copy(syncHours = value) }
-
-    /** Whether background sync notifies about changes of [kind]. */
-    fun notifies(kind: ChangeKind): Boolean = kind !in state.notifyOff
-
-    fun setNotifies(kind: ChangeKind, on: Boolean) = applyChange(SettingChange.Notifies(kind, on)) { current ->
-        val next = if (on) current.notifyOff - kind else (current.notifyOff + kind).distinct()
-        current.copy(notifyOff = next)
-    }
-
-    /** [key]'s value, in its unit. */
-    fun tunable(key: TunableKey): Int = state.tunable(key)
-
-    /** The whole snapshot, for Rust's settings rows. */
-    val current: RustSettings get() = state
+    /** The current settings snapshot from [AppStore]; Compose state. */
+    val current: RustSettings get() = AppStore.view.settings
 
     /** Reads Rust's settings now, for a caller that needs a change Rust made itself before its push lands. */
     fun refresh() {
         store?.let { AppStore.settings(it.get()) }
     }
 
-    /** Applies [change] (a settings row's switch or number); nothing before the store opens. */
+    /** Applies [change] through Rust's [SettingsStore]; nothing before [load] opens the store. */
     fun set(change: SettingChange) {
         store?.let { AppStore.settings(it.set(change)) }
     }
@@ -279,10 +89,32 @@ object Settings {
     }
 
     /** Every value, for the state dump. */
-    fun snapshot(): Map<String, Any?> =
-        mapOf("calculatedInsights" to calculatedInsights, "showSkipAdvice" to showSkipAdvice, "themeMode" to themeMode.name.lowercase().replaceFirstChar { it.uppercase() }, "timetableView" to timetableView.name.lowercase().replaceFirstChar { it.uppercase() }, "colors" to colorChoice, "pureBlack" to pureBlack, "displaySize" to displaySize, "navTabs" to navTabs, "avatar" to (avatarPath != null)) +
-            mapOf("backgroundSync" to backgroundSync, "liveUpdates" to liveUpdates, "classMode" to classMode, "assistant" to assistant, "calendarSync" to calendarSync, "syncHours" to syncHours, "syncPaused" to (AppStore.view.syncPaused != null), "notifyOff" to state.notifyOff.map { it.name.lowercase() }.sorted()) +
-            mapOf("autoRefresh" to autoRefresh, "haptics" to haptics, "showBackgroundErrors" to showBackgroundErrors, "inspectTraffic" to inspectTraffic, "httpEngine" to httpEngine) + tunables().associate { it.prefKey to tunable(it.key) }
+    fun snapshot(): Map<String, Any?> = current.let { s ->
+        mapOf(
+            "calculatedInsights" to s.calculatedInsights,
+            "showSkipAdvice" to s.showSkipAdvice,
+            "themeMode" to s.themeMode.name.lowercase().replaceFirstChar { it.uppercase() },
+            "timetableView" to s.timetableView.name.lowercase().replaceFirstChar { it.uppercase() },
+            "colors" to s.colorChoice,
+            "pureBlack" to s.pureBlack,
+            "displaySize" to s.displaySize,
+            "navTabs" to s.navTabs,
+            "avatar" to (s.avatarPath != null),
+            "backgroundSync" to s.backgroundSync,
+            "liveUpdates" to s.liveUpdates,
+            "classMode" to s.classMode,
+            "assistant" to s.assistant,
+            "calendarSync" to s.calendarSync,
+            "syncHours" to s.syncHours,
+            "syncPaused" to (AppStore.view.syncPaused != null),
+            "notifyOff" to s.notifyOff.map { it.name.lowercase() }.sorted(),
+            "autoRefresh" to s.autoRefresh,
+            "haptics" to s.haptics,
+            "showBackgroundErrors" to s.showBackgroundErrors,
+            "inspectTraffic" to s.inspectTraffic,
+            "httpEngine" to s.httpEngine,
+        ) + tunables().associate { it.prefKey to s.tunable(it.key) }
+    }
 }
 
 private fun toPrefValue(raw: Any?): PrefValue? = when (raw) {

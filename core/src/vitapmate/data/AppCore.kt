@@ -3,6 +3,11 @@ package vitapmate.data
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
@@ -12,7 +17,9 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import vitapmate.core.AppEvents
 import vitapmate.core.Core
+import vitapmate.core.HandoverStatus
 import vitapmate.core.activitySave
 import vitapmate.core.obsInit
 import vitapmate.core.DevConfig
@@ -25,7 +32,45 @@ import vitapmate.host.AndroidSystemPort
 import vitapmate.observability.Inspector
 import vitapmate.observability.Log
 import vitapmate.observability.StateDump
+import vitapmate.observability.Unattended
 import vitapmate.observability.flow
+
+/** Bumped when the saved account changes (Account, Developer): Settings reads the username again. */
+var accountVersion by mutableIntStateOf(0)
+
+/**
+ * Rust's sign-out, which also lets go of what was kept for the student; the app follows Rust's
+ * status back to the login screen. Runs on [AppScope], so leaving the screen can't half-finish it.
+ */
+fun signOut(everywhere: Boolean = false) {
+    AppScope.launch {
+        coreFlow("sign_out") { core, f ->
+            Log.info("ui.settings", "sign out", f, mapOf("everywhere" to "$everywhere"))
+            core.signOut(f, everywhere)
+        }
+    }
+}
+
+/** Keeps the app's history small; Rust's `enforce_store_cap` holds the policy. Runs at start and after each sync. */
+suspend fun enforceStoreCap(flow: String) = withContext(Dispatchers.IO) {
+    attempt { AppCore.await().enforceStoreCap(flow) }
+        .onFailure { e -> Log.warn("store", "trim failed: ${e::class.simpleName}", flow) }
+}
+
+/** Rust's events that are no state ([AppStore] has that). They arrive on Rust's threads, so each hops to the main thread first. */
+private object AppEventsBridge : AppEvents {
+    private val main by lazy { Handler(Looper.getMainLooper()) }
+
+    override fun onBackgroundProblem(problem: Problem) {
+        main.post { if (problem.toasts) BackgroundProblems.shown.tryEmit(problem) }
+    }
+
+    override fun onHandoverStatus(flow: String, requestId: String, status: HandoverStatus) {
+        Consent.onHandoverStatus(requestId, status)
+    }
+
+    override fun isFlowUnattended(flow: String): Boolean = flow in Unattended.ids
+}
 
 /** [block] with the [Core] on [Dispatchers.IO], in flow [name] (its id is [block]'s second argument). */
 suspend fun <T> coreFlow(name: String, block: suspend (Core, String) -> T): T =
@@ -75,11 +120,12 @@ object AppCore {
                 obsInit(app.cacheDir.path)
                 // Debuggable: Developer → Chat's servers may apply (never in a release build).
                 val debuggable = app.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
-                val engine = Settings.httpEngine && !Settings.inspectTraffic && Build.VERSION.SDK_INT >= 34
+                val s = Settings.current
+                val engine = s.httpEngine && !s.inspectTraffic && Build.VERSION.SDK_INT >= 34
                 Log.info("core", "http transport", fields = mapOf("stack" to if (engine) "httpengine" else "urlconnection"))
-                val net = AndroidNetPort(app, useHttpEngine = engine, inspectTraffic = Settings.inspectTraffic)
+                val net = AndroidNetPort(app, useHttpEngine = engine, inspectTraffic = s.inspectTraffic)
                 val config = PlatformConfig(
-                    dev = DevConfig(Settings.tunable(TunableKey.SESSION_REUSE).toUInt(), Settings.tunable(TunableKey.VTOP_TIMEOUT).toUInt(), debuggable, clockShiftMin),
+                    dev = DevConfig(s.tunable(TunableKey.SESSION_REUSE).toUInt(), s.tunable(TunableKey.VTOP_TIMEOUT).toUInt(), debuggable, clockShiftMin),
                     deviceLabel = if (Build.MODEL.startsWith(Build.MANUFACTURER, ignoreCase = true)) Build.MODEL else "${Build.MANUFACTURER} ${Build.MODEL}",
                 )
                 runBlocking {
@@ -101,7 +147,7 @@ object AppCore {
             // History kept past the log roll-over, then the 20 MB cap; never in the way of start.
             runCatching {
                 activitySave(app.cacheDir.path, Inspector.startedAt)
-                runBlocking { flow("store.start") { StoreCap.enforce(it) } }
+                runBlocking { flow("store.start") { enforceStoreCap(it) } }
             }.onFailure { Log.warn("store", "start housekeeping failed: ${it::class.simpleName}") }
             leaveOldForwarding()
         }

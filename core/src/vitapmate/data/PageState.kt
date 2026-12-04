@@ -52,7 +52,7 @@ typealias Problem = vitapmate.core.Problem
 typealias ProblemKind = vitapmate.core.ProblemKind
 
 /** Whether [this] shows as a toast: never for an OTP or semester prompt (they have their own UI). */
-val Problem.toasts: Boolean get() = problemToasts(this, Settings.showBackgroundErrors)
+val Problem.toasts: Boolean get() = problemToasts(this, Settings.current.showBackgroundErrors)
 
 /**
  * Failures of automatic work that has no screen of its own (calendar and exam-day refreshes, the

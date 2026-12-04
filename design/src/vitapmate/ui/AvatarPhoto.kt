@@ -1,6 +1,7 @@
 package vitapmate.ui
 
 import kotlinx.coroutines.launch
+import vitapmate.core.SettingChange
 import vitapmate.data.AppScope
 import vitapmate.data.offMain
 import android.content.Context
@@ -43,8 +44,8 @@ object AvatarPhoto {
 
     /** Back to the initial: forgets the photo and deletes the file. */
     fun remove() {
-        Settings.avatarPath?.let { AppScope.launch { offMain("ui", "avatar delete") { File(it).delete() } } }
-        Settings.avatarPath = null
+        Settings.current.avatarPath?.let { AppScope.launch { offMain("ui", "avatar delete") { File(it).delete() } } }
+        Settings.set(SettingChange.AvatarPath(null))
     }
 
     private suspend fun save(context: Context, decode: () -> Bitmap?) {
@@ -59,15 +60,15 @@ object AvatarPhoto {
             file.outputStream().use { scaled.compress(format, 90, it) }
             file.path
         }
-        Settings.avatarPath?.takeIf { it != path }?.let { offMain("ui", "avatar delete") { File(it).delete() } }
-        Settings.avatarPath = path
+        Settings.current.avatarPath?.takeIf { it != path }?.let { offMain("ui", "avatar delete") { File(it).delete() } }
+        Settings.set(SettingChange.AvatarPath(path))
     }
 }
 
 /** The saved avatar photo as an image, read off the main thread; null without one. */
 @Composable
 fun rememberAvatarBitmap(): State<ImageBitmap?> {
-    val path = Settings.avatarPath
+    val path = Settings.current.avatarPath
     return produceState<ImageBitmap?>(null, path) {
         value = path?.let { withContext(Dispatchers.IO) { BitmapFactory.decodeFile(it)?.asImageBitmap() } }
     }

@@ -1,49 +1,39 @@
 package vitapmate.data
 
-import androidx.compose.runtime.Immutable
 import kotlin.coroutines.cancellation.CancellationException
 import vitapmate.core.ActivityEntry
 import vitapmate.core.ActivityRun
 import vitapmate.core.TrackEnd
 
+/** Whether this run is still in flight. */
+val ActivityEntry.isRunning: Boolean get() = run is ActivityRun.Running
+
+/** Duration in ms once finished; null while running. */
+val ActivityEntry.ms: Long?
+    get() = when (val r = run) {
+        is ActivityRun.Done -> r.ms
+        is ActivityRun.Failed -> r.ms
+        is ActivityRun.Cancelled -> r.ms
+        ActivityRun.Running -> null
+    }
+
+/** Failure details when the run failed; null otherwise. */
+val ActivityEntry.problem: Problem? get() = (run as? ActivityRun.Failed)?.problem
+
 /**
  * Work that talks to VTOP, for the app bar ("Refreshing attendance…") and its recent-activity
- * sheet, like the Flutter app's queue. Rust keeps the list (page fetches and the runs [track]
- * hands it), in [AppStore]; [state] reads it. Each entry is one flow, so "Details" opens it in the
- * Inspector.
+ * sheet. Rust keeps the list (running entries oldest first, then finished newest first) in
+ * [AppStore.view.activity]. Each entry is one flow, so "Details" opens it in the Inspector.
  */
 object Activity {
-    @Immutable
-    data class Entry(
-        val flow: String,
-        val label: String,
-        val startedAt: Long,
-        val ms: Long? = null,
-        val problem: Problem? = null,
-        val cancelled: Boolean = false,
-    )
+    /** Rust's live activity list (running entries first, then finished); Compose state. */
+    val entries: List<ActivityEntry> get() = AppStore.view.activity
 
-    /** What runs now, oldest first, and what finished, newest first. */
-    @Immutable
-    data class State(val running: List<Entry> = emptyList(), val recent: List<Entry> = emptyList()) {
-        /** The latest finished run failed because the phone is offline. */
-        val offline: Boolean get() = recent.firstOrNull()?.problem?.kind == ProblemKind.OFFLINE
-    }
+    /** The latest finished run, if any. */
+    val latestFinished: ActivityEntry? get() = entries.firstOrNull { !it.isRunning }
 
-    /** Rust's list (running entries first, then finished ones), split; Compose state. */
-    val state: State get() = of(AppStore.view.activity)
-
-    fun of(entries: List<ActivityEntry>): State {
-        val (running, recent) = entries.partition { it.run is ActivityRun.Running }
-        return State(running.map(::entry), recent.map(::entry))
-    }
-
-    private fun entry(e: ActivityEntry) = when (val run = e.run) {
-        is ActivityRun.Running -> Entry(e.flow, e.label, e.startedAt)
-        is ActivityRun.Done -> Entry(e.flow, e.label, e.startedAt, run.ms)
-        is ActivityRun.Failed -> Entry(e.flow, e.label, e.startedAt, run.ms, run.problem)
-        is ActivityRun.Cancelled -> Entry(e.flow, e.label, e.startedAt, run.ms, cancelled = true)
-    }
+    /** The latest finished run failed because the phone is offline. */
+    val offline: Boolean get() = latestFinished?.problem?.kind == ProblemKind.OFFLINE
 
     /** Runs [block] as [label] (e.g. "Refreshing calendar") in [flow]; a failure is recorded and rethrown. */
     suspend fun <T> track(label: String, flow: String, block: suspend () -> T): T {
@@ -61,10 +51,13 @@ object Activity {
     }
 
     /** For the state dump. */
-    fun snapshot(): Map<String, Any?> = state.let { s ->
-        mapOf(
-            "running" to s.running.map { it.label },
-            "recent" to s.recent.take(5).map { mapOf("label" to it.label, "ms" to it.ms, "problem" to it.problem?.kind?.name, "flow" to it.flow) },
+    fun snapshot(): Map<String, Any?> {
+        val all = entries
+        return mapOf(
+            "running" to all.filter { it.isRunning }.map { it.label },
+            "recent" to all.filterNot { it.isRunning }.take(5).map {
+                mapOf("label" to it.label, "ms" to it.ms, "problem" to it.problem?.kind?.name, "flow" to it.flow)
+            },
         )
     }
 }
