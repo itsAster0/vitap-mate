@@ -67,16 +67,24 @@ export async function sealWith(
 ): Promise<string | null> {
   const recipient = key32(recipientPublic);
   if (!recipient) return null;
-  const ephemeralPublic = await publicKeyOf(ephemeralSecret);
-  const key = await aesKey(await shared(ephemeralSecret, recipient), ephemeralPublic, recipient, "encrypt");
-  const aad = new TextEncoder().encode(mailboxId);
-  const ciphertext = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv: new Uint8Array(nonce), additionalData: aad }, key, new Uint8Array(plaintext)));
-  const out = new Uint8Array(HEADER_LEN + ciphertext.length);
-  out[0] = VERSION;
-  out.set(ephemeralPublic, 1);
-  out.set(nonce, 33);
-  out.set(ciphertext, HEADER_LEN);
-  return toBase64Url(out);
+  try {
+    const ephemeralPublic = await publicKeyOf(ephemeralSecret);
+    const key = await aesKey(await shared(ephemeralSecret, recipient), ephemeralPublic, recipient, "encrypt");
+    const aad = new TextEncoder().encode(mailboxId);
+    const ciphertext = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv: new Uint8Array(nonce), additionalData: aad }, key, new Uint8Array(plaintext)));
+    const out = new Uint8Array(HEADER_LEN + ciphertext.length);
+    out[0] = VERSION;
+    out.set(ephemeralPublic, 1);
+    out.set(nonce, 33);
+    out.set(ciphertext, HEADER_LEN);
+    return toBase64Url(out);
+  } catch (e) {
+    // Low-order X25519 keys (e.g. 32 zero bytes) yield an all-zero shared secret that Web Crypto
+    // rejects with OperationError (or DataError for malformed raw keys).
+    const name = e !== null && typeof e === "object" && "name" in e ? (e as { name?: unknown }).name : undefined;
+    if (name === "OperationError" || name === "DataError") return null;
+    throw e;
+  }
 }
 
 /** Opens a box sealed to `secret`; null when it does not open. The backend

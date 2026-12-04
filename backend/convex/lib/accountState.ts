@@ -20,7 +20,7 @@ export const SESSION_CACHE_SECS = 7 * 24 * 3600;
 export const REQUEST_TIMEOUT_SECS = 120;
 /** How long a finished request is kept for late polls and answers. */
 export const REQUEST_KEEP_SECS = 600;
-/** How long an uncached phone answer's cookies remain on `sessionRequests` before being scrubbed. */
+/** How long a finished request's plaintext cookies remain on `sessionRequests` before being scrubbed. */
 export const SCRUB_REQUEST_SECS = 30;
 export const POLL_AFTER_MS = 1500;
 /** Session requests one account may make per minute. */
@@ -153,10 +153,14 @@ export interface CookieEditorCookie {
   id?: number;
 }
 
+export const MAX_ANSWER_COOKIES = 32;
+export const MAX_COOKIE_HEADER_CHARS = 16 * 1024;
+export const MAX_ANSWER_ERROR_CHARS = 500;
+
 /** The cookies of a phone's answer, if every one has a name, a value and a
- * domain. */
+ * domain, within safe count and total header bounds. */
 export function validCookies(raw: unknown): Array<{ name: string; value: string }> | null {
-  if (!Array.isArray(raw) || raw.length === 0) return null;
+  if (!Array.isArray(raw) || raw.length === 0 || raw.length > MAX_ANSWER_COOKIES) return null;
   const cookies = [];
   for (const cookie of raw) {
     const { name, value, domain } = (cookie ?? {}) as Record<string, unknown>;
@@ -165,6 +169,7 @@ export function validCookies(raw: unknown): Array<{ name: string; value: string 
     if (typeof domain !== "string" || !domain.trim()) return null;
     cookies.push({ name, value });
   }
+  if (toHeader(cookies).length > MAX_COOKIE_HEADER_CHARS) return null;
   return cookies;
 }
 
@@ -549,7 +554,7 @@ export type RequestPhase =
   | { kind: "pending"; stage: PendingStage }
   | { kind: "expired" }
   | { kind: "success"; cookies: string; csrfToken: string | null; source: string }
-  /** A succeeded uncached request whose cookies were scrubbed after `SCRUB_REQUEST_SECS`. */
+  /** A succeeded request whose plaintext cookies were scrubbed after `SCRUB_REQUEST_SECS`. */
   | { kind: "scrubbed"; source: string }
   | { kind: "error"; error: RequestError };
 

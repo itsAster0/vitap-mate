@@ -61,7 +61,7 @@ export async function phonesOf(ctx: QueryCtx, accountId: Id<"accounts">): Promis
 }
 
 /** Deletes every refresh token of the install, so it can't get another JWT. */
-export async function revokeDevice(ctx: MutationCtx, deviceId: string): Promise<void> {
+export async function revokeRefreshTokens(ctx: MutationCtx, deviceId: string): Promise<void> {
   const rows = await ctx.db
     .query("refreshTokens")
     .withIndex("by_device", (q) => q.eq("deviceId", deviceId))
@@ -69,11 +69,29 @@ export async function revokeDevice(ctx: MutationCtx, deviceId: string): Promise<
   for (const row of rows) await ctx.db.delete(row._id);
 }
 
-/** Takes the install off its account: ends its refresh tokens and takes it off the account's
- * forwarding address, so a removed or lost phone stops getting the student's OTPs. */
-export async function unlinkPhone(ctx: MutationCtx, device: Doc<"devices">): Promise<void> {
+/** Deletes every proof ticket of the install, so it can't re-link via an old proved ticket. */
+async function revokeTickets(ctx: MutationCtx, deviceId: string): Promise<void> {
+  const tickets = await ctx.db
+    .query("proofTickets")
+    .withIndex("by_device", (q) => q.eq("deviceId", deviceId))
+    .collect();
+  for (const row of tickets) await ctx.db.delete(row._id);
+}
+
+/** Deletes every refresh token and proof ticket of the install, so it can't get another JWT
+ * or re-link with an old proved ticket. */
+export async function revokeDevice(ctx: MutationCtx, deviceId: string): Promise<void> {
+  await revokeRefreshTokens(ctx, deviceId);
+  await revokeTickets(ctx, deviceId);
+}
+
+/** Takes the install off its account: ends its refresh tokens and proof tickets and takes it off
+ * the account's forwarding address, so a removed or lost phone stops getting the student's OTPs
+ * and cannot re-link via an old proved ticket. */
+export async function unlinkPhone(ctx: MutationCtx, device: Doc<"devices">, opts?: { keepTickets?: boolean }): Promise<void> {
   await ctx.db.patch(device._id, { accountId: undefined, linkedAt: undefined, seenAt: undefined });
-  await revokeDevice(ctx, device.deviceId);
+  if (opts?.keepTickets) await revokeRefreshTokens(ctx, device.deviceId);
+  else await revokeDevice(ctx, device.deviceId);
   // Even unlinked: a backfilled membership can sit on an install that was never linked here.
   await dropMail(ctx, device.deviceId);
 }
@@ -104,7 +122,8 @@ export async function linkPhone(ctx: MutationCtx, account: Doc<"accounts">, devi
   const at = now();
   const again = device.accountId === account._id;
   // Another student's phone until now: it leaves their account and forwarding address first.
-  if (!again && device.accountId !== undefined) await unlinkPhone(ctx, device);
+  // Keep the proved ticket being redeemed so a lost answer on a weak link can retry.
+  if (!again && device.accountId !== undefined) await unlinkPhone(ctx, device, { keepTickets: true });
   await ctx.db.patch(device._id, {
     accountId: account._id,
     linkedAt: again ? (device.linkedAt ?? at) : at,

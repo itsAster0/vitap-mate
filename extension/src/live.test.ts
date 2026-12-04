@@ -101,6 +101,33 @@ describe("waitForRequest", () => {
     });
     expect(onUpdate).not.toHaveBeenCalled();
   });
+
+  it("handles synchronous onUpdate settlement without TDZ ReferenceError and makes finish idempotent", async () => {
+    let stopped = 0;
+    const syncClient = {
+      onUpdate: (_q: unknown, _a: unknown, onUpdate: (v: RequestView) => void) => {
+        onUpdate({ status: "ready", from: "phone", expiresAt: 0 });
+        return () => {
+          stopped += 1;
+        };
+      },
+      close: async () => {},
+    } as unknown as LiveClient;
+    const abort = new AbortController();
+    const res = await waitForRequest(syncClient, "r", abort.signal, () => {});
+    expect(res).toEqual({ status: "ready", from: "phone", expiresAt: 0 });
+    expect(stopped).toBe(1);
+
+    // Subsequent finish triggers (e.g. error + abort after ready) never call stop more than once.
+    const f = fakeClient();
+    const abort2 = new AbortController();
+    const wait = waitForRequest(f.client, "r", abort2.signal, () => {});
+    f.push({ status: "ready", from: "server", expiresAt: 0 });
+    f.fail();
+    abort2.abort();
+    await expect(wait).resolves.toEqual({ status: "ready", from: "server", expiresAt: 0 });
+    expect(f.stopped()).toBe(1);
+  });
 });
 
 describe("pairCodeHash", () => {

@@ -154,7 +154,9 @@ export default defineSchema({
     reason: nullable(v.string()),
   }).index("by_account", ["accountId", "at"]),
 
-  /** Session requests of key holders (lib/accountState.ts `RequestRecord`). */
+  /** Session requests of key holders (lib/accountState.ts `RequestRecord`). Plaintext `cookies`
+   * and `csrfToken` are always scrubbed after `SCRUB_REQUEST_SECS` (30 s), even when `cacheSession`
+   * is on (long-lived cached sessions are stored sealed on `accounts.sealedSession`). */
   sessionRequests: defineTable({
     requestId: v.string(),
     accountId: v.id("accounts"),
@@ -181,6 +183,7 @@ export default defineSchema({
   })
     .index("by_requestId", ["requestId"])
     .index("by_account", ["accountId"])
+    .index("by_account_status", ["accountId", "status"])
     .index("by_createdAt", ["createdAt"]),
 
   /** A key made with an extension's pairing code, until it collects it. */

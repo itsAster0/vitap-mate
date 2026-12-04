@@ -40,6 +40,20 @@ describe("errors", () => {
     expect(described).toContain("(/mcp/…/tools)");
   });
 
+  it("scrubs query-param secrets in error messages", () => {
+    const err = new Error(
+      "failed: https://vmate.aster0.dev/proof?ticket=deadbeef01&foo=1&code=abc999 and ?token=tok_secret&ACCESS_TOKEN=jwt.a.b#frag",
+    );
+    err.stack = "Error: scrubbed";
+    const described = describeError(err);
+    expect(described).not.toContain("deadbeef01");
+    expect(described).not.toContain("abc999");
+    expect(described).not.toContain("tok_secret");
+    expect(described).not.toContain("jwt.a.b");
+    expect(described).toContain("?ticket=…&foo=1&code=…");
+    expect(described).toContain("?token=…&ACCESS_TOKEN=…#frag");
+  });
+
   it("omits SyntaxError messages so unparsed payloads never leak", () => {
     const err = new SyntaxError("Unexpected token 'JSESSIONID=secret_cookie'");
     err.stack = "SyntaxError: ...\n    at parse (json.ts:10:5)";

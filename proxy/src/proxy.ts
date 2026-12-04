@@ -54,7 +54,28 @@ const STRIP = new Set([
 ]);
 
 export function isVtopPath(path: string): boolean {
-  return path === "/vtop" || path.startsWith("/vtop/");
+  if (path !== "/vtop" && !path.startsWith("/vtop/")) return false;
+  if (/%2e/i.test(path)) return false;
+  for (const segment of path.split("/")) {
+    let decoded: string;
+    try {
+      decoded = decodeURIComponent(segment);
+    } catch {
+      return false;
+    }
+    if (
+      decoded === "." ||
+      decoded === ".." ||
+      decoded.includes("/") ||
+      decoded.includes("\\") ||
+      /%2e/i.test(decoded) ||
+      /%2f/i.test(decoded) ||
+      /%5c/i.test(decoded)
+    ) {
+      return false;
+    }
+  }
+  return true;
 }
 
 const ALLOWED_METHODS = new Set(["GET", "POST", "HEAD"]);
@@ -80,7 +101,7 @@ function reorigin(value: string, from: string, to: string): string {
 function hostOnly(cookie: string): string {
   return cookie
     .split(";")
-    .filter((part) => part.trim().toLowerCase().split("=")[0] !== "domain")
+    .filter((part) => part.split("=")[0].trim().toLowerCase() !== "domain")
     .join(";");
 }
 

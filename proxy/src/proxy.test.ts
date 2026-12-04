@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { MAX_BODY_BYTES, proxyVtop, VTOP_ORIGIN } from "./proxy";
+import { isVtopPath, MAX_BODY_BYTES, proxyVtop, VTOP_ORIGIN } from "./proxy";
 
 const PROXY = "https://proxy.example";
 
@@ -170,5 +170,41 @@ describe("proxyVtop", () => {
     } finally {
       spy.mockRestore();
     }
+  });
+
+  it("rejects encoded %2e traversal paths in isVtopPath and proxyVtop", async () => {
+    for (const bad of [
+      "/vtop/%2e%2e/admin",
+      "/vtop/%2E/x",
+      "/vtop/.%2e/admin",
+      "/vtop/%252e%252e/admin",
+      "/vtop/a%2f..%2fb",
+      "/vtop/..%5cadmin",
+      "/vtop/%E0%A4%A",
+    ]) {
+      expect(isVtopPath(bad)).toBe(false);
+    }
+    expect(isVtopPath("/vtop")).toBe(true);
+    expect(isVtopPath("/vtop/content")).toBe(true);
+    expect(isVtopPath("/vtop/get/my%20file.pdf")).toBe(true);
+
+    const { seen, fetcher } = capture(new Response("ok"));
+    for (const path of ["/vtop/%252e%252e/admin", "/vtop/a%2f..%2fb", "/vtop/..%5cadmin"]) {
+      const res = await proxyVtop(new Request(`${PROXY}${path}`), fetcher);
+      expect(res.status).toBe(404);
+    }
+    expect(seen).toHaveLength(0);
+  });
+
+  it("strips Domain attribute in Set-Cookie even with whitespace before '='", async () => {
+    const headers = new Headers();
+    headers.append("set-cookie", "JSESSIONID=n; Path=/vtop; Domain =vtop.vitap.ac.in; Secure");
+    headers.append("set-cookie", "SERVERID=s;   domain\t= .vitap.ac.in; Path=/");
+    const { fetcher } = capture(new Response("ok", { headers }));
+    const res = await proxyVtop(new Request(`${PROXY}/vtop/content`), fetcher);
+    expect(res.headers.getSetCookie()).toEqual([
+      "JSESSIONID=n; Path=/vtop; Secure",
+      "SERVERID=s; Path=/",
+    ]);
   });
 });

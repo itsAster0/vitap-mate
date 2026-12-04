@@ -1,3 +1,5 @@
+import { VTOP_DOMAIN } from "@vmate/edge-kit/vtop";
+
 export type CookieEditorCookie = {
   domain: string;
   hostOnly?: boolean;
@@ -44,7 +46,7 @@ export function validateCookies(cookies: CookieEditorCookie[]) {
     if (cookie.value === undefined || cookie.value === null || cookie.value === "") {
       throw new Error(`Cookie ${cookie.name} is missing its value.`);
     }
-    if (cookie.domain.replace(/^\./, "") !== "vtop.vitap.ac.in") {
+    if (cookie.domain.replace(/^\./, "") !== VTOP_DOMAIN) {
       throw new Error(`Cookie ${cookie.name} has an unexpected domain.`);
     }
   }

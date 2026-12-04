@@ -8,18 +8,18 @@ import { httpRouter } from "convex/server";
 import { rateLimits } from "./lib/rateLimits";
 import { internal } from "./_generated/api";
 import type { ActionCtx } from "./_generated/server";
-import { KEY_PREFIX, type KeyVia, ready } from "./lib/accountState";
+import { KEY_PREFIX, type KeyVia, isAccountId, ready } from "./lib/accountState";
 import { fromBase64 } from "./lib/base64";
 import { randomHex, sha256Hex } from "./lib/crypto";
 import { GUIDE_FILES } from "./lib/guideFiles";
 import { badRequest, empty, error } from "./lib/errors";
 import { engineJson, engineSend } from "./lib/engine";
-import { addressOf, bearer, clientIp, corsRoutes, headerHolds, holds, jsonBody, notInternal, readBodyCapped, route } from "./lib/httpKit";
+import { MAX_BODY_BYTES, addressOf, bearer, clientIp, corsRoutes, headerHolds, holds, jsonBody, notInternal, readBodyCapped, route } from "./lib/httpKit";
 import { signAccessJwt } from "./lib/jwt";
 import { seal } from "./lib/mailSeal";
 import { page, pairingPage } from "./lib/oauthPage";
 import { ALPHABET, POLL_AFTER_MS, pairCode } from "./lib/pairing";
-import { accountId, env, logError, logWarn, now, str } from "./lib/util";
+import { accountId, env, logError, logWarn, now, parseObject, str } from "./lib/util";
 import { hostOf, redirectMatches, redirectUriOk, s256 } from "./oauth";
 import { begin, cachedCookies } from "./sessions";
 
@@ -32,6 +32,49 @@ const post = (path: string, handler: (ctx: ActionCtx, req: Request) => Promise<R
 const MAX_MCP_BODY_BYTES = 64 * 1024;
 const MCP_TIMEOUT_MS = 32_000;
 const NO_STORE = { "cache-control": "no-store", pragma: "no-cache" } as const;
+
+const MCP_STRIP_HEADERS = new Set([
+  "host",
+  "x-forwarded-for",
+  "x-real-ip",
+  "content-length",
+  "x-vtop-internal",
+  "x-vtop-asker-ip",
+  "x-vtop-flow",
+  "x-vtop-regno",
+  "connection",
+  "proxy-connection",
+  "keep-alive",
+  "transfer-encoding",
+  "upgrade",
+  "te",
+  "trailer",
+]);
+
+/** True when a path contains malformed encoding, `%2e`, or dot/slash/backslash traversal segments. */
+export function hasTraversalSegment(pathname: string): boolean {
+  if (/%2e/i.test(pathname)) return true;
+  for (const segment of pathname.split("/")) {
+    let decoded: string;
+    try {
+      decoded = decodeURIComponent(segment);
+    } catch {
+      return true;
+    }
+    if (
+      decoded === "." ||
+      decoded === ".." ||
+      decoded.includes("/") ||
+      decoded.includes("\\") ||
+      /%2e/i.test(decoded) ||
+      /%2f/i.test(decoded) ||
+      /%5c/i.test(decoded)
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
 
 function decodeSegment(raw: string): string {
   try {
@@ -214,7 +257,9 @@ const resourceOk = (resource: string) => {
 };
 
 post("/register", async (ctx, req) => {
-  const body = await jsonBody(req);
+  const raw = await readBodyCapped(req, MAX_BODY_BYTES);
+  if (raw === null) return cors(error(413, "too_large", "The request is too large."));
+  const body = parseObject(new TextDecoder().decode(raw));
   if (!body) return cors(oauthError("invalid_client_metadata", "The body must be a JSON object."));
   const uris = body.redirect_uris;
   if (!Array.isArray(uris) || uris.length === 0 || uris.length > 20 || !uris.every((u) => typeof u === "string" && redirectUriOk(u))) {
@@ -321,7 +366,9 @@ post("/token", async (ctx, req) => {
   if (await rateLimited(ctx, req, "oauthTokenIp", "oauthToken")) {
     return cors(error(429, "rate_limited", "Too many token requests; try again later.", { headers: { "retry-after": "60", "cache-control": "no-store" } }));
   }
-  const form = new URLSearchParams(await req.text());
+  const raw = await readBodyCapped(req, MAX_BODY_BYTES);
+  if (raw === null) return cors(error(413, "too_large", "The request is too large.", { headers: NO_STORE }));
+  const form = new URLSearchParams(new TextDecoder().decode(raw));
   if (form.get("grant_type") !== "authorization_code") return cors(oauthError("unsupported_grant_type", "Only authorization_code is supported."));
   const code = form.get("code") ?? "";
   const clientId = form.get("client_id") ?? "";
@@ -351,16 +398,18 @@ post("/token", async (ctx, req) => {
 async function mcp(ctx: ActionCtx, req: Request): Promise<Response> {
   if (req.method === "OPTIONS") return cors(empty());
   const url = new URL(req.url);
+  if (hasTraversalSegment(url.pathname)) return cors(error(400, "bad_request", "Invalid request path."));
   const pathKey = url.pathname.startsWith("/mcp/") ? url.pathname.slice("/mcp/".length).split("/")[0].trim() : "";
   const unauthorized = (code: string, message: string) =>
     cors(error(401, code, message, { headers: { "www-authenticate": challenge() } }));
-  const presented = pathKey || bearer(req);
+  const presented = bearer(req) || pathKey;
   if (!presented) return unauthorized("unauthorized", "Connect with OAuth or an access key from the app.");
   const accountId = presented.startsWith(KEY_PREFIX) ? await ctx.runQuery(internal.sessions.keyHolder, { keyHash: await sha256Hex(presented) }) : null;
   if (!accountId) return unauthorized("key_unknown", "Unknown or revoked access key.");
   const headers = new Headers();
-  for (const [name, value] of req.headers) {
-    if (!["host", "x-forwarded-for", "x-real-ip", "content-length"].includes(name) && !name.startsWith("cf-")) headers.append(name, value);
+  for (const [rawName, value] of req.headers) {
+    const name = rawName.toLowerCase();
+    if (!MCP_STRIP_HEADERS.has(name) && !name.startsWith("cf-")) headers.append(rawName, value);
   }
   const ip = clientIp(req);
   if (ip) headers.set("x-forwarded-for", ip);
@@ -432,6 +481,7 @@ internalRoute("/internal/proof-done", verifierTokens, async (ctx, req) => {
   const regno = str(body?.regno);
   const code = str(body?.code);
   if (!ticket || (!code && !regno)) return error(400, "bad_request", "Expected { ticket, regno } or { ticket, code }.");
+  if (regno && !code && !isAccountId(accountId(regno))) return error(400, "bad_request", "Invalid registration number.");
   const ownerHash = regno && !code ? await ownerHashOf(accountId(regno)) : undefined;
   const done = await ctx.runMutation(internal.auth.proofDone, { ticket, regno, ownerHash, code });
   return done ? empty() : error(404, "challenge_invalid", "Unknown, used or expired ticket.");
@@ -473,7 +523,12 @@ internalRoute("/internal/mail", () => [process.env.MAIL_TOKEN], async (ctx, req)
   const plaintext = new TextEncoder().encode(json);
   const boxes = [];
   for (const { deviceId, sealKey } of recipients.members) {
-    const sealed = await seal(sealKey, addressId, plaintext);
+    let sealed: string | null = null;
+    try {
+      sealed = await seal(sealKey, addressId, plaintext);
+    } catch {
+      logWarn({ regno: recipients.regno }, `mail-otp: skipped device ${deviceId.slice(0, 8)} with unusable seal key`);
+    }
     if (sealed !== null) boxes.push({ deviceId, sealed });
   }
   const kind = payload.kind as "otp" | "gmail_confirm";
@@ -490,7 +545,8 @@ http.route({
   pathPrefix: "/guides/",
   method: "GET",
   handler: route(async (_ctx, req) => {
-    const file = GUIDE_FILES[decodeSegment(new URL(req.url).pathname.slice("/guides/".length))];
+    const name = decodeSegment(new URL(req.url).pathname.slice("/guides/".length));
+    const file = Object.hasOwn(GUIDE_FILES, name) ? GUIDE_FILES[name] : undefined;
     if (!file) return error(404, "not_found", "No such route.");
     const headers = { "cache-control": "public, max-age=3600", etag: file.etag };
     if (req.headers.get("if-none-match") === file.etag) return new Response(null, { status: 304, headers });

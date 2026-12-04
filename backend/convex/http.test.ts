@@ -4,9 +4,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { REGNO, TOKENS, advance, codeOf, engine, phone, prove, setup, type T } from "../test/kit";
 import { api, internal } from "./_generated/api";
-import { REQUEST_TIMEOUT_SECS, SCRUB_REQUEST_SECS } from "./lib/accountState";
+import { MAX_ANSWER_COOKIES, MAX_ANSWER_ERROR_CHARS, REQUEST_TIMEOUT_SECS, SCRUB_REQUEST_SECS } from "./lib/accountState";
+import { toBase64Url } from "./lib/base64";
 import { sha256Hex } from "./lib/crypto";
-import { clientIp, proxyHops } from "./lib/httpKit";
+import { hasTraversalSegment } from "./http";
+import { MAX_BODY_BYTES, clientIp, proxyHops } from "./lib/httpKit";
+import { open } from "./lib/mailSeal";
 import { pairCode } from "./lib/pairing";
 import { MAX_CLIENTS, redirectMatches, redirectUriOk, s256 } from "./oauth";
 
@@ -319,6 +322,15 @@ describe("access keys", () => {
     });
     const polled3 = await json(await t.fetch(`/v1/session/requests/${started3.requestId}`, { headers: { authorization: `Bearer ${made.key}` } }));
     expect(polled3).toMatchObject({ status: "ready", cacheable: true, source: { from: "phone", cached: false } });
+    // Plaintext cookies on sessionRequests are scrubbed after 30 s even when cacheSession is true;
+    // the sealed session on accounts stays cached.
+    vi.advanceTimersByTime((SCRUB_REQUEST_SECS + 1) * 1000);
+    await t.finishInProgressScheduledFunctions();
+    const scrubbedCachedRow = await t.run(async (ctx) =>
+      (await ctx.db.query("sessionRequests").collect()).find((r) => r.requestId === started3.requestId),
+    );
+    expect(scrubbedCachedRow?.cookies).toBeNull();
+    expect(scrubbedCachedRow?.csrfToken).toBeNull();
     const cached = await t.fetch("/v1/session", { method: "POST", headers: { authorization: `Bearer ${made.key}` } });
     expect(cached.headers.get("cache-control")).toBe("no-store");
     expect(await json(cached)).toMatchObject({ status: "ready", cacheable: true, source: { from: "phone", cached: true } });
@@ -758,5 +770,163 @@ describe("CORS and URL decoding", () => {
     });
     await enginePost("/engine/test", { a: 1 });
     expect(seenSignal).toBeInstanceOf(AbortSignal);
+  });
+
+  it("returns 404 for Object.prototype names under /guides/ instead of 500", async () => {
+    const t = await setup();
+    for (const name of ["toString", "constructor", "__proto__", "valueOf"]) {
+      const res = await t.fetch(`/guides/${name}`);
+      expect(res.status).toBe(404);
+      expect((await json(res)).code).toBe("not_found");
+    }
+  });
+
+  it("caps request bodies in jsonBody and POST /token with 413 too_large", async () => {
+    const t = await setup();
+    const oversized = "x".repeat(MAX_BODY_BYTES + 1);
+    const pairRes = await post(t, "/v1/pair", oversized);
+    expect(pairRes.status).toBe(413);
+    expect((await json(pairRes)).code).toBe("too_large");
+
+    const regRes = await post(t, "/register", oversized);
+    expect(regRes.status).toBe(413);
+    expect(regRes.headers.get("access-control-allow-origin")).toBe("*");
+    expect((await json(regRes)).code).toBe("too_large");
+
+    const tokenRes = await t.fetch("/token", {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: oversized,
+    });
+    expect(tokenRes.status).toBe(413);
+    expect(tokenRes.headers.get("access-control-allow-origin")).toBe("*");
+    expect((await json(tokenRes)).code).toBe("too_large");
+  });
+
+  it("enforces Bearer-over-path precedence, strips internal/hop-by-hop headers, and rejects %2e traversal on /mcp", async () => {
+    const t = await setup();
+    const { as } = await prove(t, await phone(1));
+    const made = await as.action(api.keys.create, { flow: "f" });
+    const calls = engine((path) => (path.startsWith("/mcp") ? Response.json({ jsonrpc: "2.0" }) : undefined));
+
+    // Bearer header takes precedence over path key: valid path + bad Bearer -> 401.
+    const badBearer = await t.fetch(`/mcp/${made.key}`, {
+      method: "POST",
+      body: "{}",
+      headers: { authorization: "Bearer vtm_wrong" },
+    });
+    expect(badBearer.status).toBe(401);
+    expect(calls).toHaveLength(0);
+
+    // Invalid path + valid Bearer -> 200, with internal & hop-by-hop headers stripped.
+    const okBearer = await t.fetch("/mcp/vtm_wrong", {
+      method: "POST",
+      body: "{}",
+      headers: {
+        authorization: `Bearer ${made.key}`,
+        "x-vtop-internal": "forged",
+        "x-vtop-asker-ip": "1.2.3.4",
+        "x-vtop-flow": "forged-flow",
+        "x-vtop-regno": "99EVIL0001",
+        connection: "keep-alive",
+        upgrade: "websocket",
+        "transfer-encoding": "chunked",
+        "keep-alive": "timeout=5",
+        "mcp-protocol-version": "2025-03-26",
+      },
+    });
+    expect(okBearer.status).toBe(200);
+    expect(calls).toHaveLength(1);
+    const forwarded = calls[0].headers;
+    for (const stripped of [
+      "x-vtop-internal",
+      "x-vtop-asker-ip",
+      "x-vtop-flow",
+      "x-vtop-regno",
+      "connection",
+      "upgrade",
+      "transfer-encoding",
+      "keep-alive",
+    ]) {
+      expect(forwarded.get(stripped)).toBeNull();
+    }
+    expect(forwarded.get("mcp-protocol-version")).toBe("2025-03-26");
+
+    // Encoded traversal segments are rejected (both unit-level %2e forms and wire forms surviving URL normalization).
+    for (const rawPath of [
+      `/mcp/${made.key}/%2e%2e/engine/login`,
+      "/mcp/%2E/x",
+      "/mcp/.%2e/engine/login",
+      `/mcp/${made.key}/%252e%252e/engine/login`,
+      `/mcp/${made.key}/a%2f..%2fengine`,
+      `/mcp/${made.key}/..%5cengine`,
+    ]) {
+      expect(hasTraversalSegment(rawPath)).toBe(true);
+    }
+    expect(hasTraversalSegment(`/mcp/${made.key}`)).toBe(false);
+    for (const path of [
+      `/mcp/${made.key}/%252e%252e/engine/login`,
+      `/mcp/${made.key}/a%2f..%2fengine`,
+      `/mcp/${made.key}/..%5cengine`,
+      `/mcp/${made.key}/%E0%A4%A`,
+    ]) {
+      const bad = await t.fetch(path, { method: "POST", body: "{}", headers: { authorization: `Bearer ${made.key}` } });
+      expect(bad.status).toBe(400);
+      expect(bad.headers.get("access-control-allow-origin")).toBe("*");
+      expect((await json(bad)).code).toBe("bad_request");
+    }
+    expect(calls).toHaveLength(1);
+  });
+
+  it("delivers OTP mail to healthy sibling devices even when one device has a low-order X25519 sealKey", async () => {
+    const t = await setup();
+    const healthy = await phone(1);
+    const bad = await phone(2);
+    const ta = await prove(t, healthy);
+    advance(10);
+    const tb = await prove(t, bad);
+    const box = await ta.as.mutation(api.mail.register, { flow: "f" });
+    await tb.as.mutation(api.mail.register, { flow: "f" });
+    // Set the second device's sealKey to 32 zero bytes (valid length, low-order X25519 point -> OperationError).
+    const lowOrderKey = toBase64Url(new Uint8Array(32));
+    await t.run(async (ctx) => {
+      const row = (await ctx.db.query("devices").collect()).find((d) => d.deviceId === bad.deviceId)!;
+      await ctx.db.patch(row._id, { sealKey: lowOrderKey });
+    });
+    const res = await post(
+      t,
+      "/internal/mail",
+      { addressId: box.id, receivedAt: Date.now(), otp: "654321" },
+      { authorization: `Bearer ${TOKENS.MAIL_TOKEN}` },
+    );
+    expect(res.status).toBe(200);
+    const healthyInbox = await ta.as.query(api.mail.inbox, { id: box.id });
+    expect(healthyInbox.sealed).toBeTruthy();
+    const opened = new TextDecoder().decode((await open(healthy.sealSecret, box.id, healthyInbox.sealed!))!);
+    expect(JSON.parse(opened)).toMatchObject({ kind: "otp", code: "654321" });
+    const badInbox = await tb.as.query(api.mail.inbox, { id: box.id });
+    expect(badInbox.sealed).toBeNull();
+  });
+
+  it("bounds cookies count and error length in sessions:answer", async () => {
+    const t = await setup();
+    const p = await phone(1);
+    const { as } = await prove(t, p);
+    const made = await as.action(api.keys.create, { flow: "f" });
+    await as.mutation(api.keys.setSession, { flow: "f", id: made.id, session: true });
+    engine(() => undefined);
+    const { requestId } = (await json(
+      await t.fetch("/v1/session", { method: "POST", headers: { authorization: `Bearer ${made.key}` } }),
+    )) as { requestId: string };
+
+    const tooManyCookies = Array.from({ length: MAX_ANSWER_COOKIES + 1 }, (_, i) => ({
+      name: `C${i}`,
+      value: "v",
+      domain: "vtop.vitap.ac.in",
+    }));
+    expect(await codeOf(as.action(api.sessions.answer, { flow: "f", requestId, cookies: tooManyCookies }))).toBe("cookies_invalid");
+    expect(
+      await codeOf(as.action(api.sessions.answer, { flow: "f", requestId, error: "e".repeat(MAX_ANSWER_ERROR_CHARS + 1) })),
+    ).toBe("bad_request");
   });
 });

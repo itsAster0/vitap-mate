@@ -50,8 +50,15 @@ export async function postMail(env: MailEnv, body: MailBody, fetch: Fetch): Prom
     logError("mail: Convex unreachable", e);
     return "retry";
   }
-  if (response.status === 200) return "stored";
-  if (response.status === 404 && (await errorCode(response)) === "mailbox_not_found") return "no_mailbox";
+  if (response.status === 200) {
+    await response.body?.cancel();
+    return "stored";
+  }
+  if (response.status === 404) {
+    if ((await errorCode(response)) === "mailbox_not_found") return "no_mailbox";
+  } else {
+    await response.body?.cancel();
+  }
   logError(`mail: Convex answered ${response.status}`);
   return "retry";
 }

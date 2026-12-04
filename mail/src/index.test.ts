@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { logError } from "@vmate/edge-kit/errors";
 import { MAIL_PATH, type MailBody } from "./convex";
-import { type Deps, type Env, type IncomingMail, type Queued, type QueuedMessage, RETRY_FOR_MS, backoff, handleEmail, handleQueue } from "./index";
+import { type Deps, type Env, type IncomingMail, MAX_RAW_MAIL_BYTES, type Queued, type QueuedMessage, RETRY_FOR_MS, backoff, handleEmail, handleQueue } from "./index";
 
 /** A minute after the test mail's `Date:`, in ms. */
 const NOW = 1792231260_000;
@@ -62,12 +62,18 @@ function env(fallback = ""): Env & { queued: Queued[] } {
   };
 }
 
-function mail(to: string, raw = OTP_MAIL): IncomingMail & { forwarded: string[]; rejected: string[] } {
+function mail(
+  to: string,
+  raw: string | ReadableStream<Uint8Array> = OTP_MAIL,
+  rawSize?: number,
+): IncomingMail & { forwarded: string[]; rejected: string[] } {
   const forwarded: string[] = [];
   const rejected: string[] = [];
+  const bytes = typeof raw === "string" ? new TextEncoder().encode(raw) : null;
   return {
     to,
-    raw: new Response(raw).body as ReadableStream<Uint8Array>,
+    raw: typeof raw === "string" ? (new Response(bytes).body as ReadableStream<Uint8Array>) : raw,
+    rawSize: rawSize ?? bytes?.byteLength ?? 0,
     forwarded,
     rejected,
     forward: async (rcptTo: string) => {
@@ -133,6 +139,64 @@ describe("handleEmail", () => {
       await handleEmail(m, e, { fetch, now: () => NOW });
       expect(e.queued).toEqual([{ mail: OTP_BODY, queuedAt: NOW }]);
       expect(m.forwarded).toEqual([]);
+    }
+  });
+
+  it("drops oversized mail by rawSize or streamed bytes without parsing or calling Convex", async () => {
+    const { fetch, calls } = convex();
+    const e = env("me@example.com");
+
+    // 1. Declared rawSize over cap cancels the stream immediately.
+    let declaredCancelled = false;
+    const declaredStream = new ReadableStream<Uint8Array>({
+      cancel() {
+        declaredCancelled = true;
+      },
+    });
+    const m1 = mail(`otp+${ID}@vmate.aster0.dev`, declaredStream, MAX_RAW_MAIL_BYTES + 1);
+    await handleEmail(m1, e, { fetch, now: () => NOW });
+    expect(declaredCancelled).toBe(true);
+    expect(calls).toEqual([]);
+    expect([m1.forwarded, m1.rejected, e.queued]).toEqual([[], [], []]);
+
+    // 2. Small rawSize but streamed bytes exceed cap: stops reading and cancels.
+    let streamCancelled = false;
+    let pulls = 0;
+    const chunk = new Uint8Array(256 * 1024);
+    const bigStream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        pulls += 1;
+        controller.enqueue(chunk);
+        if (pulls >= 10) controller.close();
+      },
+      cancel() {
+        streamCancelled = true;
+      },
+    });
+    const m2 = mail(`otp+${ID}@vmate.aster0.dev`, bigStream, 100);
+    await handleEmail(m2, e, { fetch, now: () => NOW });
+    expect(streamCancelled).toBe(true);
+    expect(pulls).toBeLessThan(10);
+    expect(calls).toEqual([]);
+    expect([m2.forwarded, m2.rejected, e.queued]).toEqual([[], [], []]);
+  });
+
+  it("cancels non-404 Convex response bodies so Worker sockets are not leaked", async () => {
+    for (const status of [200, 500]) {
+      let cancelled = false;
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode("{}"));
+        },
+        cancel() {
+          cancelled = true;
+        },
+      });
+      const { fetch } = convex(new Response(body, { status }));
+      const e = env();
+      const m = mail(`otp+${ID}@vmate.aster0.dev`);
+      await handleEmail(m, e, { fetch, now: () => NOW });
+      expect(cancelled).toBe(true);
     }
   });
 });

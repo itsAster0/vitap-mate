@@ -2,7 +2,7 @@
 
 /** `name: message (at …; at …)` of a thrown value, short enough for one log line.
  * Omits `SyntaxError` messages (which quote unparsed payloads) and scrubs `/mcp/<key>`
- * path segments so access keys never leak in error logs. */
+ * path segments and query-param secrets so access keys, tickets and tokens never leak in logs. */
 export function describeError(err: unknown): string {
   if (!(err instanceof Error)) return typeof err;
   const text =
@@ -10,6 +10,7 @@ export function describeError(err: unknown): string {
       ? ""
       : err.message
           .replace(/\/mcp\/[^\s/?#"')]+/g, "/mcp/…")
+          .replace(/([?&](?:ticket|token|code|key|secret|password|access_token|refresh_token)=)[^&#\s"'()]+/gi, "$1…")
           .replace(/\s+/g, " ")
           .slice(0, 200);
   const frames = (err.stack ?? "")

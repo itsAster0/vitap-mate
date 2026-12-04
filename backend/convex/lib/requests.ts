@@ -38,7 +38,7 @@ export async function insertRequest(ctx: MutationCtx, accountId: Id<"accounts">,
 export async function pendingRequest(ctx: QueryCtx, accountId: Id<"accounts">, at: number) {
   const rows = await ctx.db
     .query("sessionRequests")
-    .withIndex("by_account", (q) => q.eq("accountId", accountId))
+    .withIndex("by_account_status", (q) => q.eq("accountId", accountId).eq("status", "pending"))
     .collect();
   return rows.map((row) => ({ row, request: requestOf(row) })).find(({ request }) => request.pending(at)) ?? null;
 }

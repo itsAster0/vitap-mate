@@ -5,7 +5,7 @@ import { bearerToken, readBodyCapped } from "@vmate/edge-kit/http";
 import type { RouteSpec } from "convex/server";
 import { type ActionCtx, httpAction } from "../_generated/server";
 import { hashesEqual, sha256Hex } from "./crypto";
-import { empty, error, errorData } from "./errors";
+import { empty, error, errorData, fail } from "./errors";
 import { env, logError, parseObject } from "./util";
 
 /** Number of trusted reverse proxies in front of Convex (`PROXY_HOPS`, required, >= 1). */
@@ -49,10 +49,15 @@ export function addressOf(value: string | null): string | null {
   return /^[0-9A-Fa-f:.]{2,45}$/.test(address) ? address : null;
 }
 
+/** Max bytes read by `jsonBody` and form endpoints so no HTTP action reads an unbounded body. */
+export const MAX_BODY_BYTES = 64 * 1024;
+
 export const notInternal = () => error(401, "unauthorized", "The internal token is required.");
 
-export async function jsonBody(req: Request): Promise<Record<string, unknown> | null> {
-  return parseObject(await req.text());
+export async function jsonBody(req: Request, limit = MAX_BODY_BYTES): Promise<Record<string, unknown> | null> {
+  const bytes = await readBodyCapped(req, limit);
+  if (bytes === null) fail("too_large", "The request is too large.");
+  return parseObject(new TextDecoder().decode(bytes));
 }
 
 /** HTTP status for an error code thrown by a function. */
@@ -66,6 +71,7 @@ const STATUS: Record<string, number> = {
   request_not_found: 404,
   mailbox_not_found: 404,
   no_saved_credentials: 409,
+  too_large: 413,
   rate_limited: 429,
 };
 

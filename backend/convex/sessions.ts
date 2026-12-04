@@ -16,6 +16,7 @@ import { accountByRegno, keyOf, phonesOf, recordSignIn, saveRecord, scheduleMcpE
 import {
   type AccountRecord,
   type KeyVia,
+  MAX_ANSWER_ERROR_CHARS,
   type Plan,
   type RequestAsker,
   type RequestError,
@@ -43,7 +44,7 @@ import {
   type SessionCheck,
   type SessionChecked,
 } from "./lib/engineApi";
-import { fail } from "./lib/errors";
+import { badRequest, fail } from "./lib/errors";
 import { actionCaller, caller, deviceFcmToken, recordOf } from "./lib/identity";
 import { notify } from "./lib/notify";
 import { requestAsker } from "./schema";
@@ -383,7 +384,7 @@ export const expireRequest = internalMutation({
   },
 });
 
-/** Nulls cookies and CSRF token on a finished uncached request after `SCRUB_REQUEST_SECS`. */
+/** Nulls plaintext cookies and CSRF token on a finished request after `SCRUB_REQUEST_SECS`. */
 export const scrubRequest = internalMutation({
   args: { requestId: v.string() },
   handler: async (ctx, { requestId }) => {
@@ -409,7 +410,7 @@ export const pending = query({
     const doc = await recordOf(ctx, account);
     const rows = await ctx.db
       .query("sessionRequests")
-      .withIndex("by_account", (q) => q.eq("accountId", account._id))
+      .withIndex("by_account_status", (q) => q.eq("accountId", account._id).eq("status", "pending"))
       .collect();
     return rows
       .map(requestOf)
@@ -440,9 +441,9 @@ export const asked = internalQuery({
   },
 });
 
-/** The phone's checked session for a request. When storage is off, writes cookies only to the
- * `sessionRequests` row, discards late answers, and schedules `scrubRequest` after 30 s.
- * True when late. */
+/** The phone's checked session for a request. Plaintext cookies on `sessionRequests` are always
+ * scheduled for scrubbing after `SCRUB_REQUEST_SECS`; when storage is on, the sealed session is
+ * kept on `accounts.sealedSession`. When storage is off, late answers are discarded. True when late. */
 export const answered = internalMutation({
   args: {
     requestId: v.string(),
@@ -470,6 +471,7 @@ export const answered = internalMutation({
     if (!late) {
       request.succeed(cookies, "phone");
       await putRequest(ctx, row, request);
+      await ctx.scheduler.runAfter(SCRUB_REQUEST_SECS * 1000, internal.sessions.scrubRequest, { requestId });
     }
     if (sealedSession) doc.saveSession(sealedSession, at, "phone");
     await recordSignIn(ctx, account._id, { at, by: "phone", ok: true, reason: null });
@@ -527,6 +529,7 @@ export const answer = action({
     const check = await ctx.runQuery(internal.sessions.asked, { accountId: me.account._id, requestId, deviceId: me.deviceId });
     const failed = (args.error ?? "").trim();
     if (failed) {
+      if (failed.length > MAX_ANSWER_ERROR_CHARS) return badRequest("error is too long.");
       await ctx.runMutation(internal.sessions.failRequest, { requestId, error: failed });
       return { ok: true };
     }
@@ -611,9 +614,7 @@ export async function loginDone(ctx: MutationCtx, regno: string, requestId: stri
       if (doc.settings.cacheSession) doc.saveSession(outcome.sealedSession, at, "server");
       if (request?.pending(at)) {
         request.succeed(outcome.cookies, "server", outcome.csrfToken ?? null);
-        if (!doc.settings.cacheSession) {
-          await ctx.scheduler.runAfter(SCRUB_REQUEST_SECS * 1000, internal.sessions.scrubRequest, { requestId });
-        }
+        await ctx.scheduler.runAfter(SCRUB_REQUEST_SECS * 1000, internal.sessions.scrubRequest, { requestId });
       }
       break;
     case "invalid_credentials":

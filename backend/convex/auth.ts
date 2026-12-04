@@ -18,7 +18,8 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { type MutationCtx, action, internalMutation, mutation } from "./_generated/server";
-import { ensureAccount, linkPhone, phoneRows, revokeDevice, unlinkPhone } from "./lib/accounts";
+import { ensureAccount, linkPhone, phoneRows, revokeDevice, revokeRefreshTokens, unlinkPhone } from "./lib/accounts";
+import { isAccountId } from "./lib/accountState";
 import { rateLimits } from "./lib/rateLimits";
 import { fcmToken, memberLabel, platform, sealKey } from "./lib/checks";
 import { randomBase64Url, randomHex, sha256Hex } from "./lib/crypto";
@@ -95,11 +96,14 @@ export const proofDone = internalMutation({
   args: { ticket: v.string(), regno: v.optional(v.string()), ownerHash: v.optional(v.string()), code: v.optional(v.string()) },
   handler: async (ctx, { ticket, regno, ownerHash, code }) => {
     const row = await ticketRow(ctx, ticket);
-    if (!row || row.status !== "taken") return false;
-    const expiresAt = now() + PROVED_TTL_SECS;
+    const at = now();
+    if (!row || row.status !== "taken" || row.expiresAt <= at) return false;
+    const expiresAt = at + PROVED_TTL_SECS;
     if (regno && !code) {
-      await ctx.db.patch(row._id, { status: "proved", regno: accountId(regno), ...(ownerHash ? { ownerHash } : {}), expiresAt });
-      console.log(`[regno=${accountId(regno)}] auth: a proof held`);
+      const normalized = accountId(regno);
+      if (!isAccountId(normalized)) return false;
+      await ctx.db.patch(row._id, { status: "proved", regno: normalized, ...(ownerHash ? { ownerHash } : {}), expiresAt });
+      console.log(`[regno=${normalized}] auth: a proof held`);
     } else {
       await ctx.db.patch(row._id, { status: "failed", code: code ?? "proof_failed", expiresAt });
       console.log("auth: a proof failed");
@@ -285,9 +289,10 @@ export const grant = internalMutation({
     const store = (chainId: string, accountRow: Id<"accounts"> | null) =>
       ctx.db.insert("refreshTokens", { hash: args.newHash, deviceId, chainId, ...(accountRow ? { accountId: accountRow } : {}), usedAt: null, createdAt: at });
     // An install keeps one refresh token: a new chain (proof or demo) ends its older ones,
-    // so a token it lost or leaked stops working.
+    // so a token it lost or leaked stops working. Keep a proved ticket until expiry so a lost
+    // answer can trade it in again; explicit revocations (`unlinkPhone` / `revokeDevice`) drop it.
     const startChain = async (accountRow: Id<"accounts"> | null) => {
-      await revokeDevice(ctx, deviceId);
+      await revokeRefreshTokens(ctx, deviceId);
       await store(args.chainId, accountRow);
     };
 

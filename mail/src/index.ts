@@ -10,6 +10,8 @@ import { idFromAddress, parseMail } from "./parse";
 
 /** An OTP is useless after a few minutes; nothing is kept longer than this. */
 export const RETRY_FOR_MS = 10 * 60 * 1000;
+/** Cap raw email size before MIME parsing so giant attachments cannot exhaust Worker memory. */
+export const MAX_RAW_MAIL_BYTES = 1 << 20;
 const FIRST_DELAY_SECS = 10;
 const MAX_DELAY_SECS = 120;
 
@@ -21,7 +23,7 @@ export type Env = MailEnv & { MAIL_QUEUE: Queue<Queued> };
 export type Deps = { fetch: Fetch; now: () => number };
 
 /** What the handler needs of an incoming mail, so tests can pass their own. */
-export type IncomingMail = Pick<ForwardableEmailMessage, "to" | "raw" | "forward" | "setReject">;
+export type IncomingMail = Pick<ForwardableEmailMessage, "to" | "raw" | "rawSize" | "forward" | "setReject">;
 
 /** What the consumer needs of a queued message. */
 export type QueuedMessage = Pick<Message<unknown>, "body" | "attempts" | "ack" | "retry">;
@@ -32,12 +34,51 @@ async function fallback(message: IncomingMail, env: Env): Promise<void> {
   else message.setReject("Unknown address");
 }
 
+async function readRawCapped(message: IncomingMail, limit: number): Promise<ArrayBuffer | null> {
+  if (Number.isFinite(message.rawSize) && message.rawSize > limit) {
+    try {
+      await message.raw.cancel();
+    } catch {
+      // Stream may already be closed or locked; dropping the oversized mail still succeeds.
+    }
+    return null;
+  }
+  const reader = message.raw.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > limit) {
+        await reader.cancel();
+        return null;
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const out = new Uint8Array(size);
+  let at = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, at);
+    at += chunk.byteLength;
+  }
+  return out.buffer;
+}
+
 /** Throwing makes the sending server retry later, so only a failed enqueue throws. */
 export async function handleEmail(message: IncomingMail, env: Env, deps: Deps): Promise<void> {
   const id = idFromAddress(message.to);
   if (id === null) return fallback(message, env);
   const now = deps.now();
-  const raw = await new Response(message.raw).arrayBuffer();
+  const raw = await readRawCapped(message, MAX_RAW_MAIL_BYTES);
+  if (raw === null) {
+    console.log("mail: dropped an oversized mail for a mailbox");
+    return;
+  }
   const parsed = await parseMail(raw, Math.floor(now / 1000));
   if (parsed === null) {
     console.log("mail: dropped a mail for a mailbox");

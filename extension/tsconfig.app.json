@@ -6,6 +6,7 @@
     "module": "esnext",
     "types": ["svelte", "vite/client","chrome"],
     "allowArbitraryExtensions": true,
+    "strict": true,
     "noEmit": true,
     /**
      * Typecheck JS in `.svelte` and `.js` files by default.

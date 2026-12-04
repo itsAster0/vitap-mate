@@ -125,9 +125,25 @@ export function waitForRequest(
 ): Promise<Extract<RequestView, { status: "ready" }>> {
   if (signal.aborted) return Promise.reject(new LoginError("cancelled", CANCELLED));
   return new Promise((resolve, reject) => {
+    let done = false;
+    let stop: (() => void) | undefined;
     let expiry: ReturnType<typeof setTimeout> | undefined;
     const silent = setTimeout(() => finish(new LoginError("unreachable", UNREACHABLE_MESSAGE)), firstAnswerMs);
-    const stop = client.onUpdate(
+    const onAbort = () => finish(new LoginError("cancelled", CANCELLED));
+    signal.addEventListener("abort", onAbort, { once: true });
+
+    function finish(error: LoginError | null, view?: Extract<RequestView, { status: "ready" }>) {
+      if (done) return;
+      done = true;
+      clearTimeout(silent);
+      clearTimeout(expiry);
+      signal.removeEventListener("abort", onAbort);
+      stop?.();
+      if (error) reject(error);
+      else resolve(view!);
+    }
+
+    const unsub = client.onUpdate(
       queries.request,
       { requestId },
       (view) => {
@@ -151,17 +167,8 @@ export function waitForRequest(
       },
       () => finish(new LoginError("unreachable", UNREACHABLE_MESSAGE)),
     );
-    const onAbort = () => finish(new LoginError("cancelled", CANCELLED));
-    signal.addEventListener("abort", onAbort, { once: true });
-
-    function finish(error: LoginError | null, view?: Extract<RequestView, { status: "ready" }>) {
-      clearTimeout(silent);
-      clearTimeout(expiry);
-      signal.removeEventListener("abort", onAbort);
-      stop();
-      if (error) reject(error);
-      else resolve(view!);
-    }
+    if (done) unsub();
+    else stop = unsub;
   });
 }
 

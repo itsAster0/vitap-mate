@@ -4,7 +4,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { REGNO, T0, advance, codeOf, phone, prove, setup } from "../test/kit";
 import { api, internal } from "./_generated/api";
-import { PROVED_TTL_SECS } from "./auth";
+import { PROVED_TTL_SECS, TICKET_TTL_SECS } from "./auth";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -81,6 +81,24 @@ describe("the proof ticket", () => {
     expect(await codeOf(t.action(api.auth.token, await p.signed("auth:token", { ticket, device: p.device })))).toBe("proof_failed");
     expect(await t.run((ctx) => ctx.db.query("proofTickets").collect())).toEqual([]);
     expect(await codeOf(t.action(api.auth.token, await p.signed("auth:token", { ticket, device: p.device })))).toBe("challenge_invalid");
+  });
+
+  it("rejects expired taken tickets and invalid regno formats in proofDone", async () => {
+    const t = await setup();
+    const p1 = await phone(1);
+    const { ticket: expiredTicket } = await t.mutation(api.auth.proveStart, await p1.signed("auth:proveStart", {}));
+    expect(await t.mutation(internal.auth.takeTicket, { ticket: expiredTicket })).toEqual({ device: p1.deviceId });
+    advance(TICKET_TTL_SECS);
+    expect(await t.mutation(internal.auth.proofDone, { ticket: expiredTicket, regno: "22bce0001", ownerHash: "o" })).toBe(false);
+
+    const p2 = await phone(2);
+    const { ticket: badRegnoTicket } = await t.mutation(api.auth.proveStart, await p2.signed("auth:proveStart", {}));
+    expect(await t.mutation(internal.auth.takeTicket, { ticket: badRegnoTicket })).toEqual({ device: p2.deviceId });
+    for (const bad of ["   ", "22BCE 0001", "../etc/passwd", "A".repeat(21)]) {
+      expect(await t.mutation(internal.auth.proofDone, { ticket: badRegnoTicket, regno: bad, ownerHash: "o" })).toBe(false);
+    }
+    // Ticket is still taken (not proved) until a valid regno arrives.
+    expect(await t.mutation(internal.auth.proofDone, { ticket: badRegnoTicket, regno: "22bce0001", ownerHash: "o" })).toBe(true);
   });
 });
 
@@ -368,5 +386,41 @@ describe("tokens", () => {
     // Another install is unaffected.
     expect(await codeOf(t.action(api.auth.token, await p2.signed("auth:token", { ticket: "0".repeat(32), device: p2.device })))).toBe("challenge_invalid");
 
+  });
+
+  it("revokes proved tickets on signOut, removeDevice, and refresh_reused", async () => {
+    const t = await setup();
+    const proveWithTicket = async (p: Awaited<ReturnType<typeof phone>>) => {
+      const { ticket } = await t.mutation(api.auth.proveStart, await p.signed("auth:proveStart", {}));
+      await t.mutation(internal.auth.takeTicket, { ticket });
+      await t.mutation(internal.auth.proofDone, { ticket, regno: REGNO, ownerHash: "o" });
+      const tok = await t.action(api.auth.token, await p.signed("auth:token", { ticket, device: p.device }));
+      const as = t.withIdentity({ subject: p.deviceId, regno: tok.regno, acct: tok.account });
+      return { ticket, tok, as };
+    };
+
+    // 1. signOut deletes the device's proved ticket.
+    const a = await phone(1);
+    const pa = await proveWithTicket(a);
+    await pa.as.mutation(api.auth.signOut, { flow: "f" });
+    expect(await codeOf(t.action(api.auth.token, await a.signed("auth:token", { ticket: pa.ticket, device: a.device })))).toBe("challenge_invalid");
+
+    // 2. account:removeDevice deletes the removed phone's proved ticket.
+    advance(10);
+    const owner = await phone(2);
+    const pOwner = await proveWithTicket(owner);
+    const victim = await phone(3);
+    const pVictim = await proveWithTicket(victim);
+    const other = (await pOwner.as.query(api.account.view, {})).phones.find((ph) => !ph.thisPhone)!;
+    await pOwner.as.mutation(api.account.removeDevice, { flow: "f", id: other.id });
+    expect(await codeOf(t.action(api.auth.token, await victim.signed("auth:token", { ticket: pVictim.ticket, device: victim.device })))).toBe("challenge_invalid");
+
+    // 3. refresh_reused deletes the leaked phone's proved ticket.
+    const leaked = await phone(4);
+    const pLeaked = await proveWithTicket(leaked);
+    const r2 = await t.action(api.auth.token, await leaked.signed("auth:token", { refreshToken: pLeaked.tok.refreshToken }));
+    await t.action(api.auth.token, await leaked.signed("auth:token", { refreshToken: r2.refreshToken }));
+    expect(await codeOf(t.action(api.auth.token, await leaked.signed("auth:token", { refreshToken: pLeaked.tok.refreshToken })))).toBe("refresh_reused");
+    expect(await codeOf(t.action(api.auth.token, await leaked.signed("auth:token", { ticket: pLeaked.ticket, device: leaked.device })))).toBe("challenge_invalid");
   });
 });

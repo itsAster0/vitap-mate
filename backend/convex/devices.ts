@@ -5,7 +5,7 @@ import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
 import { dropMail, revokeDevice } from "./lib/accounts";
 import { fcmToken, memberLabel, sealKey } from "./lib/checks";
-import { badRequest } from "./lib/errors";
+import { badRequest, errorData } from "./lib/errors";
 import { caller, deviceFcmToken } from "./lib/identity";
 import { leaveMailbox } from "./lib/mailboxes";
 import { log } from "./lib/util";
@@ -55,7 +55,8 @@ export const remove = mutation({
     if (mailbox) {
       try {
         await leaveMailbox(ctx, me.deviceId, mailbox, me.account?._id ?? null, { deleteWhenLast: true });
-      } catch {
+      } catch (e) {
+        if (errorData(e)?.code !== "mailbox_not_found") throw e;
         // Not on that address (any more): leaving it is what was wanted. It throws before writing.
       }
     }

@@ -7,6 +7,7 @@ import type { BackgroundMessage, LoginReply, PageMessage } from "./messages";
 const VTOP_ROOT_PATHS = ["/vtop", "/vtop/"];
 const VTOP_CONTENT_PATH = "/vtop/content";
 const COOLDOWN_MS = 15_000;
+const OBSERVER_TIMEOUT_MS = 10_000;
 const LAUNCHER_ID = "vtop-mate-panel-launcher";
 const INLINE_ID = "vtop-mate-signin";
 
@@ -444,10 +445,18 @@ watchLogout();
 void maybeSignIn();
 
 if (!mounted && isOutsideContent()) {
+  let observerTimer: number | undefined;
+  const stopObserver = () => {
+    observer.disconnect();
+    window.clearTimeout(observerTimer);
+    window.removeEventListener("pagehide", stopObserver);
+  };
   const observer = new MutationObserver(() => {
     if (!extensionAlive() || addStudentCardButton()) {
-      observer.disconnect();
+      stopObserver();
     }
   });
   observer.observe(document.documentElement, { childList: true, subtree: true });
+  observerTimer = window.setTimeout(stopObserver, OBSERVER_TIMEOUT_MS);
+  window.addEventListener("pagehide", stopObserver, { once: true });
 }
