@@ -17,7 +17,6 @@ use crate::events::{SecretBox, SecretError, UrlOpener};
 use crate::remote::account_proof::{
     ProofFrame, ProofNetwork, ProofOpened, ProofSocket, ProofSocketOpened,
 };
-use crate::remote::udp::{Datagram, UdpNetwork, UdpSocket};
 use crate::store::account::{Opening, PasswordCipher, Sealing};
 use crate::store::cookies::SharedCookies;
 use crate::transport::{Header, HttpRequest, HttpResponse, HttpTransport, TransportError};
@@ -31,7 +30,7 @@ use vmate_domain::server::ProofConnectivity;
 /// with existing installs.
 const ACCOUNT_PASSWORD_ALIAS: &str = "account.password";
 
-/// Network transport port: HTTP hops, Convex WebSockets, account-proof WebSockets, and UDP.
+/// Network transport port: HTTP hops, Convex WebSockets, and account-proof WebSockets.
 /// Sockets cross FFI as opaque `u64` handle IDs rather than callback objects.
 #[async_trait::async_trait]
 pub trait NetPort: Send + Sync {
@@ -48,21 +47,6 @@ pub trait NetPort: Send + Sync {
     async fn proof_ws_send(&self, id: u64, data: Vec<u8>) -> Result<(), TransportError>;
     async fn proof_ws_receive(&self, id: u64) -> Result<Option<ProofFrame>, TransportError>;
     fn proof_ws_shutdown(&self, id: u64);
-    fn udp_open(&self) -> u64;
-    async fn udp_send(
-        &self,
-        id: u64,
-        ip: String,
-        port: u16,
-        data: Vec<u8>,
-    ) -> Result<(), TransportError>;
-    async fn udp_receive(
-        &self,
-        id: u64,
-        timeout_ms: u32,
-    ) -> Result<Option<Datagram>, TransportError>;
-    fn udp_shutdown(&self, id: u64);
-    async fn udp_resolve(&self, host: String, timeout_ms: u32) -> Vec<String>;
 }
 
 /// Platform cookie jar shared with the VTOP web view.
@@ -198,33 +182,6 @@ impl ProofSocket for ProofSocketHandle {
     }
 }
 
-#[cfg_attr(
-    not(feature = "udp"),
-    expect(
-        dead_code,
-        reason = "only read by Vm1UdpRoute when feature \"udp\" is on"
-    )
-)]
-struct UdpSocketHandle {
-    net: Arc<dyn NetPort>,
-    id: u64,
-}
-
-#[async_trait::async_trait]
-impl UdpSocket for UdpSocketHandle {
-    async fn send(&self, ip: String, port: u16, data: Vec<u8>) -> Result<(), TransportError> {
-        self.net.udp_send(self.id, ip, port, data).await
-    }
-
-    async fn receive(&self, timeout_ms: u32) -> Result<Option<Datagram>, TransportError> {
-        self.net.udp_receive(self.id, timeout_ms).await
-    }
-
-    fn shutdown(&self) {
-        self.net.udp_shutdown(self.id);
-    }
-}
-
 struct NetAdapter {
     net: Arc<dyn NetPort>,
     ws: Arc<WsHub>,
@@ -245,21 +202,6 @@ impl ConvexNetwork for NetAdapter {
             net: self.net.clone(),
             id,
         })
-    }
-}
-
-#[async_trait::async_trait]
-impl UdpNetwork for NetAdapter {
-    fn open(&self) -> Result<Arc<dyn UdpSocket>, TransportError> {
-        let id = self.net.udp_open();
-        Ok(Arc::new(UdpSocketHandle {
-            net: self.net.clone(),
-            id,
-        }))
-    }
-
-    async fn resolve(&self, host: String, timeout_ms: u32) -> Result<Vec<String>, TransportError> {
-        Ok(self.net.udp_resolve(host, timeout_ms).await)
     }
 }
 
@@ -422,13 +364,6 @@ pub(crate) fn http_transport(net: Arc<dyn NetPort>) -> Arc<dyn HttpTransport> {
 
 pub(crate) fn convex_network(net: Arc<dyn NetPort>, ws: Arc<WsHub>) -> Arc<dyn ConvexNetwork> {
     Arc::new(NetAdapter { net, ws })
-}
-
-pub(crate) fn udp_network(net: Arc<dyn NetPort>) -> Arc<dyn UdpNetwork> {
-    Arc::new(NetAdapter {
-        net,
-        ws: Arc::new(WsHub::default()),
-    })
 }
 
 pub(crate) fn proof_network(

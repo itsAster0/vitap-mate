@@ -7,11 +7,9 @@ publish = false
 description = "OS-neutral vitap-mate core runtime, orchestration, store, sync and remote routes"
 
 [features]
-default = ["proof", "udp"]
+default = ["proof"]
 # Account proof via TLSNotary (disable in fast dev builds).
 proof = ["dep:vtop-tlsn"]
-# UDP route via vm1 (disable in minimal builds).
-udp = ["dep:vm1"]
 
 [dependencies]
 convex-client = { path = "../convex-client" }
@@ -19,8 +17,6 @@ vmate-domain = { path = "../vmate-domain" }
 vtop-analytics = { path = "../vtop-analytics" }
 vtop-client = { path = "../vtop-client" }
 vmate-shared = { path = "../vmate-shared" }
-# The UDP route; its client runs on the app's sockets (`udp::UdpNetwork`), not tokio's.
-vm1 = { path = "../vm1", default-features = false, optional = true }
 # The account proof's prover; it runs on any executor, so no tokio here either.
 vtop-tlsn = { path = "../vtop-tlsn", optional = true }
 futures = "0.3"

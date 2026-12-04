@@ -355,19 +355,17 @@ fn body(edge: &Arc<Mutex<Edge>>, index: usize) -> Value {
 }
 
 #[tokio::test]
-async fn stopping_signs_out_of_the_server_and_drops_the_server_route() {
+async fn stopping_signs_out_of_the_server() {
     let (core, edge, server) = setup("stop").await;
     keep_token(&core, &server);
     joined(&core, &server);
     install(&core, false, false);
-    core.set_route("r".into(), Route::Server).unwrap();
     can(&edge, "auth:signOut", Value::Null);
     let to = core
         .set_regno_sharing("stop".into(), RegnoAnswer::NotNow)
         .await;
     assert_eq!(to, Ok(RegnoSharing::Declined));
     assert!(core.device().refresh.is_none(), "refresh token dropped");
-    assert_eq!(core.route_status("r".into()).chosen, Route::Direct);
     // This install's refresh chain is revoked on the server; the address stays, to rejoin.
     assert_eq!(paths(&edge), ["auth:token", "auth:signOut"]);
     assert_eq!(

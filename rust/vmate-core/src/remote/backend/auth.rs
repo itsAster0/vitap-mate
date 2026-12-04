@@ -104,8 +104,6 @@ pub(crate) enum Step {
 pub(crate) enum Effect {
     /// Set or clear the JWT on the Convex WebSocket (the only path that changes socket auth).
     SetSocketAuth(Option<String>),
-    /// Clear UDP's cached "JWT already sent" hash so the next UDP fetch sends the new JWT (or none).
-    ResetUdpJwt,
     /// Save or clear the refresh token in `device.json`.
     SaveRefresh(Option<Refresh>),
     /// Save or clear the JWT in `device.json`.
@@ -121,7 +119,6 @@ impl std::fmt::Debug for Effect {
         match self {
             Self::SetSocketAuth(Some(_)) => formatter.write_str("SetSocketAuth(Some(<redacted>))"),
             Self::SetSocketAuth(None) => formatter.write_str("SetSocketAuth(None)"),
-            Self::ResetUdpJwt => formatter.write_str("ResetUdpJwt"),
             Self::SaveRefresh(Some(_)) => formatter.write_str("SaveRefresh(Some(<redacted>))"),
             Self::SaveRefresh(None) => formatter.write_str("SaveRefresh(None)"),
             Self::SaveJwt(Some(_)) => formatter.write_str("SaveJwt(Some(<redacted>))"),
@@ -232,16 +229,6 @@ impl AuthMachine {
         }
     }
 
-    /// The live JWT if it still has more than [`RENEW_AHEAD_MS`] left (for the UDP gateway).
-    pub(crate) fn live_jwt(&self, now_ms: i64) -> Option<String> {
-        match &self.phase {
-            Phase::Ready(jwt) if jwt.expires_at_ms - now_ms > RENEW_AHEAD_MS => {
-                Some(jwt.token.clone())
-            }
-            _ => None,
-        }
-    }
-
     /// Unix ms when the current JWT should be proactively renewed; None when not `Ready`.
     pub(crate) fn renew_due_ms(&self) -> Option<i64> {
         match &self.phase {
@@ -322,7 +309,6 @@ impl AuthMachine {
                 "auth transition"
             );
             effects.push(Effect::SetSocketAuth(Some(saved.token.clone())));
-            effects.push(Effect::ResetUdpJwt);
             return (Step::Ready(self.stamp()), effects);
         }
 
@@ -419,7 +405,6 @@ impl AuthMachine {
             })),
             Effect::SaveJwt(Some(jwt)),
             Effect::SetSocketAuth(Some(token)),
-            Effect::ResetUdpJwt,
         ];
         (stamp, effects)
     }
@@ -544,7 +529,7 @@ impl AuthMachine {
             jwt_epoch = self.jwt_epoch,
             "auth transition"
         );
-        vec![Effect::ResetUdpJwt]
+        Vec::new()
     }
 
     fn drop_jwt(
@@ -570,7 +555,6 @@ impl AuthMachine {
             "auth transition"
         );
         effects.push(Effect::SetSocketAuth(None));
-        effects.push(Effect::ResetUdpJwt);
         effects.push(Effect::SaveJwt(None));
     }
 
@@ -596,7 +580,6 @@ impl AuthMachine {
             jwt_epoch = self.jwt_epoch,
             "auth transition"
         );
-        effects.push(Effect::ResetUdpJwt);
         effects.push(Effect::SetSocketAuth(None));
         effects.push(Effect::SaveRefresh(None));
         effects.push(Effect::SaveJwt(None));

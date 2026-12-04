@@ -258,13 +258,13 @@ fn reset_forgets_remembered_kinds() {
     let gate = yes(&core);
     load(&core);
     gate.answers.lock().unwrap().push_back(YES_REMEMBER);
-    assert!(check(&core, "f1", CookieKind::Route, true));
+    assert!(check(&core, "f1", CookieKind::Account, true));
     assert!(core.at(FILE).exists());
     core.reset_cookie_consent("f".into()).unwrap();
     assert!(core.cookie_consent_remembered("f".into()).is_empty());
     assert!(!core.at(FILE).exists());
     // The flow's yes went too.
-    assert!(!check(&core, "f1", CookieKind::Route, false));
+    assert!(!check(&core, "f1", CookieKind::Account, false));
     let _ = fs::remove_dir_all(&core.dir);
 }
 
@@ -275,26 +275,24 @@ fn forgetting_one_kind_keeps_the_others() {
     load(&core);
     gate.answers.lock().unwrap().push_back(YES_REMEMBER);
     assert!(check(&core, "f1", CookieKind::Handover, true));
-    core.remember_cookie_consent("f".into(), CookieKind::Route)
-        .unwrap();
     core.remember_cookie_consent("f".into(), CookieKind::Account)
         .unwrap();
     core.forget_cookie_consent("f".into(), CookieKind::Handover)
         .unwrap();
     assert_eq!(
         core.cookie_consent_remembered("f".into()),
-        [CookieKind::Route, CookieKind::Account]
+        [CookieKind::Account]
     );
     // The flow's yes for that kind went too; the file keeps the others, Account included.
     assert!(!check(&core, "f1", CookieKind::Handover, false));
     assert_eq!(
         fs::read_to_string(core.at(FILE)).unwrap(),
-        r#"{"remembered":["route","account"]}"#
+        r#"{"remembered":["account"]}"#
     );
     load(&core);
     assert_eq!(
         core.cookie_consent_remembered("f".into()),
-        [CookieKind::Route, CookieKind::Account]
+        [CookieKind::Account]
     );
     let _ = fs::remove_dir_all(&core.dir);
 }
@@ -322,7 +320,7 @@ fn another_student_forgets_remembered_kinds() {
     assert!(!core.at(FILE).exists());
     // Signing out forgets them too.
     gate.answers.lock().unwrap().push_back(YES_REMEMBER);
-    assert!(check(&core, "f2", CookieKind::Route, true));
+    assert!(check(&core, "f2", CookieKind::Account, true));
     core.sign_out_here("f");
     assert!(core.cookie_consent_remembered("f".into()).is_empty());
     let _ = fs::remove_dir_all(&core.dir);
@@ -339,7 +337,7 @@ fn consent_lines_carry_kind_and_decision_and_no_secret() {
         block_on(allowed(
             &core.shared,
             "f",
-            CookieKind::Route,
+            CookieKind::Account,
             CookiePayload::Cookie,
             "Fetch JSESSIONID=secret-cookie",
             "vmate.aster0.dev/?token=secret-query",
@@ -347,7 +345,7 @@ fn consent_lines_carry_kind_and_decision_and_no_secret() {
         ));
     });
     let logs = captured.0.lock().unwrap();
-    assert!(logs.contains("kind=\"route\""), "{logs}");
+    assert!(logs.contains("kind=\"account\""), "{logs}");
     assert!(logs.contains("decision=\"denied_unattended\""), "{logs}");
     assert!(logs.contains("message=cookie consent"), "{logs}");
     for secret in ["secret-cookie", "secret-query"] {
@@ -356,13 +354,13 @@ fn consent_lines_carry_kind_and_decision_and_no_secret() {
 }
 
 #[test]
-fn a_yes_given_by_choosing_server_fetch_is_kept() {
+fn remembering_consent_is_kept() {
     let core = core("choose");
     let gate = no(&core);
     load(&core);
-    core.remember_cookie_consent("f".into(), CookieKind::Route)
+    core.remember_cookie_consent("f".into(), CookieKind::Account)
         .unwrap();
-    assert!(check(&core, "f2", CookieKind::Route, true));
+    assert!(check(&core, "f2", CookieKind::Account, true));
     assert_eq!(gate.asks(), 0);
     // Saved, as a "Don't ask again" in the dialog is.
     assert!(core.at(FILE).exists());
@@ -371,7 +369,7 @@ fn a_yes_given_by_choosing_server_fetch_is_kept() {
 #[test]
 fn ticks_replace_the_file_instead_of_rewriting_it_in_place() {
     let core = core("atomic");
-    core.remember_cookie_consent("f".into(), CookieKind::Route)
+    core.remember_cookie_consent("f".into(), CookieKind::Handover)
         .unwrap();
     // A second name for the old file: written in place, it would change too (and a crash
     // halfway would leave half a file).
@@ -383,7 +381,7 @@ fn ticks_replace_the_file_instead_of_rewriting_it_in_place() {
     assert_eq!(fs::read_to_string(&old).unwrap(), before);
     let saved = fs::read_to_string(core.at(FILE)).unwrap();
     assert!(
-        saved.contains("route") && saved.contains("account"),
+        saved.contains("handover") && saved.contains("account"),
         "{saved}"
     );
     let _ = fs::remove_dir_all(&core.dir);
@@ -456,9 +454,9 @@ async fn concurrent_asks_for_same_flow_and_kind_coalesce_into_one_prompt() {
         allowed(
             &shared_a,
             "f-same",
-            CookieKind::Route,
+            CookieKind::Account,
             CookiePayload::Cookie,
-            "Fetch A",
+            "Check A",
             "vmate.aster0.dev",
             true,
         )
@@ -471,9 +469,9 @@ async fn concurrent_asks_for_same_flow_and_kind_coalesce_into_one_prompt() {
         allowed(
             &shared_b,
             "f-same",
-            CookieKind::Route,
+            CookieKind::Account,
             CookiePayload::Cookie,
-            "Fetch B",
+            "Check B",
             "vmate.aster0.dev",
             true,
         )
@@ -541,17 +539,17 @@ fn asks_of_one_action_share_one_dialog() {
     let mut first = Box::pin(ask_cookie(
         &core.shared,
         "f1",
-        CookieKind::Route,
+        CookieKind::Account,
         CookiePayload::Cookie,
-        "Fetch attendance",
+        "Check server account",
         "vmate.aster0.dev",
     ));
     let mut second = Box::pin(ask_cookie(
         &core.shared,
         "f2",
-        CookieKind::Route,
+        CookieKind::Account,
         CookiePayload::Cookie,
-        "Fetch attendance",
+        "Check server account",
         "vmate.aster0.dev",
     ));
     assert!(smol::future::block_on(smol::future::poll_once(&mut first)).is_none());
@@ -640,17 +638,17 @@ fn cancelled_ask_keeps_a_dialog_others_wait_on() {
     let mut first = Box::pin(ask_cookie(
         &core.shared,
         "f1",
-        CookieKind::Route,
+        CookieKind::Account,
         CookiePayload::Cookie,
-        "Fetch attendance",
+        "Check server account",
         "vmate.aster0.dev",
     ));
     let mut second = Box::pin(ask_cookie(
         &core.shared,
         "f2",
-        CookieKind::Route,
+        CookieKind::Account,
         CookiePayload::Cookie,
-        "Fetch attendance",
+        "Check server account",
         "vmate.aster0.dev",
     ));
     assert!(smol::future::block_on(smol::future::poll_once(&mut first)).is_none());
@@ -683,30 +681,28 @@ fn ask_while_not_shown_answers_cancel_at_once() {
 }
 
 #[test]
-fn unattended_without_dont_ask_again_goes_direct() {
+fn unattended_never_sends_cookie_even_when_remembered() {
     let (core, _clock, events) = manual_core();
     core.app_shown("f".into(), true);
     events.unattended.lock().unwrap().insert("bg".into());
-    // Unattended without "Don't ask again" denies without ever prompting (so Server falls back to Direct).
     assert!(!smol::future::block_on(allowed(
         &core.shared,
         "bg",
-        CookieKind::Route,
+        CookieKind::Account,
         CookiePayload::Cookie,
-        "Fetch attendance",
+        "Check server account",
         "vmate.aster0.dev",
         true,
     )));
     assert_eq!(events.count(), 0);
-    // With "Don't ask again" ticked for Route, unattended is allowed without prompting.
-    core.remember_cookie_consent("f".into(), CookieKind::Route)
+    core.remember_cookie_consent("f".into(), CookieKind::Account)
         .unwrap();
-    assert!(smol::future::block_on(allowed(
+    assert!(!smol::future::block_on(allowed(
         &core.shared,
         "bg",
-        CookieKind::Route,
+        CookieKind::Account,
         CookiePayload::Cookie,
-        "Fetch attendance",
+        "Check server account",
         "vmate.aster0.dev",
         true,
     )));

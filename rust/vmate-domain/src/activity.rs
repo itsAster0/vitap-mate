@@ -1,6 +1,6 @@
-//! Flow trace context, sync outcomes, tracked activity runs and batched fetch results.
+//! Flow trace context, sync outcomes and tracked activity runs.
 
-use crate::policy::problem::{CoreError, Problem};
+use crate::policy::problem::Problem;
 
 /// Per-action trace and attendance context passed as the first argument to every Core verb.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -81,14 +81,6 @@ pub enum TrackEnd {
     Done,
     Failed { problem: Problem },
     Cancelled,
-}
-
-/// A page of a batched fetch, and why it was not fetched.
-#[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "ffi", boltffi::data)]
-pub struct PageFetched {
-    pub name: String,
-    pub error: Option<CoreError>,
 }
 
 #[cfg(test)]

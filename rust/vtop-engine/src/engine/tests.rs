@@ -10,43 +10,34 @@ use std::sync::atomic::Ordering;
 use tower::ServiceExt;
 
 const RELAY: &str = "relay-secret-relay-secret-relay-secret";
-const GATEWAY: &str = "gateway-secret-gateway-secret-gateway";
+const WRONG: &str = "wrong-secret-wrong-secret-wrong-secret";
 const REG: &str = "22BCE0001";
 
 fn engine_app(login: FakeLogin) -> (axum::Router, Arc<AppState>) {
-    engine_app_on(login, vtop_client::VtopConfig::default())
-}
-
-fn engine_app_on(login: FakeLogin, vtop: vtop_client::VtopConfig) -> (axum::Router, Arc<AppState>) {
-    engine_app_with(Arc::new(login), Arc::default(), vtop)
+    engine_app_with(Arc::new(login), Arc::default())
 }
 
 fn engine_app_with(
     login: Arc<FakeLogin>,
     gmail: Arc<FakeRefresher>,
-    vtop: vtop_client::VtopConfig,
 ) -> (axum::Router, Arc<AppState>) {
     let config = Config::from_lookup(|name| match name {
         "VAULT_KEY" => Some("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=".into()),
         "CONVEX_URL" => Some("https://edge.example".into()),
         "INTERNAL_TOKEN" => Some(RELAY.into()),
-        "GATEWAY_TOKEN" => Some(GATEWAY.into()),
         "OTP_WAIT_SECS" => Some("2".into()),
         "PORT" => Some("8080".into()),
         _ => None,
     })
     .unwrap();
-    let state = Arc::new(
-        AppState::new(
-            config,
-            Parts {
-                forwarded_login: login,
-                verifier: Arc::new(FakeVerifier),
-                gmail,
-            },
-        )
-        .with_vtop(vtop),
-    );
+    let state = Arc::new(AppState::new(
+        config,
+        Parts {
+            forwarded_login: login,
+            verifier: Arc::new(FakeVerifier),
+            gmail,
+        },
+    ));
     (crate::router(state.clone()), state)
 }
 
@@ -195,7 +186,6 @@ async fn mcp_evict_route_requires_internal_token_and_drops_cached_sessions() {
         "VAULT_KEY" => Some("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=".into()),
         "CONVEX_URL" => Some("https://edge.example".into()),
         "INTERNAL_TOKEN" => Some(RELAY.into()),
-        "GATEWAY_TOKEN" => Some(GATEWAY.into()),
         "OTP_WAIT_SECS" => Some("2".into()),
         "PORT" => Some("8080".into()),
         _ => None,
@@ -220,11 +210,11 @@ async fn mcp_evict_route_requires_internal_token_and_drops_cached_sessions() {
     assert_eq!(sessions.session("vtm_key1", None).await.unwrap(), s1);
     assert_eq!(inner.sessions.load(Ordering::SeqCst), 2);
 
-    // Gateway token is rejected.
+    // Wrong token is rejected.
     let (status, _) = post(
         &app,
         vmate_shared::engine::MCP_EVICT,
-        GATEWAY,
+        WRONG,
         json!({"keyHashes": [tokens::hash("vtm_key1")]}),
     )
     .await;
@@ -268,7 +258,7 @@ async fn a_proved_regno_gets_the_owner_hash_of_its_sessions() {
         StatusCode::BAD_REQUEST
     );
     assert_eq!(
-        post(&app, OWNER_HASH, GATEWAY, ask("23ABC4567")).await.0,
+        post(&app, OWNER_HASH, WRONG, ask("23ABC4567")).await.0,
         StatusCode::UNAUTHORIZED
     );
 }
@@ -338,11 +328,7 @@ fn done(body: Value) -> LoginOutcome {
 #[tokio::test]
 async fn a_forwarded_sign_in_stops_at_the_otp_and_resumes_with_the_mail() {
     let login = Arc::new(FakeLogin::default());
-    let (app, state) = engine_app_with(
-        login.clone(),
-        Arc::default(),
-        vtop_client::VtopConfig::default(),
-    );
+    let (app, state) = engine_app_with(login.clone(), Arc::default());
     let vault = sealed_vault(&app, REG).await;
     let waiting = step(
         &app,
@@ -575,7 +561,7 @@ async fn sign_in_once(
     grant: Option<Value>,
     forwarding: bool,
 ) -> (Value, Arc<AppState>) {
-    let (app, state) = engine_app_with(login, gmail, vtop_client::VtopConfig::default());
+    let (app, state) = engine_app_with(login, gmail);
     let vault = match grant {
         Some(grant) => gmail_vault(&app, grant).await,
         None => sealed_vault(&app, REG).await,
@@ -618,11 +604,7 @@ async fn forwarding_comes_before_gmail() {
 async fn gmail_picked_on_the_phone_skips_forwarding() {
     let gmail = Arc::new(FakeRefresher::default());
     let login = Arc::new(FakeLogin::answering(Err(LoginError::InvalidCredentials)));
-    let (app, state) = engine_app_with(
-        login.clone(),
-        gmail.clone(),
-        vtop_client::VtopConfig::default(),
-    );
+    let (app, state) = engine_app_with(login.clone(), gmail.clone());
     let (_, body) = post(
         &app,
         vmate_shared::engine::SEAL,
@@ -672,255 +654,21 @@ async fn neither_forwarding_nor_gmail_means_no_server_sign_in() {
     assert_eq!(login.calls(), 0);
 }
 
-// ---- phone sign-in and fetches (`vtop_login`, `fetch`) ----------------
-
-fn phone_app() -> axum::Router {
-    engine_app(FakeLogin::answering(Err(LoginError::InvalidCredentials))).0
-}
-
-fn signed_in() -> Value {
-    json!({ "cookies": "JSESSIONID=1", "csrf_token": "c", "registration_number": REG })
-}
-
-#[tokio::test]
-async fn phone_routes_need_the_engine_secret() {
-    let app = phone_app();
-    for uri in [
-        vmate_shared::engine::FETCH,
-        vmate_shared::engine::VTOP_LOGIN,
-        vmate_shared::engine::VTOP_LOGIN_OTP,
-    ] {
-        let (status, body) = post(&app, uri, "wrong", json!({})).await;
-        assert_eq!(status, StatusCode::UNAUTHORIZED, "{uri}");
-        assert_eq!(body["code"], "unauthorized");
-    }
-}
-
-#[tokio::test]
-async fn the_gateway_token_opens_only_the_gateway_routes() {
-    let app = phone_app();
-    let (status, _) = post(&app, vmate_shared::engine::FETCH, GATEWAY, json!({})).await;
-    assert_ne!(status, StatusCode::UNAUTHORIZED);
-    let (status, _) = post(&app, vmate_shared::engine::VTOP_LOGIN, GATEWAY, json!({})).await;
-    assert_ne!(status, StatusCode::UNAUTHORIZED);
-    for uri in [
-        "/internal/mail-otp/owner",
-        "/engine/session",
-        "/engine/seal",
-        "/engine/login",
-    ] {
-        let (status, body) = post(&app, uri, GATEWAY, json!({ "cookies": "JSESSIONID=1" })).await;
-        assert_eq!(status, StatusCode::UNAUTHORIZED, "{uri}");
-        assert_eq!(body["code"], "unauthorized");
-    }
-}
-
-#[tokio::test]
-async fn a_fetch_names_a_known_page_with_its_arguments() {
-    let app = phone_app();
-    let (status, body) = post(
-        &app,
-        vmate_shared::engine::FETCH,
-        RELAY,
-        json!({ "session": signed_in(), "name": "apply_general_outing" }),
-    )
-    .await;
-    assert_eq!(
-        (status, body["code"].as_str()),
-        (StatusCode::NOT_FOUND, Some("unknown_page"))
-    );
-
-    let (status, body) = post(
-        &app,
-        vmate_shared::engine::FETCH,
-        RELAY,
-        json!({ "session": signed_in(), "name": "grade_details", "semester": "AP2025264" }),
-    )
-    .await;
-    assert_eq!(
-        (status, body["code"].as_str()),
-        (StatusCode::BAD_REQUEST, Some("bad_arguments"))
-    );
-}
-
-#[tokio::test]
-async fn a_fetch_without_cookies_asks_for_a_sign_in() {
-    let (status, body) = post(
-        &phone_app(),
-        vmate_shared::engine::FETCH,
-        RELAY,
-        json!({ "session": { "cookies": " " }, "name": "semesters" }),
-    )
-    .await;
-    assert_eq!(
-        (status, body["code"].as_str()),
-        (StatusCode::UNAUTHORIZED, Some("session_expired"))
-    );
-}
-
-#[tokio::test]
-async fn an_otp_needs_a_session_waiting_for_one() {
-    let (status, body) = post(
-        &phone_app(),
-        vmate_shared::engine::VTOP_LOGIN_OTP,
-        RELAY,
-        json!({ "session": signed_in(), "otp": "123456" }),
-    )
-    .await;
-    assert_eq!(
-        (status, body["code"].as_str()),
-        (StatusCode::BAD_REQUEST, Some("no_pending_login"))
-    );
-}
-
 #[tokio::test]
 async fn answers_are_brotli_for_callers_that_take_it() {
+    let (app, _) = engine_app(FakeLogin::default());
     let request = Request::builder()
         .method("POST")
-        .uri(vmate_shared::engine::FETCH)
+        .uri(vmate_shared::engine::SESSION)
         .header("content-type", "application/json")
         .header("authorization", format!("Bearer {RELAY}"))
         .header("accept-encoding", "br, gzip")
         .body(Body::from(
-            json!({ "session": signed_in(), "name": "nope" }).to_string(),
+            json!({ "cookies": cookies_session(REG) }).to_string(),
         ))
-        .unwrap();
-    let response = phone_app().oneshot(request).await.unwrap();
-    assert_eq!(response.headers()["content-encoding"], "br");
-}
-
-/// A VTOP that answers every request with the semesters fixture.
-async fn vtop_with_semesters() -> (wiremock::MockServer, axum::Router) {
-    let vtop = wiremock::MockServer::start().await;
-    let html = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../vtop-proto/tests/fixtures/semesters.html"),
-    )
-    .unwrap();
-    wiremock::Mock::given(wiremock::matchers::any())
-        .respond_with(wiremock::ResponseTemplate::new(200).set_body_string(html))
-        .mount(&vtop)
-        .await;
-    let config = vtop_client::VtopConfig {
-        base_url: vtop.uri(),
-        ..Default::default()
-    };
-    let app = engine_app_on(
-        FakeLogin::answering(Err(LoginError::InvalidCredentials)),
-        config,
-    )
-    .0;
-    (vtop, app)
-}
-
-async fn fetch_semesters(app: &axum::Router, dictionary: Option<&str>) -> Response {
-    let request = Request::builder()
-        .method("POST")
-        .uri(vmate_shared::engine::FETCH)
-        .header("content-type", "application/json")
-        .header("authorization", format!("Bearer {RELAY}"))
-        .header("accept-encoding", "br, gzip")
-        .body(Body::from(
-            json!({ "session": signed_in(), "name": "semesters", "dictionary": dictionary })
-                .to_string(),
-        ))
-        .unwrap();
-    app.clone().oneshot(request).await.unwrap()
-}
-
-#[tokio::test]
-async fn a_phone_with_the_same_dictionary_gets_the_page_packed() {
-    use vmate_shared::page_dictionary;
-    let (_vtop, app) = vtop_with_semesters().await;
-    let response = fetch_semesters(&app, Some(page_dictionary::id())).await;
-    assert_eq!(response.status(), StatusCode::OK);
-    assert_eq!(
-        response.headers()["content-type"],
-        page_dictionary::CONTENT_TYPE
-    );
-    // Packed already: not compressed again on the way.
-    assert!(response.headers().get("content-encoding").is_none());
-    let packed = response.into_body().collect().await.unwrap().to_bytes();
-    let page: Value =
-        serde_json::from_slice(&page_dictionary::unpack("semesters", &packed).unwrap()).unwrap();
-    assert!(!page["semesters"].as_array().unwrap().is_empty());
-}
-
-#[tokio::test]
-async fn a_batch_answers_each_page_on_its_own() {
-    let (_vtop, app) = vtop_with_semesters().await;
-    let pages = json!([{ "name": "semesters" }, { "name": "nope" }, { "name": "grade_details" }]);
-    let (status, body) = post(
-        &app,
-        vmate_shared::engine::FETCH_BATCH,
-        RELAY,
-        json!({ "session": signed_in(), "semester": "AP1", "pages": pages }),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK);
-    let answers = body["data"].as_array().unwrap();
-    assert!(
-        !answers[0]["data"]["semesters"]
-            .as_array()
-            .unwrap()
-            .is_empty()
-    );
-    assert_eq!(answers[1]["code"], "unknown_page");
-    assert_eq!(answers[2]["code"], "bad_arguments");
-}
-
-#[tokio::test]
-async fn a_batch_without_cookies_asks_for_a_sign_in() {
-    let (status, body) = post(
-        &phone_app(),
-        vmate_shared::engine::FETCH_BATCH,
-        RELAY,
-        json!({ "session": { "cookies": "" }, "pages": [{ "name": "semesters" }] }),
-    )
-    .await;
-    assert_eq!(
-        (status, body["code"].as_str()),
-        (StatusCode::UNAUTHORIZED, Some("session_expired"))
-    );
-}
-
-#[tokio::test]
-async fn a_batch_comes_packed_for_the_same_dictionary() {
-    use vmate_shared::page_dictionary;
-    let (_vtop, app) = vtop_with_semesters().await;
-    let body = json!({
-        "session": signed_in(),
-        "pages": [{ "name": "semesters" }, { "name": "semesters" }],
-        "dictionary": page_dictionary::id(),
-    });
-    let request = Request::builder()
-        .method("POST")
-        .uri(vmate_shared::engine::FETCH_BATCH)
-        .header("content-type", "application/json")
-        .header("authorization", format!("Bearer {RELAY}"))
-        .body(Body::from(body.to_string()))
         .unwrap();
     let response = app.oneshot(request).await.unwrap();
-    assert_eq!(
-        response.headers()["content-type"],
-        page_dictionary::CONTENT_TYPE
-    );
-    let packed = response.into_body().collect().await.unwrap().to_bytes();
-    let json = page_dictionary::unpack(vmate_shared::wire_page::BATCH, &packed).unwrap();
-    let answers: Value = serde_json::from_slice(&json).unwrap();
-    assert_eq!(answers.as_array().unwrap().len(), 2);
-    assert!(answers[1]["data"]["semesters"].is_array());
-}
-
-#[tokio::test]
-async fn another_dictionary_gets_plain_json() {
-    let (_vtop, app) = vtop_with_semesters().await;
-    for dictionary in [None, Some("000000000000")] {
-        let response = fetch_semesters(&app, dictionary).await;
-        assert_eq!(response.status(), StatusCode::OK);
-        assert_eq!(response.headers()["content-type"], "application/json");
-        assert_eq!(response.headers()["content-encoding"], "br");
-    }
+    assert_eq!(response.headers()["content-encoding"], "br");
 }
 
 thread_local! {

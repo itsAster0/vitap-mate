@@ -11,11 +11,9 @@ name = "vmate_ffi"
 crate-type = ["staticlib"]
 
 [features]
-default = ["proof", "udp"]
+default = ["proof"]
 # Account proof via TLSNotary (disable in fast dev builds).
 proof = ["vmate-core/proof"]
-# UDP route via vm1 (disable in minimal builds).
-udp = ["vmate-core/udp"]
 
 [dependencies]
 vmate-core = { path = "../vmate-core", default-features = false }

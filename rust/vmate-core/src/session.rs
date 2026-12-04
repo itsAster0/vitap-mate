@@ -9,8 +9,7 @@ use vtop_client::types::PersistedVtopSession;
 use crate::remote::route;
 use crate::store::account::{AccountFile, SavedPassword};
 use crate::{
-    ACCOUNT, Account, Core, OtpVia, SESSION, STUDENT_FILES, Session, Slot, demo, obs, traced,
-    traced_sync,
+    ACCOUNT, Account, Core, SESSION, STUDENT_FILES, Session, Slot, demo, obs, traced, traced_sync,
 };
 use vmate_domain::account::SavedAccount;
 use vmate_domain::account::SignIn;
@@ -75,7 +74,7 @@ impl Core {
             let outcome = match session.client.login().await {
                 Ok(()) => SignIn::Done,
                 Err(VtopError::OTPRequired(message, issued_at)) => {
-                    session.begin_otp(OtpVia::Phone, message.clone(), issued_at);
+                    session.begin_otp(message.clone(), issued_at);
                     SignIn::NeedsOtp { message, issued_at }
                 }
                 Err(error) => return Err(error.into()),
@@ -110,14 +109,6 @@ impl Core {
     pub async fn submit_otp(&self, flow: String, code: String) -> Result<(), CoreError> {
         traced("submit_otp", &flow, async {
             let slot = self.current()?;
-            // Bound first: an `if let` keeps its scrutinee's read guard for the whole block, and
-            // `server_otp` takes the write lock.
-            let server = slot.read().await.server_otp_challenge();
-            if let Some(challenge_id) = server {
-                return self
-                    .server_otp(&slot, challenge_id, Some(code.trim()), &flow)
-                    .await;
-            }
             let mut session = slot.write().await;
             if session.client.otp_issued_at().is_none() {
                 // Another call (auto-fill, the prompt) already got in with a code.
@@ -160,12 +151,6 @@ impl Core {
     pub async fn resend_otp(&self, flow: String) -> Result<Option<u64>, CoreError> {
         traced("resend_otp", &flow, async {
             let slot = self.current()?;
-            // Bound first, as in `submit_otp`.
-            let server = slot.read().await.server_otp_challenge();
-            if let Some(challenge_id) = server {
-                self.server_otp(&slot, challenge_id, None, &flow).await?;
-                return Ok(slot.read().await.otp_sent_at());
-            }
             let mut session = slot.write().await;
             if session.client.otp_issued_at().is_some() {
                 match session.client.resend_security_otp().await {
@@ -374,7 +359,7 @@ impl Core {
         match session.client.login().await {
             Ok(()) => {}
             Err(VtopError::OTPRequired(message, issued_at)) => {
-                session.begin_otp(OtpVia::Phone, message.clone(), issued_at);
+                session.begin_otp(message.clone(), issued_at);
                 return Err(VtopError::OTPRequired(message, issued_at).into());
             }
             Err(VtopError::InvalidCredentials) => {

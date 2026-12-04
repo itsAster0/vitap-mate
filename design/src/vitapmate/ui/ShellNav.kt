@@ -28,8 +28,6 @@ const val INBOX = "inbox"
 fun VtopRoute.title(): String = when (this) {
     VtopRoute.DIRECT -> "Direct"
     VtopRoute.PROXY -> "Data saver"
-    VtopRoute.SERVER -> "Sign in for me"
-    VtopRoute.UDP -> "Weak network"
 }
 
 /** A place in the app: a feature or built-in screen by id, the tab editor, or one flow's log lines. */

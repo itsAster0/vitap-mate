@@ -344,7 +344,6 @@ const AUTH: &str = "rust.auth";
 const QUEUE: &str = "fetch.queue";
 /// A running step's note while its page waits for a lane.
 pub const WAITING: &str = "Waiting for a free lane";
-const SERVER_ROUTES: [&str; 2] = ["server", "udp"];
 const STARTS: [&str; 2] = ["refreshing", "fetching"];
 const FOLDS: [StepState; 3] = [StepState::Done, StepState::Cached, StepState::Running];
 
@@ -793,13 +792,10 @@ fn open(done: &mut Vec<MStep>, cur: &mut MStep, next: MStep) {
 fn segment(lines: &[&LogLine], call: Option<&str>, label: &str) -> Vec<MStep> {
     let page = label != SIGN_IN;
     let close = lines.last().copied().filter(|line| is_close(line));
-    // A Server or UDP call logs nothing until its answer is back, so its first line is not its start: the span's is.
     let first = lines.first().map_or(0, |line| line.t);
     let start = close
         .and_then(|close| close.ms.map(|ms| close.t - ms))
         .map_or(first, |start| start.min(first));
-    // The UDP round trip as Rust timed it.
-    let mut udp_ms: Option<i64> = None;
     let mut done = Vec::new();
     let mut cur = MStep::new(label, StepState::Running, start);
     for line in lines {
@@ -875,24 +871,11 @@ fn segment(lines: &[&LogLine], call: Option<&str>, label: &str) -> Vec<MStep> {
             } else if m.contains("captcha answer was rejected") {
                 cur.retries += 1;
             }
-        } else if line.src == NET && m.starts_with("response ") {
-            if let Some(hit) = hit_of(m) {
-                cur.pages.push(hit);
-            }
-        } else if m == "udp fetch" {
-            udp_ms = line.ms;
-        } else if m == "route used"
-            && let Some(route) = line
-                .field("route")
-                .filter(|route| SERVER_ROUTES.contains(&route.to_lowercase().as_str()))
+        } else if line.src == NET
+            && m.starts_with("response ")
+            && let Some(hit) = hit_of(m)
         {
-            // Server and UDP fetch VTOP on the server, so the phone logs no VTOP hits: the route is the hit.
-            let ms = udp_ms.unwrap_or(t - cur.start_t);
-            cur.pages.push(PageHit {
-                name: route_name(route),
-                status: "200".into(),
-                ms: Some(ms),
-            });
+            cur.pages.push(hit);
         }
     }
     let Some(close) = close else {
@@ -962,9 +945,6 @@ pub fn fallback_of(lines: &[LogLine]) -> Option<String> {
 }
 
 fn route_name(route: &str) -> String {
-    if route.eq_ignore_ascii_case("udp") {
-        return "UDP".into();
-    }
     capitalized(route)
 }
 

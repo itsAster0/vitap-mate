@@ -19,9 +19,7 @@ async fn keep_regno_skips_saving_while_session_awaits_otp() {
     );
     assert_eq!(core.saved_regno(), None);
     let slot = core.current().unwrap();
-    slot.write()
-        .await
-        .begin_otp(OtpVia::Phone, "Enter OTP".into(), 100);
+    slot.write().await.begin_otp("Enter OTP".into(), 100);
     core.keep_regno(&slot).await;
     assert_eq!(core.saved_regno(), None);
 

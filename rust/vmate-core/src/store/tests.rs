@@ -1,7 +1,6 @@
 use std::fs;
 
 use crate::remote::backend::identity::{KEPT_SIGN_OUT, Refresh};
-use crate::remote::udp;
 use crate::{Core, PAGES};
 
 #[tokio::test]
@@ -65,17 +64,12 @@ fn opening_removes_temporary_files_a_crash_left() {
     let dir = scratch("sweep");
     let pages = dir.join(PAGES).join("AP1").join("attendance_detail");
     fs::create_dir_all(&pages).unwrap();
-    let wire = dir.join(udp::WIRE_DIR);
-    fs::create_dir_all(&wire).unwrap();
     let own = std::process::id();
     let other = if own == 4321 { 4322 } else { 4321 };
     let orphans = [
         dir.join(format!("account.json.{other}.0.tmp")),
         dir.join(format!("account_token.json.{other}.7.tmp")),
         pages.join(format!("CSE1001.json.{other}.3.tmp")),
-        // vm1's own name before it took this one (`<stem>.tmp<pid>`), any pid.
-        wire.join(format!("session.tmp{other}")),
-        wire.join(format!("session.tmp{own}")),
     ];
     let kept = [
         // This process's own write, under way.
@@ -84,9 +78,6 @@ fn opening_removes_temporary_files_a_crash_left() {
         dir.join("settings.json.81234567890123.4.tmp"),
         dir.join("notes.tmp"),
         dir.join("account.json"),
-        wire.join("session.json"),
-        wire.join("session.tmpx"),
-        // The old vm1 name only counts in its own folder.
         dir.join(format!("account.tmp{other}")),
     ];
     for path in orphans.iter().chain(&kept) {

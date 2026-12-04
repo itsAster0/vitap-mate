@@ -3,8 +3,8 @@
 use std::sync::Arc;
 
 use vmate_domain::host::{
-    Datagram, Header, HttpRequest, HttpResponse, PlatformCleanup, ProofFrame, ProofOpened,
-    SecretError, SecretOpen, TransportError,
+    Header, HttpRequest, HttpResponse, PlatformCleanup, ProofFrame, ProofOpened, SecretError,
+    SecretOpen, TransportError,
 };
 use vmate_domain::policy::handover_board::HandoverStatus;
 use vmate_domain::policy::page_state::PageSnapshot;
@@ -12,7 +12,7 @@ use vmate_domain::policy::problem::Problem;
 use vmate_domain::server::{LiveError, ProofConnectivity};
 use vmate_domain::shell::{AutofillStep, OtpEntryView, ShellView};
 
-/// Network transport port: HTTP hops, Convex WebSockets, account-proof WebSockets, and UDP.
+/// Network transport port: HTTP hops, Convex WebSockets, and account-proof WebSockets.
 #[boltffi::export]
 #[async_trait::async_trait]
 pub trait NetPort: Send + Sync {
@@ -29,21 +29,6 @@ pub trait NetPort: Send + Sync {
     async fn proof_ws_send(&self, id: u64, data: Vec<u8>) -> Result<(), TransportError>;
     async fn proof_ws_receive(&self, id: u64) -> Result<Option<ProofFrame>, TransportError>;
     fn proof_ws_shutdown(&self, id: u64);
-    fn udp_open(&self) -> u64;
-    async fn udp_send(
-        &self,
-        id: u64,
-        ip: String,
-        port: u16,
-        data: Vec<u8>,
-    ) -> Result<(), TransportError>;
-    async fn udp_receive(
-        &self,
-        id: u64,
-        timeout_ms: u32,
-    ) -> Result<Option<Datagram>, TransportError>;
-    fn udp_shutdown(&self, id: u64);
-    async fn udp_resolve(&self, host: String, timeout_ms: u32) -> Vec<String>;
 }
 
 /// Platform cookie jar shared with the VTOP web view.
@@ -144,36 +129,6 @@ impl vmate_core::NetPort for NetPortBridge {
 
     fn proof_ws_shutdown(&self, id: u64) {
         self.0.proof_ws_shutdown(id);
-    }
-
-    fn udp_open(&self) -> u64 {
-        self.0.udp_open()
-    }
-
-    async fn udp_send(
-        &self,
-        id: u64,
-        ip: String,
-        port: u16,
-        data: Vec<u8>,
-    ) -> Result<(), TransportError> {
-        self.0.udp_send(id, ip, port, data).await
-    }
-
-    async fn udp_receive(
-        &self,
-        id: u64,
-        timeout_ms: u32,
-    ) -> Result<Option<Datagram>, TransportError> {
-        self.0.udp_receive(id, timeout_ms).await
-    }
-
-    fn udp_shutdown(&self, id: u64) {
-        self.0.udp_shutdown(id);
-    }
-
-    async fn udp_resolve(&self, host: String, timeout_ms: u32) -> Vec<String> {
-        self.0.udp_resolve(host, timeout_ms).await
     }
 }
 

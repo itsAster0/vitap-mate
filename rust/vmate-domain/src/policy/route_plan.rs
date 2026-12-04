@@ -1,7 +1,5 @@
 //! The route policy with no I/O and no clock, as vtop-proto's page machines are: [`RoutePlan`]
-//! says which route to try and keeps the skips, and [`ServerFetch`] steps a server page through
-//! consent, the fetch and one sign-in again. The caller passes `now` (unix seconds) and runs the
-//! steps.
+//! says which route is active and keeps the skips. The caller passes `now` (unix seconds).
 
 use std::collections::BTreeMap;
 
@@ -13,8 +11,6 @@ pub enum Route {
     #[default]
     Direct,
     Proxy,
-    Server,
-    Udp,
 }
 
 /// A route skipped after it failed.
@@ -47,24 +43,23 @@ pub struct LastRouteUse {
     pub at: i64,
 }
 
-/// A [`Route`] as `route.json` spells it.
+/// A [`Route`] as `route.json` spells it. Legacy values (`"server"`, `"udp"`) fall back to
+/// [`Route::Direct`] on load so existing installs upgrade without error.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum StoredRoute {
     #[default]
     Direct,
     Proxy,
-    Server,
-    Udp,
+    #[serde(other)]
+    Legacy,
 }
 
 impl From<StoredRoute> for Route {
     fn from(route: StoredRoute) -> Self {
         match route {
-            StoredRoute::Direct => Self::Direct,
+            StoredRoute::Direct | StoredRoute::Legacy => Self::Direct,
             StoredRoute::Proxy => Self::Proxy,
-            StoredRoute::Server => Self::Server,
-            StoredRoute::Udp => Self::Udp,
         }
     }
 }
@@ -74,8 +69,6 @@ impl From<Route> for StoredRoute {
         match route {
             Route::Direct => Self::Direct,
             Route::Proxy => Self::Proxy,
-            Route::Server => Self::Server,
-            Route::Udp => Self::Udp,
         }
     }
 }
@@ -109,22 +102,13 @@ impl RoutePlan {
         }
     }
 
-    /// Whether `route` should be tried now: the chosen one covers it (UDP falls back to the
-    /// HTTPS server route) and it isn't skipped.
+    /// Whether `route` should be tried now: it is the chosen route and isn't skipped.
     pub fn active(&self, route: Route, now: i64) -> bool {
-        let chosen = self.chosen == route || (self.chosen == Route::Udp && route == Route::Server);
-        chosen
+        self.chosen == route
             && self
                 .skipped
                 .get(&route)
                 .is_none_or(|(until, _)| *until <= now)
-    }
-
-    /// The server route a page goes by first (UDP, then HTTPS), or None for the phone.
-    pub fn next(&self, now: i64) -> Option<Route> {
-        [Route::Udp, Route::Server]
-            .into_iter()
-            .find(|route| self.active(*route, now))
     }
 
     pub fn on_result(&mut self, route: Route, outcome: Outcome, now: i64) {
@@ -168,82 +152,6 @@ impl RoutePlan {
             last_use: self.last.map(|(route, at)| LastRouteUse { route, at }),
             retry_in_secs: skipped.first().map(|skip| skip.until - now),
             skipped,
-        }
-    }
-}
-
-/// The edge's answer as [`ServerError`]: the session ran out, the server has no such function
-/// (it is older than the app), or the server part failed.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ServerError {
-    Expired,
-    NotFound,
-    Failed(String),
-}
-
-impl ServerError {
-    /// Why the route is skipped for it.
-    fn reason(self) -> Option<String> {
-        match self {
-            Self::Expired => None,
-            Self::NotFound => Some("the server has no such function".into()),
-            Self::Failed(reason) => Some(reason),
-        }
-    }
-}
-
-/// What a server page does next.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Next {
-    /// Ask the student whether the session may go to the server.
-    Ask,
-    Fetch,
-    /// Sign in on the server with the saved password.
-    Relogin,
-    /// Skip the server route for this reason; the phone fetches.
-    Fail(String),
-    /// The phone fetches, with nothing skipped.
-    GiveUp,
-}
-
-/// A server page: asked once, fetched, and on an expired session signed in again once and
-/// fetched again.
-#[derive(Debug, Default)]
-pub struct ServerFetch {
-    relogged: bool,
-}
-
-impl ServerFetch {
-    /// The first step; a pending OTP, or a registration number the student hasn't shared (the
-    /// server fetches as them, `identity_shared` false), sends nothing, asks nothing and skips
-    /// nothing.
-    pub fn start(otp_pending: bool, identity_shared: bool) -> Next {
-        if otp_pending || !identity_shared {
-            Next::GiveUp
-        } else {
-            Next::Ask
-        }
-    }
-
-    /// A no goes to the phone and skips nothing, so the next fetch asks again.
-    pub fn consented(&self, yes: bool) -> Next {
-        if yes { Next::Fetch } else { Next::GiveUp }
-    }
-
-    pub fn fetched(&mut self, error: ServerError) -> Next {
-        match error {
-            ServerError::Expired if !self.relogged => {
-                self.relogged = true;
-                Next::Relogin
-            }
-            error => error.reason().map_or(Next::GiveUp, Next::Fail),
-        }
-    }
-
-    pub fn relogged(&self, result: Result<(), ServerError>) -> Next {
-        match result {
-            Ok(()) => Next::Fetch,
-            Err(error) => error.reason().map_or(Next::GiveUp, Next::Fail),
         }
     }
 }

@@ -148,11 +148,6 @@ pub(crate) fn of_spec(name: &str) -> Option<(PageId, &'static str)> {
     })
 }
 
-/// The spec of a page that is one request with no arguments.
-pub(crate) fn spec_name(page: PageId) -> Option<&'static str> {
-    row(page).spec.map(|(name, _)| name)
-}
-
 /// The saved copy of `page` with `item`; None when there is none or it doesn't read.
 pub(crate) fn cached(page: PageId, core: &Core, flow: &str, item: &str) -> Option<PageData> {
     (row(page).cached)(core, flow.to_owned(), item.to_owned())

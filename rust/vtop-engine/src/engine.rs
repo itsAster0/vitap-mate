@@ -70,18 +70,6 @@ pub(crate) fn require_secret(state: &AppState, headers: &HeaderMap) -> Result<()
     check_token(headers, &[Some(&state.config.internal_token)])
 }
 
-/// The routes the UDP gateway calls (page fetches and the phone's sign-in)
-/// take its own `GATEWAY_TOKEN` too, or Convex's `INTERNAL_TOKEN`.
-pub(crate) fn require_gateway(state: &AppState, headers: &HeaderMap) -> Result<(), ApiError> {
-    check_token(
-        headers,
-        &[
-            Some(&state.config.internal_token),
-            Some(&state.config.gateway_token),
-        ],
-    )
-}
-
 fn check_token(headers: &HeaderMap, accepted: &[Option<&String>]) -> Result<(), ApiError> {
     let presented = vmate_server::bearer_token(headers).unwrap_or_default();
     let presented = tokens::hash(presented);

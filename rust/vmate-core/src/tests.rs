@@ -453,11 +453,7 @@ async fn a_cancelled_otp_makes_the_next_relogin_start_fresh() {
             .client
             .resume_session(&waiting("JSESSIONID=pre", Some(7)))
             .unwrap();
-        session.begin_otp(
-            OtpVia::Phone,
-            "Additional verification is required.".into(),
-            7,
-        );
+        session.begin_otp("Additional verification is required.".into(), 7);
         session.logins = 3;
     }
     // Calls that need VTOP's session (Connected apps) answer with the open challenge too,
@@ -782,7 +778,7 @@ fn sign_out_forgets_the_connection_choice() {
     let core = Core::open("route-new".into(), dir_s, shared_cache(), Shared::default()).unwrap();
     core.set_route(
         "route-set".into(),
-        vmate_domain::policy::route_plan::Route::Server,
+        vmate_domain::policy::route_plan::Route::Proxy,
     )
     .unwrap();
     assert!(dir.join(route::FILE).exists());
@@ -801,12 +797,7 @@ fn sign_out_leaves_only_the_phone_files() {
     fs::create_dir_all(dir.join(PAGES).join("AP1")).unwrap();
     fs::write(dir.join(PAGES).join("AP1").join(ATTENDANCE), "{}").unwrap();
     // The phone's, not the student's: they stay.
-    let kept = [
-        "device.json",
-        "udp-gateway.json",
-        "demo_record.json",
-        edge::SERVER_FILE,
-    ];
+    let kept = ["device.json", "demo_record.json", edge::SERVER_FILE];
     // Listed here, not taken from STUDENT_FILES, so a file left out of it fails.
     let student = [
         ACCOUNT,

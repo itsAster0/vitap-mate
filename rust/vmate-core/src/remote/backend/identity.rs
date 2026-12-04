@@ -110,7 +110,6 @@ impl Core {
                         backend.set_auth(jwt);
                     }
                 }
-                Effect::ResetUdpJwt => crate::remote::udp::forget_jwt_sent(&self.shared),
                 Effect::SaveRefresh(refresh) => self.keep_refresh(refresh),
                 Effect::SaveJwt(jwt) => self.keep_jwt(jwt),
                 Effect::KeepSignOut(kept) => self.write(KEPT_SIGN_OUT, &kept),
@@ -457,13 +456,6 @@ impl Core {
                 kept(matches!(error, EdgeError::Offline))
             }
         }
-    }
-
-    /// The JWT the client goes with, while it has a minute left: the UDP gateway signs in with
-    /// it when the session it holds expires.
-    pub(crate) fn live_jwt(&self) -> Option<String> {
-        let now = self.server_now_ms();
-        self.shared.backend_state().auth.live_jwt(now)
     }
 
     /// Drops the JWT and the refresh token (signed out of the server; another student; this

@@ -1,4 +1,4 @@
-//! Platform I/O boundary value types: HTTP, UDP, account-proof WebSockets, Keystore secrets and cleanup hooks.
+//! Platform I/O boundary value types: HTTP, account-proof WebSockets, Keystore secrets and cleanup hooks.
 
 use std::fmt;
 
@@ -140,15 +140,6 @@ pub enum PlatformCleanup {
     StudentForgotten,
     /// Forwarding or Gmail may have changed (an address moved, Google refused): read both again.
     MailSourcesChanged,
-}
-
-/// One UDP datagram received; `ip` without a scope.
-#[derive(Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "ffi", boltffi::data)]
-pub struct Datagram {
-    pub ip: String,
-    pub port: u16,
-    pub data: Vec<u8>,
 }
 
 /// One message on the account-proof WebSocket.

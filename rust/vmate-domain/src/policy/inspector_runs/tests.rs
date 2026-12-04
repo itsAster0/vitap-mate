@@ -66,13 +66,13 @@ fn parses_fields_and_keeps_the_rest() {
 }
 
 #[test]
-fn route_fallback_and_a_udp_hit() {
+fn route_fallback_from_proxy_to_direct() {
     let list = runs(
         r#"
         {"ev":"start","flow":"a1","msg":"semesters.refresh start","src":"flow","step":"semesters.refresh","t":1000}
         {"flow":"a1","l":"warn","msg":"route failed; skipped for 5 min","route":"Proxy","src":"rust.route","t":1010}
-        {"flow":"a1","ms":543,"msg":"udp fetch","src":"core.fetch_semesters","t":1545}
-        {"flow":"a1","msg":"route used","route":"Udp","src":"core.fetch_semesters","t":1545}
+        {"flow":"a1","msg":"response vtop.vitap.ac.in/vtop/processViewTimeTable 200 120ms","src":"rust.network","t":1540}
+        {"flow":"a1","msg":"route used","route":"Direct","src":"core.fetch_semesters","t":1545}
         {"flow":"a1","ms":544,"msg":"done","outcome":"ok","src":"core.fetch_semesters","t":1546}
         {"ev":"done","flow":"a1","msg":"semesters.refresh done","outcome":"ok","src":"flow","step":"semesters.refresh","t":1561}
         "#,
@@ -81,17 +81,16 @@ fn route_fallback_and_a_udp_hit() {
     let [run] = &list[..] else { panic!("{list:?}") };
     assert_eq!(
         (run.route.as_deref(), run.fallback.as_deref()),
-        (Some("UDP"), Some("Proxy failed → UDP"))
+        (Some("Direct"), Some("Proxy failed → Direct"))
     );
     let step = &run.steps[0];
-    // A UDP call's first line comes when the answer is back: the span's ms gives its start.
     assert_eq!((step.start_t, step.end_t), (1002, Some(1546)));
     assert_eq!(
         step.pages,
         [PageHit {
-            name: "UDP".into(),
+            name: "Timetable".into(),
             status: "200".into(),
-            ms: Some(543)
+            ms: Some(120)
         }]
     );
 }

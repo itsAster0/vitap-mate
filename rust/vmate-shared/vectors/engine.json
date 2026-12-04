@@ -161,52 +161,6 @@
       "sealed": null
     }
   ],
-  "PageFetch": [
-    {
-      "session": {
-        "cookies": "JSESSIONID=abc",
-        "csrf_token": "csrf",
-        "registration_number": "23ABC4567"
-      },
-      "name": "semesters",
-      "args": {}
-    },
-    {
-      "session": {
-        "cookies": "JSESSIONID=abc",
-        "csrf_token": "csrf",
-        "registration_number": "23ABC4567"
-      },
-      "name": "biometric",
-      "semester": "AP2026275",
-      "args": {
-        "date": "28/10/2026"
-      },
-      "dictionary": "dictionary-id"
-    }
-  ],
-  "PageBatch": [
-    {
-      "session": {
-        "cookies": "JSESSIONID=abc",
-        "csrf_token": "csrf",
-        "registration_number": "23ABC4567"
-      },
-      "semester": "AP2026275",
-      "pages": [
-        {
-          "name": "attendance"
-        },
-        {
-          "name": "biometric",
-          "args": {
-            "date": "28/10/2026"
-          }
-        }
-      ],
-      "dictionary": "dictionary-id"
-    }
-  ],
   "McpEvict": [
     {
       "keyHashes": [

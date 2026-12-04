@@ -37,7 +37,7 @@ pub use watch::{PageListener, PageWatch};
 use crate::Core;
 use crate::runtime::{Runtime, TimedOut};
 use crate::settings::SettingsStore;
-use vmate_domain::activity::{PageFetched, SyncKind, SyncOutcome, SyncResult};
+use vmate_domain::activity::{SyncKind, SyncOutcome, SyncResult};
 use vmate_domain::policy::page_state::{PageContent, PageData, PageId};
 use vmate_domain::policy::problem::{CoreError, Problem};
 use vmate_domain::policy::queue::{QueueConfig, RunKey, RunSource};
@@ -193,18 +193,12 @@ pub(crate) trait PageFetcher: Send + Sync {
         None
     }
 
-    /// Engine page names supported by [`PageFetcher::fetch_pages`].
-    fn batched_pages(&self) -> Vec<String> {
-        crate::remote::route::batch::batched_pages()
-    }
-
-    /// Fetches multiple pages in one batch.
-    fn fetch_pages(
+    /// Fetches and saves the semester list in `flow`.
+    fn fetch_semesters(
         self: Arc<Self>,
         _flow: String,
-        _names: Vec<String>,
-    ) -> BoxFuture<'static, Result<Vec<PageFetched>, CoreError>> {
-        futures::future::ready(Ok(Vec::new())).boxed()
+    ) -> BoxFuture<'static, Result<(), CoreError>> {
+        futures::future::ready(Ok(())).boxed()
     }
 
     /// Course keys whose cached attendance history lags the summary.
@@ -299,12 +293,8 @@ impl PageFetcher for Core {
             .map(|semesters| semesters.updated_at)
     }
 
-    fn fetch_pages(
-        self: Arc<Self>,
-        flow: String,
-        names: Vec<String>,
-    ) -> BoxFuture<'static, Result<Vec<PageFetched>, CoreError>> {
-        async move { Core::fetch_pages(&self, flow, names).await }.boxed()
+    fn fetch_semesters(self: Arc<Self>, flow: String) -> BoxFuture<'static, Result<(), CoreError>> {
+        async move { Core::fetch_semesters(&self, flow).await.map(drop) }.boxed()
     }
 
     fn mismatched_attendance_details(&self, flow: &str) -> Vec<String> {

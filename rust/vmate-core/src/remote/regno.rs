@@ -16,14 +16,13 @@ use std::collections::BTreeMap;
 use std::sync::PoisonError;
 
 use serde::{Deserialize, Serialize};
-use tracing::{info, warn};
+use tracing::info;
 
 use crate::remote::consent;
 use crate::remote::forwarding;
 use crate::{Core, traced};
 use vmate_domain::policy::consent::{RegnoAnswer, RegnoAsk, RegnoSharing};
 use vmate_domain::policy::problem::CoreError;
-use vmate_domain::policy::route_plan::Route;
 
 pub(crate) const FILE: &str = "regno_sharing.json";
 
@@ -274,19 +273,9 @@ impl Core {
         to
     }
 
-    /// The server routes fetch as the student: once they stopped sharing, Direct is chosen.
-    fn leave_server_routes(&self, flow: &str) {
-        let chosen = self.route_status(flow.to_string()).chosen;
-        if matches!(chosen, Route::Server | Route::Udp)
-            && let Err(error) = self.set_route(flow.to_string(), Route::Direct)
-        {
-            warn!(%error, "route not set back to direct");
-        }
-    }
-
     /// After the student deleted their server account: Declined, so no identity (and with it
-    /// a new, empty account) is taken until they share again, and Direct in place of a server
-    /// route. The identity is already gone, so there is nothing to sign out.
+    /// a new, empty account) is taken until they share again. The identity is already gone, so
+    /// there is nothing to sign out.
     pub(crate) async fn stop_sharing_after_delete(&self, flow: &str) {
         if let Some(regno) = self.signed_in_regno().await {
             let from = self.sharing_of(&regno);
@@ -306,7 +295,6 @@ impl Core {
                 "regno sharing"
             );
         }
-        self.leave_server_routes(flow);
     }
 
     /// The one check before a server identity is taken: Ok once the signed-in student said
@@ -390,7 +378,6 @@ impl Core {
             let from = self.sharing_of(&regno);
             let to = self.apply_regno_answer(&flow, &regno, from, answer);
             if to != RegnoSharing::Shared {
-                self.leave_server_routes(&flow);
                 // Kept for later when it isn't sent: logged there.
                 self.send_kept_sign_out(&flow).await;
             }

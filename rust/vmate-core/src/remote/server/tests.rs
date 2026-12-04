@@ -365,16 +365,13 @@ async fn forwarding_phones_read_and_a_deleted_address_is_forgotten() {
 }
 
 #[tokio::test]
-async fn deleting_the_account_stops_sharing_and_server_routes() {
+async fn deleting_the_account_stops_sharing() {
     use vmate_domain::policy::consent::RegnoSharing;
-    use vmate_domain::policy::route_plan::Route;
     let (core, edge, server) = linked("delete-account").await;
     mailbox(&core, &server);
-    core.set_route("r".into(), Route::Udp).unwrap();
     can(&edge, "account:remove", 200, Value::Null);
     core.delete_server_account("f".into()).await.unwrap();
     assert_eq!(core.regno_sharing("f".into()).await, RegnoSharing::Declined);
-    assert_eq!(core.route_status("f".into()).chosen, Route::Direct);
     assert!(core.device().refresh.is_none() && core.saved_mailbox().is_none());
     // Nothing more goes as the student: the next account call doesn't prove a new account.
     let next = core.server_account("f2".into()).await;

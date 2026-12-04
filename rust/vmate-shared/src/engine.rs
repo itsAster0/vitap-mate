@@ -11,22 +11,6 @@ pub const SEAL: &str = "/engine/seal";
 /// Engine: signs in with saved credentials; answers at once and reports
 /// to the edge's [`LOGIN_DONE`] when finished.
 pub const LOGIN: &str = "/engine/login";
-/// Engine: fetches and parses one page on a phone's session ([`PageFetch`]),
-/// answering `{"data": …}`. The edge's `/v1/vtop/fetch` passes it on.
-pub const FETCH: &str = "/engine/fetch";
-/// Engine: several pages on one session ([`PageBatch`]), answering `{"data": [answer…]}` in
-/// the request's order, each `{"data": …}` or `{"code", "error"}`; `401 session_expired` for
-/// the whole batch when VTOP ended the session. The edge's `/v1/vtop/fetch-batch` passes it on.
-pub const FETCH_BATCH: &str = "/engine/fetch-batch";
-/// Engine: signs in with a phone's username and password, keeping nothing.
-/// Answers `{"status": "ok", session}`, or `{"status": "otp_required",
-/// session, message, issuedAt}` with the half-done session for the phone
-/// to send back with the code it asks the student for.
-pub const VTOP_LOGIN: &str = "/engine/vtop-login";
-/// Engine: finishes a [`VTOP_LOGIN`] with the OTP (`{session, otp}`).
-pub const VTOP_LOGIN_OTP: &str = "/engine/vtop-login/otp";
-/// Engine: asks VTOP to mail a new OTP for a pending [`VTOP_LOGIN`].
-pub const VTOP_LOGIN_RESEND: &str = "/engine/vtop-login/resend";
 /// Engine: the mailbox owner hash of a live session, for the edge's
 /// mail-otp routes: `{cookies}` answers `{ownerHash, registrationNumber}`,
 /// `401` when VTOP refuses it.
@@ -44,9 +28,6 @@ pub const MCP_EVICT: &str = "/engine/mcp/evict";
 pub const LOGIN_DONE: &str = "/internal/accounts/login-done";
 /// Edge: waits for the next forwarded OTP of a student, sealed to a key.
 pub const OTP_AWAIT: &str = "/internal/mail-otp/await";
-/// Edge: the UDP gateway's public keys, where it listens, posted by the
-/// gateway at start and after each weekly rotation.
-pub const UDP_KEYS_INTERNAL: &str = "/internal/udp-keys";
 
 /// Either fresh cookies from a client, or an account's cached session.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -243,45 +224,6 @@ pub struct LoginDone {
     pub outcome: LoginOutcome,
 }
 
-/// One page, named as the app names it, read on the phone's own session.
-/// No `Debug`: it holds cookies.
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct PageFetch {
-    /// `vtop_client::SessionState` as JSON (snake_case fields).
-    pub session: serde_json::Value,
-    pub name: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub semester: Option<String>,
-    #[serde(default)]
-    pub args: std::collections::BTreeMap<String, String>,
-    /// The [`crate::page_dictionary::id`] the phone holds: the page comes
-    /// back packed with it when the engine holds the same one.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub dictionary: Option<String>,
-}
-
-/// Pages of one semester read on one session, for one round trip. No `Debug`: it holds cookies.
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct PageBatch {
-    pub session: serde_json::Value,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub semester: Option<String>,
-    pub pages: Vec<BatchPage>,
-    /// As [`PageFetch::dictionary`]; the whole answer is packed under
-    /// [`crate::wire_page::BATCH`].
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub dictionary: Option<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct BatchPage {
-    pub name: String,
-    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
-    pub args: std::collections::BTreeMap<String, String>,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OtpAwait {
@@ -409,15 +351,13 @@ mod tests {
         round_trips::<LoginDone>(&samples, "LoginDone");
         round_trips::<OtpAwait>(&samples, "OtpAwait");
         round_trips::<OtpAwaited>(&samples, "OtpAwaited");
-        round_trips::<PageFetch>(&samples, "PageFetch");
-        round_trips::<PageBatch>(&samples, "PageBatch");
         round_trips::<McpEvict>(&samples, "McpEvict");
         let names = samples
             .as_object()
             .unwrap()
             .keys()
             .filter(|k| *k != "comment");
-        assert_eq!(names.count(), 11);
+        assert_eq!(names.count(), 9);
     }
 
     #[test]

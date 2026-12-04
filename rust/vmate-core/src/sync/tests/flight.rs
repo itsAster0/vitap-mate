@@ -303,7 +303,7 @@ fn fewer_lanes_never_stop_running_runs() {
         .collect();
     assert_eq!(lab.flight.running_pages().len(), 4);
     // Slow: four lanes become two, but the four running go on; the fifth waits.
-    lab.flight.fetched("f0", 4_001, false);
+    lab.flight.fetched("f0", 4_001);
     assert_eq!(lab.flight.running_pages().len(), 4);
     assert!(!started(&lab, &keys[4]));
     for gate in &gates[..2] {

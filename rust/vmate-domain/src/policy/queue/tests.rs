@@ -123,11 +123,10 @@ fn shown(page: &str, on: bool) -> QueueEvent {
     }
 }
 
-fn fetched(ms: i64, udp: bool) -> QueueEvent {
+fn fetched(ms: i64) -> QueueEvent {
     QueueEvent::Fetched {
         flow: "f".into(),
         ms,
-        udp,
     }
 }
 
@@ -210,7 +209,7 @@ fn leaving_a_page_drops_its_stale_automatic_run_at_once() {
     let (marks, _) = q.start(ap1(PageId::Marks));
     // Shown: never dropped, however long it waits.
     assert!(
-        !q.on(fetched(100, false), 20_000)
+        !q.on(fetched(100), 20_000)
             .iter()
             .any(|e| matches!(e, QueueEffect::Drop(_)))
     );
@@ -486,23 +485,17 @@ fn network_failures_halve_the_lanes_and_quick_fetches_add_one_back() {
     // A run of a key with no lane (Fetch all) says nothing about the link.
     assert_eq!(ended(&mut q, RunKey::FetchAll, true, aimd), 2);
     // Each quick fetch adds one, up to the maximum.
-    let more = q.on_with(fetched(100, false), 0, aimd);
+    let more = q.on_with(fetched(100), 0, aimd);
     assert_eq!(q.0.lanes, 3);
     assert_eq!(logs(&more), ["lanes null"]);
     for _ in 0..50 {
-        q.on_with(fetched(100, false), 0, aimd);
+        q.on_with(fetched(100), 0, aimd);
     }
     assert_eq!(q.0.lanes, 40);
     // A slow one halves it too.
-    q.on_with(fetched(9_000, false), 0, aimd);
+    q.on_with(fetched(9_000), 0, aimd);
     assert_eq!(q.0.lanes, 20);
-    // Over UDP: one lane however fast, and back to the limit after.
-    for _ in 0..3 {
-        q.on_with(fetched(100, true), 0, aimd);
-    }
-    assert_eq!(q.0.lanes, 1);
-    assert!(q.0.slow(aimd));
-    q.on_with(fetched(100, false), 0, aimd);
+    q.on_with(fetched(100), 0, aimd);
     assert_eq!(q.0.lanes, 21);
     // Sign-out: the next account starts from fetch_lanes.
     q.on_with(QueueEvent::CancelAll, 0, aimd);

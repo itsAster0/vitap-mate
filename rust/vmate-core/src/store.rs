@@ -15,7 +15,7 @@ use crate::device::Device;
 use crate::inspector::history;
 use crate::obs;
 use crate::pages::changes;
-use crate::remote::{consent, regno, udp};
+use crate::remote::{consent, regno};
 use crate::store::account::AccountFile;
 use crate::{Core, PAGES, SELECTED, SEMESTERS};
 
@@ -157,16 +157,15 @@ impl Core {
 const PID_MAX: u32 = 1 << 22;
 
 impl Core {
-    /// Removes what a write cut short by a crash left: [`write_atomic`]'s (and vm1's)
-    /// temporary files from another process, in the data folder, the cached pages, the UDP
-    /// sessions and the cache folder. They can hold
-    /// what the file they were replacing holds (the sealed password, tokens), so they don't stay.
+    /// Removes what a write cut short by a crash left: [`write_atomic`]'s
+    /// temporary files from another process, in the data folder, the cached pages,
+    /// and the cache folder. They can hold what the file they were replacing holds
+    /// (the sealed password, tokens), so they don't stay.
     pub(crate) fn sweep_temporary(&self) {
         let own = std::process::id();
         let mut folders = vec![
             (self.dir.clone(), Sweep::Folder),
             (self.cache.clone(), Sweep::Folder),
-            (self.at(udp::WIRE_DIR), Sweep::Wire),
             (self.at(PAGES), Sweep::Tree),
         ];
         let mut removed = 0_u32;
@@ -182,7 +181,7 @@ impl Core {
                     if sweep == Sweep::Tree {
                         folders.push((path, Sweep::Tree));
                     }
-                } else if orphan(&name, own) || (sweep == Sweep::Wire && old_wire_temp(&name)) {
+                } else if orphan(&name, own) {
                     match fs::remove_file(&path) {
                         Ok(()) => removed += 1,
                         Err(error) => warn!(%error, "temporary file not removed"),
@@ -203,8 +202,6 @@ enum Sweep {
     Folder,
     /// Its files and every folder under it (the cached pages).
     Tree,
-    /// vm1's sessions, which also had temporary files of an older name.
-    Wire,
 }
 
 /// Whether `name` is [`write_atomic`]'s temporary file (`<file>.<pid>.<n>.tmp`) from another
@@ -222,16 +219,6 @@ fn orphan(name: &OsStr, own: u32) -> bool {
         && pid
             .parse::<u32>()
             .is_ok_and(|pid| pid != own && pid <= PID_MAX)
-}
-
-/// Whether `name` is the temporary file older vm1 versions wrote (`<stem>.tmp<pid>`).
-/// None is being written now, whatever its pid: vm1 writes [`orphan`]'s name instead.
-fn old_wire_temp(name: &OsStr) -> bool {
-    name.to_str()
-        .and_then(|name| name.rsplit_once(".tmp"))
-        .is_some_and(|(stem, pid)| {
-            !stem.is_empty() && !pid.is_empty() && pid.bytes().all(|byte| byte.is_ascii_digit())
-        })
 }
 
 /// Writes `bytes` to `path` through a temporary file beside it, synced before it replaces

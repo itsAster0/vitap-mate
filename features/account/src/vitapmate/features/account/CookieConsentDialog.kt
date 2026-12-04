@@ -85,7 +85,7 @@ fun CookieConsentDialog() {
 }
 
 /**
- * "Ask before …" for one [kind] (Connection's routes, Connected apps' handover): on while its
+ * "Ask before …" for one [kind] (Server account, Connected apps' handover): on while its
  * "Don't ask again" isn't ticked; turning it off ticks it, as the dialog's tick would.
  */
 @Composable
@@ -123,13 +123,11 @@ fun CookieAskSetting(kind: CookieKind, title: String, tag: String) {
 }
 
 private val CookieKind.label get() = when (this) {
-    CookieKind.ROUTE -> "server routes"
     CookieKind.ACCOUNT -> "your server account"
     CookieKind.HANDOVER -> "connected apps"
 }
 
 private val CookieKind.line get() = when (this) {
-    CookieKind.ROUTE -> "It is used for this fetch, with your password if VTOP needs a new sign-in, and not kept."
     // The account proof (TLSNotary) sends no cookie; this kind now only covers the saved password.
     CookieKind.ACCOUNT -> "Your password goes to the server to keep sealed, so it can sign in for you."
     CookieKind.HANDOVER -> "A connected app (browser extension or AI app) gets a live VTOP session."

@@ -29,7 +29,6 @@ import vitapmate.data.PROOF_IDLE_MS
 import vitapmate.data.Refused
 import vitapmate.data.SocketEvents
 import vitapmate.data.WebSocket
-import vitapmate.core.Datagram
 import vitapmate.core.Header
 import vitapmate.core.HttpRequest
 import vitapmate.core.ProofFrame
@@ -47,12 +46,11 @@ internal interface WsSink {
 }
 
 /**
- * Android [NetPort] combining [AndroidHttp] / [AndroidHttpEngine], RFC 6455 [WebSocket]s for
- * Convex and account proofs, and [AndroidUdp]. All sockets cross FFI as opaque [ULong] handle IDs.
+ * Android [NetPort] combining [AndroidHttp] / [AndroidHttpEngine] and RFC 6455 [WebSocket]s for
+ * Convex and account proofs. All sockets cross FFI as opaque [ULong] handle IDs.
  */
 class AndroidNetPort internal constructor(
     private val http: HttpClient,
-    private val udp: AndroidUdp?,
     private val scope: CoroutineScope,
     private val tls: SSLSocketFactory,
     private val cleartext: (String) -> Boolean,
@@ -72,7 +70,6 @@ class AndroidNetPort internal constructor(
         } else {
             androidHttpFor(context, inspectTraffic)
         },
-        udp = AndroidUdp(context),
         scope = sockets,
         tls = platformTls,
         cleartext = platformCleartext,
@@ -82,7 +79,7 @@ class AndroidNetPort internal constructor(
         scope: CoroutineScope,
         tls: SSLSocketFactory,
         cleartext: (String) -> Boolean,
-    ) : this(AndroidHttp(null, emptyList()), null, scope, tls, cleartext)
+    ) : this(AndroidHttp(null, emptyList()), scope, tls, cleartext)
 
     /**
      * Attaches [core] to receive incoming Convex WebSocket events, flushing any events buffered
@@ -215,21 +212,6 @@ class AndroidNetPort internal constructor(
         state.socket.disconnect()
         state.inbox.close()
     }
-
-    override fun udpOpen(): ULong = checkNotNull(udp) { "UDP not configured" }.open()
-
-    override suspend fun udpSend(id: ULong, ip: String, port: UShort, data: ByteArray) =
-        checkNotNull(udp) { "UDP not configured" }.send(id, ip, port, data)
-
-    override suspend fun udpReceive(id: ULong, timeoutMs: UInt): Datagram? =
-        checkNotNull(udp) { "UDP not configured" }.receive(id, timeoutMs)
-
-    override fun udpShutdown(id: ULong) {
-        udp?.shutdown(id)
-    }
-
-    override suspend fun udpResolve(host: String, timeoutMs: UInt): List<String> =
-        udp?.resolve(host, timeoutMs) ?: emptyList()
 
     private class ProofSocketState(val socket: WebSocket, val inbox: Channel<ProofFrame>)
 

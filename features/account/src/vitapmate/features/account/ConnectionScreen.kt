@@ -16,7 +16,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Minimize2
-import com.composables.icons.lucide.Radio
 import com.composables.icons.lucide.School
 import com.composables.icons.lucide.Server
 import com.composables.icons.lucide.Smartphone
@@ -25,33 +24,25 @@ import java.text.DateFormat
 import java.util.Date
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import vitapmate.core.CookieKind
-import vitapmate.core.RegnoAsk
-import vitapmate.core.RegnoSharing
 import vitapmate.core.Route as VtopRoute
-import vitapmate.core.SkippedRoute
 import vitapmate.core.RouteStatus
+import vitapmate.core.SkippedRoute
 import vitapmate.data.Activity
-import vitapmate.data.AppCore
 import vitapmate.data.coreFlow
 import vitapmate.data.orNull
 import vitapmate.observability.logAction
-import vitapmate.ui.AppDialog
 import vitapmate.ui.AppTheme
 import vitapmate.ui.CONNECTION
+import vitapmate.ui.Corners
 import vitapmate.ui.Dot
 import vitapmate.ui.GroupItem
 import vitapmate.ui.ListGroup
 import vitapmate.ui.Page
-import vitapmate.ui.StatusChip
 import vitapmate.ui.ago
 import vitapmate.ui.heroCookie
-import vitapmate.ui.neutralTone
 import vitapmate.ui.rememberHaptics
 import vitapmate.ui.rememberNow
-import vitapmate.ui.showToast
 import vitapmate.ui.title
-import vitapmate.ui.Corners
 
 /** Last read route status, so Connection renders its hero on frame 1 while refreshing in place. */
 private var lastRouteStatus: RouteStatus? = null
@@ -61,23 +52,18 @@ private class RouteChoice(val route: VtopRoute, val title: String, val icon: Ima
 private val CHOICES = listOf(
     RouteChoice(VtopRoute.DIRECT, "Direct", Lucide.Smartphone, "The phone signs in and gets your pages from VTOP itself"),
     RouteChoice(VtopRoute.PROXY, "Data saver", Lucide.Minimize2, "The same requests through vitapmate, about 6× smaller"),
-    RouteChoice(VtopRoute.SERVER, "Sign in for me", Lucide.Server, "vitapmate signs in and gets your pages; the phone gets only the data"),
-    RouteChoice(VtopRoute.UDP, "Weak network", Lucide.Radio, "Sign in for me, built for slow or patchy networks"),
 )
 
 /**
  * How the app reaches VTOP (Rust's `route.rs`): the chosen route, which one the last answer came
- * by and the routes skipped after failing. Any route falls back to the next and finally to Direct,
- * so data still comes when the server is down. Server fetch asks first: the server signs in with
- * the saved password (sent each time, not kept). Privacy has the route's cookie question
- * ([CookieAskSetting]). Flows `connection.*`.
+ * by and whether Data saver is skipped after failing. If Data saver fails, the app falls back to
+ * Direct so data still comes when the proxy is down. Flows `connection.*`.
  */
 @Composable
 fun ConnectionScreen() {
     val scope = rememberCoroutineScope()
     val haptics = rememberHaptics()
     var status by remember { mutableStateOf(lastRouteStatus) }
-    var asking by remember { mutableStateOf<VtopRoute?>(null) }
     suspend fun load() {
         val loaded = orNull { coreFlow("connection.status") { c, f -> c.routeStatus(f) } }
         if (loaded != null) {
@@ -93,27 +79,13 @@ fun ConnectionScreen() {
         delay((status?.retryInSecs ?: return@LaunchedEffect) * 1000)
         load()
     }
-    fun choose(route: VtopRoute, consented: Boolean = false) {
+    fun choose(route: VtopRoute) {
         haptics.toggle(true)
         scope.logAction("connection.choose", "ui.connection", "route ${route.name.lowercase()}")
         scope.launch {
-            // The server fetches as the student: not without their registration number.
-            if (route == VtopRoute.SERVER || route == VtopRoute.UDP) {
-                val sharing = orNull { coreFlow("connection.regno") { c, f -> c.askRegnoSharing(f, RegnoAsk.FOR_FEATURE) } }
-                if (sharing != RegnoSharing.SHARED) {
-                    showToast("Not changed", "${route.title()} needs your registration number shared with vitapmate.")
-                    return@launch
-                }
-                AppCore.proveInBackground()
-            }
-            // The dialog said the cookie goes to the server: its yes stands for the cookie dialog's.
-            if (consented) orNull { coreFlow("connection.consent") { c, f -> c.setCookieConsent(f, CookieKind.ROUTE, true) } }
             orNull { coreFlow("connection.set") { c, f -> c.setRoute(f, route) } }
             load()
         }
-    }
-    val pick = { route: VtopRoute ->
-        if (route == VtopRoute.SERVER || route == VtopRoute.UDP) asking = route else choose(route)
     }
 
     Page("How the app reaches VTOP", CONNECTION) { padding ->
@@ -123,64 +95,39 @@ fun ConnectionScreen() {
                 ListGroup(
                     "Choose one",
                     Modifier.animateItem(),
-                    footer = "If a way through vitapmate fails, the app skips it for 5 minutes and goes straight to VTOP, so you still get your data.",
+                    footer = "If Data saver fails, the app skips it for 5 minutes and goes straight to VTOP, so you still get your data.",
                 ) {
                     CHOICES.forEach { choice ->
                         val selected = status?.chosen == choice.route
                         val skip = status?.skipped?.firstOrNull { it.route == choice.route }
-                        val signsIn = choice.route == VtopRoute.SERVER || choice.route == VtopRoute.UDP
                         GroupItem(
                             choice.title,
                             "connection.${choice.route.name.lowercase()}",
                             choice.icon,
                             choice.summary,
-                            onClick = { if (!selected) pick(choice.route) },
-                            trailing = { RadioButton(selected, { if (!selected) pick(choice.route) }) },
-                            below = if (skip == null && !signsIn) null else {
-                                {
-                                    if (signsIn) {
-                                        StatusChip("Signs in for you", if (selected) AppTheme.tones.accentTone else neutralTone, Modifier.padding(top = 6.dp), solid = selected)
-                                    }
-                                    skip?.let { SkipNote(it) }
-                                }
-                            },
+                            onClick = { if (!selected) choose(choice.route) },
+                            trailing = { RadioButton(selected, { if (!selected) choose(choice.route) }) },
+                            below = skip?.let { { SkipNote(it) } },
                             highlight = selected,
                             iconShape = if (selected) Corners.tile else null,
                         )
                     }
                 }
             }
-            item {
-                ListGroup("Privacy", footer = "Data saver, Sign in for me and Weak network send your VTOP sign-in through vitapmate. With this off, they send it without asking, also when checking for changes.") {
-                    CookieAskSetting(CookieKind.ROUTE, "Ask before sending your VTOP sign-in", "connection.ask_cookie")
-                }
-            }
-        }
-    }
-
-    asking?.let { route ->
-        AppDialog({ asking = null }, "Let vitapmate sign in?", "Use ${route.title()}", { asking = null; choose(route, consented = true) }, icon = Lucide.Server) {
-            Text(
-                "With ${route.title()}, vitapmate signs in to VTOP for you when your session runs out. " +
-                    "Your username and password are sent each time it signs in, and aren't kept for this. " +
-                    "Your VTOP sign-in goes along with each page too, and isn't kept. " +
-                    "Changing what VTOP holds (outings) and downloads still happen on your phone.",
-            )
         }
     }
 }
 
-/** The chosen route as a path (phone, server, VTOP) and the last refresh, in the hero style. */
+/** The chosen route as a path (phone, proxy, VTOP) and the last refresh, in the hero style. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun RouteHero(status: RouteStatus, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
     val tones = AppTheme.tones
     val route = status.chosen
-    val (first, second) = when (route) {
-        VtopRoute.DIRECT -> null to null
-        VtopRoute.PROXY -> "6× smaller" to null
-        VtopRoute.SERVER, VtopRoute.UDP -> "data only" to "signs in"
+    val first = when (route) {
+        VtopRoute.DIRECT -> null
+        VtopRoute.PROXY -> "6× smaller"
     }
     Column(
         modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).clip(MaterialTheme.shapes.extraLarge)
@@ -190,9 +137,9 @@ private fun RouteHero(status: RouteStatus, modifier: Modifier = Modifier) {
         Text(route.title(), style = MaterialTheme.typography.headlineSmallEmphasized, color = scheme.onSurface)
         Row(Modifier.fillMaxWidth().padding(vertical = 16.dp)) {
             PathNode(Lucide.Smartphone, "This phone", CircleShape)
-            PathLink(first, dashed = route == VtopRoute.UDP)
+            PathLink(first)
             PathNode(Lucide.Server, "vitapmate", MaterialShapes.Cookie7Sided.toShape(), dim = route == VtopRoute.DIRECT)
-            PathLink(second)
+            PathLink(null)
             PathNode(Lucide.School, "VTOP", CircleShape)
         }
         val last = status.lastUse
@@ -230,7 +177,7 @@ private fun PathNode(icon: ImageVector, label: String, shape: Shape, dim: Boolea
 
 /** The line between two [PathNode]s at their icons' height, with an optional [label] under it. */
 @Composable
-private fun RowScope.PathLink(label: String?, dashed: Boolean = false) {
+private fun RowScope.PathLink(label: String?) {
     val accent = AppTheme.tones.accent
     Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
@@ -243,7 +190,6 @@ private fun RowScope.PathLink(label: String?, dashed: Boolean = false) {
                     Offset(size.width + 4.dp.toPx(), y),
                     stroke,
                     StrokeCap.Round,
-                    if (dashed) PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 5.dp.toPx())) else null,
                 )
             },
         )

@@ -94,7 +94,6 @@ pub use remote::backend::{LiveListener, LiveWatch};
 pub use remote::consent::{ConsentAnswer, ConsentAsk};
 pub use remote::edge::default_server;
 pub use remote::keys::pair_code;
-pub use remote::route::batch::batched_pages;
 pub use settings::SettingsStore;
 pub use shell::{ShellListener, ShellView, ShellWatch, shell_boot};
 pub use store::account::{Opening, PasswordCipher, Sealing};
@@ -140,13 +139,6 @@ struct Account {
     registration_number: Option<String>,
 }
 
-/// Where an active security OTP challenge started.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum OtpVia {
-    Phone,
-    Server,
-}
-
 /// Lifecycle of an installed VTOP session slot.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum SessionPhase {
@@ -154,7 +146,6 @@ pub(crate) enum SessionPhase {
     Active,
     /// VTOP accepted the password and is waiting for the emailed security OTP.
     AwaitingOtp {
-        via: OtpVia,
         message: String,
         challenge_id: u64,
         /// When the current code was mailed (unix seconds): VTOP's time for it, else when the
@@ -239,28 +230,16 @@ impl Session {
         }
     }
 
-    pub(crate) fn server_otp_challenge(&self) -> Option<u64> {
-        match self.phase {
-            SessionPhase::AwaitingOtp {
-                via: OtpVia::Server,
-                challenge_id,
-                ..
-            } => Some(challenge_id),
-            _ => None,
-        }
-    }
-
     pub(crate) fn is_password_rejected(&self) -> bool {
         matches!(self.phase, SessionPhase::PasswordRejected)
     }
 
     /// VTOP wants the code it mailed at `sent_at` (unix seconds).
-    pub(crate) fn begin_otp(&mut self, via: OtpVia, message: String, sent_at: u64) -> u64 {
+    pub(crate) fn begin_otp(&mut self, message: String, sent_at: u64) -> u64 {
         self.next_challenge = self.next_challenge.saturating_add(1);
         let challenge_id = self.next_challenge;
         self.otp.challenged(self.otp_session, &message, sent_at);
         self.phase = SessionPhase::AwaitingOtp {
-            via,
             message,
             challenge_id,
             sent_at,
@@ -364,8 +343,6 @@ struct Shared {
     http: Option<Arc<dyn vtop_client::client::Transport>>,
     /// The shared cookie store and which session's cookies it holds.
     cookies: store::cookies::Shared,
-    /// Without one, the UDP route fails and falls back to HTTPS.
-    udp: Option<Arc<dyn remote::udp::UdpNetwork>>,
     convex: Option<Arc<dyn convex_client::ConvexNetwork>>,
     /// Routes handle-ID Convex WebSocket callbacks from [`Core::ws_on_open`]/`ws_on_text`/`ws_on_closed`.
     ws: Arc<host::WsHub>,
@@ -386,9 +363,6 @@ struct Shared {
     biometric_skipped: Mutex<pages::biometric_job::Skipped>,
     /// This core's file locks and its copy of `device.json`.
     locks: store::Locks,
-    /// A hash of the JWT last sent to the UDP gateway (0: none), which it signs in with when the
-    /// session it holds expires. Each new JWT goes once, whatever its lifetime.
-    udp_jwt_sent: std::sync::atomic::AtomicU64,
     /// The semester list, the pick and pages, kept decoded ([`store::decoded`]).
     decoded: store::decoded::Decoded,
     /// The password last sealed or opened ([`store::account`]).
@@ -445,7 +419,6 @@ impl Shared {
                 net.clone(),
             )))),
             cookies: store::cookies::Shared::new(host::shared_cookies(cookies)),
-            udp: Some(host::udp_network(net.clone())),
             convex: Some(host::convex_network(net.clone(), ws.clone())),
             ws,
             proof: Some(host::proof_network(net, system.clone())),
@@ -868,8 +841,7 @@ impl Core {
         }
     }
 
-    /// Page `spec` from the server when the route says so (`Core::server_page`), else from
-    /// VTOP here; not cached.
+    /// Page `spec` from VTOP (or demo data); not cached.
     async fn page<T: Serialize + DeserializeOwned + Clone + Send + Sync + 'static>(
         &self,
         spec: &'static PageSpec<T>,
@@ -984,10 +956,7 @@ impl Core {
         // A fetch that waited for the student's code says nothing about the link.
         if !self.shared.otp.opened_since(prompts) {
             let flow = transport::flow();
-            let udp = self.shared.last_over_udp();
-            self.schedule
-                .flight
-                .fetched(&flow, clock.now_ms() - start, udp);
+            self.schedule.flight.fetched(&flow, clock.now_ms() - start);
         }
         if let Some(path) = save {
             if let Some(parent) = self.at(path).parent() {
@@ -1016,10 +985,11 @@ impl Core {
                 reason: error.to_string(),
             });
         }
-        let data = match self.server_page(spec.name, semester, args).await {
-            Some(result) => result?,
-            None => signed_in!(self, |client| client.fetch(spec, &Query { semester, args }))?,
-        };
+        if let Some(page) = self.demo_page(spec.name, semester, args).await {
+            return page;
+        }
+        self.ensure_proxy(&transport::flow()).await;
+        let data = signed_in!(self, |client| client.fetch(spec, &Query { semester, args }))?;
         self.record_demo(spec.name, semester, args, &data);
         Ok(data)
     }

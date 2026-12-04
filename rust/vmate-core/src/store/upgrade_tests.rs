@@ -446,9 +446,10 @@ async fn regno_sharing_and_consent_json_v324_open_without_data_loss() {
 
     let core = dir.open(Shared::default());
     assert_eq!(core.regno_sharing("f".into()).await, RegnoSharing::Shared);
+    // Legacy `"route"` entry is ignored cleanly on upgrade; `"account"` and `"handover"` survive.
     assert_eq!(
         core.cookie_consent_remembered("f".into()),
-        vec![CookieKind::Route, CookieKind::Account, CookieKind::Handover]
+        vec![CookieKind::Account, CookieKind::Handover]
     );
 
     // Declined student reads as Declined.
@@ -830,10 +831,19 @@ async fn full_v324_install_opens_all_files_together_without_data_loss() {
     assert_eq!(core.settings.get().otp_source, Some(OtpSource::Gmail));
     assert_eq!(core.device().clock_offset, 5);
     assert_eq!(core.regno_sharing("f".into()).await, RegnoSharing::Shared);
-    assert_eq!(
-        core.cookie_consent_remembered("f".into()),
-        vec![CookieKind::Route]
-    );
+    // Legacy `consent.json` containing only `"route"` upgrades cleanly to empty.
+    assert_eq!(core.cookie_consent_remembered("f".into()), Vec::new());
+    // Legacy `route.json` with `"server"` or `"udp"` upgrades cleanly to `Route::Direct`.
+    for legacy in [r#"{"route":"server"}"#, r#"{"route":"udp"}"#] {
+        let route_dir = UpgradeDir::new("route-legacy");
+        route_dir.write_file(crate::remote::route::FILE, legacy);
+        let upgraded = route_dir.open(Shared::default());
+        assert_eq!(
+            upgraded.route_status("f".into()).chosen,
+            vmate_domain::policy::route_plan::Route::Direct,
+            "{legacy}"
+        );
+    }
     assert!(matches!(
         core.forwarding_status("f".into()),
         Forwarding::On { .. }

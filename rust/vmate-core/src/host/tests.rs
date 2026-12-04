@@ -9,12 +9,11 @@ use vmate_shared::base64::{Engine as _, engine::general_purpose::STANDARD};
 use super::{
     ACCOUNT_PASSWORD_ALIAS, CookiePort, NetPort, PlatformCleanup, PlatformConfig, SecretOpen,
     SecretPort, SystemPort, WsHub, convex_network, http_transport, password_cipher, proof_network,
-    secret_box, shared_cookies, udp_network, url_opener,
+    secret_box, shared_cookies, url_opener,
 };
 use crate::Core;
 use crate::events::SecretError;
 use crate::remote::account_proof::{ProofFrame, ProofOpened, ProofSocketOpened};
-use crate::remote::udp::Datagram;
 use crate::store::account::{Opening, Sealing};
 use crate::transport::{Header, HttpRequest, HttpResponse, TransportError};
 use convex_client::ConvexSocketListener;
@@ -89,8 +88,6 @@ impl SecretPort for FakeSecretPort {
     }
 }
 
-type UdpSent = (u64, String, u16, Vec<u8>);
-
 #[derive(Default)]
 struct FakeNetPort {
     ws_opened: Mutex<Vec<(u64, String)>>,
@@ -99,10 +96,6 @@ struct FakeNetPort {
     proof_open_ok: Mutex<bool>,
     proof_sent: Mutex<Vec<(u64, Vec<u8>)>>,
     proof_shutdowns: Mutex<Vec<u64>>,
-    udp_next_id: AtomicU64,
-    udp_sent: Mutex<Vec<UdpSent>>,
-    udp_shutdowns: Mutex<Vec<u64>>,
-    resolved_hosts: Mutex<Vec<String>>,
 }
 
 #[async_trait::async_trait]
@@ -162,42 +155,6 @@ impl NetPort for FakeNetPort {
 
     fn proof_ws_shutdown(&self, id: u64) {
         self.proof_shutdowns.lock().unwrap().push(id);
-    }
-
-    fn udp_open(&self) -> u64 {
-        self.udp_next_id.fetch_add(1, Ordering::Relaxed) + 1
-    }
-
-    async fn udp_send(
-        &self,
-        id: u64,
-        ip: String,
-        port: u16,
-        data: Vec<u8>,
-    ) -> Result<(), TransportError> {
-        self.udp_sent.lock().unwrap().push((id, ip, port, data));
-        Ok(())
-    }
-
-    async fn udp_receive(
-        &self,
-        _id: u64,
-        _timeout_ms: u32,
-    ) -> Result<Option<Datagram>, TransportError> {
-        Ok(Some(Datagram {
-            ip: "127.0.0.1".into(),
-            port: 9999,
-            data: b"pong".to_vec(),
-        }))
-    }
-
-    fn udp_shutdown(&self, id: u64) {
-        self.udp_shutdowns.lock().unwrap().push(id);
-    }
-
-    async fn udp_resolve(&self, host: String, _timeout_ms: u32) -> Vec<String> {
-        self.resolved_hosts.lock().unwrap().push(host);
-        vec!["127.0.0.1".into()]
     }
 }
 
@@ -439,26 +396,6 @@ async fn net_cookie_and_system_adapters_forward_to_ports() {
     assert_eq!(*net.proof_sent.lock().unwrap(), vec![(42, vec![1, 2])]);
     assert_eq!(*net.proof_shutdowns.lock().unwrap(), vec![42]);
     assert_eq!(proof.trust_roots(), vec![vec![0x30, 0x82]]);
-
-    let udp = udp_network(net.clone());
-    let udp_sock = udp.open().unwrap();
-    udp_sock
-        .send("127.0.0.1".into(), 5000, b"ping".to_vec())
-        .await
-        .unwrap();
-    let got = udp_sock.receive(100).await.unwrap().unwrap();
-    assert_eq!(got.port, 9999);
-    assert_eq!(got.data, b"pong");
-    udp_sock.shutdown();
-    assert_eq!(
-        *net.udp_sent.lock().unwrap(),
-        vec![(1, "127.0.0.1".to_string(), 5000, b"ping".to_vec())]
-    );
-    assert_eq!(*net.udp_shutdowns.lock().unwrap(), vec![1]);
-    assert_eq!(
-        udp.resolve("gw.example.test".into(), 500).await.unwrap(),
-        vec!["127.0.0.1"]
-    );
 
     let shared = shared_cookies(cookies.clone());
     shared.set_cookies("https://vtop.test".into(), vec!["a=1".into()]);

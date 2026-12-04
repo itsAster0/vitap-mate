@@ -1,4 +1,4 @@
-//! The consent and sharing types and pure state machine: which cookie a server route asks for,
+//! The consent and sharing types and pure state machine: which cookie a server feature asks for,
 //! what the student answered, prompt queuing/coalescing, flow-grant expiry, remembered kinds,
 //! handover sheet phases and the decision a send was made under.
 
@@ -20,8 +20,6 @@ pub const DEFAULT_WAIT_SECS: i32 = 60;
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum CookieKind {
-    /// The Server or UDP route fetching VTOP.
-    Route,
     /// The server checking who the student is (Server page, Connected apps, forwarding).
     Account,
     /// A connected app asking for a live session.
@@ -31,18 +29,42 @@ pub enum CookieKind {
 impl CookieKind {
     pub const fn as_str(self) -> &'static str {
         match self {
-            Self::Route => "route",
             Self::Account => "account",
             Self::Handover => "handover",
         }
     }
 }
 
-/// On-disk format for `consent.json`: `{"remembered":["route","account","handover"]}`.
+/// On-disk format for `consent.json`: `{"remembered":["account","handover"]}`.
+/// Legacy entries (such as `"route"`) are ignored on load.
 #[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StoredConsent {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_remembered")]
     pub remembered: BTreeSet<CookieKind>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum StoredCookieKind {
+    Account,
+    Handover,
+    #[serde(other)]
+    Legacy,
+}
+
+fn deserialize_remembered<'de, D>(deserializer: D) -> Result<BTreeSet<CookieKind>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let items = Vec::<StoredCookieKind>::deserialize(deserializer)?;
+    Ok(items
+        .into_iter()
+        .filter_map(|item| match item {
+            StoredCookieKind::Account => Some(CookieKind::Account),
+            StoredCookieKind::Handover => Some(CookieKind::Handover),
+            StoredCookieKind::Legacy => None,
+        })
+        .collect())
 }
 
 /// What leaves the phone when cookie consent is granted.
@@ -141,7 +163,7 @@ pub enum RegnoAnswer {
 pub enum RegnoAsk {
     /// After a sign-in or at open: only while never asked.
     FirstTime,
-    /// A feature that needs it (a server route picked): also after a "Not now".
+    /// A feature that needs it (Server account, Connected apps, forwarding): also after a "Not now".
     ForFeature,
 }
 
@@ -176,8 +198,6 @@ pub enum ConsentDecision {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SentWhy {
-    /// Background run on the route the student ticked "don't ask again" for.
-    RememberedUnattended,
     Remembered,
     /// A yes earlier in the same flow.
     Flow,
@@ -204,7 +224,6 @@ impl ConsentDecision {
     /// Stable spelling used in structured logs.
     pub const fn as_str(self) -> &'static str {
         match self {
-            Self::Sent(SentWhy::RememberedUnattended) => "sent_remembered_unattended",
             Self::Sent(SentWhy::Remembered) => "sent_remembered",
             Self::Sent(SentWhy::Flow) => "sent_flow",
             Self::Sent(SentWhy::Asked) => "sent_asked",
@@ -559,14 +578,8 @@ impl ConsentMachine {
             return CookieGateCheck::Decided(Denied(DeniedWhy::NoGate));
         }
         if !is_attended {
-            // Only the route: account checks and handovers always have the student watching.
-            return CookieGateCheck::Decided(
-                if kind == CookieKind::Route && self.remembered.contains(&kind) {
-                    Sent(SentWhy::RememberedUnattended)
-                } else {
-                    Denied(DeniedWhy::Unattended)
-                },
-            );
+            // Account checks and handovers always require the student watching.
+            return CookieGateCheck::Decided(Denied(DeniedWhy::Unattended));
         }
         if self.remembered.contains(&kind) {
             return CookieGateCheck::Decided(Sent(SentWhy::Remembered));

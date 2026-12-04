@@ -54,11 +54,7 @@ fn ready_jwt_is_reused_until_renew_ahead_then_cleared_before_refresh() {
     assert!(matches!(step, Step::FetchToken(Grant::Refresh(r)) if r.token == "vrt_1"));
     assert_eq!(
         effects,
-        vec![
-            Effect::SetSocketAuth(None),
-            Effect::ResetUdpJwt,
-            Effect::SaveJwt(None)
-        ]
+        vec![Effect::SetSocketAuth(None), Effect::SaveJwt(None)]
     );
     assert_eq!(machine.socket_jwt(), None);
 }
@@ -209,11 +205,7 @@ fn stale_jwt_rejected_does_not_invalidate_a_newer_jwt() {
     assert!(changed);
     assert_eq!(
         effects,
-        vec![
-            Effect::SetSocketAuth(None),
-            Effect::ResetUdpJwt,
-            Effect::SaveJwt(None)
-        ]
+        vec![Effect::SetSocketAuth(None), Effect::SaveJwt(None)]
     );
     assert_eq!(machine.socket_jwt(), None);
 }

@@ -31,7 +31,7 @@ use crate::{Core, Shared};
 use convex_client::{CallError, ConvexClient, Served, SubscriptionId};
 use vmate_domain::policy::problem::CoreError;
 
-use auth::{AuthMachine, Effect};
+use auth::AuthMachine;
 use live::Renewal;
 pub use live::{LiveListener, LiveWatch};
 use vmate_domain::server::LiveTopic;
@@ -139,10 +139,7 @@ impl Shared {
     /// The Convex socket itself got `AuthError` and already cleared its own auth token: drop the
     /// ready JWT in the state machine so the next call refreshes.
     fn on_socket_auth_error(&self) {
-        let (_, effects) = self.backend_state().auth.on_jwt_rejected(None);
-        if effects.contains(&Effect::ResetUdpJwt) {
-            crate::remote::udp::forget_jwt_sent(self);
-        }
+        let (_, _) = self.backend_state().auth.on_jwt_rejected(None);
     }
 }
 

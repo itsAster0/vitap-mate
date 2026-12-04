@@ -1723,52 +1723,6 @@ data class ConnectedApps(
 
 
 /**
- * One UDP datagram received; `ip` without a scope.
- */
-data class Datagram(
-    val ip: String,
-    val port: UShort,
-    val `data`: ByteArray
-) {
-    internal fun wireSize(): Int {
-        return 4 + Utf8Codec.maxBytes(this.ip) + 2 + 4 + this.`data`.size
-    }
-
-    internal fun writeTo(writer: WireWriter) {
-        writer.writeString(this.ip)
-        writer.writeU16(this.port)
-        writer.writeBytes(this.`data`)
-    }
-
-    internal fun toByteArray(): ByteArray {
-        val buffer = WireWriterPool.acquire(wireSize())
-        val writer = buffer.writer
-        try {
-            writeTo(writer)
-            return buffer.bytes()
-        } finally {
-            buffer.close()
-        }
-    }
-
-    companion object {
-        internal fun fromReader(reader: WireReader): Datagram {
-            return Datagram(
-                reader.readString(),
-                reader.readU16(),
-                reader.readBytes()
-            )
-        }
-
-        internal fun fromByteArray(bytes: ByteArray): Datagram {
-            val reader = WireReader(bytes)
-            return fromReader(reader)
-        }
-    }
-}
-
-
-/**
  * Launch-time client tuning configuration.
  */
 data class DevConfig(
@@ -4191,49 +4145,6 @@ data class OtpEntryView(
         }
 
         internal fun fromByteArray(bytes: ByteArray): OtpEntryView {
-            val reader = WireReader(bytes)
-            return fromReader(reader)
-        }
-    }
-}
-
-
-/**
- * A page of a batched fetch, and why it was not fetched.
- */
-data class PageFetched(
-    val name: String,
-    val error: CoreError?
-) {
-    internal fun wireSize(): Int {
-        return 4 + Utf8Codec.maxBytes(this.name) + 1 + (this.error?.let { __boltffi_value_0 -> __boltffi_value_0.wireSize() } ?: 0)
-    }
-
-    internal fun writeTo(writer: WireWriter) {
-        writer.writeString(this.name)
-        writer.writeOptionalValue(this.error, { writer, __boltffi_value_0 -> __boltffi_value_0.writeTo(writer) })
-    }
-
-    internal fun toByteArray(): ByteArray {
-        val buffer = WireWriterPool.acquire(wireSize())
-        val writer = buffer.writer
-        try {
-            writeTo(writer)
-            return buffer.bytes()
-        } finally {
-            buffer.close()
-        }
-    }
-
-    companion object {
-        internal fun fromReader(reader: WireReader): PageFetched {
-            return PageFetched(
-                reader.readString(),
-                reader.readOptionalValue({ reader -> CoreError.fromReader(reader) })
-            )
-        }
-
-        internal fun fromByteArray(bytes: ByteArray): PageFetched {
             val reader = WireReader(bytes)
             return fromReader(reader)
         }
@@ -15313,17 +15224,13 @@ sealed class CookieAnswer {
  */
 enum class CookieKind(val value: Int) {
     /**
-     * The Server or UDP route fetching VTOP.
-     */
-    ROUTE(0),
-    /**
      * The server checking who the student is (Server page, Connected apps, forwarding).
      */
-    ACCOUNT(1),
+    ACCOUNT(0),
     /**
      * A connected app asking for a live session.
      */
-    HANDOVER(2);
+    HANDOVER(1);
 
     companion object {
         fun fromValue(value: Int): CookieKind =
@@ -18477,7 +18384,7 @@ enum class RegnoAsk(val value: Int) {
      */
     FIRST_TIME(0),
     /**
-     * A feature that needs it (a server route picked): also after a "Not now".
+     * A feature that needs it (Server account, Connected apps, forwarding): also after a "Not now".
      */
     FOR_FEATURE(1);
 
@@ -18525,9 +18432,7 @@ enum class RejectedBy(val value: Int) {
 
 enum class Route(val value: Int) {
     DIRECT(0),
-    PROXY(1),
-    SERVER(2),
-    UDP(3);
+    PROXY(1);
 
     companion object {
         fun fromValue(value: Int): Route =
@@ -22463,7 +22368,7 @@ object LiveListenerBridge {
 }
 
 /**
- * Network transport port: HTTP hops, Convex WebSockets, account-proof WebSockets, and UDP.
+ * Network transport port: HTTP hops, Convex WebSockets, and account-proof WebSockets.
  */
 interface NetPort {
     suspend fun httpSend(request: HttpRequest): HttpResponse
@@ -22474,11 +22379,6 @@ interface NetPort {
     suspend fun proofWsSend(id: ULong, `data`: ByteArray)
     suspend fun proofWsReceive(id: ULong): ProofFrame?
     fun proofWsShutdown(id: ULong)
-    fun udpOpen(): ULong
-    suspend fun udpSend(id: ULong, ip: String, port: UShort, `data`: ByteArray)
-    suspend fun udpReceive(id: ULong, timeoutMs: UInt): Datagram?
-    fun udpShutdown(id: ULong)
-    suspend fun udpResolve(host: String, timeoutMs: UInt): List<String>
 }
 
 private object NetPortMap {
@@ -22594,65 +22494,6 @@ object NetPortCallbacks {
     fun proof_ws_shutdown(handle: Long, id: Long) {
         val impl = NetPortMap.get(handle) ?: error("NetPortMap: invalid handle $handle")
         impl.proofWsShutdown(id.toULong())
-    }
-
-    @JvmStatic
-    fun udp_open(handle: Long): Long {
-        val impl = NetPortMap.get(handle) ?: error("NetPortMap: invalid handle $handle")
-        return impl.udpOpen().toLong()
-    }
-
-    @JvmStatic
-    fun udp_send(handle: Long, id: Long, ip: ByteArray, port: Short, `data`: ByteArray, callbackToken: Long, callbackContext: Long) {
-        val impl = NetPortMap.get(handle) ?: error("NetPortMap: invalid handle $handle")
-        val __boltffi_ip_reader = WireReader(ip)
-        val __boltffi_ip_value = __boltffi_ip_reader.readString()
-        val __boltffi_data_reader = WireReader(`data`)
-        val __boltffi_data_value = __boltffi_data_reader.readBytes()
-        boltffiLaunchCallback {
-            try {
-                try { run { impl.udpSend(id.toULong(), __boltffi_ip_value, port.toUShort(), __boltffi_data_value); Native.boltffi_async_callback_complete_Bytes(callbackToken, callbackContext, ByteArray(0)); Unit } } catch (__boltffi_udpSend_error: TransportError) { run { val __boltffi_udpSend_wire = WireWriterPool.acquire(__boltffi_udpSend_error.wireSize()); val __boltffi_udpSend_writer = __boltffi_udpSend_wire.writer; __boltffi_udpSend_error.writeTo(__boltffi_udpSend_writer); val __boltffi_udpSend_error_bytes = __boltffi_udpSend_wire.bytes(); Native.boltffi_async_callback_complete_Bytes_error(callbackToken, callbackContext, __boltffi_udpSend_error_bytes); __boltffi_udpSend_wire.close(); Unit } }
-            } catch (throwable: Throwable) {
-                Native.boltffi_async_callback_complete_Bytes_failure(callbackToken, callbackContext, throwable)
-            }
-        }
-    }
-
-    @JvmStatic
-    fun udp_receive(handle: Long, id: Long, timeoutMs: Int, callbackToken: Long, callbackContext: Long) {
-        val impl = NetPortMap.get(handle) ?: error("NetPortMap: invalid handle $handle")
-        boltffiLaunchCallback {
-            try {
-                try { run { val __boltffi_result = impl.udpReceive(id.toULong(), timeoutMs.toUInt()); val __boltffi_udpReceive_wire = WireWriterPool.acquire(1 + (__boltffi_result?.let { __boltffi_value_0 -> __boltffi_value_0.wireSize() } ?: 0)); val __boltffi_udpReceive_writer = __boltffi_udpReceive_wire.writer; __boltffi_udpReceive_writer.writeOptionalValue(__boltffi_result, { __boltffi_udpReceive_writer, __boltffi_value_0 -> __boltffi_value_0.writeTo(__boltffi_udpReceive_writer) }); Native.boltffi_async_callback_complete_Bytes(callbackToken, callbackContext, __boltffi_udpReceive_wire.bytes()); __boltffi_udpReceive_wire.close(); Unit } } catch (__boltffi_udpReceive_error: TransportError) { run { val __boltffi_udpReceive_wire = WireWriterPool.acquire(__boltffi_udpReceive_error.wireSize()); val __boltffi_udpReceive_writer = __boltffi_udpReceive_wire.writer; __boltffi_udpReceive_error.writeTo(__boltffi_udpReceive_writer); val __boltffi_udpReceive_error_bytes = __boltffi_udpReceive_wire.bytes(); Native.boltffi_async_callback_complete_Bytes_error(callbackToken, callbackContext, __boltffi_udpReceive_error_bytes); __boltffi_udpReceive_wire.close(); Unit } }
-            } catch (throwable: Throwable) {
-                Native.boltffi_async_callback_complete_Bytes_failure(callbackToken, callbackContext, throwable)
-            }
-        }
-    }
-
-    @JvmStatic
-    fun udp_shutdown(handle: Long, id: Long) {
-        val impl = NetPortMap.get(handle) ?: error("NetPortMap: invalid handle $handle")
-        impl.udpShutdown(id.toULong())
-    }
-
-    @JvmStatic
-    fun udp_resolve(handle: Long, host: ByteArray, timeoutMs: Int, callbackToken: Long, callbackContext: Long) {
-        val impl = NetPortMap.get(handle) ?: error("NetPortMap: invalid handle $handle")
-        val __boltffi_host_reader = WireReader(host)
-        val __boltffi_host_value = __boltffi_host_reader.readString()
-        boltffiLaunchCallback {
-            try {
-                val __boltffi_result = impl.udpResolve(__boltffi_host_value, timeoutMs.toUInt())
-                val __boltffi_udpResolve_wire = WireWriterPool.acquire(4 + __boltffi_result.sumOf { __boltffi_value_0 -> val __boltffi_size: kotlin.Int = 4 + Utf8Codec.maxBytes(__boltffi_value_0); __boltffi_size })
-                val __boltffi_udpResolve_writer = __boltffi_udpResolve_wire.writer
-                __boltffi_udpResolve_writer.writeSequence(__boltffi_result, __boltffi_result.size, { __boltffi_udpResolve_writer, __boltffi_value_0 -> __boltffi_udpResolve_writer.writeString(__boltffi_value_0) })
-                Native.boltffi_async_callback_complete_Bytes(callbackToken, callbackContext, __boltffi_udpResolve_wire.bytes())
-                __boltffi_udpResolve_wire.close()
-            } catch (throwable: Throwable) {
-                Native.boltffi_async_callback_complete_Bytes_failure(callbackToken, callbackContext, throwable)
-            }
-        }
     }
 }
 

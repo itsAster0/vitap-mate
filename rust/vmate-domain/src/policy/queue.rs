@@ -272,8 +272,8 @@ pub enum QueueEvent {
     Leave { ticket_id: u64, key: RunKey },
     /// A screen showing `page` came (`on`) or went.
     Shown { page: String, on: bool },
-    /// A page fetch in `flow` succeeded in `ms` and came over UDP or not.
-    Fetched { flow: String, ms: i64, udp: bool },
+    /// A page fetch in `flow` succeeded in `ms`.
+    Fetched { flow: String, ms: i64 },
     /// Run `ticket_id` of `key` ended: it `succeeded`, or failed (`offline`: for want of the
     /// network or VTOP), was dropped or cancelled.
     Finished {
@@ -309,7 +309,7 @@ pub struct QueueStep {
 }
 
 /// Each key's [`Slot`], the pages on screen (with how many screens show each), the last few
-/// fetch times (ms) and whether the last came over UDP, the lanes in use, the adaptive lane
+/// fetch times (ms), the lanes in use, the adaptive lane
 /// `limit` and the `start` it was set from (0: not yet). [`FetchQueue::next`]
 /// gives the state after an event and what to do about it; every event drops stale waiting runs
 /// and starts the highest-priority waiting run while a lane is free.
@@ -318,7 +318,6 @@ pub struct FetchQueue {
     pub slots: BTreeMap<RunKey, Slot>,
     pub on_screen: BTreeMap<String, i32>,
     pub took: Vec<i64>,
-    pub udp: bool,
     pub lanes: i32,
     pub limit: i32,
     pub start: i32,
@@ -365,7 +364,7 @@ impl FetchQueue {
         self.on_screen.contains_key(page)
     }
 
-    /// Most of the last few fetches took over `slow_fetch_ms`, or the last came over UDP.
+    /// Most of the last few fetches took over `slow_fetch_ms`.
     pub fn slow(&self, config: QueueConfig) -> bool {
         let mut took = self.took.clone();
         took.sort_unstable();
@@ -373,7 +372,7 @@ impl FetchQueue {
             .get(took.len().saturating_sub(1) / 2)
             .copied()
             .unwrap_or(0);
-        self.udp || median > config.slow_fetch_ms
+        median > config.slow_fetch_ms
     }
 
     /// Pages of the laned runs holding a lane, oldest first.
@@ -495,16 +494,12 @@ impl FetchQueue {
                 }
                 q.pump("", now, config)
             }
-            QueueEvent::Fetched { flow, ms, udp } => {
+            QueueEvent::Fetched { flow, ms } => {
                 let mut q = self;
                 q.took.push(ms);
                 let extra = q.took.len().saturating_sub(RECENT);
                 q.took.drain(..extra);
-                q.udp = udp;
-                // UDP runs one at a time however it goes; its times say nothing of the lanes.
-                if !udp {
-                    q.adapt(config, ms <= config.slow_fetch_ms);
-                }
+                q.adapt(config, ms <= config.slow_fetch_ms);
                 q.pump(&flow, now, config)
             }
             QueueEvent::Finished {
@@ -568,8 +563,7 @@ impl FetchQueue {
     fn pump(self, flow: &str, now: i64, config: QueueConfig) -> QueueStep {
         let mut effects = Vec::new();
         let mut q = self;
-        let limit = q.limit(config);
-        let want = if q.udp { 1 } else { limit };
+        let want = q.limit(config);
         if want != q.lanes && q.lanes != 0 {
             let recent: Vec<String> = q.took.iter().map(i64::to_string).collect();
             effects.push(QueueEffect::Log {
@@ -578,8 +572,7 @@ impl FetchQueue {
                 fields: vec![
                     ("from", q.lanes.to_string()),
                     ("to", want.to_string()),
-                    ("limit", limit.to_string()),
-                    ("udp", q.udp.to_string()),
+                    ("limit", want.to_string()),
                     ("recent_ms", recent.join(",")),
                 ],
             });

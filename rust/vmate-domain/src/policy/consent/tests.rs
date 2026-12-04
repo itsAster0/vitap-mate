@@ -26,14 +26,25 @@ fn pushed_ask(effects: &[ConsentEffect]) -> Option<&ConsentAsk> {
 }
 
 #[test]
-fn stored_consent_json_roundtrips_with_snake_case_kinds() {
-    let wire = r#"{"remembered":["route","account","handover"]}"#;
+fn stored_consent_json_roundtrips_and_ignores_legacy_route() {
+    let wire = r#"{"remembered":["account","handover"]}"#;
     let parsed: StoredConsent = serde_json::from_str(wire).unwrap();
     assert_eq!(
         parsed.remembered,
-        BTreeSet::from([CookieKind::Route, CookieKind::Account, CookieKind::Handover])
+        BTreeSet::from([CookieKind::Account, CookieKind::Handover])
     );
     assert_eq!(serde_json::to_string(&parsed).unwrap(), wire);
+
+    // Legacy `consent.json` with `"route"` ignores it cleanly without failing.
+    let legacy: StoredConsent =
+        serde_json::from_str(r#"{"remembered":["route","account","handover"]}"#).unwrap();
+    assert_eq!(
+        legacy.remembered,
+        BTreeSet::from([CookieKind::Account, CookieKind::Handover])
+    );
+    let route_only: StoredConsent = serde_json::from_str(r#"{"remembered":["route"]}"#).unwrap();
+    assert_eq!(route_only, StoredConsent::default());
+
     assert_eq!(
         serde_json::from_str::<StoredConsent>(r#"{"remembered":[]}"#).unwrap(),
         StoredConsent::default()
@@ -44,10 +55,6 @@ fn stored_consent_json_roundtrips_with_snake_case_kinds() {
 fn decisions_log_their_old_names_and_only_sent_sends() {
     use ConsentDecision::{Denied, Sent};
     let all = [
-        (
-            Sent(SentWhy::RememberedUnattended),
-            "sent_remembered_unattended",
-        ),
         (Sent(SentWhy::Remembered), "sent_remembered"),
         (Sent(SentWhy::Flow), "sent_flow"),
         (Sent(SentWhy::Asked), "sent_asked"),
@@ -89,20 +96,16 @@ fn wait_and_handover_timeouts_clamp_bounds() {
 fn no_gate_empty_flow_and_unattended_gate_rules() {
     let mut m = ConsentMachine::default();
     assert_eq!(
-        m.begin_cookie_check("f", CookieKind::Route, true, false, false, 100),
+        m.begin_cookie_check("f", CookieKind::Account, true, false, false, 100),
         CookieGateCheck::Decided(ConsentDecision::Denied(DeniedWhy::NoGate))
     );
     assert_eq!(
-        m.begin_cookie_check("", CookieKind::Route, true, true, true, 100),
+        m.begin_cookie_check("", CookieKind::Account, true, true, true, 100),
         CookieGateCheck::Decided(ConsentDecision::Denied(DeniedWhy::NoGate))
     );
-    // Unattended denies unless Route is remembered.
+    // Unattended denies even when remembered: account checks and handovers need the student.
     m.remember(CookieKind::Account);
     m.remember(CookieKind::Handover);
-    assert_eq!(
-        m.begin_cookie_check("f", CookieKind::Route, true, true, false, 100),
-        CookieGateCheck::Decided(ConsentDecision::Denied(DeniedWhy::Unattended))
-    );
     assert_eq!(
         m.begin_cookie_check("f", CookieKind::Account, true, true, false, 100),
         CookieGateCheck::Decided(ConsentDecision::Denied(DeniedWhy::Unattended))
@@ -110,11 +113,6 @@ fn no_gate_empty_flow_and_unattended_gate_rules() {
     assert_eq!(
         m.begin_cookie_check("f", CookieKind::Handover, true, true, false, 100),
         CookieGateCheck::Decided(ConsentDecision::Denied(DeniedWhy::Unattended))
-    );
-    m.remember(CookieKind::Route);
-    assert_eq!(
-        m.begin_cookie_check("f", CookieKind::Route, true, true, false, 100),
-        CookieGateCheck::Decided(ConsentDecision::Sent(SentWhy::RememberedUnattended))
     );
     // Handover gate never allows unattended even if remembered.
     assert_eq!(
@@ -142,22 +140,22 @@ fn flow_grants_cover_quiet_calls_expire_after_window_and_do_not_remember_deny() 
     let mut m = ConsentMachine::default();
     // Quiet call with no prior grant never asks.
     assert_eq!(
-        m.begin_cookie_check("f1", CookieKind::Route, false, true, true, 100),
+        m.begin_cookie_check("f1", CookieKind::Handover, false, true, true, 100),
         CookieGateCheck::Decided(ConsentDecision::Denied(DeniedWhy::Quiet))
     );
     // Leader asks, follower coalesces.
     assert_eq!(
-        m.begin_cookie_check("f1", CookieKind::Route, true, true, true, 100),
+        m.begin_cookie_check("f1", CookieKind::Handover, true, true, true, 100),
         CookieGateCheck::AskLeader
     );
     let CookieGateCheck::WaitInFlight { waiter_id } =
-        m.begin_cookie_check("f1", CookieKind::Route, true, true, true, 100)
+        m.begin_cookie_check("f1", CookieKind::Handover, true, true, true, 100)
     else {
         panic!("expected WaitInFlight");
     };
     let done = m.finish_cookie_check(
         "f1",
-        CookieKind::Route,
+        CookieKind::Handover,
         CookieAnswer::Allow { remember: false },
         100,
     );
@@ -165,13 +163,13 @@ fn flow_grants_cover_quiet_calls_expire_after_window_and_do_not_remember_deny() 
     assert_eq!(done.waiter_decision, ConsentDecision::Sent(SentWhy::Flow));
     assert_eq!(done.waiter_ids, vec![waiter_id]);
     assert!(!done.save_remembered);
-    assert!(!m.is_remembered(CookieKind::Route));
+    assert!(!m.is_remembered(CookieKind::Handover));
 
     // Within FLOW_GRANT_S, even a quiet call rides on the flow grant; another flow still asks.
     assert_eq!(
         m.begin_cookie_check(
             "f1",
-            CookieKind::Route,
+            CookieKind::Handover,
             false,
             true,
             true,
@@ -180,17 +178,17 @@ fn flow_grants_cover_quiet_calls_expire_after_window_and_do_not_remember_deny() 
         CookieGateCheck::Decided(ConsentDecision::Sent(SentWhy::Flow))
     );
     assert_eq!(
-        m.begin_cookie_check("f2", CookieKind::Route, true, true, true, 100),
+        m.begin_cookie_check("f2", CookieKind::Handover, true, true, true, 100),
         CookieGateCheck::AskLeader
     );
     // Cancel leader f2 -> frees slot.
-    assert!(m.cancel_cookie_check("f2", CookieKind::Route).is_empty());
+    assert!(m.cancel_cookie_check("f2", CookieKind::Handover).is_empty());
 
     // At FLOW_GRANT_S, the flow grant expires.
     assert_eq!(
         m.begin_cookie_check(
             "f1",
-            CookieKind::Route,
+            CookieKind::Handover,
             false,
             true,
             true,
@@ -221,10 +219,10 @@ fn flow_grants_cover_quiet_calls_expire_after_window_and_do_not_remember_deny() 
     );
 
     // Forgetting one kind clears only that kind's remembered tick and flow grant.
-    m.remember(CookieKind::Route);
+    m.remember(CookieKind::Handover);
     m.remember(CookieKind::Account);
     m.forget_kind(CookieKind::Account);
-    assert_eq!(m.remembered(), vec![CookieKind::Route]);
+    assert_eq!(m.remembered(), vec![CookieKind::Handover]);
     assert_eq!(
         m.begin_cookie_check("f3", CookieKind::Account, false, true, true, 310),
         CookieGateCheck::Decided(ConsentDecision::Denied(DeniedWhy::Quiet))
@@ -236,9 +234,9 @@ fn cookie_prompts_coalesce_by_payload_and_action_and_drop_waiters_cleanly() {
     let mut m = ConsentMachine::default();
     let first = m.open_cookie_prompt(
         "f1",
-        CookieKind::Route,
+        CookieKind::Account,
         CookiePayload::Cookie,
-        "Fetch attendance",
+        "Check server account",
         "vmate.aster0.dev",
     );
     assert_eq!(m.cookie_prompt_count(), 1);
@@ -249,9 +247,9 @@ fn cookie_prompts_coalesce_by_payload_and_action_and_drop_waiters_cleanly() {
     // Identical tuple coalesces onto the same prompt with no extra push or shown log.
     let second = m.open_cookie_prompt(
         "f2",
-        CookieKind::Route,
+        CookieKind::Account,
         CookiePayload::Cookie,
-        "Fetch attendance",
+        "Check server account",
         "vmate.aster0.dev",
     );
     assert_eq!(second.prompt_id, first.prompt_id);
@@ -262,9 +260,9 @@ fn cookie_prompts_coalesce_by_payload_and_action_and_drop_waiters_cleanly() {
     // Different payload stays separate, queued behind the first.
     let with_pw = m.open_cookie_prompt(
         "f3",
-        CookieKind::Route,
+        CookieKind::Account,
         CookiePayload::CookieAndPassword,
-        "Fetch attendance",
+        "Check server account",
         "vmate.aster0.dev",
     );
     assert_ne!(with_pw.prompt_id, first.prompt_id);
@@ -274,7 +272,7 @@ fn cookie_prompts_coalesce_by_payload_and_action_and_drop_waiters_cleanly() {
     // Different action stays separate too.
     let delete = m.open_cookie_prompt(
         "f4",
-        CookieKind::Route,
+        CookieKind::Account,
         CookiePayload::Cookie,
         "Delete account",
         "vmate.aster0.dev",

@@ -431,12 +431,11 @@ impl Flight {
         });
     }
 
-    /// A page fetch in `flow` took `ms` and came over UDP or not: sets the lanes.
-    pub(crate) fn fetched(&self, flow: &str, ms: i64, udp: bool) {
+    /// A page fetch in `flow` took `ms`: sets the lanes.
+    pub(crate) fn fetched(&self, flow: &str, ms: i64) {
         self.inner.dispatch(QueueEvent::Fetched {
             flow: flow.into(),
             ms,
-            udp,
         });
     }
 

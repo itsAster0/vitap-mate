@@ -15,10 +15,6 @@ pub struct Config {
     pub edge_url: String,
     /// The bearer token shared with Convex, both ways (`INTERNAL_TOKEN`).
     pub internal_token: String,
-    /// The UDP gateway's own token (`GATEWAY_TOKEN`), taken only on the
-    /// routes it calls (page fetches and the phone's sign-in), so the public
-    /// VPS can't ask whose a session is or reach Convex's internal routes.
-    pub gateway_token: String,
     /// How long a sign-in waits for the forwarded OTP mail.
     pub otp_wait: Duration,
     pub listen: SocketAddr,
@@ -48,7 +44,6 @@ impl Config {
             vault_key,
             edge_url: env.http_url("CONVEX_URL")?,
             internal_token: env.token("INTERNAL_TOKEN")?,
-            gateway_token: env.token("GATEWAY_TOKEN")?,
             otp_wait: Duration::from_secs(env.parse("OTP_WAIT_SECS")?),
             listen: env.listen_port("PORT")?,
         })
@@ -62,12 +57,10 @@ mod tests {
 
     const KEY: &str = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
     const SECRET: &str = "internal-token-internal-token-internal";
-    const GATEWAY: &str = "gateway-token-gateway-token-gateway-tok";
-    const ALL: [(&str, &str); 6] = [
+    const ALL: [(&str, &str); 5] = [
         ("VAULT_KEY", KEY),
         ("CONVEX_URL", "https://convex.example/"),
         ("INTERNAL_TOKEN", SECRET),
-        ("GATEWAY_TOKEN", GATEWAY),
         ("OTP_WAIT_SECS", "45"),
         ("PORT", "8080"),
     ];
@@ -84,7 +77,6 @@ mod tests {
         assert_eq!(c.edge_url, "https://convex.example");
         assert_eq!(c.otp_wait, Duration::from_secs(45));
         assert_eq!(c.listen.port(), 8080);
-        assert_eq!(c.gateway_token, GATEWAY);
     }
 
     #[test]
@@ -92,7 +84,6 @@ mod tests {
         assert!(config(&[("VAULT_KEY", "short")]).is_err());
         assert!(config(&[("CONVEX_URL", "convex.example")]).is_err());
         assert!(config(&[("INTERNAL_TOKEN", "short")]).is_err());
-        assert!(config(&[("GATEWAY_TOKEN", "short")]).is_err());
         assert!(config(&[("OTP_WAIT_SECS", "x")]).is_err());
     }
 

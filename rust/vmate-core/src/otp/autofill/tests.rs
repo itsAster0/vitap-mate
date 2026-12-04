@@ -1,6 +1,7 @@
-//! The background solver over a fake Gmail (its HTTP) and a fake engine taking the code (a
-//! server sign-in's OTP), on a manual clock. [`Lab`] serves the sheet's auto-fill tests too.
+//! The background solver over a fake Gmail and fake VTOP (both over [`LabHttp`]), on a manual
+//! clock. [`Lab`] serves the sheet's auto-fill tests too.
 
+use std::collections::VecDeque;
 use std::fs;
 use std::sync::Mutex;
 
@@ -8,16 +9,14 @@ use serde_json::{Value, json};
 use vtop_client::SessionState;
 
 use super::*;
+use crate::Shared;
 use crate::events::SecretBox;
 use crate::gmail::SECRET_NAME;
-use crate::gmail::tests::{FakeHttp, MemorySecrets, gmail_message_json, sample_sealed_json};
+use crate::gmail::tests::{MemorySecrets, gmail_message_json, sample_sealed_json};
 use crate::host::SystemPort;
 use crate::remote::consent;
-use crate::remote::edge::SERVER_FILE;
 use crate::runtime::{Clock, ManualClock};
-use crate::test_edge::{Edge, keep_token, serve};
-use crate::transport::Foreign;
-use crate::{OtpVia, Shared};
+use crate::transport::{Foreign, HttpRequest, HttpResponse, HttpTransport, TransportError};
 use vmate_domain::server::ProofConnectivity;
 
 /// When the pending code was mailed (unix seconds): the lab's clock starts here.
@@ -44,13 +43,83 @@ impl SystemPort for Cleanups {
     }
 }
 
-/// A core signed in on the server with VTOP's code pending, Gmail connected (so in use) and
-/// answered by `http`, the engine by `edge`.
+/// Routes Gmail and VTOP HTTP calls to independent canned queues.
+#[derive(Default)]
+struct LabHttp {
+    gmail_seen: Mutex<Vec<HttpRequest>>,
+    gmail_responses: Mutex<VecDeque<Result<HttpResponse, TransportError>>>,
+    vtop_seen: Mutex<Vec<HttpRequest>>,
+    vtop_responses: Mutex<VecDeque<Result<HttpResponse, TransportError>>>,
+}
+
+impl LabHttp {
+    fn push_gmail_json(&self, status: u16, body: Value) {
+        self.gmail_responses
+            .lock()
+            .unwrap()
+            .push_back(Ok(HttpResponse {
+                status,
+                headers: Vec::new(),
+                url: String::new(),
+                body: body.to_string().into_bytes(),
+                saved_size: None,
+            }));
+    }
+
+    fn push_vtop(
+        &self,
+        status: u16,
+        url: &str,
+        headers: Vec<crate::transport::Header>,
+        body: impl Into<Vec<u8>>,
+    ) {
+        self.vtop_responses
+            .lock()
+            .unwrap()
+            .push_back(Ok(HttpResponse {
+                status,
+                headers,
+                url: url.to_owned(),
+                body: body.into(),
+                saved_size: None,
+            }));
+    }
+}
+
+#[async_trait::async_trait]
+impl HttpTransport for LabHttp {
+    async fn send(&self, request: HttpRequest) -> Result<HttpResponse, TransportError> {
+        let (seen, responses) = if request.url.contains("vtop.vitap.ac.in") {
+            (&self.vtop_seen, &self.vtop_responses)
+        } else {
+            (&self.gmail_seen, &self.gmail_responses)
+        };
+        seen.lock().unwrap().push(request);
+        responses.lock().unwrap().pop_front().unwrap_or_else(|| {
+            Err(TransportError::Other {
+                reason: "no canned response".into(),
+            })
+        })
+    }
+}
+
+/// Extracts the `otpCode` field from VTOP's multipart form body.
+fn multipart_otp(body: &[u8]) -> Option<String> {
+    let text = String::from_utf8_lossy(body);
+    let (_, rest) = text.split_once("name=\"otpCode\"")?;
+    let (_, value) = rest.split_once("\r\n\r\n")?;
+    let code = value.split("\r\n").next()?.trim();
+    (!code.is_empty()).then(|| code.to_owned())
+}
+
+const SIGNED_IN_CONTENT: &str = r#"<html><input name="_csrf" value="csrf2"><input type="hidden" name="authorizedIDX" value="22BCE0001"></html>"#;
+
+/// A core signed in with VTOP's security OTP pending, Gmail connected (so in use) and
+/// answered by `http`, and VTOP OTP requests answered by `http` too.
 pub(crate) struct Lab {
     pub(crate) core: Arc<Core>,
     pub(crate) clock: ManualClock,
-    http: Arc<FakeHttp>,
-    edge: Arc<Mutex<Edge>>,
+    http: Arc<LabHttp>,
     cleanups: Arc<Cleanups>,
 }
 
@@ -60,14 +129,12 @@ impl Lab {
             std::env::temp_dir().join(format!("vmate-core-autofill-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
-        let edge = Arc::new(Mutex::new(Edge::default()));
-        fs::write(dir.join(SERVER_FILE), serve(edge.clone()).await).unwrap();
         let clock = ManualClock::default();
         clock.advance(ISSUED * 1000);
         let secrets = Arc::new(MemorySecrets::default());
         let sealed = sample_sealed_json(false, clock.now_ms() + 3_600_000);
         secrets.seal(SECRET_NAME.into(), sealed).unwrap();
-        let http = Arc::new(FakeHttp::default());
+        let http = Arc::new(LabHttp::default());
         let cleanups = Arc::new(Cleanups::default());
         let shared = Shared {
             http: Some(Arc::new(Foreign(http.clone()))),
@@ -77,78 +144,105 @@ impl Lab {
         };
         let core = Core::for_test_with_clock(&dir, shared, Arc::new(clock.clone())).into_arc();
         consent::tests::signed_in(&core);
-        keep_token(&core, &core.forwarding_server());
-        consent::tests::yes(&core);
-        consent::tests::remember(&core, vmate_domain::policy::consent::CookieKind::Route);
         let slot = core.current().unwrap();
-        slot.write()
-            .await
-            .begin_otp(OtpVia::Server, "code".into(), ISSUED);
+        {
+            let mut session = slot.write().await;
+            session
+                .client
+                .resume_session(&SessionState {
+                    cookies: "JSESSIONID=pending".into(),
+                    csrf_token: Some("csrf".into()),
+                    registration_number: None,
+                    otp_issued_at: Some(ISSUED),
+                    logged_in_at: None,
+                })
+                .unwrap();
+            session.begin_otp("code".into(), ISSUED);
+        }
         Self {
             core,
             clock,
             http,
-            edge,
             cleanups,
         }
     }
 
     /// Gmail's next look finds nothing.
     pub(crate) fn no_mail(&self) {
-        self.http.push_json(200, json!({}));
+        self.http.push_gmail_json(200, json!({}));
     }
 
     /// Gmail's next look finds `code` in message `id`, mailed now.
     pub(crate) fn mail(&self, id: &str, code: &str) {
         self.http
-            .push_json(200, json!({ "messages": [{ "id": id }] }));
+            .push_gmail_json(200, json!({ "messages": [{ "id": id }] }));
         let message = gmail_message_json(id, self.clock.now_ms(), code);
-        self.http.push_json(200, message);
+        self.http.push_gmail_json(200, message);
     }
 
     /// Gmail's next look is refused for good.
     pub(crate) fn gmail_refuses(&self) {
-        self.http.push_json(403, json!({}));
+        self.http.push_gmail_json(403, json!({}));
     }
 
     /// Gmail's looks so far (each one lists the inbox).
     pub(crate) fn looks(&self) -> usize {
-        let seen = self.http.seen.lock().unwrap();
+        let seen = self.http.gmail_seen.lock().unwrap();
         seen.iter().filter(|r| r.url.contains("/messages?")).count()
     }
 
-    /// The engine's next answer to `path`.
-    fn engine(&self, path: &str, status: u16, body: Value) {
-        let mut edge = self.edge.lock().unwrap();
-        let answers = edge.canned.entry(path.into()).or_default();
-        answers.push_back((status, body));
-    }
-
-    /// The engine signs in with the next code it gets.
+    /// VTOP accepts the next code and confirms the session on `/vtop/content`.
     fn takes_code(&self) {
-        self.engine(
-            "vtop:loginOtp",
+        self.http.push_vtop(
             200,
-            json!({ "status": "ok", "session": session(None) }),
+            "https://vtop.vitap.ac.in/vtop/validateSecurityOtp",
+            Vec::new(),
+            json!({ "status": "SUCCESS" }).to_string(),
+        );
+        self.http.push_vtop(
+            200,
+            "https://vtop.vitap.ac.in/vtop/content",
+            Vec::new(),
+            SIGNED_IN_CONTENT,
         );
     }
 
     /// VTOP turns down the next code.
     fn turns_down_code(&self) {
-        let refused = json!({ "code": "authentication_failed", "error": "Invalid OTP" });
-        self.engine("vtop:loginOtp", 400, refused);
+        self.http.push_vtop(
+            200,
+            "https://vtop.vitap.ac.in/vtop/validateSecurityOtp",
+            Vec::new(),
+            json!({ "status": "INVALID", "message": "Invalid OTP" }).to_string(),
+        );
     }
 
-    /// The codes sent to VTOP, and how many new codes were asked for. A call turned back for
-    /// the clock (the lab's isn't the server's) doesn't count.
+    /// VTOP mails a new code at `ISSUED + 180` when resend is called.
+    fn resends(&self) {
+        self.http.push_vtop(
+            200,
+            "https://vtop.vitap.ac.in/vtop/resendSecurityOtp",
+            vec![crate::transport::Header {
+                name: "Date".into(),
+                // Unix 1_763_700_180 == ISSUED + 180.
+                value: "Fri, 21 Nov 2025 04:43:00 GMT".into(),
+            }],
+            json!({ "status": "SUCCESS" }).to_string(),
+        );
+    }
+
+    /// The codes sent to VTOP, and how many new codes were asked for.
     fn sent(&self) -> (Vec<String>, usize) {
-        let edge = self.edge.lock().unwrap();
-        let signed = || edge.requests.iter().filter(|r| r.signed);
-        let codes = signed()
-            .filter(|r| r.path == "vtop:loginOtp")
-            .map(|r| r.body["otp"].as_str().unwrap().to_owned())
+        let seen = self.http.vtop_seen.lock().unwrap();
+        let codes = seen
+            .iter()
+            .filter(|r| r.url.contains("validateSecurityOtp"))
+            .filter_map(|r| multipart_otp(&r.body))
             .collect();
-        let resends = signed().filter(|r| r.path == "vtop:loginResend").count();
+        let resends = seen
+            .iter()
+            .filter(|r| r.url.contains("resendSecurityOtp"))
+            .count();
         (codes, resends)
     }
 
@@ -167,17 +261,6 @@ impl Lab {
     /// Waits for the solver's next wait between looks (its deadline and the interval).
     fn until_waiting(&self) {
         self.clock.wait_for_sleepers(2);
-    }
-}
-
-/// The session the engine hands back; `otp_issued_at`: still waiting for that code.
-fn session(otp_issued_at: Option<u64>) -> SessionState {
-    SessionState {
-        cookies: "JSESSIONID=live".into(),
-        csrf_token: Some("csrf".into()),
-        registration_number: Some("22BCE0001".into()),
-        otp_issued_at,
-        logged_in_at: None,
     }
 }
 
@@ -245,12 +328,7 @@ async fn gmail_refusing_stops_the_solve_and_has_settings_read_again() {
 #[tokio::test]
 async fn no_code_before_the_resent_one_expires_too_stops_the_solve() {
     let lab = Lab::new("expired").await;
-    let resent_at = ISSUED + 180;
-    lab.engine(
-        "vtop:loginResend",
-        200,
-        json!({ "status": "otp_required", "session": session(Some(resent_at)) }),
-    );
+    lab.resends();
     // Gmail has no answer: every look fails as offline, which is worth another.
     let solve = lab.solve();
     lab.until_waiting();
