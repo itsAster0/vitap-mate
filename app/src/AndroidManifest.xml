@@ -218,7 +218,7 @@
     <!-- Shares the log file from the Inspector (share sheet). -->
     <provider
         android:name="androidx.core.content.FileProvider"
-        android:authorities="com.vitap_pal.app.logs"
+        android:authorities="${applicationId}.logs"
         android:exported="false"
         android:grantUriPermissions="true">
       <meta-data

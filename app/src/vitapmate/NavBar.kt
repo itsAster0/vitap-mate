@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
@@ -106,7 +107,7 @@ fun NavBar(
     var dragging by remember { mutableStateOf(false) }
     var dragVelocity by remember { mutableFloatStateOf(0f) }
 
-    val dragLift by animateFloatAsState(
+    val dragLift = animateFloatAsState(
         if (dragging) 1f else 0f,
         spring(dampingRatio = 0.85f, stiffness = 1600f),
         label = "nav.dragLift",
@@ -252,22 +253,23 @@ fun NavBar(
                         val pos = position().coerceIn(0f, (count - 1).toFloat())
                         val slotW = trackW / count
 
+                        val lift = dragLift.value
                         val frac = abs(pos - pos.roundToInt()) * 2f
                         val speedStretch = (abs(dragVelocity) * 2.8f).coerceIn(0f, 1f)
-                        val stretch = maxOf(frac * 0.15f, speedStretch * 0.18f) + dragLift * 0.06f
+                        val stretch = maxOf(frac * 0.15f, speedStretch * 0.18f) + lift * 0.06f
 
                         val pillW = (slotW * (1f + stretch)).coerceAtMost(trackW)
-                        val extraH = pad * 1.1f * dragLift
+                        val extraH = pad * 1.1f * lift
                         val pillH = trackH + extraH
                         val centerX = pad + (pos + 0.5f) * slotW
-                        val minLeft = pad - (pad * 0.5f * dragLift)
+                        val minLeft = pad - (pad * 0.5f * lift)
                         val maxLeft = (size.width - minLeft - pillW).coerceAtLeast(minLeft)
                         val left = (centerX - pillW * 0.5f).coerceIn(minLeft, maxLeft)
                         val top = (size.height - pillH) * 0.5f
                         val radius = CornerRadius(pillH * 0.5f, pillH * 0.5f)
 
-                        val activeMotion = maxOf(dragLift, frac * 0.7f)
-                        val fillAlpha = restPillFill.alpha * (1f - dragLift * 0.35f)
+                        val activeMotion = maxOf(lift, frac * 0.7f)
+                        val fillAlpha = restPillFill.alpha * (1f - lift * 0.35f)
                         drawRoundRect(
                             color = restPillFill.copy(alpha = fillAlpha),
                             topLeft = Offset(left, top),
@@ -275,7 +277,7 @@ fun NavBar(
                             cornerRadius = radius,
                         )
 
-                        val sheenAlpha = (dragLift * 0.12f + frac * 0.06f).coerceIn(0f, 0.16f)
+                        val sheenAlpha = (lift * 0.12f + frac * 0.06f).coerceIn(0f, 0.16f)
                         if (sheenAlpha > 0.004f) {
                             drawRoundRect(
                                 brush = Brush.verticalGradient(
@@ -340,10 +342,15 @@ private fun NavItem(
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val proximity = (1f - abs(position() - index)).coerceIn(0f, 1f)
-    val tint = lerp(inactiveTint, activeTint, proximity)
-    val iconScale = 1f + 0.07f * proximity
     val filled = remember(feature.id, feature.icon) { navFilledIcon(feature.id, feature.icon) }
+    val latestPosition by rememberUpdatedState(position)
+    val emphasized by remember(index) { derivedStateOf { abs(latestPosition() - index) < 0.5f } }
+    val labelStyle = MaterialTheme.typography.labelSmall.copy(
+        fontSize = 10.5.sp,
+        lineHeight = 12.sp,
+        letterSpacing = 0.sp,
+        fontWeight = if (emphasized) FontWeight.SemiBold else FontWeight.Medium,
+    )
 
     Column(
         modifier
@@ -363,33 +370,34 @@ private fun NavItem(
             Modifier
                 .size(21.dp)
                 .graphicsLayer {
-                    scaleX = iconScale
-                    scaleY = iconScale
+                    val p = (1f - abs(latestPosition() - index)).coerceIn(0f, 1f)
+                    val s = 1f + 0.07f * p
+                    scaleX = s
+                    scaleY = s
                 },
             contentAlignment = Alignment.Center,
         ) {
-            if (proximity < 0.99f) {
-                Icon(
-                    feature.icon,
-                    contentDescription = null,
-                    modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 1f - proximity },
-                    tint = tint,
-                )
-            }
-            if (proximity > 0.01f) {
-                Icon(
-                    filled,
-                    contentDescription = null,
-                    modifier = Modifier.fillMaxSize().graphicsLayer { alpha = proximity },
-                    tint = tint,
-                )
-            }
+            Icon(
+                feature.icon,
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize().graphicsLayer {
+                    alpha = 1f - (1f - abs(latestPosition() - index)).coerceIn(0f, 1f)
+                },
+                tint = inactiveTint,
+            )
+            Icon(
+                filled,
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize().graphicsLayer {
+                    alpha = (1f - abs(latestPosition() - index)).coerceIn(0f, 1f)
+                },
+                tint = activeTint,
+            )
         }
-        Text(
+        BasicText(
             feature.label,
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp, lineHeight = 12.sp, letterSpacing = 0.sp),
-            fontWeight = if (proximity > 0.5f) FontWeight.SemiBold else FontWeight.Medium,
-            color = tint,
+            style = labelStyle,
+            color = { lerp(inactiveTint, activeTint, (1f - abs(latestPosition() - index)).coerceIn(0f, 1f)) },
             maxLines = 1,
             softWrap = false,
             overflow = TextOverflow.Ellipsis,

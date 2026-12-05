@@ -220,7 +220,6 @@ fun Shell(nav: Nav) {
                 state = tabPager,
                 modifier = Modifier
                     .fillMaxSize()
-                    .preferredFrameRate(FrameRateCategory.High)
                     .graphicsLayer {
                         val p = tabsProgress.value
                         translationX = -size.width * 0.25f * p
@@ -229,7 +228,20 @@ fun Shell(nav: Nav) {
                         scaleY = s
                         alpha = if (!atTabsRoot && p >= 0.999f) 0f else 1f
                     }
-                    .then(if (hideTabs) Modifier.clearAndSetSemantics {} else Modifier),
+                    .then(if (hideTabs) Modifier.clearAndSetSemantics {} else Modifier)
+                    .then(
+                        if (!atTabsRoot) {
+                            Modifier.pointerInput(Unit) {
+                                awaitPointerEventScope {
+                                    while (true) {
+                                        awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+                                    }
+                                }
+                            }
+                        } else {
+                            Modifier
+                        },
+                    ),
                 userScrollEnabled = false,
                 pageNestedScrollConnection = NoTabNestedScroll,
                 beyondViewportPageCount = warmBeyond,
@@ -251,7 +263,7 @@ fun Shell(nav: Nav) {
         NavDisplay(
             backStack = overlayStack,
             onBack = nav::pop,
-            modifier = Modifier.fillMaxSize().preferredFrameRate(FrameRateCategory.High),
+            modifier = Modifier.fillMaxSize(),
             transitionSpec = {
                 // Pure GPU slide + scale avoids allocating a full-screen saveLayer alpha FBO on push.
                 ContentTransform(
@@ -283,15 +295,19 @@ fun Shell(nav: Nav) {
                 NavEntry(entry, entry.key) {
                     when (it) {
                         OverlayEntry.Empty -> Unit
-                        is OverlayEntry.Single -> Box(
-                            Modifier.fillMaxSize().pointerInput(Unit) {
-                                awaitPointerEventScope {
-                                    while (true) {
-                                        awaitPointerEvent(PointerEventPass.Final).changes.forEach { change -> change.consume() }
+                        is OverlayEntry.Single -> Box(Modifier.fillMaxSize()) {
+                            // Sibling behind the screen absorbs touches on non-interactive space so
+                            // they never reach the retained HorizontalPager below, without sitting on
+                            // an ancestor's Final pass (top-down), which cancels child taps and drags.
+                            Box(
+                                Modifier.fillMaxSize().pointerInput(Unit) {
+                                    awaitPointerEventScope {
+                                        while (true) {
+                                            awaitPointerEvent(PointerEventPass.Initial)
+                                        }
                                     }
-                                }
-                            },
-                        ) {
+                                },
+                            )
                             CompositionLocalProvider(
                                 LocalIsTabRoot provides false,
                                 LocalPageVisible provides (it == overlayStack.lastOrNull()),

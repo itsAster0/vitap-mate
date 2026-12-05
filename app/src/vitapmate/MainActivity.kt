@@ -55,7 +55,6 @@ class MainActivity : ComponentActivity() {
         // Another student can only sign in from the app's screens: followed from here on.
         AppScope.launch { attempt { coreFlow("account.follow") { core, f -> core.followAccount(f) } } }
         super.onCreate(savedInstanceState)
-        preferHighestRefreshRate()
         opened(intent)
         // Once: a recreated activity gets the same intent again.
         if (savedInstanceState == null) received(intent)
@@ -126,18 +125,6 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         opened(intent)
         received(intent)
-    }
-
-    private fun preferHighestRefreshRate() {
-        val activeDisplay = if (Build.VERSION.SDK_INT >= 30) display else @Suppress("DEPRECATION") windowManager.defaultDisplay
-        val current = activeDisplay?.mode ?: return
-        val best = activeDisplay.supportedModes
-            .filter { it.physicalWidth == current.physicalWidth && it.physicalHeight == current.physicalHeight }
-            .maxByOrNull { it.refreshRate }
-            ?: return
-        if (best.modeId != current.modeId && best.refreshRate > current.refreshRate) {
-            window.attributes = window.attributes.apply { preferredDisplayModeId = best.modeId }
-        }
     }
 
     private fun received(intent: Intent?) {
