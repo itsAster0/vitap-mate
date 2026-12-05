@@ -1,5 +1,5 @@
 //! The verifier: checks a phone's Burn-After-Proving TLS 1.2 proof of its regno
-//! (`GET /proof?ticket=`, see `proof`) and reports the verdict to Convex. Stateless: tickets,
+//! (`GET /proof/v2?ticket=`, see `proof`) and reports the verdict to Convex. Stateless: tickets,
 //! verdicts and owner hashes are Convex's, and it holds only the proofs in flight and
 //! `VERIFIER_TOKEN`, which Convex takes on its two proof routes only.
 

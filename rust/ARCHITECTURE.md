@@ -285,7 +285,7 @@ feature screen → rememberPage (core) → Core (BoltFFI, JNI) → vmate-core �
   exposing a live VTOP session:
   1. **Proxied fetch via `hawk` TCP relay.** Convex's `auth:proveStart` issues a
      single-use ticket while the phone verifies its VTOP session (`verify_session`,
-     re-logging in if expired). The phone opens `wss://<host>/proof?ticket=` to
+     re-logging in if expired). The phone opens `wss://<host>/proof/v2?ticket=` to
      `vtop-verifier` (behind `hawk`'s Caddy; `DEFAULT_MAX_CONCURRENT = 64`
      concurrent proofs, `MAX_QUEUE = 128`, `QUEUE_WAIT_SECS = 60`,
      `PER_ADDRESS = 20`/min). The verifier redeems the ticket at Convex's
@@ -356,7 +356,7 @@ and `/token` hands the client that key.
   `Authorization: Bearer $INTERNAL_TOKEN`. Phone VTOP fetches never go through the
   engine.
 - **`vtop-verifier`** (`rust/vtop-verifier`) — stateless `<1ms` Burn-After-Proving
-  verifier (`GET /proof?ticket=`) running on `hawk` (`127.0.0.1:8091`) with
+  verifier (`GET /proof/v2?ticket=`) running on `hawk` (`127.0.0.1:8091`) with
   `DEFAULT_MAX_CONCURRENT = 64` (~264 KiB max buffered per proof, so `hawk` handles
   high concurrency directly). Its one secret is `VERIFIER_TOKEN`, which opens only
   Convex's `/internal/proof-ticket` and `/internal/proof-done`.
@@ -366,7 +366,7 @@ nothing. Convex, `vtop-engine` and `vtop-verifier` run on `hawk`, the Linode
 `fedora-in-maa` (`172.232.115.40`, 2 GB), from one compose, `deploy/hawk/compose.yaml`
 in `/opt/vmate`; Convex is served at `vmate.aster0.dev`. The engine listens on `hawk`'s
 NetBird address (`ENGINE_URL` `http://100.126.178.2:8090`) for Convex. Caddy sends
-`/proof` to `vtop-verifier` on `hawk` (`127.0.0.1:8091`); `VERIFIER_TOKEN` lives in
+`/proof/v2` to `vtop-verifier` on `hawk` (`127.0.0.1:8091`); `VERIFIER_TOKEN` lives in
 Convex's env (`bunx convex env set VERIFIER_TOKEN`) and the deploy reads it from there.
 The engine and verifier images (`rust/Dockerfile.engine`, `rust/Dockerfile.verifier`)
 are built for `linux/amd64` on `nest` and pushed to GHCR. The same deploy updates the

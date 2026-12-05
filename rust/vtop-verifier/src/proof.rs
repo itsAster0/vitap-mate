@@ -1,4 +1,4 @@
-//! `GET /proof?ticket=`: the phone's Burn-After-Proving TLS 1.2 proof of its regno (`vtop-proof`),
+//! `GET /proof/v2?ticket=`: the phone's Burn-After-Proving TLS 1.2 proof of its regno (`vtop-proof`),
 //! on a WebSocket the phone opens itself (Convex can't relay a socket).
 //!
 //! 1. The socket waits its turn for a slot ([`Queue`](crate::queue::Queue)), then uses the ticket
@@ -47,7 +47,7 @@ use crate::AppState;
 use crate::convex::{ConvexError, ProofDone};
 use crate::queue::NoSlot;
 
-pub const PROOF_PUBLIC: &str = "/proof";
+pub const PROOF_PUBLIC: &str = "/proof/v2";
 /// The reason in a failed verdict, at most this long.
 const MAX_REASON: usize = 200;
 /// Longest wait for VTOP to accept the TCP connection.

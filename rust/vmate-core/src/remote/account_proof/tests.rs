@@ -106,7 +106,9 @@ impl ProofNetwork for FakeNetwork {
             let _ = entered.send(()).await;
             let _ = release.recv().await;
         }
-        let ticket = url.split_once("/proof?ticket=").map(|(_, t)| t.to_string());
+        let ticket = url
+            .split_once("/proof/v2?ticket=")
+            .map(|(_, t)| t.to_string());
         if ticket.as_deref() != Some(CHALLENGE) {
             let body = json!({ "code": "challenge_invalid", "error": "Start again." });
             return Ok(ProofSocketOpened::Refused {
@@ -267,7 +269,7 @@ async fn no_identity_proves_burns_session_lazily_and_trades_ticket_for_jwt() {
     assert_eq!(gate.asks(), 0);
     let ws = server.replacen("http://", "ws://", 1);
     let opened = network.opened.lock().unwrap().clone();
-    assert_eq!(opened, [format!("{ws}/proof?ticket={CHALLENGE}")]);
+    assert_eq!(opened, [format!("{ws}/proof/v2?ticket={CHALLENGE}")]);
     // Exactly one reveal frame went out, only after VTOP logout + confirmation.
     assert_eq!(network.reveals_sent.lock().unwrap().len(), 1);
     // VTOP saw verify_session (/vtop/content), logout (/vtop/logout), confirm_logged_out

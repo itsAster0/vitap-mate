@@ -109,7 +109,7 @@ type Ws =
     tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
 
 async fn open(addr: SocketAddr, query: &str) -> Result<Ws, tungstenite::Error> {
-    tokio_tungstenite::connect_async(format!("ws://{addr}/proof?{query}"))
+    tokio_tungstenite::connect_async(format!("ws://{addr}/proof/v2?{query}"))
         .await
         .map(|(ws, _)| ws)
 }
@@ -733,7 +733,7 @@ async fn hops_zero_rate_limits_by_real_peer_ip_ignoring_spoofed_xff() {
     // because hops == 0 keys by the actual peer IP (127.0.0.1), ignoring X-Forwarded-For.
     for i in 0..=PER_ADDRESS {
         let req = tungstenite::http::Request::builder()
-            .uri(format!("ws://{addr}/proof?ticket={TICKET}"))
+            .uri(format!("ws://{addr}/proof/v2?ticket={TICKET}"))
             .header("host", addr.to_string())
             .header("connection", "Upgrade")
             .header("upgrade", "websocket")

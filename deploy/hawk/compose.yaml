@@ -1,6 +1,6 @@
 # Everything of vitapmate's on hawk (the Linode fedora-in-maa, 2 GB), in /opt/vmate. `bun run deploy`
 # copies this file, writes the env files and runs `docker compose up -d` (hawk/up.sh). hawk's
-# Caddy (infra repo, services/edge) publishes Convex on vmate.aster0.dev and sends /proof to the
+# Caddy (infra repo, services/edge) publishes Convex on vmate.aster0.dev and sends /proof/v2 to the
 # verifier here. Each service is capped so a spike kills only itself; the caps add up past 2 GB,
 # but none of them sits near its cap for long.
 name: vmate

@@ -80,11 +80,7 @@
           "text": "Assistants can also read your exams, marks, grades, outings, the academic calendar, today's mess menu and how many classes you can miss.",
           "since": 3001010
         },
-        "Connection, in Settings, reaches VTOP directly, through a compressing proxy or through the vitapmate server. If the server is down, the app goes straight to VTOP.",
-        {
-          "text": "On a weak network, the slow-connection (UDP) mode fetches through the server with far less data.",
-          "since": 3001010
-        },
+        "How the app reaches VTOP, in Settings, lets you connect straight to VTOP or use Data saver to compress pages through Vitap Mate (about 6× smaller). If Data saver fails, the app skips it for 5 minutes and goes straight to VTOP.",
         "Connected apps pairs the browser extension and makes keys for Claude and other AI apps (MCP).",
         {
           "text": "When the browser extension or an AI app asks for your VTOP session, opening the app shows who asked: the key's name and the IP it asked from, marked new if the key hasn't used it before. Approve or deny there; a notification follows while your phone signs it in.",

@@ -44,7 +44,7 @@ Client IP for per-IP rate limits and `/mcp` forwarding is taken from
 | `POST` | `/authorize/poll` | none | Pairing page polls for app approval (`no-store`). |
 | `POST` | `/token` | none | Swaps an authorization code + PKCE verifier for an access key (`no-store`). |
 | `GET`/`POST`/`DELETE`/`OPTIONS`/`PUT`/`PATCH` | `/mcp`, `/mcp/{key}` | key | MCP JSON-RPC, forwarded to the engine. |
-| `POST` | `/internal/proof-ticket` | `VERIFIER_TOKEN` | Verifier consumes an open TLSNotary proof ticket. |
+| `POST` | `/internal/proof-ticket` | `VERIFIER_TOKEN` | Verifier consumes an open account proof ticket. |
 | `POST` | `/internal/proof-done` | `VERIFIER_TOKEN` | Verifier reports a proof verdict (`204`). |
 | `POST` | `/internal/mail` | `MAIL_TOKEN` | Mail Worker delivers a forwarded OTP or Gmail confirmation. |
 | `GET` | `/guides/{path}` | none | Bundled help JSON and WebP images, with `ETag` and `304`. |
@@ -143,9 +143,9 @@ plus public queries (`guides:*`, `proxy:info`). `account:view`
 includes `sessionSavedAt`, `sessionSource`, `vaultExpiresAt` and
 `settings.cacheSession` (`false` by default for new accounts; missing on legacy
 rows reads as `sealedVault !== null`); `sessions:pending` reports `pushSent` per
-request and always sets `wantCredentials: false`. TLSNotary account proofs
-connect to `wss://vmate.aster0.dev/proof?ticket=` (routed by hawk's Caddy
-directly to `rust/vtop-verifier`, falling back to the standby verifier on nest).
+request and always sets `wantCredentials: false`. Burn-After-Proving account proofs
+connect to `wss://vmate.aster0.dev/proof/v2?ticket=` (routed by hawk's Caddy
+to `rust/vtop-verifier`; legacy `/proof` stays available for older builds during rollout).
 
 ## Convex → engine (`rust/vtop-engine`)
 

@@ -1,7 +1,7 @@
 //! The account proof (Burn-After-Proving over TLS 1.2): how this phone shows the server who the
 //! student is without ever exposing a live VTOP session.
 //!
-//! 1. `auth:proveStart` hands out a one-use ticket; the phone opens `wss://<host>/proof?ticket=`
+//! 1. `auth:proveStart` hands out a one-use ticket; the phone opens `wss://<host>/proof/v2?ticket=`
 //!    and fetches `/vtop/content?n=<binding>` over TLS 1.2 (`P-256` + EMS) through the verifier's
 //!    raw TCP relay while capturing its ephemeral ECDHE scalar `x`.
 //! 2. Before revealing `x`, the phone burns the exact proven `JSESSIONID` with VTOP
@@ -318,7 +318,7 @@ impl Core {
         let prepared = prover.prepare(self, &ticket, &device, session_id.clone())?;
         let shut = {
             let url = format!(
-                "{}/proof?ticket={ticket}",
+                "{}/proof/v2?ticket={ticket}",
                 self.forwarding_server()
                     .trim_end_matches('/')
                     .replacen("https://", "wss://", 1)
