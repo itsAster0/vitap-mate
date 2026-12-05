@@ -60,9 +60,10 @@ design/               vitapmate.ui: theme, shared components, PageScaffold, Feat
 features/<name>/      17 feature modules (module.yaml + src/vitapmate/features/<name>/):
                       settings, account, developer, plus 14 VTOP/app feature modules
 rust/                 13-crate Cargo workspace
-  vtop-proto/         sans-I/O VTOP HTML parsers, page machines, PageSpec, frozen cache/wire
-                      types, VITAP_INTERMEDIATE_CA_PEM (assets/sectigo_dv_r36.pem), canonical
-                      dates (MONTHS, Weekday, iso_date, IST math), VTOP_HOST/VTOP_ORIGIN/
+  vtop-proto/         #![forbid(unsafe_code)], sans-I/O VTOP HTML parsers (zero wall-clock
+                      reads), page machines, PageSpec, frozen cache/wire types,
+                      VITAP_INTERMEDIATE_CA_PEM (assets/sectigo_dv_r36.pem), canonical dates
+                      (MONTHS, Weekday, iso_date, IST math), VTOP_HOST/VTOP_ORIGIN/
                       VTOP_OTP_SENDER, gmail parser locked to vmate-shared/vectors/otp_mail.json
   vtop-analytics/     pure VIT-AP academic calculations & view models (attendance 75% buffers/
                       outlook, timetable/next-class, GPA/grade planner, marks weights, exams,
@@ -71,29 +72,32 @@ rust/                 13-crate Cargo workspace
                       #![cfg_attr(not(feature = "ffi"), forbid(unsafe_code))], clippy.toml
                       banning I/O/clock; consumed by phone (vmate-domain/vmate-core/vmate-ffi)
                       and server (vtop-mcp)
-  vtop-client/        VTOP HTTP/session/auth/OTP client (including logout + confirm_logged_out)
-                      + unified transport-agnostic gmail::GmailClient over Transport,
-                      async_lock::RwLock in sync.rs, #![forbid(unsafe_code)], optional reqwest
-                      feature
+  vtop-client/        #![forbid(unsafe_code)], VTOP HTTP/session/auth/OTP client (including
+                      logout + confirm_logged_out), injectable VtopClock (clock.rs), unified
+                      transport-agnostic gmail::GmailClient over Transport, async_lock::RwLock
+                      in sync.rs, optional reqwest feature
   vtop-proof/         #![forbid(unsafe_code)], Burn-After-Proving TLS 1.2 (P-256 +
                       TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256 + mandatory RFC 7627 Extended
                       Master Secret) account proof of /vtop/content?n=<binding> (using
                       vtop_proto::http::cookie_pairs and VITAP_INTERMEDIATE_CA_PEM; prover in
-                      app, <1ms verifier with Statement::check_plain in vtop-verifier)
-  vtop-mcp/           MCP tools served by vtop-engine behind the backend's /mcp, enriched with
-                      vtop-analytics (precomputed attendance buffers, GPA, merged timetable
-                      slots, outings, etc.)
-  vtop-engine/        server engine binary for MCP /mcp & Connected Apps / Server vault only
-                      (session checks, vault sealing, server sign-in); on hawk (deploy/hawk),
-                      using vmate-server, vtop-client, vtop-mcp, and vmate-shared
-  vtop-verifier/      stateless <1ms Burn-After-Proving verifier binary on hawk
-                      (DEFAULT_MAX_CONCURRENT = 64; uses vmate-server and vtop-proof)
+                      app, <1ms verifier with Statement::check_plain in vtop-verifier; optional
+                      mozilla-roots feature for webpki-roots)
+  vtop-mcp/           #![forbid(unsafe_code)], MCP tools served by vtop-engine behind the
+                      backend's /mcp, enriched with vtop-analytics (precomputed attendance
+                      buffers, GPA, merged timetable slots, outings, etc.)
+  vtop-engine/        #![forbid(unsafe_code)], server engine binary for MCP /mcp & Connected
+                      Apps / Server vault only (session checks, vault sealing, server sign-in);
+                      on hawk (deploy/hawk), using vmate-server, vtop-client, vtop-mcp, and
+                      vmate-shared
+  vtop-verifier/      #![forbid(unsafe_code)], stateless <1ms Burn-After-Proving verifier
+                      binary on hawk (DEFAULT_MAX_CONCURRENT = 64; uses vmate-server and
+                      vtop-proof with mozilla-roots)
   vmate-server/       server-only shared boilerplate: init_tracing, EnvConfig, bind_dual_stack,
                       shutdown_signal, optional http feature (healthz, bearer_token);
                       #![forbid(unsafe_code)]; never compiled for Android
-  vmate-shared/       shared app↔engine↔backend crypto/envelopes (device_sig, mail_seal,
-                      tokens, account, engine, mailbox) and golden vectors (device_sig,
-                      mail_seal, tokens, engine, server_codes, otp_mail)
+  vmate-shared/       #![forbid(unsafe_code)], shared app↔engine↔backend crypto/envelopes
+                      (device_sig, mail_seal, tokens, account, engine, mailbox) and golden
+                      vectors (device_sig, mail_seal, tokens, engine, server_codes, otp_mail)
   convex-client/      standalone typed Convex WebSocket/JSON sync client (0 workspace deps,
                       #![forbid(unsafe_code)], pruned of unused optimistic-update machinery)
   vmate-domain/       pure app domain (0 I/O/async/clock, clippy.toml-enforced,
@@ -104,7 +108,8 @@ rust/                 13-crate Cargo workspace
                       docs.rs, session_phase.rs), pages/ (app_files, mess_menu, nav_tabs,
                       vtop_assets), and policy/ (including pure ConsentMachine)
   vmate-core/         OS-neutral app runtime & orchestration (#![forbid(unsafe_code)], 0 FFI,
-                      0 target_os cfg): Core, cache, session, Direct/Proxy routes
+                      0 target_os cfg): Core, cache + FileSystem/InMemoryFs (store/fs.rs),
+                      0-thread Runtime::simulated, session, Direct/Proxy routes
                       (remote/route.rs), server account (remote/server.rs), Burn-After-Proving
                       account proof (remote/account_proof.rs, optional proof plugin), cohesive
                       otp/ and sync/ behind PageFetcher, ShellHub pushing ShellView (including
@@ -139,7 +144,7 @@ keystore/             release keystore (gitignored; never read or print it)
 | Shell, nav, composition root | `app/src/vitapmate/` (thin composition root); Settings, Account/Connected apps/Connection, and Developer/Inspector screens live in `features/settings/`, `features/account/`, and `features/developer/`. |
 | Pure academic calculations & view models | `rust/vtop-analytics/src/` (depends only on `vtop-proto`, 0 I/O/async/clock, enforced by `rust/vtop-analytics/clippy.toml`; shared by the app and `vtop-mcp`). |
 | Pure app domain rules & state machines | `rust/vmate-domain/src/` (0 I/O, 0 async, 0 `SystemTime`, enforced by `rust/vmate-domain/clippy.toml`). |
-| Runtime orchestration, timers, background work, storage, settings | `rust/vmate-core/src/` (OS-neutral, `#![forbid(unsafe_code)]`, cohesive `sync/` behind `PageFetcher` and `otp/`). Work that outlives its caller runs on `Runtime` (`smol`; never `tokio`), with time from its `Clock` so tests use `ManualClock`. App-wide state reaches Kotlin as one `ShellView` push (`ShellHub` → `Core::watch_shell` → `AppStore`, including `docs`, `gmail` and `forwarding`, plus synchronous `shellBoot(settings)`); non-coalescable events (`on_background_problem`, handover statuses) use `AppEvents`. |
+| Runtime orchestration, timers, background work, storage, settings | `rust/vmate-core/src/` (OS-neutral, `#![forbid(unsafe_code)]`, cohesive `sync/` behind `PageFetcher` and `otp/`). Work that outlives its caller runs on `Runtime` (the direct `async-executor`, `async-io`, `async-channel`, `async-lock`, `blocking`, and `futures-lite` runtime stack; never `tokio`), with time from its `Clock` so tests use `ManualClock` and 0-thread `Runtime::simulated`. App-wide state reaches Kotlin as one `ShellView` push (`ShellHub` → `Core::watch_shell` → `AppStore`, including `docs`, `gmail` and `forwarding`, plus synchronous `shellBoot(settings)`); non-coalescable events (`on_background_problem`, handover statuses) use `AppEvents`. |
 | A platform service (HTTP, sockets, Keystore, files, URLs, jobs, notifications) | One of the 4 coarse `Host` ports (`NetPort`, `CookiePort`, `SecretPort`, `SystemPort` in `rust/vmate-core/src/host.rs`, bridged through `rust/vmate-ffi/src/host.rs`), implemented in `core/src/vitapmate/host/` and `core/src/vitapmate/data/VtopCookies.kt`. Keep it I/O only: no decisions in the Kotlin side. |
 | How the app reaches VTOP | `rust/vmate-core/src/remote/route.rs` (`Direct`, `Proxy`; legacy `"server"`/`"udp"` in `route.json` fall back to `Direct`); the policy (which route to try and the 5-minute skip after a failure) is pure, in `rust/vmate-domain/src/policy/route_plan.rs`. |
 | Logging | Kotlin: `core/src/vitapmate/observability/` (`Log`, `flow()`). Rust: `tracing`, with the OS-neutral pipeline in `rust/vmate-core/src/obs.rs` and Android `LogSink` / Perfetto `ATrace` in `rust/vmate-ffi/src/android_log.rs`. |
@@ -228,9 +233,9 @@ crosses a seam updates its guard in the same change.
 - Never expose a `vtop-proto` type over BoltFFI. Map it to a record in
   `rust/vtop-analytics` or `rust/vmate-domain`.
 - Domain logic reads the time from the runtime's `Clock`. Don't call
-  `SystemTime::now` there (`rust/vtop-analytics/clippy.toml` and
-  `rust/vmate-domain/clippy.toml` forbid it). Network timeouts and log
-  timestamps may call it.
+  `SystemTime::now` there (`rust/vtop-analytics/clippy.toml`,
+  `rust/vmate-domain/clippy.toml`, and `rust/vmate-core/clippy.toml` forbid it).
+  Network timeouts and log timestamps may call it.
 - When something could be done better, ask and say what you will do by
   default, then carry on.
 - Call Rust off the main thread, once per screen state.
@@ -254,10 +259,11 @@ crosses a seam updates its guard in the same change.
   (both `CookieKind::Account` and `CookieKind::Handover` require the student on
   screen).
 - Rust follows the Google Rust style guide. New crates use edition 2024.
-  `vtop-client`, `vtop-proof`, `vmate-server`, `convex-client`, `vmate-core`, and
-  `vtop-analytics` / `vmate-domain` (without `ffi`) enforce
-  `#![forbid(unsafe_code)]`; `vmate-ffi` follows the `lauxlib` rule (calling
-  only `vmate-core`'s public API).
+  Ten crates (`convex-client`, `vmate-core`, `vmate-server`, `vmate-shared`,
+  `vtop-client`, `vtop-engine`, `vtop-mcp`, `vtop-proof`, `vtop-proto`, and
+  `vtop-verifier`) enforce unconditional `#![forbid(unsafe_code)]`, and
+  `vtop-analytics` / `vmate-domain` enforce it without `ffi`; `vmate-ffi`
+  follows the `lauxlib` rule (calling only `vmate-core`'s public API).
 - No `let _ =` on a fallible call without a comment saying why the error
   doesn't matter. `#[expect(lint, reason = "...")]` over `#[allow]`. A
   `// SAFETY:` comment on every `unsafe` block.
@@ -302,7 +308,7 @@ The local `flutter` bookmark keeps the old Flutter app for reference; its server
 `.env.json` from the `ENV_JSON` secret. The server URL is `DEFAULT_SERVER` in
 `rust/vmate-core/src/remote/edge.rs`. A phone proves the account once
 (Burn-After-Proving over TLS 1.2 via `vtop-proof`: proxied `/vtop/content?n=<binding>`,
-fail-closed direct cookie burn via `VtopClient::logout` + `confirm_logged_out`,
+fail-closed Direct-first cookie burn via `VtopClient::logout` + `confirm_logged_out`,
 32-byte P-256 scalar reveal, `<1ms` verification in `vtop-verifier`), then holds
 a short JWT and a refresh token signed by its own device key, so the app ships no
 server secret.
@@ -386,19 +392,29 @@ Use Conventional Commits with a subject under 72 characters.
 ## Testing
 
 Test on the emulator or a connected phone, not only with a build. Parser tests
-are in `rust/vtop-proto/tests`, analytics tests in `rust/vtop-analytics/src/`,
-client tests in `rust/vtop-client/src/client/tests.rs`, Burn-After-Proving
-proof tests in `rust/vtop-proof/tests/e2e.rs` and `rust/vtop-verifier/src/tests.rs`,
-Convex client tests in `rust/convex-client/src/`, server helper tests in
-`rust/vmate-server/src/`, pure domain tests in `rust/vmate-domain/src/`, core
-tests in `rust/vmate-core/src/tests.rs` and next to each module (including
-`rust/vmate-core/src/sync/tests/` and `rust/vmate-core/src/store/upgrade_tests.rs`),
-shared TS tests in `packages/edge-kit/test/`, the backend's in
-`backend/convex/*.test.ts`, and Kotlin's in `core/test/`, `design/test/`, and
-`features/<name>/test/`. Logic is tested in Rust (pure analytics in
-`vtop-analytics`, pure domain rules in `vmate-domain`; page watch, queue, sweep,
-settings, consent, teardown, OTP auto-fill and sync next to their modules in
-`vmate-core`); Kotlin tests cover only the shell.
+are in `rust/vtop-proto/tests`, analytics tests and property tests in
+`rust/vtop-analytics/src/` and `rust/vtop-analytics/tests/proptests.rs`, client
+tests in `rust/vtop-client/src/client/tests.rs`, Burn-After-Proving proof tests
+in `rust/vtop-proof/tests/e2e.rs` and `rust/vtop-verifier/src/tests.rs`, Convex
+client tests in `rust/convex-client/src/`, server helper tests in
+`rust/vmate-server/src/`, pure domain unit, property, and architecture guardrail
+tests in `rust/vmate-domain/src/`, `rust/vmate-domain/tests/proptests.rs`, and
+`rust/vmate-domain/tests/arch_tests.rs`, core tests in
+`rust/vmate-core/src/tests.rs` and next to each module (including
+`rust/vmate-core/src/sync/tests/`, `rust/vmate-core/src/store/upgrade_tests.rs`,
+the 9-file corruption/power-loss/`ENOSPC` matrix in
+`rust/vmate-core/src/store/corruption_tests.rs`, and the single-seed `vopr`
+deterministic simulation tester in `rust/vmate-core/src/vopr_tests.rs`,
+reproducible via `VOPR_SEED=<u64>`), shared TS tests in
+`packages/edge-kit/test/`, the backend's in `backend/convex/*.test.ts`, and
+Kotlin's in `core/test/`, `design/test/`, and `features/<name>/test/`. CI
+(`.github/workflows/rust-check.yml`) also runs feature-isolation checks
+(`cargo check -p <crate> --no-default-features` on feature-gated crates) so
+workspace feature unification never masks `forbid(unsafe_code)` or missing
+feature gates. Logic is tested in Rust (pure analytics in `vtop-analytics`, pure
+domain rules in `vmate-domain`; page watch, queue, sweep, settings, consent,
+teardown, OTP auto-fill and sync next to their modules in `vmate-core`); Kotlin
+tests cover only the shell.
 
 - Extend an existing test before adding one, and test at the lowest layer that
   shows the bug (a parser or domain test over a client test over a core test).

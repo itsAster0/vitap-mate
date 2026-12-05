@@ -12,6 +12,7 @@ import {
   logError,
   readBodyCapped,
 } from "../src/index";
+import { hasTraversalSegment } from "../src/http";
 
 describe("errors", () => {
   it("formats an Error with its message and up to three stack frames", () => {
@@ -52,6 +53,19 @@ describe("errors", () => {
     expect(described).not.toContain("jwt.a.b");
     expect(described).toContain("?ticket=…&foo=1&code=…");
     expect(described).toContain("?token=…&ACCESS_TOKEN=…#frag");
+  });
+
+  it("scrubs vtm_ access keys and Bearer credentials in error messages", () => {
+    const key = `vtm_${"a1b2c3d4".repeat(8)}`;
+    const err = new Error(`upstream rejected "${key}" with Authorization: Bearer eyJhbGci.payload.sig (bearer raw_tok)`);
+    err.stack = "Error: scrubbed";
+    const described = describeError(err);
+    expect(described).not.toContain(key);
+    expect(described).not.toContain("eyJhbGci.payload.sig");
+    expect(described).not.toContain("raw_tok");
+    expect(described).toContain('"vtm_…"');
+    expect(described).toContain("Authorization: Bearer …");
+    expect(described).toContain("(Bearer …)");
   });
 
   it("omits SyntaxError messages so unparsed payloads never leak", () => {
@@ -118,15 +132,26 @@ describe("http", () => {
     expect(exact).not.toBeNull();
     expect(new TextDecoder().decode(exact!)).toBe("12345");
 
+    let headerCancelled = false;
+    const headerStream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode("tiny"));
+        controller.close();
+      },
+      cancel() {
+        headerCancelled = true;
+      },
+    });
     const byHeader = await readBodyCapped(
       new Request("https://example.test", {
         method: "POST",
         headers: { "content-length": "100" },
-        body: "tiny",
+        body: headerStream,
       }),
       10,
     );
     expect(byHeader).toBeNull();
+    expect(headerCancelled).toBe(true);
 
     let cancelled = false;
     let pulls = 0;
@@ -164,6 +189,32 @@ describe("http", () => {
     );
     expect(ok).not.toBeNull();
     expect(new TextDecoder().decode(ok!)).toBe("hello");
+  });
+
+  it("rejects traversal, encoded dot/slash, malformed encoding and Tomcat semicolon segments", () => {
+    for (const bad of [
+      "/vtop/../admin",
+      "/vtop/./x",
+      "/vtop/%2e%2e/admin",
+      "/vtop/%2E/x",
+      "/vtop/.%2e/admin",
+      "/vtop/%252e%252e/admin",
+      "/vtop/a%2f..%2fb",
+      "/vtop/..%5cadmin",
+      "/vtop/%E0%A4%A",
+      "/vtop/..;/actuator",
+      "/vtop/..;foo=bar/actuator",
+      "/vtop/.;/x",
+      "/vtop/..%3b/actuator",
+      "/vtop/..%3B/actuator",
+      "/vtop/..%253b/actuator",
+      "/mcp/..;/foo",
+    ]) {
+      expect(hasTraversalSegment(bad)).toBe(true);
+    }
+    for (const good of ["/vtop", "/vtop/content", "/vtop/get/my%20file.pdf", "/mcp/vtm_abc123"]) {
+      expect(hasTraversalSegment(good)).toBe(false);
+    }
   });
 });
 

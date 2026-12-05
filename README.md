@@ -76,7 +76,7 @@ The debug key signs debug builds, so you need no keys to build and run the app.
 | Workflow | Runs on | Does |
 |---|---|---|
 | App Build | push to `main`, PRs | runs detekt, builds and tests the app (`./kotlin test`), then replaces the `nightly` release |
-| Rust Check | push to `main`, PRs touching `rust/` | runs `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` and `cargo deny check` |
+| Rust Check | push to `main`, PRs touching `rust/` | runs `cargo fmt --check`, feature-isolation `cargo check --no-default-features` checks, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` (including `vopr` deterministic simulation, corruption matrix, property, and architecture guardrail tests), `cargo deny check`, and builds the parser fuzzer |
 | Server Check | push to `main`, PRs touching `packages/edge-kit/`, `backend/`, `mail/`, `proxy/`, `deploy/` or `rust/vmate-shared/vectors/` | runs type checks and tests for `edge-kit`, the backend, the Workers and the deploy |
 | Extension Build | push to `main`, PRs touching `packages/edge-kit/` or `extension/` | checks, tests and builds the Chrome zip and Firefox `.xpi`; signs and replaces `extension-latest` on `main` |
 | Actions Check | push to `main`, PRs touching `.github/workflows/` | audits workflows with `zizmor` |

@@ -39,6 +39,8 @@ export const REFRESH_PREFIX = "vrt_";
 
 // ---- the proof ticket -------------------------------------------------------------------
 
+// Kept as a public mutation for wire compatibility with already-shipped phones that invoke
+// `auth:proveStart` as a mutation; new endpoints that mint random identifiers use actions (see `keys.ts`).
 export const proveStart = mutation({
   args: signedArgs,
   handler: async (ctx, args) => {

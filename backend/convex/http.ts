@@ -4,6 +4,7 @@
 // Phones use functions over the socket instead (see the contract,
 // docs/plans/2026-11-23-backend-v3-api.md).
 
+import { hasTraversalSegment } from "@vmate/edge-kit/http";
 import { httpRouter } from "convex/server";
 import { rateLimits } from "./lib/rateLimits";
 import { internal } from "./_generated/api";
@@ -36,7 +37,11 @@ const NO_STORE = { "cache-control": "no-store", pragma: "no-cache" } as const;
 const MCP_STRIP_HEADERS = new Set([
   "host",
   "x-forwarded-for",
+  "x-forwarded-host",
+  "x-forwarded-proto",
   "x-real-ip",
+  "true-client-ip",
+  "forwarded",
   "content-length",
   "x-vtop-internal",
   "x-vtop-asker-ip",
@@ -51,30 +56,7 @@ const MCP_STRIP_HEADERS = new Set([
   "trailer",
 ]);
 
-/** True when a path contains malformed encoding, `%2e`, or dot/slash/backslash traversal segments. */
-export function hasTraversalSegment(pathname: string): boolean {
-  if (/%2e/i.test(pathname)) return true;
-  for (const segment of pathname.split("/")) {
-    let decoded: string;
-    try {
-      decoded = decodeURIComponent(segment);
-    } catch {
-      return true;
-    }
-    if (
-      decoded === "." ||
-      decoded === ".." ||
-      decoded.includes("/") ||
-      decoded.includes("\\") ||
-      /%2e/i.test(decoded) ||
-      /%2f/i.test(decoded) ||
-      /%5c/i.test(decoded)
-    ) {
-      return true;
-    }
-  }
-  return false;
-}
+export { hasTraversalSegment };
 
 function decodeSegment(raw: string): string {
   try {
@@ -406,10 +388,17 @@ async function mcp(ctx: ActionCtx, req: Request): Promise<Response> {
   if (!presented) return unauthorized("unauthorized", "Connect with OAuth or an access key from the app.");
   const accountId = presented.startsWith(KEY_PREFIX) ? await ctx.runQuery(internal.sessions.keyHolder, { keyHash: await sha256Hex(presented) }) : null;
   if (!accountId) return unauthorized("key_unknown", "Unknown or revoked access key.");
+  // RFC 9110 §7.6.1: strip any hop-by-hop headers nominated in `Connection` too.
+  const connectionHop = new Set(
+    (req.headers.get("connection") ?? "")
+      .split(",")
+      .map((h) => h.trim().toLowerCase())
+      .filter(Boolean),
+  );
   const headers = new Headers();
   for (const [rawName, value] of req.headers) {
     const name = rawName.toLowerCase();
-    if (!MCP_STRIP_HEADERS.has(name) && !name.startsWith("cf-")) headers.append(rawName, value);
+    if (!MCP_STRIP_HEADERS.has(name) && !connectionHop.has(name) && !name.startsWith("cf-")) headers.append(rawName, value);
   }
   const ip = clientIp(req);
   if (ip) headers.set("x-forwarded-for", ip);

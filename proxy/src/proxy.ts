@@ -5,7 +5,7 @@
 // Only VTOP's own `/vtop/` paths are forwarded, to VTOP and nowhere else.
 
 import { logError } from "@vmate/edge-kit/errors";
-import { readBodyCapped } from "@vmate/edge-kit/http";
+import { hasTraversalSegment, readBodyCapped } from "@vmate/edge-kit/http";
 import { VTOP_ORIGIN } from "@vmate/edge-kit/vtop";
 
 export { VTOP_ORIGIN };
@@ -55,27 +55,7 @@ const STRIP = new Set([
 
 export function isVtopPath(path: string): boolean {
   if (path !== "/vtop" && !path.startsWith("/vtop/")) return false;
-  if (/%2e/i.test(path)) return false;
-  for (const segment of path.split("/")) {
-    let decoded: string;
-    try {
-      decoded = decodeURIComponent(segment);
-    } catch {
-      return false;
-    }
-    if (
-      decoded === "." ||
-      decoded === ".." ||
-      decoded.includes("/") ||
-      decoded.includes("\\") ||
-      /%2e/i.test(decoded) ||
-      /%2f/i.test(decoded) ||
-      /%5c/i.test(decoded)
-    ) {
-      return false;
-    }
-  }
-  return true;
+  return !hasTraversalSegment(path);
 }
 
 const ALLOWED_METHODS = new Set(["GET", "POST", "HEAD"]);

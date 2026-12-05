@@ -157,6 +157,9 @@ export const MAX_ANSWER_COOKIES = 32;
 export const MAX_COOKIE_HEADER_CHARS = 16 * 1024;
 export const MAX_ANSWER_ERROR_CHARS = 500;
 
+const BAD_COOKIE_NAME = /[\r\n;]/;
+const BAD_COOKIE_VALUE = /[\r\n]/;
+
 /** The cookies of a phone's answer, if every one has a name, a value and a
  * domain, within safe count and total header bounds. */
 export function validCookies(raw: unknown): Array<{ name: string; value: string }> | null {
@@ -164,8 +167,8 @@ export function validCookies(raw: unknown): Array<{ name: string; value: string 
   const cookies = [];
   for (const cookie of raw) {
     const { name, value, domain } = (cookie ?? {}) as Record<string, unknown>;
-    if (typeof name !== "string" || !name.trim()) return null;
-    if (typeof value !== "string" || !value) return null;
+    if (typeof name !== "string" || !name.trim() || BAD_COOKIE_NAME.test(name)) return null;
+    if (typeof value !== "string" || !value || BAD_COOKIE_VALUE.test(value)) return null;
     if (typeof domain !== "string" || !domain.trim()) return null;
     cookies.push({ name, value });
   }

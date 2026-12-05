@@ -4,7 +4,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { REGNO, TOKENS, advance, codeOf, engine, phone, prove, setup, type T } from "../test/kit";
 import { api, internal } from "./_generated/api";
-import { MAX_ANSWER_COOKIES, MAX_ANSWER_ERROR_CHARS, REQUEST_TIMEOUT_SECS, SCRUB_REQUEST_SECS } from "./lib/accountState";
+import { MAX_ANSWER_COOKIES, MAX_ANSWER_ERROR_CHARS, REQUEST_TIMEOUT_SECS, SCRUB_REQUEST_SECS, validCookies } from "./lib/accountState";
 import { toBase64Url } from "./lib/base64";
 import { sha256Hex } from "./lib/crypto";
 import { hasTraversalSegment } from "./http";
@@ -828,7 +828,13 @@ describe("CORS and URL decoding", () => {
         "x-vtop-asker-ip": "1.2.3.4",
         "x-vtop-flow": "forged-flow",
         "x-vtop-regno": "99EVIL0001",
-        connection: "keep-alive",
+        connection: "keep-alive, x-hop-secret, X-Another-Hop",
+        "x-hop-secret": "should-drop",
+        "x-another-hop": "should-drop-too",
+        "x-forwarded-host": "evil.example",
+        "x-forwarded-proto": "http",
+        forwarded: "for=198.51.100.1;proto=http",
+        "true-client-ip": "198.51.100.2",
         upgrade: "websocket",
         "transfer-encoding": "chunked",
         "keep-alive": "timeout=5",
@@ -844,6 +850,12 @@ describe("CORS and URL decoding", () => {
       "x-vtop-flow",
       "x-vtop-regno",
       "connection",
+      "x-hop-secret",
+      "x-another-hop",
+      "x-forwarded-host",
+      "x-forwarded-proto",
+      "forwarded",
+      "true-client-ip",
       "upgrade",
       "transfer-encoding",
       "keep-alive",
@@ -852,7 +864,7 @@ describe("CORS and URL decoding", () => {
     }
     expect(forwarded.get("mcp-protocol-version")).toBe("2025-03-26");
 
-    // Encoded traversal segments are rejected (both unit-level %2e forms and wire forms surviving URL normalization).
+    // Encoded traversal and Tomcat semicolon segments are rejected (both unit-level and wire forms).
     for (const rawPath of [
       `/mcp/${made.key}/%2e%2e/engine/login`,
       "/mcp/%2E/x",
@@ -860,6 +872,8 @@ describe("CORS and URL decoding", () => {
       `/mcp/${made.key}/%252e%252e/engine/login`,
       `/mcp/${made.key}/a%2f..%2fengine`,
       `/mcp/${made.key}/..%5cengine`,
+      "/mcp/..;/foo",
+      `/mcp/${made.key}/..%3b/engine`,
     ]) {
       expect(hasTraversalSegment(rawPath)).toBe(true);
     }
@@ -869,6 +883,9 @@ describe("CORS and URL decoding", () => {
       `/mcp/${made.key}/a%2f..%2fengine`,
       `/mcp/${made.key}/..%5cengine`,
       `/mcp/${made.key}/%E0%A4%A`,
+      "/mcp/..;/foo",
+      `/mcp/${made.key}/..;/engine`,
+      `/mcp/${made.key}/..%3b/engine`,
     ]) {
       const bad = await t.fetch(path, { method: "POST", body: "{}", headers: { authorization: `Bearer ${made.key}` } });
       expect(bad.status).toBe(400);
@@ -925,6 +942,16 @@ describe("CORS and URL decoding", () => {
       domain: "vtop.vitap.ac.in",
     }));
     expect(await codeOf(as.action(api.sessions.answer, { flow: "f", requestId, cookies: tooManyCookies }))).toBe("cookies_invalid");
+    for (const badCookie of [
+      { name: "JSESSIONID;evil=1", value: "v", domain: "vtop.vitap.ac.in" },
+      { name: "JSESSIONID\r\nX-Injected: 1", value: "v", domain: "vtop.vitap.ac.in" },
+      { name: "JSESSIONID\n", value: "v", domain: "vtop.vitap.ac.in" },
+      { name: "JSESSIONID", value: "v\r\nX-Injected: 1", domain: "vtop.vitap.ac.in" },
+      { name: "JSESSIONID", value: "v\n", domain: "vtop.vitap.ac.in" },
+    ]) {
+      expect(validCookies([badCookie])).toBeNull();
+      expect(await codeOf(as.action(api.sessions.answer, { flow: "f", requestId, cookies: [badCookie] }))).toBe("cookies_invalid");
+    }
     expect(
       await codeOf(as.action(api.sessions.answer, { flow: "f", requestId, error: "e".repeat(MAX_ANSWER_ERROR_CHARS + 1) })),
     ).toBe("bad_request");

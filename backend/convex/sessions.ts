@@ -449,7 +449,6 @@ export const answered = internalMutation({
     requestId: v.string(),
     cookies: v.string(),
     sealedSession: v.optional(v.string()),
-    vault: v.optional(v.object({ sealed: v.string(), gmail: v.boolean() })),
   },
   handler: async (ctx, { requestId, cookies, sealedSession }) => {
     const at = now();

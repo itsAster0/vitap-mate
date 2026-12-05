@@ -172,7 +172,7 @@ describe("proxyVtop", () => {
     }
   });
 
-  it("rejects encoded %2e traversal paths in isVtopPath and proxyVtop", async () => {
+  it("rejects encoded %2e and Tomcat semicolon traversal paths in isVtopPath and proxyVtop", async () => {
     for (const bad of [
       "/vtop/%2e%2e/admin",
       "/vtop/%2E/x",
@@ -181,6 +181,10 @@ describe("proxyVtop", () => {
       "/vtop/a%2f..%2fb",
       "/vtop/..%5cadmin",
       "/vtop/%E0%A4%A",
+      "/vtop/..;/actuator",
+      "/vtop/..;foo=bar/actuator",
+      "/vtop/..%3b/actuator",
+      "/vtop/..%253b/actuator",
     ]) {
       expect(isVtopPath(bad)).toBe(false);
     }
@@ -189,7 +193,13 @@ describe("proxyVtop", () => {
     expect(isVtopPath("/vtop/get/my%20file.pdf")).toBe(true);
 
     const { seen, fetcher } = capture(new Response("ok"));
-    for (const path of ["/vtop/%252e%252e/admin", "/vtop/a%2f..%2fb", "/vtop/..%5cadmin"]) {
+    for (const path of [
+      "/vtop/%252e%252e/admin",
+      "/vtop/a%2f..%2fb",
+      "/vtop/..%5cadmin",
+      "/vtop/..;/actuator",
+      "/vtop/..%3b/actuator",
+    ]) {
       const res = await proxyVtop(new Request(`${PROXY}${path}`), fetcher);
       expect(res.status).toBe(404);
     }

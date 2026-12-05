@@ -38,7 +38,9 @@ import { internal } from "./_generated/api";
 import { seal } from "./lib/mailSeal";
 import { log, now } from "./lib/util";
 
-/** The student's address, made now if they have none; this install joins it. */
+/** The student's address, made now if they have none; this install joins it.
+ * Kept as a public mutation (with `join` below) for wire compatibility with already-shipped
+ * phones that invoke them as mutations; new endpoints generating random IDs use actions (`keys.ts`). */
 export const register = mutation({
   args: { flow: v.string() },
   handler: async (ctx, { flow }) => (await joinAddress(ctx, flow, true))!,
