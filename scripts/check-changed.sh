@@ -80,6 +80,7 @@ if [ ${#pkgs[@]} -gt 0 ]; then
 fi
 $deny && run rust cargo deny check
 if $kotlin; then
+  [ -f core/src/vitapmate/core/VmateFfi.kt ] || run . mise run bindings
   run . ./kotlin test
   run . mise run detekt
 fi

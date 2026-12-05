@@ -47,8 +47,9 @@ keep a method in `rust/vtop-client/src/client/`.
    `Core` in `rust/vmate-ffi/src/pages.rs` (wrapping async methods with
    `catch_async_result`).
 7. **Bindings.** `mise run rust-android` (or `mise run rust-android-dev` for a
-   quick arm64 run). Commit the regenerated `core/src/vitapmate/core/VmateFfi.kt`;
-   CI fails when it is out of date. Never edit it by hand.
+   quick arm64 run; `mise run bindings` regenerates only the Kotlin file).
+   `core/src/vitapmate/core/VmateFfi.kt` is gitignored and regenerated on build;
+   never edit it by hand.
 8. **Screen.** In the feature, off the main thread and once per screen state:
    `rememberPage<T>(PageId.X)` drawn with `PageScaffold`
    (`core/src/vitapmate/data/Page.kt`).

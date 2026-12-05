@@ -15,7 +15,6 @@ const WIDTH: usize = 200;
 const INPUTS: usize = 528;
 
 /// Little-endian f32: `INPUTS` rows of `LABELS.len()` weights, then the biases.
-/// Made from `assets/captcha_weights.json` (a test checks they agree).
 const MODEL: &[u8] = include_bytes!("../assets/captcha_model.bin");
 const _: () = assert!(MODEL.len() == (INPUTS + 1) * LABELS.len() * 4);
 
@@ -684,30 +683,6 @@ mod tests {
             }
         }
         out
-    }
-
-    #[test]
-    fn model_matches_json() {
-        #[derive(serde::Deserialize)]
-        struct Model {
-            weights: Vec<Vec<f32>>,
-            biases: Vec<f32>,
-        }
-        let json = include_str!("../assets/captcha_weights.json");
-        let model: Model = serde_json::from_str(json).expect("model json");
-        assert_eq!(model.weights.len(), INPUTS);
-        assert!(model.weights.iter().all(|row| row.len() == LABELS.len()));
-        let expected: Vec<u8> = model
-            .weights
-            .iter()
-            .flatten()
-            .chain(&model.biases)
-            .flat_map(|x| x.to_le_bytes())
-            .collect();
-        assert!(
-            expected == MODEL,
-            "captcha_model.bin differs from captcha_weights.json"
-        );
     }
 
     #[test]

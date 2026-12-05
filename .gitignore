@@ -45,8 +45,9 @@ google-services.json
 # direnv, per machine
 .envrc
 
-# Built Rust libraries and Perfetto captures
+# Built Rust libraries, generated BoltFFI Kotlin bindings, and Perfetto captures
 app/jniLibs/
+core/src/vitapmate/core/VmateFfi.kt
 traces/
 backend/.env*.local
 backend/node_modules

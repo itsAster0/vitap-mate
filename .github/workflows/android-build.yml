@@ -114,18 +114,11 @@ jobs:
         with:
           workspaces: rust
           cache-on-failure: true
-      # libvmate_ffi.so into app/jniLibs and the Kotlin bindings into core/src.
+      # libvmate_ffi.so into app/jniLibs and the Kotlin bindings into core/src (both gitignored).
       - name: Build Rust library
         env:
           ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
         run: mise run rust-android
-      # The committed bindings must match the Rust API the build just generated them from.
-      - name: Check Kotlin bindings are committed
-        run: |
-          git diff --exit-code -- core/src/vitapmate/core/VmateFfi.kt || {
-            echo "::error file=core/src/vitapmate/core/VmateFfi.kt::The Kotlin bindings are out of date. Run \`mise run rust-android\` and commit core/src/vitapmate/core/VmateFfi.kt."
-            exit 1
-          }
       # Firebase values (push), as in the release; skipped where ENV_JSON isn't set (forks).
       - name: Write Firebase resources
         env:

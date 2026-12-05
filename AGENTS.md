@@ -47,7 +47,7 @@ app/                  thin composition root (27 Kotlin files): feature registry 
                       (built, gitignored)
 widgets/              Android home-screen widgets (AttendanceWidget, ExamsWidget, MessWidget,
                       TimetableWidget, Widgets)
-core/                 vitapmate.core: generated BoltFFI bindings (VmateFfi.kt, ~1.0 MiB, do not edit)
+core/                 vitapmate.core: generated BoltFFI bindings (VmateFfi.kt, ~1.0 MiB, built, gitignored)
                       vitapmate.host: Android implementations of the 4 host ports
                       (AndroidNetPort, AndroidHttp, AndroidHttpEngine,
                       AndroidSecretPort, AndroidSystemPort)
@@ -319,7 +319,9 @@ mise installs the toolchains in `mise.toml`: Java, the Kotlin Toolchain and
 bun. The backend, the Workers, the deploy and the extension use bun.
 
 ```sh
-mise run rust-android        # after changing vtop-analytics/vmate-domain/vmate-core/vmate-ffi: boltffi pack android (arm64 + armv7) -> app/jniLibs & VmateFfi.kt
+mise run setup               # fresh checkout bootstrap: install boltffi_cli if missing, generate VmateFfi.kt + app/jniLibs (dev arm64; --both for arm64 + armv7), and local firebase/signing configs if secrets exist
+mise run bindings            # regenerate gitignored core/src/vitapmate/core/VmateFfi.kt without compiling Android .so libraries
+mise run rust-android        # after changing vtop-analytics/vmate-domain/vmate-core/vmate-ffi: boltffi pack android (arm64 + armv7) -> app/jniLibs & VmateFfi.kt (both gitignored)
 mise run rust-android-dev    # the same, arm64 only and without full LTO / -Zbuild-std (boltffi.dev.toml), for quick runs
 ./kotlin build
 ./kotlin test                # every module's tests (core, design, features)

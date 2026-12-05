@@ -6,6 +6,39 @@ kotlin = { version = "latest", asset_pattern = "kotlin-compiler-*.zip", bin_path
 kotlin-toolchain = { version = "0.13.0", bin = "kotlin", checksum_url = "https://packages.jetbrains.team/maven/p/amper/amper/org/jetbrains/kotlin/kotlin-cli/{{ version }}/kotlin-cli-{{ version }}-wrapper.sha256", platforms = { windows-arm64 = { bin = "kotlin.bat", checksum_url = "https://packages.jetbrains.team/maven/p/amper/amper/org/jetbrains/kotlin/kotlin-cli/{{ version }}/kotlin-cli-{{ version }}-wrapper.bat.sha256", url = "https://packages.jetbrains.team/maven/p/amper/amper/org/jetbrains/kotlin/kotlin-cli/{{ version }}/kotlin-cli-{{ version }}-wrapper.bat" }, windows-x64 = { bin = "kotlin.bat", checksum_url = "https://packages.jetbrains.team/maven/p/amper/amper/org/jetbrains/kotlin/kotlin-cli/{{ version }}/kotlin-cli-{{ version }}-wrapper.bat.sha256", url = "https://packages.jetbrains.team/maven/p/amper/amper/org/jetbrains/kotlin/kotlin-cli/{{ version }}/kotlin-cli-{{ version }}-wrapper.bat" } }, url = "https://packages.jetbrains.team/maven/p/amper/amper/org/jetbrains/kotlin/kotlin-cli/{{ version }}/kotlin-cli-{{ version }}-wrapper", version_list_url = "https://packages.jetbrains.team/maven/p/amper/amper/org/jetbrains/kotlin/kotlin-cli/maven-metadata.xml", version_regex = '<version>(\d+\.\d+\.\d+)</version>' }
 ruby = "3.4.12"
 
+[tasks.setup]
+description = "Bootstrap a fresh checkout: install boltffi_cli if missing, generate VmateFfi.kt + app/jniLibs (arm64 dev build; --both for arm64 + armv7), and write local firebase.xml / keystore.properties when secrets exist"
+usage = 'flag "--both" help="Run full rust-android (arm64-v8a + armeabi-v7a, full LTO) instead of rust-android-dev"'
+run = '''
+set -eu
+if ! command -v boltffi >/dev/null 2>&1; then
+  cargo install boltffi_cli --version 0.32.1 --locked
+fi
+if [ "${usage_both:-false}" = true ]; then
+  mise run rust-android
+else
+  mise run rust-android-dev
+fi
+if [ -f .env.json ]; then
+  mise run firebase
+else
+  echo "skipping app/res/values/firebase.xml (no .env.json)"
+fi
+if [ -f keystore/keystore.properties ]; then
+  mise run signing
+else
+  echo "skipping app/keystore.properties (no keystore/keystore.properties)"
+fi
+'''
+
+[tasks.bindings]
+description = "Generate core/src/vitapmate/core/VmateFfi.kt (gitignored) without compiling Android .so libraries"
+dir = "rust"
+run = [
+  "boltffi generate kotlin --deny-skipped",
+  "cp target/boltffi/kotlin/vitapmate/core/VmateFfi.kt ../core/src/vitapmate/core/VmateFfi.kt",
+]
+
 [tasks.rust-android]
 description = "Build libvmate_ffi.so (arm64: phones and Apple-silicon emulators; armeabi-v7a: phones on 32-bit Android) into app/jniLibs and generate the Kotlin bindings"
 dir = "rust"
@@ -88,8 +121,8 @@ run = [
 ]
 
 [tasks.check-kotlin]
-description = "Kotlin as App Build runs it: core and design tests, then detekt"
-run = ["./kotlin test", "mise run detekt"]
+description = "Kotlin as App Build runs it: generate VmateFfi.kt if missing, run core and design tests, then detekt"
+run = ["[ -f core/src/vitapmate/core/VmateFfi.kt ] || mise run bindings", "./kotlin test", "mise run detekt"]
 
 [tasks.check-edge-kit]
 description = "The shared packages/edge-kit package (zero dependencies): type checks and unit tests"
