@@ -1,0 +1,1 @@
+Much lower memory use and better battery life across the app, with faster VTOP loading and smoother scrolling. Timetable opens straight to your classes, tab switching and nav bar scrubbing feel fluid while letting LTPO displays step down at rest, and Account, semester, and OTP controls sit right on the main Settings page. Also fixes touch and scroll on pushed screens.

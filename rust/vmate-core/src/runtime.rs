@@ -179,6 +179,9 @@ impl Drop for SystemSleep {
     }
 }
 
+/// Cap single sleeps to 1 year so `Instant::checked_add` never overflows on 32-bit or 64-bit targets.
+const MAX_SLEEP_MS: u64 = 365 * 24 * 60 * 60 * 1_000;
+
 /// The phone's clock, moved by a shift in ms (the debug hook `DevConfig::clock_shift_min`, so
 /// Rust's "now" matches the times Kotlin passes in), and [`SystemTimer`].
 pub(crate) struct SystemClock(pub(crate) i64);
@@ -198,7 +201,10 @@ impl Clock for SystemClock {
     fn sleep(&self, ms: u64) -> Pin<Box<dyn Future<Output = ()> + Send>> {
         let timer = SystemTimer::global();
         let id = timer.next_id();
-        let deadline = Instant::now() + Duration::from_millis(ms);
+        let now = Instant::now();
+        let deadline = now
+            .checked_add(Duration::from_millis(ms.min(MAX_SLEEP_MS)))
+            .unwrap_or(now);
         Box::pin(SystemSleep {
             deadline,
             id,
@@ -245,7 +251,7 @@ impl Default for Runtime {
 }
 
 impl Runtime {
-    /// Starts an isolated executor with its own worker pool (2 threads in production, 1 in tests).
+    /// Starts an isolated executor with its own worker pool.
     pub(crate) fn new(clock: Arc<dyn Clock>) -> Self {
         Self::with_threads(clock, THREAD_COUNT)
     }

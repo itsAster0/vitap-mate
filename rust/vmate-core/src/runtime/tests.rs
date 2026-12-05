@@ -202,6 +202,11 @@ fn system_clock_sleep_fires_and_cancellation_cleans_up() {
         let mut cancelled = clock.sleep(60_000);
         assert!(future::block_on(future::poll_once(&mut cancelled)).is_none());
     }
+    // Extreme durations clamp instead of panicking on Instant overflow.
+    {
+        let mut huge = clock.sleep(u64::MAX);
+        assert!(future::block_on(future::poll_once(&mut huge)).is_none());
+    }
     let start = Instant::now();
     future::block_on(clock.sleep(15));
     assert!(start.elapsed() >= Duration::from_millis(10));

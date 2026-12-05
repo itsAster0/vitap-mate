@@ -128,6 +128,29 @@
   ],
   "releases": [
     {
+      "version": "3.2.5",
+      "code": 3002500,
+      "summary": "3.2.5 cuts memory use and battery drain across the app, speeds up VTOP loading and scrolling, puts account and semester controls right on Settings, and fixes touch and scroll on pushed screens.",
+      "sections": [
+        {
+          "title": "Improved",
+          "items": [
+            "Lower RAM usage across the app: VTOP cookies, background sync, and push services initialize only when needed, and caches trim in the background.",
+            "Faster VTOP page parsing and loading, with Timetable opening straight to your classes instead of flashing a loading screen.",
+            "Smoother tab switching and navigation bar scrubbing, while letting LTPO screens step down refresh rate at rest to save battery.",
+            "Account, semester, and OTP auto-fill controls now sit directly on the main Settings page, with faster account verification and clearer wording across screens."
+          ]
+        },
+        {
+          "title": "Fixed",
+          "items": [
+            "Restored touch and scroll on screens opened on top of tabs.",
+            "Hardened Firebase startup and timer handling."
+          ]
+        }
+      ]
+    },
+    {
       "version": "3.2.4",
       "code": 3002400,
       "summary": "3.2.4 lets you add the mess menu from any app and shows the whole day, groups Settings into six pages, lets Exams, Marks, Grades and Calendar show another semester, and starts a new semester on its first class day.",

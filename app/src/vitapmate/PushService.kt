@@ -97,9 +97,9 @@ object Push {
         if (firebaseReady.get()) return true
         return runCatching {
             val app = context.applicationContext
-            if (FirebaseApp.getApps(app).isEmpty()) FirebaseApp.initializeApp(app)
-            firebaseReady.set(true)
-            true
+            val ready = FirebaseApp.getApps(app).isNotEmpty() || FirebaseApp.initializeApp(app) != null
+            if (ready) firebaseReady.set(true)
+            ready
         }.getOrElse {
             Log.warn("push", "no firebase: ${it::class.simpleName}")
             false
