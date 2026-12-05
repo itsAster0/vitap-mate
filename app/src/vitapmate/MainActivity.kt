@@ -59,7 +59,12 @@ class MainActivity : ComponentActivity() {
         // Once: a recreated activity gets the same intent again.
         if (savedInstanceState == null) received(intent)
         // Keeps the background job in step with the settings (an update can drop it).
-        AppScope.launch { offMain("app", "background sync schedule") { BackgroundSync.apply(applicationContext) } }
+        AppScope.launch {
+            offMain("app", "background sync schedule") {
+                Settings.ensureLoaded(applicationContext)
+                BackgroundSync.apply(applicationContext)
+            }
+        }
         if (savedInstanceState == null) {
             BackgroundSync.registerDebugTrigger(applicationContext)
             Push.start()

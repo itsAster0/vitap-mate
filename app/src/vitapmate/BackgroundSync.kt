@@ -66,11 +66,12 @@ object BackgroundSync {
     /** Schedules or cancels the job to match the settings; call after any of them changes. */
     fun apply(context: Context) {
         val work = WorkManager.getInstance(context)
-        if (!Settings.current.backgroundSync) {
+        val settings = AppStore.flow.value.settings
+        if (!settings.backgroundSync) {
             work.cancelUniqueWork(WORK)
             return
         }
-        val hours = Settings.current.syncHours.toLong()
+        val hours = settings.syncHours.toLong()
         val request = PeriodicWorkRequestBuilder<SyncWorker>(hours, TimeUnit.HOURS)
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             .setInitialDelay(hours, TimeUnit.HOURS)
@@ -178,7 +179,7 @@ class SeenReceiver : android.content.BroadcastReceiver() {
         val app = context.applicationContext
         AppScope.launch {
             try {
-                Settings.load(app)
+                Settings.ensureLoaded(app)
                 AppCore.start(app)
                 flow("notify.seen") { f -> withContext(Dispatchers.IO) { AppCore.await().changesAction(f, ChangesAction.MarkAllSeen) } }
                 offMain("notify", "cancel") { ChangeKind.entries.forEach { NotificationManagerCompat.from(app).cancel(it.ordinal + 100) } }
@@ -192,9 +193,9 @@ class SeenReceiver : android.content.BroadcastReceiver() {
 class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val app = applicationContext
-        Settings.load(app)
+        Settings.ensureLoaded(app)
         AppCore.start(app)
-        if (!Settings.current.backgroundSync) {
+        if (!AppStore.flow.value.settings.backgroundSync) {
             Log.info("sync", "skipped: background sync is off")
             return Result.success()
         }

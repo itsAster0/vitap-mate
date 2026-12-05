@@ -30,6 +30,7 @@ import vitapmate.core.OutingStanding
 import vitapmate.core.OutingUpdate
 import vitapmate.core.ScheduledPaper
 import vitapmate.data.AppCore
+import vitapmate.data.AppStore
 import vitapmate.data.offMain
 import vitapmate.data.AppScope
 import vitapmate.data.Settings
@@ -60,7 +61,7 @@ object LiveUpdates {
     fun promotable(context: Context): Boolean =
         Build.VERSION.SDK_INT >= 36 && context.getSystemService(NotificationManager::class.java).canPostPromotedNotifications()
 
-    private fun allowed(context: Context) = supported() && Settings.current.liveUpdates &&
+    private fun allowed(context: Context) = supported() && AppStore.flow.value.settings.liveUpdates &&
         context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
     /** Brings the class update and its alarm in step with the setting and Rust's `now`. */
@@ -305,7 +306,7 @@ class LiveUpdateReceiver : BroadcastReceiver() {
         val app = context.applicationContext
         AppScope.launch {
             try {
-                Settings.load(app)
+                Settings.ensureLoaded(app)
                 AppCore.start(app)
                 LiveUpdates.refresh(app, "live.alarm")
                 ClassMode.refresh(app, "classmode.alarm")

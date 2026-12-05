@@ -190,12 +190,13 @@ object Downloads {
             // The picker's grant lasts until the process ends; take persistable permission before
             // completing the prompt or moving files so every write has durable access.
             if (tree != null) {
-                offMain("downloads", "folder permission") {
+                val granted = offMain("downloads", "folder permission") {
                     context.contentResolver.takePersistableUriPermission(
                         tree,
                         Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
                     )
                 }
+                if (granted == null) return@launch
             }
             Settings.apply(SettingChange.DownloadFolder(tree?.let { DownloadFolder.Chosen(it.toString()) } ?: DownloadFolder.Default))
             val waiting = withContext(Dispatchers.Main.immediate) {
@@ -211,7 +212,7 @@ object Downloads {
                         Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
                     )
                 }.onFailure { Log.warn("downloads", "release permission failed: ${it::class.simpleName}", f) }
-                if (failed > 0) onFailed(failed)
+                if (failed > 0) withContext(Dispatchers.Main) { onFailed(failed) }
             }
         }
     }

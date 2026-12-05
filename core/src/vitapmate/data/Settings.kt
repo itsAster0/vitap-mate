@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Looper
 import androidx.core.content.edit
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -24,8 +25,7 @@ import vitapmate.core.Settings as RustSettings
  * main thread.
  */
 object Settings {
-    @Volatile private var store: SettingsStore? = null
-    private val storeReady = CompletableDeferred<SettingsStore>()
+    private val gate = LoadGate<SettingsStore>()
     private val writerDispatcher = Dispatchers.IO.limitedParallelism(1)
     private val writerScope = CoroutineScope(SupervisorJob() + writerDispatcher)
     private val mainLooper: Looper? by lazy { runCatching { Looper.getMainLooper() }.getOrNull() }
@@ -41,7 +41,7 @@ object Settings {
 
     /** Reads Rust's settings now, for a caller that needs a change Rust made itself before its push lands. */
     fun refresh() {
-        store?.let { AppStore.settings(it.get()) }
+        gate.getOrNull()?.let { AppStore.settings(it.get()) }
     }
 
     /** Enqueues [change] for Rust's [SettingsStore] in FIFO order off the main thread. */
@@ -55,19 +55,33 @@ object Settings {
     }
 
     private suspend fun writeChange(change: SettingChange) {
-        val s = store ?: storeReady.await()
+        val s = attempt { gate.await() }
+            .onFailure { Log.warn("settings", "write skipped, load failed: ${it::class.simpleName}") }
+            .getOrNull() ?: return
         runCatching { s.set(change) }
             .onSuccess { AppStore.settings(it) }
             .onFailure { Log.warn("settings", "write failed: ${it::class.simpleName}") }
+    }
+
+    /** Suspends until [load] finishes, or rethrows the failure if loading failed. */
+    suspend fun awaitLoaded() {
+        gate.await()
+    }
+
+    /** Loads settings on [Dispatchers.IO] if not yet loaded, suspending until ready. */
+    suspend fun ensureLoaded(context: Context) {
+        gate.ensureLoaded { openStore(context) }
     }
 
     /**
      * Opens Rust's [SettingsStore] synchronously and imports legacy SharedPreferences once if
      * `settings.json` does not exist yet. Safe from any thread; later calls do nothing.
      */
-    @Synchronized
     fun load(context: Context) {
-        if (store != null) return
+        gate.load { openStore(context) }
+    }
+
+    private fun openStore(context: Context): SettingsStore {
         val app = context.applicationContext
         val s = SettingsStore(app.filesDir.path)
         if (s.needsImport()) {
@@ -95,9 +109,7 @@ object Settings {
             AppStore.boot(s.get())
         }
         importLegacy(app, s)
-        // Set last: once [store] is visible, every value has been read.
-        store = s
-        storeReady.complete(s)
+        return s
     }
 
     /** Values older versions kept in other SharedPreferences ([legacyPrefKeys]): to Rust once, then removed. */
@@ -118,7 +130,8 @@ object Settings {
     }
 
     /** Every value, for the state dump. */
-    fun snapshot(): Map<String, Any?> = current.let { s ->
+    fun snapshot(): Map<String, Any?> = AppStore.flow.value.let { view ->
+        val s = view.settings
         mapOf(
             "calculatedInsights" to s.calculatedInsights,
             "showSkipAdvice" to s.showSkipAdvice,
@@ -135,7 +148,7 @@ object Settings {
             "assistant" to s.assistant,
             "calendarSync" to s.calendarSync,
             "syncHours" to s.syncHours,
-            "syncPaused" to (AppStore.view.syncPaused != null),
+            "syncPaused" to (view.syncPaused != null),
             "notifyOff" to s.notifyOff.map { it.name.lowercase() }.sorted(),
             "autoRefresh" to s.autoRefresh,
             "haptics" to s.haptics,
@@ -143,6 +156,43 @@ object Settings {
             "inspectTraffic" to s.inspectTraffic,
             "httpEngine" to s.httpEngine,
         ) + tunables().associate { it.prefKey to s.tunable(it.key) }
+    }
+}
+
+/**
+ * One-shot synchronized initialization gate: [load] runs the initializer once, publishing either the
+ * loaded value or the failure to all [await] and [ensureLoaded] callers so none ever hang.
+ */
+internal class LoadGate<T : Any> {
+    @Volatile private var value: T? = null
+    private var failure: Throwable? = null
+    private val ready = CompletableDeferred<T>()
+
+    fun getOrNull(): T? = value
+
+    suspend fun await(): T = value ?: ready.await()
+
+    @Synchronized
+    fun load(open: () -> T): T {
+        value?.let { return it }
+        failure?.let { throw it }
+        return try {
+            val loaded = open()
+            // Publish value before completing ready so any resumed caller sees getOrNull() != null.
+            value = loaded
+            ready.complete(loaded)
+            loaded
+        } catch (e: Throwable) {
+            failure = e
+            ready.completeExceptionally(e)
+            throw e
+        }
+    }
+
+    suspend fun ensureLoaded(dispatcher: CoroutineDispatcher = Dispatchers.IO, open: () -> T): T {
+        value?.let { return it }
+        if (ready.isCompleted) return ready.await()
+        return withContext(dispatcher) { load(open) }
     }
 }
 

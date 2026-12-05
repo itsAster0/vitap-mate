@@ -15,10 +15,17 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.nio.ByteBuffer
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.asExecutor
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import vitapmate.core.HttpResponse
@@ -34,7 +41,7 @@ import vitapmate.observability.Log
  * no cookies of its own, no cache, a download goes straight to its file. TLS is the platform's,
  * so VTOP's missing intermediate comes from `res/xml/network_security_config.xml`; no proxy or
  * user CAs, so Inspect Traffic keeps [AndroidHttp]. No connect timeout (HttpEngine has none to
- * set): the whole-hop timeout covers it. Logs each host's protocol once.
+ * set): the whole-hop timeout (or idle watchdog when `timeoutMs == 0u`) covers it. Logs each host's protocol once.
  */
 @RequiresApi(34)
 class AndroidHttpEngine(context: Context) : HttpClient {
@@ -50,146 +57,185 @@ class AndroidHttpEngine(context: Context) : HttpClient {
     private val protocols = ConcurrentHashMap<String, String>()
 
     override suspend fun send(request: HttpRequest): HttpResponse {
-        val timeoutMs = if (request.timeoutMs == 0u) DEFAULT_READ_TIMEOUT_MS.toLong() else request.timeoutMs.toLong()
-        return withTimeoutOrNull(timeoutMs) { exchange(request) }
+        if (request.timeoutMs == 0u) return exchange(request, idleTimeoutMs = DEFAULT_READ_TIMEOUT_MS.toLong())
+        val timeoutMs = request.timeoutMs.toLong()
+        return withTimeoutOrNull(timeoutMs) { exchange(request, idleTimeoutMs = null) }
             ?: throw TransportError.Timeout("timed out after $timeoutMs ms")
     }
 
-    private suspend fun exchange(request: HttpRequest): HttpResponse = suspendCancellableCoroutine { continuation ->
-        val body = ByteArrayOutputStream()
-        val target = request.downloadTo?.let(::File)
-        var file: FileOutputStream? = null
-        var saved = 0L
-        var redirect: UrlResponseInfo? = null
+    private suspend fun exchange(request: HttpRequest, idleTimeoutMs: Long?): HttpResponse = coroutineScope {
+        val watchdogRef = AtomicReference<IdleWatchdog?>(null)
+        try {
+            suspendCancellableCoroutine { continuation ->
+                val body = ByteArrayOutputStream()
+                val target = request.downloadTo?.let(::File)
+                var file: FileOutputStream? = null
+                var saved = 0L
+                var redirect: UrlResponseInfo? = null
+                val settled = AtomicBoolean(false)
 
-        fun closeFile() {
-            val stream = file ?: return
-            file = null
-            runCatching { stream.close() }
-        }
-
-        fun cleanup() {
-            closeFile()
-            target?.delete()
-        }
-
-        fun failWrite(e: IOException, r: UrlRequest? = null) {
-            cleanup()
-            r?.cancel()
-            if (continuation.isActive) {
-                continuation.resumeWithException(TransportError.Other("${e::class.java.simpleName}: ${e.message}"))
-            }
-        }
-
-        fun answer(info: UrlResponseInfo, whole: Boolean) {
-            if (whole) {
-                val stream = file
-                file = null
-                try {
-                    stream?.close()
-                } catch (e: IOException) {
-                    failWrite(e)
-                    return
+                fun closeFile() {
+                    val stream = file ?: return
+                    file = null
+                    runCatching { stream.close() }
                 }
-            } else {
-                closeFile()
-            }
-            if (!continuation.isActive) {
-                if (whole) target?.delete()
-                return
-            }
-            val host = request.url.substringAfter("://").substringBefore('/')
-            if (protocols.put(host, info.negotiatedProtocol) != info.negotiatedProtocol) {
-                Log.info("http", "engine protocol", fields = mapOf("host" to host, "protocol" to info.negotiatedProtocol))
-            }
-            // As AndroidHttp: the body is already decoded, so its encoding and length go.
-            val decoded = whole && info.headers.asList.any { it.key.equals("content-encoding", true) }
-            val headers = info.headers.asList
-                .filterNot { decoded && (it.key.equals("content-encoding", true) || it.key.equals("content-length", true)) }
-                .map { Header(it.key, it.value) }
-            val saving = target != null && whole
-            continuation.resume(HttpResponse(info.httpStatusCode.toUShort(), headers, request.url, if (saving) ByteArray(0) else body.toByteArray(), if (saving) saved.toULong() else null))
-        }
 
-        val callback = object : UrlRequest.Callback {
-            override fun onRedirectReceived(r: UrlRequest, info: UrlResponseInfo, location: String) {
-                redirect = info
-                r.cancel()
-            }
+                fun cleanup() {
+                    closeFile()
+                    target?.delete()
+                }
 
-            override fun onResponseStarted(r: UrlRequest, info: UrlResponseInfo) {
-                if (target != null) {
-                    try {
-                        file = FileOutputStream(target)
-                    } catch (e: IOException) {
-                        failWrite(e, r)
-                        return
+                fun failWrite(e: IOException, r: UrlRequest? = null) {
+                    watchdogRef.get()?.stop()
+                    cleanup()
+                    r?.cancel()
+                    if (settled.compareAndSet(false, true) && continuation.isActive) {
+                        continuation.resumeWithException(TransportError.Other("${e::class.java.simpleName}: ${e.message}"))
                     }
                 }
-                r.read(ByteBuffer.allocateDirect(64 * 1024))
-            }
 
-            override fun onReadCompleted(r: UrlRequest, info: UrlResponseInfo, buffer: ByteBuffer) {
-                buffer.flip()
-                val stream = file
-                if (stream != null) {
-                    try {
-                        val channel = stream.channel
-                        while (buffer.hasRemaining()) {
-                            val written = channel.write(buffer)
-                            if (written <= 0) throw IOException("short write to download file")
-                            saved += written
+                fun answer(info: UrlResponseInfo, whole: Boolean) {
+                    watchdogRef.get()?.stop()
+                    if (whole) {
+                        val stream = file
+                        file = null
+                        try {
+                            stream?.close()
+                        } catch (e: IOException) {
+                            failWrite(e)
+                            return
                         }
-                    } catch (e: IOException) {
-                        failWrite(e, r)
+                    } else {
+                        closeFile()
+                    }
+                    if (!settled.compareAndSet(false, true) || !continuation.isActive) {
+                        if (whole) target?.delete()
                         return
                     }
-                } else {
-                    val remaining = buffer.remaining()
-                    if (body.size() + remaining > MAX_IN_MEMORY_BODY_BYTES) {
-                        failWrite(IOException("response body exceeds $MAX_IN_MEMORY_BODY_BYTES bytes"), r)
-                        return
+                    val host = request.url.substringAfter("://").substringBefore('/')
+                    if (protocols.put(host, info.negotiatedProtocol) != info.negotiatedProtocol) {
+                        Log.info("http", "engine protocol", fields = mapOf("host" to host, "protocol" to info.negotiatedProtocol))
                     }
-                    body.write(ByteArray(remaining).also(buffer::get))
+                    // As AndroidHttp: the body is already decoded, so its encoding and length go.
+                    val decoded = whole && info.headers.asList.any { it.key.equals("content-encoding", true) }
+                    val headers = info.headers.asList
+                        .filterNot { decoded && (it.key.equals("content-encoding", true) || it.key.equals("content-length", true)) }
+                        .map { Header(it.key, it.value) }
+                    val saving = target != null && whole
+                    continuation.resume(HttpResponse(info.httpStatusCode.toUShort(), headers, request.url, if (saving) ByteArray(0) else body.toByteArray(), if (saving) saved.toULong() else null))
                 }
-                buffer.clear()
-                r.read(buffer)
-            }
 
-            override fun onSucceeded(r: UrlRequest, info: UrlResponseInfo) = answer(info, whole = true)
+                val callback = object : UrlRequest.Callback {
+                    override fun onRedirectReceived(r: UrlRequest, info: UrlResponseInfo, location: String) {
+                        watchdogRef.get()?.stop()
+                        redirect = info
+                        r.cancel()
+                    }
 
-            override fun onFailed(r: UrlRequest, info: UrlResponseInfo?, error: HttpException) {
-                cleanup()
-                if (continuation.isActive) continuation.resumeWithException(failure(error))
-            }
+                    override fun onResponseStarted(r: UrlRequest, info: UrlResponseInfo) {
+                        watchdogRef.get()?.reset()
+                        if (target != null) {
+                            try {
+                                file = FileOutputStream(target)
+                            } catch (e: IOException) {
+                                failWrite(e, r)
+                                return
+                            }
+                        }
+                        r.read(ByteBuffer.allocateDirect(64 * 1024))
+                    }
 
-            override fun onCanceled(r: UrlRequest, info: UrlResponseInfo?) {
-                val at = redirect
-                if (at != null) answer(at, whole = false) else cleanup()
+                    override fun onReadCompleted(r: UrlRequest, info: UrlResponseInfo, buffer: ByteBuffer) {
+                        watchdogRef.get()?.reset()
+                        buffer.flip()
+                        val stream = file
+                        if (stream != null) {
+                            try {
+                                val channel = stream.channel
+                                while (buffer.hasRemaining()) {
+                                    val written = channel.write(buffer)
+                                    if (written <= 0) throw IOException("short write to download file")
+                                    saved += written
+                                }
+                            } catch (e: IOException) {
+                                failWrite(e, r)
+                                return
+                            }
+                        } else {
+                            val remaining = buffer.remaining()
+                            if (body.size() + remaining > MAX_IN_MEMORY_BODY_BYTES) {
+                                failWrite(IOException("response body exceeds $MAX_IN_MEMORY_BODY_BYTES bytes"), r)
+                                return
+                            }
+                            body.write(ByteArray(remaining).also(buffer::get))
+                        }
+                        buffer.clear()
+                        watchdogRef.get()?.reset()
+                        r.read(buffer)
+                    }
+
+                    override fun onSucceeded(r: UrlRequest, info: UrlResponseInfo) = answer(info, whole = true)
+
+                    override fun onFailed(r: UrlRequest, info: UrlResponseInfo?, error: HttpException) {
+                        watchdogRef.get()?.stop()
+                        cleanup()
+                        if (settled.compareAndSet(false, true) && continuation.isActive) {
+                            continuation.resumeWithException(failure(error))
+                        }
+                    }
+
+                    override fun onCanceled(r: UrlRequest, info: UrlResponseInfo?) {
+                        watchdogRef.get()?.stop()
+                        val at = redirect
+                        if (at != null) answer(at, whole = false) else cleanup()
+                    }
+                }
+                val builder = engine.newUrlRequestBuilder(request.url, executor, callback)
+                    .setHttpMethod(request.method)
+                    .setCacheDisabled(true)
+                request.headers.forEach { builder.addHeader(it.name, it.value) }
+                if (request.method != "GET" && request.method != "HEAD") {
+                    if (request.body.isNotEmpty()) {
+                        builder.setUploadDataProvider(Upload(request.body) { watchdogRef.get()?.reset() }, executor)
+                    } else if (request.method == "POST" && request.headers.none { it.name.equals("content-length", ignoreCase = true) }) {
+                        builder.addHeader("Content-Length", "0")
+                    }
+                }
+                val call = builder.build()
+                val watchdog = idleTimeoutMs?.let { timeoutMs ->
+                    IdleWatchdog(this@coroutineScope, timeoutMs) {
+                        if (settled.compareAndSet(false, true)) {
+                            call.cancel()
+                            if (continuation.isActive) {
+                                continuation.resumeWithException(TransportError.Timeout("timed out after $timeoutMs ms idle"))
+                            }
+                        }
+                    }
+                }
+                watchdogRef.set(watchdog)
+                continuation.invokeOnCancellation {
+                    settled.set(true)
+                    watchdog?.stop()
+                    call.cancel()
+                }
+                call.start()
+                watchdog?.start()
             }
+        } finally {
+            watchdogRef.get()?.stop()
         }
-        val builder = engine.newUrlRequestBuilder(request.url, executor, callback)
-            .setHttpMethod(request.method)
-            .setCacheDisabled(true)
-        request.headers.forEach { builder.addHeader(it.name, it.value) }
-        if (request.method != "GET" && request.method != "HEAD") {
-            if (request.body.isNotEmpty()) {
-                builder.setUploadDataProvider(Upload(request.body), executor)
-            } else if (request.method == "POST" && request.headers.none { it.name.equals("content-length", ignoreCase = true) }) {
-                builder.addHeader("Content-Length", "0")
-            }
-        }
-        val call = builder.build()
-        continuation.invokeOnCancellation { call.cancel() }
-        call.start()
     }
 
-    private class Upload(private val bytes: ByteArray) : UploadDataProvider() {
+    private class Upload(
+        private val bytes: ByteArray,
+        private val onProgress: () -> Unit = {},
+    ) : UploadDataProvider() {
         private var at = 0
 
         override fun getLength() = bytes.size.toLong()
 
         override fun read(sink: UploadDataSink, buffer: ByteBuffer) {
+            onProgress()
             val n = minOf(buffer.remaining(), bytes.size - at)
             buffer.put(bytes, at, n)
             at += n
@@ -197,6 +243,7 @@ class AndroidHttpEngine(context: Context) : HttpClient {
         }
 
         override fun rewind(sink: UploadDataSink) {
+            onProgress()
             at = 0
             sink.onRewindSucceeded()
         }
@@ -218,5 +265,67 @@ class AndroidHttpEngine(context: Context) : HttpClient {
                 else -> TransportError.Other(reason)
             }
         }
+    }
+}
+
+/**
+ * Fires [onTimeout] once if [reset] is not called within [timeoutMs]. Calling [reset] extends the
+ * deadline without allocating new coroutines; calling [stop] disarms it permanently.
+ */
+internal class IdleWatchdog(
+    private val scope: CoroutineScope,
+    private val timeoutMs: Long,
+    private val clockMs: () -> Long = { System.nanoTime() / 1_000_000L },
+    private val sleepMs: suspend (Long) -> Unit = ::delay,
+    private val onTimeout: () -> Unit,
+) {
+    private val lock = Any()
+    private var deadlineMs = clockMs() + timeoutMs
+    private var stopped = false
+    private var fired = false
+    private var job: Job? = null
+
+    val timedOut: Boolean get() = synchronized(lock) { fired }
+
+    fun start() {
+        synchronized(lock) {
+            if (stopped || job != null) return
+            deadlineMs = clockMs() + timeoutMs
+            job = scope.launch {
+                while (true) {
+                    val waitMs = synchronized(lock) {
+                        if (stopped) return@launch
+                        val remaining = deadlineMs - clockMs()
+                        if (remaining <= 0L) {
+                            stopped = true
+                            fired = true
+                            0L
+                        } else {
+                            remaining
+                        }
+                    }
+                    if (waitMs == 0L) {
+                        onTimeout()
+                        return@launch
+                    }
+                    sleepMs(waitMs)
+                }
+            }
+        }
+    }
+
+    fun reset() {
+        synchronized(lock) {
+            if (stopped) return
+            deadlineMs = clockMs() + timeoutMs
+        }
+    }
+
+    fun stop() {
+        val toCancel = synchronized(lock) {
+            stopped = true
+            job.also { job = null }
+        }
+        toCancel?.cancel()
     }
 }

@@ -64,6 +64,8 @@ object Docs {
     private val ctx: Context get() = checkNotNull(app) { "Docs.init not called" }
     private var counter = 0
 
+    private val mainLooper: Looper? by lazy { runCatching { Looper.getMainLooper() }.getOrNull() }
+
     /** Every document, in saved order; Compose state pushed from Rust ([AppStore.view]). */
     @Suppress("MemberNameEqualsClassName") // Docs.docs reads as the list it is.
     val docs: List<Doc> get() = AppStore.view.docs
@@ -195,7 +197,8 @@ object Docs {
         }
     }
 
-    fun byId(id: String): Doc? = docs.firstOrNull { it.id == id }
+    fun byId(id: String): Doc? =
+        (if (mainLooper != null && Looper.myLooper() == mainLooper) docs else currentDocs).firstOrNull { it.id == id }
 
     /**
      * The one save for fetched files: [bytes] as [name] (an extension from [mime] is added when
@@ -253,7 +256,7 @@ object Docs {
      */
     suspend fun keep(id: String, source: String, flow: String, name: String, mime: String?, reuse: Boolean = true, fetch: suspend () -> File): Pair<Doc, Boolean> {
         ready.await()
-        if (reuse) byId(id)?.takeIf { withContext(Dispatchers.IO) { exists(it) } }?.let { return it to true }
+        if (reuse) currentDocs.firstOrNull { it.id == id }?.takeIf { withContext(Dispatchers.IO) { exists(it) } }?.let { return it to true }
         val file = fetch()
         return try {
             save(name, mime, file, source, id, flow) to false
@@ -272,7 +275,7 @@ object Docs {
      */
     suspend fun download(context: Context, id: String, source: String, flow: String, reuse: Boolean, link: suspend () -> FileLink): Pair<Doc, Boolean> {
         ready.await()
-        if (reuse) byId(id)?.takeIf { withContext(Dispatchers.IO) { exists(it) } }?.let { return it to true }
+        if (reuse) currentDocs.firstOrNull { it.id == id }?.takeIf { withContext(Dispatchers.IO) { exists(it) } }?.let { return it to true }
         val l = link()
         val fileName = fileNameOf(l.name, l.mime)
         val mime = mimeOf(fileName, l.mime)

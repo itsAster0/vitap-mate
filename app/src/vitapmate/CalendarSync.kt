@@ -34,6 +34,7 @@ import vitapmate.core.CalendarRow
 import vitapmate.core.SettingChange
 import vitapmate.core.SyncEvent
 import vitapmate.data.AppCore
+import vitapmate.data.AppStore
 import vitapmate.data.offMain
 import vitapmate.data.Foreground
 import vitapmate.data.Settings
@@ -70,7 +71,8 @@ object CalendarSync {
 
     /** Brings the calendar in step with the cache; off (and logged) once the permission is gone. */
     suspend fun sync(context: Context, flowName: String = "calendar.sync", unattended: Boolean = false) {
-        if (!Settings.current.calendarSync) return
+        attempt { Settings.awaitLoaded() }.onFailure { return }
+        if (!AppStore.flow.value.settings.calendarSync) return
         val app = context.applicationContext
         flow(flowName, unattended) { f ->
             offMain("calendar", "sync", f) {

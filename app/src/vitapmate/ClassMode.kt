@@ -19,6 +19,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import vitapmate.core.SettingChange
 import vitapmate.data.AppCore
+import vitapmate.data.AppStore
 import vitapmate.data.offMain
 import vitapmate.data.Foreground
 import vitapmate.data.Settings
@@ -57,8 +58,8 @@ object ClassMode {
         if (!supported()) return
         flow(flowName) { f ->
             val app = context.applicationContext
-            Settings.load(app)
-            val on = Settings.current.classMode
+            Settings.ensureLoaded(app)
+            val on = AppStore.flow.value.settings.classMode
             val at = clockMs()
             val now = offMain("classmode", "timetable", f) { AppCore.await().now(f, at) }
             now?.let { offMain("classmode", "alarm", f) { LiveUpdates.alarm(app, it, at) } }
