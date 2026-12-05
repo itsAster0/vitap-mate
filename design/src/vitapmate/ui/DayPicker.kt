@@ -5,10 +5,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import vitapmate.data.DAY_MS
 
-/**
- * A day in [range] (epoch days) from the M3 date picker. Picking a day picks it and closes, unless
- * [setButton] is given: then a Set button with that modifier does.
- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DayPicker(day: Int, range: IntRange, onDismiss: () -> Unit, modifier: Modifier = Modifier, setButton: Modifier? = null, onPick: (Int) -> Unit) {

@@ -5,11 +5,9 @@ import androidx.compose.material3.*
 import androidx.compose.ui.draw.clip
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
-import kotlinx.coroutines.launch
 import vitapmate.core.Meal
 import vitapmate.core.MealWindow
 import vitapmate.data.MessTimings
-import vitapmate.observability.Log
 import vitapmate.observability.logAction
 import vitapmate.ui.LocalContentPadding
 import vitapmate.ui.Space
@@ -23,14 +21,12 @@ import androidx.compose.foundation.shape.*
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 
-/** Start of each meal, breakfast to dinner: "7:15 · 12:30 · 4:30 · 7:15" (Settings' line). */
 @Composable
 fun messTimingsSummary(): String {
     val h24 = is24Hour()
     return Meal.entries.joinToString(" · ") { clock(MessTimings.windows[it.ordinal].start, h24).substringBefore(' ') }
 }
 
-/** Settings → Mess Timings: each meal's serving hours, which mark the meal on now in the mess menu. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun MessTimingsSheet(onDismiss: () -> Unit) {
@@ -45,7 +41,6 @@ fun MessTimingsSheet(onDismiss: () -> Unit) {
         CompositionLocalProvider(LocalContentPadding provides PaddingValues()) {
             Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = Space.xl).padding(bottom = Space.md)) {
                 Text("Mess timings", Modifier.padding(bottom = Space.lg), style = MaterialTheme.typography.headlineSmallEmphasized)
-                // One joined block: each meal with its icon and its start – end as a joined pair.
                 Column(Modifier.clip(MaterialTheme.shapes.extraLarge), verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
                     Meal.entries.forEach { meal ->
                         Row(
@@ -94,7 +89,6 @@ fun MessTimingsSheet(onDismiss: () -> Unit) {
     }
 }
 
-/** One end of a meal's joined start – end pair: the [start] one rounds its outer left side, the end one its right. */
 @Composable
 private fun TimeButton(label: String, tag: String, start: Boolean, onClick: () -> Unit) {
     val outer = 20.dp

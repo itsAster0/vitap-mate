@@ -29,20 +29,13 @@ import vitapmate.ui.ScrollToTopOnReselect
 import vitapmate.ui.Space
 import vitapmate.ui.rememberSyncedPager
 
-/** The three views, as the Flutter app's Grades, Grade History and GPA Planner pages. */
 private enum class View { Semester, History, Planner }
 
-/**
- * Grades (log src `ui.grades`): Semester / History / Planner over a pager (swipe or tap). The
- * grade history (`page.grade_history`, per account) is read here for all three: the semester's
- * GPA takes its credits, the planner its CGPA. Tapping the tab again scrolls the visible list up.
- */
 @Composable
 fun GradesScreen() {
     val history = rememberPage<GradeHistory>(PageId.GradeHistory)
     val scope = rememberCoroutineScope()
     var view by rememberSaveable { mutableStateOf(View.Semester) }
-    // The semester shown on this visit; empty: the picked one (or the one before while it has no grades).
     var viewed by remember(SemesterChoice.selected) { mutableStateOf("") }
     var expanded by rememberSaveable { mutableStateOf(listOf<String>()) }
     var historyOpen by rememberSaveable { mutableStateOf(listOf<String>()) }

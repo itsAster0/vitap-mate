@@ -45,15 +45,8 @@ import vitapmate.ui.nums
 import vitapmate.ui.rememberSyncedPager
 import vitapmate.ui.labelSmallSemiBold
 
-/** The course sheet's tabs. */
 private enum class DetailTab(val label: String) { Overview("Overview"), Calculator("Calculator") }
 
-/**
- * One course, inside [CourseSheet] (with [title]) or as a pushed detail screen ([title] null; the
- * app bar holds it). [key] is [AttendanceCourse.key], enough to reload after process death;
- * `page.attendance_detail` (the saved history first, then VTOP), in two tabs over a pager:
- * Overview (percentage, counts, [Insights], every class day by day) and [Calculator].
- */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun CourseDetail(key: String, title: String? = null) {
@@ -113,7 +106,6 @@ internal fun CourseDetail(key: String, title: String? = null) {
             if (!insights) {
                 Overview(detail, insights = false)
             } else {
-                // A swipe that lands on the other tab selects it.
                 val pager = rememberSyncedPager(DetailTab.entries, tab) { landed ->
                     tab = landed
                     flow("attendance.detail.tab") { id -> Log.info("ui.attendance", "tab ${landed.name.lowercase()} (swipe)", id, mapOf("tab" to landed.name.lowercase(), "by" to "swipe", "course" to course.key)) }
@@ -146,7 +138,6 @@ internal fun CourseDetail(key: String, title: String? = null) {
     }
 }
 
-/** The Overview tab: hero, counts, every class by month, the data's age. */
 @Composable
 private fun Overview(detail: AttendanceDetail, insights: Boolean) {
     val course = detail.course
@@ -169,11 +160,6 @@ private fun Overview(detail: AttendanceDetail, insights: Boolean) {
     }
 }
 
-/**
- * Where the course stands, on the standing's quiet fill: code, faculty and kind; the percentage
- * very large beside the advice or debarment and the standing; the line with its 75% mark; then
- * attended, missed and held (labs in sessions) as connected cells.
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun Hero(course: AttendanceCourse, insights: Boolean, over: Boolean) {
@@ -240,7 +226,6 @@ private fun Hero(course: AttendanceCourse, insights: Boolean, over: Boolean) {
                 showThreshold = insights,
             )
             if (insights) {
-                // "75%" centred under the tick.
                 Text(
                     "75%",
                     Modifier.fillMaxWidth().padding(top = 2.dp, bottom = Space.lg).layout { m, c ->

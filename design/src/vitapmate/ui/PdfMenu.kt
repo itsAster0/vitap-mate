@@ -17,11 +17,6 @@ import vitapmate.observability.Log
 import vitapmate.observability.flow
 import vitapmate.data.attempt
 
-/**
- * The menu a long press on the account button opens on a feature with [Feature.pdf]: the page as
- * a PDF, shared or printed. [build] makes the file off the main thread from what the app has
- * saved, or null when there is nothing yet. Flow and test tag `<feature>.pdf`, log src `ui.<feature>`.
- */
 @Composable
 fun PdfMenu(feature: String, open: Boolean, onDismiss: () -> Unit, build: suspend (context: Context, flow: String) -> File?) {
     val context = LocalContext.current

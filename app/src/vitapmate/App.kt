@@ -44,11 +44,6 @@ import vitapmate.ui.PageHost
 import vitapmate.ui.Route
 import vitapmate.ui.ToastHost
 
-/**
- * Rust's [AppPhase] ([AppStore]), following who is signed in: signed out, the login screen;
- * signed in without a semester picked: [ChooseSemester] (the first time, [Onboarding] after it);
- * then the shell. Any screen's "Details" opens a flow here.
- */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun App() {
@@ -56,7 +51,6 @@ fun App() {
     val user = session.user
     val signedIn = user != null
     val nav = rememberNav()
-    // Signed out (here, or the saved account gone): the login screen, on the first tab after.
     LaunchedEffect(signedIn) {
         if (!signedIn && session !is AppPhase.Booting) nav.goTab(navTabs.first())
     }
@@ -82,7 +76,6 @@ fun App() {
             nav.push(Route.Screen(INSIGHTS_SETTING))
         }
     }
-    // Update priority 5: nothing of the app until it's updated.
     if (PlayUpdate.blocked) return UpdateRequired()
     val settingsEnv = remember {
         SettingsEnv(
@@ -138,7 +131,6 @@ fun App() {
                     // Rust's status moves the app on once signed in; addresses a sign-out couldn't
                     // leave (offline) are left now, not at the next start.
                     LoginScreen { AppCore.leaveOldForwarding() }
-                    // Signed out, the only screen over the login is a flow opened from "Details".
                     (nav.top as? Route.FlowLog)?.let {
                         BackHandler { nav.pop() }
                         FlowScreen(it.flow)
@@ -158,7 +150,6 @@ fun App() {
     }
 }
 
-/** The signed-in username, for the avatar; null signed out. */
 private val AppPhase.user: String?
     get() = when (this) {
         AppPhase.Booting, is AppPhase.BootFailed, AppPhase.SignedOut -> null
@@ -168,7 +159,6 @@ private val AppPhase.user: String?
         is AppPhase.Ready -> user
     }
 
-/** Android splash style resource for each [AppIcon]. */
 internal fun splashStyleOf(icon: AppIcon): Int = when (icon) {
     AppIcon.Yellow -> 0
     AppIcon.Orange -> R.style.Splash_Orange

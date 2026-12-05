@@ -36,7 +36,6 @@ import vitapmate.observability.StateDump
 import vitapmate.observability.Unattended
 import vitapmate.observability.flow
 
-/** Bumped when the saved account changes (Account, Developer): Settings reads the username again. */
 var accountVersion by mutableIntStateOf(0)
 
 /**
@@ -74,7 +73,6 @@ private object AppEventsBridge : AppEvents {
     override fun isFlowUnattended(flow: String): Boolean = flow in Unattended.ids
 }
 
-/** [block] with the [Core] on [Dispatchers.IO], in flow [name] (its id is [block]'s second argument). */
 suspend fun <T> coreFlow(name: String, block: suspend (Core, String) -> T): T =
     flow(name) { id -> withContext(Dispatchers.IO) { block(AppCore.await(), id) } }
 
@@ -85,13 +83,8 @@ object AppCore {
     private val started = AtomicBoolean(false)
     @Volatile private var systemPort: AndroidSystemPort? = null
 
-    /** The app's part of what Rust asks of the platform ([PlatformCleanup]), past the core's own. */
     @Volatile var onPlatformCleanup: ((PlatformCleanup) -> Unit)? = null
 
-    /**
-     * Starts creating the core, attaches the Inspector to the log files and, in debuggable
-     * builds, registers the state dump (`vitapmate.DUMP`); later calls do nothing.
-     */
     fun start(context: Context) {
         // The activity, FCM, WorkManager and widgets each call this, on their own threads.
         if (!started.compareAndSet(false, true)) return
@@ -112,15 +105,14 @@ object AppCore {
                 // Cold-start .so load, settings.json and SharedPreferences migration stay off Main.
                 Settings.load(app)
                 val dir = app.filesDir.path
-                // Logs, the change inbox and Activity history live in the cache folder, which
-                // the student can clear; older versions kept them in files/.
+                // Migrate logs and history from files/ to cache/ so users can clear them.
                 File(app.filesDir, "logs").deleteRecursively()
                 for (name in listOf("changes.json", "activity.jsonl")) {
                     val old = File(app.filesDir, name)
                     if (old.exists() && !File(app.cacheDir, name).exists()) old.renameTo(File(app.cacheDir, name)) else old.delete()
                 }
                 obsInit(app.cacheDir.path)
-                // Debuggable: Developer → Chat's servers may apply (never in a release build).
+                // Debuggable builds allow Developer server overrides; never enabled in release.
                 val debuggable = app.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
                 val s = Settings.current
                 val engine = s.httpEngine && !s.inspectTraffic && Build.VERSION.SDK_INT >= 34
@@ -154,9 +146,7 @@ object AppCore {
     }
 
     /**
-     * Rejoins a forwarding address kept from before backend v3, so forwarded OTPs keep coming
-     * after the update. Rust proves the student once (no cookie leaves the phone) and does
-     * nothing after that, so it runs whenever the app is signed in.
+     * Rejoins a legacy forwarding address once (no cookie leaves the phone); no-op afterwards.
      */
     fun keepForwarding(then: suspend () -> Unit = {}) {
         AppScope.launch {
@@ -194,10 +184,8 @@ object AppCore {
         }
     }
 
-    /** The core, once created; throws what creating it threw. */
     suspend fun await(): Core = core.await()
 
-    /** The core if it is up now, for reads that can't wait; null before (or if creating it failed). */
     @OptIn(ExperimentalCoroutinesApi::class)
     fun ready(): Core? = if (core.isCompleted && !core.isCancelled) runCatching { core.getCompleted() }.getOrNull() else null
 }

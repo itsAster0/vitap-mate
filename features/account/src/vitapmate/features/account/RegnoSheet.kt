@@ -31,10 +31,6 @@ import androidx.compose.ui.unit.dp
 import vitapmate.ui.Space
 import vitapmate.ui.AppSheet
 
-/**
- * Rust's active [ConsentAsk.Regno] as the "Share your registration number?" sheet: Share or Not now;
- * swiping it away is no answer. Test tags `regno.*`.
- */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalComposeUiApi::class)
 @Composable
 fun RegnoSheet() {
@@ -94,10 +90,6 @@ fun RegnoSheet() {
     }
 }
 
-/**
- * Account: whether the server may know the registration number ([sharing], read by the page),
- * with a switch; [onChanged] reads it again after a change.
- */
 @Composable
 fun RegnoSharingSetting(sharing: RegnoSharing, onChanged: () -> Unit) {
     val scope = rememberCoroutineScope()

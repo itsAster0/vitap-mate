@@ -34,7 +34,6 @@ import vitapmate.ui.formatDay
 import vitapmate.ui.is24Hour
 import vitapmate.ui.nums
 
-/** One day: where the student last punched, the punches newest first on a timeline, the age. */
 @Composable
 internal fun DayView(data: BiometricDay, isToday: Boolean) {
     val list = rememberLazyListState()
@@ -88,10 +87,6 @@ private fun PunchKind.look(): Look = AppTheme.tones.let { t ->
 
 private fun Punch.at(h24: Boolean) = minute?.let { clock(it, h24) } ?: time
 
-/**
- * Today: inside or out of the last place since its punch; another day: that day's last punch. On
- * that punch's tone, with the day's entries and exits counted.
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun Status(latest: Punch, isToday: Boolean, h24: Boolean, entries: Int, exits: Int, modifier: Modifier = Modifier) {
@@ -125,7 +120,6 @@ private fun Status(latest: Punch, isToday: Boolean, h24: Boolean, entries: Int, 
     }
 }
 
-/** One of [Status]'s two counts. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun Count(label: String, count: Int, modifier: Modifier) {
@@ -135,13 +129,11 @@ private fun Count(label: String, count: Int, modifier: Modifier) {
     }
 }
 
-/** The kind's shaped icon on the day's line, the kind and VTOP's venue, then the time. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun PunchRow(punch: Punch, h24: Boolean, insights: Boolean, first: Boolean, last: Boolean, modifier: Modifier = Modifier) {
     val look = if (insights) punch.kind.look() else Look(AppTheme.tones.accentTone, "PUNCH", Lucide.ScanFace)
     val line = MaterialTheme.colorScheme.outlineVariant
-    // Entry round, exit scalloped, anything else a squircle.
     val shape = if (!insights) CircleShape else when (punch.kind) {
         PunchKind.ENTRY -> CircleShape
         PunchKind.EXIT -> MaterialShapes.Cookie9Sided.toShape()

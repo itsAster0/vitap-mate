@@ -24,11 +24,6 @@ import vitapmate.ui.formatMinutes
 import vitapmate.ui.nums
 import vitapmate.ui.rememberNow
 
-/**
- * The day's focus: the class under way (solid accent, with a large countdown to its end, a wavy
- * progress line and what's next), or the next one (the quiet accent fill, a countdown to it on
- * today, "First class" before the day starts). Another day's first class sits on a neutral card.
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun FocusCard(d: AgendaDay, today: Int, attendance: List<AttendanceCourse>, h24: Boolean, onOpen: (DayClass) -> Unit, insights: Boolean = true) {
@@ -62,7 +57,6 @@ fun FocusCard(d: AgendaDay, today: Int, attendance: List<AttendanceCourse>, h24:
                 d.beforeFirst -> "First class"
                 else -> "Next"
             }
-            // On the solid fill the chip is drawn inverted; on the quiet fill, solid.
             if (live) StatusChip(label, Tone(tones.accent, tones.onAccent, tones.accent)) else StatusChip(label, tones.accentTone, solid = d.isToday)
             Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.Top) {
@@ -125,7 +119,6 @@ fun FocusCard(d: AgendaDay, today: Int, attendance: List<AttendanceCourse>, h24:
     }
 }
 
-/** The class after the current one, in an inset panel of the focus card's own colours. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun UpNext(c: DayClass, minuteNow: Int, h24: Boolean, content: Color, onOpen: () -> Unit) {

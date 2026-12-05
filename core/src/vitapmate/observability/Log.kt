@@ -22,7 +22,6 @@ object Log {
         }
     }
 
-    /** Logs an uncaught exception, with its stack, before the default handler ends the process. */
     fun catchUncaught() {
         val default = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, e ->

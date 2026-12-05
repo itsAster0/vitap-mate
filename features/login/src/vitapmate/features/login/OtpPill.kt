@@ -12,7 +12,6 @@ import com.composables.icons.lucide.ShieldCheck
 import vitapmate.ui.Space
 import vitapmate.ui.nums
 
-/** The collapsed OTP prompt: "OTP · 2:41", or "OTP expired · Resend"; tapping it reopens the sheet. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun OtpPill(challenge: OtpChallenge, onClick: () -> Unit, modifier: Modifier = Modifier) {

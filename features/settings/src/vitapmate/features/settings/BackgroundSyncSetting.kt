@@ -35,7 +35,6 @@ import vitapmate.ui.GroupSegment
 import vitapmate.ui.ItemSwitch
 import vitapmate.ui.ListGroup
 
-/** Why background sync is paused, while it is on (also in Settings' "Needs you"); null otherwise. */
 fun syncPaused(syncAvailable: Boolean): String? = AppStore.view.syncPaused?.takeIf { Settings.current.backgroundSync && syncAvailable }
 
 private fun syncSummary(available: Boolean, on: Boolean, paused: String?): String = when {
@@ -45,13 +44,6 @@ private fun syncSummary(available: Boolean, on: Boolean, paused: String?): Strin
     else -> "Check VTOP in the background and notify you of updates"
 }
 
-/**
- * "Check for changes" (background sync) as one status card: the switch row, then [details] (how
- * the last run went, when the next is due) given whether it is on; the accent tone when on, warning
- * when paused, neutral when off. Until OTP auto-fill works (nobody can type the code in the
- * background) the switch is greyed and a button opens the OTP auto-fill sheet. Turning it on asks
- * for the notification permission (Android 13+).
- */
 @Composable
 fun BackgroundSyncSetting(details: @Composable ColumnScope.(on: Boolean) -> Unit) {
     val context = LocalContext.current
@@ -97,10 +89,6 @@ fun BackgroundSyncSetting(details: @Composable ColumnScope.(on: Boolean) -> Unit
     if (otpSheet) env.otpAutofillSheet { otpSheet = false }
 }
 
-/**
- * Under "Check for changes": how often it checks and which changes it tells about; greyed, with
- * a note, while it is off.
- */
 @Composable
 fun SyncOptions() {
     val context = LocalContext.current

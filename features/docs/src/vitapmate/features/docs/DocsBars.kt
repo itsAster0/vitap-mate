@@ -20,8 +20,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.ArrowUpDown
 import com.composables.icons.lucide.Check
-import com.composables.icons.lucide.File
-import com.composables.icons.lucide.Image
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Search
 import com.composables.icons.lucide.X
@@ -34,7 +32,6 @@ import vitapmate.ui.Radii
 import vitapmate.ui.Space
 import vitapmate.ui.Corners
 
-/** Selection mode's bar in place of the count: how many, select all, share, delete, and the actions for one. */
 @Composable
 internal fun SelectionBar(count: Int, allShown: Boolean, onClear: () -> Unit, onAll: () -> Unit, onShare: () -> Unit, onDelete: () -> Unit, onMore: (() -> Unit)?) {
     val danger = AppTheme.tones.danger
@@ -51,7 +48,6 @@ internal fun SelectionBar(count: Int, allShown: Boolean, onClear: () -> Unit, on
     }
 }
 
-/** One chip per kind in Docs, with All; picking one shows only that kind. */
 @Composable
 internal fun KindChips(kinds: List<DocKind>, picked: DocKind?, onPick: (DocKind?) -> Unit) {
     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = Space.xs).testTag("docs.kinds")) {

@@ -10,7 +10,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 
-/** Nothing to show (e.g. nothing posted yet): icon in an expressive shape, title, message, optional action. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun EmptyView(

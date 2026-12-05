@@ -41,7 +41,6 @@ internal const val MAX_IN_MEMORY_BODY_BYTES = 16 * 1024 * 1024
 /** Default per-read socket timeout when Rust leaves `timeoutMs == 0u`. */
 internal const val DEFAULT_READ_TIMEOUT_MS = 30_000
 
-/** Single-hop HTTP stack used behind [AndroidNetPort]. */
 internal interface HttpClient {
     suspend fun send(request: HttpRequest): HttpResponse
 }
@@ -180,7 +179,6 @@ class AndroidHttp(private val inspectProxy: String?, private val inspectCas: Lis
             return Proxy(Proxy.Type.HTTP, InetSocketAddress.createUnresolved(host, port))
         }
 
-        /** The system CAs plus [pems] as extra anchors. */
         fun trustManager(pems: List<String>): X509TrustManager {
             fun manager(store: KeyStore?) = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm())
                 .apply { init(store) }.trustManagers.filterIsInstance<X509TrustManager>().first()

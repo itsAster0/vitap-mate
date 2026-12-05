@@ -44,12 +44,10 @@ object Settings {
         gate.getOrNull()?.let { AppStore.settings(it.get()) }
     }
 
-    /** Enqueues [change] for Rust's [SettingsStore] in FIFO order off the main thread. */
     fun set(change: SettingChange) {
         writerScope.launch { writeChange(change) }
     }
 
-    /** Applies [change] to Rust's [SettingsStore] off the main thread and suspends until written. */
     suspend fun apply(change: SettingChange) {
         withContext(writerDispatcher) { writeChange(change) }
     }
@@ -63,12 +61,10 @@ object Settings {
             .onFailure { Log.warn("settings", "write failed: ${it::class.simpleName}") }
     }
 
-    /** Suspends until [load] finishes, or rethrows the failure if loading failed. */
     suspend fun awaitLoaded() {
         gate.await()
     }
 
-    /** Loads settings on [Dispatchers.IO] if not yet loaded, suspending until ready. */
     suspend fun ensureLoaded(context: Context) {
         gate.ensureLoaded { openStore(context) }
     }
@@ -112,7 +108,7 @@ object Settings {
         return s
     }
 
-    /** Values older versions kept in other SharedPreferences ([legacyPrefKeys]): to Rust once, then removed. */
+    /** Migrates legacy SharedPreferences keys ([legacyPrefKeys]) into Rust once, then clears them. */
     private fun importLegacy(app: Context, s: SettingsStore) {
         val found = legacyPrefKeys().mapNotNull { key ->
             val (file, name) = key.split('/', limit = 2)
@@ -129,7 +125,6 @@ object Settings {
             .onFailure { Log.warn("settings", "legacy import failed: ${it::class.simpleName}") }
     }
 
-    /** Every value, for the state dump. */
     fun snapshot(): Map<String, Any?> = AppStore.flow.value.let { view ->
         val s = view.settings
         mapOf(

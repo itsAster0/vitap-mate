@@ -14,7 +14,6 @@ import com.composables.icons.lucide.BookOpenCheck
 import com.composables.icons.lucide.Lucide
 import vitapmate.ui.Space
 
-/** "2 days to prepare" as a pill on a dashed line, between two exam days. */
 @Composable
 internal fun GapRow(days: Int, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme

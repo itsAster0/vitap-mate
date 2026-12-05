@@ -47,14 +47,12 @@ private fun PathBuilder.circle(cx: Float, cy: Float, r: Float) {
     close()
 }
 
-/** Solid calendar matching Lucide.CalendarDays: filled header + body with knocked-out day dots. */
 private val FilledCalendarDays: ImageVector by lazy {
     icon24("FilledCalendarDays") {
         path(stroke = Black, strokeLineWidth = 2.2f, strokeLineCap = StrokeCap.Round) {
             moveTo(8f, 2f); verticalLineTo(5.5f)
             moveTo(16f, 2f); verticalLineTo(5.5f)
         }
-        // Header band.
         path(fill = Black) {
             moveTo(5f, 4f)
             horizontalLineTo(19f)
@@ -65,7 +63,6 @@ private val FilledCalendarDays: ImageVector by lazy {
             arcTo(2.2f, 2.2f, 0f, false, true, 5f, 4f)
             close()
         }
-        // Body with knocked-out 3×2 day dots.
         path(fill = Black, pathFillType = PathFillType.EvenOdd) {
             moveTo(2.8f, 10.6f)
             horizontalLineTo(21.2f)
@@ -83,7 +80,6 @@ private val FilledCalendarDays: ImageVector by lazy {
     }
 }
 
-/** Solid person with bold checkmark matching Lucide.UserCheck. */
 private val FilledUserCheck: ImageVector by lazy {
     icon24("FilledUserCheck") {
         path(fill = Black) { circle(9f, 7f, 4.3f) }
@@ -107,7 +103,6 @@ private val FilledUserCheck: ImageVector by lazy {
     }
 }
 
-/** Four solid rounded tiles matching Lucide.LayoutGrid. */
 private val FilledLayoutGrid: ImageVector by lazy {
     icon24("FilledLayoutGrid") {
         path(fill = Black) {
@@ -119,7 +114,6 @@ private val FilledLayoutGrid: ImageVector by lazy {
     }
 }
 
-/** Solid rounded chart bars over an L-axis matching Lucide.ChartColumn. */
 private val FilledChartColumn: ImageVector by lazy {
     icon24("FilledChartColumn") {
         path(stroke = Black, strokeLineWidth = 2.2f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round) {
@@ -135,7 +129,6 @@ private val FilledChartColumn: ImageVector by lazy {
     }
 }
 
-/** Solid cap diamond and base band matching Lucide.GraduationCap. */
 private val FilledGraduationCap: ImageVector by lazy {
     icon24("FilledGraduationCap") {
         path(fill = Black) {
@@ -162,7 +155,6 @@ private val FilledGraduationCap: ImageVector by lazy {
     }
 }
 
-/** Solid twin open pages matching Lucide.BookOpenText. */
 private val FilledBookOpen: ImageVector by lazy {
     icon24("FilledBookOpen") {
         path(fill = Black) {
@@ -192,7 +184,6 @@ private val FilledBookOpen: ImageVector by lazy {
     }
 }
 
-/** Solid calendar with clock badge matching Lucide.CalendarClock. */
 private val FilledCalendarClock: ImageVector by lazy {
     icon24("FilledCalendarClock") {
         path(stroke = Black, strokeLineWidth = 2.2f, strokeLineCap = StrokeCap.Round) {
@@ -209,7 +200,6 @@ private val FilledCalendarClock: ImageVector by lazy {
             arcTo(2.2f, 2.2f, 0f, false, true, 5f, 4f)
             close()
         }
-        // Lower-left calendar body, leaving room for the clock badge.
         path(fill = Black) {
             moveTo(2.8f, 10.5f)
             horizontalLineTo(12f)
@@ -218,7 +208,6 @@ private val FilledCalendarClock: ImageVector by lazy {
             arcTo(2.2f, 2.2f, 0f, false, true, 2.8f, 19.6f)
             close()
         }
-        // Solid clock circle with knocked-out hands.
         path(fill = Black, pathFillType = PathFillType.EvenOdd) {
             circle(16.4f, 16.4f, 5.6f)
             roundRect(15.6f, 13.3f, 1.6f, 3.9f, 0.8f)
@@ -227,7 +216,6 @@ private val FilledCalendarClock: ImageVector by lazy {
     }
 }
 
-/** Fallback: derives a bolder duotone-filled ImageVector from any stroke-only Lucide icon. */
 private fun autoFilledIcon(icon: ImageVector): ImageVector {
     val builder = ImageVector.Builder(
         name = "${icon.name}.filled",

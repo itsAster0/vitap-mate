@@ -124,7 +124,6 @@ class MainActivity : ComponentActivity() {
         received(intent)
     }
 
-    /** A file shared with (or opened in) the app: read as a mess menu, else kept in Docs. With several, the first. */
     private fun received(intent: Intent?) {
         val uri = when (intent?.action) {
             Intent.ACTION_VIEW -> intent.data
@@ -137,10 +136,8 @@ class MainActivity : ComponentActivity() {
         MessImport.shared(uri)
     }
 
-    /** A change notification ([OPEN_INBOX]) or a launcher shortcut (a feature id) was tapped: the shell opens it. */
     private fun opened(intent: Intent?) {
         val open = intent?.getStringExtra(OPEN) ?: return
-        // A connected app's session request from the notification: asked once the app shows.
         if (open == OPEN_SESSION_REQUEST) {
             val requestId = intent.getStringExtra(ITEM) ?: return
             val expiresAtMs = intent.getLongExtra(EXPIRES_AT, -1L).takeIf { it > 0L }
@@ -169,7 +166,6 @@ class MainActivity : ComponentActivity() {
         Foreground.started()
         super.onStart()
         Push.onForeground(applicationContext)
-        // The calendar from the cache, if it is on.
         AppScope.launch { CalendarSync.sync(applicationContext) }
     }
 
@@ -181,9 +177,7 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         Foreground.stopped()
-        // Picks up a timetable, attendance or exams refreshed in the app.
         AppScope.launch { Widgets.refresh(applicationContext) }
-        // And outing pages fetched in it; the class update follows a changed timetable.
         AppScope.launch { LiveUpdates.refresh(applicationContext, "live.leave"); LiveUpdates.outings(applicationContext, "live.leave") }
         AppScope.launch { ClassMode.refresh(applicationContext, "classmode.leave") }
     }

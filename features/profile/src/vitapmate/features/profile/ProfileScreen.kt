@@ -25,11 +25,6 @@ import vitapmate.ui.rememberSyncedPager
 
 private enum class Tab { Profile, Mentor }
 
-/**
- * The profile (`page.profile`, log src `ui.profile`): the cached copy first, then VTOP; not per
- * semester. Profile and Mentor over a pager synced with a connected choice. Only counts are
- * logged, never a name, number or address.
- */
 @Composable
 fun ProfileScreen() {
     val page = rememberPage<Profile>(PageId.Profile)

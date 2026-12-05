@@ -14,7 +14,6 @@ import vitapmate.ui.Space
 
 private val SHOWN = listOf(CalendarMark.HOLIDAY, CalendarMark.EXAM, CalendarMark.LAB_FAT, CalendarMark.NO_CLASSES, CalendarMark.SPECIAL)
 
-/** What each band colour on the grid means: a chip per mark in its tone, outlined only for days off. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun Legend(modifier: Modifier = Modifier) {
@@ -25,7 +24,6 @@ fun Legend(modifier: Modifier = Modifier) {
     ) {
         SHOWN.forEach { mark ->
             val tone = markTone(mark) ?: return@forEach
-            // A chip in the mark's tone; days off hollow, outlined.
             Row(
                 Modifier.background(if (hollow(mark)) Color.Transparent else tone.subtle, CircleShape)
                     .then(if (hollow(mark)) Modifier.border(1.dp, tone.base, CircleShape) else Modifier)

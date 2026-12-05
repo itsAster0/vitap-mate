@@ -35,14 +35,8 @@ import vitapmate.ui.formatDay
 import vitapmate.data.SemesterChoice
 import vitapmate.ui.SemesterPicker
 
-/**
- * The academic calendar (`page.calendar`, log src `ui.calendar`, flows `calendar.open`,
- * `calendar.refresh`, `calendar.month`, `calendar.day`; state dump key `calendar`): what is left
- * of the semester, a month grid to swipe through, and the shown month's events.
- */
 @Composable
 fun CalendarScreen() {
-    // A semester shown on this visit only (empty: the app's pick, also after a pick elsewhere).
     var viewed by remember(SemesterChoice.selected) { mutableStateOf("") }
     val page = rememberPage<AcademicCalendar>(PageId.Calendar, item = viewed)
     Column(Modifier.fillMaxSize()) {
@@ -74,14 +68,12 @@ fun CalendarScreen() {
 @Composable
 private fun CalendarContent(cal: AcademicCalendar) {
     val months = cal.months
-    // The month holding today; before the semester its first month, after it its last.
     val initial = remember(cal) {
         months.indexOfFirst { m -> cal.today in m.days.first().day..m.days.last().day }
             .takeIf { it >= 0 } ?: if (cal.today < months.first().days.first().day) 0 else months.lastIndex
     }
     val pager = rememberPagerState(initial) { months.size }
     var selected by rememberSaveable { mutableStateOf<Int?>(null) }
-    // How the next page change came about: a swipe unless a button set it.
     var how by remember { mutableStateOf("swipe") }
     val scope = rememberCoroutineScope()
     val month = months[pager.currentPage.coerceIn(months.indices)]

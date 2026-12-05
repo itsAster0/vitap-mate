@@ -18,8 +18,6 @@ import vitapmate.core.WrappedCampus
 import vitapmate.core.WrappedReport
 import vitapmate.ui.Corners
 
-// Outings, campus times, the hostel and moves.
-
 internal fun outingsSlide(r: WrappedReport): Slide? {
     val o = r.outings?.takeIf { it.leaves + it.weekends > 0 } ?: return null
     val trips = o.leaves + o.weekends
@@ -45,10 +43,6 @@ internal fun outingsSlide(r: WrappedReport): Slide? {
     }
 }
 
-/**
- * A day scholar's campus times from the class days added so far: days on campus, the earliest
- * entry and latest return. A hosteller's are on the Hostel slide; adding them is on the outro.
- */
 internal fun campusSlide(r: WrappedReport): Slide? {
     val c = r.campus?.takeIf { it.daysCached > 0 && r.hostel == null } ?: return null
     val tiles = listOf(Tile(Ink.Lab, count(c.daysOnCampus, "day"), "on campus" + (c.earliestEntry?.let { ", from $it" } ?: ""), span = 3))
@@ -70,7 +64,6 @@ internal fun campusSlide(r: WrappedReport): Slide? {
     }
 }
 
-/** Out of the hostel on a class day: hours, the day's out and in runs, and naps. */
 internal fun hostelSlide(r: WrappedReport): Slide? {
     val h = r.hostel ?: return null
     val hours = "${h.outTenths / 10}.${h.outTenths % 10}"
@@ -82,7 +75,6 @@ internal fun hostelSlide(r: WrappedReport): Slide? {
             BigBeside(hours, 104f, "h", gap = 10)
         }
         Txt(190) { H("out of the hostel on a class day", 26f) }
-        // 6 AM to midnight in half hours: runs out in the tone, runs in faint.
         val runs = mutableListOf<Pair<Boolean, Int>>()
         h.outByHalfHour.forEach { out -> if (runs.lastOrNull()?.first == out) runs[runs.lastIndex] = out to runs.last().second + 1 else runs += out to 1 }
         SplitBar(262, 40, runs.map { (out, n) -> Triple("", n.toFloat(), (if (out) ink.shape else ink.text.copy(alpha = 0.16f)) to ink.text) })
@@ -91,7 +83,6 @@ internal fun hostelSlide(r: WrappedReport): Slide? {
                 listOf("6 AM", "noon", "6 PM", "midnight").forEach { Text(it, color = ink.text.copy(alpha = 0.8f), style = type(12f, 600, 0f, 1.2f)) }
             }
         }
-        // The day's edges, from the campus times (the Campus slide's, for a hosteller).
         val edges = listOfNotNull(
             r.campus?.earliestEntry?.let { it to "earliest out of the hostel" },
             r.campus?.latestReturn?.let { it to "latest back" },
@@ -111,12 +102,10 @@ internal fun hostelSlide(r: WrappedReport): Slide? {
     }
 }
 
-/** Floors climbed between classes, rooms punched in, hops between blocks. */
 internal fun movesSlide(r: WrappedReport): Slide? {
     val m = r.moves ?: return null
     return Slide("moves", Ink.Lab, tiles = listOf(Tile(Ink.Lab, "${m.floors}", "floors climbed, ${count(m.rooms, "room")}", span = 3))) {
         val ink = LocalInks.current
-        // A staircase at the top right.
         Shaped(Corners.tile, 262, 196, 84, 44, color = lerp(ink.bg, ink.shape, 0.35f))
         Shaped(Corners.tile, 290, 152, 56, 44, color = lerp(ink.bg, ink.shape, 0.6f))
         Shaped(Corners.tile, 318, 108, 28, 44)
@@ -143,7 +132,6 @@ internal fun movesSlide(r: WrappedReport): Slide? {
     }
 }
 
-/** The biometric slides' note, on screen and on the share image. */
 @Composable
 private fun BiometricNote(y: Int, hostel: Boolean, campus: WrappedCampus?) {
     val color = LocalInks.current.text.copy(alpha = 0.78f)
@@ -160,7 +148,6 @@ private fun BiometricNote(y: Int, hostel: Boolean, campus: WrappedCampus?) {
     }
 }
 
-/** The gauge of days on campus, [ratio] filled. */
 @Composable
 private fun Arc(y: Int, ratio: Float) {
     val ink = LocalInks.current

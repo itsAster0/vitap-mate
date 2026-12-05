@@ -16,12 +16,10 @@ import com.composables.icons.lucide.Check
 import com.composables.icons.lucide.Info
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.X
-import kotlinx.coroutines.launch
 import vitapmate.core.AttendanceCourse
 import vitapmate.core.AttendancePlan
 import vitapmate.core.AttendanceProjection
 import vitapmate.core.projectAttendance
-import vitapmate.observability.Log
 import vitapmate.observability.logAction
 import vitapmate.ui.AppTheme
 import vitapmate.ui.ConnectedChoice
@@ -32,18 +30,10 @@ import vitapmate.ui.AppSheet
 import androidx.compose.foundation.background
 import androidx.compose.ui.unit.dp
 
-/** What a tap on a day marks it as. */
 private enum class Mark { Skip, Attend }
 
 private data class PlannedCourse(val course: AttendanceCourse, val attend: Int, val skip: Int, val projection: AttendanceProjection)
 
-/**
- * "Plan days": the days still to come before each course's next exam (from [outlook]), the next 7
- * as chips or all of them on a month calendar. With Skip or Attend chosen, tapping a day marks it
- * so (again: clears it). Every course with classes
- * on the marked days, with what it attends and misses there, and the percentage VTOP would show
- * after them, like the calculator's What if (unmarked days don't count). Nine tenths of the screen.
- */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalComposeUiApi::class)
 @Composable
 internal fun SkipDaySheet(courses: List<AttendanceCourse>, outlook: Map<String, AttendancePlan>, onDismiss: () -> Unit) {
@@ -84,7 +74,6 @@ internal fun SkipDaySheet(courses: List<AttendanceCourse>, outlook: Map<String, 
                     else -> null
                 }
             }
-            // Same mark again clears the day; the other mark moves it over.
             val toggle = { d: Int ->
                 val state = stateOf(d)
                 skipped = skipped - d
@@ -177,7 +166,6 @@ internal fun SkipDaySheet(courses: List<AttendanceCourse>, outlook: Map<String, 
                 // Held but not on VTOP yet: not counted, so the numbers can still move.
                 val behind = hit.count { (outlook[it.course.key]?.unposted ?: 0) > 0 }
                 if (behind > 0) item("unposted") { UnpostedNote(behind, Modifier.padding(horizontal = Space.lg)) }
-                // Lowest first: the course in most danger leads.
                 items(hit, key = { it.course.key }) { row ->
                     PlanRow(row, outlook[row.course.key]?.unposted ?: 0, Modifier.padding(horizontal = Space.lg))
                 }
@@ -195,10 +183,6 @@ internal fun SkipDaySheet(courses: List<AttendanceCourse>, outlook: Map<String, 
     }
 }
 
-/**
- * One line in the warning tone: [courses] have classes held but not on VTOP yet, which these
- * numbers leave out until they are posted.
- */
 @Composable
 private fun UnpostedNote(courses: Int, modifier: Modifier = Modifier) {
     val tone = AppTheme.tones.warning
@@ -217,10 +201,6 @@ private fun UnpostedNote(courses: Int, modifier: Modifier = Modifier) {
     }
 }
 
-/**
- * A course on the marked days: what it attends and misses (and any classes not posted yet), then
- * "92% → 89%" as VTOP would show it.
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun PlanRow(row: PlannedCourse, unposted: Int, modifier: Modifier = Modifier) {

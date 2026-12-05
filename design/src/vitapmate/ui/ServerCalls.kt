@@ -21,7 +21,6 @@ import vitapmate.data.problemOf
 import vitapmate.observability.Log
 import vitapmate.observability.flow
 
-/** One server read on a screen: loading, failed with what to show, or loaded (kept while it loads again). */
 sealed interface ServerLoad<out T> {
     data object Loading : ServerLoad<Nothing>
 
@@ -30,13 +29,11 @@ sealed interface ServerLoad<out T> {
     data class Ready<T>(val value: T) : ServerLoad<T>
 }
 
-/** The phase after [result]: a failure replaces only a phase with nothing loaded yet. */
 fun <T> ServerLoad<T>.after(result: Result<T>): ServerLoad<T> = result.fold(
     { ServerLoad.Ready(it) },
     { e -> if (this is ServerLoad.Ready) this else ServerLoad.Failed((e as ServerFailure).problem) },
 )
 
-/** The loaded value, if any. */
 val <T> ServerLoad<T>.ready: T? get() = (this as? ServerLoad.Ready)?.value
 
 /**
@@ -63,10 +60,6 @@ class ServerCalls(val name: String, val title: String) {
     }
 }
 
-/**
- * A server change waiting for its confirm dialog: [title] and [text] say what goes, [done] is
- * the toast after it. [call] answers false when the server doesn't offer it yet.
- */
 class ServerConfirm(
     val title: String,
     val text: String,
@@ -77,10 +70,6 @@ class ServerConfirm(
     val call: suspend (Core, String) -> Boolean,
 )
 
-/**
- * One screen's server changes, one at a time ([busy]): [ask] shows a [ServerConfirm] in
- * [Dialog] first; [run] goes straight away (a switch, whose own label says what it does).
- */
 @Stable
 class ServerActions(private val calls: ServerCalls, private val scope: CoroutineScope, private val haptics: Haptics) {
     var asking by mutableStateOf<ServerConfirm?>(null)
@@ -93,7 +82,6 @@ class ServerActions(private val calls: ServerCalls, private val scope: Coroutine
         if (!busy) asking = confirm
     }
 
-    /** [call] as flow `<screen>.<name>`; [onDone] after it worked. */
     fun run(name: String, done: String?, call: suspend (Core, String) -> Boolean, onDone: () -> Unit = {}) {
         if (busy) return
         scope.launch {
@@ -111,7 +99,6 @@ class ServerActions(private val calls: ServerCalls, private val scope: Coroutine
         }
     }
 
-    /** The dialog of [asking]; confirming runs it, then [onDone] with it. */
     @Composable
     fun Dialog(onDone: (ServerConfirm) -> Unit = {}) {
         val confirm = asking ?: return
@@ -137,10 +124,6 @@ fun rememberServerActions(calls: ServerCalls): ServerActions {
     return remember(calls, scope, haptics) { ServerActions(calls, scope, haptics) }
 }
 
-/**
- * The server this app talks to: the developer override (Settings → Developer), else Rust's
- * default, so its address and MCP link follow it.
- */
 @Composable
 fun rememberServer(): String = produceState(defaultServer()) {
     value = orNull { coreFlow("ui.server_url") { c, f -> c.devForwardingServer(f) } }?.ifBlank { null } ?: value

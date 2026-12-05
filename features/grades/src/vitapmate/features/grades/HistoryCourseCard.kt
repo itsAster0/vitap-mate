@@ -20,7 +20,6 @@ import vitapmate.ui.Space
 import vitapmate.ui.nums
 import vitapmate.ui.tappable
 
-/** One graded course: badge, title, code and category, credits; an embedded course expands to its parts. [shape] places it in its run. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun HistoryCourseCard(course: HistoryCourse, expanded: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier, shape: Shape = MaterialTheme.shapes.large) {

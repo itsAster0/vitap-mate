@@ -20,7 +20,6 @@ import androidx.compose.foundation.shape.*
 import androidx.compose.ui.unit.dp
 import vitapmate.ui.AppSheet
 
-/** The address details [GmailCleanup] needs for its two Gmail steps. */
 internal data class CleanupTarget(val sender: String, val address: String, val account: String?)
 
 internal fun Forwarding?.cleanupTarget(): CleanupTarget? = when (this) {
@@ -29,11 +28,6 @@ internal fun Forwarding?.cleanupTarget(): CleanupTarget? = when (this) {
     is Forwarding.Off, null -> null
 }
 
-/**
- * Two-step Gmail clean-up card shown before turning off or deleting a forwarding address:
- * delete the filter for [sender], then remove [address] from Gmail's forwarding settings.
- * Links open in Chrome under [account] when known. Test tag `forwarding.cleanup`.
- */
 @Composable
 internal fun GmailCleanup(sender: String, address: String, account: String? = null) {
     val scheme = MaterialTheme.colorScheme
@@ -43,7 +37,6 @@ internal fun GmailCleanup(sender: String, address: String, account: String? = nu
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(Space.xs)) {
             Text("Clean up Gmail", style = MaterialTheme.typography.titleSmall, color = scheme.onSurface)
-            // Gmail's mobile site, which a phone gets, has no Settings.
             Text("On a phone, first turn on Chrome ⋮ → Desktop site.", style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
         }
         CleanupStep(
@@ -72,7 +65,6 @@ private fun CleanupStep(number: Int, title: String, body: String, linkLabel: Str
     Row(
         horizontalArrangement = Arrangement.spacedBy(Space.md),
         modifier = Modifier.testTag("forwarding.cleanup.step$number").drawBehind {
-            // From under the mark down through the gap to the next step.
             if (!last) {
                 val x = 15.dp.toPx()
                 drawLine(rail, Offset(x, 32.dp.toPx()), Offset(x, size.height + Space.md.toPx()), 2.dp.toPx())
@@ -94,11 +86,6 @@ private fun CleanupStep(number: Int, title: String, body: String, linkLabel: Str
     }
 }
 
-/**
- * Confirmation sheet for turning off or deleting the forwarding address: a danger badge, [title],
- * one line of what happens ([body]), the [GmailCleanup] card when [target] is present, and the
- * joined Cancel / danger confirm buttons.
- */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalComposeUiApi::class)
 @Composable
 internal fun ForwardingConfirmSheet(

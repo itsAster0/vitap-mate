@@ -17,12 +17,6 @@ import vitapmate.ui.ToneBadge
 import vitapmate.ui.formatDay
 import vitapmate.ui.nums
 
-/**
- * One lecture: a date block (month over day; the weekday over "—" when undated), "#3 · TUE" with
- * TODAY / NEXT ([next], on the accent fill) or PLANNED, the topic, and its material as chips
- * ([onMaterial] gets the path; [busy] paths spin). Planned lectures after the next are muted.
- * [shape]: its place in a joined block.
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun LectureCard(

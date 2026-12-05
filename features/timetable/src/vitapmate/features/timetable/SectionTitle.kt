@@ -8,7 +8,6 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 import vitapmate.ui.nums
 
-/** A section's title with an optional count or range on the right. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun SectionTitle(title: String, trailing: String? = null) {

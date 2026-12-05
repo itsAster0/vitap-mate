@@ -3,22 +3,15 @@ package vitapmate.features.vtop
 import org.json.JSONObject
 
 /**
- * Every script the VTOP web view runs, verbatim from the Flutter app's
- * `lib/features/vtop_browser/vtop_webview/vtop_webview_scripts.dart` (plus the inline checks in
- * `vtop_webview_body.dart`). [BRIDGE] maps flutter_inappwebview's `callHandler` onto this app's
- * `window.vitapmate`, so the scripts stay unchanged. None of them reads cookies or form fields.
+ * Scripts injected into the VTOP WebView (none read cookies or form fields).
  *
- * When each runs ([VtopBrowser]): [BRIDGE], [ACTIVITY] and [preferences] at page start, again when
- * the page first draws and when it finishes (Flutter: document start; android.webkit has no
- * document-start hook without androidx.webkit, and every script is safe to run twice);
- * [preferences] again on a menu toggle; [AUTHENTICATED] and the pending menu on the page's
- * `ready`; [CLOSE_OVERLAY], [HOME] and [waitForMenu] on Back / Home / reopening a page;
- * [PAGES] reads the sidebar.
+ * Because `android.webkit` has no document-start hook without `androidx.webkit`, [BRIDGE],
+ * [ACTIVITY], and [preferences] run at page start, first paint, and finish and are idempotent.
  */
 internal object VtopScripts {
     const val ORIGIN = "https://vtop.vitap.ac.in"
 
-    /** flutter_inappwebview's JS API over this app's bridge (`call(handler, argsJson)`). */
+    /** Exposes the JS bridge shim (`callHandler`) over `window.vitapmate.call`. */
     const val BRIDGE = """
 (function() {
   if (location.origin !== 'https://vtop.vitap.ac.in' || !window.vitapmate || window.flutter_inappwebview) return;
@@ -31,10 +24,7 @@ internal object VtopScripts {
 })();
 """
 
-    /**
-     * Not in the Flutter app: reports whether anything in the page is scrolled down, so
-     * pull-to-refresh starts only at the very top (the WebView can't see inner scrolled divs).
-     */
+    /** Reports whether any inner element is scrolled down so pull-to-refresh only starts at the top. */
     const val SCROLL = """
 (function() {
   if (location.origin !== 'https://vtop.vitap.ac.in' || window.__mateScroll) return;
@@ -51,11 +41,9 @@ internal object VtopScripts {
 })();
 """
 
-    /** `vtop_webview_body.dart` `_ready`: a signed-in page with VTOP's sidebar. */
     const val AUTHENTICATED =
         "location.origin === 'https://vtop.vitap.ac.in' && !location.pathname.startsWith('/vtop/login') && !!document.querySelector('a[data-url]')"
 
-    /** `vtopPreferencesScript`. */
     fun preferences(dark: Boolean, compact: Boolean, desktop: Boolean) = """
 (function() {
   if (location.origin !== 'https://vtop.vitap.ac.in') return;
@@ -73,7 +61,7 @@ internal object VtopScripts {
 })();
 """
 
-    /** `vtopActivityScript`: observes activity only (and requests that land on the login page). Request arguments, results and errors are preserved. */
+    /** Observes XHR/fetch activity and login redirects without altering arguments, results, or errors. */
     const val ACTIVITY = """
 (function() {
   if (location.origin !== 'https://vtop.vitap.ac.in' || window.__mateActivity) return;
@@ -121,7 +109,7 @@ internal object VtopScripts {
       notify('activity');
     };
   }
-  // Not in the Flutter app: VTOP's in-place pages are requests, so a session that ran out while
+  // VTOP's in-place pages are XHR/fetch requests, so a session that ran out while
   // browsing shows up only in them: redirected to the login page, or refused (VTOP answers 404
   // when the session behind the page's CSRF token is gone). A refusal is checked by loading
   // /vtop/content, as Rust's session check does: it lands on the login page when signed out.
@@ -182,7 +170,6 @@ internal object VtopScripts {
 })();
 """
 
-    /** `vtopWaitForMenuScript`: clicks the sidebar link to [url] once it is there (10 s). */
     fun waitForMenu(url: String, requestId: String) = """
 (function() {
   if (window.__mateMenuObserver) window.__mateMenuObserver();
@@ -212,7 +199,6 @@ internal object VtopScripts {
 })();
 """
 
-    /** `vtopPagesScript`: every page in VTOP's sidebar, grouped by its sidebar section. */
     const val PAGES = """
 (function() {
   const sidebar = document.getElementById('expandedSideBar');
@@ -231,7 +217,6 @@ internal object VtopScripts {
 })();
 """
 
-    /** `vtopCloseOverlayScript`: closes the top-most VTOP overlay; true when something was closed. */
     const val CLOSE_OVERLAY = """
 (function() {
   const bs = window.bootstrap;
@@ -268,7 +253,6 @@ internal object VtopScripts {
 })();
 """
 
-    /** `vtopHomeScript`: VTOP's in-place Home, without reloading the document. */
     const val HOME = """
 (function() {
   if (typeof window.home !== 'function') return false;
@@ -339,10 +323,7 @@ internal object VtopScripts {
 })();
 """
 
-    /**
-     * Not in the Flutter app: compact's `body { padding }` drops the inline `padding-top` VTOP sets
-     * to clear its fixed navbar, so the page's top (Spotlight) hid under it. Puts it back.
-     */
+    /** Restores VTOP's inline `padding-top` clearance under the fixed navbar in compact mode. */
     private const val KEEP_HEADER_SPACE = """
 (function() {
   const nav = document.querySelector('nav.fixed-top');

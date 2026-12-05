@@ -14,7 +14,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.*
-import java.io.File
 import java.util.concurrent.Executors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
@@ -38,7 +37,6 @@ private class Pdf(fd: ParcelFileDescriptor) : AutoCloseable {
         override fun sizeOf(key: Int, value: Bitmap) = value.byteCount
     }
 
-    /** Width / height of each page. */
     val ratios: List<Float> = (0 until renderer.pageCount).map { i -> renderer.openPage(i).use { it.width.toFloat() / it.height } }
 
     suspend fun page(index: Int, width: Int): Bitmap = cache.get(index)?.takeIf { it.width >= width } ?: withContext(thread) {
@@ -57,7 +55,6 @@ private class Pdf(fd: ParcelFileDescriptor) : AutoCloseable {
     }
 }
 
-/** Every page down a list, pinch to zoom; reopens on the page it was left at. */
 @OptIn(FlowPreview::class)
 @Composable
 internal fun PdfView(doc: Doc, embedded: Boolean, onFailed: (Throwable) -> Unit) {

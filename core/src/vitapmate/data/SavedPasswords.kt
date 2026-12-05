@@ -20,7 +20,6 @@ import vitapmate.observability.flow
  * `password`, never the password.
  */
 object SavedPasswords {
-    /** Offers to save (or update) [username] and [password]; outlives the screen that asks. */
     fun offerSave(context: Context, username: String, password: String) {
         AppScope.launch {
             flow("password.save") { f ->
@@ -35,7 +34,6 @@ object SavedPasswords {
         }
     }
 
-    /** A saved (username, password) the student picks, or null (none saved, dismissed). */
     suspend fun pick(context: Context): Pair<String, String>? = flow("password.pick") { f ->
         try {
             val request = GetCredentialRequest(listOf(GetPasswordOption()), preferImmediatelyAvailableCredentials = true)

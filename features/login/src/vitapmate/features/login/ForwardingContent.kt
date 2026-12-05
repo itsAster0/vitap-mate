@@ -16,17 +16,9 @@ import vitapmate.data.Foreground
 import vitapmate.data.LiveWake
 import vitapmate.observability.Log
 import vitapmate.observability.flow
-import vitapmate.ui.Space
 
-/** While the address waits for Gmail's confirmation, the inbox is checked this often. */
 private const val WAITING_POLL_MS = 5_000L
 
-/**
- * Mail forwarding in the OTP auto-fill sheet (the Flutter app's `MailForwardingPage`): off, a
- * button that makes (or joins) the student's address; then the address with a copy button, the
- * status, Gmail's confirmation once it arrives, the three Gmail steps, Check and Turn off. While
- * waiting for Gmail's mail the inbox is checked every 5 s. Test tags `forwarding.*`.
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun ForwardingContent() {

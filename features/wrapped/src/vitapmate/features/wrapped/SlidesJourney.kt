@@ -15,9 +15,6 @@ import vitapmate.core.WrappedRoiVerdict
 import vitapmate.core.WrappedScoreSource
 import vitapmate.ui.Corners
 
-// Grades over time: did showing up pay off, and the degree journey.
-
-/** "Operating Systems" as "OS", "DBMS Lab" as "DBMS Lab"; a lone word stays. */
 private fun initials(name: String): String {
     val words = titled(name).split(' ').filter { it.isNotBlank() && it.lowercase() !in setOf("and", "of", "the", "to", "for", "in", "&") }
     if (words.size <= 1) return words.firstOrNull()?.take(8).orEmpty()
@@ -25,7 +22,6 @@ private fun initials(name: String): String {
     return words.joinToString("") { it.take(1).uppercase() }.take(5)
 }
 
-/** Each course's attendance against its score, the best return and the hardest grind called out. Flexible; grades. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 internal fun roiSlide(r: WrappedReport): Slide? {
     val roi = r.roi?.takeIf { it.points.size >= 3 } ?: return null
@@ -90,7 +86,6 @@ internal fun roiSlide(r: WrappedReport): Slide? {
                         drawText(text, topLeft = spot.topLeft)
                     }
                 }
-                /** Beside the point, on the side with fewer points near its height. */
                 fun leftOf(att: Int, s: Int): Boolean {
                     val x = xOf(att)
                     val y = yOf(s)
@@ -134,14 +129,12 @@ internal fun roiSlide(r: WrappedReport): Slide? {
     }
 }
 
-/** This semester's GPA among every graded one: its rank, the GPA line, and credits by kind. Flexible; grades. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 internal fun degreeSlide(r: WrappedReport): Slide? {
     val d = r.degree?.takeIf { it.semesters.size >= 2 } ?: return null
     val now = d.semesters.firstOrNull { it.current } ?: return null
     val n = d.semesters.size
     val tile = Tile(Ink.Accent, "#${d.rank}", (if (d.rank == 1) "best GPA yet" else "GPA of $n") + ", ${credits(d.credits)} credits", grades = true, span = 3)
-    // The CGPA's move this semester, from the one before it.
     val cgpa = r.cgpa?.let { c ->
         val change = c.before?.let { Math.round(c.after * 100) - Math.round(it * 100) }
         "CGPA ${gpa(c.after)}" + when {
@@ -169,7 +162,6 @@ internal fun degreeSlide(r: WrappedReport): Slide? {
                     )
                 }
             }
-            // The GPA line, oldest first; this semester on a shape, the best marked.
             BoxWithConstraints(Modifier.fillMaxWidth().weight(1f).padding(top = 36.dp, bottom = 28.dp).heightIn(min = 60.dp)) {
                 val values = d.semesters.map { it.gpa }
                 val lo = (values.min() - 0.2).coerceAtLeast(0.0)
@@ -234,7 +226,6 @@ internal fun degreeSlide(r: WrappedReport): Slide? {
     }
 }
 
-/** Draws [text] with its left edge at [at] (its centre with [center]), kept inside [clampTo]. */
 internal fun DrawScope.label(measurer: TextMeasurer, text: String, style: TextStyle, at: Offset, center: Boolean = false, clampTo: Float? = null) {
     val layout = measurer.measure(text, style)
     var x = if (center) at.x - layout.size.width / 2f else at.x

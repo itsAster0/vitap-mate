@@ -22,16 +22,9 @@ import vitapmate.observability.Log
 import vitapmate.ui.clock
 import vitapmate.ui.formatDay
 
-/**
- * Home-screen widget from the cached exam schedule: a countdown to the next paper ("CAT-II in 4
- * days") with its course, date, time, venue and seat; 2+ rows high, the papers after it. Flow
- * `widget.exams`; see [Widgets].
- */
 object ExamsWidget : GlanceAppWidget() {
-    /** A paper to come: its exam ("CAT-II"), course, day (since epoch) and time ("9:30 AM", or VTOP's "FN"). */
     private class Paper(val exam: String, val name: String, val day: Int, val time: String, val venue: String, val seat: String)
 
-    /** The papers to come, soonest first, on [today] (India time). */
     private class Schedule(val today: Int, val papers: List<Paper>)
 
     override val sizeMode = SizeMode.Exact
@@ -63,7 +56,6 @@ object ExamsWidget : GlanceAppWidget() {
         Schedule(now.today, papers)
     }
 
-    /** "today", "tomorrow" or "in 4 days". */
     private fun countdown(days: Int) = when (days) {
         0 -> "today"
         1 -> "tomorrow"
@@ -100,7 +92,6 @@ object ExamsWidget : GlanceAppWidget() {
     }
 }
 
-/** Registered in the app's manifest with res/xml/exams_widget.xml. */
 class ExamsWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = ExamsWidget
 }

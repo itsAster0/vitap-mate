@@ -13,16 +13,11 @@ import vitapmate.ui.GroupItem
 import vitapmate.ui.SemesterSheet
 import vitapmate.ui.shortSemesterName
 
-/**
- * Settings → Account & semester → Semester, as in the Flutter app: the semester pages show; tapping opens
- * [SemesterSheet].
- */
 @Composable
 fun SemesterSetting() {
     var open by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         val cached = flow("semesters.open") { SemesterChoice.readCache(it) }
-        // As the Flutter app's account card: fresh on every visit with Auto Refresh on.
         if (cached == null || Settings.current.autoRefresh) SemesterChoice.refresh("settings")
     }
     val list = SemesterChoice.semesters
@@ -34,7 +29,6 @@ fun SemesterSetting() {
     if (open) SemesterPickerSheet { open = false }
 }
 
-/** [SemesterSheet] wired to [SemesterChoice]: picking closes it and reloads every page. */
 @Composable
 fun SemesterPickerSheet(onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()

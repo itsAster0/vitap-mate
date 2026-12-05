@@ -1,16 +1,12 @@
 package vitapmate
 
-import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
-import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
-import androidx.core.content.ContextCompat
 import com.google.firebase.messaging.FirebaseMessaging
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
@@ -113,7 +109,6 @@ object Push {
         }
     }
 
-    /** Answers session requests whose notification went up while the app was away. */
     fun onForeground(context: Context) {
         AppScope.launch { handover(context, HandoverEvent.Shown) }
     }
@@ -134,7 +129,6 @@ object Push {
     private const val REJECTED = "account"
     private const val ASKED_TIMEOUT_MS = 60_000L
     private const val SENT_TIMEOUT_MS = 10_000L
-    /** Sending notifications' ids, apart from the requests' own (Rust's board) and the account's. */
     private const val SENDING_BASE = 0x5000_0000
     private const val SENDING_MASK = 0x0fff_ffff
     private const val FOLLOW_RETRY_MS = 30_000L
@@ -169,10 +163,6 @@ object Push {
         }
     }
 
-    /**
-     * VTOP rejected the password the server keeps (`credentials_rejected`): Settings flags
-     * Your account, and a notification opens Settings, where it shows on top.
-     */
     internal suspend fun rejected(context: Context, flow: String) {
         // Kept with the account by Rust, so Settings still flags it after a restart.
         orNull { withContext(Dispatchers.IO) { AppCore.await().passwordRejectedOnServer(flow) } }
@@ -201,11 +191,6 @@ object Push {
 
     private val watching = AtomicBoolean(false)
 
-    /**
-     * Each approved answer's progress ([Consent.handoverStatuses]) as one notification per
-     * request: sending, then signed in or why not. Statuses of requests not approved on this
-     * phone are ignored. Once per process.
-     */
     fun watchHandovers(context: Context) {
         if (!watching.compareAndSet(false, true)) return
         val app = context.applicationContext
@@ -255,7 +240,6 @@ object Push {
 
     private fun canNotify(context: Context) = context.canNotify()
 
-    /** A session request while the app is away: tapping opens the app, which asks ([HandoverEvent.Tapped]). */
     private fun connectedAppsChannel(context: Context) = context.getSystemService(NotificationManager::class.java)
         .createNotificationChannel(NotificationChannel(ASKED, "Connected apps", NotificationManager.IMPORTANCE_HIGH).apply { description = "When a browser extension or AI app asks to sign in to VTOP" })
 

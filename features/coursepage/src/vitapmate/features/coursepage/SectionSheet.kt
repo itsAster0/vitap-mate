@@ -9,7 +9,6 @@ import vitapmate.core.CourseSection
 import vitapmate.ui.AppSheet
 import vitapmate.ui.Space
 
-/** Every section of the course in a modal sheet; picking one shows its plan. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalComposeUiApi::class)
 @Composable
 internal fun SectionSheet(sections: List<CourseSection>, selected: String?, onPick: (String) -> Unit, onDismiss: () -> Unit) {

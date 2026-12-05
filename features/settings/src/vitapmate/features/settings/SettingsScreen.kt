@@ -70,10 +70,6 @@ private var lastSettingsProfile: Pair<String?, Triple<String, String, String>>? 
 /** Last read chosen route so the Connection row renders its chip on frame 1. */
 private var lastChosenRoute: VtopRoute? = null
 
-/**
- * The Settings hub: the profile, what needs the student, then a row per settings page (Rust's
- * [SettingsPage.MAIN]) with a summary of it.
- */
 @Composable
 fun SettingsScreen() {
     val nav = LocalNav.current
@@ -81,7 +77,6 @@ fun SettingsScreen() {
     val user by produceState(currentUser, accountVersion) {
         value = orNull { coreFlow("settings.user", Core::signedInUser) }
     }
-    // The name, VTOP's photo and the registration number from the cached profile, when the Profile page has fetched it.
     val initialProfile = remember(currentUser) { lastSettingsProfile?.takeIf { it.first == currentUser }?.second }
     val profile by produceState(initialProfile, currentUser) {
         val loaded = orNull { coreFlow("settings.profile", Core::cachedProfile) }
@@ -97,7 +92,6 @@ fun SettingsScreen() {
     val dndAccess by rememberOnResume(true) { env.classModeGranted(context) }
     val promotable by rememberOnResume(true) { env.liveUpdatesPromotable(context) }
     val s = Settings.current
-    // What already shows as a warning on a row, repeated at the top; each does what its row does.
     val needs = buildList {
         if (AppStore.view.account.rejected) add(Need("Your account", "VTOP rejected the saved password", "account") { nav.push(Route.Screen(ACCOUNT)) })
         syncPaused(env.syncAvailable())?.let { add(Need("Check for changes", "Paused: $it", "sync") { nav.push(Route.Settings(SettingsPage.NOTIFICATIONS)) }) }
@@ -119,7 +113,6 @@ fun SettingsScreen() {
     if (otpSheet) env.otpAutofillSheet { otpSheet = false }
 }
 
-/** One of the hub's pages ([page]), titled as its hub row is. */
 @Composable
 fun SettingsPageScreen(page: SettingsPage) {
     val title = rememberSettingsRows(SettingsPage.MAIN).firstNotNullOfOrNull { (it as? SettingRow.Page)?.takeIf { row -> row.page == page }?.item?.label }
@@ -133,7 +126,6 @@ fun SettingsPageScreen(page: SettingsPage) {
     }
 }
 
-/** A row or group Rust leaves to the platform, with any sheet or dialog it opens. */
 @Composable
 private fun SettingsCustomRow(id: CustomRow) {
     val nav = LocalNav.current
@@ -168,12 +160,10 @@ private fun SettingsCustomRow(id: CustomRow) {
             if (open) env.messTimingsSheet { open = false }
         }
         CustomRow.SIGN_OUT -> SignOutButton()
-        // Developer's own.
         else -> Unit
     }
 }
 
-/** How the app reaches VTOP: the chosen route in a chip; opens Connection. */
 @Composable
 private fun ConnectionRow() {
     val nav = LocalNav.current
@@ -195,10 +185,8 @@ private fun ConnectionRow() {
     )
 }
 
-/** A problem in "Needs you": a row's [title] and warning [text]; [onClick] does what tapping that row does. */
 private class Need(val title: String, val text: String, val tag: String, val onClick: () -> Unit)
 
-/** Live problems from the rows below, in the warning tone, under the profile header. */
 @Composable
 private fun NeedsYou(needs: List<Need>) {
     val warning = AppTheme.tones.warning
@@ -224,7 +212,6 @@ private fun NeedsYou(needs: List<Need>) {
     }
 }
 
-/** Account & semester's last item: sign out, in the danger tone, asked first. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun SignOutButton() {
@@ -256,7 +243,6 @@ private fun SignOutButton() {
     }
 }
 
-/** Rust's rows for [page], again whenever a setting or what the phone can do changes. */
 @Composable
 fun rememberSettingsRows(page: SettingsPage): List<SettingRow> {
     val context = LocalContext.current
@@ -282,10 +268,6 @@ fun rememberSettingsRows(page: SettingsPage): List<SettingRow> {
     return remember(page, settings, host) { settingsRows(page, settings, host) }
 }
 
-/**
- * What the phone does after a switch is saved: calculated insights redraw the widgets and live
- * surfaces; Live updates asks for the notification permission when turned on.
- */
 @Composable
 fun rememberSwitchEffects(): (SwitchKey, Boolean) -> Unit {
     val context = LocalContext.current
@@ -304,13 +286,11 @@ fun rememberSwitchEffects(): (SwitchKey, Boolean) -> Unit {
     }
 }
 
-/** [page]'s groups outside a lazy list (onboarding). */
 @Composable
 fun SettingsRows(page: SettingsPage, custom: @Composable (CustomRow) -> Unit = {}) {
     val onSwitch = rememberSwitchEffects()
     rememberSettingsRows(page).groups().forEach { SettingsGroup(it, custom, onSwitch) }
 }
 
-/** Onboarding's Insights group: Calculated insights and Classes you can skip, each asked first. */
 @Composable
 fun InsightsSetting() = SettingsRows(SettingsPage.INSIGHTS)

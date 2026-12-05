@@ -24,18 +24,11 @@ import vitapmate.observability.Log
 import vitapmate.ui.clock
 import vitapmate.ui.dayLabel
 
-/**
- * Home-screen widget from the cached timetable: the class on now or next, and at 2+ rows high
- * that class's day (today's classes, or the next class day's once today's are over). Flow
- * `widget.timetable`; see [Widgets].
- */
 object TimetableWidget : GlanceAppWidget() {
-    /** The class on now or next and its day's classes; [nextDay] names a later day. */
     private class Agenda(val day: List<ClassSlot>, val next: ClassSlot?, val onNow: Boolean, val nextDay: String?)
 
     override val sizeMode = SizeMode.Exact
 
-    /** The picker draws the preview at the widget's 3×2 drop size. */
     override val previewSizeMode = SizeMode.Responsive(setOf(DpSize(250.dp, 180.dp)))
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
@@ -84,7 +77,6 @@ object TimetableWidget : GlanceAppWidget() {
                 val cur = s == next
                 val past = agenda.nextDay == null && i < upAt
                 WidgetRow(i, rows.size, cur) {
-                    // Classes already over drawn fainter, the one on now or next bold.
                     val muted = if (past) c.outline else c.onSurfaceVariant
                     Text(clock(s.start, h24), GlanceModifier.width(66.dp), TextStyle(if (cur) c.primary else muted, 12.sp, if (cur) FontWeight.Bold else FontWeight.Medium), maxLines = 1)
                     Text(

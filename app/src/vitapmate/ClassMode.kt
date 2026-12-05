@@ -14,16 +14,13 @@ import androidx.compose.ui.platform.LocalContext
 import com.composables.icons.lucide.BellOff
 import com.composables.icons.lucide.ExternalLink
 import com.composables.icons.lucide.Lucide
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import vitapmate.core.SettingChange
 import vitapmate.data.AppCore
 import vitapmate.data.AppStore
 import vitapmate.data.offMain
 import vitapmate.data.Foreground
 import vitapmate.data.Settings
-import vitapmate.data.attempt
 import vitapmate.data.clockMs
 import vitapmate.observability.Log
 import vitapmate.observability.flow
@@ -47,13 +44,10 @@ object ClassMode {
 
     fun supported(): Boolean = Build.VERSION.SDK_INT >= 29
 
-    /** Whether the student gave the app Do Not Disturb access. */
     fun granted(context: Context): Boolean = context.getSystemService(NotificationManager::class.java).isNotificationPolicyAccessGranted
 
-    /** Opens Android's Do Not Disturb access setting. */
     fun allow(context: Context) { context.startSafely(Intent(android.provider.Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS), "classmode") }
 
-    /** Brings the rule and the shared alarm in step with the setting and Rust's `now`. */
     suspend fun refresh(context: Context, flowName: String) {
         if (!supported()) return
         flow(flowName) { f ->
@@ -84,7 +78,6 @@ object ClassMode {
         manager.setAutomaticZenRuleState(rule, Condition(CONDITION, quiet ?: "No class now", if (quiet != null) Condition.STATE_TRUE else Condition.STATE_FALSE))
     }
 
-    /** The "In class" rule: on Android 15+ a time-schedule mode with its icon and what turns it on. */
     private fun inClass(app: Context): AutomaticZenRule {
         val settings = ComponentName(app, MainActivity::class.java)
         if (Build.VERSION.SDK_INT < 35) return AutomaticZenRule("In class", null, settings, CONDITION, null, NotificationManager.INTERRUPTION_FILTER_PRIORITY, true)
@@ -98,17 +91,12 @@ object ClassMode {
     }
 }
 
-/**
- * Settings → In class: the switch, and while Android hasn't given the app Do Not Disturb access a
- * row that opens that system setting (asked for when the switch is turned on).
- */
 @Composable
 fun ClassModeSetting() {
     if (!ClassMode.supported()) return
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val haptics = rememberHaptics()
-    // Read again on return from the system setting, and the rule with it.
     val granted by rememberOnResume(true) { ClassMode.granted(context) }
     LaunchedEffect(Foreground.resumes) { ClassMode.refresh(context, "classmode.settings") }
     val allow = { ClassMode.allow(context) }

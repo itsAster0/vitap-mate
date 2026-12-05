@@ -28,10 +28,6 @@ import vitapmate.ui.ItemSwitch
 import vitapmate.ui.Space
 import vitapmate.ui.rememberHaptics
 
-/**
- * Rust's active [ConsentAsk.Cookie] as the "Send your VTOP cookie?" dialog; dismissing it is
- * Cancel. "Don't ask again" starts ticked and counts only with Send.
- */
 @Composable
 fun CookieConsentDialog() {
     val request = AppStore.view.consent as? ConsentAsk.Cookie ?: return
@@ -81,10 +77,6 @@ fun CookieConsentDialog() {
     }
 }
 
-/**
- * "Ask before …" for one [kind] (Server account, Connected apps' handover): on while its
- * "Don't ask again" isn't ticked; turning it off ticks it, as the dialog's tick would.
- */
 @Composable
 fun CookieAskSetting(kind: CookieKind, title: String, tag: String) {
     val scope = rememberCoroutineScope()

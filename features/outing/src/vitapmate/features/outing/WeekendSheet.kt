@@ -21,11 +21,6 @@ import vitapmate.ui.Space
 import vitapmate.ui.formatDay
 import vitapmate.ui.rememberNow
 
-/**
- * The weekend outing form: a day VTOP offers (from tomorrow), a time slot, a place, the purpose
- * and a contact number (the last one used filled in). Checks from Rust ([checkWeekendOuting]),
- * shown after the first Review; Review asks to confirm, then sends once (flow `outing.apply`).
- */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun WeekendSheet(form: WeekendOuting, onDismiss: () -> Unit, onMaybeSent: () -> Unit, onSent: (OutingResult) -> Unit) {

@@ -23,10 +23,6 @@ import vitapmate.ui.Surface
 import vitapmate.ui.formatDay
 import vitapmate.ui.nums
 
-/**
- * The month grid in a card: the month's name beside a connected previous / next pair ([onStep] -1 / +1),
- * the months in a pager that springs to rest, a line for the [selected] day, and the legend.
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun MonthCard(
@@ -87,7 +83,6 @@ fun MonthCard(
             }
             Spacer(Modifier.height(Space.md))
             WeekdayHeader()
-            // The card grows or shrinks to the shown month's weeks; a taller neighbour is clipped mid-swipe.
             val height by animateDpAsState(CELL_HEIGHT * weeksIn(month), motion.defaultSpatialSpec(), label = "grid-height")
             HorizontalPager(
                 pager,

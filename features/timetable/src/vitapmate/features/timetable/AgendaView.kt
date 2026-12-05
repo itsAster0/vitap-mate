@@ -23,19 +23,9 @@ import vitapmate.data.zoneNote
 import vitapmate.ui.LocalContentPadding
 import vitapmate.ui.UpdatedFooter
 import vitapmate.ui.ScrollToTopOnReselect
-import vitapmate.ui.clock
-import vitapmate.ui.dayLabel
 import vitapmate.ui.formatDay
 import vitapmate.ui.isoWeekday
 
-/**
- * The day view: the week strip, the selected day's heading and shape, its focus card (now / next,
- * the end-of-day summary, or why it's free), then its classes with the free time between them; a
- * day your timetable has nothing on looks at the week ahead and the courses to watch. Days are
- * pages: swipe sideways for the next or previous day, or swipe the week strip for the next or
- * previous week. [days] start on this week's Monday (India time), whole weeks; [selectedWeek]
- * counts weeks from it.
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun AgendaView(
@@ -58,13 +48,9 @@ fun AgendaView(
     fun weekOf(w: Int) = days.subList(w * 7, w * 7 + 7)
     val week = weekOf(shown)
     fun at(d: Int) = days.getOrNull(d - first)
-    /** Selects epoch day [date] when it is in the days read, else nothing to open. */
     fun goTo(date: Int, how: String): (() -> Unit)? =
         if (date - first in 0 until weeks * 7) ({ onSelect((date - first) / 7, isoWeekday(date), how) }) else null
 
-    // One page per weekday: swiping follows the finger and settles on a spring; the strip and
-    // the pager move together. The strip is a pager of weeks: swiping it moves a week, keeping
-    // the weekday.
     val pager = rememberPagerState(initialPage = selectedDay - 1) { 7 }
     val weekPager = rememberPagerState(initialPage = shown) { weeks }
     // The collectors outlive recompositions: read the latest day, week and callback, never the
@@ -140,7 +126,6 @@ fun AgendaView(
 private val Outer = CornerSize(22.dp)
 private val Inner = CornerSize(6.dp)
 
-/** The settle spring for tapping a day: a little bounce, quick to rest. */
 private val MotionSpring = spring<Float>(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow)
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -170,7 +155,6 @@ private fun DayContent(
         )
     }
 
-    // A day your timetable has no classes on looks at the week ahead and the courses to watch.
     if (d.schedule.isEmpty()) {
         WeekAhead(from = date, days = days, onOpen = onGo, h24 = h24)
         if (insights) AttendanceWatch(attendance)
@@ -185,7 +169,6 @@ private fun DayContent(
             else -> "${d.slots.size} ${if (d.slots.size == 1) "class" else "classes"}"
         },
     )
-    // Back-to-back classes form one group; free time splits groups.
     val groups = mutableListOf<MutableList<Int>>()
     // A day off lists its classes as one group: none meet, so there is no free time between them.
     d.schedule.indices.forEach { i -> if (i == 0 || d.dayOff == null && d.gapBefore(i) >= MIN_BREAK) groups += mutableListOf(i) else groups.last() += i }
@@ -206,13 +189,11 @@ private fun DayContent(
         Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
             group.forEachIndexed { k, i ->
                 val c = d.schedule[i]
-                // Not meeting (a holiday, or a lab after the Lab FAT): listed, with no live state.
                 val off = c.state == ClassDay.OFF
                 val labFat = c.state == ClassDay.LAB_FAT
                 ClassItem(
                     slot = c.slot,
                     state = d.stateOf(c),
-                    // Large outer corners on the group, small inner ones between its classes.
                     shapes = ListItemDefaults.shapes(
                         shape = RoundedCornerShape(
                             if (k == 0) Outer else Inner,

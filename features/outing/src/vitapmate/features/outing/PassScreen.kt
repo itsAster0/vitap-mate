@@ -15,7 +15,6 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.*
 import com.composables.icons.lucide.FileX
 import com.composables.icons.lucide.Lucide
-import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import vitapmate.core.OutingKind
@@ -31,11 +30,6 @@ import vitapmate.ui.LocalContentPadding
 import vitapmate.ui.Space
 import vitapmate.data.attempt
 
-/**
- * The outing pass from Docs ([item] `<general|weekend>:<pass id>`) drawn page by page at the screen's
- * width. Read from the saved PDF (Rust downloads it the first time), so it opens offline at the
- * gate. Flow `outing.pass`.
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun PassScreen(item: String) {

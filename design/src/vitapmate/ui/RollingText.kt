@@ -10,11 +10,6 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.*
 import androidx.compose.ui.unit.IntOffset
 
-/**
- * [text] whose changed characters roll like an odometer: up when the number grows, down when it
- * shrinks, the rest holding still. Characters line up from the right, so 9 → 10 rolls only the
- * units and adds a tens digit. The first frame shows it as is; read out as one piece of text.
- */
 @Composable
 fun RollingText(text: String, modifier: Modifier = Modifier, style: TextStyle = LocalTextStyle.current, color: Color = Color.Unspecified) {
     val previous = remember { mutableStateOf(text) }

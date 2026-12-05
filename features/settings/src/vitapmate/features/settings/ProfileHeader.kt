@@ -26,12 +26,6 @@ import vitapmate.ui.StatusChip
 import vitapmate.ui.shortSemesterName
 import vitapmate.ui.tappable
 
-/**
- * The top of Settings: the avatar (the chosen photo or the initial, in an expressive shape; tap
- * for [AvatarMenu]), the name from the cached profile ([name]) over the registration number, the
- * semester pages show, and the account's state (signed in, OTP waiting, offline). [regno] (from
- * the cached profile) is a pill after the username, unless blank or the username itself.
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ProfileHeader(user: String?, name: String?, vtopPhoto: String?, regno: String?, modifier: Modifier = Modifier) {
@@ -74,11 +68,9 @@ fun ProfileHeader(user: String?, name: String?, vtopPhoto: String?, regno: Strin
                 if (name != null && user != null) {
                     Text(user, style = MaterialTheme.typography.labelLarge, color = tones.accentTone.onSubtle, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                // The registration number shares the semester's line: that one has the room.
                 listOfNotNull(number, semester?.let(::shortSemesterName)).takeIf { it.isNotEmpty() }?.let {
                     Text(it.joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = tones.accentTone.onSubtle, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                // Offline: just the icon.
                 if (state == "Offline") {
                     Box(Modifier.padding(top = 6.dp).background(tone.subtle, MaterialTheme.shapes.small).padding(horizontal = 8.dp, vertical = 3.dp).testTag("settings.offline")) {
                         Icon(Lucide.CloudOff, null, Modifier.size(16.dp), tint = tone.base)

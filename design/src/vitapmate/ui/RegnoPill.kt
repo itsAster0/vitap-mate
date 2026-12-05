@@ -11,7 +11,6 @@ import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.Copy
 import com.composables.icons.lucide.Lucide
 
-/** The registration number as an accent pill with a copy mark; a tap or long press copies it. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun RegnoPill(regno: String, modifier: Modifier = Modifier) {

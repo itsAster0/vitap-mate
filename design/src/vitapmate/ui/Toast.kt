@@ -37,10 +37,8 @@ import vitapmate.data.toasts
 import vitapmate.observability.Log
 import androidx.compose.material3.Surface
 
-/** What a toast is about: its icon and colour. */
 enum class ToastTone { Neutral, Success, Warning, Error }
 
-/** A toast: [title], [message] (may be empty), [tone], [icon] (else the tone's), [action] (e.g. Retry). */
 class ToastVisuals(
     val title: String,
     override val message: String,
@@ -53,12 +51,10 @@ class ToastVisuals(
     override val duration = if (action != null) SnackbarDuration.Long else SnackbarDuration.Short
 }
 
-/** How long a toast shows, in ms: [ToastHost] dismisses it then and its badge's ring drains over it. */
 private val SnackbarVisuals.lifetime get() = if (duration == SnackbarDuration.Long) 8_000 else 4_000
 
 private val toasts = MutableSharedFlow<ToastVisuals>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
-/** Shows a toast on the app's [LocalSnackbar] (needs [ToastHost]); a newer one replaces it. */
 fun showToast(
     title: String,
     description: String,
@@ -70,7 +66,6 @@ fun showToast(
     toasts.tryEmit(ToastVisuals(title, description, action, tone, icon))
 }
 
-/** [problem] as a toast, when it [toasts] (automatic work only with "Show background errors"). */
 fun showToast(problem: Problem, action: Pair<String, () -> Unit>? = null) {
     if (!problem.toasts) return
     val tone = when (problem.kind) {
@@ -81,12 +76,6 @@ fun showToast(problem: Problem, action: Pair<String, () -> Unit>? = null) {
     showToast(problem.title, problem.message, action, tone, problem.kind.icon)
 }
 
-/**
- * The app's toasts, last in the root box: [showToast] messages, failures of background work
- * ([BackgroundProblems]) and anything posted on [LocalSnackbar]. They sit just above the floating
- * nav bar and follow it as it slides ([NavBarSpace]), else at the bottom inset; spring in, swipe
- * sideways or time out.
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ToastHost() {
@@ -105,7 +94,6 @@ fun ToastHost() {
         Modifier.fillMaxSize().wrapContentSize(Alignment.BottomCenter)
             .windowInsetsPadding(insets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)).padding(bottom = Space.lg)
             .offset {
-                // As the OTP pill: Space.md above the bar's top while it shows.
                 val rest = insets.getBottom(this) + Space.lg.roundToPx()
                 IntOffset(0, -(NavBarSpace.px + Space.md.roundToPx() - rest).coerceAtLeast(0))
             },
@@ -143,11 +131,9 @@ private fun ToastCard(data: SnackbarData) {
         ToastTone.Warning -> Lucide.TriangleAlert
         ToastTone.Error -> Lucide.CircleAlert
     }
-    // Swiped far enough sideways it goes; else it springs back.
     val drag = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
     val spring = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
-    // The badge springs in; its ring drains over the toast's lifetime.
     val pop = remember(data) { Animatable(0f) }
     val left = remember(data) { Animatable(1f) }
     LaunchedEffect(data) {
@@ -185,7 +171,6 @@ private fun ToastCard(data: SnackbarData) {
         ) {
             Box(
                 Modifier.size(48.dp).drawWithCache {
-                    // The badge's outline around it, drawn from its top clockwise for the time left.
                     val width = 2.dp.toPx()
                     val ring = Path().apply { addOutline(shape.createOutline(Size(size.width - width, size.height - width), layoutDirection, this@drawWithCache)) }
                     val measure = PathMeasure().apply { setPath(ring, true) }

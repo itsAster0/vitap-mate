@@ -18,11 +18,6 @@ import vitapmate.data.Problem
 import vitapmate.data.ProblemKind
 import androidx.compose.material3.Button as M3Button
 
-/**
- * Full-screen problem (nothing cached): icon, what happened, what to do, one main action
- * ("Sign in again" for [ProblemKind.SIGN_IN_NEEDED], else "Try again" when retryable; [busy] while
- * it runs) and "Details" that opens the Inspector at the problem's flow.
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ProblemView(

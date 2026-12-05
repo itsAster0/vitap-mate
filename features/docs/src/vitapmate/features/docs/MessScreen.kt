@@ -42,13 +42,8 @@ import vitapmate.ui.formatDay
 import vitapmate.ui.monthName
 import vitapmate.ui.rememberNow
 
-/** Taps of "Later", so every view of the menu asks Rust again. */
 private var snoozes by mutableIntStateOf(0)
 
-/**
- * Rust's mess menu, asked again each minute and when the documents, the picked mess or the
- * timings change; null until the first answer. The last answer stays while the next is read.
- */
 @Composable
 internal fun rememberMessToday(): MessToday? {
     val now by rememberNow()
@@ -62,17 +57,14 @@ internal fun rememberMessToday(): MessToday? {
     return today
 }
 
-/** The mess menu in use (the Mess screen and the Mess or exams tab); how to add one while there is none. */
 @Composable
 fun MessMenu() {
     val today = rememberMessToday() ?: return Loading()
     Box(Modifier.fillMaxSize().testTag("mess.menu")) {
         when (today) {
             MessToday.NoMenu -> MessEmpty()
-            // Read once by `messToday`; the next answer is the menu.
             is MessToday.Unread -> Loading()
             is MessToday.Set -> when (val source = today.source) {
-                // A new menu opens on its own today.
                 is MessSource.Table -> key(today.doc.id) { MessMenuView(source.menu, source.sheet.toInt(), inTab = true) { PhaseCard(today.phase) } }
                 MessSource.Document -> Column {
                     Hint(
@@ -88,7 +80,6 @@ fun MessMenu() {
     }
 }
 
-/** The menu marked in Docs as a spreadsheet, drawn in Docs' viewer: the full month, or with [compact] the meal up next. */
 @Composable
 internal fun ActiveMessMenu(compact: Boolean, inTab: Boolean) {
     val today = rememberMessToday() ?: return Loading()
@@ -97,7 +88,6 @@ internal fun ActiveMessMenu(compact: Boolean, inTab: Boolean) {
     if (compact) UpNext(table.menu, sheet) else MessMenuView(table.menu, table.sheet.toInt(), inTab)
 }
 
-/** The Mess screen's bar: Switch mess (more than one sheet) and the overflow (timings, replace, the file in Docs). */
 @Composable
 internal fun MessActions() {
     val set = rememberMessToday() as? MessToday.Set ?: return
@@ -137,7 +127,6 @@ internal fun MessActions() {
     if (timings) MessTimingsSheet { timings = false }
 }
 
-/** No menu yet: what it gives, the one button that adds it, and where the file comes from. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun MessEmpty() {
@@ -163,7 +152,6 @@ private fun MessEmpty() {
         Spacer(Modifier.height(Space.lg))
         AddMenuButton("Add mess menu", Modifier.testTag("mess.add"))
         Spacer(Modifier.height(Space.xl))
-        // How it gets here, as one segmented list.
         Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.extraLarge), verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
             STEPS.forEach { (icon, title, body) ->
                 Row(
@@ -191,14 +179,12 @@ private fun MessEmpty() {
     if (timings) MessTimingsSheet { timings = false }
 }
 
-/** Where a menu comes from, step by step: icon, title, how. */
 private val STEPS: List<Triple<ImageVector, String, String>> = listOf(
     Triple(Lucide.FileSpreadsheet, "Find the menu file", "From your hostel group, email or anywhere it's shared"),
     Triple(Lucide.Share2, "Share it to Vitap Mate", "From that app's Share button, or tap Add mess menu"),
     Triple(Lucide.Check, "Pick your mess", "Regular or Special, change it any time"),
 )
 
-/** The filled button that opens the file picker for a menu. */
 @Composable
 private fun AddMenuButton(label: String, modifier: Modifier = Modifier) {
     Button(MessImport::pick, modifier) {
@@ -208,7 +194,6 @@ private fun AddMenuButton(label: String, modifier: Modifier = Modifier) {
     }
 }
 
-/** The month's end above the menu: ended (until snoozed), ending soon, or not started yet. */
 @Composable
 private fun PhaseCard(phase: MessPhase) {
     val scheme = MaterialTheme.colorScheme
@@ -249,7 +234,6 @@ private fun PhaseCard(phase: MessPhase) {
     }
 }
 
-/** A quieter line above the menu, with an optional add button. */
 @Composable
 private fun Quiet(text: String, add: String?) {
     Row(
@@ -264,7 +248,6 @@ private fun Quiet(text: String, add: String?) {
     }
 }
 
-/** A tinted note: icon, title and what to do. */
 @Composable
 private fun Hint(icon: ImageVector, title: String, body: String, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme

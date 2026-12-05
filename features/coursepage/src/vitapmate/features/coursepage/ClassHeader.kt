@@ -26,11 +26,6 @@ import vitapmate.ui.ToneBadge
 import vitapmate.ui.heroCookie
 import vitapmate.ui.nums
 
-/**
- * The shown section as a hero: "code · part", the course title, the faculty's initials with
- * faculty and school, the slot with YOUR / OTHER SECTION, how many lectures are covered (dated
- * before [today], as in "Covered"), and with several sections a button to see them all ([onSwitch]).
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun ClassHeader(view: CourseView, today: Int, onSwitch: (() -> Unit)?, modifier: Modifier = Modifier) {
@@ -95,7 +90,6 @@ internal fun ClassHeader(view: CourseView, today: Int, onSwitch: (() -> Unit)?, 
     }
 }
 
-/** "Dr. S. Lakshmi" → "SL": the first letters of the first and last names, titles skipped. */
 internal fun initials(name: String): String {
     val words = name.split(' ', '.').filter { it.isNotBlank() && it.lowercase() !in TITLES }
     return listOfNotNull(words.firstOrNull(), words.drop(1).lastOrNull()).joinToString("") { it.take(1).uppercase() }.ifEmpty { "•" }

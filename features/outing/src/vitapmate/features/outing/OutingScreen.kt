@@ -9,18 +9,11 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
-import kotlinx.coroutines.launch
 import vitapmate.core.OutingKind
-import vitapmate.observability.Log
 import vitapmate.observability.logAction
 import vitapmate.ui.ConnectedChoice
 import vitapmate.ui.Space
 
-/**
- * Outing: General and Weekend (connected buttons), each its own page (`outing` / item, log src
- * `ui.outing`): the saved copy first, then VTOP. Each shows its rules panel with New request,
- * then the requests, newest first.
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun OutingScreen() {
@@ -48,5 +41,4 @@ fun OutingScreen() {
     }
 }
 
-/** "general" / "weekend": test tags, page items, pass details. */
 internal val OutingKind.key get() = name.lowercase()

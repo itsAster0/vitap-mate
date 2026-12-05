@@ -25,11 +25,9 @@ import com.composables.icons.lucide.CalendarSync as CalendarSyncIcon
 import com.composables.icons.lucide.ExternalLink
 import com.composables.icons.lucide.Lucide
 import java.util.TimeZone
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
 import vitapmate.core.CalendarRow
 import vitapmate.core.SettingChange
 import vitapmate.core.SyncEvent
@@ -69,7 +67,6 @@ object CalendarSync {
 
     fun granted(context: Context): Boolean = PERMISSIONS.all { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }
 
-    /** Brings the calendar in step with the cache; off (and logged) once the permission is gone. */
     suspend fun sync(context: Context, flowName: String = "calendar.sync", unattended: Boolean = false) {
         attempt { Settings.awaitLoaded() }.onFailure { return }
         if (!AppStore.flow.value.settings.calendarSync) return
@@ -103,7 +100,6 @@ object CalendarSync {
         }
     }
 
-    /** Deletes the app's calendar and its events (turning it off). */
     suspend fun remove(context: Context) = flow("calendar.remove") { f ->
         val app = context.applicationContext
         offMain("calendar", "remove", f) {
@@ -160,17 +156,12 @@ object CalendarSync {
         ) ?: error("calendar not created"),
     )
 
-    /**
-     * Settings → Calendar: the switch asks for calendar access first; refused, it stays off and a
-     * row opens the app's system settings, where access can still be given.
-     */
     @Composable
     fun Setting() {
         val context = LocalContext.current
         val scope = rememberCoroutineScope()
         val haptics = rememberHaptics()
         var refused by remember { mutableStateOf(false) }
-        // Read again on return from the system setting.
         val allowed = remember(Foreground.resumes) { granted(context) }
         val onNow = Settings.current.calendarSync
         val turn = { on: Boolean ->

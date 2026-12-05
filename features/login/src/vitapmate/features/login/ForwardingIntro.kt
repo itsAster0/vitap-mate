@@ -26,8 +26,6 @@ import vitapmate.ui.Button
 import vitapmate.ui.Space
 import vitapmate.ui.proofStage
 
-/** Mail forwarding while off: what it does, the privacy note and "Set up my address" (it joins the
- * student's address when they have one). */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun ForwardingIntro(onSetUp: () -> Unit) {
@@ -56,10 +54,8 @@ internal fun ForwardingIntro(onSetUp: () -> Unit) {
     }
 }
 
-/** How long a note ("Copied", "Nothing yet") stays in the sheet; a failure stays until the next action. */
 private const val NOTE_MS = 5_000L
 
-/** [MailForwarding.feedback] in the sheet: the toast host sits under it. Test tags `forwarding.error`, `forwarding.note`. */
 @Composable
 internal fun ForwardingFeedbackNote() {
     val shown = MailForwarding.feedback ?: return

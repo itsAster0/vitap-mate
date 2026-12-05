@@ -27,21 +27,18 @@ object Foreground {
     val shown get() = started > 0
     private val shownNow = MutableStateFlow(false)
 
-    /** [shown] as it changes: `Push.follow` watches session requests while on screen. */
     val shownFlow: StateFlow<Boolean> = shownNow
 
     /** One thread, so Rust hears starts and stops in order, after the core is up. */
     private val toRust = Executors.newSingleThreadExecutor { Thread(it, "app-shown").apply { isDaemon = true } }
     private val main by lazy { Handler(Looper.getMainLooper()) }
 
-    /** From the activity's `onStart`. */
     fun started() {
         started++
         shownNow.value = true
         tell(true)
     }
 
-    /** From the activity's `onStop`. */
     fun stopped() {
         started = (started - 1).coerceAtLeast(0)
         shownNow.value = shown

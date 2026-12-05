@@ -13,11 +13,9 @@ import vitapmate.ui.AppTheme
 import vitapmate.ui.GroupItem
 import vitapmate.ui.rememberOnResume
 
-/** Onboarding's Live updates group (Rust's rows; nothing before Android 16). */
 @Composable
 fun LiveUpdatesSetting() = SettingsRows(SettingsPage.LIVE_UPDATES) { if (it == CustomRow.ALLOW_LIVE_UPDATES) AllowLiveUpdates() }
 
-/** Under the Live updates switch while Android doesn't promote the app's notifications: opens that system setting. */
 @Composable
 fun AllowLiveUpdates() {
     val context = LocalContext.current
@@ -33,7 +31,6 @@ fun AllowLiveUpdates() {
     )
 }
 
-/** Opens Android's setting that lets the app's notifications show as Live updates. */
 fun allowLiveUpdates(context: Context) { context.startSafely(
     Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS)
         .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName),

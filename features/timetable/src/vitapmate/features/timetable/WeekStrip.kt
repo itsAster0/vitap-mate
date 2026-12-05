@@ -22,18 +22,12 @@ import vitapmate.ui.formatDay
 import vitapmate.ui.nums
 import vitapmate.ui.rememberPillEdges
 
-/**
- * The week as a day selector: weekday over its date, one primary pill that rides the days pager's
- * live [position] (in day slots, 0 = Monday) as it is swiped or animated ([rememberPillEdges]), today ringed, a dot per class (up to five) and an amber dot on
- * [examDays]. Class-free days recede unless selected or today. Days are ISO weekdays (1 = Monday).
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun WeekStrip(dates: List<Int>, today: Int, selectedDay: Int, position: () -> Float, onSelect: (Int) -> Unit, classCounts: List<Int>, examDays: Set<Int>, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
     val haptics = rememberHaptics()
     val effects = MaterialTheme.motionScheme.fastEffectsSpec<Color>()
-    // The pill's edges in day slots (0 = Monday's left edge).
     val pillEdges = rememberPillEdges(position)
     val left = pillEdges.left
     val right = pillEdges.right
@@ -54,11 +48,8 @@ fun WeekStrip(dates: List<Int>, today: Int, selectedDay: Int, position: () -> Fl
             val isToday = today == day
             val count = classCounts[index]
             val exam = day in examDays
-            // Class-free days recede to the muted role unless selected or today.
             val free = count == 0 && !exam && !selected && !isToday
-            // How much of this day the pill covers right now: its ink inverts as the pill passes.
             val covered = pillEdges.covered(index)
-            // The selected day is one pill behind weekday, date and dots; today is ringed.
             val corner by animateDpAsState(if (selected || isToday) 22.dp else 12.dp, MaterialTheme.motionScheme.fastSpatialSpec())
             val baseNumber by animateColorAsState(
                 when {
@@ -90,7 +81,6 @@ fun WeekStrip(dates: List<Int>, today: Int, selectedDay: Int, position: () -> Fl
                 Spacer(Modifier.height(2.dp))
                 Text("${dayOfMonth(date)}", style = MaterialTheme.typography.titleMediumEmphasized.nums(), color = number)
                 Spacer(Modifier.height(3.dp))
-                // One dot per class, so the week's load reads at a glance.
                 Row(Modifier.height(4.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                     repeat(count.coerceAtMost(5)) { Box(Modifier.size(4.dp).background(lerp(scheme.onSurfaceVariant, scheme.onPrimary, covered), CircleShape)) }
                     if (exam) Box(Modifier.size(4.dp).background(AppTheme.tones.warning.base, CircleShape))

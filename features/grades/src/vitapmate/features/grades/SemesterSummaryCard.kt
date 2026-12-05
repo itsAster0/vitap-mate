@@ -20,11 +20,6 @@ import vitapmate.ui.nums
 import vitapmate.ui.tappable
 import vitapmate.ui.labelMediumSemiBold
 
-/**
- * The semester's GPA (credit-weighted, credits from the grade history), a bar with a segment per
- * course as wide as its credits in its grade's tone, lettered when it fits (tap one to jump to its
- * card), and the grade mix.
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun SemesterSummaryCard(courses: List<GradeCourse>, summary: SemesterSummary, onCourse: (Int) -> Unit, modifier: Modifier = Modifier) {

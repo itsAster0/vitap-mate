@@ -50,7 +50,6 @@ private fun uriOf(context: Context, doc: Doc): Uri? = Docs.shareableUriOf(contex
     null
 }
 
-/** Shares several [docs] at once through the share sheet (one goes through [share]). */
 internal fun shareAll(context: Context, docs: List<Doc>) {
     if (docs.size == 1) return share(context, docs.single())
     val uris = docs.map { uriOf(context, it) ?: return }
@@ -63,7 +62,6 @@ internal fun shareAll(context: Context, docs: List<Doc>) {
     context.startSafely(Intent.createChooser(send, "${docs.size} documents"), SRC)
 }
 
-/** Shares [doc] through the share sheet. */
 internal fun share(context: Context, doc: Doc) {
     val uri = uriOf(context, doc) ?: return
     val send = Intent(Intent.ACTION_SEND).setType(Docs.mimeOf(doc.file)).putExtra(Intent.EXTRA_STREAM, uri).putExtra(Intent.EXTRA_SUBJECT, doc.name)
@@ -72,7 +70,6 @@ internal fun share(context: Context, doc: Doc) {
     context.startSafely(Intent.createChooser(send, doc.name), SRC)
 }
 
-/** Opens [doc] in another app; a toast when none can. */
 internal fun openWith(context: Context, doc: Doc) {
     val view = Intent(Intent.ACTION_VIEW).setDataAndType(uriOf(context, doc) ?: return, Docs.mimeOf(doc.file)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     try {
@@ -82,10 +79,8 @@ internal fun openWith(context: Context, doc: Doc) {
     }
 }
 
-/** Kinds a document can be shown as the mess menu from: read as a table, or shown as is. */
 private val MENU_KINDS = setOf(DocKind.SPREADSHEET, DocKind.PDF, DocKind.IMAGE)
 
-/** What a long press on a document offers, in a sheet; the dialogs it opens are drawn here too. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
 internal fun DocActions(doc: Doc, scope: CoroutineScope, onDismiss: () -> Unit) {
@@ -107,7 +102,6 @@ internal fun DocActions(doc: Doc, scope: CoroutineScope, onDismiss: () -> Unit) 
             }
         }
     }
-    // Closes the sheet first, then runs [then].
     fun close(then: () -> Unit) {
         sheetScope.launch { sheet.hide() }.invokeOnCompletion { then() }
     }
@@ -128,7 +122,6 @@ internal fun DocActions(doc: Doc, scope: CoroutineScope, onDismiss: () -> Unit) 
                         val label = if (doc.kind == DocKind.SPREADSHEET) "Show as spreadsheet" else "Stop showing as mess menu"
                         Action(Lucide.Sheet, label, "docs.action.menu") { close { onDismiss(); act("menu") { Docs.setMessMenu(doc.id, false) } } }
                     } else if (doc.kind in MENU_KINDS) {
-                        // Read and previewed first, as an import is.
                         Action(Lucide.Utensils, "Show as mess menu", "docs.action.menu") { close { onDismiss(); MessImport.show(doc) } }
                     }
                     Action(Lucide.Share2, "Share", "docs.action.share") { close { onDismiss(); act("share") { share(context, doc) } } }
@@ -171,11 +164,9 @@ internal fun DocActions(doc: Doc, scope: CoroutineScope, onDismiss: () -> Unit) 
     }
 }
 
-/** A row in the sheet; a [fill] (Delete's danger tint) sets it apart as a pill. */
 @Composable
 private fun Action(icon: ImageVector, label: String, tag: String, tint: Color = Color.Unspecified, fill: Color = Color.Transparent, onClick: () -> Unit) {
     val pill = if (fill == Color.Transparent) Modifier else Modifier.padding(start = Space.md, top = Space.xs, end = Space.md).clip(RoundedCornerShape(Radii.pill))
-    // The pre-Expressive list item: square, 16/8 dp padding, 16 dp after the icon (12 + 4 here).
     ListItem(
         modifier = Modifier.testTag(tag).then(pill).clickable(onClick = onClick).padding(horizontal = Space.sm),
         leadingContent = { Icon(icon, null, Modifier.padding(end = 4.dp), tint = if (tint == Color.Unspecified) MaterialTheme.colorScheme.onSurfaceVariant else tint) },

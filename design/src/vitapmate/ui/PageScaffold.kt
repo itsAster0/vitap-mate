@@ -119,7 +119,6 @@ fun <T> PageScaffold(
     }
 }
 
-/** "Waiting for Attendance to finish" above the page while its fetch is queued ([PageState.Loading.waiting]). */
 @Composable
 private fun Waiting(text: String?) {
     // The last text stays while the line folds away.
@@ -130,7 +129,6 @@ private fun Waiting(text: String?) {
     }
 }
 
-/** [content] centred in the space given, scrollable so pull to refresh reaches it. */
 @Composable
 private fun ScrollCentered(modifier: Modifier = Modifier, content: @Composable () -> Unit) = BoxWithConstraints(modifier.fillMaxSize()) {
     Box(Modifier.verticalScroll(rememberScrollState()).fillMaxWidth().heightIn(min = maxHeight), Alignment.Center) { content() }

@@ -27,7 +27,6 @@ import vitapmate.observability.Log
 import vitapmate.observability.flow
 import vitapmate.data.attempt
 
-/** What the update pill above the nav bar shows. */
 sealed interface UpdatePill {
     data object Available : UpdatePill
     data class Downloading(val fraction: Float) : UpdatePill
@@ -111,7 +110,6 @@ object PlayUpdate {
         }
     }
 
-    /** The pill's "Update": Play's flexible flow, which asks first. */
     fun update(activity: Activity) = AppScope.launch {
         flow("app.update") { f ->
             if (preview) {
@@ -124,7 +122,6 @@ object PlayUpdate {
         }
     }
 
-    /** The pill's "Restart": installs the downloaded update. */
     fun restart() = AppScope.launch {
         flow("app.update_restart") { f ->
             Log.info("update", "restart", f, mapOf("preview" to "$preview"))
@@ -132,12 +129,10 @@ object PlayUpdate {
         }
     }
 
-    /** The pill's close: gone until the next app start. */
     fun dismiss() {
         pill = null
     }
 
-    /** The blocking screen's "Update": Play's immediate flow, else the app's Play Store page. */
     fun updateNow(activity: Activity) = AppScope.launch {
         flow("app.update_required") { f ->
             val manager = manager?.takeIf { !preview }
@@ -154,7 +149,6 @@ object PlayUpdate {
         }
     }
 
-    /** Developer's preview of a level without Play: [pill] or the blocking screen. */
     fun preview(pill: UpdatePill?, blocked: Boolean = false) {
         preview = pill != null || blocked
         this.pill = pill
@@ -162,7 +156,6 @@ object PlayUpdate {
         Log.info("update", "preview", fields = mapOf("pill" to "${pill?.let { it::class.simpleName }}", "blocked" to "$blocked"))
     }
 
-    /** A new [AppUpdateInfo] (each starts one flow only); null when Play doesn't answer. */
     private suspend fun fresh(manager: AppUpdateManager, f: String): AppUpdateInfo? = attempt {
         withTimeoutOrNull(5_000) { manager.appUpdateInfo.await() }
     }.getOrElse { e ->

@@ -15,13 +15,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.material3.Button
 import androidx.compose.material3.Surface
 
-/**
- * The app's dialog: an optional shaped [icon] badge over a centred [title], the [content] (plain
- * text, [DialogRows], a field), then two joined full-width buttons, [dismiss] and [confirm].
- * [danger] colours the badge and [confirm] as an error (sign out, delete, cancel on VTOP);
- * [extra] is a third, quiet action above the buttons. Tags work as resource ids here: a dialog is
- * its own window.
- */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalComposeUiApi::class)
 @Composable
 fun AppDialog(
@@ -84,7 +77,6 @@ fun AppDialog(
     }
 }
 
-/** Label and value pairs as one joined block inside an [AppDialog]; a blank label gives the value the full row. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun DialogRows(rows: List<Pair<String, String>>, modifier: Modifier = Modifier) {

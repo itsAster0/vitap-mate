@@ -5,11 +5,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Constraints
 import kotlin.math.roundToInt
 
-/**
- * Flutter's `FittedBox(fit: scaleDown)`: lays the content out at its natural width and shrinks it
- * to fit, never grows it. [end] anchors it right (`alignment: topRight`), else left.
- * TODO: move to ui/ if another screen needs it.
- */
+/** Lays content out at natural width and scales down (never up) to fit; [end] aligns right. */
 fun Modifier.fitDown(end: Boolean = false): Modifier = layout { measurable, constraints ->
     val p = measurable.measure(constraints.copy(minWidth = 0, maxWidth = Constraints.Infinity))
     val scale = if (constraints.hasBoundedWidth && p.width > constraints.maxWidth) constraints.maxWidth / p.width.toFloat() else 1f

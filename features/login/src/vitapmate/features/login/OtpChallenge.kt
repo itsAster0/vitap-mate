@@ -5,13 +5,11 @@ import android.os.Handler
 import android.os.Looper
 import androidx.compose.runtime.*
 import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.launch
 import vitapmate.core.AutofillStep
 import vitapmate.core.Core
 import vitapmate.core.OtpEntry
 import vitapmate.core.OtpEntryListener
 import vitapmate.core.OtpEntryView
-import vitapmate.data.AppScope
 import vitapmate.observability.Log
 import vitapmate.observability.flow
 
@@ -34,14 +32,11 @@ class OtpChallenge(vtopMessage: String, issuedAt: Long, val prefix: String, priv
 
     var code by mutableStateOf("")
 
-    /** Collapsed into the pill; the code, countdown and error stay. */
     var minimized by mutableStateOf(false)
 
-    /** The flow of the last submit, for a [vitapmate.data.Problem] made from what it threw. */
     var lastFlow = ""
         private set
 
-    /** Runs when auto-fill puts a code in, while [autofill] runs. */
     private var onFill: (() -> Unit)? = null
 
     override fun onEntry(view: OtpEntryView) {
@@ -61,7 +56,6 @@ class OtpChallenge(vtopMessage: String, issuedAt: Long, val prefix: String, priv
         }
     }
 
-    /** What filled in the code for the student, or what is being watched for it. */
     val source: String? get() = view.source
     val remaining: Int get() = view.remaining.toInt()
     val message: String get() = view.message
@@ -72,10 +66,8 @@ class OtpChallenge(vtopMessage: String, issuedAt: Long, val prefix: String, priv
     val canResend: Boolean get() = view.canResend
     val canSubmit: Boolean get() = view.takesCode && code.length == 6
 
-    /** A fresh sign-in under the same prompt mailed a code at [issuedAt] (unix seconds). */
     fun reissued(issuedAt: Long) = entry.reissued(issuedAt.toULong())
 
-    /** The countdown, on Rust's runtime; run it in a `LaunchedEffect(challenge)`, which stops it. */
     suspend fun countDown(core: Core) {
         // The countdown is a nicety: without it the code can still be typed.
         if (attempt { entry.start(core, "$prefix.resend_otp") }.onFailure { Log.warn("ui.otp", "countdown not started: ${it::class.simpleName}") }.isFailure) return
@@ -86,7 +78,6 @@ class OtpChallenge(vtopMessage: String, issuedAt: Long, val prefix: String, priv
         }
     }
 
-    /** True once VTOP accepts the code; false when it turned it down or couldn't be reached. */
     suspend fun submit(core: Core): Boolean {
         if (!canSubmit) return false
         // The code as sent: auto-fill (or a late keystroke) may change [code] while VTOP answers.

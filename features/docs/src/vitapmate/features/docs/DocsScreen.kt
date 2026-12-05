@@ -37,19 +37,12 @@ import vitapmate.ui.Space
 import vitapmate.ui.showToast
 import vitapmate.data.attempt
 
-/** What the picker offers: the kinds Docs can show (Flutter's `docExtensions`). */
 internal val pickable = arrayOf(
     "application/pdf", "image/*", "text/*", "application/json", "application/xml",
     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.ms-excel.sheet.macroEnabled.12",
     "application/vnd.ms-excel", "application/vnd.oasis.opendocument.spreadsheet",
 )
 
-/**
- * Docs (the Flutter app's `docs_page.dart`): saved files in a grid, searchable, sorted and
- * filtered by kind, the last opened one in a "Continue viewing" card; tap opens the viewer, long
- * press starts selecting (share, delete, or the actions for one).
- * Flows `docs.open/import/view/rename/delete/share`, log src `ui.docs` (counts and kinds only).
- */
 @Composable
 internal fun DocsScreen() {
     val context = LocalContext.current
@@ -58,7 +51,6 @@ internal fun DocsScreen() {
     var query by rememberSaveable { mutableStateOf("") }
     var actions by remember { mutableStateOf<String?>(null) }
     var kind by rememberSaveable { mutableStateOf<DocKind?>(null) }
-    // Ids picked by a long press; non-empty is selection mode.
     var selected by remember { mutableStateOf(emptySet<String>()) }
     var confirmDelete by remember { mutableStateOf(false) }
     val all = Docs.docs
@@ -71,7 +63,6 @@ internal fun DocsScreen() {
     BackHandler(selecting) { selected = emptySet() }
     val toggle = { doc: Doc -> selected = if (doc.id in selected) selected - doc.id else selected + doc.id }
 
-    // What the student changed in the folder outside the app, caught up each time Docs opens.
     LaunchedEffect(Unit) { Docs.refresh() }
     LaunchedEffect(all.size, shown.size, sort) {
         StateRegistry.report(SRC, mapOf("docs" to all.size, "shown" to shown.size, "sort" to sort.name, "bytes" to all.sumOf { it.size }, "kinds" to all.groupingBy { it.kind.name }.eachCount()))

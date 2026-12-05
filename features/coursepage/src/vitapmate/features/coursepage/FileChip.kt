@@ -8,11 +8,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import vitapmate.ui.AppTheme
 
-/**
- * A VTOP file to open: [icon] and [label], a loading indicator in place of the icon while [busy].
- * [tonal]: a lecture's material on the accent fill ([solid]: the solid accent, for chips on an
- * accent-filled card); else an outlined chip.
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun FileChip(icon: ImageVector, label: String, busy: Boolean, onPress: () -> Unit, modifier: Modifier = Modifier, tonal: Boolean = false, solid: Boolean = false) {

@@ -24,10 +24,6 @@ import vitapmate.ui.SkeletonList
 import vitapmate.ui.Space
 import vitapmate.ui.UpdatedFooter
 
-/**
- * The course list (`page.coursepage`, log src `ui.coursepage`): one card per course code in VTOP's
- * order, a button per part. A part opens [CourseScreen] (flow `coursepage.course`).
- */
 @Composable
 fun CoursePageScreen() {
     val page = rememberPage<CoursePage>(PageId.CoursePage)

@@ -14,19 +14,13 @@ import com.composables.icons.lucide.ArrowLeft
 import com.composables.icons.lucide.EllipsisVertical
 import com.composables.icons.lucide.House
 import com.composables.icons.lucide.LockKeyhole
-import com.composables.icons.lucide.LogIn
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Search
 import com.composables.icons.lucide.Trash2
 import vitapmate.ui.Space
 
-/** One of the view preferences in the menu: label, checked, toggle. */
 internal data class VtopToggle(val tag: String, val label: String, val on: Boolean, val toggle: () -> Unit)
 
-/**
- * The screen's own slim bar (the Flutter app's nested header): close, the page shown (VTOP's own
- * title) over the host, Search, Home, and the menu (clear the saved VTOP files, view preferences). Pull down at the top of the page reloads.
- */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun VtopToolbar(
@@ -35,7 +29,6 @@ internal fun VtopToolbar(
     onClose: () -> Unit,
     onSearch: () -> Unit,
     onHome: () -> Unit,
-    /** The saved files' size, read when the menu opens ("2.1 MB"); null until read. */
     saved: String?,
     onMenu: () -> Unit,
     onClearSaved: () -> Unit,

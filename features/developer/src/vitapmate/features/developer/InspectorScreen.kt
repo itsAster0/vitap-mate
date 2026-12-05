@@ -39,7 +39,6 @@ import vitapmate.ui.outcomeTone
 
 fun clock(t: Long): String = SimpleDateFormat("HH:mm:ss", Locale.ROOT).format(Date(t))
 
-/** Settings → Inspector: every flow, newest first, searchable and filtered by level. */
 @Composable
 fun InspectorScreen() {
     val nav = LocalNav.current
@@ -84,7 +83,6 @@ fun InspectorScreen() {
                     "inspector.flow.${f.id}",
                     supporting = "${clock(f.startT)} · ${f.id}",
                     onClick = { nav.push(Route.FlowLog(f.id)) },
-                    // The outcome as a mark; its chip stays for anything but ok, which the tick says.
                     lead = {
                         Box(Modifier.size(34.dp).background(tone.subtle, CircleShape), Alignment.Center) {
                             val icon = when (f.outcome) {
@@ -97,7 +95,6 @@ fun InspectorScreen() {
                         }
                     },
                     below = if (f.outcome == "ok") null else ({ Box(Modifier.padding(top = 4.dp)) { OutcomeChip(f.outcome) } }),
-                    // How long it took, so slow flows stand out.
                     trailing = f.ms?.let { ms ->
                         {
                             Box(
@@ -116,7 +113,6 @@ fun InspectorScreen() {
     }
 }
 
-/** Minimum level: All, Info, Warnings, Errors. */
 @Composable
 fun LevelChips(min: LogLevel, tag: String, onPick: (LogLevel) -> Unit) {
     val haptics = rememberHaptics()

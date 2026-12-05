@@ -9,7 +9,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
-/** A small status label on a tone's fill (e.g. "Safe", "Lab FAT"); [solid] uses the tone's base colour. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun StatusChip(label: String, tone: Tone, modifier: Modifier = Modifier, icon: ImageVector? = null, solid: Boolean = false) {

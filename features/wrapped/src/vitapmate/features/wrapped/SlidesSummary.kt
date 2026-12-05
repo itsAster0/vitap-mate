@@ -31,9 +31,6 @@ import vitapmate.core.WrappedReport
 import vitapmate.core.WrappedTitle
 import vitapmate.ui.Corners
 
-// The title, the summary card and its receipt.
-
-/** Why [t] fits, from the numbers; null when there's nothing to add. */
 internal fun reason(t: WrappedTitle, r: WrappedReport): String? = when (t) {
     WrappedTitle.TOPPER -> r.grades?.let { "A ${gpa(it.gpa)} GPA this semester" }
     WrappedTitle.GHOST_GENIUS -> r.grades?.let { g -> r.attendance?.let { "${it.percent}% attendance, and still a ${gpa(g.gpa)} GPA" } }
@@ -52,7 +49,6 @@ internal fun reason(t: WrappedTitle, r: WrappedReport): String? = when (t) {
     WrappedTitle.STEADY_CRUISER -> r.attendance?.let { "${it.percent}% across ${count(r.courses, "course")}, no drama" } ?: "You did this semester your own way"
 }
 
-/** The short line for [t]: the summary's title row and the traits. */
 private fun short(t: WrappedTitle, r: WrappedReport): String = when (t) {
     WrappedTitle.TOPPER -> r.grades?.let { "GPA ${gpa(it.gpa)}" }
     WrappedTitle.GHOST_GENIUS -> r.grades?.let { g -> r.attendance?.let { "${it.percent}%, GPA ${gpa(g.gpa)}" } }
@@ -71,16 +67,10 @@ private fun short(t: WrappedTitle, r: WrappedReport): String = when (t) {
     WrappedTitle.STEADY_CRUISER -> r.attendance?.let { "${it.percent}% attendance" }
 }.orEmpty()
 
-/** Each title's shape on the traits list. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun shapeOf(i: Int) = listOf(MaterialShapes.Cookie9Sided, MaterialShapes.Clover8Leaf, MaterialShapes.SoftBurst)[i % 3].toShape()
 
-/**
- * Your title, sealed until held (or tapped): a ring fills as it's held, then the title, why,
- * the runner-up as its "energy", and the top three traits the share's privacy leaves. A share
- * image draws it unsealed. Flexible.
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 internal fun titleSlide(r: WrappedReport) = Slide(
     "title",
@@ -161,7 +151,6 @@ private fun Sealed(state: StoryState) {
                 }
                 val seal = MaterialShapes.Cookie9Sided.toShape()
                 Box(Modifier.size(s * 0.72f).rotate(-8f).clip(seal).background(ink.mid), Alignment.Center) {
-                    // Hatching across the seal.
                     Canvas(Modifier.fillMaxSize()) {
                         val step = 14.dp.toPx()
                         var x = 0f
@@ -229,7 +218,6 @@ private fun Unsealed(r: WrappedReport, c: SlideContext) {
                             Text(t.title.label().removePrefix("The "), Modifier.weight(1f), color = ink.text, style = type(13.5f, 800, -0.02f, 1.2f), maxLines = 2)
                             Text(short(t.title, r), color = ink.text.copy(alpha = 0.75f), style = type(11f, 600, 0f, 1.2f), maxLines = 1)
                         }
-                        // How strongly the facts earn it.
                         Box(Modifier.padding(top = 5.dp).fillMaxWidth().height(8.dp).background(ink.text.copy(alpha = 0.14f), Corners.tight)) {
                             Box(Modifier.fillMaxWidth(t.score.coerceIn(4, 100) / 100f).fillMaxHeight().background(ink.shape, Corners.tight))
                         }
@@ -240,17 +228,10 @@ private fun Unsealed(r: WrappedReport, c: SlideContext) {
     }
 }
 
-/** Slides whose tiles the summary shows first, in this order; the others' follow in story order. */
 private val SUMMARY_ORDER = listOf("attendance", "mosaic", "streak", "arc", "rhythm", "grades", "degree", "exams", "time", "ffcs", "outings", "roi", "traps", "mixtape")
 
-/** The summary's rows of six columns: enough to read at a glance without shrinking. */
 private const val SUMMARY_ROWS = 5
 
-/**
- * The best tiles of the slides above it ([SUMMARY_ORDER] first), up to [SUMMARY_ROWS] rows, under
- * the title; or the semester as a receipt. The share's privacy leaves out grade and hostel tiles
- * (the next ones take their place) and the name.
- */
 internal fun summarySlide(story: List<Slide>) = Slide("summary", null, grades = story.any { s -> s.tiles.any { it.grades } } || story.any { it.name == "title" && it.grades }, semesterLine = false, fixed = false) { c ->
     val r = c.report
     val frame = LocalFrame.current
@@ -293,14 +274,8 @@ internal fun summarySlide(story: List<Slide>) = Slide("summary", null, grades = 
     }
 }
 
-/** "OPERATING SYSTEMS", wrapping to a second line rather than cut. */
 private fun receiptName(name: String, lab: Boolean) = name.trim().uppercase().let { if (lab && !it.endsWith("LAB")) "$it LAB" else it }
 
-/**
- * The semester as a till receipt: each course part's classes and attendance, the semester's
- * totals as charges, the title as the total, a barcode. In the theme's inverse colours, with
- * zigzag edges. Hide grades leaves out the GPA lines, Hide name the name.
- */
 @Composable
 private fun Receipt(r: WrappedReport, c: SlideContext) {
     val paper = MaterialTheme.colorScheme.inverseSurface
@@ -381,7 +356,6 @@ private fun Receipt(r: WrappedReport, c: SlideContext) {
     }
 }
 
-/** A receipt's top and bottom edges, torn in a zigzag. */
 private val Zigzag = GenericShape { size, _ ->
     val tooth = 12f
     val depth = 7f
@@ -400,7 +374,6 @@ private val Zigzag = GenericShape { size, _ ->
     close()
 }
 
-/** Bars of widths from [seed]'s hash: the same receipt draws the same code. */
 @Composable
 private fun Barcode(seed: String, color: Color) {
     Canvas(Modifier.width(200.dp).height(34.dp)) {
@@ -415,7 +388,6 @@ private fun Barcode(seed: String, color: Color) {
     }
 }
 
-/** Measures without a height limit and, when taller than [max], draws scaled down to fit, centred across. */
 private fun Modifier.fitHeight(max: Dp) = layout { measurable, constraints ->
     val p = measurable.measure(constraints.copy(maxHeight = Constraints.Infinity))
     val limit = max.roundToPx()
@@ -429,7 +401,6 @@ private fun Modifier.fitHeight(max: Dp) = layout { measurable, constraints ->
     }
 }
 
-/** Tiles packed into rows of six columns, in order; a short last row stretches. */
 private fun rows(tiles: List<Tile>): List<List<Tile>> {
     val rows = mutableListOf<MutableList<Tile>>()
     var used = 6

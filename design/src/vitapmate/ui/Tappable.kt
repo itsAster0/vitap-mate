@@ -11,10 +11,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 
 /**
- * forui's `FTappable`: a ripple-free tap that bounces to 0.97 while pressed. [pressedScale] stacks
- * a further scale, like PressScale's 0.98. Both ride the fast spatial spring, so a quick tap keeps
- * its velocity on release instead of restarting a tween. [haptic] clicks on press. Pass
- * [interaction] to read the pressed state.
+ * Ripple-free tap with spring press-bounce (0.97, plus optional [pressedScale]).
  */
 @Composable
 fun Modifier.tappable(

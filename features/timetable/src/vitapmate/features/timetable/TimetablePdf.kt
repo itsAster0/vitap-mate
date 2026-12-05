@@ -12,7 +12,6 @@ import vitapmate.ui.clock
 
 private val DAYS = listOf("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 
-/** The saved weekly timetable as a PDF, a table for each class day. Null without classes. */
 internal suspend fun timetablePdf(context: Context, flow: String): File? {
     val tt = AppCore.await().cachedTimetable(flow)?.takeIf { it.slots.isNotEmpty() } ?: return null
     val h24 = DateFormat.is24HourFormat(context)

@@ -28,10 +28,6 @@ import vitapmate.ui.heroCookie
 import vitapmate.ui.tappable
 import vitapmate.data.attempt
 
-/**
- * Semester Wrapped at the top of More, once the selected semester's classes are over (none
- * before): a tall card until that semester's Wrapped is opened, then a one-line row.
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun WrappedCard() {
@@ -71,7 +67,6 @@ fun WrappedCard() {
         outer.heightIn(min = 168.dp).clip(MaterialTheme.shapes.extraLarge).background(tones.accentTone.subtle)
             .tappable(open, "Your ${r.semesterName}, wrapped, $dates", Role.Button).testTag("more.wrapped_card"),
     ) {
-        // The cluster on the right; the cookie runs off the card's edge.
         Box(Modifier.align(Alignment.TopEnd).offset(38.dp, 38.dp).size(170.dp).background(tones.accentTone.base, MaterialShapes.Cookie9Sided.toShape()))
         Box(Modifier.align(Alignment.TopEnd).offset((-90).dp, 16.dp).size(70.dp).background(tones.success.base, MaterialShapes.Sunny.toShape()))
         Box(Modifier.align(Alignment.TopEnd).offset((-30).dp, 122.dp).rotate(-16f).size(84.dp, 32.dp).background(tones.warning.base, CircleShape))

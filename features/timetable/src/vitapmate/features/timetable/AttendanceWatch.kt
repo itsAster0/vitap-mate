@@ -15,7 +15,6 @@ import vitapmate.ui.nums
 
 private const val MAX = 4
 
-/** On a free day: courses that can't spare a class, lowest first (up to four); one calm line when none. Courses VTOP hasn't counted yet are left out. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun AttendanceWatch(records: List<AttendanceCourse>) {

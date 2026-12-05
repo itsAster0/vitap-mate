@@ -32,12 +32,6 @@ import vitapmate.ui.ToneBadge
 import vitapmate.ui.neutralTone
 import vitapmate.ui.nums
 
-/**
- * One request as a trip: a shaped mark for its standing, the place and why, the when lines as one
- * row (Out at the start, the time away in a pill, Back at the end), then its status, how soon, who
- * it waits on, the Pass and Cancel (while VTOP allows it). A trip still ahead gets the accent
- * outline. Busy buttons show progress; the card itself only changes when VTOP's list does.
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun RequestCard(
@@ -77,7 +71,6 @@ internal fun RequestCard(
             }
         }
         if (request.`when`.isNotEmpty()) {
-            // The trip: the first line at the start, the time away as a pill, the next line at the end.
             val insights = Settings.current.calculatedInsights
             val away = request.`when`.firstOrNull { it.label == "Away" }
             val shownAway = away.takeIf { insights }
@@ -93,7 +86,6 @@ internal fun RequestCard(
                                 Text(line.text, style = MaterialTheme.typography.labelLarge.nums(), color = scheme.onSurface)
                             } else Column(Modifier.weight(1f), horizontalAlignment = if (side == 0) Alignment.Start else Alignment.End) {
                                 Text(label.uppercase(), style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
-                                // The date over the time.
                                 Text(
                                     line.text.replace(", ", "\n"),
                                     style = MaterialTheme.typography.labelLarge.nums(),

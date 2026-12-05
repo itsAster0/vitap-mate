@@ -18,12 +18,6 @@ import vitapmate.data.SemesterChoice
 import vitapmate.data.Settings
 import vitapmate.observability.logAction
 
-/**
- * The semester a screen shows, as a line under its title; a tap opens [SemesterList] in a sheet
- * to show another on this screen only (flow `<feature>.semester`, log src `ui.<feature>`). The
- * app's pick stays; the line takes the accent colour while another semester shows. Hidden with
- * Settings → Semester on pages off.
- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SemesterPicker(selected: String, feature: String, onSelect: (String) -> Unit) {

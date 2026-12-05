@@ -28,22 +28,17 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import vitapmate.data.AppCore
 import vitapmate.data.Gmail
-import vitapmate.core.OtpSource
-import vitapmate.data.Settings
 import vitapmate.observability.Log
 import vitapmate.observability.flow
 import vitapmate.ui.AppDialog
 import vitapmate.ui.AppTheme
 import vitapmate.ui.Button
 import vitapmate.ui.ButtonVariant
-import vitapmate.ui.OpenHaptic
 import vitapmate.ui.Space
-import vitapmate.ui.StatusChip
 import vitapmate.ui.showToast
 
 private const val SRC = "ui.gmail"
 
-/** The Flutter app's `GmailOAuthGuidePage` steps 1–6; step 7 is the buttons below them. */
 private val steps = listOf(
     Triple(
         "Create a Google Cloud project",
@@ -88,13 +83,6 @@ private val troubleshooting = listOf(
     "Using a friend's JSON?" to "It works and gives them no access to your Gmail, but they must add your college email as a test user unless their app is published.",
 )
 
-/**
- * Gmail in the OTP auto-fill sheet (the Flutter app's Gmail BYOK setup): off, the six Google
- * Cloud steps, Import JSON and Connect Google; connected, the account, when Google ends the grant
- * (weekly while the project is in Testing) with Reconnect, "Use this for OTPs", "Delete the OTP
- * mail after reading" and Disconnect. Flows `gmail.open/import/connect/disconnect`, lines [SRC]. Test tags
- * `gmail.*`.
- */
 @Composable
 internal fun GmailContent() {
     val account = Gmail.account
@@ -120,7 +108,6 @@ internal fun GmailContent() {
     }
 }
 
-/** A Google sign-in in progress: [toggle] runs [Gmail.connect]; tapping again cancels. */
 @Stable
 private class Connecting(private val scope: CoroutineScope) {
     var job by mutableStateOf<Job?>(null)
@@ -159,7 +146,6 @@ private fun rememberConnecting(): Connecting {
     return remember { Connecting(scope) }
 }
 
-/** Connect (or Reconnect) Google; Cancel while the browser sign-in runs. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ConnectButton(connecting: Connecting, client: Gmail.Client?, label: String, modifier: Modifier) {

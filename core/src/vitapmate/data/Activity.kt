@@ -5,10 +5,8 @@ import vitapmate.core.ActivityEntry
 import vitapmate.core.ActivityRun
 import vitapmate.core.TrackEnd
 
-/** Whether this run is still in flight. */
 val ActivityEntry.isRunning: Boolean get() = run is ActivityRun.Running
 
-/** Duration in ms once finished; null while running. */
 val ActivityEntry.ms: Long?
     get() = when (val r = run) {
         is ActivityRun.Done -> r.ms
@@ -17,7 +15,6 @@ val ActivityEntry.ms: Long?
         ActivityRun.Running -> null
     }
 
-/** Failure details when the run failed; null otherwise. */
 val ActivityEntry.problem: Problem? get() = (run as? ActivityRun.Failed)?.problem
 
 /**
@@ -26,16 +23,12 @@ val ActivityEntry.problem: Problem? get() = (run as? ActivityRun.Failed)?.proble
  * [AppStore.view.activity]. Each entry is one flow, so "Details" opens it in the Inspector.
  */
 object Activity {
-    /** Rust's live activity list (running entries first, then finished); Compose state. */
     val entries: List<ActivityEntry> get() = AppStore.view.activity
 
-    /** The latest finished run, if any. */
     val latestFinished: ActivityEntry? get() = entries.firstOrNull { !it.isRunning }
 
-    /** The latest finished run failed because the phone is offline. */
     val offline: Boolean get() = latestFinished?.problem?.kind == ProblemKind.OFFLINE
 
-    /** Runs [block] as [label] (e.g. "Refreshing calendar") in [flow]; a failure is recorded and rethrown. */
     suspend fun <T> track(label: String, flow: String, block: suspend () -> T): T {
         val core = AppCore.await()
         val id = core.trackStart(flow, label)
@@ -50,7 +43,6 @@ object Activity {
         }
     }
 
-    /** For the state dump. */
     fun snapshot(): Map<String, Any?> {
         val all = entries
         return mapOf(

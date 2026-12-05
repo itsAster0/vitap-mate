@@ -8,12 +8,10 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 
-/** An outlined M3 icon button (44 dp, 18 dp icon) whose shape morphs on press. */
 @Composable
 fun IconButton(icon: ImageVector, onPress: (() -> Unit)?, label: String, modifier: Modifier = Modifier) =
     IconButton(onPress, label, modifier) { Icon(icon, label, Modifier.size(18.dp)) }
 
-/** [IconButton] with its own 18 dp content, e.g. an animated icon. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun IconButton(onPress: (() -> Unit)?, label: String, modifier: Modifier = Modifier, content: @Composable () -> Unit) =

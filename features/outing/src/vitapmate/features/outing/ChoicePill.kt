@@ -11,7 +11,6 @@ import vitapmate.ui.Space
 import vitapmate.ui.nums
 import androidx.compose.foundation.shape.CircleShape
 
-/** A selectable pill (a day, a slot, a place), fully round once picked; [caption] above the label (e.g. SUN); the label wraps to [lines]. */
 @Composable
 internal fun ChoicePill(label: String, selected: Boolean, onPress: () -> Unit, modifier: Modifier = Modifier, caption: String? = null, lines: Int = 1) {
     val scheme = MaterialTheme.colorScheme

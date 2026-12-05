@@ -20,9 +20,6 @@ import com.composables.icons.lucide.Share
 import vitapmate.core.WrappedReport
 import vitapmate.ui.Corners
 
-// The last screen: what to do with the story now.
-
-/** "Win 25-26" for "Winter Semester 2025-26". */
 internal fun semesterChip(name: String): String {
     val season = shortName(name)
     val short = when (season.lowercase()) {
@@ -34,11 +31,6 @@ internal fun semesterChip(name: String): String {
     return if (years == name.trim()) short else "$short $years"
 }
 
-/**
- * The outro: that's a wrap, the story's cards fanned out when there's room, and what to do
- * next: share a card, switch semester (with more than one), save to Docs, add campus times
- * while class days lack them, or replay. Never shared. Flexible.
- */
 @OptIn(ExperimentalLayoutApi::class)
 internal fun outroSlide(r: WrappedReport) = Slide("outro", null, fixed = false, outro = true, shareable = { false }) { c ->
     val o = c.outro ?: return@Slide
@@ -107,7 +99,6 @@ internal fun outroSlide(r: WrappedReport) = Slide("outro", null, fixed = false, 
     }
 }
 
-/** A tile of the outro in [tone]: its icon on a shape, a title, and [content]; [onClick] makes it a button. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun Hub(modifier: Modifier, tone: Ink, icon: ImageVector, title: String, onClick: (() -> Unit)?, content: @Composable ColumnScope.() -> Unit) {
@@ -132,7 +123,6 @@ private fun HubLine(text: String) {
     Text(text, Modifier.padding(top = 3.dp), color = LocalInks.current.text.copy(alpha = 0.85f), style = type(12f, 600, -0.01f, 1.3f), maxLines = 3)
 }
 
-/** Three of the story's cards fanned out: its attendance, streak and hours, each in its tone. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun Deck(r: WrappedReport, modifier: Modifier) {

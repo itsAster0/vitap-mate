@@ -13,11 +13,6 @@ import androidx.compose.ui.unit.*
 import vitapmate.core.MarksCourse
 import vitapmate.core.ScoreBand
 
-/**
- * The course's 100 weighted marks as one line: a segment per assessed mark, as wide as its
- * weightage and filled by what it scored, in its band's tone; then the weightage still to come.
- * The fills spring out from zero when first shown.
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun WeightBar(course: MarksCourse, modifier: Modifier = Modifier, thickness: Dp = 12.dp) {

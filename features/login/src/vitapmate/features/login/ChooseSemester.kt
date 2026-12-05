@@ -20,13 +20,6 @@ import vitapmate.ui.ProblemBanner
 import vitapmate.ui.SemesterList
 import vitapmate.ui.Space
 
-/**
- * After sign-in, and whenever no semester is picked: VTOP's semesters (newest first, nothing
- * pre-picked, as the Flutter app's onboarding) and "Continue" once the student taps one. The
- * list is the cached one at once, then fresh from VTOP; a failure shows with "Try again". The
- * app moves on when [SemesterChoice.selected] is set. Flow `semesters.choose` (open, pick); log
- * src `ui.semesters`.
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ChooseSemester() {

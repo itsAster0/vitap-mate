@@ -8,10 +8,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import vitapmate.ui.ConnectedChoice
 
-/** Which courses the list shows. */
 internal enum class Kind { All, Theory, Lab }
 
-/** All / Theory / Lab with their counts, as connected toggle buttons. */
 @Composable
 internal fun KindFilter(selected: Kind, counts: Map<Kind, Int>, onSelect: (Kind) -> Unit, position: () -> Float, modifier: Modifier = Modifier) = ConnectedChoice(
     Kind.entries,

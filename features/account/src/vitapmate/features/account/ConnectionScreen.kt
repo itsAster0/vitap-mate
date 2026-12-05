@@ -54,11 +54,6 @@ private val CHOICES = listOf(
     RouteChoice(VtopRoute.PROXY, "Data saver", Lucide.Minimize2, "Compresses VTOP pages through Vitap Mate — uses about 6× less mobile data"),
 )
 
-/**
- * How the app reaches VTOP (Rust's `route.rs`): the chosen route, which one the last answer came
- * by and whether Data saver is skipped after failing. If Data saver fails, the app falls back to
- * Direct so data still comes when the proxy is down. Flows `connection.*`.
- */
 @Composable
 fun ConnectionScreen() {
     val scope = rememberCoroutineScope()
@@ -118,7 +113,6 @@ fun ConnectionScreen() {
     }
 }
 
-/** The chosen route as a path (phone, proxy, VTOP) and the last refresh, in the hero style. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun RouteHero(status: RouteStatus, modifier: Modifier = Modifier) {
@@ -143,7 +137,6 @@ private fun RouteHero(status: RouteStatus, modifier: Modifier = Modifier) {
             PathNode(Lucide.School, "VTOP", CircleShape)
         }
         val last = status.lastUse
-        // "2 min ago" moves on by itself.
         val now by rememberNow()
         val ago = remember(now, last) { last?.let { ago(it.at) } }
         Row(
@@ -161,7 +154,6 @@ private fun RouteHero(status: RouteStatus, modifier: Modifier = Modifier) {
     }
 }
 
-/** A stop on [RouteHero]'s path; [dim] when the route skips it. */
 @Composable
 private fun PathNode(icon: ImageVector, label: String, shape: Shape, dim: Boolean = false) {
     val scheme = MaterialTheme.colorScheme
@@ -175,7 +167,6 @@ private fun PathNode(icon: ImageVector, label: String, shape: Shape, dim: Boolea
     }
 }
 
-/** The line between two [PathNode]s at their icons' height, with an optional [label] under it. */
 @Composable
 private fun RowScope.PathLink(label: String?) {
     val accent = AppTheme.tones.accent
@@ -197,7 +188,6 @@ private fun RowScope.PathLink(label: String?) {
     }
 }
 
-/** A skipped route's warning on its row: until when, and why. */
 @Composable
 private fun SkipNote(skip: SkippedRoute) {
     val warning = AppTheme.tones.warning

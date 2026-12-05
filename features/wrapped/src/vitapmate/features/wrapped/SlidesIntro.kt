@@ -24,18 +24,10 @@ import vitapmate.core.WrappedGuess
 import vitapmate.core.WrappedReport
 import vitapmate.ui.rememberHaptics
 
-// The opening and the attendance guess.
-
-/** From this frame height the opening's heading is a step larger. */
 private const val TALL_FRAME = 640f
 
-/** "F26": the season's first letter and the year classes started. */
 private fun badge(r: WrappedReport) = shortName(r.semesterName).take(1).uppercase() + LocalDate.ofEpochDay(r.firstDay.toLong()).year % 100
 
-/**
- * The end of the semester: shapes spring in around its badge and the course codes run past.
- * Flexible, the hero taking the spare height; still in a share image.
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 internal fun openingSlide(r: WrappedReport) = Slide("opening", Ink.Accent, fixed = false) { c ->
     val ink = LocalInks.current
@@ -54,14 +46,12 @@ internal fun openingSlide(r: WrappedReport) = Slide("opening", Ink.Accent, fixed
         }
         Hero(badge(r), animate = !c.share, Modifier.fillMaxWidth().weight(1f).padding(top = 10.dp, bottom = 6.dp).heightIn(min = 96.dp))
         if (r.courseCodes.isNotEmpty()) Ticker(r.courseCodes, animate = !c.share)
-        // A tall frame's spare height goes to the hero (its weight) and a larger heading.
         val tall = LocalFrame.current.height >= TALL_FRAME
         H("${shortName(r.semesterName)},\nwrapped", if (tall) 58f else fits(48f, 40f), Modifier.padding(top = if (tall) 18.dp else 14.dp))
         P(c.shownName?.let { "$it, let's check the receipts." } ?: "Let's check the receipts.", 15f, top = 8)
     }
 }
 
-/** The opening's shapes in a 312 × 224 box, fitted to the space; each springs in, one after another, on screen. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun Hero(badge: String, animate: Boolean, modifier: Modifier) {
@@ -100,7 +90,6 @@ private fun Hero(badge: String, animate: Boolean, modifier: Modifier) {
     }
 }
 
-/** The course codes as pills running past, faded out at the right; still in a share image. */
 @Composable
 private fun Ticker(codes: List<String>, animate: Boolean) {
     val ink = LocalInks.current
@@ -121,20 +110,13 @@ private fun Ticker(codes: List<String>, animate: Boolean) {
                     Text(code, color = ink.text, style = type(12.5f, 700, -0.01f, 1f), maxLines = 1)
                 }
             }
-            // A gap before the codes come round again.
             Spacer(Modifier.width(24.dp))
         }
     }
 }
 
-/** "75–79%", or "90%+" for the open top range. */
 private fun WrappedGuess.label() = to?.let { "$from–$it%" } ?: "$from%+"
 
-/**
- * Attendance, after a guess: four ranges around the real percent; picking one (or Skip) reveals
- * it, with how far off the guess was. Classes on OD and where most went. Flexible; a share image
- * draws it revealed.
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 internal fun attendanceSlide(r: WrappedReport): Slide? {
     val a = r.attendance?.takeIf { it.counted > 0 } ?: return null
@@ -209,7 +191,6 @@ internal fun attendanceSlide(r: WrappedReport): Slide? {
     }
 }
 
-/** A question mark on a shape before the reveal; after it, the percent rolling up on another, with confetti shapes. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun GuessHero(open: Boolean, percent: Int, animate: Boolean) {
@@ -238,13 +219,11 @@ private fun GuessHero(open: Boolean, percent: Int, animate: Boolean) {
     }
 }
 
-/** A shape at ([x], [y]) from the centre. */
 @Composable
 private fun Decor(shape: Shape, x: Dp, y: Dp, w: Dp, color: Color, turn: Float, h: Dp = w) {
     Box(Modifier.offset(x, y).size(w, h).rotate(turn).background(color, shape))
 }
 
-/** The four ranges, two to a row: tappable before the reveal; after it the right one filled, the guess dashed, the rest faint. */
 @Composable
 private fun Pills(guesses: List<WrappedGuess>, picked: Int?, revealed: Boolean, pick: (Int) -> Unit) {
     val ink = LocalInks.current

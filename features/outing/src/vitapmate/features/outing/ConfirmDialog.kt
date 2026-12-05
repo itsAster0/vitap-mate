@@ -8,7 +8,6 @@ import com.composables.icons.lucide.MapPin
 import vitapmate.ui.AppDialog
 import vitapmate.ui.DialogRows
 
-/** Shows what is about to be sent; Apply sends it, Edit goes back to the form. */
 @Composable
 internal fun ConfirmDialog(title: String, rows: List<Pair<String, String>>, onApply: () -> Unit, onEdit: () -> Unit) {
     AppDialog(

@@ -11,7 +11,6 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import vitapmate.ui.Space
 
-/** While the session is prepared (the Flutter app's `VtopWebviewLoading`); says so after 15 s. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun VtopLoading(reconnecting: Boolean) {

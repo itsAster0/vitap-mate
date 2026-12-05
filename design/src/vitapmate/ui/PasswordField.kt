@@ -16,10 +16,6 @@ import com.composables.icons.lucide.EyeOff
 import com.composables.icons.lucide.Lucide
 import androidx.compose.material3.IconButton
 
-/**
- * A password [OutlinedSecureTextField] with a show/hide eye as its trailing icon (toggle tagged
- * `[tag].toggle`). Hidden by default, and hidden again whenever the field leaves the screen.
- */
 @Composable
 fun PasswordField(
     value: String,

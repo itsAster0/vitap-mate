@@ -49,24 +49,13 @@ import vitapmate.data.offMain
 import vitapmate.data.coreFlow
 import vitapmate.observability.Log
 
-/**
- * The home-screen and lock-screen widgets (Glance, in the wallpaper's colours on Android 12+):
- * [TimetableWidget], [AttendanceWidget], [ExamsWidget] and [MessWidget], each from what the phone
- * already has (no network) in its own flow, and the pieces they share. Refreshed every 30 min (each
- * one's res/xml/<name>_widget.xml), after a background sync run and when the app goes to the
- * background.
- */
 object Widgets {
-    /** Intent extra naming the feature to open when a widget is tapped (matches `MainActivity.OPEN`). */
     const val OPEN_EXTRA = "open"
 
-    /** Below this height (dp) a widget shows one item. */
     const val TALL_DP = 120
 
-    /** Narrower than this (dp), a one-row widget drops its badge. */
     const val BADGE_DP = 170
 
-    /** Rows past the hero that fit; the rest clip at the widget's edge anyway. */
     const val MAX_ROWS = 8
 
     /** Set once the pickers' previews are published; renamed when a widget's look changes, so they publish again. */
@@ -79,7 +68,6 @@ object Widgets {
         MessWidget to MessWidgetReceiver::class,
     )
 
-    /** Redraws the placed widgets; on Android 15+ also publishes the pickers' previews (home and lock screen), once per install. */
     suspend fun refresh(context: Context) {
         offMain("widget", "refresh") { draw(context) }
     }
@@ -96,7 +84,6 @@ object Widgets {
         }
     }
 
-    /** [block] on the cached pages in flow `widget.<name>`; null (logged as a warning) when the core or the cache fails. */
     suspend fun <T> cached(context: Context, name: String, block: suspend (Core, String) -> T): T? {
         Settings.load(context.applicationContext)
         AppCore.start(context)
@@ -105,7 +92,6 @@ object Widgets {
     }
 }
 
-/** The widget's root: full size, rounded, opening the app on feature [open] when tapped. */
 @Composable
 fun widgetRoot(open: String): GlanceModifier {
     val context = LocalContext.current
@@ -115,11 +101,9 @@ fun widgetRoot(open: String): GlanceModifier {
         .clickable(actionStartActivity(intent))
 }
 
-/** Whether the widget is wide enough for its badge. */
 @Composable
 fun widgetBadge() = LocalSize.current.width >= Widgets.BADGE_DP.dp
 
-/** Whether the widget is tall enough for its rows. */
 @Composable
 fun widgetTall() = LocalSize.current.height >= Widgets.TALL_DP.dp
 
@@ -135,7 +119,6 @@ internal fun widgetDrawable(name: String): Int {
     }
 }
 
-/** Nothing to show: [icon] in a badge (wide enough) and [text]. */
 @Composable
 fun WidgetMessage(open: String, icon: String, text: String) {
     val c = GlanceTheme.colors
@@ -148,11 +131,9 @@ fun WidgetMessage(open: String, icon: String, text: String) {
     }
 }
 
-/** The filled block's colour and its ink: primary, or error when [danger]. */
 @Composable
 fun blockColors(danger: Boolean) = GlanceTheme.colors.let { if (danger) it.error to it.onError else it.primary to it.onPrimary }
 
-/** One row high: [badge] in a cookie (wide enough), then [label], [name] and [chips], on a filled block (error when [danger]). */
 @Composable
 fun WidgetShort(open: String, label: String, name: String, badge: @Composable () -> Unit, danger: Boolean = false, chips: @Composable () -> Unit = {}) {
     val (fill, ink) = blockColors(danger)
@@ -167,7 +148,6 @@ fun WidgetShort(open: String, label: String, name: String, badge: @Composable ()
     }
 }
 
-/** A badge's two lines: [big] bold over [small] (when given), in the block's colour (error when [danger]). */
 @Composable
 fun BadgeText(big: String, small: String?, danger: Boolean = false) {
     val ink = blockColors(danger).first
@@ -177,7 +157,6 @@ fun BadgeText(big: String, small: String?, danger: Boolean = false) {
     }
 }
 
-/** Two rows or more: the hero ([pill], [range], [name], [chips]) filled (error when [danger]), [heading] (when not empty), then [rows]. */
 @Composable
 fun WidgetTall(open: String, pill: String, range: String, name: String, chips: @Composable () -> Unit, heading: String, danger: Boolean = false, rows: @Composable () -> Unit) {
     val c = GlanceTheme.colors
@@ -196,10 +175,6 @@ fun WidgetTall(open: String, pill: String, range: String, name: String, chips: @
     }
 }
 
-/**
- * Row [i] of [count] in a segmented list (rounder at the list's ends); [edge] (the hero's row)
- * draws it over an accent copy of itself, 3 dp in, leaving the accent edge.
- */
 @Composable
 fun WidgetRow(i: Int, count: Int, edge: Boolean, content: @Composable RowScope.() -> Unit) {
     val c = GlanceTheme.colors
@@ -219,7 +194,6 @@ fun WidgetRow(i: Int, count: Int, edge: Boolean, content: @Composable RowScope.(
     }
 }
 
-/** The 54 dp scalloped badge in [fill], with [content] on it. */
 @Composable
 fun Cookie(fill: ColorProvider, content: @Composable () -> Unit) {
     Box(
@@ -229,7 +203,6 @@ fun Cookie(fill: ColorProvider, content: @Composable () -> Unit) {
     Spacer(GlanceModifier.width(10.dp))
 }
 
-/** [place] with a pin (hidden when empty) and [rest] ("ends 2:50 PM", a seat), as chips at [size]. */
 @Composable
 fun Chips(place: String, rest: List<String>, size: TextUnit) {
     if (place.isEmpty() && rest.isEmpty()) return

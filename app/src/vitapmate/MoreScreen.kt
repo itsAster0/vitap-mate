@@ -44,13 +44,8 @@ import vitapmate.ui.Feature
 import vitapmate.ui.heroCookie
 import vitapmate.ui.tappable
 
-/** Tiles per row in More's feature grid. */
 private const val COLUMNS = 3
 
-/**
- * Every feature as tiles under its section ([featureGroups]), the ones in the bar pinned (tapping
- * one switches to its tab), then Settings, the Inspector and the version.
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun MoreScreen() {
@@ -61,7 +56,6 @@ fun MoreScreen() {
     Page("More", MORE) { padding ->
         LazyColumn(contentPadding = padding) {
             item("wrapped") { WrappedCard() }
-            // New changes since the last visit: opens the inbox, as the Changes row does.
             if (unseen > 0) item("changes.new") {
                 val tones = AppTheme.tones
                 Row(
@@ -95,7 +89,6 @@ fun MoreScreen() {
                             color = MaterialTheme.colorScheme.primary,
                         )
                         val shape = sectionShape(index)
-                        // One segmented block: the clip rounds its ends, tiles keep small corners.
                         Column(Modifier.clip(MaterialTheme.shapes.extraLarge), verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
                             group.filter { available(it) }.chunked(COLUMNS).forEach { row ->
                                 Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
@@ -125,7 +118,6 @@ fun MoreScreen() {
                     )
                     // The demo account reaches no server, so it has no keys to make.
                     if (!AppStore.view.account.demo) GroupItem("Connected apps", "more.connected_apps", Lucide.Unplug, "Browser extension and AI apps", onClick = { nav.push(Route.Screen(CONNECTED_APPS)) }, trailing = { Chevron() })
-                    // Settings when it isn't already in the bar.
                     builtIns.filter { it.id != MORE && it.id != INSPECTOR && it.id !in tabs }.forEach { f ->
                         GroupItem(f.label, "more.${f.id}", f.icon, onClick = { nav.push(Route.Screen(f.id)) }, trailing = { Chevron() })
                     }
@@ -136,7 +128,6 @@ fun MoreScreen() {
     }
 }
 
-/** A feature: its icon in the section's [shape] (primary when it is in the bar, with a pin), its label. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun FeatureTile(feature: Feature, pinned: Boolean, shape: Shape, onClick: () -> Unit, modifier: Modifier = Modifier) {
@@ -168,7 +159,6 @@ private fun FeatureTile(feature: Feature, pinned: Boolean, shape: Shape, onClick
     }
 }
 
-/** The icon shape of More's section [index], so a section looks the same wherever it shows. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun sectionShape(index: Int): Shape = when (index) {
@@ -178,7 +168,6 @@ fun sectionShape(index: Int): Shape = when (index) {
     else -> MaterialShapes.Cookie7Sided.toShape()
 }
 
-/** The installed version name and code ("1.4.0 (52)"); none for a build without a name. */
 @Composable
 fun rememberAppVersion(): String? {
     val context = LocalContext.current
@@ -191,10 +180,6 @@ fun rememberAppVersion(): String? {
     }.value
 }
 
-/**
- * Tapping the version 7 times in a row (each within 1.5 s of the last) turns Developer on, as
- * on Android's build number; it stays on until the switch at the top of Developer turns it off.
- */
 @Composable
 fun rememberDeveloperTaps(): () -> Unit {
     val haptics = rememberHaptics()

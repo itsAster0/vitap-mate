@@ -27,7 +27,6 @@ import vitapmate.ui.Space
 import vitapmate.ui.UpdatedFooter
 import vitapmate.ui.tappable
 
-/** The profile tab: header and hostel, contacts, addresses, parents, then every other section closed. */
 @Composable
 internal fun ProfileTab(profile: Profile) {
     LazyColumn(
@@ -85,10 +84,6 @@ internal fun ProfileTab(profile: Profile) {
     }
 }
 
-/**
- * The avatar (tap: Choose photo / Use VTOP photo / Remove photo) with a camera badge, the regno
- * as a pill (tap or long press copies), then name, programme and school, on the accent's fill.
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun Hero(profile: Profile) {
@@ -119,7 +114,6 @@ private fun Hero(profile: Profile) {
     }
 }
 
-/** A parent or guardian: name and relation, then mobile and email, the rest behind More. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ParentCard(parent: Parent, index: Int) {

@@ -68,7 +68,6 @@ import vitapmate.ui.rememberHaptics
 import vitapmate.ui.rememberServerActions
 import vitapmate.ui.showToast
 
-/** Platform services the app shell supplies to [DeveloperScreen]. */
 class DeveloperHost(
     val rows: List<SettingRow>,
     val onSwitch: (SwitchKey, Boolean) -> Unit,
@@ -78,11 +77,6 @@ class DeveloperHost(
     val onPreviewUpdate: (UpdatePreviewKind) -> Unit,
 )
 
-/**
- * Settings → Developer, the Flutter app's Debug page: logs and the Inspector, the session, refresh
- * times, saved data and mail forwarding, as Rust's rows. Actions are flows `dev.*` (log src
- * `ui.dev`); clearing never signs out: the saved account signs in again on the next fetch.
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun DeveloperScreen(host: DeveloperHost) {
@@ -98,7 +92,6 @@ fun DeveloperScreen(host: DeveloperHost) {
     val rows = host.rows
     val onSwitch = host.onSwitch
 
-    /** Runs [work] in flow [name]; [done] is the toast. A failure is logged and toasted. */
     fun act(name: String, done: (String) -> Pair<String, String>?, work: suspend (Core, String) -> String) = scope.launch {
         dev(name, work)?.let { result -> done(result)?.let { (title, text) -> showToast(title, text) } }
             ?: showToast("Action failed", "See flow $name in the Inspector.", tone = ToastTone.Error)
@@ -177,7 +170,6 @@ fun DeveloperScreen(host: DeveloperHost) {
     }
     val custom: @Composable (CustomRow) -> Unit = { id ->
         when (id) {
-            // As on Android: on from tapping the version 7 times, off here (and Developer leaves Settings).
             CustomRow.DEVELOPER_OPTIONS -> {
                 val warning = AppTheme.tones.warning
                 Row(
@@ -199,7 +191,6 @@ fun DeveloperScreen(host: DeveloperHost) {
             }
             CustomRow.SERVER -> GroupItem("Server", "dev.forwarding_server", Lucide.Server, server ?: "…", onClick = { editServer = true })
             CustomRow.SERVER_DEVICE -> ServerDeviceRows()
-            // Settings' own.
             else -> Unit
         }
     }
@@ -244,7 +235,6 @@ private suspend fun clearCache(scope: CacheScope, done: String) {
         ?: showToast("Action failed", "See flow dev.clear_cache in the Inspector.", tone = ToastTone.Error)
 }
 
-/** [work] on the core in flow [name], off the main thread; null when it failed (logged, never its data). */
 private suspend fun <T : Any> dev(name: String, work: suspend (Core, String) -> T): T? = attempt {
     flow(name) { f -> withContext(Dispatchers.IO) { work(AppCore.await(), f) } }
 }.getOrElse { e ->
@@ -252,14 +242,8 @@ private suspend fun <T : Any> dev(name: String, work: suspend (Core, String) -> 
     null
 }
 
-/** Developer's server calls, as flows `dev.<name>`. */
 private val devServerCall = ServerCalls("dev", "Developer")
 
-/**
- * This phone on the server (Rust's `server_device`, which never proves): its id, when it was
- * registered, whether the server holds its push token, and Remove (asks first). A removed phone
- * registers again the next time it talks to the server.
- */
 @Composable
 private fun ServerDeviceRows() {
     val scope = rememberCoroutineScope()

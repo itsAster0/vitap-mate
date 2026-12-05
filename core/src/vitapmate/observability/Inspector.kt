@@ -35,7 +35,6 @@ object Inspector {
     /** The cache folder the logs and the saved Activity history live in. */
     val cacheDir: String get() = cache.path
 
-    /** Called by `AppCore.start`. */
     internal fun attach(context: Context) {
         cache = context.cacheDir
         startedAt = System.currentTimeMillis()

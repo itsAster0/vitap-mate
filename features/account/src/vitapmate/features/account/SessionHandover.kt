@@ -37,12 +37,6 @@ import vitapmate.ui.ago
 private val PHONE_WAITS = listOf(10u, 20u, 45u)
 private val VAULT_TTLS = listOf<Long?>(86_400, 172_800, null)
 
-/**
- * Connected apps' "Session handover" (Rust's [ServerStorage]): asking before the cookie goes,
- * and what the server stores for offline use (off by default): the cached session with Clear,
- * then a saved password and how the server uses it. Each change goes through [actions] (the
- * screen reads again after it); [reload] after an option.
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun SessionHandover(apps: ConnectedApps, actions: ServerActions, reload: () -> Unit) {
@@ -116,7 +110,7 @@ internal fun SessionHandover(apps: ConnectedApps, actions: ServerActions, reload
             trailing = { ItemSwitch(on, { setStorage(it) }, enabled = !actions.busy) },
             on = on,
         )
-        // From before storage was a choice: a saved password kept it on.
+        // Show one-time note when an existing saved password kept storage enabled.
         if (vault != null && !Settings.current.storageNoteSeen) GroupItem(
             "Storage stayed on",
             "connected_apps.storage_note",
@@ -186,7 +180,6 @@ internal fun SessionHandover(apps: ConnectedApps, actions: ServerActions, reload
     }
 }
 
-/** The semester connected apps read, and the recent sign-ins ([onSignIns] opens them). */
 @Composable
 internal fun HandoverDetails(apps: ConnectedApps, onSignIns: () -> Unit) {
     ListGroup("Details") {

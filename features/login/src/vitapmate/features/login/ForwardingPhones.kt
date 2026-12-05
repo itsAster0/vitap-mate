@@ -30,10 +30,8 @@ import vitapmate.ui.StatusChip
 import vitapmate.ui.ago
 import vitapmate.ui.rememberHaptics
 
-/** The most phones one address forwards to (the server's limit). */
 private const val MAX_PHONES = 5
 
-/** The phones on the address as the sheet reads them: loading, unreadable (offline), or the list. */
 private sealed interface PhonesPhase {
     data object Loading : PhonesPhase
 
@@ -42,7 +40,6 @@ private sealed interface PhonesPhase {
     data class Ready(val phones: List<MailPhone>) : PhonesPhase
 }
 
-/** A change waiting for its confirm dialog: deleting the address, or taking one phone off it. */
 internal sealed interface PhonesConfirm {
     data object Delete : PhonesConfirm
 
@@ -69,11 +66,6 @@ internal sealed interface PhonesConfirm {
     }
 }
 
-/**
- * The phones on this phone's address ("N of 5"), each other one with Remove, and Delete the
- * address everywhere (asks first; [MailForwarding.deleteEverywhere]). Flows
- * `forwarding.phones` and `forwarding.remove_phone`.
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun ForwardingPhones() {

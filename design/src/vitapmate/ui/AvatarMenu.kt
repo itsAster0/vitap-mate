@@ -18,11 +18,6 @@ import vitapmate.observability.Log
 import vitapmate.observability.flow
 import vitapmate.data.attempt
 
-/**
- * The avatar's menu: Choose photo (the Photo Picker, no storage permission), Use VTOP photo when
- * [vtopPhoto] (base64) is given, and Remove photo once one is set. Flows `profile.photo.pick`,
- * `profile.photo.vtop`, `profile.photo.remove`; log src `ui.profile`.
- */
 @Composable
 fun AvatarMenu(expanded: Boolean, onDismiss: () -> Unit, vtopPhoto: String? = null) {
     val context = LocalContext.current

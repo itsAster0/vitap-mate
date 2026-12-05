@@ -18,11 +18,6 @@ import vitapmate.ui.ConnectedChoice
 import vitapmate.ui.Space
 import vitapmate.ui.AppSheet
 
-/**
- * Settings → Account → OTP auto-fill: pick mail forwarding or Gmail (one at a time, see
- * [OtpAutofill]), then that one's setup ([ForwardingContent] or [GmailContent]). Test tags
- * `otp_autofill.*`, `forwarding.*`, `gmail.*`.
- */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
 fun OtpAutofillSheet(onDismiss: () -> Unit) {

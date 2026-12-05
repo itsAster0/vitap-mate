@@ -5,7 +5,6 @@ import androidx.compose.animation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import com.composables.icons.lucide.Minimize2
-import vitapmate.observability.Log
 import androidx.compose.ui.unit.*
 import vitapmate.ui.NavBarSpace
 import androidx.compose.foundation.*
@@ -30,14 +29,6 @@ import vitapmate.ui.Space
 import vitapmate.ui.AppSheet
 import vitapmate.ui.rememberAppSheetState
 
-/**
- * The OTP prompt as a modal bottom sheet: VTOP's message, six digit cells (a full code submits),
- * VTOP's reason when it turns a code down, the expiry countdown with Resend once it runs out,
- * Verify and "Cancel sign-in". Swiping it down, the scrim, back or the minimise button collapse it
- * into [OtpPill] (code, countdown and error kept), which reopens it; only "Cancel sign-in" runs
- * [onCancel]. It can't be collapsed while a code is being checked. With mail forwarding on, the
- * forwarded code fills in and submits by itself ([OtpChallenge.autofill]), shown as its source.
- */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalComposeUiApi::class)
 @Composable
 internal fun OtpSheet(
@@ -57,7 +48,6 @@ internal fun OtpSheet(
         val what = if (open) "reopen_otp" else "minimize_otp"
         scope.logAction("${challenge.prefix}.$what", "ui.otp", what, mapOf("remaining_s" to "${challenge.remaining}"))
     }
-    // Just above the floating nav bar, following it as it slides; at the bottom without one.
     val insets = WindowInsets.navigationBars
     AnimatedVisibility(
         challenge.minimized,

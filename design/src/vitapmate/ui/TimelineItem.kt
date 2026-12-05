@@ -12,11 +12,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 
-/**
- * One event on a timeline (Server's sign-ins, a key's last uses): a marker on a vertical line, a
- * [title], an optional [supporting] reason and the time [at] on the right. A [failed] event has a
- * square warning marker and title; others a round success one. A segment in a [ListGroup].
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun TimelineItem(title: String, tag: String, at: String, supporting: String? = null, failed: Boolean = false) {

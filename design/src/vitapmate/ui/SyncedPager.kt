@@ -3,11 +3,6 @@ package vitapmate.ui
 import androidx.compose.foundation.pager.*
 import androidx.compose.runtime.*
 
-/**
- * A pager over [pages] that opens on [selected]; a swipe that settles on another page calls
- * [onSwipe] with it (never with one page only). Reads its arguments through rememberUpdatedState,
- * so a recreated state is never written stale.
- */
 @Composable
 fun <T> rememberSyncedPager(pages: List<T>, selected: T, onSwipe: suspend (T) -> Unit): PagerState {
     val pager = rememberPagerState(pages.indexOf(selected).coerceAtLeast(0)) { pages.size }

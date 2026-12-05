@@ -25,7 +25,6 @@ import vitapmate.ui.Space
 import vitapmate.ui.nums
 import vitapmate.ui.labelMediumSemiBold
 
-/** A course's grade cut-offs (its own highlighted) and marks by section, with a refresh button. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun GradeDetailsPanel(course: GradeCourse, details: GradeDetails?, loading: Boolean, failed: Boolean, onRefresh: () -> Unit) {
@@ -111,7 +110,6 @@ private fun Cutoff(cutoff: GradeCutoff, achieved: Boolean) {
     }
 }
 
-/** A mark: title, scored / max, a bar of the score in its band's tone, weighted of weightage. */
 @Composable
 private fun MarkRow(mark: GradeMark, insights: Boolean) {
     val scheme = MaterialTheme.colorScheme

@@ -24,12 +24,9 @@ import vitapmate.core.LiveTopic
 import vitapmate.observability.Log
 import vitapmate.observability.flow
 
-/** The server's live queries (Rust's `Core::live_watch`), as flows. */
 object Live {
-    /** Each followed topic's failing watch, until its next change or until it stops. */
     private val failing = MutableStateFlow<Map<LiveTopic, Problem>>(emptyMap())
 
-    /** Why [topic]'s watch stopped answering, while it does; null while it follows. */
     fun problem(topic: LiveTopic): Flow<Problem?> = failing.map { it[topic] }
 
     /**

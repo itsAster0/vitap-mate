@@ -29,16 +29,9 @@ import vitapmate.ui.clock
 import vitapmate.ui.formatDay
 import vitapmate.ui.monthName
 
-/**
- * Home-screen widget from the mess menu in use (on the mess picked) and the mess timings: the meal
- * on now or next, and at 2+ rows high that day's meals (tomorrow's after dinner). Without a menu,
- * or once its month is over, a line that opens the Mess screen. Flow `widget.mess`; see [Widgets].
- */
 object MessWidget : GlanceAppWidget() {
-    /** One meal as drawn: its serving hours and what's on ("Idli, Sambar, Chutney"). */
     private class Line(val meal: Meal, val window: MealWindow, val items: String)
 
-    /** The day's meals, [next] on now ([started]) or next; [tomorrow] once today's are over. */
     private class Menu(val meals: List<Line>, val next: Meal, val started: Boolean, val tomorrow: Boolean)
 
     override val sizeMode = SizeMode.Exact
@@ -57,7 +50,6 @@ object MessWidget : GlanceAppWidget() {
         provideContent { GlanceTheme { Widget(Result.success(Menu(lines, Meal.LUNCH, true, false)), h24 = false) } }
     }
 
-    /** Null without a menu; a failure (its message the line to show) when there is no day to draw. */
     private suspend fun load(context: Context): Result<Menu>? = Widgets.cached(context, "mess") { c, f ->
         val set = messToday(c, f, clockMs()) as? MessToday.Set ?: return@cached null
         val table = set.source as? MessSource.Table ?: return@cached Result.failure(IllegalStateException("Tap to see your mess menu"))
@@ -105,7 +97,6 @@ object MessWidget : GlanceAppWidget() {
                 val cur = l.meal == menu.next
                 val past = !menu.tomorrow && l.meal.ordinal < menu.next.ordinal
                 WidgetRow(i, menu.meals.size, cur) {
-                    // Meals already over drawn fainter, the one on now or next bold.
                     val muted = if (past) c.outline else c.onSurfaceVariant
                     Text(clock(l.window.start, h24), GlanceModifier.width(66.dp), TextStyle(if (cur) c.primary else muted, 12.sp, if (cur) FontWeight.Bold else FontWeight.Medium), maxLines = 1)
                     Text(l.meal.label(), GlanceModifier.width(72.dp), TextStyle(if (past) c.outline else c.onSurface, 13.5.sp, if (cur) FontWeight.Bold else FontWeight.Medium), maxLines = 1)
@@ -116,7 +107,6 @@ object MessWidget : GlanceAppWidget() {
     }
 }
 
-/** Registered in the app's manifest with res/xml/mess_widget.xml. */
 class MessWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = MessWidget
 }

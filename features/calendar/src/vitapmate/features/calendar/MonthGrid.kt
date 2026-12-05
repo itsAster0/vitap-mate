@@ -23,17 +23,14 @@ import vitapmate.ui.nums
 import vitapmate.ui.tappable
 import vitapmate.ui.labelMediumSemiBold
 
-/** A week row: the 40 dp band plus the gap to the next row. */
 val CELL_HEIGHT: Dp = 46.dp
 
 private val BAND_HEIGHT = 40.dp
 
-/** Weeks [month] spans in a Sunday-first grid (4 to 6). */
 fun weeksIn(month: CalendarMonth): Int = (sundayIndex(month.days.first().day) + month.days.size + 6) / 7
 
 private val WEEKDAYS = listOf("S", "M", "T", "W", "T", "F", "S")
 
-/** The weekday initials above the grid, Sunday first. */
 @Composable
 fun WeekdayHeader(modifier: Modifier = Modifier) {
     Row(modifier.fillMaxWidth()) {
@@ -49,10 +46,6 @@ fun WeekdayHeader(modifier: Modifier = Modifier) {
     }
 }
 
-/**
- * One month, Sunday first like VTOP's grid: a marked day sits on a band in its mark's tone, and
- * days in a row with the same mark join into one band; today is a primary cookie.
- */
 @Composable
 fun MonthGrid(month: CalendarMonth, today: Int, selected: Int?, onDay: (CalendarDay) -> Unit, modifier: Modifier = Modifier) {
     val lead = sundayIndex(month.days.first().day)
@@ -76,7 +69,6 @@ fun MonthGrid(month: CalendarMonth, today: Int, selected: Int?, onDay: (Calendar
     }
 }
 
-/** The mark [day] is banded in, whatever the weekday; none for a class day. */
 private fun band(day: CalendarDay?): CalendarMark? = day?.mark?.takeUnless { it == CalendarMark.CLASSES }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)

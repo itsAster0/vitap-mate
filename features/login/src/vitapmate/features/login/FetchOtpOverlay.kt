@@ -14,12 +14,6 @@ import vitapmate.observability.logAction
 import vitapmate.ui.ToastTone
 import vitapmate.ui.showToast
 
-/**
- * The OTP sheet for a sign-in that waits for the code ([OtpPrompt]); the app draws it over
- * everything. An accepted code closes it from Rust (the waiting fetches go on); Cancel or a
- * failure other than a wrong code or the network ends with [OtpPrompt.cancel]. The sheet keeps
- * its own UI state only ([OtpChallenge]: the code typed, minimised). Flows `fetch_otp.*`.
- */
 @Composable
 fun FetchOtpOverlay() {
     // Before the early return, so a flow launched while closing isn't cancelled with the sheet.

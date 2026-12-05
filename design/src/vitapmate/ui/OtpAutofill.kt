@@ -21,10 +21,8 @@ import vitapmate.observability.flow
  * input for the settings screens and tells the server the method for its saved password.
  */
 object OtpAutofill {
-    /** Rust's rules over the pushed shell state: the pick, whether it's set up, background sync. */
     val state: AutofillState get() = AppStore.view.autofill
 
-    /** Gmail access for the server's saved password while Gmail is in use; null means forwarding. */
     fun serverGrant(): GmailGrant? = Gmail.account?.takeIf { state.inUse() == OtpSource.GMAIL }
         ?.let { GmailGrant(it.refreshToken, it.client.id, it.client.secret, it.deleteAfterReading) }
 
@@ -38,7 +36,7 @@ object OtpAutofill {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     /**
-     * Tells the server the auto-fill now in use (Gmail with its grant, or forwarding), so its saved
+     * Tells the server the active auto-fill method (Gmail with its grant, or forwarding), so its saved
      * password signs in the same way. Only when the server keeps a password and the pick is set up.
      */
     fun tellServer() {

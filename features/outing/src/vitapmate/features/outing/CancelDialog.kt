@@ -9,7 +9,6 @@ import vitapmate.core.OutingRequest
 import vitapmate.ui.AppDialog
 import vitapmate.ui.DialogRows
 
-/** Asks before [request] is cancelled on VTOP. */
 @Composable
 internal fun CancelDialog(request: OutingRequest, onDismiss: () -> Unit, onConfirm: () -> Unit) {
     AppDialog(

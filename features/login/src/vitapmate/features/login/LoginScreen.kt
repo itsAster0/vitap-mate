@@ -46,31 +46,18 @@ import vitapmate.ui.PasswordField
 import vitapmate.ui.ProblemBanner
 import vitapmate.ui.Space
 
-/** Where the sign-in is; one at a time. */
 internal sealed interface LoginPhase {
     data object Form : LoginPhase
 
-    /** The form, with VTOP's no to this username and password on the fields. */
     data object Rejected : LoginPhase
 
-    /** The form, with [problem] (offline, VTOP down, anything unexpected) in the banner. */
     data class Failed(val problem: Problem) : LoginPhase
 
     data object SigningIn : LoginPhase
 
-    /** VTOP asked for the emailed code: [challenge]'s sheet is up (or collapsed). */
     data class Otp(val challenge: OtpChallenge) : LoginPhase
 }
 
-/**
- * Sign-in: VTOP username and password, then the emailed security OTP in a sheet when VTOP asks.
- * Wrong credentials show on the fields; offline, VTOP down and anything unexpected show in a
- * banner with "Try again" and "Details" (the flow in the Inspector). [onSignedIn] runs as soon
- * as VTOP lets the user in; the app then asks for the semester ([ChooseSemester]). [core] is the Rust
- * core (a stand-in in previews). Flows `login.sign_in`, `login.submit_otp`, `login.resend_otp`,
- * `login.cancel_otp`; log src `ui.login`. Fills from and offers to save to the phone's password
- * manager ([SavedPasswords]).
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun LoginScreen(core: suspend () -> Core = { AppCore.await() }, onSignedIn: () -> Unit) {
@@ -82,7 +69,6 @@ fun LoginScreen(core: suspend () -> Core = { AppCore.await() }, onSignedIn: () -
     var username by rememberSaveable { mutableStateOf("") }
     // Not saveable: the password never goes into the saved instance state.
     var password by remember { mutableStateOf("") }
-    // What the form found missing before asking VTOP.
     var usernameError by remember { mutableStateOf<String?>(null) }
     var passwordError by remember { mutableStateOf<String?>(null) }
     var phase by remember { mutableStateOf<LoginPhase>(LoginPhase.Form) }
@@ -90,11 +76,9 @@ fun LoginScreen(core: suspend () -> Core = { AppCore.await() }, onSignedIn: () -
     val rejected = phase == LoginPhase.Rejected
     val problem = (phase as? LoginPhase.Failed)?.problem
     val passwordMessage = passwordError ?: "VTOP didn't accept this username and password".takeIf { rejected }
-    // Typing again clears VTOP's no.
     val edited = { if (rejected) phase = LoginPhase.Form }
     val haptics = rememberHaptics()
     val context = LocalContext.current
-    // A saved password from the phone's password manager, offered once when the form opens empty.
     var picked by remember { mutableStateOf<Pair<String, String>?>(null) }
     var offered by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(Unit) {
@@ -108,7 +92,6 @@ fun LoginScreen(core: suspend () -> Core = { AppCore.await() }, onSignedIn: () -
         }
     }
 
-    /** VTOP let the user in: offers to save what they typed (unless it came from the password manager), then goes on. */
     fun signedIn() {
         val typed = username.trim() to password
         if (typed != picked) SavedPasswords.offerSave(context, typed.first, typed.second)
@@ -161,7 +144,6 @@ fun LoginScreen(core: suspend () -> Core = { AppCore.await() }, onSignedIn: () -
         }
     }
 
-    // The fields sit on their segments (Account's look): no outline at rest, the primary one while typing.
     val tones = AppTheme.tones
     val fieldColors = OutlinedTextFieldDefaults.colors(
         unfocusedBorderColor = Color.Transparent,
@@ -186,7 +168,6 @@ fun LoginScreen(core: suspend () -> Core = { AppCore.await() }, onSignedIn: () -
             verticalArrangement = Arrangement.Center,
         ) {
             Column(Modifier.widthIn(max = 420.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                // The mark with two small companions: a calendar and a tick.
                 Box(Modifier.size(width = 148.dp, height = 104.dp)) {
                     Box(Modifier.align(Alignment.Center).size(88.dp).background(scheme.primaryContainer, MaterialShapes.Cookie9Sided.toShape()), Alignment.Center) {
                         Icon(Lucide.GraduationCap, null, Modifier.size(40.dp), tint = scheme.onPrimaryContainer)
@@ -213,7 +194,6 @@ fun LoginScreen(core: suspend () -> Core = { AppCore.await() }, onSignedIn: () -
                         ProblemBanner(it, { phase = LoginPhase.Form }, Modifier.padding(bottom = Space.lg), onRetry = ::submit, onSignIn = null)
                     }
                 }
-                // One segmented block of the two fields, as on the Account page.
                 Column(Modifier.clip(MaterialTheme.shapes.extraLarge), verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
                 Box(segmentModifier(usernameError != null || rejected), Alignment.CenterStart) {
                 OutlinedTextField(

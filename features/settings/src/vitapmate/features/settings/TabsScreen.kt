@@ -27,7 +27,6 @@ import vitapmate.ui.ListGroup
 import vitapmate.ui.MORE
 import vitapmate.ui.Page
 
-/** Settings → Tabs in the bar: pick up to 5 and order them (Rust's rules apply). */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun TabsScreen() {
@@ -59,7 +58,6 @@ fun TabsScreen() {
                         val f = env.featureById(id) ?: return@forEachIndexed
                         GroupItem(f.label, "settings.tab.$id", f.icon, trailing = {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                // Up and down as one joined pair.
                                 Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                                     FilledTonalIconButton(
                                         { save(tabs.toMutableList().apply { add(i - 1, removeAt(i)) }) },
@@ -109,7 +107,6 @@ fun TabsScreen() {
     }
 }
 
-/** A small copy of the bar: the icons of the tabs in it, in order (Appearance's row, this page's preview). */
 @Composable
 fun BarPreview(modifier: Modifier = Modifier, iconSize: Dp = 15.dp, gap: Dp = 12.dp) {
     val env = LocalSettingsEnv.current

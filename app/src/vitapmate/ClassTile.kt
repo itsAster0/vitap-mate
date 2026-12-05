@@ -58,7 +58,6 @@ class ClassTile : TileService() {
         }
     }
 
-    /** The class on now ("… · until 10:50") or the next one today ("… · 11:00"), or null. */
     private suspend fun next(f: String): String? {
         val now = AppCore.await().now(f, clockMs())
         val up = now.classUp as? ClassUp.Up ?: return null
@@ -69,7 +68,6 @@ class ClassTile : TileService() {
         return listOf(s.name, listOf(s.block, s.room).filter { it.isNotEmpty() }.joinToString(" "), time).filter { it.isNotEmpty() }.joinToString(" · ")
     }
 
-    /** Android's Do Not Disturb access, with the shade collapsed. */
     private fun allow() {
         val intent = Intent(android.provider.Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         runCatching {

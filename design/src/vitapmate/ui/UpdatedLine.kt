@@ -13,21 +13,14 @@ import java.util.Calendar
 import java.text.SimpleDateFormat
 import kotlin.time.Duration.Companion.milliseconds
 
-/** The data's age for [UpdatedLine] at the end of a page's content; [PageScaffold] provides it. */
 val LocalUpdated = staticCompositionLocalOf<Pair<Long, Boolean>?> { null }
 
-/**
- * "Updated 3 hr ago" from [LocalUpdated], centred: put it last in a page's list (activity in
- * the app bar shows a refresh as it runs).
- */
 @Composable
 fun UpdatedFooter(modifier: Modifier = Modifier) {
-    // The app bar shows a refresh while it runs, so only the age here.
     val (updatedAt, _) = LocalUpdated.current ?: return
     Box(modifier.fillMaxWidth().padding(vertical = Space.md), Alignment.Center) { UpdatedLine(updatedAt, refreshing = false) }
 }
 
-/** "Updated 3 hr ago" ([updatedAt] in epoch seconds), or [busy] ("Updating…") with a small indicator while [refreshing]. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun UpdatedLine(updatedAt: Long, refreshing: Boolean, modifier: Modifier = Modifier, busy: String = "Updating…") {
@@ -55,7 +48,6 @@ fun UpdatedLine(updatedAt: Long, refreshing: Boolean, modifier: Modifier = Modif
     }
 }
 
-/** "just now", "5 min ago", "2 hr ago", "yesterday 4:10 PM", "25 Sep" (times in epoch ms). */
 fun relativeTime(then: Long, now: Long): String {
     val minutes = (now - then) / 60_000
     if (minutes < 1) return "just now"

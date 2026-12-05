@@ -11,7 +11,6 @@ import vitapmate.core.GradeCount
 import vitapmate.ui.Space
 import vitapmate.ui.nums
 
-/** "■ S 3  ■ A 2": each grade's square in its tone, with its count. */
 @Composable
 internal fun GradeLegend(counts: List<GradeCount>, modifier: Modifier = Modifier) {
     FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(Space.md), verticalArrangement = Arrangement.spacedBy(Space.xs)) {

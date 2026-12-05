@@ -23,11 +23,6 @@ import androidx.compose.ui.unit.dp
 import vitapmate.ui.Space
 import vitapmate.ui.labelSmallSemiBold
 
-/**
- * Every VTOP sidebar page, searchable, with recently opened pages first (the Flutter app's
- * `VtopPageSearchSheet`): words match title and section, title matches first; empty, it lists
- * Recent then every section. [pages] is null while VTOP's sidebar is read.
- */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun VtopSearch(pages: List<VtopPage>?, recent: List<VtopPage>, onSelect: (VtopPage) -> Unit, onDismiss: () -> Unit) {
@@ -42,8 +37,6 @@ internal fun VtopSearch(pages: List<VtopPage>?, recent: List<VtopPage>, onSelect
     val sections = all.groupBy { it.section }.let { g -> g.filterKeys { it.isNotEmpty() } + (g[""]?.let { mapOf("Other" to it) } ?: emptyMap()) }
     AppSheet(onDismiss, "vtop.search") {
         Column(Modifier.fillMaxHeight(0.88f)) {
-            // M3's search field, in the sheet as the Flutter app has it.
-            // No search bar to expand: the results list sits below, always shown.
             SearchBarDefaults.InputField(
                 textFieldState = field,
                 searchBarState = rememberSearchBarState(SearchBarValue.Expanded),
@@ -67,14 +60,12 @@ internal fun VtopSearch(pages: List<VtopPage>?, recent: List<VtopPage>, onSelect
                         )
                     }
                     itemsIndexed(list, key = { _, page -> "$tag:${page.url}" }) { i, p ->
-                        // Segmented: one rounded group, small corners between rows.
                         val big = 20.dp
                         val small = 4.dp
                         val shape = RoundedCornerShape(
                             topStart = if (i == 0) big else small, topEnd = if (i == 0) big else small,
                             bottomStart = if (i == list.lastIndex) big else small, bottomEnd = if (i == list.lastIndex) big else small,
                         )
-                        // The pre-Expressive list item: square, 16/8 dp padding, 16 dp gaps (12 + 4 here).
                         ListItem(
                             supportingContent = if (showSection && p.section.isNotEmpty()) ({ Text(p.section) }) else null,
                             leadingContent = if (recentIcon) ({ Icon(Lucide.History, null, Modifier.padding(end = 4.dp).size(18.dp)) }) else null,

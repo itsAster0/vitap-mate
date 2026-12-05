@@ -43,15 +43,12 @@ import vitapmate.observability.flow
 object BiometricFetch {
     internal fun work(semester: String) = "wrapped.biometric.$semester"
 
-    /** The Stop action's request code, one per semester. */
     internal fun stopCode(semester: String) = work(semester).hashCode()
 
-    /** Queues the fetch of [days] (days since 1970-01-01, in India) for [semester]. */
     fun start(context: Context, semester: String, days: List<Int>) {
         WorkManager.getInstance(context).enqueueUniqueWork(work(semester), ExistingWorkPolicy.KEEP, request(semester, days.size))
     }
 
-    /** One run; [total] is the initial day count for progress display. */
     internal fun request(semester: String, total: Int, delaySecs: Long = 0): OneTimeWorkRequest =
         OneTimeWorkRequestBuilder<BiometricFetchWorker>()
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
@@ -60,7 +57,6 @@ object BiometricFetch {
             .setInputData(workDataOf(BiometricFetchWorker.SEMESTER to semester, BiometricFetchWorker.TOTAL to total))
             .build()
 
-    /** The semester's run (progress `done` and `total`), or null when none was queued: the unfinished one of a hand-over chain first. */
     fun state(context: Context, semester: String): Flow<WorkInfo?> =
         WorkManager.getInstance(context).getWorkInfosForUniqueWorkFlow(work(semester)).map { infos ->
             infos.firstOrNull { it.state == WorkInfo.State.RUNNING } ?: infos.firstOrNull { !it.state.isFinished } ?: infos.firstOrNull()
@@ -69,7 +65,6 @@ object BiometricFetch {
 
 class BiometricFetchWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     private val notifications = NotificationManagerCompat.from(context)
-    /** Set when this run ends in a hand-over or retry: the progress notification stays. */
     private var keepNotification = false
 
     override suspend fun doWork(): Result {
@@ -151,12 +146,10 @@ class BiometricFetchWorker(context: Context, params: WorkerParameters) : Corouti
         post(ID, n.build())
     }
 
-    /** Not permitted: the fetch just runs without one. */
     private fun post(id: Int, n: android.app.Notification) {
         if (notifications.areNotificationsEnabled()) runCatching { notifications.notify(id, n) }
     }
 
-    /** Tapping opens the app on Wrapped (`open = "wrapped"`, as the shell's other notifications do). */
     private fun notification(text: String): NotificationCompat.Builder {
         val app = applicationContext
         val icon = app.resources.getIdentifier("ic_notification", "drawable", app.packageName).takeIf { it != 0 } ?: app.applicationInfo.icon
@@ -173,7 +166,6 @@ class BiometricFetchWorker(context: Context, params: WorkerParameters) : Corouti
         internal const val SEMESTER = "semester"
         private const val CHANNEL = "campus_fetch"
         internal const val ID = 0x5168
-        /** The end notices: sign in, or couldn't reach VTOP. */
         private const val END_ID = ID + 1
     }
 }

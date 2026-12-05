@@ -20,11 +20,9 @@ fun Context.startSafely(intent: Intent, src: String): Boolean = runCatching { st
         showToast("Couldn't open that", "This phone has nothing to open it with.", tone = ToastTone.Error)
     }.isSuccess
 
-/** Whether the app may post notifications (always true below Android 13). */
 fun Context.canNotify(): Boolean =
     Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
-/** Puts [text] on the clipboard as [label]; false (logged, not the text) when the phone refuses, as with a very long text. */
 fun Context.copyText(label: String, text: String): Boolean = runCatching {
     getSystemService(ClipboardManager::class.java)!!.setPrimaryClip(ClipData.newPlainText(label, text))
 }.onFailure {

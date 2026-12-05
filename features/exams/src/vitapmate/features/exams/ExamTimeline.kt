@@ -16,7 +16,6 @@ import vitapmate.ui.SectionHeader
 import vitapmate.ui.Space
 import vitapmate.ui.UpdatedFooter
 
-/** One line of the timeline. */
 private sealed interface Line {
     val key: String
 
@@ -25,11 +24,6 @@ private sealed interface Line {
     data class Paper(val paper: ScheduledPaper, val next: Boolean) : Line { override val key = "paper.${paper.key}" }
 }
 
-/**
- * Days to come under a header (date, TODAY / TOMORROW / IN 3 DAYS, count) with the free days
- * between them; past days without headers, their papers carrying the date. Papers without a
- * date close the list, then the data's age. The first paper still to come is [Line.Paper.next].
- */
 private fun lines(papers: List<ScheduledPaper>, today: Int, done: Set<ScheduledPaper>, showGaps: Boolean): List<Line> {
     val next = papers.firstOrNull { it.day != null && it !in done }
     val days = papers.mapNotNull { it.day }.distinct().sorted()
@@ -69,7 +63,6 @@ internal fun ExamTimeline(
             bottom = LocalContentPadding.current.calculateBottomPadding() + Space.lg,
         ),
     ) {
-        // Written papers that stay folded, by line: consecutive ones join into one block.
         val folded = lines.map { it is Line.Paper && it.paper in done && "${group.name}/${it.paper.key}" !in expanded }
         itemsIndexed(lines, key = { _, l -> l.key }) { i, line ->
             val joinedAbove = folded[i] && folded.getOrElse(i - 1) { false }

@@ -10,7 +10,6 @@ import com.composables.icons.lucide.CircleAlert
 import com.composables.icons.lucide.Lucide
 import vitapmate.ui.Space
 
-/** A field's problem in the error colour, or nothing; it springs in and out. */
 @Composable
 internal fun FieldError(message: String?, modifier: Modifier = Modifier) {
     AnimatedVisibility(message != null, modifier, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {

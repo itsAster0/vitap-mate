@@ -13,10 +13,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 
-/**
- * The student's avatar: the photo they chose ([AvatarPhoto]) clipped to [shape], else [letters]
- * on the primary container. Never VTOP's photo unless they picked it.
- */
 @Composable
 fun Avatar(letters: String, size: Dp, modifier: Modifier = Modifier, shape: Shape = CircleShape, style: TextStyle = MaterialTheme.typography.titleSmall) {
     val photo by rememberAvatarBitmap()

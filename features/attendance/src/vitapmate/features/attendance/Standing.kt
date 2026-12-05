@@ -8,7 +8,6 @@ import vitapmate.core.ClassKind
 import vitapmate.ui.AppTheme
 import vitapmate.ui.Tone
 
-/** Where a course stands against 75%; Rust works out `safe`, `canSkip` and `mustAttend` from VTOP's percentage. */
 internal enum class Standing(val label: String) {
     NoClasses("No classes yet"),
     Debarred("Debarred"),
@@ -38,19 +37,12 @@ internal fun Standing.tone(): Tone = AppTheme.tones.let {
 
 internal val AttendanceCourse.isLab get() = kind == ClassKind.LAB
 
-/** VTOP's percentage as it shows it: "79%", "–" before the first class. */
 internal val AttendanceCourse.percentLabel get() = if (total == 0) "–" else "${percent.roundToInt()}%"
 
-/** VTOP's verbatim percentage (never computed when VTOP omits it): "79%", else "–". */
 internal val AttendanceCourse.reportedPercentLabel get() = reportedPercent?.let { "${it.roundToInt()}%" } ?: "–"
 
-/** VTOP's verbatim debar status text, or null when blank / "-". */
 internal val AttendanceCourse.verbatimDebar get() = rawDebarStatus.ifBlank { null }
 
-/**
- * The short advice, or null when there is none to give. "Can skip" and "Don't skip" show only
- * with [showSkip] (Settings → skip advice); "Attend N" always shows.
- */
 internal fun AttendanceCourse.advice(showSkip: Boolean): String? = when {
     total == 0 -> null
     !safe -> advice
@@ -58,5 +50,4 @@ internal fun AttendanceCourse.advice(showSkip: Boolean): String? = when {
     else -> advice
 }
 
-/** " lab" / " labs" after a count for labs, which count in sessions; nothing for theory. */
 internal fun AttendanceCourse.labs(n: Int) = if (!isLab) "" else if (n == 1) " lab" else " labs"

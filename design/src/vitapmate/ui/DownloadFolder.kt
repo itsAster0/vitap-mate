@@ -20,10 +20,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.testTag
 import vitapmate.data.Downloads
 
-/**
- * Asks where saved files go: a folder of the student's (the system folder picker) or
- * Downloads/vitapmate. Dismissing keeps [Downloads.DEFAULT_LABEL] (or, from Settings, what was set).
- */
 @OptIn(ExperimentalComposeUiApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun DownloadFolderDialog(onDone: () -> Unit, onDismiss: () -> Unit = onDone) {
@@ -36,7 +32,6 @@ fun DownloadFolderDialog(onDone: () -> Unit, onDismiss: () -> Unit = onDone) {
         // A dialog is its own window: its tags need their own resource ids.
         modifier = Modifier.semantics { testTagsAsResourceId = true }.testTag("downloads.dialog"),
         title = { Text("Download folder") },
-        // The two choices as rows of one joined block; no buttons below them.
         text = {
             Column(Modifier.clip(MaterialTheme.shapes.extraLarge), verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
                 Choice(Lucide.FolderOpen, "Choose folder", "downloads.choose", primary = true) { picker.launch(null) }
@@ -70,7 +65,6 @@ private fun Choice(icon: ImageVector, label: String, tag: String, primary: Boole
 
 private fun choose(tree: Uri?) = Downloads.choose(tree) { failed -> showToast("Some files didn't move", "$failed file${if (failed == 1) "" else "s"} stayed in your previous folder.") }
 
-/** At the app's root: the first save waits here for the folder choice ([Downloads.prompt]). */
 @Composable
 fun DownloadFolderPrompt() {
     if (Downloads.prompt != null) DownloadFolderDialog(onDone = {}, onDismiss = { Downloads.choose(null) })

@@ -21,10 +21,6 @@ import vitapmate.ui.clock
 import vitapmate.ui.compactMinutes
 import vitapmate.ui.nums
 
-/**
- * "Free until 3:50 PM · 1h 10m" between two groups of classes, on the timeline's rail (dotted, in
- * the accent once [done]) with a cup as its node; "· 40m left" and primary while it's [isNow].
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun GapRow(previousEnd: Int, nextStart: Int, isNow: Boolean, done: Boolean, minuteNow: Int, h24: Boolean) {

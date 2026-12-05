@@ -16,12 +16,6 @@ import vitapmate.ui.rememberAppSheetState
 import androidx.compose.ui.platform.testTag
 import vitapmate.ui.Space
 
-/**
- * An apply sheet: title and the room, the fields scrolling, VTOP's refusal (the [phase]'s
- * failure) and the Review button ([SendButton]: progress while sending). While sending it stays
- * open: the request is on its way and its answer shows here. Once VTOP confirms, the check holds a
- * moment, then [onSent] gets the result.
- */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalComposeUiApi::class)
 @Composable
 internal fun ApplySheet(

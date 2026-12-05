@@ -32,12 +32,6 @@ import vitapmate.ui.nums
 import vitapmate.ui.labelSmallSemiBold
 import vitapmate.ui.Corners
 
-/**
- * Every class, newest first, by month (`attendance.detail.history`, rows
- * `attendance.detail.history.<epoch day>`): the month and how many were attended of those posted,
- * then the rows as a connected list: a date tile (tinted for an absence or on duty), slot and
- * time, VTOP's remark, status.
- */
 internal fun LazyListScope.classHistory(classes: List<AttendedClass>, showCounts: Boolean = true) {
     if (classes.isEmpty()) {
         item("history") {
@@ -116,7 +110,6 @@ private fun ClassRow(row: AttendedClass, shape: Shape) {
     }
 }
 
-/** A class's status as a label in its tone; null is "Not posted". */
 @Composable
 internal fun ClassStatus?.look(): Pair<String, Tone> {
     val tones = AppTheme.tones

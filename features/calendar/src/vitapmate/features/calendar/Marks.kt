@@ -6,7 +6,6 @@ import vitapmate.ui.AppTheme
 import vitapmate.ui.Tone
 import vitapmate.ui.neutralTone
 
-/** A mark's tone on the grid, the legend and the event badges; none for a plain class day. */
 @Composable
 fun markTone(mark: CalendarMark): Tone? {
     val tones = AppTheme.tones
@@ -29,8 +28,6 @@ fun markLabel(mark: CalendarMark): String = when (mark) {
     CalendarMark.CLASSES -> "Classes"
 }
 
-/** Days off draw a hollow dot: nothing happens, classes just don't meet. */
 fun hollow(mark: CalendarMark) = mark == CalendarMark.NO_CLASSES
 
-/** 0 = Sunday, the grid's first column (like VTOP's), for days since 1970-01-01 (a Thursday). */
 fun sundayIndex(day: Int): Int = Math.floorMod(day + 4, 7)

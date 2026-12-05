@@ -35,7 +35,6 @@ suspend fun <T> flow(name: String, unattended: Boolean = false, block: suspend (
     }
 }
 
-/** The ids of the [flow]s running unattended. */
 object Unattended {
     val ids: MutableSet<String> = ConcurrentHashMap.newKeySet()
 }

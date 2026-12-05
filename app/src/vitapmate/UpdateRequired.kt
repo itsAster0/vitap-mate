@@ -12,10 +12,6 @@ import androidx.compose.ui.unit.*
 import com.composables.icons.lucide.ArrowUp
 import com.composables.icons.lucide.Lucide
 
-/**
- * Update priority 5: shown in place of the whole app, with no nav bar and no close (Back leaves
- * the app). "Update" opens Play's immediate update; backing out of it comes back here.
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun UpdateRequired() {

@@ -37,10 +37,6 @@ private fun tracked(size: Float, height: Float, family: FontFamily, weight: Font
     )
 }
 
-/**
- * The M3 type scale in the app font at the Flutter app's sizes (forui touch: xs 14, sm 16, md 18, lg 20,
- * xl 22, xl2 30, xl3 36) with M3-like line heights; emphasized styles one or two weights up.
- */
 internal fun appTypography(f: FontFamily): Typography {
     fun t(size: Float, height: Float, weight: Int) = tracked(size, height, f, FontWeight(weight))
     return Typography(
@@ -60,27 +56,15 @@ internal fun appTypography(f: FontFamily): Typography {
     )
 }
 
-/** forui's `FTypeface` sizes (touch): xs3 10 … xl8 108. New code uses `MaterialTheme.typography`. */
 @Immutable
 class AppType(private val family: FontFamily = FontFamily.Default) {
-    val xs3: TextStyle = tracked(10f, 1f, family)
-    val xs2: TextStyle = tracked(12f, 1f, family)
     val xs: TextStyle = tracked(14f, 1.25f, family)
     val sm: TextStyle = tracked(16f, 1.5f, family)
     val md: TextStyle = tracked(18f, 1.75f, family)
     val lg: TextStyle = tracked(20f, 1.75f, family)
     val xl: TextStyle = tracked(22f, 2f, family)
-    val xl2: TextStyle = tracked(30f, 2.25f, family)
-    val xl3: TextStyle = tracked(36f, 2.5f, family)
-    val xl4: TextStyle = tracked(48f, 1f, family)
-    val xl5: TextStyle = tracked(60f, 1f, family)
-    val xl6: TextStyle = tracked(72f, 1f, family)
-    val xl7: TextStyle = tracked(96f, 1f, family)
-    val xl8: TextStyle = tracked(108f, 1f, family)
 }
 
-/** labelMedium at 600, between it (500) and labelMediumEmphasized (700): card captions and totals. */
 val Typography.labelMediumSemiBold: TextStyle get() = labelMedium.copy(fontWeight = FontWeight.SemiBold)
 
-/** labelSmall at 600, between it (500) and labelSmallEmphasized (700): section and weekday captions. */
 val Typography.labelSmallSemiBold: TextStyle get() = labelSmall.copy(fontWeight = FontWeight.SemiBold)

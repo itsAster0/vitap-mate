@@ -1,7 +1,6 @@
 package vitapmate
 
 import androidx.compose.ui.graphics.Color
-import com.composables.icons.lucide.History
 import androidx.compose.animation.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -40,10 +39,6 @@ import vitapmate.ui.shortSemesterName
 /** "Refreshing attendance" as "Attendance": the spinner next to it already says it is loading, and the bar is short. */
 private fun thing(label: String) = label.removePrefix("Refreshing ").removePrefix("Loading ").replaceFirstChar { it.uppercase() }
 
-/**
- * The left of a tab's app bar: today's date, or what is running ("Attendance" with a spinner,
- * "+2" when more run); tapping opens [ActivitySheet]. After it, a cloud-off icon while offline.
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun TabBarLead() {
@@ -84,10 +79,6 @@ fun TabBarLead() {
     if (activity) ActivitySheet { activity = false }
 }
 
-/**
- * A pushed feature's title as the activity queue, like [TabBarLead]: [title], or what runs now
- * ("Attendance") with a spinner; tapping opens [ActivitySheet]. Takes the bar's text style (large or collapsed).
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ActivityTitle(title: String) {
@@ -113,11 +104,6 @@ fun ActivityTitle(title: String) {
     if (activity) ActivitySheet { activity = false }
 }
 
-/**
- * The account button: the username's first letter in a circle, with a dot when something needs
- * attention (accent: the OTP is waiting, part of signing in; warning: offline or the last refresh
- * failed). A long press on a [feature] with a PDF offers to share or print it ([PdfMenu]).
- */
 @Composable
 fun AccountButton(feature: Feature?, onClick: () -> Unit) {
     val tones = AppTheme.tones
@@ -154,10 +140,6 @@ fun AccountButton(feature: Feature?, onClick: () -> Unit) {
     }
 }
 
-/**
- * A small season icon (snowflake, leaf, sun) of the semester shown, only while VTOP lists a newer
- * one (the Flutter app's "New semester data available!"); tapping opens the semester sheet.
- */
 @Composable
 fun SemesterButton() {
     var open by rememberSaveable { mutableStateOf(false) }
@@ -165,7 +147,6 @@ fun SemesterButton() {
     val other = list?.takeIf { it.selected != null && it.items.firstOrNull()?.id != it.selected }?.items?.firstOrNull { it.id == list.selected }
     AnimatedVisibility(other != null, enter = scaleIn() + fadeIn(), exit = scaleOut() + fadeOut()) {
         val shown = other ?: return@AnimatedVisibility
-        // The name says which semester is showing; the warning tone says a newer one is out.
         val warning = AppTheme.tones.warning
         Row(
             Modifier.minimumInteractiveComponentSize().testTag("bar.semester")

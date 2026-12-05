@@ -23,10 +23,8 @@ import androidx.core.content.FileProvider
 import java.io.File
 import java.io.FileOutputStream
 
-/** One table of a PDF: [title] (may be empty) over [header] and [rows]; [weights] share the page's width between the columns. */
 class PdfTable(val title: String, val header: List<String>, val weights: List<Float>, val rows: List<List<String>>)
 
-/** Tables as an A4 PDF in the cache's share folder (the `.logs` FileProvider), then shared or printed. */
 object PdfExport {
     // A4 in points.
     private const val W = 595
@@ -34,7 +32,6 @@ object PdfExport {
     private const val MARGIN = 40f
     private const val ROW = 20f
 
-    /** Draws [title], the [lines] under it and [tables] into `cache/share/<name>.pdf`. Not for the main thread. */
     fun write(context: Context, name: String, title: String, lines: List<String>, tables: List<PdfTable>): File {
         val doc = PdfDocument()
         val text = TextPaint(Paint.ANTI_ALIAS_FLAG)
@@ -43,7 +40,6 @@ object PdfExport {
         var page: PdfDocument.Page? = null
         var pages = 0
         var y = 0f
-        // Room for [height] more, on a new page when this one is full.
         fun room(height: Float) {
             if (page != null && y + height <= H - MARGIN) return
             page?.let(doc::finishPage)
@@ -88,7 +84,6 @@ object PdfExport {
         return file
     }
 
-    /** [file] through the share sheet. */
     fun share(context: Context, file: File) {
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.logs", file)
         val send = Intent(Intent.ACTION_SEND).setType("application/pdf").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -96,7 +91,6 @@ object PdfExport {
         context.startActivity(Intent.createChooser(send, file.name))
     }
 
-    /** [file] in Android's print dialog; [context] is the activity. */
     fun print(context: Context, file: File) {
         context.getSystemService(PrintManager::class.java)?.print(
             file.nameWithoutExtension,

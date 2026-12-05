@@ -20,13 +20,7 @@ import vitapmate.core.ClassKind
 import vitapmate.data.Settings
 import vitapmate.observability.Log
 
-/**
- * Home-screen widget from the cached attendance: the courses most at risk first, each with its
- * percentage and advice, in the error colour below 75%; one row high, the lowest only. Flow
- * `widget.attendance`; see [Widgets].
- */
 object AttendanceWidget : GlanceAppWidget() {
-    /** One course as drawn: "72%", "Data Structures", "Lab", "Attend 2 labs". */
     private class Line(val percent: String, val name: String, val kind: String, val code: String, val advice: String, val safe: Boolean)
 
     override val sizeMode = SizeMode.Exact
@@ -107,7 +101,6 @@ object AttendanceWidget : GlanceAppWidget() {
     }
 }
 
-/** Registered in the app's manifest with res/xml/attendance_widget.xml. */
 class AttendanceWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = AttendanceWidget
 }

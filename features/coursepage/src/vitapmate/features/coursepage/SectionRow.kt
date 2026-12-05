@@ -21,10 +21,6 @@ import vitapmate.ui.Space
 import vitapmate.ui.ToneBadge
 import vitapmate.ui.tappable
 
-/**
- * One section: the faculty's initials (in a shaped accent mark when it is the student's, with
- * YOURS), faculty, slot and school; the [selected] one ticked on the accent fill.
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun SectionRow(section: CourseSection, selected: Boolean, onPress: () -> Unit, modifier: Modifier = Modifier) {

@@ -43,10 +43,8 @@ object AppStore : ShellListener {
     // Pure-Kotlin placeholder so touching AppStore on Main before core-init never loads the .so.
     private val views = MutableStateFlow(initialBootView())
 
-    /** The latest view, for collectors. */
     val flow: StateFlow<ShellView> = views.asStateFlow()
 
-    /** The latest view as Compose state, for screens and plain reads. */
     var view by mutableStateOf(views.value)
         private set
 
@@ -91,21 +89,16 @@ object AppStore : ShellListener {
         synced.complete(Unit)
     }
 
-    /** Waits until Rust has pushed its initial [ShellView]. */
     suspend fun awaitSync() = synced.await()
 
-    /** Follows [core]'s shell. */
     internal fun follow(core: Core) {
         watch = core.watchShell(this)
     }
 
-    /** The settings Kotlin read or wrote itself, shown before Rust's push for them lands. */
     internal fun settings(settings: RustSettings) = synchronized(this) { set(views.value.copy(settings = settings)) }
 
-    /** The shell before the core starts: [settings] as read from disk. */
     internal fun boot(settings: RustSettings) = set(shellBoot(settings))
 
-    /** The core didn't start, so nothing will push. */
     internal fun bootFailed(reason: String) = synchronized(this) { set(views.value.copy(phase = AppPhase.BootFailed(reason))) }
 }
 
@@ -169,11 +162,8 @@ private fun initialBootView(): ShellView = ShellView(
     autofill = AutofillState(null, ForwardingAutofill.OFF, GmailAutofill.DISCONNECTED),
 )
 
-/** The signed-in student's username; null signed out. */
 val AccountStatus.username: String? get() = (this as? AccountStatus.SignedIn)?.username
 
-/** VTOP rejected the saved password (on this phone or on the server). */
 val AccountStatus.rejected: Boolean get() = (this as? AccountStatus.SignedIn)?.standing is Standing.PasswordRejected
 
-/** Signed in as the demo account: what needs a real VTOP session or the server hides. */
 val AccountStatus.demo: Boolean get() = (this as? AccountStatus.SignedIn)?.standing == Standing.Demo

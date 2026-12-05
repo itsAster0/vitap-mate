@@ -8,7 +8,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.*
 
-/** A small filled circle, or a hollow one with a [ring]. */
 @Composable
 fun Dot(modifier: Modifier = Modifier, size: Dp = 5.dp, color: Color = Color.Transparent, ring: Color? = null) {
     Box(

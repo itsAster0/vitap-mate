@@ -14,7 +14,6 @@ import vitapmate.data.attempt
 import vitapmate.data.orNull
 import vitapmate.observability.flow
 
-/** A guide from the server: its [value] once read (the kept copy first), or why it couldn't be, and [retry]. */
 class LoadedGuide<T>(val value: T?, val problem: Problem?, val retry: () -> Unit)
 
 /**
@@ -47,7 +46,6 @@ fun <T> rememberGuide(key: Any, cached: (Core) -> T?, fetch: suspend (Core, Stri
     return LoadedGuide(value, problem) { round++ }
 }
 
-/** The image at [path] next to a guide, once it's kept (fetched the first time); null until then or when offline. */
 @Composable
 fun rememberGuideImage(path: String): ImageBitmap? {
     var image by remember(path) { mutableStateOf<ImageBitmap?>(null) }

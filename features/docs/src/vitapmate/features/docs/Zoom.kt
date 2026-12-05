@@ -13,7 +13,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
-/** Pinch-zoom and pan of a viewer's content, 1×–5×; double tap toggles 2.5× with a spring. */
 @Stable
 internal class ZoomState(initial: Float, private val scope: CoroutineScope) {
     var scale by mutableFloatStateOf(initial.coerceIn(MIN, MAX))
@@ -25,7 +24,6 @@ internal class ZoomState(initial: Float, private val scope: CoroutineScope) {
 
     fun reset() = animateTo(1f, Offset.Zero)
 
-    /** [factor] around [centroid], then moved by [pan]. */
     fun transform(factor: Float, centroid: Offset, pan: Offset) {
         running?.cancel()
         val next = (scale * factor).coerceIn(MIN, MAX)
@@ -61,10 +59,6 @@ internal fun rememberZoom(initial: Float = 1f): ZoomState {
     return remember { ZoomState(initial, scope) }
 }
 
-/**
- * The gestures for [zoom] on the box holding the content. Two fingers always zoom and pan; one
- * finger pans only when zoomed, and with [list] only sideways, so the list keeps scrolling.
- */
 internal fun Modifier.zoomGestures(zoom: ZoomState, list: Boolean): Modifier = this
     .onSizeChanged { zoom.size = it }
     .pointerInput(zoom) { detectTapGestures(onDoubleTap = zoom::toggle) }
@@ -86,7 +80,6 @@ internal fun Modifier.zoomGestures(zoom: ZoomState, list: Boolean): Modifier = t
         }
     }
 
-/** Draws the content at [zoom]'s scale and offset. */
 internal fun Modifier.zoomed(zoom: ZoomState): Modifier = graphicsLayer {
     transformOrigin = TransformOrigin(0f, 0f)
     scaleX = zoom.scale

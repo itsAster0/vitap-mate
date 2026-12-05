@@ -13,22 +13,16 @@ import vitapmate.ui.AppTheme
 import vitapmate.ui.Tone
 import vitapmate.ui.nums
 
-/** Red below 75%, amber when no class can be missed, green otherwise. */
 @Composable
 @ReadOnlyComposable
 fun toneOf(c: AttendanceCourse): Tone = AppTheme.tones.run { if (!c.safe) danger else if (c.canSkip == 0) warning else success }
 
-/** "need 2", "don't skip" or "skip 3" (in sessions for labs). */
 fun skipHint(c: AttendanceCourse): String = when {
     !c.safe -> "need ${c.mustAttend}"
     c.canSkip == 0 -> "don't skip"
     else -> "skip ${c.canSkip}"
 }
 
-/**
- * A small ring filled to the course's attendance with "84%", then the skip hint ("skip 3") in a
- * smaller muted style when the setting is on and [hint], all on one line.
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun AttendancePill(record: AttendanceCourse, modifier: Modifier = Modifier, hint: Boolean = true) {

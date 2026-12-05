@@ -41,14 +41,6 @@ import vitapmate.ui.rememberGuideImage
 import vitapmate.ui.AppSheet
 import androidx.compose.foundation.shape.CircleShape
 
-/**
- * "Show me" for setup step [step]: its pages from `guides/forwarding.json` (Gmail's screens, the
- * student's address blurred), one at a time with Back and Next, and copy chips for the filter's
- * From ([sender]) and Forward to ([address]). [status] is the sheet's live status line. Test tags
- * `forwarding.guide`, `forwarding.guide.close`, `forwarding.guide.shot` (`.shot_missing` before it
- * loads), `forwarding.guide.dots`, `forwarding.guide.back`, `forwarding.guide.next`,
- * `forwarding.copy_sender`, `forwarding.copy_address`.
- */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalComposeUiApi::class)
 @Composable
 internal fun GuideSheet(step: Int, title: String, address: String, sender: String, status: String, onClose: () -> Unit) {
@@ -118,7 +110,6 @@ internal fun GuideSheet(step: Int, title: String, address: String, sender: Strin
     }
 }
 
-/** A labelled value with a copy button, on the card colour. */
 @Composable
 private fun CopyChip(label: String, value: String, copyTag: String? = null) {
     val context = LocalContext.current
@@ -143,7 +134,6 @@ private fun CopyChip(label: String, value: String, copyTag: String? = null) {
     }
 }
 
-/** The icon a guide note names ("mail-check", ...). */
 internal fun noteIcon(name: String): ImageVector = when (name) {
     "mail-check" -> Lucide.MailCheck
     "refresh-cw" -> Lucide.RefreshCw
@@ -151,7 +141,6 @@ internal fun noteIcon(name: String): ImageVector = when (name) {
     else -> Lucide.Info
 }
 
-/** The tone a guide note names ("lab", "warning", ...). */
 internal fun Tones.named(name: String): Tone = when (name) {
     "lab" -> lab
     "warning" -> warning
@@ -176,7 +165,6 @@ private fun Screenshot(path: String, caption: String?) {
                 contentScale = ContentScale.FillWidth,
             )
         } else {
-            // Loading, or not saved yet and offline: the caption still says what to look for.
             Box(
                 Modifier.fillMaxWidth().height(160.dp).clip(shape).background(scheme.surfaceContainerHigh).testTag("forwarding.guide.shot_missing"),
                 Alignment.Center,
@@ -189,7 +177,6 @@ private fun Screenshot(path: String, caption: String?) {
     if (open && shot != null) ShotViewer(shot) { open = false }
 }
 
-/** A screenshot full screen: pinch to zoom and drag to pan, double tap to zoom in or back out. */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun ShotViewer(shot: ImageBitmap, onClose: () -> Unit) {
@@ -231,7 +218,6 @@ private fun ShotViewer(shot: ImageBitmap, onClose: () -> Unit) {
     }
 }
 
-/** [offset] kept so a [scale]d image of [width] × [height] never pans off its edges. */
 internal fun panWithin(offset: Offset, scale: Float, width: Float, height: Float): Offset {
     if (scale <= 1f || width <= 0f || height <= 0f) return Offset.Zero
     val maxX = width * (scale - 1f) / 2f

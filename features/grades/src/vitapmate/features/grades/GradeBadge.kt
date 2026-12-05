@@ -8,7 +8,6 @@ import androidx.compose.ui.*
 import androidx.compose.ui.unit.*
 import vitapmate.ui.Corners
 
-/** A grade letter on its tone's fill, in a rounded square (an S in a cookie). */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun GradeBadge(grade: String, modifier: Modifier = Modifier, size: Dp = 44.dp) {

@@ -15,10 +15,6 @@ import vitapmate.ui.nums
 import vitapmate.ui.labelMediumSemiBold
 import vitapmate.ui.Corners
 
-/**
- * VTOP's CGPA front and centre, credits earned and registered as two tiles under it and the grade
- * mix; the GPA by session in a block attached below.
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun CgpaCard(history: GradeHistory, insights: Boolean = true, modifier: Modifier = Modifier) {
@@ -58,7 +54,6 @@ internal fun CgpaCard(history: GradeHistory, insights: Boolean = true, modifier:
     }
 }
 
-/** A credits figure over its label, on a tile a shade off the accent block. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun Stat(label: String, value: String, modifier: Modifier) {

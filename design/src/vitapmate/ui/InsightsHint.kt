@@ -12,13 +12,8 @@ import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Sparkles
 import androidx.compose.material3.Surface
 
-/** Opens Settings at the insights toggle; the app provides it. */
 val LocalOpenInsights = staticCompositionLocalOf<(() -> Unit)?> { null }
 
-/**
- * A small centred pill where a screen's insights would be, while they're off: VTOP's numbers
- * only. Taps open Settings at the toggle ([LocalOpenInsights]).
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun InsightsHint(modifier: Modifier = Modifier) {

@@ -32,21 +32,17 @@ import vitapmate.ui.Corners
  * fill the frame (see [Frame]).
  */
 
-/** The frame a slide is laid out in, in design dp: [width] across, [height] above the Share row or the share image's footer. */
 @Immutable
 internal class Frame(val width: Float, val height: Float) {
-    /** A short frame: headings a step smaller, gaps tighter. */
     val compact: Boolean get() = height < COMPACT_BELOW
 }
 
 internal val LocalFrame = staticCompositionLocalOf { Frame(DESIGN_WIDTH, CONTENT_HEIGHT) }
 
-/** The share image's frame height, and the footer band under it (640 in all). */
 internal const val CONTENT_HEIGHT = 564f
 internal const val FOOTER_HEIGHT = 76f
 private const val COMPACT_BELOW = 600f
 
-/** The slide's tone, from the theme. */
 internal enum class Ink { Accent, Success, Warning, Danger, Lab }
 
 @Composable
@@ -59,7 +55,6 @@ internal fun Ink.tone(): Tone = when (this) {
     Ink.Lab -> AppTheme.tones.lab
 }
 
-/** A summary tile: a slide's headline number. [grades] tiles go with Hide grades, [hostel] ones with Hide hostel and outings. */
 internal class Tile(
     val ink: Ink,
     val value: String,
@@ -71,13 +66,8 @@ internal class Tile(
     val hostel: Boolean = false,
 )
 
-/**
- * The outro's campus times: [missing] class days without them, the worker's [done] of [total]
- * while it [running], and [start] to queue it.
- */
 internal class CampusFetch(val missing: List<Int>, val running: Boolean, val done: Int, val total: Int, val start: () -> Unit)
 
-/** What a share image leaves out; on screen nothing is. */
 @Immutable
 internal data class Privacy(val grades: Boolean = false, val name: Boolean = false, val hostel: Boolean = false)
 
@@ -93,7 +83,6 @@ internal class StoryState {
     var unsealed by mutableStateOf(false)
     var receipt by mutableStateOf(false)
 
-    /** Back to the start of the story: every moment waiting again. */
     fun reset() {
         guess = null
         guessed = false
@@ -102,7 +91,6 @@ internal class StoryState {
     }
 }
 
-/** What the outro does: the share sheet, Save to Docs, a replay, and the other semesters to switch to (id to name). */
 internal class Outro(
     val share: () -> Unit,
     val save: () -> Unit,
@@ -111,10 +99,6 @@ internal class Outro(
     val pick: (String) -> Unit,
 )
 
-/**
- * What a slide draws from. [share] is the share image, drawn as [privacy] says ([wallpaper]:
- * without the footer); [state] the story's moments.
- */
 internal class SlideContext(
     val report: WrappedReport,
     val name: String?,
@@ -125,18 +109,14 @@ internal class SlideContext(
     val outro: Outro? = null,
     val wallpaper: Boolean = false,
 ) {
-    /** Hide grades. */
     val hide: Boolean get() = privacy.grades
 
-    /** The first name, unless the share image hides it. */
     val shownName: String? get() = name.takeUnless { share && privacy.name }
 
-    /** Revealed: in a share image, or once the student guessed or skipped. */
     val guessed: Boolean get() = share || state.guessed
     val unsealed: Boolean get() = share || state.unsealed
 }
 
-/** A moment that waits for the student before the slide shows its fact: [skip] reveals it, [label] names that. */
 internal class Pending(val label: String, val waiting: (StoryState) -> Boolean, val skip: (StoryState) -> Unit)
 
 /**
@@ -158,17 +138,14 @@ internal class Slide(
     val hostel: Boolean = false,
     val pending: Pending? = null,
     val outro: Boolean = false,
-    /** The tone at the frame's bottom edge when the lower part is another; the Share row takes it. */
     val foot: Ink? = null,
     val content: @Composable BoxScope.(SlideContext) -> Unit,
 ) {
     fun withInk(ink: Ink) = Slide(name, ink, grades, semesterLine, tiles, shareable, fixed, hostel, pending, outro, foot, content)
 
-    /** Whether a share image with [privacy] has anything left to show. */
     fun canShare(privacy: Privacy) = !outro && shareable(privacy) && !(hostel && privacy.hostel)
 }
 
-/** Every slide with facts, in story order, then the summary and the outro; no two in a row share a tone. */
 internal fun slides(r: WrappedReport): List<Slide> {
     val story = listOfNotNull(
         openingSlide(r), attendanceSlide(r), streakSlide(r), mosaicSlide(r), arcSlide(r), coursesSlide(r), closeCallSlide(r),
@@ -179,24 +156,19 @@ internal fun slides(r: WrappedReport): List<Slide> {
     return story + summarySlide(story) + outroSlide(r)
 }
 
-/** Tones a slide takes when its own matches the one before it, in this order. */
 private val SPARE_INKS = listOf(Ink.Accent, Ink.Success, Ink.Warning, Ink.Lab, Ink.Danger)
 
-/** [story] with each slide whose tone repeats the one before it moved to a spare tone, unlike either neighbour. */
 private fun distinctInks(story: List<Slide>): List<Slide> = story.foldIndexed(listOf()) { i, done, slide ->
     val before = done.lastOrNull()?.ink
     if (slide.ink == null || slide.ink != before) done + slide
     else done + slide.withInk(SPARE_INKS.first { it != before && it != story.getOrNull(i + 1)?.ink })
 }
 
-// Colours of the slide being drawn.
-
 @Immutable
 internal class Inks(val bg: Color, val shape: Color, val text: Color, val onShape: Color, val mid: Color, val panel: Color)
 
 internal val LocalInks = staticCompositionLocalOf { Inks(Color.Black, Color.White, Color.White, Color.Black, Color.Gray, Color.DarkGray) }
 
-/** [ink]'s colours: the subtle fill behind, the base for shapes, a surface colour on them. Null: the plain surface. */
 @Composable
 @ReadOnlyComposable
 internal fun inks(ink: Ink?): Inks {
@@ -205,8 +177,6 @@ internal fun inks(ink: Ink?): Inks {
     val t = ink.tone()
     return Inks(t.subtle, t.base, t.onSubtle, s.surface, lerp(t.subtle, t.base, 0.55f), s.surface.copy(alpha = 0.6f))
 }
-
-// Type: the app font, emphasized, tight like the mockups.
 
 @Composable
 @ReadOnlyComposable
@@ -219,9 +189,6 @@ internal fun type(size: Float, weight: Int = 800, track: Float = -0.035f, height
         fontFeatureSettings = "tnum",
     )
 
-// Building blocks, in design units (dp of the 360 × 640 frame).
-
-/** A box at ([x], [y]) of the frame. */
 @Composable
 internal fun At(x: Int, y: Int, w: Int? = null, h: Int? = null, rotate: Float = 0f, content: @Composable BoxScope.() -> Unit) {
     var m = Modifier.offset(x.dp, y.dp)
@@ -230,31 +197,26 @@ internal fun At(x: Int, y: Int, w: Int? = null, h: Int? = null, rotate: Float = 
     Box(m.rotate(rotate), content = content)
 }
 
-/** A text column across the frame (24 from each side) from [y]. */
 @Composable
 internal fun Txt(y: Int, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.offset(24.dp, y.dp).width(312.dp).then(modifier), content = content)
 }
 
-/** The slide's heading. */
 @Composable
 internal fun H(text: String, size: Float = 34f, modifier: Modifier = Modifier) {
     Text(text, modifier, color = LocalInks.current.text, style = type(size))
 }
 
-/** A line under a heading. */
 @Composable
 internal fun P(text: String, size: Float = 16f, top: Int = 10) {
     Text(text, Modifier.padding(top = top.dp), color = LocalInks.current.text.copy(alpha = 0.82f), style = type(size, 500, -0.01f, 1.4f))
 }
 
-/** A small label over a fact. */
 @Composable
 internal fun Label(text: String, size: Float = 14f) {
     Text(text, color = LocalInks.current.text.copy(alpha = 0.8f), style = type(size, 600, -0.01f, 1.3f))
 }
 
-/** A large number in the base colour, shrunk to fit its width. */
 @Composable
 internal fun Big(text: String, size: Float, modifier: Modifier = Modifier) {
     Text(
@@ -263,7 +225,6 @@ internal fun Big(text: String, size: Float, modifier: Modifier = Modifier) {
     )
 }
 
-/** [number] with [heading] beside it on its last line; the number shrinks so the heading keeps its width. */
 @Composable
 internal fun BigBeside(number: String, size: Float, heading: String, headingSize: Float = 34f, gap: Int = 14) {
     Row(horizontalArrangement = Arrangement.spacedBy(gap.dp)) {
@@ -272,7 +233,6 @@ internal fun BigBeside(number: String, size: Float, heading: String, headingSize
     }
 }
 
-/** A pill of quiet text; a long one (a course's name) wraps to a second line. */
 @Composable
 internal fun Chip(text: String, modifier: Modifier = Modifier) {
     val ink = LocalInks.current
@@ -281,10 +241,6 @@ internal fun Chip(text: String, modifier: Modifier = Modifier) {
     }
 }
 
-/**
- * A [shape] of [w] × [h] at ([x], [y]) filled with [color], holding [text] in [size]. [rotate]
- * turns both; [shapeRotate] the shape only.
- */
 @Composable
 internal fun Shaped(
     shape: Shape,
@@ -316,7 +272,6 @@ internal fun Shaped(
     }
 }
 
-/** Panels of a number over a line, [columns] to a row, from [y]. */
 @Composable
 internal fun Minis(y: Int, items: List<Pair<String, String>>, columns: Int = 2) {
     if (items.isEmpty()) return
@@ -338,7 +293,6 @@ internal fun Minis(y: Int, items: List<Pair<String, String>>, columns: Int = 2) 
     }
 }
 
-/** A dark or light panel across the frame at [y] (the 8 AM line, the campus fetch). */
 @Composable
 internal fun Panel(y: Int, modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
     Box(
@@ -347,19 +301,16 @@ internal fun Panel(y: Int, modifier: Modifier = Modifier, content: @Composable B
     )
 }
 
-/** A flexible slide's column: the frame under the semester line, 24 in from each side. */
 @Composable
 internal fun Flow(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     val compact = LocalFrame.current.compact
     Column(Modifier.fillMaxSize().padding(start = 24.dp, end = 24.dp, top = if (compact) 52.dp else 58.dp, bottom = 12.dp).then(modifier), content = content)
 }
 
-/** [compact] in a short frame, else [roomy]. */
 @Composable
 @ReadOnlyComposable
 internal fun fits(roomy: Float, compact: Float): Float = if (LocalFrame.current.compact) compact else roomy
 
-/** Panels of a number over a line, [columns] to a row, in a flexible column. */
 @Composable
 internal fun MiniRow(items: List<Pair<String, String>>, modifier: Modifier = Modifier, columns: Int = items.size.coerceIn(1, 3)) {
     if (items.isEmpty()) return
@@ -379,13 +330,11 @@ internal fun MiniRow(items: List<Pair<String, String>>, modifier: Modifier = Mod
     }
 }
 
-/** One bar split into parts by weight (theory and labs, the grade mix), [h] tall. */
 @Composable
 internal fun SplitBar(y: Int, h: Int, parts: List<Triple<String, Float, Pair<Color, Color>>>) {
     Txt(y) { Split(h, parts) }
 }
 
-/** [SplitBar]'s bar, across its column. */
 @Composable
 internal fun Split(h: Int, parts: List<Triple<String, Float, Pair<Color, Color>>>) {
     val r = h / 2
@@ -402,31 +351,23 @@ internal fun Split(h: Int, parts: List<Triple<String, Float, Pair<Color, Color>>
     }
 }
 
-// Words and numbers.
-
 private val shortDate = DateTimeFormatter.ofPattern("d MMM", Locale.US)
 
-/** "12 Jul" for a day since 1970-01-01. */
 internal fun day(d: Int): String = LocalDate.ofEpochDay(d.toLong()).format(shortDate)
 
-/** "September". */
 internal fun month(d: Int): String = LocalDate.ofEpochDay(d.toLong()).month.getDisplayName(java.time.format.TextStyle.FULL, Locale.US)
 
 internal val WEEKDAYS = listOf("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 
-/** "1 class", "3 classes". */
 internal fun count(n: Int, one: String, many: String = one + "s") = "$n ${if (n == 1) one else many}"
 
 internal fun gpa(v: Double) = String.format(Locale.US, "%.2f", v)
 
-/** 24.0 as "24", 24.5 as "24.5". */
 internal fun credits(v: Double) = if (v % 1.0 == 0.0) v.toLong().toString() else String.format(Locale.US, "%.1f", v)
 
-/** "GUNTUR" as "Guntur"; text with lower case letters stays. */
 internal fun titled(text: String) =
     if (text.any { it.isLowerCase() }) text else text.lowercase().split(' ').joinToString(" ") { w -> w.replaceFirstChar { it.uppercase() } }
 
-/** "Fall Semester 2026-27" as "Fall". */
 internal fun shortName(semester: String) = semester.trim().substringBefore(' ')
 
 internal fun WrappedTitle.label() = when (this) {
@@ -447,8 +388,6 @@ internal fun WrappedTitle.label() = when (this) {
     WrappedTitle.STEADY_CRUISER -> "The Steady Cruiser"
 }
 
-/** The traits [privacy] leaves, strongest first; the title is the first. */
 internal fun WrappedReport.shownTraits(privacy: Privacy) = traits.filter { !(privacy.grades && it.grades) && !(privacy.hostel && it.hostel) }
 
-/** The title [privacy] leaves. */
 internal fun WrappedReport.shownTitle(privacy: Privacy): WrappedTitle = shownTraits(privacy).firstOrNull()?.title ?: WrappedTitle.STEADY_CRUISER

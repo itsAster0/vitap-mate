@@ -39,12 +39,6 @@ import vitapmate.ui.labelMediumSemiBold
 
 private enum class Picking { LeaveDate, LeaveTime, BackDate, BackTime }
 
-/**
- * The general outing form: place, purpose, leaving and return (date and time, starting just over
- * a day ahead in the offered hours). Rules and texts from Rust ([checkGeneralOuting]); timing
- * problems show at once, text ones after the first Review. Review asks to confirm, then sends
- * once (flow `outing.apply`); [onSent] gets VTOP's yes, a no stays in the sheet.
- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun GeneralSheet(form: GeneralOuting, onDismiss: () -> Unit, onMaybeSent: () -> Unit, onSent: (OutingResult) -> Unit) {
@@ -96,7 +90,6 @@ internal fun GeneralSheet(form: GeneralOuting, onDismiss: () -> Unit, onMaybeSen
         MomentRow(leaving, check.leaving != null, h24, "outing.leaving", { picking = Picking.LeaveDate }, { picking = Picking.LeaveTime })
         // Timing problems show at once: they come from the pickers, not typing.
         FieldError(check.leaving, Modifier.testTag("outing.leaving.error"))
-        // How long away, as a pill on a dashed line between the two moments.
         check.away.takeIf { Settings.current.calculatedInsights }?.let {
             val line = MaterialTheme.colorScheme.outlineVariant
             val dashed = Modifier.height(2.dp).drawBehind {
@@ -184,7 +177,6 @@ internal fun GeneralSheet(form: GeneralOuting, onDismiss: () -> Unit, onMaybeSen
     }
 }
 
-/** A moment's date and time as one joined pair: small inner corners, large outer ones. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun MomentRow(moment: OutingMoment, error: Boolean, h24: Boolean, tag: String, onDate: () -> Unit, onTime: () -> Unit) {
@@ -196,7 +188,6 @@ private fun MomentRow(moment: OutingMoment, error: Boolean, h24: Boolean, tag: S
     }
 }
 
-/** A time of day (minutes) from the M3 time picker; [hint] is the offered window. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun TimeDialog(title: String, minute: Int, hint: String?, h24: Boolean, onDismiss: () -> Unit, onPick: (Int) -> Unit) {
@@ -215,5 +206,4 @@ private fun TimeDialog(title: String, minute: Int, hint: String?, h24: Boolean, 
     ) { TimePicker(state) }
 }
 
-/** Collapses runs of whitespace, as VTOP's form does (and Rust does again). */
 internal fun tidy(text: String) = text.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.joinToString(" ")

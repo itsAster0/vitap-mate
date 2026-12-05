@@ -22,11 +22,6 @@ import vitapmate.ui.Space
 import vitapmate.ui.nums
 import vitapmate.ui.rememberSyncedTextFieldState
 
-/**
- * Six digit cells over one hidden text field (digits only, at most six; SMS/email OTP autofill).
- * The next empty cell is outlined in primary with a blinking caret while focused; all cells
- * turn error-coloured with [isError]. Done runs [onDone]. [readOnly] while the code is being sent.
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun OtpField(
@@ -41,7 +36,6 @@ internal fun OtpField(
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     val state = rememberSyncedTextFieldState(code, onChange)
-    // The caret always sits at the end.
     LaunchedEffect(state) {
         snapshotFlow { state.selection }.collect { if (it != TextRange(state.text.length)) state.edit { placeCursorAtEnd() } }
     }
@@ -69,7 +63,6 @@ internal fun OtpField(
     )
 }
 
-/** Keeps the digits of an edit (typed, pasted or autofilled), at most six. */
 private val DigitsOnly = InputTransformation {
     val digits = asCharSequence().filter(Char::isDigit).take(6)
     if (digits.length != length) replace(0, length, digits)

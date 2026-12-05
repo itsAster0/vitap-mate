@@ -17,7 +17,6 @@ import vitapmate.core.semesterSummary
 import vitapmate.data.PageState
 import vitapmate.data.Settings
 import vitapmate.data.rememberPage
-import vitapmate.observability.Log
 import vitapmate.ui.EmptyView
 import vitapmate.ui.InsightsHint
 import vitapmate.ui.LocalContentPadding
@@ -25,13 +24,6 @@ import vitapmate.ui.PageScaffold
 import vitapmate.ui.Space
 import vitapmate.ui.UpdatedFooter
 
-/**
- * One semester's grades (`page.grades`, cached per semester): [viewed], or with none the picked
- * semester's, falling back to the one before while the picked one has none yet (as Flutter opens
- * the page; [GradesScreen]'s semester line picks another). The summary's GPA takes credits from
- * [history].
- * A card expands in place to its breakdown ([Details]). [shown] reports the semester on screen.
- */
 @Composable
 internal fun SemesterView(
     viewed: String,
@@ -66,7 +58,6 @@ internal fun SemesterView(
                     end = Space.sm,
                     bottom = LocalContentPadding.current.calculateBottomPadding() + Space.lg,
                 ),
-                // Course cards sit 3 dp apart as one segmented run.
                 verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
                 if (!insights) item("insights.hint") { InsightsHint(Modifier.animateItem().padding(bottom = Space.sm)) }

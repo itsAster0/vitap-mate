@@ -9,14 +9,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 
-/** Whether a [GroupItem] sits in a [ListGroup] (a segment) or alone (no container). */
 internal val LocalInGroup = staticCompositionLocalOf { false }
 
-/**
- * A titled section of segmented rows (More, Settings): the title in the primary colour, then
- * [GroupItem]s and [GroupSegment]s as one rounded group with small gaps, then an optional note.
- * [titleEnd] is a short note at the title's end (a count); [belowTitle] sits under the title (a meter).
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ListGroup(title: String?, modifier: Modifier = Modifier, footer: String? = null, titleEnd: String? = null, belowTitle: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
@@ -33,7 +27,6 @@ fun ListGroup(title: String?, modifier: Modifier = Modifier, footer: String? = n
             }
         }
         belowTitle?.let { Box(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp)) { it() } }
-        // The outer clip rounds the group's ends; each row keeps the small inner corners.
         Column(Modifier.clip(MaterialTheme.shapes.extraLarge), verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
             CompositionLocalProvider(LocalInGroup provides true) { content() }
         }
@@ -48,7 +41,6 @@ fun ListGroup(title: String?, modifier: Modifier = Modifier, footer: String? = n
     }
 }
 
-/** A segment of a [ListGroup] holding anything other than a [GroupItem] (a picker, a row of swatches). */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun GroupSegment(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) = Column(

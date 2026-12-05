@@ -57,14 +57,6 @@ import vitapmate.ui.heroCookie
 import vitapmate.ui.rememberHaptics
 import vitapmate.ui.showToast
 
-/**
- * The saved username and password (the Flutter app's Update Credentials). Save signs in to VTOP
- * with them, the OTP prompt included, and keeps them only once VTOP accepts; a new password also
- * clears the "VTOP rejected the saved password" stop ([AppStore]). Opened from Settings or
- * from a sign-in problem's "Update password", without the screen lock: typing a new password
- * needs none, and the saved one is filled in and shown only after it ([DeviceAuth]). Another
- * username is another account. Below: the server account ([AccountServer]), and signing out.
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun AccountScreen() {
@@ -78,7 +70,6 @@ fun AccountScreen() {
     var saving by remember { mutableStateOf(false) }
     val rejected = AppStore.view.account.rejected
     val deviceAuth = rememberDeviceAuth()
-    // The saved password: read only after the screen lock, then filled in and shown.
     var savedPassword by remember { mutableStateOf<String?>(null) }
     fun reveal() = deviceAuth.confirm("Show the saved password") {
         scope.launch {
@@ -104,7 +95,6 @@ fun AccountScreen() {
                 }
                 val done = when (result) {
                     is SignIn.Done -> true
-                    // The app's OTP sheet takes it from here; saved once the code is accepted.
                     is SignIn.NeedsOtp -> {
                         // VTOP accepted the password before asking for the OTP; Rust already kept
                         // it for the saved student, not yet for another one (saved with the code).
@@ -139,7 +129,6 @@ fun AccountScreen() {
         }
     }
 
-    // The fields sit on their segments: no outline at rest, the primary one while typing.
     val scheme = MaterialTheme.colorScheme
     val fieldColors = OutlinedTextFieldDefaults.colors(
         unfocusedBorderColor = Color.Transparent,
@@ -163,7 +152,6 @@ fun AccountScreen() {
             if (saved.isNotBlank()) item { AccountHeader(saved, rejected, server.chip()) }
             item {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
-                    // One segmented block of the two fields.
                     Column(Modifier.clip(MaterialTheme.shapes.extraLarge), verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
                         Box(Modifier.fillMaxWidth().heightIn(min = 68.dp).clip(segment).background(AppTheme.colors.card), Alignment.CenterStart) {
                             OutlinedTextField(
@@ -273,7 +261,6 @@ fun AccountScreen() {
     }
 }
 
-/** Which account this is ([username]) and its state, in the Settings header's hero style; [server] is the server link's chip. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun AccountHeader(username: String, rejected: Boolean, server: (@Composable () -> Unit)?) {

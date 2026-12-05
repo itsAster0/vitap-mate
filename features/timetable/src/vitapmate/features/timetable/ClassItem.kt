@@ -30,15 +30,6 @@ import vitapmate.ui.clock
 import vitapmate.ui.compactMinutes
 import vitapmate.ui.nums
 
-/**
- * One class of the day as a step on the timeline: start and end with the countdown, a node on the
- * rail for its state (done, now, next, later), then a segmented card with the name, the code, the
- * attendance ring, any tags and, once the day is over, what VTOP posted ([showPosted]; null
- * [posted] is not posted yet), and the room in a badge of the kind's colour. The rail runs from the
- * [first] class's node to the [last] one's, in the accent through classes that are over.
- * Back-to-back classes share a group ([shapes]); free time splits groups. Tap opens the sheet.
- * While live the card fills in the accent as the class runs, so where the day is reads at a glance.
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ClassItem(
@@ -62,13 +53,11 @@ fun ClassItem(
     val scheme = MaterialTheme.colorScheme
     val tones = AppTheme.tones
     val live = state == ClassState.Now
-    // Over (and not recapped) or not meeting: the text steps back to the muted role.
     val muted = state == ClassState.Done && !showPosted || off || note != null
     val text = if (muted) scheme.onSurfaceVariant else scheme.onSurface
     val tone = if (labFat) tones.warning else if (slot.kind == ClassKind.LAB) tones.lab else tones.accentTone
     val rail = if (state == ClassState.Done) tones.accent else scheme.outlineVariant
     val timeWidth = timeColumnWidth(h24)
-    // How far through the class it is; eases between the minute ticks.
     val through by animateFloatAsState(
         if (live && minuteNow != null && slot.end > slot.start) ((minuteNow - slot.start).toFloat() / (slot.end - slot.start)).coerceIn(0f, 1f) else 0f,
         MaterialTheme.motionScheme.slowSpatialSpec(),
@@ -77,7 +66,6 @@ fun ClassItem(
     val liveProgress = tones.accent.copy(alpha = 0.16f)
     Row(
         Modifier.drawBehind {
-            // Through the gap to the next row of the group; the free-time row draws its own.
             val top = if (first) NodeCentre.toPx() else 0f
             val bottom = if (last) NodeCentre.toPx() else size.height + ListItemDefaults.SegmentedGap.toPx()
             drawRect(rail, Offset((timeWidth + RailGap + RailX).toPx() - 1.dp.toPx(), top), Size(2.dp.toPx(), bottom - top))
@@ -86,7 +74,6 @@ fun ClassItem(
         Column(Modifier.width(timeWidth).padding(top = NodeTop)) {
             Text(clock(slot.start, h24), Modifier.fitDown(), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelLargeEmphasized.nums(), color = text)
             Text(clock(slot.end, h24), Modifier.fitDown(), maxLines = 1, softWrap = false, style = MaterialTheme.typography.bodySmall.nums(), color = scheme.onSurfaceVariant)
-            // How long until it starts (or ends), under the times so the name keeps the width.
             Countdown(state, slot, minuteNow, showPosted)
         }
         Spacer(Modifier.width(RailGap))
@@ -96,7 +83,6 @@ fun ClassItem(
             onClick = onOpen,
             shapes = shapes,
             modifier = Modifier.weight(1f).testTag(classTag(slot)).then(
-                // Live: the accent's quiet fill, deeper over the part of the class that has passed.
                 if (live) Modifier.drawBehind {
                     val outline = shapes.shape.createOutline(size, layoutDirection, this)
                     drawOutline(outline, liveFill)
@@ -109,7 +95,6 @@ fun ClassItem(
                 Column {
                     Text(slot.code, maxLines = 1, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
                     val attendance = record?.takeIf { !labFat }
-                    // The ring, what VTOP posted and the tags; whatever doesn't fit wraps whole to the next line.
                     if (attendance != null || showPosted || labFat || lastClass || clash || note != null) {
                         Spacer(Modifier.height(8.dp))
                         ClassTags(labFat = labFat, lastClass = lastClass, clash = clash, note = note) {
@@ -132,10 +117,6 @@ fun ClassItem(
     }
 }
 
-/**
- * Where the class is: the room in heavy tabular figures (what you look for on the way) over its
- * block, on the kind's quiet fill; solid while live, neutral when muted.
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun RoomBadge(room: String, block: String, tone: Tone, live: Boolean, muted: Boolean) {
@@ -159,10 +140,6 @@ private fun RoomBadge(room: String, block: String, tone: Tone, live: Boolean, mu
     }
 }
 
-/**
- * The class's state on the rail: a check when done, a haloed dot now (pinging softly), a ring next,
- * a small ring later. A new state (the class starting or ending) pops in.
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun Node(state: ClassState) {
@@ -214,7 +191,6 @@ private fun Node(state: ClassState) {
     }
 }
 
-/** As wide as the widest clock, the same on every row so the rail lines up; the countdown shrinks to it. */
 @Composable
 fun timeColumnWidth(h24: Boolean): Dp {
     val style = MaterialTheme.typography.labelLargeEmphasized.nums()
@@ -222,7 +198,6 @@ fun timeColumnWidth(h24: Boolean): Dp {
     return with(LocalDensity.current) { remember(h24, style, this) { measurer.measure(clock(23 * 60, h24), style).size.width.toDp() } }
 }
 
-/** The timeline's geometry: the rail column, the gap before it, the line's centre in it, and the node. */
 internal val Rail = 22.dp
 internal val RailGap = 6.dp
 internal val RailX = 9.dp
@@ -230,7 +205,6 @@ private val NodeTop = 13.dp
 private val NodeSize = 18.dp
 private val NodeCentre = NodeTop + NodeSize / 2
 
-/** Under the times: "in 25m" (the next class in the accent), "12m left", or the length on other days. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun Countdown(state: ClassState, slot: ClassSlot, minuteNow: Int?, showPosted: Boolean) {

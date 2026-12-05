@@ -30,21 +30,12 @@ import vitapmate.ui.formatDay
 import vitapmate.ui.isoWeekday
 import vitapmate.ui.nums
 
-/**
- * A course's month calendar (`attendance.detail.calendar`), Monday first. A class day is a tile
- * filled in its worst status's tone (absent first); a day with several classes adds a pip per
- * class in that class's own tone; days without a class are faint, weekends fainter, today ringed in primary.
- * The header counts the month's classes and absences. Pages through the months with classes,
- * opening on the latest; a key to the tones sits under the grid.
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun ClassCalendar(classes: List<AttendedClass>, showTally: Boolean = true) {
-    // Each day's statuses, worst first.
     val byDay = remember(classes) {
         classes.groupBy { it.day }.mapValues { (_, day) -> day.map { it.status }.sortedByDescending(::rank) }
     }
-    // First epoch day of each month that has classes, oldest first.
     val months = remember(byDay) { byDay.keys.map { firstOfMonth(it) }.distinct().sorted() }
     if (months.isEmpty()) return
     var index by rememberSaveable(months.size) { mutableIntStateOf(months.lastIndex) }
@@ -92,7 +83,6 @@ internal fun ClassCalendar(classes: List<AttendedClass>, showTally: Boolean = tr
         ) { first ->
             Month(first, byDay)
         }
-        // The key to the tiles' tones.
         FlowRow(Modifier.padding(top = Space.md), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
             for (status in listOf(ClassStatus.PRESENT, ClassStatus.ON_DUTY, ClassStatus.ABSENT, null)) {
                 val (label, tone) = status.look()
@@ -105,7 +95,6 @@ internal fun ClassCalendar(classes: List<AttendedClass>, showTally: Boolean = tr
     }
 }
 
-/** "12 classes · 2 absent" for the month starting on [first]; the absences in the danger tone. */
 @Composable
 private fun Tally(first: Int, byDay: Map<Int, List<ClassStatus?>>) {
     val inMonth = byDay.filterKeys { firstOfMonth(it) == first }.values.flatten()
@@ -185,11 +174,9 @@ private fun Month(first: Int, byDay: Map<Int, List<ClassStatus?>>) {
     }
 }
 
-/** How faint a day without a class is, and a weekend (also the weekend column headers). */
 private const val IDLE = 0.75f
 private const val WEEKEND = 0.45f
 
-/** Which status a day with several classes shows: absent, on duty, present, marked, not posted. */
 private fun rank(s: ClassStatus?) = when (s) {
     ClassStatus.ABSENT -> 4
     ClassStatus.ON_DUTY -> 3

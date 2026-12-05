@@ -14,10 +14,6 @@ import com.composables.icons.lucide.Plus
 import vitapmate.ui.connected
 import vitapmate.ui.nums
 
-/**
- * [label] with tonal − and + split buttons around [value], which rolls up or down as it changes
- * (springy); the buttons squish on press. Tagged [tag], its buttons `<tag>.minus` / `<tag>.plus`.
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun Stepper(label: String, value: Int, onChanged: (Int) -> Unit, tag: String, modifier: Modifier = Modifier, min: Int = 0, max: Int = Int.MAX_VALUE) {
@@ -47,6 +43,5 @@ internal fun Stepper(label: String, value: Int, onChanged: (Int) -> Unit, tag: S
     }
 }
 
-/** The − ([i] 0) or + (1) half of the split: round on its outer side, squarer inside, squarer still while pressed. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 private fun split(i: Int) = IconButtonShapes(connected(i, 2, 22.dp, 10.dp), connected(i, 2, 14.dp, 6.dp))

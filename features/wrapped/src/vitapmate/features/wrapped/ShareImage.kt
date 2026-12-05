@@ -21,19 +21,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import vitapmate.data.Docs
 
-/** The share image's size: a phone story. */
 private const val WIDTH = 1080
 private const val HEIGHT = 1920
 
-/** The Play listing, under every shared image and in the message beside it. */
 internal const val PLAY_LINK = "https://play.google.com/store/apps/details?id=com.vitap_pal.app"
 
-/** A share image being drawn: [slide] as [context] says, done when [image] completes. */
 internal class Capture(val slide: Slide, val context: SlideContext) {
     val image = CompletableDeferred<ImageBitmap>()
 }
 
-/** A share image's frame: 360 × 564 over the footer, or all 640 tall for a wallpaper. */
 internal fun shareFrame(wallpaper: Boolean) = Frame(DESIGN_WIDTH, if (wallpaper) CONTENT_HEIGHT + FOOTER_HEIGHT else CONTENT_HEIGHT)
 
 /**
@@ -68,20 +64,17 @@ internal fun CaptureBox(capture: Capture) {
     }
 }
 
-/** [image] as PNG bytes. */
 private fun png(image: ImageBitmap): ByteArray = ByteArrayOutputStream().use { out ->
     image.asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, out)
     out.toByteArray()
 }
 
-/** Saves [image] into Docs as "Wrapped <semester> <slide>", replacing the same slide's earlier copy. */
 internal suspend fun saveImage(image: ImageBitmap, semester: String, semesterName: String, slide: String, flow: String) {
     val bytes = withContext(Dispatchers.Default) { png(image) }
     val safe = semester.replace(Regex("[^A-Za-z0-9_-]"), "_")
     Docs.save("Wrapped ${semesterName.ifBlank { semester }} $slide.png", "image/png", bytes, source = "wrapped", id = "wrapped-$safe-$slide", flow = flow)
 }
 
-/** Saves [image] as `share/wrapped-<semester>-<slide>.png` in the cache and opens the share sheet (the `.logs` FileProvider). */
 internal suspend fun shareImage(context: Context, image: ImageBitmap, semester: String, slide: String) {
     val safe = semester.replace(Regex("[^A-Za-z0-9_-]"), "_")
     val file = withContext(Dispatchers.IO) {

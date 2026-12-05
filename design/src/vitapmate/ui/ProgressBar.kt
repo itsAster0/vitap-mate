@@ -11,7 +11,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.*
 
-/** Thin horizontal bar that animates to [value] (0–1). */
 @Composable
 fun ProgressBar(value: Float, color: Color, modifier: Modifier = Modifier, height: Dp = 6.dp) {
     val v = remember { Animatable(0f) }

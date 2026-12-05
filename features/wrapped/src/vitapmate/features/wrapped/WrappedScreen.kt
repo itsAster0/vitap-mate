@@ -46,7 +46,6 @@ import vitapmate.data.Problem
 import vitapmate.data.ProblemKind
 import vitapmate.data.SemesterChoice
 import vitapmate.data.Settings
-import vitapmate.core.TunableKey
 import vitapmate.data.askedOtp
 import vitapmate.data.problemOf
 import vitapmate.observability.Log
@@ -63,37 +62,23 @@ import vitapmate.ui.AppSheet
 import vitapmate.ui.rememberAppSheetState
 import vitapmate.ui.Corners
 
-/** The design frame's width (the mockups' phone); a share image is laid out at it. */
 internal const val DESIGN_WIDTH = 360f
 
-/** The screen's scale over the design frame: width / 360, kept in this range (see [Frame]). */
 private const val MIN_SCALE = 0.94f
 private const val MAX_SCALE = 1.2f
 
-/** The widest frame: a wider screen (a tablet, an unfolded phone) centres it. */
 private const val MAX_FRAME_WIDTH = 420f
 
-/** What the story draws from: the report, the class days still without campus times, the first name. */
 private class Loaded(val report: WrappedReport?, val missing: List<Int>, val name: String?)
 
-/** How far opening got; the story draws over any of these once there is a report. */
 private sealed interface Phase {
-    /** The cache being read and what's missing fetched. */
     data object Loading : Phase
 
-    /** Nothing more to fetch: the story, or "Nothing to wrap yet" without a report. */
     data object Done : Phase
 
-    /** Fetching or reading failed; shown only while there is no report. */
     class Failed(val problem: Problem) : Phase
 }
 
-/**
- * Wrapped for the selected semester (flow `wrapped.open`, log src `ui.wrapped`): the cached
- * report at once, then what's missing is fetched one page at a time and the report read again.
- * "Putting your semester together…" shows only while there is nothing to draw. Switching
- * semester starts over. Opening marks the semester seen ([Settings.wrappedSeen]).
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun WrappedScreen() {
@@ -110,7 +95,6 @@ internal fun WrappedScreen() {
         if (semester !in Settings.current.wrappedSeen) Settings.set(SettingChange.WrappedSeen((Settings.current.wrappedSeen + semester).distinct().sorted()))
         flow("wrapped.open") { f ->
             var problem: Problem? = null
-            /** Reads the cache again; a failure (a Rust panic) keeps the story on screen, else shows Unexpected. */
             suspend fun reread(): Boolean = try {
                 loaded = read(f)
                 true
@@ -129,7 +113,6 @@ internal fun WrappedScreen() {
             phase = problem?.let(Phase::Failed) ?: Phase.Done
         }
     }
-    // Campus times: the worker's run for this semester; when it ends, the report is read again.
     val work by remember(semester) { semester?.let { BiometricFetch.state(context, it) } ?: flowOf(null) }.collectAsState(null)
     val running = work?.state.let { it == WorkInfo.State.ENQUEUED || it == WorkInfo.State.RUNNING || it == WorkInfo.State.BLOCKED }
     var sawRunning by remember(semester) { mutableStateOf(false) }
@@ -192,7 +175,6 @@ internal fun WrappedScreen() {
     }
 }
 
-/** The report, missing campus days and first name from the cache, off the main thread. */
 private suspend fun read(f: String): Loaded = withContext(Dispatchers.IO) {
     val core = AppCore.await()
     Loaded(core.cachedWrapped(f), core.wrappedMissingDays(f).toList(), core.cachedProfile(f)?.name?.let(::firstName))
@@ -204,17 +186,9 @@ private suspend fun read(f: String): Loaded = withContext(Dispatchers.IO) {
  */
 private fun firstName(name: String) = name.trim().split(Regex("\\s+")).filter { it.isNotBlank() }.let { it.getOrNull(1) ?: it.firstOrNull() }?.let(::titled)
 
-/**
- * Fetches, one at a time, the pages the story reads that aren't cached (grades also while no
- * grade is posted, and the grade history while the report has no CGPA, when older than
- * [TunableKey.WRAPPED_REFETCH]), then the last semester's attendance. A failure logs a
- * warning and the rest go on, unless it would fail them all too (offline, signed out, VTOP
- * down); the first one is returned.
- */
 private suspend fun fetchMissing(f: String, semester: String): Problem? {
     val core = AppCore.await()
     var first: Problem? = null
-    /** Runs [block] off the main thread; false when the rest should stop. */
     suspend fun step(page: String, block: suspend (Core) -> Unit): Boolean = try {
         withContext(Dispatchers.IO) { block(core) }
         true
@@ -241,19 +215,12 @@ private suspend fun fetchMissing(f: String, semester: String): Problem? {
         Triple("exams", { it.cachedExams(f, "") == null }, { it.fetchExams(f, "") }),
         Triple("general_outing", { it.cachedGeneralOuting(f) == null }, { it.fetchGeneralOuting(f) }),
         Triple("weekend_outing", { it.cachedWeekendOuting(f) == null }, { it.fetchWeekendOuting(f) }),
-        // Fetches only when the older semester's attendance isn't cached.
         Triple("previous", { true }, { it.fetchWrappedPrevious(f) }),
     )
     for ((page, needed, fetch) in pages) if (cached(needed) && !step(page, fetch)) return first
     return first
 }
 
-/**
- * The story: one slide at a time over its tone, a segmented progress bar, tap the left third to
- * go back and the rest to go on, swipe down to close; the summary and the outro last. A slide
- * that waits for the student (the guess, the sealed title) shows Skip in place of Share. Share
- * opens the share sheet: Story or Wallpaper, what to hide (remembered), Save to Docs.
- */
 @Composable
 private fun Story(report: WrappedReport, semester: String, name: String?, campus: CampusFetch) {
     val context = LocalContext.current
@@ -286,7 +253,6 @@ private fun Story(report: WrappedReport, semester: String, name: String?, campus
         Settings.set(SettingChange.WrappedHideName(p.name))
         Settings.set(SettingChange.WrappedHideHostel(p.hostel))
     }
-    /** Draws [target] as a share image (as [privacy] says) and hands it to [use] in flow `wrapped.<action>`; a failure shows a toast. */
     fun export(target: Slide, wallpaper: Boolean, action: String, use: suspend (ImageBitmap, String) -> Unit) {
         if (capture != null) return
         val shot = Capture(target, SlideContext(report, name, share = true, privacy = privacy, campus = campus, state = state, wallpaper = wallpaper))
@@ -310,7 +276,6 @@ private fun Story(report: WrappedReport, semester: String, name: String?, campus
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Throwable) {
-                // In the log already (the flow's error line).
                 haptics.reject()
                 showToast("Couldn't make the image", "Something went wrong. Try again.", tone = ToastTone.Error)
             } finally {
@@ -372,9 +337,7 @@ private fun Story(report: WrappedReport, semester: String, name: String?, campus
             }
             .testTag("wrapped.story"),
     ) {
-        // The share image, drawn off screen while Share or Save runs.
         capture?.let { CaptureBox(it) }
-        // Tap zones under the slide: back on the left third, on for the rest.
         Row(Modifier.fillMaxSize()) {
             Box(
                 Modifier.weight(1f).fillMaxHeight().testTag("wrapped.back")
@@ -389,7 +352,6 @@ private fun Story(report: WrappedReport, semester: String, name: String?, campus
         }
         val spatial = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
         val effects = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
-        // The frame above, the Share row below it, so the row never covers a slide.
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
             Fit(Modifier.fillMaxWidth().weight(1f)) {
                 AnimatedContent(
@@ -404,7 +366,6 @@ private fun Story(report: WrappedReport, semester: String, name: String?, campus
                     SlideCanvas(slides[i], SlideContext(report, name, share = false, privacy = Privacy(), campus = campus, state = state, outro = outro))
                 }
             }
-            // In the tone at the frame's bottom edge, down through the navigation bar.
             Box(Modifier.fillMaxWidth().background(foot).windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))) {
                 if (!slide.outro) Footer(slide, state, ink, busy = capture != null) {
                     haptics.open()
@@ -437,10 +398,6 @@ private fun Story(report: WrappedReport, semester: String, name: String?, campus
     }
 }
 
-/**
- * Under the frame: Skip (or Tap to unseal) while [slide] waits for the student; else Share, and
- * on the summary the Grid or Receipt switch beside it.
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun Footer(slide: Slide, state: StoryState, ink: Inks, busy: Boolean, onShare: () -> Unit) {
@@ -492,11 +449,6 @@ private fun Footer(slide: Slide, state: StoryState, ink: Inks, busy: Boolean, on
     }
 }
 
-/**
- * Share as: a live preview of the image, Story (with the vitapmate link) or Wallpaper (just the
- * slide), what the image hides, then Save to Docs or Share. A slide with nothing left to show
- * after what's hidden says so and can't be shared.
- */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun ShareSheet(
@@ -575,7 +527,6 @@ private fun ShareSheet(
     }
 }
 
-/** The share image of [slide], drawn [width] wide. */
 @Composable
 private fun Preview(slide: Slide, context: SlideContext, wallpaper: Boolean, width: Dp) {
     val base = LocalDensity.current.density
@@ -587,7 +538,6 @@ private fun Preview(slide: Slide, context: SlideContext, wallpaper: Boolean, wid
     }
 }
 
-/** One segment per slide; those passed filled, the current one filling in. */
 @Composable
 private fun Bars(count: Int, at: Int, ink: Inks, modifier: Modifier) {
     val fill = remember { Animatable(0f) }
@@ -610,11 +560,6 @@ private fun Bars(count: Int, at: Int, ink: Inks, modifier: Modifier) {
     }
 }
 
-/**
- * [content] in the screen's [Frame]: the density scaled by width / 360 within [MIN_SCALE] to
- * [MAX_SCALE] (text keeps its design size, not the system font size), the frame that space at
- * that scale, centred across up to [MAX_FRAME_WIDTH].
- */
 @Composable
 private fun Fit(modifier: Modifier, content: @Composable () -> Unit) {
     BoxWithConstraints(modifier, Alignment.TopCenter) {
@@ -628,11 +573,6 @@ private fun Fit(modifier: Modifier, content: @Composable () -> Unit) {
     }
 }
 
-/**
- * [slide] in the [Frame]: its tone, the semester line, its content; in a share image also the
- * first name (unless hidden) and, but for a wallpaper, the vitapmate footer below the frame. A fixed slide is laid out in 360 × 564,
- * scaled down to fit a smaller frame, centred, a little above the middle of a taller one.
- */
 @Composable
 internal fun SlideCanvas(slide: Slide, context: SlideContext) {
     val ink = inks(slide.ink)
@@ -670,7 +610,6 @@ internal fun SlideCanvas(slide: Slide, context: SlideContext) {
     }
 }
 
-/** Lays the content out in [DESIGN_WIDTH] × [CONTENT_HEIGHT] and draws it scaled to fit [frame], centred across, its spare height 40% above. */
 private fun Modifier.fixedFrame(frame: Frame) = layout { measurable, constraints ->
     val s = minOf(1f, frame.width / DESIGN_WIDTH, frame.height / CONTENT_HEIGHT)
     val w = DESIGN_WIDTH.dp.roundToPx()

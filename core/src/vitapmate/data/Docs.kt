@@ -60,29 +60,23 @@ object Docs {
     private var dir: File? = null
     private var app: Context? = null
 
-    /** The app, once [init] ran; every use is after it. */
     private val ctx: Context get() = checkNotNull(app) { "Docs.init not called" }
     private var counter = 0
 
     private val mainLooper: Looper? by lazy { runCatching { Looper.getMainLooper() }.getOrNull() }
 
-    /** Every document, in saved order; Compose state pushed from Rust ([AppStore.view]). */
     @Suppress("MemberNameEqualsClassName") // Docs.docs reads as the list it is.
     val docs: List<Doc> get() = AppStore.view.docs
 
-    /** Latest documents off the main thread (synchronized immediately when Rust pushes). */
     private val currentDocs: List<Doc> get() = AppStore.flow.value.docs
 
-    /** Whether the index has been read, so an empty or missing document means it isn't there. Compose state. */
     val isLoaded: Boolean get() = readState.value
 
-    /** Every document, once the index has been read (a widget or the assistant may run first). */
     suspend fun loaded(): List<Doc> {
         ready.await()
         return currentDocs
     }
 
-    /** The mess menu in use, once the index has been read. */
     suspend fun messMenu(): Doc? = activeMessMenu(loaded())
 
     /** A sort picked but not yet written; it wins over the index's when picked before that is read. */
@@ -110,7 +104,7 @@ object Docs {
 
     /**
      * Starts loading the index from Rust off the main thread, loads mess timings, moves documents
-     * still in app storage (from before) to the download folder, and resumes VTOP downloads still
+     * still in app storage to the download folder, and resumes VTOP downloads still
      * to copy; later calls do nothing.
      */
     @Synchronized
@@ -142,7 +136,7 @@ object Docs {
                 ready.complete(Unit)
                 withContext(Dispatchers.Main) { readState.value = true }
             }
-            // Where Rust used to stream course files, with any partial ones: nothing writes there now.
+            // Remove leftover app-private downloads directory.
             File(ctx.filesDir, "downloads").deleteRecursively()
             migrate()
             val old = ctx.getSharedPreferences("docs_downloads", Context.MODE_PRIVATE)
@@ -154,7 +148,7 @@ object Docs {
         }
     }
 
-    /** Where [doc]'s file is; null while it is still in app storage from before. */
+    /** Where [doc]'s file is; null while still being migrated from app storage. */
     fun uriOf(doc: Doc): Uri? = doc.uri?.let(Uri::parse)
 
     /**
@@ -167,17 +161,13 @@ object Docs {
         if (uri.scheme == "file" && path != null) FileProvider.getUriForFile(context, "${context.packageName}.logs", File(path)) else uri
     }
 
-    /** MIME type inferred from [fileName]'s extension, else [fallback], else `application/octet-stream`. */
     fun mimeOf(fileName: String, fallback: String? = null): String =
         MimeTypeMap.getSingleton().getMimeTypeFromExtension(fileName.substringAfterLast('.', "").lowercase()) ?: fallback ?: "application/octet-stream"
 
-    /** [doc]'s file in the download folder, to read. */
     private fun fileOf(doc: Doc): Uri = uriOf(doc) ?: error("not in the download folder yet")
 
-    /** Whether [doc]'s file is still there (it can be deleted in a file manager). Disk/binder: off the main thread. */
     fun exists(doc: Doc): Boolean = uriOf(doc)?.let(Downloads::exists) == true
 
-    /** [doc]'s file for reading in place (PdfRenderer). */
     fun open(doc: Doc): ParcelFileDescriptor =
         ctx.contentResolver.openFileDescriptor(fileOf(doc), "r") ?: error("can't open the file")
 
@@ -209,11 +199,9 @@ object Docs {
     suspend fun save(name: String, mime: String?, bytes: ByteArray, source: String, id: String? = null, flow: String? = null): Doc =
         add(name, mime, source, id, flow, bytes.size.toLong()) { bytes.inputStream() }
 
-    /** Streams [file] (a temporary download) in, as [save]. */
     suspend fun save(name: String, mime: String?, file: File, source: String, id: String? = null, flow: String? = null): Doc =
         add(name, mime, source, id, flow, file.length()) { file.inputStream() }
 
-    /** Copies a picked file (Storage Access Framework) into the download folder, streaming without buffering whole in memory. */
     suspend fun import(context: Context, uri: Uri, flow: String? = null): Doc {
         val resolver = context.contentResolver
         val (display, mime) = withContext(Dispatchers.IO) {
@@ -229,10 +217,8 @@ object Docs {
         return register(dest, fileName, size, "import", null, flow)
     }
 
-    /** A picked or shared file copied to the cache, not in Docs yet: its name (with an extension) and type. */
     class Staged(val name: String, val mime: String?, val file: File)
 
-    /** Copies [uri] (picked or shared) to the cache, to read before anything is saved; the caller deletes [Staged.file]. */
     suspend fun stage(context: Context, uri: Uri): Staged = withContext(Dispatchers.IO) {
         val resolver = context.contentResolver
         val display = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
@@ -252,7 +238,7 @@ object Docs {
     /**
      * The document [id] from Docs when [reuse] and its file is still there (second: true), else
      * [fetch]ed by Rust to a temporary file and saved as [id] named [name], replacing any old copy
-     * (Flutter's `keepInDocs`), so app-fetched files open offline later. The temporary file goes once saved.
+     * so app-fetched files open offline later. The temporary file is deleted once saved.
      */
     suspend fun keep(id: String, source: String, flow: String, name: String, mime: String?, reuse: Boolean = true, fetch: suspend () -> File): Pair<Doc, Boolean> {
         ready.await()
@@ -314,7 +300,6 @@ object Docs {
         }.await() to false
     }
 
-    /** A finished DownloadManager download: its file's name and size. */
     private class Finished(val name: String, val size: Long)
 
     private fun queryDownload(manager: DownloadManager, downloadId: Long): Triple<Int, Int, Finished>? =
@@ -328,7 +313,6 @@ object Docs {
             )
         }
 
-    /** Waits for DownloadManager download [downloadId] via [DownloadManager.ACTION_DOWNLOAD_COMPLETE]; throws (and removes it) when it failed. */
     private suspend fun finished(context: Context, manager: DownloadManager, downloadId: Long): Finished {
         val appContext = context.applicationContext
         val signalRef = AtomicReference(CompletableDeferred<Unit>())
@@ -368,7 +352,6 @@ object Docs {
 
     suspend fun setMessMenu(id: String, on: Boolean) = act("docs.mess_menu", DocAction.SetMessMenu(id, on))
 
-    /** Makes [id] the mess menu, the only one, with its [tables] (null for a PDF or photo) and the picked [sheet] (null keeps the saved one). */
     suspend fun useAsMessMenu(id: String, tables: List<MessTable>?, sheet: String?) =
         act("docs.mess_menu", DocAction.UseMessMenu(id, tables, sheet))
 
@@ -381,7 +364,6 @@ object Docs {
         attempt { act("docs.view", DocAction.SaveView(id, page, zoom.toDouble())) }.onFailure { Log.warn("docs", "view not saved: ${it::class.simpleName}") }
     }
 
-    /** Removes [id]'s file from the download folder first, then drops [id] from Rust's index. */
     suspend fun remove(id: String) {
         ready.await()
         lock.withLock {
@@ -428,7 +410,6 @@ object Docs {
         return register(uri, fileName, if (size > 0L) size else written, source, id, flow)
     }
 
-    /** [name] made safe for the folder, with an extension from [mime] when it has none. */
     private fun fileNameOf(name: String, mime: String?): String {
         val clean = name.substringAfterLast('/').substringAfterLast('\\').trim()
         val ext = clean.substringAfterLast('.', "").lowercase().takeIf { it.isNotEmpty() && it.length <= 5 }
@@ -437,7 +418,6 @@ object Docs {
         return base + (ext?.let { ".$it" } ?: "")
     }
 
-    /** The file [fileName] now at [uri] as document [id] (a new one when null), replacing its old file. */
     private suspend fun register(uri: Uri, fileName: String, size: Long, source: String, id: String?, flow: String?): Doc {
         ready.await()
         return lock.withLock {
@@ -487,7 +467,6 @@ object Docs {
         }
     }
 
-    /** The folder changed: each document whose file moved points at its new place. */
     private suspend fun remap(moves: Map<String, String>) {
         ready.await()
         lock.withLock {
@@ -499,10 +478,8 @@ object Docs {
     }
 
     /**
-     * Documents saved before Docs became a view (their file under `files/docs/doc-<stamp>/`): each
-     * points at its copy in the download folder when that is still there, else its file is written
-     * there now (no folder prompt: the chosen folder or Downloads/vitapmate); then the app's copy
-     * goes. Counts only in the log.
+     * Migrates legacy app-private documents (`files/docs/doc-<stamp>/`) into the download folder
+     * without prompting, then removes the app-private copies.
      */
     private suspend fun migrate() {
         val d = dir ?: return

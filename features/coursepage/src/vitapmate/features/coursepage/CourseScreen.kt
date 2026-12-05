@@ -46,16 +46,8 @@ import vitapmate.ui.UpdatedFooter
 import vitapmate.ui.rememberNow
 import vitapmate.ui.tappable
 
-/** Planned lectures shown before "Show all". */
 private const val UPCOMING_SHOWN = 3
 
-/**
- * One course part (`page.coursepage_course`, item `<course id>/<picked class id>`): the student's
- * section (by the timetable; else the only one; else a list to pick from) with its header, VTOP
- * files as tiles, and lectures: coming up (the next one alone on the accent fill, the rest joined;
- * three then "Show all"), then covered, newest first, joined. "All lectures" / "With material" filters. Files download into Docs and open
- * ([openCourseFile], flow `coursepage.file`).
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun CourseScreen(courseId: String) {
@@ -85,7 +77,6 @@ internal fun CourseScreen(courseId: String) {
     }
 }
 
-/** The sections to pick from, under the course's code and title. */
 @Composable
 private fun SectionPicker(view: CourseView, onPick: (String) -> Unit) {
     LaunchedEffect(view) { StateRegistry.report("ui.coursepage.course", mapOf("code" to view.course.code, "sections" to view.sections.size, "selected" to null)) }
@@ -113,7 +104,6 @@ private fun Plan(view: CourseView, plan: CoursePlan, onSwitch: () -> Unit) {
     val today = epochDayOf(now)
     var withMaterialOnly by rememberSaveable(plan.classId) { mutableStateOf(false) }
     var showAll by rememberSaveable(plan.classId) { mutableStateOf(false) }
-    // Paths (or file kinds) being fetched, for their spinners.
     var busy by remember { mutableStateOf(setOf<String>()) }
     val download: (key: String, kind: String, keep: Boolean, fetch: suspend (Core, String) -> FileLink) -> Unit = { key, kind, keep, fetch ->
         if (key !in busy) {
@@ -171,7 +161,6 @@ private fun Plan(view: CourseView, plan: CoursePlan, onSwitch: () -> Unit) {
         if (files.isNotEmpty()) item("files") {
             val motion = MaterialTheme.motionScheme
             val accent = AppTheme.tones.accentTone
-            // Two tiles to a row, joined: small inner corners, the block's large outer ones.
             Column(
                 Modifier.fillMaxWidth().padding(top = Space.xs).clip(MaterialTheme.shapes.extraLarge).testTag("coursepage.files"),
                 verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
@@ -229,7 +218,6 @@ private fun Plan(view: CourseView, plan: CoursePlan, onSwitch: () -> Unit) {
         }
         if (upcoming.isNotEmpty()) {
             item("upcoming.header") { SectionHeader("Coming up", Modifier.animateItem(), trailing = { Text("${upcoming.size} planned") }) }
-            // The next lecture stands alone; the rest join into one block.
             next?.let { item("upcoming.next") { LectureItem(it, next, today, planned = true, busy, onMaterial, MaterialTheme.shapes.extraLarge, Modifier.animateItem()) } }
             if (upcoming.size > 1) item("upcoming.rest") {
                 JoinedBlock(Modifier.animateItem()) {
@@ -274,7 +262,6 @@ private fun LectureItem(
     modifier: Modifier = Modifier,
 ) = LectureCard(lecture, today, planned, lecture === next, busy, onMaterial, shape, modifier.testTag("coursepage.lecture.${lecture.serial}"))
 
-/** Lectures as one block: small gaps, the block's large outer corners ([clip]: off for a block inside one). */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun JoinedBlock(modifier: Modifier = Modifier, clip: Boolean = true, content: @Composable () -> Unit) = Column(
@@ -282,7 +269,6 @@ private fun JoinedBlock(modifier: Modifier = Modifier, clip: Boolean = true, con
     verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
 ) { content() }
 
-/** A VTOP file of the section; [keep]: a copy in Docs opens again without fetching. */
 private class FileAction(
     val key: String,
     val icon: ImageVector,

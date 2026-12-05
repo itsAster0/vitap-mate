@@ -10,7 +10,6 @@ import androidx.compose.ui.unit.*
 import com.composables.icons.lucide.Camera
 import com.composables.icons.lucide.Lucide
 
-/** The small camera at an [Avatar]'s corner on an accent-fill header: the photo menu is a tap away. */
 @Composable
 fun CameraBadge(size: Dp, modifier: Modifier = Modifier) {
     val tones = AppTheme.tones

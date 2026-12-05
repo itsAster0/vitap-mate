@@ -41,7 +41,6 @@ import vitapmate.ui.nums
 import vitapmate.ui.rememberNow
 import vitapmate.ui.Corners
 
-/** One run: a header row (state, title, what set it off and when) over its one-line step chain; tapped, each step's time and pages. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun RunCard(run: Run, container: Color, shape: Shape, modifier: Modifier) {
@@ -72,7 +71,6 @@ internal fun RunCard(run: Run, container: Color, shape: Shape, modifier: Modifie
     }
 }
 
-/** The run's state in 38 dp: a loading indicator while it runs, else a tinted cookie (a circle when neutral). */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun RunGlyph(run: Run) {
@@ -101,7 +99,6 @@ private fun RunGlyph(run: Run) {
     }
 }
 
-/** How VTOP's answers came ("Data saver") as a chip, and any fallback notice. */
 @Composable
 internal fun RouteLine(route: String?, fallback: String?, modifier: Modifier = Modifier) {
     if (route == null && fallback == null) return
@@ -111,10 +108,6 @@ internal fun RouteLine(route: String?, fallback: String?, modifier: Modifier = M
     }
 }
 
-/**
- * Each step as a chip ("• Timetable (not signed in)") with a chevron between, on one line; when
- * it doesn't fit it shows the start, or with [latest] (running or failed) the last steps.
- */
 @Composable
 private fun StepLine(steps: List<RunStep>, latest: Boolean, modifier: Modifier) {
     val scheme = MaterialTheme.colorScheme
@@ -148,7 +141,6 @@ private fun StepLine(steps: List<RunStep>, latest: Boolean, modifier: Modifier) 
     }
 }
 
-/** A step's dot; a running one breathes. */
 @Composable
 private fun Dot(color: Color, running: Boolean) {
     val alpha = if (running) {
@@ -169,25 +161,20 @@ private fun dotColor(state: StepState): Color {
     }
 }
 
-/** The few words after a step's name in the chain. */
 private fun noteOf(s: RunStep): String? = when (s.state) {
     StepState.FAILED, StepState.SKIPPED -> s.reason?.lowercase()
     StepState.WAITING_OTP -> s.reason?.lowercase() ?: "waiting"
     StepState.CACHED -> "Loaded from phone"
-    // Waiting for a lane.
     StepState.RUNNING -> s.reason?.let { "waiting" }
     StepState.DONE -> null
 }
 
-/** Each step with its time, and the VTOP pages it fetched. */
 @Composable
 private fun StepDetails(run: Run, now: Long) {
     val inspector = LocalInspector.current
     val scheme = MaterialTheme.colorScheme
     val rail = scheme.outlineVariant
-    // In an inset container, so the steps read as one block under the chain.
     Column(Modifier.padding(start = 45.dp, top = 12.dp).fillMaxWidth().background(scheme.surfaceContainerHighest, Corners.inset).padding(12.dp)) {
-        // The steps on a rail: a 2 dp line through their dots.
         Column(
             Modifier.drawBehind { drawLine(rail, Offset(3.5.dp.toPx(), 0f), Offset(3.5.dp.toPx(), size.height), 2.dp.toPx()) },
             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -237,7 +224,6 @@ private fun lookOf(state: StepState): Look {
     return when (state) {
         StepState.DONE -> Look(Lucide.Check, tones.success)
         StepState.RUNNING -> Look(Lucide.Check, tones.accentTone)
-        // Part of signing in, not a failure.
         StepState.WAITING_OTP -> Look(Lucide.Mail, neutralTone)
         StepState.FAILED -> Look(Lucide.X, tones.danger)
         StepState.SKIPPED -> Look(Lucide.CircleMinus, neutralTone)
@@ -262,7 +248,6 @@ private fun triggerText(trigger: RunTrigger) = when (trigger) {
     RunTrigger.TAPPED -> "Tapped"
 }
 
-/** "now", "5 min" within the hour, else the clock time. */
 @Composable
 private fun whenText(t: Long, now: Long): String {
     val ms = now - t
@@ -273,7 +258,6 @@ private fun whenText(t: Long, now: Long): String {
     }
 }
 
-/** 640 → "640 ms", 1240 → "1.2 s", 65000 → "1m 5s". */
 private fun duration(ms: Long): String = when {
     ms < 0 -> "0 ms"
     ms < 1_000 -> "$ms ms"

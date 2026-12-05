@@ -21,11 +21,6 @@ import vitapmate.ui.connected
 import vitapmate.ui.formatDay
 import vitapmate.ui.nums
 
-/**
- * The history at a glance: one bar split into present / on duty / absent (it springs in), the
- * counts in their tones, and under a hairline "5 in a row · last missed 3 Oct" (or "never missed"). Classes not
- * posted yet are left out; Rust counts them.
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun Insights(detail: AttendanceDetail) {
@@ -71,7 +66,6 @@ internal fun Insights(detail: AttendanceDetail) {
     }
 }
 
-/** "12 present  ·  1 on duty", each number bold in its tone. */
 @Composable
 private fun Counts(modifier: Modifier, vararg parts: Pair<Pair<Int, String>, Tone>) = Text(
     buildAnnotatedString {

@@ -22,11 +22,6 @@ import vitapmate.ui.ProgressBar
 import vitapmate.ui.Space
 import vitapmate.ui.nums
 
-/**
- * [PlayUpdate.pill] floating just above the nav bar while it shows, following it as it slides (as
- * the OTP pill): "Update available" with Update and close, the download's progress, then "Update
- * ready" with Restart.
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun UpdatePillHost() {

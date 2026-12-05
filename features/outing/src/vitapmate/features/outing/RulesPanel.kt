@@ -18,12 +18,6 @@ import vitapmate.ui.Space
 import vitapmate.ui.heroCookie
 import vitapmate.ui.nums
 
-/**
- * The form's rules as a header card (the accent fill while open): the facts as a joined block
- * (a small label over a short value, two to a row, an odd last one filling its row), and a full-width New
- * request. While VTOP takes no applications: a neutral card saying so, with VTOP's [notice], and
- * the button off.
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun RulesPanel(open: Boolean, notice: String, facts: List<OutingFact>, onApply: () -> Unit, modifier: Modifier = Modifier) {
@@ -51,7 +45,6 @@ internal fun RulesPanel(open: Boolean, notice: String, facts: List<OutingFact>, 
             Spacer(Modifier.height(Space.md))
         }
         if (facts.isNotEmpty()) {
-            // Two to a row; an odd last one fills its row.
             Column(Modifier.clip(MaterialTheme.shapes.large), verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
                 facts.chunked(2).forEach { row ->
                     Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {

@@ -27,12 +27,10 @@ enum class AppIcon(val background: Color, val lightHead: Boolean) {
     private fun component(context: Context) = ComponentName(context, "vitapmate.Icon$name")
 
     companion object {
-        /** The enabled icon (the manifest enables [Yellow]), off the main thread; [Yellow] when Android won't say. */
         suspend fun current(context: Context): AppIcon = offMain("ui.settings", "icon read") {
             entries.firstOrNull { context.packageManager.getComponentEnabledSetting(it.component(context)) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED }
         } ?: Yellow
 
-        /** Enables [icon]'s launcher entry and disables the others, without closing the app. */
         suspend fun set(context: Context, icon: AppIcon, splashStyle: (AppIcon) -> Int) {
             offMain("ui.settings", "icon set") {
                 // The new one first, so the app always has a launcher entry.

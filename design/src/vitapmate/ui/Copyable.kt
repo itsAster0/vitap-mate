@@ -7,7 +7,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.*
 import kotlinx.coroutines.launch
 
-/** Copies a value with a toast. Values are never logged. */
 @Composable
 fun rememberCopy(): (String) -> Unit {
     val clipboard = LocalClipboard.current
@@ -20,7 +19,6 @@ fun rememberCopy(): (String) -> Unit {
     }
 }
 
-/** Long press copies [value] (with a toast); a tap runs [onTap]. Values are never logged. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun Modifier.copyable(value: String, onTap: (() -> Unit)? = null): Modifier {

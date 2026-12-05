@@ -25,11 +25,6 @@ import vitapmate.ui.Tone
 import vitapmate.ui.connected
 import vitapmate.ui.nums
 
-/**
- * Each course's plan by key (until the next exam if one comes first, else the semester's end),
- * from Rust's saved attendance, class histories, timetable and calendar; read again when [key]
- * (the attendance and the histories that arrived) changes. Empty without a calendar.
- */
 @Composable
 internal fun rememberOutlook(key: Any?): Map<String, AttendancePlan> {
     val outlook by produceState(emptyMap(), key) {
@@ -40,13 +35,6 @@ internal fun rememberOutlook(key: Any?): Map<String, AttendancePlan> {
     return outlook
 }
 
-/**
- * The outlook as connected cells: "16" over "left till CAT-2" (the classes to come, till the exam
- * when the plan stops at one; held classes VTOP hasn't posted show on the card's count line), then "8" over
- * "to spare" ("N needed" below 75%, or an alert cell in [tone] reading "short of 75%" when even all
- * of them are not enough), then "95%" over "max". Without [showSkip] the middle cell is left out.
- * No classes left: one cell saying so. Labs count in sessions. TalkBack reads it as one sentence.
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun OutlookLine(course: AttendanceCourse, plan: AttendancePlan, showSkip: Boolean, tone: Tone, modifier: Modifier = Modifier) {
@@ -61,7 +49,7 @@ internal fun OutlookLine(course: AttendanceCourse, plan: AttendancePlan, showSki
         else -> "${plan.canMiss}" to "to spare"
     }
     val best = "${floor(plan.bestPercent).toInt()}%"
-    // What TalkBack reads: the sentence the one-line outlook used to show.
+    // Single-sentence TalkBack description for the outlook cells.
     val sentence = when {
         left > 0 -> listOfNotNull(
             "${plan.upcoming} $until",
@@ -103,7 +91,6 @@ internal fun OutlookLine(course: AttendanceCourse, plan: AttendancePlan, showSki
     }
 }
 
-/** One outlook cell: its content centred on [fill]. */
 @Composable
 private fun Cell(modifier: Modifier, shape: Shape, fill: Color, content: @Composable ColumnScope.() -> Unit) = Column(
     modifier.fillMaxHeight().background(fill, shape).padding(horizontal = Space.xs, vertical = Space.sm),

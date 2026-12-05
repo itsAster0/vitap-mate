@@ -26,11 +26,6 @@ import vitapmate.ui.rememberHaptics
 /** Grades the planner offers (N carries no points and is left out). */
 private val PICKER = listOf("S", "A", "B", "C", "D", "E", "F")
 
-/**
- * One planned course: name (or "Course n") and remove; code and a credits stepper; the grade as
- * connected buttons, the picked one wider, fully round and in its grade's tone (each tagged
- * `grades.plan.row.<index>.grade.<grade>`). [shape] places it in its run.
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun PlanCourseCard(

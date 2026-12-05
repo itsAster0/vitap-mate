@@ -21,14 +21,6 @@ import vitapmate.ui.DetailOpener
 import vitapmate.ui.showToast
 import vitapmate.data.attempt
 
-/**
- * Flow `coursepage.file`: Android's DownloadManager fetches the VTOP file from the link Rust signs
- * ([Docs.download]), it moves to the download folder (Docs) as document `coursepage:<id>` (source
- * `coursepage`), and opens in Docs' built-in viewer when supported (else the phone's viewer). With
- * [keep], a copy already in Docs opens without fetching (lecture material and syllabi don't
- * change); otherwise the new copy replaces it. Failures are a toast; a re-login's OTP opens its
- * prompt instead.
- */
 internal suspend fun openCourseFile(
     context: Context,
     opener: DetailOpener,
@@ -47,7 +39,6 @@ internal suspend fun openCourseFile(
             }
             Docs.opened(doc.id)
             val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(doc.file.substringAfterLast('.', "").lowercase()) ?: "*/*"
-            // Just saved, so in the download folder.
             val saved = Docs.uriOf(doc) ?: error("not saved")
             val uri = saved.let { u -> u.path?.takeIf { u.scheme == "file" }?.let { FileProvider.getUriForFile(context, "${context.packageName}.logs", File(it)) } ?: u }
             try {

@@ -24,10 +24,6 @@ import vitapmate.ui.neutralTone
 import vitapmate.ui.nums
 import vitapmate.ui.labelMediumSemiBold
 
-/**
- * The rows touching [month] (a run from a neighbouring month included whole) as segments, each led
- * by its date in the mark's tone; past ones fade.
- */
 @Composable
 fun MonthEvents(month: CalendarMonth, today: Int, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
@@ -42,9 +38,7 @@ fun MonthEvents(month: CalendarMonth, today: Int, modifier: Modifier = Modifier)
         return
     }
     val firstOfMonth = month.days.first().day
-    // The first event not over yet, when this month holds it.
     val next = month.events.firstOrNull { it.last >= today }
-    // Segments: the group's outer corners are large, each row's own corners small.
     Column(modifier.fillMaxWidth().clip(MaterialTheme.shapes.extraLarge), verticalArrangement = Arrangement.spacedBy(3.dp)) {
         month.events.forEach { event ->
             EventRow(event, startsBefore = event.first < firstOfMonth, past = event.last < today, today = today.takeIf { event == next })
@@ -75,7 +69,6 @@ private fun EventRow(event: CalendarEvent, startsBefore: Boolean, past: Boolean,
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
-                // A run begun last month shows that month, not a weekday.
                 Text(
                     formatDay(event.first, if (startsBefore) "MMM" else "EEE"),
                     style = MaterialTheme.typography.labelSmallEmphasized,
@@ -89,7 +82,6 @@ private fun EventRow(event: CalendarEvent, startsBefore: Boolean, past: Boolean,
                 if (subtitle.isNotEmpty()) {
                     Text(subtitle, Modifier.padding(top = 2.dp), style = MaterialTheme.typography.bodySmall.nums(color = scheme.onSurfaceVariant))
                 }
-                // The next event (given [today]): how soon, or "Now" once it has begun.
                 today?.let {
                     val inDays = event.first - it
                     StatusChip(
@@ -108,7 +100,6 @@ private fun EventRow(event: CalendarEvent, startsBefore: Boolean, past: Boolean,
             Spacer(Modifier.width(Space.sm))
             ToneBadge(markLabel(event.mark), tone = tone)
         }
-        // Days off for different reasons: one row, each reason on its own line.
         if (mixed) {
             Spacer(Modifier.height(Space.sm))
             Column(Modifier.padding(start = DATE_WIDTH + 14.dp), verticalArrangement = Arrangement.spacedBy(Space.xs)) {

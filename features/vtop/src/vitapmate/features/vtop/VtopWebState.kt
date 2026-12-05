@@ -4,7 +4,6 @@ import vitapmate.core.WebSession
 import vitapmate.data.Problem
 import vitapmate.data.problemOf
 
-/** Recovery state once a VTOP [WebSession] is active in the WebView. */
 internal enum class VtopRecovery {
     /** Ready for a normal cycle: the next bounce to VTOP's login page auto-relogins once. */
     Ready,
@@ -16,7 +15,6 @@ internal enum class VtopRecovery {
     PromptRelogin,
 }
 
-/** Explicit lifecycle phase for the in-app VTOP WebView session and crash recovery. */
 internal sealed interface VtopWebPhase {
     /** Asking Rust for a confirmed [WebSession]; [requestId] invalidates superseded jobs. */
     data class Preparing(val requestId: Long, val force: Boolean) : VtopWebPhase
@@ -24,17 +22,14 @@ internal sealed interface VtopWebPhase {
     /** Session is ready, waiting for `AndroidView` to attach the freshly created WebView. */
     data class WaitingForView(val session: WebSession, val recovery: VtopRecovery = VtopRecovery.Ready) : VtopWebPhase
 
-    /** WebView is attached and loaded with [session]. */
     data class Active(val session: WebSession, val recovery: VtopRecovery = VtopRecovery.Ready) : VtopWebPhase
 
-    /** Preparing the session failed. */
     data class Failed(val problem: Problem) : VtopWebPhase
 
     /** Renderer process crashed repeatedly within [VtopWebState.CRASH_COOLDOWN_MS]. */
     data class Crashed(val lastLossMs: Long, val problem: Problem) : VtopWebPhase
 }
 
-/** Inputs to [VtopWebState.reduce]. */
 internal sealed interface VtopWebEvent {
     data object Open : VtopWebEvent
     data object Retry : VtopWebEvent
@@ -48,7 +43,6 @@ internal sealed interface VtopWebEvent {
     data class RenderProcessLost(val flow: String) : VtopWebEvent
 }
 
-/** Side effects emitted by [VtopWebState.reduce] for [VtopScreen] to execute. */
 internal sealed interface VtopWebEffect {
     data object DestroyView : VtopWebEffect
     data object CancelPrepare : VtopWebEffect
@@ -56,7 +50,6 @@ internal sealed interface VtopWebEffect {
     data class OpenSession(val session: WebSession) : VtopWebEffect
 }
 
-/** Pure reducer output: the next [state] and ordered [effects] to run. */
 internal data class VtopWebTransition(
     val state: VtopWebState,
     val effects: List<VtopWebEffect> = emptyList(),

@@ -46,13 +46,6 @@ import vitapmate.ui.heroCookie
 import vitapmate.ui.neutralTone
 import vitapmate.ui.Corners
 
-/**
- * Mail forwarding with an address: the address (copy) and its status, three Gmail steps driven by
- * Rust's [SetupStep] (each with Gmail opened in Chrome on the college account and "Show me"
- * screens, [GuideSheet]), Gmail's confirmation with whose Gmail sent it, the typed-OTP hint
- * once on, Check and Turn off, then the phones on it ([ForwardingPhones]). Nothing here waits
- * for VTOP to send an OTP.
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun ForwardingSetup(status: Forwarding, onCheck: () -> Unit, onDone: () -> Unit, onOff: () -> Unit) {
@@ -93,7 +86,6 @@ internal fun ForwardingSetup(status: Forwarding, onCheck: () -> Unit, onDone: ()
         CheckAndOff(onCheck, onOff)
         return
     }
-    // Done steps tick; the current one is filled; On has all three done.
     val current = when (step) {
         SetupStep.ADD_ADDRESS -> 1
         SetupStep.CONFIRM -> 2
@@ -174,10 +166,8 @@ internal fun ForwardingSetup(status: Forwarding, onCheck: () -> Unit, onDone: ()
     ForwardingPhones()
 }
 
-/** On a phone, Gmail opens its mobile site, which has no Settings. */
 private const val DESKTOP_SITE = "On a phone, first turn on Chrome ⋮ → Desktop site: Gmail's mobile site has no Settings."
 
-/** A step's buttons, wrapping onto a second line on a narrow screen or with large text. */
 @Composable
 private fun ActionRow(content: @Composable () -> Unit) {
     FlowRow(
@@ -188,7 +178,6 @@ private fun ActionRow(content: @Composable () -> Unit) {
     ) { content() }
 }
 
-/** Check and Turn off, side by side. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun CheckAndOff(onCheck: () -> Unit, onOff: () -> Unit) {
@@ -199,7 +188,6 @@ private fun CheckAndOff(onCheck: () -> Unit, onOff: () -> Unit) {
             if (checking) LoadingIndicator(Modifier.size(20.dp))
             Text(if (checking) "Checking…" else "Check")
         }
-        // Turn off in the danger tint, beside Check.
         androidx.compose.material3.Button(
             onClick = onOff,
             modifier = Modifier.weight(1f).defaultMinSize(minHeight = 44.dp).testTag("forwarding.off"),
@@ -212,7 +200,6 @@ private fun CheckAndOff(onCheck: () -> Unit, onOff: () -> Unit) {
     }
 }
 
-/** The status line on the address card, as Rust's state says it. */
 private fun statusLabel(status: Forwarding): String = when (status) {
     is Forwarding.Off -> "Off"
     is Forwarding.On -> status.lastOtpAt?.let { "On · last OTP ${ago(it)}" } ?: "On · no OTP forwarded yet"
@@ -256,7 +243,6 @@ private fun AddressCard(address: String, label: String, on: Boolean) {
     }
 }
 
-/** Three segments for the three steps, done ones in the success colour; [current] 4 is all done. */
 @Composable
 private fun Progress(current: Int) {
     val scheme = MaterialTheme.colorScheme
@@ -296,11 +282,6 @@ private fun ShowMe(onClick: () -> Unit) {
     }
 }
 
-/**
- * Gmail's confirmation: who asked, and one tap to confirm (its link opens in Chrome and moves the
- * sheet on). A Gmail that isn't the college one gets [WrongAccount] first, as VTOP's OTPs never
- * reach it.
- */
 @Composable
 private fun Confirmation(confirm: GmailConfirmation, collegeMail: String?, canIgnore: Boolean = false) {
     val tones = AppTheme.tones
@@ -357,14 +338,12 @@ private fun Confirmation(confirm: GmailConfirmation, collegeMail: String?, canIg
     }
 }
 
-/** The confirm link in Gmail's mail, if it has one. */
 internal fun GmailConfirmation?.link(): String? = when (val by = this?.confirmBy) {
     is ConfirmBy.Link -> by.link
     is ConfirmBy.CodeAndLink -> by.link
     is ConfirmBy.Code, ConfirmBy.Neither, null -> null
 }
 
-/** Gmail's confirmation came from a Gmail that isn't the college one: VTOP's OTPs never reach it. */
 @Composable
 private fun WrongAccount(requester: String?, collegeMail: String?, onAnyway: () -> Unit, onIgnore: () -> Unit) {
     val tones = AppTheme.tones
@@ -386,7 +365,6 @@ private fun WrongAccount(requester: String?, collegeMail: String?, onAnyway: () 
     }
 }
 
-/** The student typed an OTP by hand while forwarding was on: worth a look at the filter. Changes nothing. */
 @Composable
 private fun TypedOtpHint(hint: ForwardingHint, sender: String, collegeMail: String?, onShowMe: () -> Unit) {
     val tones = AppTheme.tones
@@ -431,16 +409,10 @@ private fun TypedOtpHint(hint: ForwardingHint, sender: String, collegeMail: Stri
     }
 }
 
-/** One thing to look at in Gmail for the typed-OTP hint, with the page that shows it and a value to copy. */
 private data class HintCheck(val title: String, val detail: String, val page: GmailPage, val tag: String, val copyText: String? = null)
 
-/** How far a setup step is, when the app can tell: [Done] shows a tick, [Current] a filled number. */
 internal enum class StepState { Done, Current, Plain }
 
-/**
- * One setup step on a rail: a number mark (a tick once [state] is done), a title, what to do,
- * and a link to the page; the rail runs on to the next step unless [last]. Test tags `<tag>.step<n>`.
- */
 @Composable
 internal fun Step(
     number: Int,
@@ -461,7 +433,6 @@ internal fun Step(
     Row(
         horizontalArrangement = Arrangement.spacedBy(Space.md),
         modifier = Modifier.testTag("$tag.step$number").drawBehind {
-            // From under the mark down through the gap to the next step.
             if (!last) {
                 val x = 15.dp.toPx()
                 drawLine(rail, Offset(x, 32.dp.toPx()), Offset(x, size.height + Space.lg.toPx()), 2.dp.toPx())

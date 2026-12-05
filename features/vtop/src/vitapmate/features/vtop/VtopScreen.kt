@@ -53,12 +53,6 @@ private const val SRC = VtopBrowser.SRC
 
 private class PrepareSlot(var job: Job? = null)
 
-/**
- * VTOP itself, signed in with the app's session (the Flutter app's `VtopWebview`): Rust confirms
- * the session (signing in again when it expired) and hands its cookies to a fresh cookie jar; a
- * bounce to VTOP's login page signs in again once by itself, then asks. Back steps through VTOP
- * first.
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun VtopScreen() {
@@ -151,7 +145,6 @@ internal fun VtopScreen() {
     browser.onPullEnd = { d ->
         if (d >= pullPx) reload("pull") else scope.launch { pull.animateToHidden() }
     }
-    // A reload that finished without an error: a light confirm, then the pull indicator goes.
     var wasReloading by remember { mutableStateOf(false) }
     LaunchedEffect(browser.reloading) {
         if (browser.reloading) {
@@ -264,7 +257,6 @@ internal fun VtopScreen() {
             if (ready) PullToRefreshDefaults.LoadingIndicator(pull, browser.reloading, Modifier.align(Alignment.TopCenter).testTag("vtop.pull"))
             if (ready && browser.busy) {
                 val bar = Modifier.fillMaxWidth().align(Alignment.TopCenter).testTag("vtop.progress")
-                // Page loads show how far they are; VTOP's in-place requests only that it is busy.
                 if (browser.pageLoading && browser.progress in 1..99) LinearWavyProgressIndicator({ browser.progress / 100f }, bar)
                 else LinearWavyProgressIndicator(bar)
             }
@@ -323,10 +315,9 @@ internal fun VtopScreen() {
     }
 }
 
-/** The prefs key older versions kept the recent pages under (the Flutter app's `VtopRecentPages`). */
+/** Legacy SharedPreferences key migrated once into Rust. */
 private const val LEGACY_RECENT = "settings_vtop_recent_pages"
 
-/** The signed-in student's recent VTOP pages (Rust's); the list older versions kept goes to Rust once. */
 private suspend fun recentPages(context: Context): List<VtopPage> {
     val prefs = withContext(Dispatchers.IO) { context.getSharedPreferences("settings", Context.MODE_PRIVATE) }
     val legacy = prefs.getString(LEGACY_RECENT, null)

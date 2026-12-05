@@ -9,7 +9,6 @@ import vitapmate.core.PageActivity
 import vitapmate.core.problemToasts
 import vitapmate.core.problemOf as rustProblemOf
 
-/** Every screen's data (from [rememberPage]), as design's `PageScaffold` draws it. */
 sealed interface PageState<out T> {
     /**
      * Nothing to show yet (no cache; the first fetch runs). [waiting]: the fetch is queued behind
@@ -17,10 +16,8 @@ sealed interface PageState<out T> {
      */
     data class Loading(val waiting: String? = null) : PageState<Nothing>
 
-    /** [data] (cached or fresh) from [updatedAt] (epoch seconds), and what its refresh is doing. */
     data class Ready<T>(val data: T, val updatedAt: Long, val activity: PageActivity = PageActivity.Idle) : PageState<T>
 
-    /** Nothing cached and the fetch failed. */
     data class Failed(val problem: Problem) : PageState<Nothing>
 }
 
@@ -38,7 +35,6 @@ typealias Problem = vitapmate.core.Problem
  */
 typealias ProblemKind = vitapmate.core.ProblemKind
 
-/** Whether [this] shows as a toast: never for an OTP or semester prompt (they have their own UI). */
 val Problem.toasts: Boolean get() = problemToasts(this, Settings.current.showBackgroundErrors)
 
 /**
@@ -53,17 +49,12 @@ object BackgroundProblems {
     }
 }
 
-/** Opens the Inspector at a flow; the app provides it, any "Details" button calls it. */
 fun interface InspectorOpener {
     fun open(flow: String)
 }
 
 val LocalInspector = staticCompositionLocalOf { InspectorOpener {} }
 
-/**
- * Whether [e] is a sign-in that wanted the OTP: Rust opened the prompt for it and waited, or
- * nobody watched the call ([OtpPrompt]); true then, and no toast (the prompt said it all).
- */
 fun askedOtp(e: Throwable): Boolean = e is CoreError.OtpRequired
 
 /**
@@ -79,7 +70,6 @@ inline fun <T> attempt(block: () -> T): Result<T> = try {
     Result.failure(e)
 }
 
-/** [block]'s value, or null when it fails; a cancellation still cancels (unlike `runCatching`). */
 inline fun <T> orNull(block: () -> T): T? = attempt(block).getOrNull()
 
 /**
@@ -90,11 +80,7 @@ class ServerFailure(val flow: String, override val cause: Throwable) : Exception
     val problem get() = problemOf(cause, flow, server = true)
 }
 
-/**
- * A failure as a [Problem]: Rust maps a [CoreError] (its texts are the Flutter app's
- * `app_errors.dart` and `common_toast.dart`); anything else is [ProblemKind.UNEXPECTED].
- * [server]: the call went to our server, not VTOP, so its failures don't blame VTOP.
- */
+/** Maps [e] to a [Problem]; [server] prevents server failures from blaming VTOP. */
 fun problemOf(e: Throwable, flow: String, server: Boolean = false): Problem =
     (e as? CoreError)?.let { rustProblemOf(it, flow, server) }
         ?: Problem(ProblemKind.UNEXPECTED, "Something went wrong", UNEXPECTED, flow, retryable = true, userInitiated = true)

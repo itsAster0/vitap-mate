@@ -35,21 +35,13 @@ import vitapmate.ui.rememberSyncedPager
 import vitapmate.data.SemesterChoice
 import vitapmate.ui.SemesterPicker
 
-/**
- * Exams: the saved schedule first, then VTOP (`page.exams`, log src `ui.exams`). With several
- * exams, CAT-I / CAT-II / FAT over a pager (swipe or tap), opening on the next one; each page is
- * a [ExamTimeline]. A finished paper folds to one row and taps open again. Pull to fetch again;
- * tapping the tab again scrolls the visible list to the top.
- */
 @Composable
 fun ExamsScreen() {
-    // A semester shown on this visit only (empty: the app's pick, also after a pick elsewhere).
     var viewed by remember(SemesterChoice.selected) { mutableStateOf("") }
     val page = rememberPage<Exams>(PageId.Exams, item = viewed)
     val scope = rememberCoroutineScope()
     // The exam picked by name, so a refresh that adds one keeps the pick; null = Rust's `opens`.
     var picked by rememberSaveable { mutableStateOf<String?>(null) }
-    // Finished papers opened again, by `<exam>/<key>`.
     var expanded by rememberSaveable { mutableStateOf(listOf<String>()) }
     val now by rememberNow()
     Column(Modifier.fillMaxSize()) {
@@ -66,10 +58,8 @@ fun ExamsScreen() {
             val groups = data.groups
             val today = istDay(now)
             val minute = istMinute(now)
-            // Rust's rule for a written paper, once a tick.
             val done = remember(data, now) { groups.flatMap { it.papers }.filter { examPaperDone(it, clockMs()) }.toSet() }
             val start = groups.indexOfFirst { it.name == picked }.takeIf { it >= 0 } ?: data.opens.coerceIn(0, groups.lastIndex)
-            // A swipe that lands on another exam picks it.
             val pager = rememberSyncedPager(groups.map { it.name }, groups[start].name) { name ->
                 picked = name
                 flow("exams.filter") { id -> Log.info("ui.exams", "exam $name (swipe)", id, mapOf("exam" to name, "by" to "swipe")) }
@@ -109,7 +99,6 @@ fun ExamsScreen() {
                         modifier = Modifier.padding(start = Space.sm, top = Space.xs, end = Space.sm, bottom = Space.sm),
                     )
                 }
-                // How far through the shown exam: one segment per dated paper, written ones filled.
                 val insights = Settings.current.calculatedInsights
                 val shown = groups[pager.targetPage.coerceIn(0, groups.lastIndex)].papers.filter { it.day != null }
                 if (insights && shown.isNotEmpty()) {
@@ -150,5 +139,4 @@ fun ExamsScreen() {
     }
 }
 
-/** "CAT-II" → "cat-ii", for test tags. */
 internal fun String.tagKey() = lowercase().replace(' ', '-')

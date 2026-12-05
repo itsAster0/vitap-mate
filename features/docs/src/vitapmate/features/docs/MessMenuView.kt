@@ -54,7 +54,6 @@ import vitapmate.ui.Tone
 import vitapmate.ui.ToneBadge
 import vitapmate.ui.clock
 import vitapmate.ui.formatDay
-import vitapmate.ui.monthName
 import vitapmate.ui.formatMinutes
 import vitapmate.ui.is24Hour
 import vitapmate.ui.isoWeekday
@@ -62,7 +61,6 @@ import vitapmate.ui.nums
 import vitapmate.ui.rememberNow
 import vitapmate.ui.Corners
 
-/** A meal's icon, Breakfast to Dinner. */
 internal fun mealIcon(meal: Meal): ImageVector = when (meal) {
     Meal.BREAKFAST -> Lucide.Coffee
     Meal.LUNCH -> Lucide.Soup
@@ -70,12 +68,6 @@ internal fun mealIcon(meal: Meal): ImageVector = when (meal) {
     Meal.DINNER -> Lucide.Moon
 }
 
-/**
- * [menu] on sheet [sheetIndex] as the monthly mess menu: opens on today with all its meals, the
- * one on now (or up next) marked by the mess timings, past ones faded. [inTab] is the Mess
- * screen and tab, under a bar that already shows the date: today is headed by where the day's
- * meals stand. [header] goes first (the month's end).
- */
 @Composable
 internal fun MessMenuView(menu: MessMenu, sheetIndex: Int, inTab: Boolean, header: @Composable () -> Unit = {}) {
     val now by rememberNow()
@@ -113,7 +105,6 @@ internal fun MessMenuView(menu: MessMenu, sheetIndex: Int, inTab: Boolean, heade
             Text(sheet.name, Modifier.padding(start = 2.dp, bottom = Space.sm), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         item { WeekStrip(first, last, today, selected) { selected = it } }
-        // The day's meals slide in from the side the day lies on, with a spring.
         item("day") {
             AnimatedContent(
                 selected,
@@ -146,7 +137,6 @@ internal fun MessMenuView(menu: MessMenu, sheetIndex: Int, inTab: Boolean, heade
                     if (!sheet.hasDay(dom)) {
                         EmptyView(Lucide.UtensilsCrossed, "No menu for this day")
                     } else {
-                        // The day's meals as one segmented stack: small inner corners, the ends rounded.
                         val end = MaterialTheme.shapes.extraLarge.topStart
                         val inner = CornerSize(8.dp)
                         Meal.entries.forEach { meal ->
@@ -198,7 +188,6 @@ internal fun MessMenuView(menu: MessMenu, sheetIndex: Int, inTab: Boolean, heade
     if (timings) MessTimingsSheet { timings = false }
 }
 
-/** The meal on now or next (tomorrow's breakfast after dinner) on [sheet]: Docs' "Continue viewing" card. */
 @Composable
 internal fun UpNext(menu: MessMenu, sheet: MessSheet) {
     val now by rememberNow()
@@ -226,7 +215,6 @@ internal fun UpNext(menu: MessMenu, sheet: MessSheet) {
     }
 }
 
-/** Today's heading in the Mess tab: the meal on now and when it ends, the next and when it starts, or done for the day. */
 private fun mealsStand(meal: Meal?, minute: Int, windows: List<MealWindow>): String {
     meal ?: return "Done for today"
     val window = windows[meal.ordinal]
@@ -234,7 +222,6 @@ private fun mealsStand(meal: Meal?, minute: Int, windows: List<MealWindow>): Str
     else "${meal.label()} in ${formatMinutes(window.start - minute)}"
 }
 
-/** Mon–Sun of the selected week, with arrows to step through the month. */
 @Composable
 private fun WeekStrip(first: Int, last: Int, today: Int, selected: Int, onSelect: (Int) -> Unit) {
     val monday = selected - isoWeekday(selected) + 1
@@ -247,7 +234,6 @@ private fun WeekStrip(first: Int, last: Int, today: Int, selected: Int, onSelect
             val outside = date < first || date > last
             val isSelected = date == selected
             val fill by animateColorAsState(if (isSelected) scheme.primary else Color.Transparent, spring(stiffness = Spring.StiffnessMediumLow))
-            // The picked day rounds into a pill with a little bounce.
             val corner by animateDpAsState(if (isSelected) 27.dp else 12.dp, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMedium))
             PressScale({ if (!outside) onSelect(date) }, Modifier.weight(1f).padding(horizontal = 2.dp), formatDay(date, "EEEE, d MMMM"), scale = 0.94f) {
                 Column(
@@ -277,11 +263,6 @@ private fun WeekStrip(first: Int, last: Int, today: Int, selected: Int, onSelect
 
 private enum class MealStatus { Normal, Past, Now, Next }
 
-/**
- * A meal: its icon (framed only), name, serving hours and its dishes; the one on now (or next) is
- * the hero, on the accent tone with a larger title, and while on ([minute] in its window) a bar
- * and how long is left. [shape] is its place in the day's stack.
- */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun MealCard(
@@ -322,7 +303,6 @@ private fun MealCard(
                     )
                     Text(
                         "${clock(window.start, h24)} – ${clock(window.end, h24)}",
-                        // The hours open the mess timings.
                         if (onTimes == null) Modifier else Modifier.clip(Corners.chip).clickable(onClickLabel = "Mess timings", onClick = onTimes),
                         style = MaterialTheme.typography.labelMedium.nums(),
                         color = secondary,
@@ -359,7 +339,6 @@ private fun MealCard(
     ) { body() }
 }
 
-/** A dish as a chip; non-veg ones carry a small danger-tone dot. */
 @Composable
 internal fun ItemPill(item: MessItem, onLive: Boolean) {
     val scheme = MaterialTheme.colorScheme
@@ -378,6 +357,5 @@ internal fun ItemPill(item: MessItem, onLive: Boolean) {
 
 private fun calendarOf(day: Int): Calendar = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply { timeInMillis = day * 86_400_000L }
 
-/** The epoch day of [year]-[month]-[day]; month 13 is next January. */
 internal fun epochDay(year: Int, month: Int, day: Int): Int =
     (Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply { clear(); set(year, month - 1, day) }.timeInMillis / 86_400_000L).toInt()

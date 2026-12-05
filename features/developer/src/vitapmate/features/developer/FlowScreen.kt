@@ -33,13 +33,11 @@ import vitapmate.ui.ToastTone
 import vitapmate.ui.outcomeTone
 import vitapmate.ui.showToast
 
-/** One flow: every Kotlin and Rust line it logged, in order, coloured by level. */
 @Composable
 fun FlowScreen(flow: String) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var min by rememberSaveable { mutableStateOf(LogLevel.TRACE) }
-    // Tailed, so a running flow's lines keep arriving.
     val detail by produceState<FlowDetail?>(null, flow, min) { Inspector.tail { it.flow(flow, min) }.collect { value = it } }
     val summary = detail?.summary
     LaunchedEffect(flow) { Log.info("ui.inspector", "open flow", flow) }
@@ -54,7 +52,6 @@ fun FlowScreen(flow: String) {
                 item {
                     Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Flow $flow", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        // Lines, time taken and outcome; a tile whose value isn't known yet is left out.
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             StatTile("${summary?.lines ?: 0u}", "Lines", Modifier.weight(1f))
                             summary?.ms?.let { StatTile("$it ms", "Took", Modifier.weight(1f)) }
@@ -70,7 +67,6 @@ fun FlowScreen(flow: String) {
     }
 }
 
-/** One line: a coloured edge by level, its time and source above the level and message, then its fields. */
 @Composable
 private fun LineRow(line: LogLine, modifier: Modifier) {
     val scheme = MaterialTheme.colorScheme
@@ -80,7 +76,6 @@ private fun LineRow(line: LogLine, modifier: Modifier) {
         LogLevel.ERROR -> scheme.error
         LogLevel.WARN -> AppTheme.palette.warning.base
         LogLevel.DEBUG -> scheme.onSurfaceVariant
-        // The route switch's lines ("route used") stand out in the timeline.
         else -> if (route) scheme.primary else scheme.onSurface
     }
     val edge = when {

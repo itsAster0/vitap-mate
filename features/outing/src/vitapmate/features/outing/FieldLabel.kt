@@ -8,7 +8,6 @@ import androidx.compose.ui.unit.dp
 import vitapmate.ui.Space
 import vitapmate.ui.nums
 
-/** A caption over a group of choices, with an optional note at its end. */
 @Composable
 internal fun FieldLabel(text: String, trailing: String? = null) {
     Row(Modifier.fillMaxWidth().padding(start = 2.dp, bottom = Space.sm - 2.dp), verticalAlignment = Alignment.CenterVertically) {

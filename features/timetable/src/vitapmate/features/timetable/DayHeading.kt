@@ -18,11 +18,6 @@ import vitapmate.ui.clock
 import vitapmate.ui.formatDay
 import vitapmate.ui.nums
 
-/**
- * The day's name and [note] (the calendar's word on the day, as a chip) over "5 November ·
- * 9:00 AM – 5:30 PM" on one line, with a Today button when another day is shown. The heading is
- * the same height every day, so the list below doesn't shift between days.
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun DayHeading(day: Int, isToday: Boolean, slots: List<DayClass>, note: String?, onToday: () -> Unit, h24: Boolean) {

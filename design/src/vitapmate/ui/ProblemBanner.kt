@@ -17,10 +17,6 @@ import vitapmate.data.ProblemKind
 import androidx.compose.material3.IconButton as M3IconButton
 import androidx.compose.material3.Surface
 
-/**
- * The last refresh failed but cached data is shown: a tinted banner with what happened, "Try
- * again" (or "Sign in again"), "Details" (Inspector at the flow) and a close button.
- */
 @Composable
 fun ProblemBanner(
     problem: Problem,

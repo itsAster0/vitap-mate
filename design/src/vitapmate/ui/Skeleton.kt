@@ -2,7 +2,6 @@ package vitapmate.ui
 
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -11,7 +10,6 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.*
 
-/** Placeholder block that pulses between two M3 surface levels while content loads; [width] null fills the width given. */
 @Composable
 fun Skeleton(modifier: Modifier = Modifier, width: Dp? = null, height: Dp = 14.dp, radius: Dp = Radii.sm) {
     val scheme = MaterialTheme.colorScheme

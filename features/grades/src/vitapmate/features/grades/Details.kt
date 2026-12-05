@@ -15,9 +15,8 @@ import vitapmate.ui.showToast
 import vitapmate.data.attempt
 
 /**
- * Each course's mark breakdown, by `<semester>/<course id>`, as the Flutter grades page keeps
- * them: opening a card reads the saved one and fetches only when none is saved or a cut-off is
- * VTOP's "#" placeholder; the refresh button always fetches. Flow `grades.details`.
+ * Per-course mark breakdown (`<semester>/<course id>`): reads cached data on expand and fetches
+ * only when uncached or a cut-off is VTOP's "#" placeholder; refresh always fetches.
  */
 @Stable
 internal class Details {

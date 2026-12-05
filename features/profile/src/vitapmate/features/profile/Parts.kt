@@ -15,7 +15,6 @@ import vitapmate.ui.AppTheme
 import vitapmate.ui.Space
 import vitapmate.ui.Tone
 
-/** A section's title in the primary colour, like Settings'. */
 @Composable
 internal fun SectionTitle(text: String, modifier: Modifier = Modifier) = Text(
     text,
@@ -24,7 +23,6 @@ internal fun SectionTitle(text: String, modifier: Modifier = Modifier) = Text(
     color = MaterialTheme.colorScheme.primary,
 )
 
-/** Segments stacked with small gaps, the group's ends rounded (Settings' list groups). */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun Segmented(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) = Column(
@@ -33,18 +31,15 @@ internal fun Segmented(modifier: Modifier = Modifier, content: @Composable Colum
     content = content,
 )
 
-/** A middle segment's small corners: the [Segmented] clip rounds the ends. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 internal val SegmentShape: Shape @Composable get() = ListItemDefaults.segmentedShapes(1, 3).shape
 
-/** One segment of a [Segmented] group, on [color] (the card colour by default). */
 @Composable
 internal fun Segment(modifier: Modifier = Modifier, color: Color = AppTheme.colors.card, content: @Composable ColumnScope.() -> Unit) = Column(
     modifier.fillMaxWidth().clip(SegmentShape).background(color).padding(horizontal = Space.lg, vertical = Space.md),
     content = content,
 )
 
-/** [icon] in [tone]'s fill, in a circle unless [shape] says otherwise. */
 @Composable
 internal fun IconCircle(icon: ImageVector, tone: Tone, size: Dp = 42.dp, shape: Shape = CircleShape) =
     Box(Modifier.size(size).background(tone.subtle, shape), Alignment.Center) {

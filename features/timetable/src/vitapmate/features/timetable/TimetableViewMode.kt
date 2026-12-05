@@ -21,13 +21,8 @@ import vitapmate.data.Settings
 import vitapmate.observability.Log
 import vitapmate.observability.flow
 
-/** The saved view ([Settings.timetableView]). */
 fun timetableViewMode(): TimetableViewMode = Settings.current.timetableView
 
-/**
- * Top bar action that flips between the agenda and the weekly grid; the icon shows the view
- * you'll switch to.
- */
 @Composable
 fun TimetableViewToggleButton() {
     val haptics = rememberHaptics()
@@ -50,7 +45,6 @@ fun TimetableViewToggleButton() {
         },
         modifier = Modifier.testTag("timetable.toggle").semantics { contentDescription = label },
     ) {
-        // The new icon turns in from a quarter turn while it fades in.
         AnimatedContent(current, transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(200)) }, label = "view-icon") { m ->
             val turn by transition.animateFloat({ tween(200) }, label = "turn") { if (it == EnterExitState.Visible) 0f else -90f }
             Icon(

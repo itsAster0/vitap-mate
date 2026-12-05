@@ -33,7 +33,6 @@ import vitapmate.ui.rememberSyncedPager
 import vitapmate.data.SemesterChoice
 import vitapmate.ui.SemesterPicker
 
-/** Which courses the list shows. */
 private enum class Kind { All, Theory, Lab }
 
 private fun List<MarksCourse>.of(kind: Kind) = when (kind) {
@@ -42,19 +41,12 @@ private fun List<MarksCourse>.of(kind: Kind) = when (kind) {
     Kind.Lab -> filter { it.isLab }
 }
 
-/**
- * Marks: the saved copy first, then VTOP (`page.marks`, log src `ui.marks`). With both kinds,
- * All / Theory / Lab over a pager of the three lists (swipe or tap); a card expands in place to
- * its assessments (several may be open). Pull to fetch again; tapping the tab again scrolls the visible list to the top.
- */
 @Composable
 fun MarksScreen() {
-    // A semester shown on this visit only (empty: the app's pick, also after a pick elsewhere).
     var viewed by remember(SemesterChoice.selected) { mutableStateOf("") }
     val page = rememberPage<Marks>(PageId.Marks, item = viewed)
     val scope = rememberCoroutineScope()
     var filter by rememberSaveable { mutableStateOf(Kind.All) }
-    // Open cards by key; several may be open, kept across filters, refreshes and process death.
     var expanded by rememberSaveable { mutableStateOf(listOf<String>()) }
     Column(Modifier.fillMaxSize()) {
         SemesterPicker(viewed.ifEmpty { SemesterChoice.selected.orEmpty() }, "marks") { id ->
@@ -68,9 +60,7 @@ fun MarksScreen() {
             modifier = Modifier.weight(1f),
         ) { data ->
             val labs = data.courses.count { it.isLab }
-            // With one kind only there is no filter and no pager.
             val pages = if (labs in 1..<data.courses.size) Kind.entries else listOf(Kind.All)
-            // A swipe that lands on another list moves the filter with it.
             val pager = rememberSyncedPager(pages, filter) { kind ->
                 filter = kind
                 flow("marks.filter") { id -> Log.info("ui.marks", "filter ${kind.name.lowercase()} (swipe)", id, mapOf("filter" to kind.name.lowercase(), "by" to "swipe")) }
@@ -135,7 +125,6 @@ fun MarksScreen() {
     }
 }
 
-/** One page of the pager: a card per course, then the data's age. */
 @Composable
 private fun CourseList(courses: List<MarksCourse>, state: LazyListState, expanded: List<String>, onToggle: (MarksCourse) -> Unit, modifier: Modifier) {
     LazyColumn(

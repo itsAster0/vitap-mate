@@ -13,20 +13,16 @@ import vitapmate.ui.Radii
 import vitapmate.ui.Space
 import vitapmate.ui.connected
 
-/** Card [i] of [count] in a segmented list: 28 dp at the run's ends, 6 dp between (with 3 dp gaps). */
 internal fun segment(i: Int, count: Int): Shape = connected(i, count, 28.dp, 6.dp, vertical = true)
 
-/** Block [i] of [count] attached summary blocks, the group rounded like extraLarge. */
 internal fun attached(i: Int, count: Int): Shape = connected(i, count, Radii.xl, 6.dp, vertical = true)
 
-/** A summary block on the accent's subtle fill, numbers in onSurface (labels set onSubtle themselves). */
 @Composable
 internal fun AccentBlock(modifier: Modifier = Modifier, shape: Shape = MaterialTheme.shapes.extraLarge, content: @Composable ColumnScope.() -> Unit) {
     val colors = CardDefaults.cardColors(containerColor = AppTheme.tones.accentTone.subtle, contentColor = MaterialTheme.colorScheme.onSurface)
     Card(modifier, shape, colors) { Column(Modifier.padding(Space.lg), content = content) }
 }
 
-/** A 34 dp tonal circle for a stepper's − or +; disabled when [onPress] is null. */
 @Composable
 internal fun StepButton(icon: ImageVector, onPress: (() -> Unit)?, label: String, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme

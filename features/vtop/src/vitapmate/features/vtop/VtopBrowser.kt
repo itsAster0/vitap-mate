@@ -38,23 +38,14 @@ import vitapmate.observability.Log
 import vitapmate.ui.ToastTone
 import vitapmate.ui.showToast
 
-/** A page in VTOP's sidebar, under its sidebar [section]; [url] "" is VTOP's Home. */
 internal data class VtopPage(val url: String, val title: String, val section: String = "")
 
-/**
- * The web view and what the screen draws from it: progress, the page shown, the in-VTOP back
- * history (VTOP loads its pages in place, so the web view's own history stays short). Port of
- * the Flutter app's `vtop_webview_body.dart`.
- */
+/** Owns the VTOP WebView instance and its in-page navigation history. */
 @Stable
 internal class VtopBrowser(
-    /** VTOP sent the view to its login page: the session is gone. */
     private val onLoginPage: () -> Unit,
-    /** A signed-in page (with its sidebar) is showing. */
     private val onAuthenticated: () -> Unit,
-    /** The page's process died; this view can't be used any more. */
     private val onLost: () -> Unit,
-    /** A page asked for a file (`<input type=file>`). */
     private val onChooseFile: (ValueCallback<Array<Uri>>, WebChromeClient.FileChooserParams) -> Boolean,
 ) {
     var view: WebView? = null
@@ -63,35 +54,26 @@ internal class VtopBrowser(
         private set
     var pageLoading by mutableStateOf(true)
         private set
-    /** Requests VTOP's page has open (its in-place navigation). */
     var requests by mutableIntStateOf(0)
         private set
     var hasContent by mutableStateOf(false)
         private set
     var error by mutableStateOf<String?>(null)
         private set
-    /** The page shown, null for Home. */
     var page by mutableStateOf<VtopPage?>(null)
         private set
-    /** Back has somewhere to go inside VTOP (a previous page); drives the back callback. */
     var canStepBack by mutableStateOf(false)
         private set
     var dark = false
     var compact = true
     var desktop = false
-    /** The flow that opened the view, on its log lines. */
     var flow: String? = null
-    /** A reload runs (pull-to-refresh shows until the page finishes). */
     var reloading by mutableStateOf(false)
         private set
-    /** Pull-to-refresh: how far the finger pulled down from the top (px); then where it let go. */
     var onPull: (Float) -> Unit = {}
     var onPullEnd: (Float) -> Unit = {}
-    /** Nothing inside the page is scrolled down ([VtopScripts.SCROLL]). */
     private var innerAtTop = true
-    /** A sidebar page was opened (for the recent pages). */
     var onVisit: (VtopPage) -> Unit = {}
-    /** The sidebar's pages, read once per loaded document. */
     private var sidebar: List<VtopPage>? = null
 
     private val history = mutableListOf<VtopPage>()
@@ -100,7 +82,6 @@ internal class VtopBrowser(
     private var menuSequence = 0
     private var startUrl: String? = null
     private var pageStart = 0L
-    /** The page to open again once the next document is signed in (after a reload or a sign-in again). */
     private var reopen: VtopPage? = null
     private var assets: VtopAssets? = null
     private var userAgent = ""
@@ -116,7 +97,7 @@ internal class VtopBrowser(
 
     @SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
     private fun make(context: Context, background: Int): WebView = WebView(context).apply {
-        // As the Flutter app (isInspectable: kDebugMode): chrome://inspect in debug builds only.
+        // Enable chrome://inspect in debug builds only.
         WebView.setWebContentsDebuggingEnabled(context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0)
         // AndroidView's default WRAP_CONTENT puts the WebView in its wrap-content height mode, where
         // CSS `100vh` is 0: VTOP's whole page (`#page_outline.vh-100`) collapses to nothing.
@@ -178,7 +159,6 @@ internal class VtopBrowser(
         view = this
     }
 
-    /** When the screen leaves, or the page's process died (a new view is made next). */
     fun destroy() {
         view?.destroy()
         view = null
@@ -193,7 +173,6 @@ internal class VtopBrowser(
         canStepBack = false
     }
 
-    /** Loads [session]'s start page from scratch (after fresh cookies were set). */
     fun open(session: WebSession) {
         startUrl = session.startUrl
         // Signed in again: back to the page shown, not Home.
@@ -201,7 +180,6 @@ internal class VtopBrowser(
         home(reload = true)
     }
 
-    /** VTOP's Home: in place when the page has it, else loaded again. */
     fun home(reload: Boolean = false) {
         val view = view ?: return
         val start = startUrl ?: return
@@ -236,12 +214,11 @@ internal class VtopBrowser(
         view.reload()
     }
 
-    /** Applies the view preferences to the page shown now (new pages get them on load). */
     fun applyPreferences() {
         view?.evaluateJavascript(VtopScripts.preferences(dark, compact, desktop), null)
     }
 
-    /** Flutter's document-start scripts: the bridge shim, activity, preferences (each runs once per document). */
+    /** Injects the bridge shim, activity observer, and view preferences (idempotent per document). */
     private fun inject(view: WebView) {
         view.evaluateJavascript(VtopScripts.BRIDGE, null)
         view.evaluateJavascript(VtopScripts.ACTIVITY, null)
@@ -265,7 +242,6 @@ internal class VtopBrowser(
         return (index - list.currentIndex).takeIf { isVtop(uri) && !uri.path.orEmpty().startsWith("/vtop/login") }
     }
 
-    /** Every page in VTOP's sidebar ([VtopScripts.PAGES]); empty until a signed-in page is open. */
     fun pages(done: (List<VtopPage>) -> Unit) {
         sidebar?.takeIf { it.isNotEmpty() }?.let { return done(it) }
         val view = view ?: return done(emptyList())
@@ -280,7 +256,7 @@ internal class VtopBrowser(
         }
     }
 
-    /** Opens the sidebar page [url] (Flutter's `openMenu`); a notice when VTOP no longer has it. */
+    /** Opens sidebar page [url], showing a notice if VTOP no longer exposes it. */
     fun openMenu(url: String) {
         val view = view ?: return
         val request = "${++menuSequence}"
@@ -364,7 +340,7 @@ internal class VtopBrowser(
                 // storage); Docs.watchDownload moves it to the download folder.
                 .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE)
             val id = context.getSystemService(DownloadManager::class.java).enqueue(request)
-            // Into Docs and the download folder; outing pages' files as "outing" (the Flutter app's `_isOutingDownload`).
+            // Save to Docs under "outing" for outing pages, otherwise "vtop".
             Docs.watchDownload(context, id, name, if (outing) "outing" else "vtop")
         } }.fold(
             {
@@ -378,7 +354,7 @@ internal class VtopBrowser(
         ) }
     }
 
-    /** flutter_inappwebview's `callHandler` from the scripts ([VtopScripts.BRIDGE]), on the bridge thread. */
+    /** JavaScript bridge invoked on the WebView bridge thread via [VtopScripts.BRIDGE]. */
     private inner class Bridge(private val owner: WebView) {
         @JavascriptInterface
         fun call(name: String, json: String) {

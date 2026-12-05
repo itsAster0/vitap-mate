@@ -8,7 +8,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
-/** A segmented meter: [total] short bars, the first [filled] in the accent (e.g. 3 of 10 keys). */
 @Composable
 fun Pips(filled: Int, total: Int, modifier: Modifier = Modifier) {
     val empty = MaterialTheme.colorScheme.surfaceContainerHighest

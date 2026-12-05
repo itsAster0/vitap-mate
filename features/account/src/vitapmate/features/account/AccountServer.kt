@@ -43,14 +43,8 @@ import vitapmate.ui.neutralTone
 import vitapmate.ui.ready
 import vitapmate.ui.rememberServerActions
 
-/** Account's server calls, as flows `account.<name>`. */
 private val accountCall = ServerCalls("account", "Account")
 
-/**
- * Account's server part (Rust's `server.rs`): whether the registration number is shared, and
- * once it is, the account on the server ([phase], loaded and failing in its own group, so the
- * rest of the page works offline). Hidden for the demo account.
- */
 @Stable
 internal class AccountServer(private val scope: CoroutineScope, val actions: ServerActions) {
     var sharing by mutableStateOf<RegnoSharing?>(null)
@@ -77,7 +71,6 @@ internal class AccountServer(private val scope: CoroutineScope, val actions: Ser
         load()
     }
 
-    /** After a confirmed change: a deleted account stops sharing, anything else reads again. */
     fun done(confirm: ServerConfirm) {
         if (confirm.name == "delete") {
             readSharing()
@@ -86,7 +79,6 @@ internal class AccountServer(private val scope: CoroutineScope, val actions: Ser
         }
     }
 
-    /** The header's chip: linked to the server or not, once loaded. */
     @Composable
     fun chip(): (@Composable () -> Unit)? {
         val account = phase.ready?.takeIf { shared } ?: return null
@@ -112,7 +104,6 @@ internal fun rememberAccountServer(): AccountServer {
     return server
 }
 
-/** The server groups: sharing, the link, linked phones and deleting the account. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 internal fun LazyListScope.accountServer(server: AccountServer) {
     val sharing = server.sharing ?: return
@@ -165,7 +156,6 @@ internal fun LazyListScope.accountServer(server: AccountServer) {
     }
 }
 
-/** Linked or not, since when, and a password VTOP rejected on the server. */
 @Composable
 private fun ServerLinkRow(account: ServerAccount) {
     val since = account.createdAt?.let { " since ${ago(it)}" }.orEmpty()

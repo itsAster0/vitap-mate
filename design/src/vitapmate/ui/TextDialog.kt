@@ -13,7 +13,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 
-/** An M3 dialog editing one value: Save (when [check] passes), Default, Cancel. */
 @Composable
 fun TextDialog(
     title: String,

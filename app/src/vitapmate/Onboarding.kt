@@ -23,11 +23,6 @@ import vitapmate.ui.ListGroup
 import vitapmate.ui.Space
 import vitapmate.ui.shortSemesterName
 
-/**
- * Once per install, after the first semester pick: Settings' own rows for the things worth turning
- * on at the start (In class, Live updates, OTP auto-fill, Check for changes, Calendar), each asking for its
- * permission as it does there. [onDone] marks it seen.
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun Onboarding(onDone: () -> Unit) {

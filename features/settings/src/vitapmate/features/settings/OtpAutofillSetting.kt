@@ -16,11 +16,6 @@ import vitapmate.ui.MailForwarding
 import vitapmate.ui.OtpAutofill
 import vitapmate.ui.ago
 
-/**
- * Settings → Account → OTP auto-fill: the one picked (mail forwarding or Gmail) and how it's doing,
- * a warning when forwarding has a typed-OTP hint or Gmail's weekly grant ends soon; tapping opens
- * [OtpAutofillSheet].
- */
 @Composable
 fun OtpAutofillSetting() {
     val env = LocalSettingsEnv.current
@@ -49,10 +44,6 @@ fun OtpAutofillSetting() {
     if (open) env.otpAutofillSheet { open = false }
 }
 
-/**
- * Warning for the picked OTP auto-fill (the row's warning, also in Settings' "Needs you"):
- * forwarding's typed-OTP hint from Rust, or Gmail's grant ending within 2 days. Null otherwise.
- */
 fun otpWarning(): String? = when (OtpAutofill.state.selected()) {
     OtpSource.FORWARDING -> (MailForwarding.status as? Forwarding.On)?.let { on ->
         when (on.hint) {

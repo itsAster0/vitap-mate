@@ -23,12 +23,8 @@ import vitapmate.core.WrappedTitle
 import vitapmate.ui.Corners
 import vitapmate.ui.monthName
 
-// The semester day by day: the attendance mosaic and the attendance arc.
-
-/** "CAT-I" as "CAT-1". */
 private fun cat(exam: String) = exam.replace("CAT-II", "CAT-2").replace("CAT-I", "CAT-1")
 
-/** The mosaic's colours for each kind of day, from the theme. */
 private class DayInks(val present: Color, val od: Color, val mixed: Color, val absent: Color, val exam: Color, val faint: Color, val outside: Color, val holiday: Color, val dot: Color)
 
 @Composable
@@ -41,7 +37,6 @@ private fun dayInks(): DayInks {
     )
 }
 
-/** Every day of the semester as a square, Monday to Sunday rows, with each month's attendance beside. Flexible. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 internal fun mosaicSlide(r: WrappedReport): Slide? {
     val m = r.mosaic?.takeIf { it.days.size >= 7 } ?: return null
@@ -68,7 +63,6 @@ internal fun mosaicSlide(r: WrappedReport): Slide? {
                     val (c, s) = cell.toPx() to step.toPx()
                     m.days.forEachIndexed { i, kind -> drawDay(kind, Offset((i % 7) * s, (i / 7) * s), c, colors) }
                 }
-                // A rail per month beside its rows, its attendance by it; the best and worst stand out.
                 val railX = gridW + 12.dp
                 val labelW = maxWidth - railX - 14.dp
                 val big = minOf(60.dp, labelW * 0.45f)
@@ -107,7 +101,6 @@ internal fun mosaicSlide(r: WrappedReport): Slide? {
     }
 }
 
-/** A month's name and attendance; the best on a shape, the worst on a tilted pill. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun MonthLabel(month: Int, percent: Int?, best: Boolean, worst: Boolean, size: Dp) {
@@ -153,7 +146,6 @@ private fun DrawScope.drawDay(kind: WrappedDay, at: Offset, cell: Float, c: DayI
     }
 }
 
-/** What each square means, three to a row. */
 @Composable
 private fun Legend(modifier: Modifier, c: DayInks) {
     val ink = LocalInks.current
@@ -173,7 +165,6 @@ private fun Legend(modifier: Modifier, c: DayInks) {
     }
 }
 
-/** A phase's name: "before CAT-1", "CAT-1 to CAT-2", "after CAT-2". */
 private fun WrappedPhase.label(): String {
     val (a, b) = after?.let(::cat) to before?.let(::cat)
     return when {
@@ -184,10 +175,6 @@ private fun WrappedPhase.label(): String {
     }
 }
 
-/**
- * Attendance as it ran: the line over the semester with the exams as bands, its peak, low and
- * biggest fall, where it ended, and attendance between the CATs. Flexible.
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 internal fun arcSlide(r: WrappedReport): Slide? {
     val a = r.arc?.takeIf { it.points.size >= 2 } ?: return null
@@ -231,7 +218,6 @@ internal fun arcSlide(r: WrappedReport): Slide? {
     }
 }
 
-/** The arc's chart: x over the semester's days, y from under the low (75% at least) to 100. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ArcChart(r: WrappedReport, modifier: Modifier) {
@@ -259,7 +245,6 @@ private fun ArcChart(r: WrappedReport, modifier: Modifier) {
         val endY = (if (fromAbove) ey + s * 0.25f else ey - s * 1.2f).coerceIn(-24.dp, maxHeight - s)
         Canvas(Modifier.fillMaxSize()) {
             val endShape = Rect(endX.toPx(), endY.toPx(), (endX + s).toPx(), (endY + s).toPx()).inflate(4.dp.toPx())
-            /** Draws [text] at the first of [spots] (its left edge, or right edge for an `end` spot) clear of the end shape; none when all overlap. */
             fun clear(text: String, style: TextStyle, vararg spots: Pair<Offset, Boolean>) {
                 val size = measurer.measure(text, style).size
                 spots.firstOrNull { (at, endAligned) ->
@@ -338,7 +323,6 @@ private fun ArcChart(r: WrappedReport, modifier: Modifier) {
     }
 }
 
-/** Draws [text] at [at]: its left edge there, or its centre ([center]) or right edge ([end]); kept inside [clampTo] when given. */
 private fun DrawScope.text(
     measurer: androidx.compose.ui.text.TextMeasurer,
     text: String,
@@ -358,7 +342,6 @@ private fun DrawScope.text(
     drawText(layout, topLeft = Offset(x, at.y))
 }
 
-/** A smooth line through [points] (Catmull-Rom as cubic curves). */
 private fun smooth(points: List<Offset>): Path = Path().apply {
     if (points.isEmpty()) return@apply
     moveTo(points[0].x, points[0].y)

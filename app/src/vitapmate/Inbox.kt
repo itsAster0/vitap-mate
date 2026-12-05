@@ -27,9 +27,7 @@ import com.composables.icons.lucide.DoorOpen
 import com.composables.icons.lucide.FileText
 import com.composables.icons.lucide.GraduationCap
 import com.composables.icons.lucide.Lucide
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import vitapmate.core.Change
 import vitapmate.core.ChangeKind
 import vitapmate.core.ChangesAction
@@ -65,17 +63,14 @@ class OpenRequest {
 
 val LocalOpenRequest = staticCompositionLocalOf { OpenRequest() }
 
-/** A page was opened: the changes it shows count as seen (Rust pushes the bell's new count). */
 suspend fun pageOpened(page: String) {
     val kind = ChangeKind.entries.firstOrNull { pageOf(it) == page } ?: return
     orNull { coreFlow("inbox.page_seen") { c, id -> c.changesAction(id, ChangesAction.MarkPageSeen(kind)) } }
 }
 
-/** The unread count Rust pushes (More's card and Changes row). */
 @Composable
 fun rememberUnseenChanges(): Int = AppStore.view.unseenChanges.toInt()
 
-/** More → Changes: the unread [count] beside it; opens the inbox. */
 @Composable
 fun InboxRow(count: Int) {
     val nav = LocalNav.current
@@ -98,10 +93,6 @@ fun InboxRow(count: Int) {
     )
 }
 
-/**
- * What changed on VTOP, newest first, grouped by day; the ones new since the last visit stand
- * out. Opening it marks them seen. Tapping one opens its page. Clear empties the list.
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun InboxScreen() {
@@ -152,7 +143,6 @@ fun InboxScreen() {
                 item("day.$day") {
                     Text(day, Modifier.padding(start = 16.dp, top = 16.dp, bottom = 6.dp), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
                 }
-                // A day's rows join into one block.
                 itemsIndexed(items, key = { _, c -> c.id }) { i, change ->
                     ChangeRow(change, change.id in newIds, ListItemDefaults.segmentedShapes(i, items.size).shape) {
                         scope.logAction("inbox.open_change", "ui.inbox", "open ${change.kind.name.lowercase()}")
@@ -165,10 +155,6 @@ fun InboxScreen() {
     }
 }
 
-/**
- * One change: its kind's icon in the kind's shape, title and body, the time; tinted, with a dot,
- * when new since the last visit. [shape] is its place in the day's block.
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ChangeRow(change: Change, new: Boolean, shape: Shape, onClick: () -> Unit) {
@@ -204,7 +190,6 @@ private fun ChangeRow(change: Change, new: Boolean, shape: Shape, onClick: () ->
     }
 }
 
-/** Each kind's own shape for its icon. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 private fun shapeOf(kind: ChangeKind): RoundedPolygon = when (kind) {
     ChangeKind.ATTENDANCE -> MaterialShapes.Cookie9Sided
@@ -228,7 +213,6 @@ private fun iconOf(kind: ChangeKind): ImageVector = when (kind) {
     ChangeKind.CALENDAR -> Lucide.CalendarDays
 }
 
-/** The feature a change belongs to. */
 internal fun pageOf(kind: ChangeKind): String = when (kind) {
     ChangeKind.ATTENDANCE -> "attendance"
     ChangeKind.MARKS -> "marks"

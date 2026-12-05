@@ -26,11 +26,6 @@ import vitapmate.ui.Radii
 import androidx.compose.foundation.shape.*
 import vitapmate.ui.AppSheet
 
-/**
- * What the app did on VTOP lately, the way the student lived it: what runs now, then the last
- * few runs, each a chain of steps ("Sign in › OTP › Timetable"). "See all" opens [ActivityScreen].
- * The Inspector (a run's "Log") keeps the technical lines.
- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ActivitySheet(onDismiss: () -> Unit) {
@@ -51,11 +46,6 @@ fun ActivitySheet(onDismiss: () -> Unit) {
     }
 }
 
-/**
- * This app session's runs: Now, Earlier today, ...; "Show older" at the end (or [showOlder], from
- * Settings) adds every run the log files still hold from earlier sessions and the saved history
- * (Rust's `activity.jsonl`), grouped by day.
- */
 @Composable
 fun ActivityScreen(showOlder: Boolean = false) {
     var older by remember { mutableStateOf(showOlder) }
@@ -78,7 +68,6 @@ fun ActivityScreen(showOlder: Boolean = false) {
     }
 }
 
-/** This session's runs and, when [older], every earlier one the logs and the saved history hold; newest first, null until read. */
 @Composable
 internal fun rememberAllRuns(older: Boolean): List<Run>? {
     val recent by Inspector.recentRuns.collectAsState()
@@ -89,13 +78,8 @@ internal fun rememberAllRuns(older: Boolean): List<Run>? {
 
 private const val SHEET_RUNS = 6
 
-/** The gap between run cards of a group; lists showing [runItems] space their items by it. */
 internal val RUN_GAP = 3.dp
 
-/**
- * Run cards in [container] colour under group headers (pills), each group's cards one segmented
- * block; at most [limit] finished ones; [inset] at the sides.
- */
 internal fun LazyListScope.runItems(runs: List<Run>?, limit: Int, container: Color, inset: Dp = 0.dp, empty: String = "Nothing yet") {
     if (runs == null) return
     if (runs.isEmpty()) {
@@ -111,7 +95,6 @@ internal fun LazyListScope.runItems(runs: List<Run>?, limit: Int, container: Col
             Text(
                 buildAnnotatedString {
                     append(g)
-                    // How many runs it holds, and how many failed ("Earlier today · 3 · 1 failed").
                     if (g != "Now") withStyle(SpanStyle(color = MaterialTheme.colorScheme.onSurfaceVariant)) {
                         append(" · ${members.size}")
                         if (failed > 0) append(" · $failed failed")
@@ -124,7 +107,6 @@ internal fun LazyListScope.runItems(runs: List<Run>?, limit: Int, container: Col
             )
         }
         members.forEachIndexed { i, run ->
-            // The group's ends round to extraLarge; inner corners stay small.
             val shape = RoundedCornerShape(
                 topStart = if (i == 0) Radii.xl else 6.dp,
                 topEnd = if (i == 0) Radii.xl else 6.dp,
@@ -149,7 +131,6 @@ private fun groupOf(run: Run, now: Long): String {
     }
 }
 
-/** Runs move between groups often: they fade and slide on the fast springs, not the slow defaults. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun LazyItemScope.quickItem(): Modifier = MaterialTheme.motionScheme.let {

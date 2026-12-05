@@ -20,10 +20,6 @@ import vitapmate.ui.neutralTone
 import vitapmate.ui.nums
 import vitapmate.ui.Corners
 
-/**
- * One assessment: what it adds to the total (its band's square without a weightage), title and chips, scored / max; a small bar of the score
- * with weightage → what it adds to the total; VTOP's remark.
- */
 @Composable
 internal fun AssessmentRow(assessment: Assessment, latest: Boolean, insights: Boolean = true, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
@@ -46,7 +42,6 @@ internal fun AssessmentRow(assessment: Assessment, latest: Boolean, insights: Bo
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (insights) {
-                // What it adds to the total, in its band's tone; the band's square without a weightage.
                 if (weight != null) {
                     Box(Modifier.widthIn(min = 48.dp).height(30.dp).background(tone.subtle, Corners.chip).padding(horizontal = 6.dp), Alignment.Center) {
                         Text(weightedValue?.let { "+${it.marks()}" } ?: "–", style = MaterialTheme.typography.labelMedium.nums(), color = tone.onSubtle, maxLines = 1)

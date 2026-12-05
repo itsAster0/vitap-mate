@@ -24,10 +24,6 @@ import vitapmate.ui.Space
 import vitapmate.ui.UpdatedFooter
 import vitapmate.ui.nums
 
-/**
- * The grade history (`page.grade_history`): the CGPA card, then every course by exam session with
- * the session's GPA (of all its courses, whatever the filter); chips show one grade only.
- */
 @Composable
 internal fun HistoryView(
     page: PageHandle<GradeHistory>,
@@ -57,7 +53,6 @@ internal fun HistoryView(
                 end = Space.sm,
                 bottom = LocalContentPadding.current.calculateBottomPadding() + Space.lg,
             ),
-            // A session's course cards sit 3 dp apart as one segmented run.
             verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
             item("cgpa") { CgpaCard(history, insights) }
@@ -89,7 +84,6 @@ internal fun HistoryView(
             }
             sessions.forEach { (session, courses) ->
                 item("session.${session.month}") {
-                    // The session's GPA in a small pill.
                     SectionHeader(session.label, Modifier.animateItem(), trailing = if (insights) session.gpa?.let { gpa ->
                         {
                             Text(

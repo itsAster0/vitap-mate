@@ -10,16 +10,11 @@ import androidx.compose.material3.Button as M3Button
 
 enum class ButtonVariant { Primary, Outline }
 
-/** Heights: [Md] 44, [Sm] 40. */
 enum class ButtonSize(val min: Dp, val padding: PaddingValues, val gap: Dp) {
     Md(44.dp, PaddingValues(horizontal = 20.dp, vertical = 10.dp), 8.dp),
     Sm(40.dp, PaddingValues(horizontal = 16.dp, vertical = 8.dp), 6.dp),
 }
 
-/**
- * An M3 Expressive button (filled for [ButtonVariant.Primary], outlined otherwise) whose shape
- * morphs on press; optional 18 dp [prefix] icon; disabled when [onPress] is null.
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun Button(

@@ -34,12 +34,6 @@ import vitapmate.ui.Space
 import vitapmate.ui.UpdatedFooter
 import vitapmate.ui.rememberSyncedPager
 
-/**
- * Attendance: the saved copy first, then VTOP (`page.attendance`, log src `ui.attendance`).
- * With both kinds, the All/Theory/Lab filter over a pager of the three lists (swipe or tap);
- * a card opens the course in a sheet (kept across rotation and process death). Pull to fetch again; tapping the tab again scrolls the
- * visible list to the top.
- */
 @Composable
 fun AttendanceScreen() {
     val page = rememberPage<Attendance>(PageId.Attendance)
@@ -68,15 +62,12 @@ fun AttendanceScreen() {
         // Read again when a history lands too: what is held but not posted yet counts from it.
         val outlook = if (insights) rememberOutlook(data to Histories.arrived.values.sum()) else emptyMap()
         val labs = remember(data.courses) { data.courses.count { it.isLab } }
-        // With one kind only there is no filter and no pager.
         val pages = remember(labs, data.courses.size) { if (labs in 1..<data.courses.size) Kind.entries else listOf(Kind.All) }
         val counts = remember(data.courses.size, labs) { mapOf(Kind.All to data.courses.size, Kind.Theory to data.courses.size - labs, Kind.Lab to labs) }
-        // A swipe that lands on another list moves the filter with it.
         val pager = rememberSyncedPager(pages, filter) { kind ->
             filter = kind
             flow("attendance.filter") { id -> Log.info("ui.attendance", "filter ${kind.name.lowercase()} (swipe)", id, mapOf("filter" to kind.name.lowercase(), "by" to "swipe")) }
         }
-        // One list state per kind, kept across refreshes and process death.
         val lists = Kind.entries.map { rememberLazyListState() }
         ScrollToTopOnReselect(lists[pages[pager.currentPage.coerceIn(0, pages.lastIndex)].ordinal])
         LaunchedEffect(pager.settledPage) {
@@ -122,7 +113,6 @@ fun AttendanceScreen() {
             }
         }
         if (insights && skipDay) SkipDaySheet(data.courses, outlook) { skipDay = false }
-        // A course gone after a refresh closes its sheet.
         data.courses.firstOrNull { it.key == open }?.let { course ->
             CourseSheet(course.key, course.name.ifBlank { course.code }) {
                 open = null
@@ -138,7 +128,6 @@ private fun List<AttendanceCourse>.of(kind: Kind) = when (kind) {
     Kind.Lab -> filter { it.isLab }
 }
 
-/** One page of the pager: a card per course, then the data's age. */
 @Composable
 private fun CourseList(courses: List<AttendanceCourse>, state: LazyListState, outlook: Map<String, AttendancePlan>, onOpen: (String) -> Unit, modifier: Modifier) {
     val scope = rememberCoroutineScope()

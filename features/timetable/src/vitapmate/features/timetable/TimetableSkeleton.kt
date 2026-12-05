@@ -7,7 +7,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import vitapmate.ui.Skeleton
 
-/** The agenda's shape while the first copy loads: week strip, heading, focus card, three classes. */
 @Composable
 fun TimetableSkeleton() = Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp).testTag("timetable.loading")) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -21,7 +20,6 @@ fun TimetableSkeleton() = Column(Modifier.fillMaxWidth().padding(horizontal = 8.
     Skeleton(Modifier.fillMaxWidth(), height = 240.dp, radius = 28.dp)
     Spacer(Modifier.height(24.dp))
     repeat(3) {
-        // The card beside the time column and the rail.
         Skeleton(Modifier.fillMaxWidth().padding(start = 92.dp), height = 82.dp, radius = 22.dp)
         Spacer(Modifier.height(4.dp))
     }

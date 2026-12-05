@@ -7,7 +7,6 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.TextUnit
 
-/** Digits of equal width, so numbers line up in columns and don't jitter as they change. */
 fun TextStyle.nums(
     fontSize: TextUnit = TextUnit.Unspecified,
     fontWeight: FontWeight? = null,
@@ -25,7 +24,7 @@ fun TextStyle.nums(
     ),
 )
 
-/** The current text style with tabular figures (Flutter's `numStyle`; pass `lineHeight` in `em`). */
+/** Current text style with tabular figures (`lineHeight` in `em`). */
 @Composable
 @ReadOnlyComposable
 fun numStyle(

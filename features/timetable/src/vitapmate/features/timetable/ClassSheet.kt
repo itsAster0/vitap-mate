@@ -33,10 +33,6 @@ import vitapmate.ui.rememberAppSheetState
 
 private val WEEKDAYS = listOf("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 
-/**
- * A class's details from the bottom: kind, name, time, room, faculty, slot and credits, then its
- * attendance (none for a Lab FAT; a note when VTOP hasn't counted a class yet).
- */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ClassSheet(
@@ -50,7 +46,6 @@ fun ClassSheet(
 ) {
     val scheme = MaterialTheme.colorScheme
 
-    // One tile of the group: its label with the icon over the value.
     @Composable
     fun tile(icon: ImageVector, label: String, text: String, shape: Shape, modifier: Modifier = Modifier) =
         Column(modifier.background(scheme.surfaceContainerHigh, shape).padding(horizontal = 14.dp, vertical = 12.dp)) {
@@ -81,7 +76,6 @@ fun ClassSheet(
                 RoomTile(slot.room, slot.block, tone.subtle, tone.onSubtle, size = 80.dp)
             }
             Spacer(Modifier.height(18.dp))
-            // A connected group: large corners outside, small ones between tiles.
             val big = CornerSize(20.dp)
             val small = CornerSize(6.dp)
             val credits = slot.credits?.takeIf { it > 0 }?.let { c ->
@@ -123,7 +117,6 @@ private fun Note(text: String) = Text(
     color = MaterialTheme.colorScheme.onSurfaceVariant,
 )
 
-/** The course's attendance: a ring with the percentage, VTOP's "x of y", and the advice when the setting is on. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun AttendanceBox(record: AttendanceCourse, onClick: () -> Unit) {

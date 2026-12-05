@@ -37,7 +37,6 @@ import vitapmate.core.Header
 import vitapmate.core.HttpRequest
 import vitapmate.core.ProofFrame
 
-/** The server's sockets run here: each one's reader and writer, on the IO pool. */
 private val sockets = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
 private val platformTls get() = SSLSocketFactory.getDefault() as SSLSocketFactory

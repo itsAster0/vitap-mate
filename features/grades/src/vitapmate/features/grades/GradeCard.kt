@@ -21,7 +21,6 @@ import vitapmate.ui.Space
 import vitapmate.ui.nums
 import vitapmate.ui.tappable
 
-/** One course's grade: badge, title, code and type, VTOP's total; tapping toggles its [GradeDetailsPanel]. [shape] places it in its run. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun GradeCard(

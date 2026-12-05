@@ -11,7 +11,6 @@ import vitapmate.data.attempt
 import vitapmate.observability.Inspector
 import vitapmate.observability.Log
 
-/** Shares the log file through the system share sheet (the `.logs` FileProvider in the manifest). */
 suspend fun shareLogs(context: Context) {
     val file = attempt { withContext(Dispatchers.IO) { Inspector.exportFile() } }.getOrElse {
         Log.error("ui.inspector", "export failed: $it")

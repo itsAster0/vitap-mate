@@ -24,17 +24,14 @@ import vitapmate.observability.flow
  * is the row's subtitle. Flow `sync.all`.
  */
 object FetchAll {
-    /** Rust's `RunKey.FetchAll` state ([AppStore]). */
     val running: Boolean get() = AppStore.view.fetchAllRunning
 
-    /** What the row says: the page being fetched, or how the last run went. */
     var status by mutableStateOf<String?>(null)
         private set
 
     fun start() {
         if (!running) status = "Starting…"
         AppScope.launch {
-            // The page being fetched, from the activity entries the sync adds, or the OTP its sign-in waits for.
             val follow = launch {
                 AppStore.flow.map { view -> view.activity.lastOrNull { it.isRunning && it.label.startsWith(LABEL) }?.label }.distinctUntilChanged().combine(OtpPrompt.challenge) { label, otp ->
                     if (otp != null) "Waiting for your OTP…" else label?.let { "Updating ${it.substringAfter(": ").replace('_', ' ')}…" }
@@ -47,7 +44,6 @@ object FetchAll {
                 SyncOutcome.STOPPED_AT_OTP -> "Stopped because the OTP wasn't entered"
                 SyncOutcome.REJECTED -> "Stopped — VTOP didn't accept your password"
                 SyncOutcome.FAILED, null -> "Couldn't refresh right now. Try again."
-                // Signed out meanwhile: nothing to say.
                 SyncOutcome.CANCELLED -> null
             }
             flow("store.after_fetch_all") { enforceStoreCap(it) }

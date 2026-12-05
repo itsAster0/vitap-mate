@@ -13,7 +13,6 @@ import com.composables.icons.lucide.ShieldX
 import com.composables.icons.lucide.TriangleAlert
 import vitapmate.data.ProblemKind
 
-/** The icon and tone a [ProblemKind] is drawn with, shared by [ProblemView] and [ProblemBanner]. */
 @Composable
 internal fun ProblemKind.look(): Pair<ImageVector, Tone> = AppTheme.tones.let { t ->
     icon to when (this) {
@@ -24,7 +23,6 @@ internal fun ProblemKind.look(): Pair<ImageVector, Tone> = AppTheme.tones.let { 
     }
 }
 
-/** The icon a [ProblemKind] is drawn with (also on its toast). */
 internal val ProblemKind.icon: ImageVector get() = when (this) {
     ProblemKind.OFFLINE -> Lucide.CloudOff
     ProblemKind.VTOP_DOWN -> Lucide.ServerCrash
@@ -36,5 +34,4 @@ internal val ProblemKind.icon: ImageVector get() = when (this) {
     ProblemKind.UNEXPECTED -> Lucide.TriangleAlert
 }
 
-/** Composition local for the app's "go to sign-in" action, used by problem views for [ProblemKind.SIGN_IN_NEEDED]. */
 val LocalSignIn = staticCompositionLocalOf<(() -> Unit)?> { null }

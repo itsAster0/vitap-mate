@@ -28,11 +28,6 @@ import vitapmate.ui.nums
 import vitapmate.ui.tappable
 import vitapmate.ui.Corners
 
-/**
- * One paper. To come: course and code, start and end, then venue, seat, seat number and
- * reporting time; the [next] one on the accent fill with how long until it starts today. Written
- * ([done]) and not [open]: one muted row (the date for past days) that taps open; open, it taps shut.
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun ExamCard(
@@ -126,7 +121,6 @@ private fun Full(paper: ScheduledPaper, today: Int, minute: Int, next: Boolean, 
             paper.seat?.let { "Seat" to it },
             paper.reporting?.let { "Report" to clock(it, h24) },
         )
-        // In tiles, two to a row; on the next paper, where to go and sit read larger.
         val tile = if (next) AppTheme.colors.card else scheme.surfaceContainerHigh
         if (facts.isNotEmpty()) Column(Modifier.padding(top = Space.md).clip(MaterialTheme.shapes.large), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             facts.chunked(2).forEach { row ->
@@ -150,7 +144,6 @@ private fun Fact(label: String, value: String, fill: Color, large: Boolean, modi
     }
 }
 
-/** A written paper in one muted row: the date block (or a tick today), course and venue, start, a chevron. */
 @Composable
 private fun Folded(paper: ScheduledPaper, today: Int, h24: Boolean) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant

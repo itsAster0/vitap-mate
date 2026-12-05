@@ -25,12 +25,10 @@ import androidx.compose.ui.*
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import kotlin.math.floor
-import kotlinx.coroutines.launch
 import vitapmate.core.AttendanceCourse
 import vitapmate.core.AttendancePlan
 import vitapmate.core.attendanceGoalSplit
 import vitapmate.core.projectAttendance
-import vitapmate.observability.Log
 import vitapmate.observability.logAction
 import vitapmate.ui.AppTheme
 import vitapmate.ui.ConnectedChoice
@@ -40,15 +38,6 @@ import vitapmate.ui.Space
 import vitapmate.ui.nums
 import vitapmate.ui.Corners
 
-/**
- * The detail page's Calculator tab. "What if": attend N / skip N more → the exact percentage, not
- * VTOP's rounded one, in the tone it lands in. With [plans]
- * (Rust, from the timetable and academic calendar), a second card: until the next exam or the
- * semester's end, the classes left as a strip (filled: must attend, hollow: can miss), both
- * counts at the chosen goal (75–90%), and the best reachable; "Try it" plays that split out in
- * What if. What if also takes on-duty approvals still to come (absences turned present) and the
- * upcoming days marked to attend or miss. Labs count in sessions.
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun Calculator(course: AttendanceCourse, plans: List<AttendancePlan>, modifier: Modifier = Modifier) {
@@ -62,7 +51,6 @@ internal fun Calculator(course: AttendanceCourse, plans: List<AttendancePlan>, m
     var target by rememberSaveable(course.key) { mutableIntStateOf(0) }
     var goal by rememberSaveable(course.key) { mutableIntStateOf(75) }
     var calendar by rememberSaveable(course.key) { mutableStateOf(false) }
-    // The days still to come (till the semester's end), for marking the ones to attend ([going]) or miss ([picked]).
     val days = plans.lastOrNull()?.days.orEmpty()
     val pickedClasses = days.filter { it.day in picked }.sumOf { it.classes }
     val missing = skip + pickedClasses
@@ -88,7 +76,6 @@ internal fun Calculator(course: AttendanceCourse, plans: List<AttendancePlan>, m
             val shown = projection.label
             val tone = if (projection.safe) tones.success else tones.danger
             val card = AppTheme.colors.card
-            // The card takes the tone the what-if lands in; neutral while nothing is changed.
             val fill = if (reset) tone.subtle else card
             val ink = if (reset) tone.onSubtle else MaterialTheme.colorScheme.onSurface
             val attended = course.sessionsAttended
@@ -149,7 +136,6 @@ internal fun Calculator(course: AttendanceCourse, plans: List<AttendancePlan>, m
                         halo = fill,
                     )
                 }
-                // The controls on a card-coloured panel inside.
                 Column(Modifier.fillMaxWidth().background(card, Corners.card).padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 14.dp)) {
                     val hairline = MaterialTheme.colorScheme.surfaceContainerHigh
                     Stepper("Attend", attend, { attend = it; log("attend", mapOf("attend" to "$it", "skip" to "$skip")) }, "attendance.detail.calc.attend", Modifier.padding(vertical = Space.sm))
@@ -164,7 +150,6 @@ internal fun Calculator(course: AttendanceCourse, plans: List<AttendancePlan>, m
                     if (days.isNotEmpty()) {
                         HorizontalDivider(color = hairline)
                         MarkDays(days, going, picked, goingClasses, pickedClasses, calendar, { calendar = it; log("calendar", mapOf("open" to "$it")) }) { d ->
-                            // Each tap moves a day on: unmarked, attend, miss, unmarked.
                             val next = when (d) {
                                 in going -> { going = going - d; picked = picked + d; "miss" }
                                 in picked -> { picked = picked - d; "none" }
@@ -249,13 +234,8 @@ internal fun Calculator(course: AttendanceCourse, plans: List<AttendancePlan>, m
     }
 }
 
-/** The finishing targets on offer; VTOP's line is 75%. */
 private val GOALS = listOf(75, 80, 85, 90)
 
-/**
- * The classes left as a strip of cells: the first [must] filled in [tone] (to attend), the rest
- * hollow (can be missed). Too many to tell apart: one bar split in the same two parts.
- */
 @Composable
 private fun LeftStrip(left: Int, must: Int, tone: Tone, modifier: Modifier = Modifier) {
     val outline = tone.base.copy(alpha = 0.55f)
@@ -282,21 +262,12 @@ private fun LeftStrip(left: Int, must: Int, tone: Tone, modifier: Modifier = Mod
     }
 }
 
-/** A large count over its label, in a tile its [modifier] fills. */
 @Composable
 private fun PlanCount(value: String, label: String, color: Color, labelColor: Color, modifier: Modifier = Modifier) = Column(modifier.padding(horizontal = 14.dp, vertical = Space.md)) {
     Text(value, style = MaterialTheme.typography.headlineLargeEmphasized.nums(fontSize = 34.sp, fontWeight = FontWeight.W800, lineHeight = 36.sp), color = color)
     Text(label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = labelColor)
 }
 
-/**
- * The upcoming class [days] to mark: a tap marks a day attended ([going], green with a tick), a
- * second missed ([picked], red with a cross), a third clears it. "Attending N, missing M" over
- * "Next 7 days" and a Calendar / Week toggle. Collapsed: the days within a week of the first as
- * chips in one scrolling row, and any marked later on an "Also marked later" line. Open ([calendar]): every
- * class day on month grids, "×N" on days with several classes. Days tagged
- * `attendance.detail.calc.day.<day>`.
- */
 @Composable
 private fun MarkDays(days: List<PlanDay>, going: List<Int>, picked: List<Int>, goingClasses: Int, pickedClasses: Int, calendar: Boolean, onCalendar: (Boolean) -> Unit, onToggle: (Int) -> Unit) {
     val scheme = MaterialTheme.colorScheme

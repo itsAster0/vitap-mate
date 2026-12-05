@@ -37,7 +37,6 @@ fun rememberSyncedTextFieldState(value: String, onValueChange: (String) -> Unit)
     return state
 }
 
-/** What the caller holds, and the edits sent to it since it last caught up. */
 private class Sync(var held: String) {
     val sent = mutableListOf<String>()
 

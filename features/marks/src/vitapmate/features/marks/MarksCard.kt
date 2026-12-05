@@ -27,11 +27,6 @@ import vitapmate.ui.StatusChip
 import vitapmate.ui.nums
 import vitapmate.ui.tappable
 
-/**
- * One course: name, kind and code; the weighted total so far large on the right with its share;
- * the [WeightBar]; the latest mark posted and the weightage still to come. Tapping toggles
- * [expanded]: faculty and slot, every assessment, and the total of their weighted marks.
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun MarksCard(course: MarksCourse, expanded: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier) {
@@ -44,7 +39,6 @@ internal fun MarksCard(course: MarksCourse, expanded: Boolean, onToggle: () -> U
     val chevron by animateFloatAsState(if (expanded) 180f else 0f, motion.defaultSpatialSpec())
     SectionCard(
         modifier.fillMaxWidth()
-            // A refresh that brings new marks rings the card once and rolls the score.
             .flashOnChange(course.weighted to course.maxWeighted, MaterialTheme.shapes.large, course.band.tone().base)
             .tappable(onToggle, name, Role.Button, pressedScale = 0.99f)
             .testTag("marks.course.${course.key}")
@@ -132,7 +126,6 @@ internal fun MarksCard(course: MarksCourse, expanded: Boolean, onToggle: () -> U
     }
 }
 
-/** In an inset container: faculty and slot, a row per assessment, then their weighted total as a strip at the foot. */
 @Composable
 private fun Assessments(course: MarksCourse, insights: Boolean) {
     val scheme = MaterialTheme.colorScheme

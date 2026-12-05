@@ -22,14 +22,8 @@ import vitapmate.ui.clock
 import vitapmate.ui.formatDay
 import vitapmate.ui.is24Hour
 
-/** The title Rust gives background sync runs. */
 private const val BACKGROUND_SYNC = "Background sync"
 
-/**
- * Sync history: Check for changes' switch, how the last
- * run went and when the next is due, then every run (skipped ones with their reason, finished ones with what they notified),
- * from this session, the logs and the saved history.
- */
 @Composable
 fun SyncHistoryScreen(
     nextRunAt: suspend (Context) -> Long?,
@@ -51,7 +45,6 @@ fun SyncHistoryScreen(
                         SyncStat("Last check", "sync.last", last?.let { atText(it.startT, h24) } ?: "None yet", last?.steps?.lastOrNull()?.let { s -> if (s.state == StepState.SKIPPED) "Skipped: ${s.reason}" else s.label })
                         if (on) SyncStat("Next check", "sync.next", next?.let { atText(it, h24) } ?: "Once the phone is online", null)
                     }
-                    // How far along the wait from the last run to the next is.
                     val from = last?.startT
                     val to = next
                     if (on && from != null && to != null && to > from) {
@@ -65,7 +58,6 @@ fun SyncHistoryScreen(
     }
 }
 
-/** One of the status card's two figures: Last or Next check, its time and an outcome under it. */
 @Composable
 private fun RowScope.SyncStat(label: String, tag: String, value: String, note: String?) {
     val scheme = MaterialTheme.colorScheme
@@ -76,7 +68,6 @@ private fun RowScope.SyncStat(label: String, tag: String, value: String, note: S
     }
 }
 
-/** "Today 2:15 PM", "Tomorrow 8:00 AM", "Wed 12 Nov 8:00 AM". */
 private fun atText(t: Long, h24: Boolean): String {
     val day = epochDayOf(t)
     val name = when (day - epochDayOf(System.currentTimeMillis())) {

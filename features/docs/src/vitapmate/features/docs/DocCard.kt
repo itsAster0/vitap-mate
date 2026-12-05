@@ -37,7 +37,6 @@ import vitapmate.ui.neutralTone
 import vitapmate.ui.labelMediumSemiBold
 import vitapmate.ui.Corners
 
-/** Icon and tone for [doc]'s kind (the Flutter app's `visualFor`). */
 @Composable
 private fun visualOf(doc: Doc): Pair<Tone, ImageVector> {
     val t = AppTheme.tones
@@ -79,7 +78,6 @@ internal fun DocCard(doc: Doc, index: Int, modifier: Modifier, selected: Boolean
     val pressed by interaction.collectIsPressedAsState()
     val press by androidx.compose.animation.core.animateFloatAsState(if (pressed || selected) 0.94f else 1f, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMedium))
     val ring by animateColorAsState(if (selected) MaterialTheme.colorScheme.primary else Color.Transparent)
-    // Cards rise in one after another the first time the grid shows.
     val enter = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
         delay((index.coerceAtMost(10) * 40).toLong())
@@ -102,8 +100,6 @@ internal fun DocCard(doc: Doc, index: Int, modifier: Modifier, selected: Boolean
             })
             .testTag("docs.card.${doc.id}"),
     ) {
-        // A band in the kind's tone, so kinds tell apart across the grid; the icon in a shape
-        // (its own for the mess menu and for images).
         Row(Modifier.fillMaxWidth().height(66.dp).background(tone.subtle).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             val shape = when {
                 doc.asMessMenu -> MaterialShapes.Cookie9Sided.toShape()
@@ -130,10 +126,6 @@ internal fun DocCard(doc: Doc, index: Int, modifier: Modifier, selected: Boolean
     }
 }
 
-/**
- * "Continue viewing": the last opened document in its kind's tone, live in a short window, with
- * Full screen under it; header and window are one stack.
- */
 @Composable
 internal fun Recent(doc: Doc, onOpen: () -> Unit) {
     val (tone, icon) = visualOf(doc)

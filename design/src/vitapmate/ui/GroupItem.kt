@@ -18,14 +18,6 @@ import com.composables.icons.lucide.Check
 import com.composables.icons.lucide.ChevronRight
 import com.composables.icons.lucide.Lucide
 
-/**
- * One row: an icon in a tonal circle, a title, an optional one-line [supporting] text, a trailing
- * slot (switch, chevron, value). In a [ListGroup] it is a segment on the card colour; alone it
- * has no container. [tone] colours the icon and title (e.g. warning). [on] is the row's switch
- * ([ItemSwitch]) state: when on, the icon's circle morphs into a primary squircle (a [tone]
- * keeps its colours, so a warning still reads as one). [below] sits
- * under the supporting text. [lead] replaces the icon (e.g. a value badge).
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun GroupItem(
@@ -70,7 +62,6 @@ fun GroupItem(
             }
         }
     }
-    // Middle-segment corners everywhere: the group's clip rounds its first and last rows.
     val shapes = ListItemDefaults.segmentedShapes(1, 3)
     if (onClick != null) {
         SegmentedListItem(
@@ -86,7 +77,6 @@ fun GroupItem(
             content = headline,
         )
     } else {
-        // Laid out like the segmented item (padding, 12 dp gaps), with no press state.
         Row(
             Modifier.fillMaxWidth().heightIn(min = if (supporting == null) 56.dp else 72.dp).clip(shapes.shape).background(container).testTag(tag)
                 .padding(if (inGroup) ListItemDefaults.ContentPadding else PaddingValues(vertical = 8.dp)),
@@ -105,7 +95,6 @@ fun GroupItem(
     }
 }
 
-/** A [GroupItem]'s switch, with a check in its thumb when on; pass the same state as [GroupItem]'s `on`. */
 @Composable
 fun ItemSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, enabled: Boolean = true) = Switch(
     checked,
@@ -117,6 +106,5 @@ fun ItemSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, enabled:
 @Composable
 fun Chevron() = Icon(Lucide.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
 
-/** A row's value on the right (e.g. the version), in the muted colour. */
 @Composable
 fun TrailingValue(text: String) = Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

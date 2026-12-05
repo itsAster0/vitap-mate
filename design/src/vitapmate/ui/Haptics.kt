@@ -13,23 +13,18 @@ import vitapmate.data.Settings
  */
 @Stable
 class Haptics(private val view: View) {
-    /** A tab, segment, chip or day picked. */
     fun tick() = play(if (Build.VERSION.SDK_INT >= 34) H.SEGMENT_TICK else H.CLOCK_TICK)
 
     fun toggle(on: Boolean) = play(if (Build.VERSION.SDK_INT >= 34) (if (on) H.TOGGLE_ON else H.TOGGLE_OFF) else H.CLOCK_TICK)
 
-    /** Something worked: a refresh, a save, an accepted code. */
     fun confirm() = play(if (Build.VERSION.SDK_INT >= 30) H.CONFIRM else H.CONTEXT_CLICK)
 
-    /** Something the student asked for failed. */
     fun reject() = play(if (Build.VERSION.SDK_INT >= 30) H.REJECT else H.LONG_PRESS)
 
-    /** A drag crossed its threshold (pull to refresh). */
     fun threshold() = play(if (Build.VERSION.SDK_INT >= 34) H.GESTURE_THRESHOLD_ACTIVATE else H.CONTEXT_CLICK)
 
     fun longPress() = play(H.LONG_PRESS)
 
-    /** A sheet or dialog opened. */
     fun open() = play(H.CONTEXT_CLICK)
 
     private fun play(constant: Int) {
@@ -43,7 +38,6 @@ fun rememberHaptics(): Haptics {
     return remember(view) { Haptics(view) }
 }
 
-/** One [Haptics.open] when the caller (a sheet) enters composition. */
 @Composable
 fun OpenHaptic() {
     val haptics = rememberHaptics()

@@ -19,7 +19,6 @@ import vitapmate.ui.StatusChip
 import vitapmate.ui.clock
 import vitapmate.ui.nums
 
-/** A day without classes: why (your exam, the calendar's holiday or no-class day, or nothing on your timetable), on that reason's tone. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun FreeDayCard(
@@ -43,7 +42,6 @@ fun FreeDayCard(
         exam != null -> exam.course + if (papers.size > 1) " +${papers.size - 1} more" else ""
         off != null -> off.title.ifBlank { "No classes" }
         d.schedule.isEmpty() -> "No classes"
-        // Your classes that day don't meet (the calendar holds no theory).
         else -> "Free day"
     }
     val eyebrow = when (mark) {

@@ -21,7 +21,6 @@ import vitapmate.core.LogView
 internal object StateDump {
     const val ACTION = "vitapmate.DUMP"
 
-    /** Registers the receiver; [settings] gives the settings' values at dump time. */
     fun register(context: Context, settings: () -> Map<String, Any?>) {
         if (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE == 0) return
         val receiver = object : BroadcastReceiver() {

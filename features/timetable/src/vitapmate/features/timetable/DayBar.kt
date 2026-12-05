@@ -12,11 +12,6 @@ import vitapmate.core.ClassKind
 import vitapmate.core.ClassSlot
 import vitapmate.ui.AppTheme
 
-/**
- * The day's shape on one line: a pill per class (lab or theory colour) along the span from the
- * first class to the last ([span] shares one scale across days), filled up to [minuteNow] (today
- * only) with a marker at it.
- */
 @Composable
 fun DayBar(slots: List<ClassSlot>, minuteNow: Int?, modifier: Modifier = Modifier, span: Pair<Int, Int>? = null) {
     val scheme = MaterialTheme.colorScheme
@@ -34,7 +29,6 @@ fun DayBar(slots: List<ClassSlot>, minuteNow: Int?, modifier: Modifier = Modifie
             val tone = if (slot.kind == ClassKind.LAB) tones.lab else tones.accentTone
             val left = x(slot.start) + 1.dp.toPx()
             val width = maxOf(h, x(slot.end) - x(slot.start) - 2.dp.toPx())
-            // Another day: the solid colour; today: the quiet fill, solid up to now.
             drawRoundRect(if (minuteNow == null) tone.base else tone.subtle, Offset(left, top), Size(width, h), r)
             if (minuteNow != null && minuteNow > slot.start) {
                 val done = ((minuteNow - slot.start) / (slot.end - slot.start).toFloat()).coerceIn(0f, 1f)

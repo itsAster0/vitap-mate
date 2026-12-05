@@ -18,12 +18,6 @@ import vitapmate.ui.formatDay
 import vitapmate.ui.isoWeekday
 import vitapmate.ui.nums
 
-/**
- * Every month holding [days], Monday first. A class day is a [shape] tile, tagged `<tag>.<day>`:
- * outlined until [toneOf] gives it a tone, then on that tone's fill with a border in its base;
- * [corner] draws in it (a mark, a class count) and tapping it calls [onTap]. Other days are faint
- * and can't be tapped.
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun PlanCalendar(

@@ -5,7 +5,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.*
 import androidx.compose.ui.unit.*
 
-/** A card-shaped skeleton, repeated [count] times, for list screens. */
 @Composable
 fun SkeletonList(modifier: Modifier = Modifier, count: Int = 5, height: Dp = 96.dp) {
     Column(modifier) {

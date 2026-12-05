@@ -11,12 +11,6 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.unit.*
 import vitapmate.ui.AppTheme
 
-/**
- * A rounded track with [percent] (0–100) filled in [color], a small gap between the fill and the
- * rest of the [track], and a tick at 75% standing out above and below. The fill springs out from
- * zero when first shown, and to a new value after. With [from], a dot marks where it stands now
- * (the calculator's what-if). [halo] is the colour behind it, ringing the tick and the dot.
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun AttendanceLine(

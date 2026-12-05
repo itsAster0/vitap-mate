@@ -12,7 +12,6 @@ import androidx.compose.ui.unit.dp
 import vitapmate.ui.Space
 import vitapmate.ui.nums
 
-/** Looks like a filled field in [shape] (outlined in red on an [error]); tapping it opens a picker. */
 @Composable
 internal fun PickerField(icon: ImageVector, text: String, error: Boolean, onPress: () -> Unit, modifier: Modifier, shape: Shape) {
     val scheme = MaterialTheme.colorScheme

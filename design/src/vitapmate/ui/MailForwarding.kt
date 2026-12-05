@@ -20,7 +20,6 @@ import vitapmate.observability.Log
 import vitapmate.observability.StateRegistry
 import vitapmate.observability.flow
 
-/** What the sheet says about the last action, in the sheet itself (the toasts sit under it). */
 sealed interface ForwardingFeedback {
     val title: String
     val message: String
@@ -38,21 +37,16 @@ sealed interface ForwardingFeedback {
  * `forwarding`. Never logs the address's keys, codes or mail.
  */
 object MailForwarding {
-    /** Current forwarding state pushed from Rust ([AppStore.view]). */
     val status: Forwarding get() = AppStore.view.forwarding
 
-    /** The student's action running, if any (UI-only spinner state). */
     var busy by mutableStateOf<ForwardingOp?>(null)
         private set
 
-    /** The last action's failure or note, shown in the sheet, which covers the toasts. */
     var feedback by mutableStateOf<ForwardingFeedback?>(null)
         set
 
-    /** Whether the OTP prompt fills in forwarded codes (Rust's `ForwardingUses`). */
     val usableForAutofill get() = status.uses().usableForAutofill
 
-    /** Whether background sync may sign in with forwarded codes (Rust's `ForwardingUses`). */
     val readyForSync get() = status.uses().readyForSync
 
     /** Held by each call into Rust that hits the network: a quiet check never runs beside an action. */
@@ -64,7 +58,6 @@ object MailForwarding {
     // Outlives the sheet: closing it mid-way would drop Rust's call between edge requests, leaving
     // an address made on the edge but not saved here (or not tied to the student), or half removed.
 
-    /** Makes or joins the address; runs on after the sheet closes. */
     fun setUp() {
         AppScope.launch {
             run(ForwardingOp.SETUP) { id -> AppCore.await().forwardingAction(id, ForwardingAction.SET_UP) }
@@ -85,34 +78,28 @@ object MailForwarding {
         }
     }
 
-    /** Marks setup done once Gmail's confirmation arrived; no network. */
     fun markDone() {
         AppScope.launch { write(ForwardingOp.MARK_DONE, ForwardingAction.MARK_DONE) }
     }
 
-    /** The student opened Gmail's confirm link: the sheet moves on to the filter. No network. */
     fun openedConfirm() {
         AppScope.launch { write(ForwardingOp.CONFIRM, ForwardingAction.OPENED_CONFIRM) }
     }
 
-    /** Sets the shown Gmail confirmation aside (another Gmail asked, say). No network. */
     fun ignoreConfirm() {
         AppScope.launch { write(ForwardingOp.IGNORE_CONFIRM, ForwardingAction.IGNORE_CONFIRM) }
     }
 
-    /** Hides the typed-OTP hint until another OTP is typed. No network. */
     fun dismissHint() {
         AppScope.launch { write(ForwardingOp.DISMISS, ForwardingAction.DISMISS_HINT) }
     }
 
-    /** Takes this phone off the address; runs on after the sheet closes. */
     fun turnOff() {
         AppScope.launch {
             run(ForwardingOp.TURN_OFF) { id -> AppCore.await().forwardingAction(id, ForwardingAction.TURN_OFF) }
         }
     }
 
-    /** Deletes the address for every phone on it; runs on after the sheet closes. */
     fun deleteEverywhere() {
         AppScope.launch {
             run(ForwardingOp.DELETE) { id ->
@@ -141,13 +128,11 @@ object MailForwarding {
         }
     }
 
-    /** A note for the sheet (and a toast for when it's closed). */
     fun note(title: String, message: String) {
         feedback = ForwardingFeedback.Note(title, message)
         showToast(title, message)
     }
 
-    /** A failure for the sheet (and a toast for when it's closed). */
     fun failed(title: String, message: String) {
         feedback = ForwardingFeedback.Failed(title, message)
         showToast(title, message)
@@ -175,7 +160,6 @@ object MailForwarding {
         }
     }
 
-    /** [op] as flow `forwarding.<tag>`, after any quiet check; a failure is a toast. */
     private suspend fun run(op: ForwardingOp, call: suspend (String) -> Forwarding): Forwarding? = withContext(Dispatchers.Main.immediate) {
         if (busy != null) return@withContext null
         busy = op

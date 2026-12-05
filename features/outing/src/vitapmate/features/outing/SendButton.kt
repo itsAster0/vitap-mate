@@ -22,12 +22,6 @@ import vitapmate.ui.Button
 import vitapmate.ui.ButtonSize
 import vitapmate.ui.Motion
 
-/**
- * Review, then the send's progress in place. While VTOP answers the button closes into a circle
- * around the morphing loader; on VTOP's yes ([ApplyPhase.Sent]) it turns green, draws a check and
- * rings once; on a refusal or failure it shakes in the danger colour and opens back into the
- * button, the reason showing above. Nothing claims success before VTOP confirms.
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun SendButton(phase: ApplyPhase, onReview: () -> Unit, modifier: Modifier = Modifier) {
@@ -77,7 +71,6 @@ internal fun SendButton(phase: ApplyPhase, onReview: () -> Unit, modifier: Modif
             val ringColor = tones.success.base
             Box(
                 Modifier
-                    // A decaying wobble: three swings, each smaller.
                     .offset { IntOffset((sin(shake.value * 6 * PI).toFloat() * (1 - shake.value) * 9.dp.toPx()).toInt(), 0) }
                     .graphicsLayer { scaleX = pop.value; scaleY = pop.value }
                     .size(width, height)

@@ -57,14 +57,12 @@ object LiveUpdates {
 
     fun supported(): Boolean = Build.VERSION.SDK_INT >= 36
 
-    /** Whether the system shows them as Live updates (the student can turn that off per app). */
     fun promotable(context: Context): Boolean =
         Build.VERSION.SDK_INT >= 36 && context.getSystemService(NotificationManager::class.java).canPostPromotedNotifications()
 
     private fun allowed(context: Context) = supported() && AppStore.flow.value.settings.liveUpdates &&
         context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
-    /** Brings the class update and its alarm in step with the setting and Rust's `now`. */
     suspend fun refresh(context: Context, flowName: String) = flow(flowName) { f -> offMain("live", "class", f) {
         val app = context.applicationContext
         val manager = app.getSystemService(NotificationManager::class.java)
@@ -83,11 +81,10 @@ object LiveUpdates {
         Log.info("live", "class", f, mapOf("showing" to if (exam != null) "exam" else live?.let { if (it.onNow) "now" else "next" } ?: "none"))
     } }
 
-    /** Shows or takes down outing requests as Rust compares them with the last look. */
     suspend fun outings(context: Context, flowName: String) = flow(flowName) { f -> offMain("live", "outings", f) {
         val app = context.applicationContext
         if (!allowed(app)) return@offMain
-        // Older versions kept the last look here; Rust starts afresh.
+        // Remove legacy SharedPreferences state.
         app.deleteSharedPreferences("live")
         val updates = cached(f, "outings") { c -> c.outingUpdates(f) } ?: return@offMain
         val manager = app.getSystemService(NotificationManager::class.java)
@@ -98,11 +95,9 @@ object LiveUpdates {
         }
     } }
 
-    /** [read] on the cache, off the main thread; null (logged) when it fails. */
     private suspend fun <T> cached(f: String, what: String, read: (Core) -> T): T? =
         attempt { withContext(Dispatchers.IO) { read(AppCore.await()) } }.onFailure { Log.warn("live", "$what unavailable: ${it::class.simpleName}", f) }.getOrNull()
 
-    /** Developer → Preview: a class on now (half way, attendance at risk), a paper soon and an approved outing, from made-up data. */
     fun preview(context: Context) {
         val app = context.applicationContext
         if (!allowed(app)) return
@@ -127,11 +122,6 @@ object LiveUpdates {
         )
     }
 
-    /**
-     * The class [c], on now or next, its bar running to its end or start. With its course's
-     * attendance close to 75%, Rust's advice leads the text, the bar and the advice in Android 17's
-     * danger (no class to spare) or caution (one or two) colour.
-     */
     private fun post(context: Context, manager: NotificationManager, c: LiveClass, at: Long) {
         if (Build.VERSION.SDK_INT < 36) return
         val h24 = DateFormat.is24HourFormat(context)
@@ -177,10 +167,6 @@ object LiveUpdates {
         manager.notify(CLASS_ID, n)
     }
 
-    /**
-     * An exam [e]: the bar runs from when it shows (an hour before its start) to its end, with
-     * points at both, the countdown to the start, then to the end; in Android 17's info colour.
-     */
     private fun postExam(context: Context, manager: NotificationManager, e: ExamNow, at: Long) {
         if (Build.VERSION.SDK_INT < 36) return
         val p = e.paper
@@ -232,10 +218,8 @@ object LiveUpdates {
         manager.notify(EXAM_ID, n)
     }
 
-    /** "CB 312": the block, then the room; null when VTOP lists neither. */
     private fun place(slot: ClassSlot): String? = listOf(slot.block, slot.room).filter { it.isNotBlank() }.joinToString(" ").ifEmpty { null }
 
-    /** An outing request: pending (half the bar), approved or rejected (all of it, in Android 17's safe or danger colour). */
     private fun postOuting(context: Context, manager: NotificationManager, key: String, r: OutingRequest) {
         if (Build.VERSION.SDK_INT < 36) return
         val pending = r.standing == OutingStanding.PENDING
@@ -284,10 +268,6 @@ object LiveUpdates {
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
-    /**
-     * Sets the one alarm (this and [ClassMode] share it) for when Rust's `now` next changes, or
-     * cancels it; the receiver redraws both.
-     */
     fun alarm(context: Context, now: Now, at: Long) {
         val alarms = context.getSystemService(AlarmManager::class.java)
         val intent = PendingIntent.getBroadcast(context, 0, Intent(context, LiveUpdateReceiver::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)

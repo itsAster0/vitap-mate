@@ -23,7 +23,6 @@ fun proofStage(): String {
     return if (proving) "Verifying your account…" else "Checking your VTOP sign-in…"
 }
 
-/** A loading indicator over [proofStage]'s text, for a page waiting on the server. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ProofProgress(modifier: Modifier = Modifier) {

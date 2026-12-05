@@ -10,11 +10,9 @@ import vitapmate.ui.Nav
 
 private val defaultNavTabs = listOf("timetable", "attendance", "more")
 
-/** Bar tabs: the saved ids that still exist (core keeps at most 5 and always More). */
 val navTabs: List<String>
     get() = Settings.current.navTabs.filter { id -> tabChoices.any { it.id == id && available(it) } }.ifEmpty { defaultNavTabs }
 
-/** Memoized bar tabs for Compose screens; recomputes only when settings or demo mode changes. */
 @Composable
 fun rememberNavTabs(): List<String> {
     val configured = Settings.current.navTabs
@@ -24,7 +22,6 @@ fun rememberNavTabs(): List<String> {
     }
 }
 
-/** The tab shown as selected: the root, when it is in [navTabs]. */
 val Nav.tab: String? get() = tabIn(navTabs)
 
 @Composable

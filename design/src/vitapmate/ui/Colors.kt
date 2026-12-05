@@ -11,11 +11,8 @@ import kotlin.math.pow
 import kotlin.math.roundToInt
 
 /**
- * The app's colour choices (Settings → Appearance), all on neutral grey surfaces. [primary] seeds
- * buttons, selection and the nav bar; [accent] seeds `AppTheme.tones.accentTone` (what is live or
- * selected in content). [Graphite] is the Flutter app's look: black and white controls, an indigo
- * accent. Every role and tone comes from Material's tonal palettes (HCT) of these seeds, a grey
- * with no chroma for surfaces and fixed seeds for the status tones, precomputed in ColorTables.kt.
+ * App colour palettes on neutral grey surfaces. [primary] seeds controls and the nav bar; [accent]
+ * seeds `AppTheme.tones.accentTone`. Roles and tones are precomputed in ColorTables.kt.
  */
 enum class Palette(val label: String, val primary: Color, val accent: Color) {
     Graphite("Graphite", Color(0xFF3F3F46), Color(0xFF4F46E5)),
@@ -29,10 +26,8 @@ enum class Palette(val label: String, val primary: Color, val accent: Color) {
     }
 }
 
-/** [palette]'s M3 scheme on neutral grey surfaces; [pureBlack] for OLED. */
 fun appColorScheme(dark: Boolean, palette: Palette = Palette.Default, pureBlack: Boolean = false): ColorScheme = schemeOf(palette, dark, dark && pureBlack)
 
-/** The [i]th [Tone] in [hex], a run of RRGGBB triples. */
 private fun toneAt(hex: String, i: Int): Tone {
     fun c(j: Int) = Color(0xFF000000 or hex.substring(j * 6, j * 6 + 6).toLong(16))
     return Tone(c(i * 3), c(i * 3 + 1), c(i * 3 + 2))
@@ -71,10 +66,7 @@ private fun turnedTone(seed: Int, accentHue: Double, dark: Boolean): Tone {
 
 fun ColorScheme.card(dark: Boolean): Color = if (dark) surfaceContainerLow else surfaceContainerLowest
 
-/**
- * forui's neutral roles, read from the M3 scheme so wallpaper colours reach the older components
- * too. New code reads `MaterialTheme.colorScheme` instead.
- */
+/** Neutral colour roles derived from the M3 scheme. */
 @Immutable
 data class AppColors(
     val dark: Boolean,
@@ -142,17 +134,14 @@ data class AppPalette(
 ) {
     companion object {
         /**
-         * [palette]'s tones on [s]. The accent tone sits a step quieter than M3's container tone
-         * (95 light, 25 dark at low chroma) so tints read as a hint on neutral surfaces, like the
-         * Flutter app's. Status colours keep their meaning but lean toward the accent's hue, so
-         * they belong to whichever palette (or wallpaper) is chosen.
+         * [palette]'s tones on [s]. Status colours harmonize toward the accent hue so they match the
+         * chosen palette or wallpaper.
          */
         fun of(s: ColorScheme, dark: Boolean, palette: Palette = Palette.Default): AppPalette {
             val hex = PALETTE_TONES.getValue(palette)[if (dark) 1 else 0]
             return of(s, dark, toneAt(hex, 0), List(4) { toneAt(hex, it + 1) })
         }
 
-        /** The wallpaper's tones on [s] (Android 12+): the accent from the system palette, the status tones turned toward it. */
         @RequiresApi(31)
         fun wallpaper(s: ColorScheme, dark: Boolean, context: Context): AppPalette {
             fun c(id: Int) = Color(context.getColor(id))
@@ -175,5 +164,4 @@ data class AppPalette(
     }
 }
 
-/** New name for the status tones; same object as [AppPalette]. */
 typealias Tones = AppPalette

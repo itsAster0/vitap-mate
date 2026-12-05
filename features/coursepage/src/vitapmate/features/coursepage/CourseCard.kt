@@ -22,14 +22,8 @@ import vitapmate.ui.SectionCard
 import vitapmate.ui.Space
 import vitapmate.ui.tappable
 
-/** Words a course's monogram skips. */
 private val MINOR_WORDS = setOf("and", "of", "the", "to", "in", "for")
 
-/**
- * The course's monogram on a shape and tint picked from its code (the same pairing every time),
- * the code over its title, and one joined row of tonal buttons, one per part (lab in the lab
- * tone): small inner corners, fully rounded outer ends.
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun CourseCard(group: CourseGroup, onOpen: (CoursePart) -> Unit, modifier: Modifier = Modifier) {

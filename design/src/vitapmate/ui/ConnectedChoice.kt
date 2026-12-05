@@ -23,20 +23,8 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.*
 
-/** Side padding of the buttons when a label would not fit the default padding. */
 private val TightPadding = 6.dp
 
-/**
- * One of [options], as M3 Expressive connected toggle buttons sharing the width; the selected one
- * fills with the primary colour and rounds fully. Each button is tagged `<tag>.<key>`. With
- * [iconOnly] the buttons show just the icon (the label is read out) and take only their size.
- * With [labelOnSelected], when the labels don't fit side by side, every button shows its icon and
- * only the selected one adds its label, growing with a spring while the others shrink. Labels never truncate: when space is short the
- * icons drop, then the padding tightens, then the buttons take widths by their labels. [badge]
- * puts a count (when above 0) in a small accent pill after a button's content. The selection is one
- * pill that slides and stretches between buttons; with a pager, pass its live [position] (page plus
- * offset) so the pill follows a swipe.
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun <T> ConnectedChoice(
@@ -83,8 +71,6 @@ fun <T> ConnectedChoice(
         }
         // Labels on every button whenever they fit; icon-only buttons are hard to tell apart.
         val growing = labelOnSelected && icon != null && !even
-        // The buttons draw no container: the row draws each one's track and one primary pill that
-        // slides between them (riding [position] when a pager drives it), like the timetable's week strip.
         val colors = ToggleButtonDefaults.colors()
         val clear = ToggleButtonDefaults.colors(containerColor = Color.Transparent, checkedContainerColor = Color.Transparent)
         val shapes = options.indices.map { i ->
@@ -106,7 +92,6 @@ fun <T> ConnectedChoice(
                     val outline = shapes[i].shape.createOutline(Size(b.width, h), layoutDirection, this)
                     translate(b.left, top) { drawOutline(outline, colors.containerColor, alpha = 1f - pill.covered(i)) }
                 }
-                // An edge between slots lies between those buttons' edges.
                 fun at(x: Float, side: (Rect) -> Float): Float {
                     if (bounds.size == 1) return side(bounds[0])
                     val c = x.coerceIn(0f, bounds.lastIndex.toFloat())

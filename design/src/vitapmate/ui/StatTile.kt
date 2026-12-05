@@ -9,7 +9,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
-/** A number with its label (e.g. "82%" / "Overall"), on the [tone]'s fill or a neutral one. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun StatTile(

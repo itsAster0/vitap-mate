@@ -44,10 +44,8 @@ import vitapmate.ui.UpdatedFooter
 import vitapmate.ui.showToast
 import vitapmate.data.attempt
 
-/** What both lists show. */
 private class Summary(val open: Boolean, val notice: String, val facts: List<OutingFact>, val requests: List<OutingRequest>)
 
-/** [kind]'s page: its rules panel and requests; New request opens its apply sheet. */
 @Composable
 internal fun OutingList(kind: OutingKind) {
     var applying by rememberSaveable(kind) { mutableStateOf(false) }
@@ -67,13 +65,11 @@ internal fun OutingList(kind: OutingKind) {
     }
 }
 
-/** VTOP took the request: say so, then show the list VTOP has now. */
 private fun sent(page: PageHandle<*>, result: OutingResult) {
     showToast("Request sent", result.message)
     AppScope.launch { refreshAfterWrite(page, "apply") }
 }
 
-/** Fetches the list again after a write (sent or maybe sent); never throws. */
 internal suspend fun refreshAfterWrite(page: PageHandle<*>, trigger: String) {
     try {
         page.refresh(trigger)
@@ -82,7 +78,6 @@ internal suspend fun refreshAfterWrite(page: PageHandle<*>, trigger: String) {
     }
 }
 
-/** What a failed write says: VTOP's or the check's words, else the app's text for the failure. */
 internal fun failureOf(e: Throwable, flow: String): String =
     (e as? CoreError.Other)?.reason?.takeIf { it.isNotBlank() } ?: problemOf(e, flow).message
 
@@ -91,7 +86,6 @@ private fun <T> Requests(kind: OutingKind, page: PageHandle<T>, summary: (T) -> 
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val openDetail = LocalOpenDetail.current
-    // Request keys with a cancel or pass on its way; the row stays as it is until VTOP answers.
     var cancelling by remember { mutableStateOf(setOf<String>()) }
     var passLoading by remember { mutableStateOf<String?>(null) }
     var confirm by remember { mutableStateOf<OutingRequest?>(null) }
@@ -178,7 +172,6 @@ private fun <T> Requests(kind: OutingKind, page: PageHandle<T>, summary: (T) -> 
                     }
                     showToast(if (result.done) "Request cancelled" else "Couldn't cancel", result.message)
                 }.onFailure { e -> if (!askedOtp(e)) showToast("Couldn't cancel", failureOf(e, "")) }
-                // Sent or maybe sent: show what VTOP has now, then let the row go.
                 refreshAfterWrite(page, "cancel")
                 cancelling = cancelling - r.key
             }

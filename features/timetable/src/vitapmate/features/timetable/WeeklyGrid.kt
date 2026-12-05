@@ -42,17 +42,6 @@ private val DAY_NAMES = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 
 private class Block(val slot: ClassSlot, val column: Int, val labFat: Boolean)
 
-/**
- * The week as a grid with a column per class day ([classDays], ISO weekdays, plus any working day
- * that follows another day's order), scrolling both ways: the
- * day header stays on top and the hours on the left. It opens on today at the current time
- * (India time). Blocks show code, room, time and as much of the name as fits; tap one to open it
- * ([onOpen]). Holidays are named under their date and Lab FATs tagged on their block. [window]
- * (days from this week's Monday) is null when the days are not known: no dates, no today, no now line.
- *
- * Built for scrolling: one fixed-size [Layout] places every block; the scroll offsets and the
- * clock are read only in placement and draw, so scrolling never recomposes.
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun WeeklyGrid(
@@ -94,7 +83,6 @@ fun WeeklyGrid(
             if (todayIndex < 0) null else blocks.firstOrNull { it.column == todayIndex && it.slot.start <= m && it.slot.end > m }?.slot
         }
     }
-    // What the calendar calls a class day without classes.
     val notes = if (dates == null) emptyMap() else days.associateWith { d ->
         val date = dates[d - 1]
         when (date.mark) {
@@ -107,7 +95,6 @@ fun WeeklyGrid(
     val headerHeight = HEADER + if (notes.isEmpty()) 0.dp else NOTE
     val bottom = LocalContentPadding.current.calculateBottomPadding()
 
-    // Open at the bottom: the grid runs on under the floating nav bar.
     Card(
         modifier.fillMaxSize().padding(start = 4.dp, top = 4.dp, end = 4.dp),
         shape = MaterialTheme.shapes.extraLarge.copy(bottomStart = CornerSize(0.dp), bottomEnd = CornerSize(0.dp)),
@@ -118,7 +105,6 @@ fun WeeklyGrid(
             val gridWidth = dayWidth * days.size
             val viewport = maxWidth - GUTTER
             val density = LocalDensity.current
-            // Open on today, centred, at the current time with an hour above it.
             val horizontal = rememberScrollState(
                 with(density) {
                     if (todayIndex < 0) 0 else (dayWidth * todayIndex - (viewport - dayWidth) / 2).coerceIn(0.dp, max(0.dp, gridWidth - viewport)).roundToPx()
@@ -133,7 +119,6 @@ fun WeeklyGrid(
             )
             val line = scheme.outlineVariant
             Column(Modifier.fillMaxSize()) {
-                // Day header: follows the grid sideways in placement only.
                 Row(Modifier.fillMaxWidth().height(headerHeight)) {
                     Spacer(Modifier.width(GUTTER))
                     Box(Modifier.weight(1f).fillMaxHeight().clipToBounds()) {
@@ -172,7 +157,6 @@ fun WeeklyGrid(
                                 .size(gridWidth, gridHeight + 8.dp)
                                 .drawBehind {
                                     trace("timetable.weekly.draw") {
-                                        // Today's column on the next container step, then the hour lines.
                                         if (todayIndex >= 0) {
                                             drawRoundRect(
                                                 scheme.surfaceContainerHigh,
@@ -182,14 +166,12 @@ fun WeeklyGrid(
                                             )
                                         }
                                         for (m in start..end step 60) drawRect(line, Offset(0f, yOf(m).toPx()), Size(size.width, 1.dp.toPx()))
-                                        // The now line across the week, under the blocks. Reads the clock here only.
                                         val m = istMinute(now.value)
                                         if (todayIndex >= 0 && m in start..end) drawRect(scheme.outline, Offset(0f, yOf(m).toPx() - 0.5.dp.toPx()), Size(size.width, 1.dp.toPx()))
                                     }
                                 }
                                 .drawWithContent {
                                     drawContent()
-                                    // Today's part of the now line, over the blocks, in primary.
                                     val m = istMinute(now.value)
                                     if (todayIndex < 0 || m !in start..end) return@drawWithContent
                                     val y = yOf(m).toPx()
@@ -220,10 +202,6 @@ fun WeeklyGrid(
 
 private fun blockHeight(slot: ClassSlot, yOf: (Int) -> Dp): Dp = max(30.dp, yOf(slot.end) - yOf(slot.start) - 3.dp)
 
-/**
- * 8, 9 … 12, 1, 2 on a 12-hour phone (the grid reads as a school day, no AM/PM noise); 8 … 13, 14
- * on a 24-hour one. With [now] (today is in the grid), the current time sits on the now line.
- */
 @Composable
 private fun HourLabels(start: Int, end: Int, h24: Boolean, yOf: (Int) -> Dp, now: State<Long>?, modifier: Modifier) = Box(modifier) {
     val style = MaterialTheme.typography.labelSmall.nums()
@@ -296,7 +274,6 @@ private fun GridBlock(slot: ClassSlot, labFat: Boolean, live: Boolean, height: D
     val ink = if (live) scheme.surface else scheme.onSurface
     val accent = if (live) scheme.surface else tone.onSubtle
     val muted = if (live) scheme.surface else scheme.onSurfaceVariant
-    // Lines of course name that fit under code, room and time.
     val nameLines = floor((height - 10.dp - 46.dp).value / 12f).toInt()
     fun short(m: Int) = clock(m, h24).substringBefore(' ')
     PressScale(

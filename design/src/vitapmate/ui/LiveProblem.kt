@@ -7,7 +7,6 @@ import androidx.compose.ui.unit.dp
 import vitapmate.core.LiveTopic
 import vitapmate.data.Live
 
-/** Over a screen's loaded data while [topic]'s live watch fails: it may be out of date. */
 @Composable
 fun LiveProblemBanner(topic: LiveTopic, onRetry: () -> Unit) {
     val problem by remember(topic) { Live.problem(topic) }.collectAsState(null)

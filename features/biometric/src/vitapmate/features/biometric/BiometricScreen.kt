@@ -34,17 +34,8 @@ import vitapmate.ui.Space
 import vitapmate.ui.formatDay
 import vitapmate.ui.rememberNow
 
-
-/** The first day the picker offers (the Flutter app's calendar start). */
 private const val FIRST_DAY = 18_262 // 2020-01-01
 
-/**
- * Biometric history (`page.biometric`, log src `ui.biometric`): one day at a time, cached per
- * day in Rust. The last week as chips plus a calendar for older days (up to tomorrow), as the
- * Flutter app. Picking a day shows its saved copy; with Auto Refresh on, a day not over when it
- * was fetched is fetched again (flow `biometric.day`). Only counts are logged, never a time or
- * place.
- */
 @Composable
 fun BiometricScreen() {
     val now by rememberNow()
@@ -110,7 +101,6 @@ fun BiometricScreen() {
     }
 }
 
-/** Today, Yesterday, then five weekdays, then "Pick date" (selected for anything older). */
 @Composable
 private fun DateChips(today: Int, day: Int, onSelect: (Int) -> Unit, onPick: () -> Unit) {
     LazyRow(

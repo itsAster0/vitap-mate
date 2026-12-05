@@ -33,7 +33,6 @@ internal class VtopAssets(cacheDir: File) {
 
     private class Saved(val body: File, val meta: File, val lastModified: String?, val type: String, val checked: Long)
 
-    /** From `shouldInterceptRequest` (a web view thread): the saved file, or null to load it normally. */
     fun serve(request: WebResourceRequest, userAgent: String): WebResourceResponse? {
         val uri = request.url
         if (request.method != "GET" || request.isForMainFrame || !VtopBrowser.isVtop(uri) || uri.query != null) return null
@@ -57,7 +56,6 @@ internal class VtopAssets(cacheDir: File) {
         }
     }
 
-    /** What this page load served, fetched and updated; then starts counting again. */
     fun summary(): Map<String, String> = mapOf(
         "served" to served.getAndSet(0), "fetched" to fetched.getAndSet(0),
         "updated" to updated.getAndSet(0), "failed" to failed.getAndSet(0),
@@ -82,7 +80,6 @@ internal class VtopAssets(cacheDir: File) {
         }
     }
 
-    /** The saved copy, or null (a body whose size doesn't match what was saved is dropped). */
     private fun read(path: String): Saved? {
         val key = key(path)
         val body = File(dir, key)
@@ -97,10 +94,6 @@ internal class VtopAssets(cacheDir: File) {
         return Saved(body, meta, m.optString("lastModified").ifEmpty { null }, m.optString("type"), m.optLong("checked"))
     }
 
-    /**
-     * Asks VTOP for [path] (since [saved]'s date when there is one). The saved copy on a 304, a new
-     * one on a 200, null when VTOP answered anything else or the body came short.
-     */
     private fun fetch(path: String, saved: Saved?, userAgent: String): Saved? {
         val connection = URL(VtopScripts.ORIGIN + path).openConnection() as HttpURLConnection
         try {
@@ -160,7 +153,6 @@ internal class VtopAssets(cacheDir: File) {
         return WebResourceResponse(parts.first(), charset, 200, "OK", mapOf("Cache-Control" to "no-store"), FileInputStream(saved.body))
     }
 
-    /** Past [MAX_BYTES], removes the files served longest ago until under it. */
     private fun trim() {
         val bodies = dir.listFiles { f -> !f.name.endsWith(".json") && !f.name.endsWith(".part") }.orEmpty()
         var total = dir.listFiles().orEmpty().sumOf { it.length() }

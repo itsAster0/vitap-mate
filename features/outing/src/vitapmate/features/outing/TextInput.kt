@@ -12,10 +12,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import vitapmate.ui.nums
 
-/**
- * A one-line field on a filled tile with its [label], at most [max] characters (counted under
- * it, or [error] there in the error colour, with a red outline).
- */
 @Composable
 internal fun TextInput(
     value: String,

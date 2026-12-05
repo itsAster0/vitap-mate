@@ -1,14 +1,12 @@
 package vitapmate.features.timetable
 
 import androidx.compose.animation.Crossfade
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.CalendarX
 import com.composables.icons.lucide.Lucide
 import kotlinx.coroutines.Dispatchers
@@ -43,17 +41,10 @@ import vitapmate.ui.rememberNow
 import vitapmate.data.attempt
 import vitapmate.data.orNull
 
-/** Days read with the timetable: this week, next week (Sunday's grid) and four more to look ahead. */
 private const val WINDOW = 42
 
-/** What the screen draws besides the timetable, from Rust's saved copies (no VTOP request). */
 private class Extra(val days: List<TimetableDay>, val attendance: List<AttendanceCourse>)
 
-/**
- * The timetable page (log src `ui.timetable`, flows `timetable.*`, state dump key `timetable`):
- * [PageScaffold] draws loading, failure, the banner and the age; this draws the agenda or the
- * weekly grid and the class sheet.
- */
 @Composable
 fun TimetableScreen() {
     val page = rememberPage<Timetable>(PageId.Timetable)
@@ -81,12 +72,9 @@ private fun TimetableContent(tt: Timetable) {
     val today by remember { derivedStateOf { istDay(now.value) } }
     val semester = SemesterChoice.selected
     val insights = Settings.current.calculatedInsights
-    // Bumped when the academic calendar arrives, so the days are read again with it.
     var calendars by remember { mutableIntStateOf(0) }
     LaunchedEffect(tt.updatedAt, semester, insights) { if (insights && orNull { AppCore.await().timetableCalendarIfOld(tt.semesterId) } == true) calendars++ }
-    // On a day with one of your papers, the schedule again (a moved venue, seat or time).
     LaunchedEffect(tt.semesterId, today, insights) { if (insights && orNull { AppCore.await().timetableExamsIfExamToday(tt.semesterId) } == true) calendars++ }
-    // Bumped when class histories arrive, so held classes show what VTOP posted.
     var histories by remember { mutableIntStateOf(0) }
     LaunchedEffect(tt.updatedAt, semester, today, calendars, insights) {
         if (insights && Settings.current.autoRefresh && Histories.sync("timetable", tt.semesterId) { c, id -> c.staleAttendanceDetails(id, mondayOf(today), WINDOW) } > 0) histories++
@@ -99,7 +87,6 @@ private fun TimetableContent(tt: Timetable) {
     // One state for the screen's life (not keyed on the semester: a recreated state leaves
     // callbacks held by the pager writing to the old one); a semester switch goes back to today.
     var selectedDay by rememberSaveable { mutableIntStateOf(isoWeekday(today)) }
-    // Weeks from this week's Monday (the strip swipes between them).
     var selectedWeek by rememberSaveable { mutableIntStateOf(0) }
     var daySemester by rememberSaveable { mutableStateOf(semester) }
     LaunchedEffect(semester) {
@@ -158,7 +145,6 @@ private fun TimetableContent(tt: Timetable) {
                     window = ext.days,
                     now = now,
                     h24 = h24,
-                    // The class as it is this week (a Lab FAT shows as one).
                     onOpen = { s -> open(ext.days.getOrNull(s.day)?.classes?.firstOrNull { it.slot == s } ?: DayClass(s, ClassDay.HELD, false, null), "weekly") },
                     modifier = Modifier.testTag("timetable.weekly"),
                 )
@@ -184,7 +170,6 @@ private fun TimetableContent(tt: Timetable) {
     }
 }
 
-/** The days and attendance from Rust's cache; without insights (or on failure) uses the bare timetable (every class held, no cross-page joins). */
 private suspend fun loadExtra(flow: String, tt: Timetable, today: Int, insights: Boolean): Extra {
     val from = mondayOf(today)
     fun bareDays() = (0 until WINDOW).map { i ->

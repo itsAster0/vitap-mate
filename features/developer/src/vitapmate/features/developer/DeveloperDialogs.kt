@@ -7,14 +7,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import vitapmate.core.Core
 import vitapmate.ui.AppDialog
 import vitapmate.ui.PasswordField
 
-/** Which in-app update surface to preview without Google Play. */
 enum class UpdatePreviewKind { AVAILABLE, READY, BLOCKED }
 
-/** Username and password for [DevAction.SetAccount]; the password is never saved in instance state. */
 @Composable
 internal fun CredentialsDialog(onDismiss: () -> Unit, onSave: (String, String) -> Unit) {
     val username = rememberTextFieldState()
@@ -36,7 +33,6 @@ internal fun CredentialsDialog(onDismiss: () -> Unit, onSave: (String, String) -
     }
 }
 
-/** The update screens to preview without Play; each closes the dialog. */
 @Composable
 internal fun UpdatePreviewDialog(onPreview: (UpdatePreviewKind) -> Unit, onDismiss: () -> Unit) = AlertDialog(
     onDismissRequest = onDismiss,

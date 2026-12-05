@@ -7,11 +7,6 @@ import androidx.compose.ui.*
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
 
-/**
- * A card for one section of a screen: optional [title], [subtitle] and trailing [action] over
- * [content]. Card colour on the page (white in light), large [shape] by default, no border;
- * tappable with [onClick].
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun SectionCard(

@@ -10,7 +10,6 @@ import androidx.compose.ui.unit.dp
 import vitapmate.ui.Space
 import vitapmate.ui.Tone
 
-/** A note on a tone's quiet fill with an icon; [extra] goes under the text. */
 @Composable
 internal fun Callout(icon: ImageVector, tone: Tone, text: String, extra: @Composable () -> Unit = {}) {
     Column(Modifier.fillMaxWidth().background(tone.subtle, MaterialTheme.shapes.medium).padding(Space.md)) {

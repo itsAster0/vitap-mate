@@ -69,7 +69,6 @@ import vitapmate.ui.SETTINGS
 import vitapmate.ui.SYNC_HISTORY
 import vitapmate.ui.UPDATES
 
-/** Entry in [NavDisplay]: all bar tabs share [Tabs] (gliding in [HorizontalPager]); pushed screens are [Single]. */
 private sealed interface DisplayEntry {
     val key: String
 
@@ -89,27 +88,22 @@ private sealed interface DisplayEntry {
  */
 private val NoTabNestedScroll = object : NestedScrollConnection {}
 
-/** Snappy, fluid spring for gliding between tabs and settling after a nav-bar scrub. */
 private val TabSlideSpec = spring<Float>(dampingRatio = 0.88f, stiffness = 950f)
 
-/** Fluid full-screen push/pop springs: fast initial launch with velvety deceleration, zero bounce. */
 private val PushSpatial = spring<IntOffset>(dampingRatio = 0.94f, stiffness = 620f)
 private val PushScale = spring<Float>(dampingRatio = 0.94f, stiffness = 620f)
 private val PopSpatial = spring<IntOffset>(dampingRatio = 0.95f, stiffness = 720f)
 private val PopScale = spring<Float>(dampingRatio = 0.95f, stiffness = 720f)
 private val NavBarSpatial = spring<IntOffset>(dampingRatio = 0.92f, stiffness = 700f)
 
-/** Signed in: the screen on top of the back stack, the floating nav bar over it on tab roots. */
 @Composable
 fun Shell(nav: Nav) {
     val tabs = rememberNavTabs()
     val barScroll = rememberNavBarScrollState()
     val scope = rememberCoroutineScope()
-    // Keeps each tab's saveable state (scroll, selections) while another tab is shown.
     val tabStates = rememberSaveableStateHolder()
     val reselect = remember { MutableSharedFlow<Unit>(extraBufferCapacity = 1) }
     val keys by remember(nav) { derivedStateOf { nav.stack.map { it.key } } }
-    // Connected apps' session requests, answered on screen as the server lists them.
     val context = LocalContext.current.applicationContext
     LaunchedEffect(Unit) { Push.follow(context) }
     LaunchedEffect(keys, tabs) {
@@ -117,7 +111,6 @@ fun Shell(nav: Nav) {
         Log.info("ui.shell", "route ${nav.top.key}", fields = mapOf("tab" to nav.tab.orEmpty(), "stack" to keys.joinToString(">")))
         StateRegistry.report("route", mapOf("route" to nav.top.key, "tab" to nav.tab, "stack" to keys, "tabs" to tabs))
     }
-    // The Mess or exams tab picks its page from the exam schedule (read again each time the app comes back) and the clock.
     val messOrExams = MessOrExams.ID in tabs
     LaunchedEffect(messOrExams, Foreground.resumes) {
         if (!messOrExams) return@LaunchedEffect
@@ -127,15 +120,12 @@ fun Shell(nav: Nav) {
             MessOrExams.refresh()
         }
     }
-    // Opening a page sees its changes in the inbox.
     LaunchedEffect(nav.top.key) { pageOpened(nav.top.key) }
-    // The bar's top above the window's bottom, before the scroll offset; NavBarSpace adds it.
     val barTop = remember { mutableIntStateOf(0) }
     LaunchedEffect(barScroll) {
         snapshotFlow { (barTop.intValue - barScroll.offset).roundToInt().coerceAtLeast(0) }.collect { NavBarSpace.px = it }
     }
     DisposableEffect(Unit) { onDispose { NavBarSpace.px = 0 } }
-    // A change notification or a launcher shortcut was tapped: its tab, else its screen.
     val open = LocalOpenRequest.current
     LaunchedEffect(open.screen) {
         val id = open.screen ?: return@LaunchedEffect
@@ -145,7 +135,6 @@ fun Shell(nav: Nav) {
             id == INBOX || featureById(id) != null -> if (nav.top.key != id) nav.push(Route.Screen(id))
         }
     }
-    // Back on a tab other than the first goes to the first, then leaves the app.
     BackHandler(nav.stack.size == 1 && nav.root.key != tabs.first()) { nav.goTab(tabs.first()) }
 
     val activeTabIndex = tabs.indexOf(nav.tab).coerceAtLeast(0)
@@ -157,7 +146,6 @@ fun Shell(nav: Nav) {
     var lastTabs by remember { mutableStateOf(tabs) }
     var lastSyncedTab by remember { mutableIntStateOf(activeTabIndex) }
 
-    // Keep the pager synced with external tab switches (BackHandler, shortcuts, More tiles, tab edits).
     LaunchedEffect(activeTabIndex, tabs) {
         val tabsChanged = tabs != lastTabs
         lastTabs = tabs
@@ -193,7 +181,6 @@ fun Shell(nav: Nav) {
     }
 
     Box(Modifier.fillMaxSize().nestedScroll(barScroll.connection)) {
-        // Depth-ordered z-index keeps the top-most screen above the receding page on both push and pop.
         val depth = (displayStack.size - 1).toFloat()
         NavDisplay(
             backStack = displayStack,

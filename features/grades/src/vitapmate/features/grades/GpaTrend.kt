@@ -19,17 +19,10 @@ import androidx.compose.ui.unit.dp
 import vitapmate.ui.AppTheme
 import vitapmate.ui.nums
 
-/**
- * Session GPAs as a line over a soft fill, a dot and value per session (the latest larger), and the
- * session under each. The first time it shows after launch the line draws itself left to right,
- * each dot popping in as the line reaches it, the fill following and a ring going out from the
- * latest; after that it's simply there.
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun GpaTrend(points: List<Pair<String, Double>>, modifier: Modifier = Modifier) {
     val accent = AppTheme.tones.accent
-    // Rings the dots in the block's fill.
     val hole = AppTheme.tones.accentTone.subtle
     val valueStyle = MaterialTheme.typography.labelMedium.nums(fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
     val measurer: TextMeasurer = rememberTextMeasurer()
@@ -55,11 +48,9 @@ internal fun GpaTrend(points: List<Pair<String, Double>>, modifier: Modifier = M
             val step = size.width / points.size
             val at = points.mapIndexed { i, (_, gpa) -> Offset(step * (i + 0.5f), top + chart * (1 - ((gpa - lo) / (hi - lo)).toFloat())) }
             val span = (at.last().x - at.first().x).coerceAtLeast(1f)
-            // Each dot pops as the line reaches it; the last one as the line ends.
             fun popped(p: Offset) = ((draw.value - (p.x - at.first().x) / span * (1 - DOT_LEAD)) / DOT_LEAD).coerceIn(0f, 1f)
             fun Path.through() = at.forEachIndexed { i, p -> if (i == 0) moveTo(p.x, p.y) else lineTo(p.x, p.y) }
             val line = Path().apply { through() }
-            // The fill runs from the line down to the chart's floor.
             val area = Path().apply {
                 through()
                 lineTo(at.last().x, size.height)
@@ -93,8 +84,6 @@ internal fun GpaTrend(points: List<Pair<String, Double>>, modifier: Modifier = M
     }
 }
 
-/** Whether the trend already drew itself since launch. */
 private var trendDrawn = false
 
-/** The stretch of the line over which each dot pops in. */
 private const val DOT_LEAD = 0.15f

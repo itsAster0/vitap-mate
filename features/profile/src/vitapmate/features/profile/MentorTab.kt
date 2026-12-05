@@ -24,14 +24,12 @@ import vitapmate.ui.copyable
 import vitapmate.ui.Tone
 import vitapmate.ui.UpdatedFooter
 
-/** The mentor tab: new messages first when there are any, then the mentor's card. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun MentorTab(mentor: Mentor?) {
     val messages = mentor?.messages.orEmpty()
     val scheme = MaterialTheme.colorScheme
     val lab = AppTheme.tones.lab
-    // A neutral tone for the empty states' icons.
     val quiet = Tone(scheme.onSurfaceVariant, scheme.surfaceContainerHigh, scheme.onSurface)
     LazyColumn(
         Modifier.fillMaxSize().testTag("profile.mentor"),
@@ -98,7 +96,6 @@ internal fun MentorTab(mentor: Mentor?) {
     }
 }
 
-/** A message as a received bubble: its text, its other columns (date, sender) under it; long press copies. */
 @Composable
 private fun MessageCard(message: MentorMessage, modifier: Modifier = Modifier) = Column(
     modifier.padding(end = 28.dp).fillMaxWidth().clip(RoundedCornerShape(26.dp, 26.dp, 26.dp, 8.dp)).background(AppTheme.colors.card)

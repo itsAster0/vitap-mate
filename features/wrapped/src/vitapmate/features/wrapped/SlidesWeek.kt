@@ -20,12 +20,8 @@ import vitapmate.core.WrappedGrade
 import vitapmate.core.WrappedReport
 import vitapmate.ui.Corners
 
-// The week's timetable graded, and the absences VTOP put down to a missing punch.
-
-/** "4.2" for 252 minutes. */
 private fun hours(minutes: Int) = ((minutes * 10 + 30) / 60).let { "${it / 10}.${it % 10}" }
 
-/** What a part says when it went well, and when it didn't. */
 private fun WrappedFfcs.good(part: WrappedFfcsPart) = when (part) {
     WrappedFfcsPart.EARLY -> if (early == 0) "no 8 AMs" else "few 8 AMs"
     WrappedFfcsPart.GAPS -> "short waits between classes"
@@ -40,11 +36,6 @@ private fun WrappedFfcs.bad(part: WrappedFfcsPart) = when (part) {
     WrappedFfcsPart.FREE_DAYS -> "no day off"
 }
 
-/**
- * FFCS verdict: a grade for the week's timetable from four facts (8 AMs, waiting between
- * classes, lunch kept free, days off), the week drawn with the lunch break, and those facts.
- * Not in a first semester. Flexible.
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
 internal fun ffcsSlide(r: WrappedReport): Slide? {
     val f = r.ffcs?.takeIf { it.week.isNotEmpty() } ?: return null
@@ -107,7 +98,6 @@ internal fun ffcsSlide(r: WrappedReport): Slide? {
     }
 }
 
-/** The week: a row per day from Monday, classes on an hour axis, the lunch break dashed, a day off named. */
 @Composable
 private fun Week(f: WrappedFfcs, modifier: Modifier) {
     val ink = LocalInks.current
@@ -146,10 +136,6 @@ private fun Week(f: WrappedFfcs, modifier: Modifier) {
     }
 }
 
-/**
- * Caught by the machine: absences VTOP put down to a missing punch, a face per absence (filled
- * when a class punch came in time after all), and the courses with the most. Flexible.
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
 internal fun trapsSlide(r: WrappedReport): Slide? {
     val t = r.traps ?: return null
@@ -159,7 +145,6 @@ internal fun trapsSlide(r: WrappedReport): Slide? {
             Label("Caught by the machine")
             Box(Modifier.padding(top = 4.dp)) { BigBeside("${t.trapped}", fits(110f, 92f), "“No punch\nfound”\nabsences", headingSize = fits(24f, 21f)) }
             P("VTOP put ${t.trapped} of your ${count(t.absences, "absence")} down to a missing face scan.", 14f, top = 6)
-            // A face per such absence, as many as fit; those punched in on time filled.
             BoxWithConstraints(Modifier.fillMaxWidth().weight(1f).padding(top = 14.dp).heightIn(min = 34.dp).clipToBounds()) {
                 val cell = 30.dp
                 val perRow = ((maxWidth + 6.dp) / (cell + 6.dp)).toInt().coerceAtLeast(1)

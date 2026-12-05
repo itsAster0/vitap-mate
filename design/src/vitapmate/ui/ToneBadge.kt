@@ -10,11 +10,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
 
-/** The muted tone [ToneBadge] uses when none is given. */
 val neutralTone: Tone
     @Composable get() = AppTheme.colors.run { Tone(mutedForeground, secondary, mutedForeground) }
 
-/** Small uppercase label on a tinted fill, e.g. NOW, LAB, 92%. */
 @Composable
 fun ToneBadge(
     label: String,

@@ -69,7 +69,6 @@ class PageHandle<T> internal constructor(
         attempt { flow("$id.refresh") { f -> watch.await().refresh(f, trigger, user) } }
     }
 
-    /** Re-reads the saved copy without fetching (e.g. a background fetch landed newer data). */
     suspend fun reloadCache() {
         attempt {
             flow("$id.cache") { f ->
@@ -192,7 +191,6 @@ private fun PageState<*>.problem() = when (this) {
     is PageState.Loading -> null
 }
 
-/** Whether a fetch of the page runs: [PageState.Loading], or a ready page refreshing. */
 internal val PageState<*>.fetching: Boolean
     get() = this is PageState.Loading || (this as? PageState.Ready)?.activity is PageActivity.Refreshing
 
@@ -244,12 +242,10 @@ object OtpPrompt {
     /** The prompt the student closed: hidden at once, before Rust hears. */
     private val dismissed = MutableStateFlow<ULong?>(null)
 
-    /** The challenge the sheet shows ([AppStore]'s); null while none is open. */
     val challenge: StateFlow<OtpChallenge?> =
         combine(AppStore.flow, dismissed) { view, closed -> view.otp?.takeIf { it.id != closed } }
             .stateIn(AppScope, SharingStarted.Eagerly, AppStore.flow.value.otp)
 
-    /** Whether a prompt is open. */
     val pending: Boolean get() = challenge.value != null
 
     /**
@@ -279,10 +275,8 @@ object OtpPrompt {
  * timetable's held classes not posted yet.
  */
 object Histories {
-    /** Bumped per course key when its history lands, so an open sheet reads it again. */
     val arrived = mutableStateMapOf<String, Int>()
 
-    /** Clears arrived markers on sign-out or semester switch; call on the main thread. */
     internal fun clear() {
         arrived.clear()
     }

@@ -16,10 +16,6 @@ import vitapmate.ui.formatDay
 import vitapmate.ui.nums
 import vitapmate.ui.labelMediumSemiBold
 
-/**
- * Two attached tiles: the class days left, large, and the next holiday when there is one. Read
- * out as one line: "5 class days left · Next holiday Sat 7 Nov, Deepavali".
- */
 @Composable
 fun Outlook(cal: AcademicCalendar, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme

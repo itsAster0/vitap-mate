@@ -15,20 +15,11 @@ import vitapmate.ui.LocalRoute
 import vitapmate.ui.Route
 import vitapmate.ui.SETTINGS
 
-/** Height the floating nav bar takes at the bottom (bar + its gap), excluding the gesture area. */
 val BarSpace = 96.dp
 
 /** True for tabs inside the shell's horizontal pager, so neighbouring tabs keep the tab bar while sliding in. */
 val LocalIsTabRoot = staticCompositionLocalOf { false }
 
-/**
- * One screen in the shell, over [content] (which gets the padding that clears both bars; it may
- * draw under the floating bar, so lists end with that padding).
- *
- * A tab root has no title (the nav bar names it): a slim bar with [actions] and the account
- * button, which slides away on scroll down like the nav bar. A screen pushed on a tab gets a back
- * arrow and [title]; a feature (from More) keeps the semester and account buttons.
- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ShellPage(
@@ -68,8 +59,6 @@ fun ShellPage(
                     navigationIcon = {
                         IconButton(nav::pop, Modifier.testTag("nav.back")) { Icon(Lucide.ArrowLeft, "Back") }
                     },
-                    // A feature opened from More keeps the tab bar's semester and account buttons, and its
-                    // title shows what runs now (tap: recent activity), like the tab bar's date.
                     actions = {
                         actions()
                         if (feature) {

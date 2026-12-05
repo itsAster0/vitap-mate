@@ -56,7 +56,6 @@ import androidx.compose.foundation.shape.CircleShape
 import vitapmate.ui.Space
 import vitapmate.ui.Corners
 
-/** `ABCDE12345` as the extension shows it. */
 private fun shown(code: String) = "${code.take(5)}-${code.drop(5)}"
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -72,7 +71,6 @@ private fun Sheet(tag: String, onDismiss: () -> Unit, full: Boolean = false, con
     }
 }
 
-/** The name a key goes by in Connected apps and on the approve sheet. */
 @Composable
 private fun KeyNameField(name: String, onName: (String) -> Unit, tag: String, enabled: Boolean = true, onDone: (() -> Unit)? = null) = OutlinedTextField(
     vitapmate.ui.rememberSyncedTextFieldState(name) { onName(it) },
@@ -93,12 +91,6 @@ private const val KEY_NAME_MAX = 60
 @Composable
 private fun Note(text: String) = Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
-/**
- * Pair a browser: Scan QR (Play services' scanner: the code, or a link ending in `#code`) or type
- * the code; then the screen lock, then the key goes to the extension through the edge. An AI app's
- * OAuth sign-in page (`/authorize`) shows a code too: it is named first (`pairApp`), and its key
- * takes the app's name.
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun PairSheet(onDone: () -> Unit, onDismiss: () -> Unit) {
@@ -113,7 +105,6 @@ internal fun PairSheet(onDone: () -> Unit, onDismiss: () -> Unit) {
     }
     var text by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
-    // A code read and checked: what it pairs, waiting for its name.
     var naming by remember { mutableStateOf<Pairing?>(null) }
     var name by remember { mutableStateOf("") }
     val code = pairCode(text)
@@ -205,7 +196,6 @@ internal fun PairSheet(onDone: () -> Unit, onDismiss: () -> Unit) {
     }
 }
 
-/** New MCP key: the outings switch, Create (screen lock), then the key once with the MCP URL. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun NewMcpSheet(onDone: () -> Unit, onDismiss: () -> Unit) {
@@ -276,7 +266,6 @@ private fun Copyable(label: String, value: String, tag: String, onCopy: () -> Un
     }
 }
 
-/** One key: kind, dates, the outings switch (and an AI app's sign-in switch), its last uses, Revoke (asks first). */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun KeySheet(key: AccessKey, onChanged: () -> Unit, onDismiss: () -> Unit) {
@@ -411,7 +400,6 @@ internal fun KeySheet(key: AccessKey, onChanged: () -> Unit, onDismiss: () -> Un
     }
 }
 
-/** The account's last VTOP sign-ins (phones and the server), live, with Clear history (asks first). */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun SignInsSheet(onDismiss: () -> Unit) {
@@ -482,5 +470,4 @@ internal fun SignInsSheet(onDismiss: () -> Unit) {
     }
 }
 
-/** A pairing code read and checked, before its key is named: the AI app behind it, or none for the extension. */
 private class Pairing(val code: String, val app: PairApp?)

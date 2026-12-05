@@ -51,14 +51,12 @@ import vitapmate.ui.Route
 import vitapmate.ui.appColorScheme
 import vitapmate.ui.showToast
 
-/** Settings → Appearance: light/dark, the colours (wallpaper or a palette), the app icon ([AppIcon]) and the nav bar's tabs. */
 @Composable
 fun AppearanceGroup() {
     val nav = LocalNav.current
     val env = LocalSettingsEnv.current
     val haptics = rememberHaptics()
     val s = Settings.current
-    // The page's title names it.
     ListGroup(null) {
         GroupSegment(Modifier.testTag("settings.theme.row")) {
             Label("Theme", Lucide.SunMoon)
@@ -105,7 +103,6 @@ fun AppearanceGroup() {
                 }
             }
         }
-        // Only matters while the app is dark (Dark, or System with the system dark).
         val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
         GroupItem(
             "Pure black",
@@ -214,7 +211,6 @@ private fun pick(choice: String) {
     Log.info("ui.settings", "colors $choice")
 }
 
-/** A segment's heading: an icon in a tonal circle and [text], like a [GroupItem]'s. */
 @Composable
 private fun Label(text: String, icon: ImageVector) = Row(
     Modifier.padding(bottom = 12.dp),
@@ -227,18 +223,15 @@ private fun Label(text: String, icon: ImageVector) = Row(
     Text(text, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
 }
 
-/** A palette in [shape]: its primary on top, a surface below with its accent as a dot. */
 @Composable
 private fun PaletteDot(primary: Color, surface: Color, accent: Color, shape: Shape) = Box(Modifier.size(48.dp).clip(shape).background(surface)) {
     Box(Modifier.fillMaxWidth().size(24.dp).background(primary))
     Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 7.dp).size(10.dp).background(accent, CircleShape))
 }
 
-/** The chosen palette's circle turns into a cookie. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 private val cookieMorph by lazy { Morph(MaterialShapes.Circle, MaterialShapes.Cookie12Sided) }
 
-/** [morph] at [progress], scaled to the size (Material's shapes are in a unit square). */
 private class MorphShape(private val morph: Morph, private val progress: Float) : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
         val path = morph.toPath(progress).asComposePath()
@@ -247,7 +240,6 @@ private class MorphShape(private val morph: Morph, private val progress: Float) 
     }
 }
 
-/** A theme as a tiny screen: its background with three bars (the first in its primary); two schemes split diagonally. */
 @Composable
 private fun ThemePreview(schemes: List<ColorScheme>) = Canvas(Modifier.fillMaxWidth().height(54.dp).clip(RoundedCornerShape(11.dp))) {
     val pad = 8.dp.toPx()
@@ -265,14 +257,12 @@ private fun ThemePreview(schemes: List<ColorScheme>) = Canvas(Modifier.fillMaxWi
     }
 }
 
-/** The chosen mark: a check in a primary circle ringed with the card colour. */
 @Composable
 private fun Check(modifier: Modifier = Modifier) = Box(
     modifier.size(20.dp).background(MaterialTheme.colorScheme.primary, CircleShape).border(2.dp, AppTheme.colors.card, CircleShape),
     Alignment.Center,
 ) { Icon(Lucide.Check, null, Modifier.size(12.dp), tint = MaterialTheme.colorScheme.onPrimary) }
 
-/** One colour choice: [preview], a [ring] (if any) and check when [selected], the [label] under it. */
 @Composable
 private fun Swatch(label: String, tag: String, selected: Boolean, onClick: () -> Unit, ring: Shape? = CircleShape, preview: @Composable () -> Unit) {
     val scheme = MaterialTheme.colorScheme

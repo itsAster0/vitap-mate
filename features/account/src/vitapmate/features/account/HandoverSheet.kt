@@ -38,14 +38,8 @@ import androidx.compose.foundation.shape.*
 import androidx.compose.ui.unit.dp
 import vitapmate.ui.Space
 
-/** How long the "signed in" sheet stays before it closes itself. */
 private const val SENT_CLOSE_MS = 2_500L
 
-/**
- * Rust's active [ConsentAsk.Handover] as the approve sheet: the key that asked and the address it
- * asked from, Deny or Approve, then sending until the server took the session (or why not). Swiping
- * it away is Deny. The server's host sits at the bottom. Test tags `handover.*`.
- */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalComposeUiApi::class)
 @Composable
 fun HandoverSheet() {
@@ -144,7 +138,6 @@ private fun subtitle(shown: ConsentAsk.Handover) = when (val phase = shown.phase
     HandoverSheetPhase.Expired -> "It waited too long. Ask again from ${shown.ask.who}."
 }
 
-/** The key, then the address it asked from (none for an AI app). */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun Details(ask: HandoverAsk, modifier: Modifier = Modifier) {
@@ -209,7 +202,6 @@ private fun DetailRow(icon: ImageVector, label: String, value: String, tag: Stri
     }
 }
 
-/** Time left to answer, as a wavy line that empties. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun Countdown(ask: HandoverAsk, modifier: Modifier = Modifier) {
@@ -263,7 +255,6 @@ private fun Actions(phase: HandoverSheetPhase, modifier: Modifier = Modifier, on
     }
 }
 
-/** "Sent through vmate.aster0.dev", by a small flower. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ServerFooter(server: String, modifier: Modifier = Modifier) {

@@ -35,7 +35,6 @@ import vitapmate.ui.Tone
 import vitapmate.ui.nums
 import vitapmate.ui.tappable
 
-/** A phone number, email or WhatsApp: tap calls, writes or opens the chat; long press or the button copies. */
 @Composable
 internal fun ContactRow(contact: Contact, modifier: Modifier = Modifier, tone: Tone = AppTheme.tones.accentTone) {
     val uri = LocalUriHandler.current
@@ -52,10 +51,6 @@ internal fun ContactRow(contact: Contact, modifier: Modifier = Modifier, tone: T
     }
 }
 
-/**
- * A segment row: [icon] in [tone]'s circle, [text], and with [copy] a copy button; long press
- * copies too and a tap runs [onTap].
- */
 @Composable
 internal fun InfoRow(icon: ImageVector, tone: Tone, copy: String?, modifier: Modifier = Modifier, onTap: (() -> Unit)? = null, text: @Composable ColumnScope.() -> Unit) {
     val copier = rememberCopy()
@@ -74,7 +69,6 @@ internal fun InfoRow(icon: ImageVector, tone: Tone, copy: String?, modifier: Mod
     }
 }
 
-/** A label and its value side by side, or stacked when the value is long; Aadhaar masked until tapped. */
 @Composable
 internal fun FieldRow(field: Field, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
@@ -105,7 +99,6 @@ internal fun FieldRow(field: Field, modifier: Modifier = Modifier) {
     }
 }
 
-/** Every field by group, the group titles small in the accent. */
 @Composable
 internal fun Fields(groups: List<FieldGroup>) {
     groups.forEachIndexed { i, group ->
@@ -121,10 +114,6 @@ internal fun Fields(groups: List<FieldGroup>) {
     }
 }
 
-/**
- * A tappable [label] segment (with [count] in a badge while closed) that shows or hides [content]
- * as the next segment with a spring. [header] is a section's title; otherwise a "More" link in [accent].
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun Expandable(label: String, tag: String, count: Int? = null, header: Boolean = true, accent: Color = AppTheme.tones.accent, content: @Composable () -> Unit) {
@@ -164,5 +153,4 @@ internal fun Expandable(label: String, tag: String, count: Int? = null, header: 
     }
 }
 
-/** Everything but the last four characters hidden. */
 private fun masked(value: String) = if (value.length <= 4) value else "•".repeat(value.length - 4) + value.takeLast(4)

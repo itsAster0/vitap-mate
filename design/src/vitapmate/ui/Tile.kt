@@ -12,11 +12,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 
-/**
- * A big square segment of a [ListGroup], two to a row (Connected apps' Add, Server's session and
- * password): [icon] in [shape] at the top, [title] and [text] at the bottom, then [action] (a
- * button); [primary] fills it.
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun Tile(

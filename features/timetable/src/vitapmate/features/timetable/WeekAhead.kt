@@ -21,11 +21,6 @@ import vitapmate.ui.nums
 
 private class AheadRow(val date: Int, val till: Int?, val title: String, val detail: String?, val tone: Tone?, val slots: List<ClassSlot>)
 
-/**
- * The seven days after a free day [from], one row each: your classes on a shared time scale, or
- * what the calendar calls the day (a run of the same day off on one row). A row in the week
- * strip opens that day ([onOpen] gives null for the others).
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun WeekAhead(from: Int, days: (Int) -> TimetableDay?, onOpen: (Int) -> (() -> Unit)?, h24: Boolean) {
@@ -58,7 +53,6 @@ fun WeekAhead(from: Int, days: (Int) -> TimetableDay?, onOpen: (Int) -> (() -> U
             val mark = day?.mark
             val named = mark == CalendarMark.HOLIDAY || mark == CalendarMark.NO_CLASSES || mark == CalendarMark.EXAM
             val title = if (named) day.title.orEmpty().ifBlank { "No classes" } else "No classes"
-            // A run of the same day off is one row.
             val prev = rows.lastOrNull()
             if (prev != null && prev.slots.isEmpty() && prev.title == title && date - 1 == (prev.till ?: prev.date)) {
                 rows[rows.lastIndex] = AheadRow(prev.date, date, title, prev.detail, prev.tone, emptyList())
@@ -86,7 +80,6 @@ fun WeekAhead(from: Int, days: (Int) -> TimetableDay?, onOpen: (Int) -> (() -> U
         }
         if (till != tail.date) rows[rows.lastIndex] = AheadRow(tail.date, till, tail.title, tail.detail, tail.tone, emptyList())
     }
-    // Every day's bar on the same clock, so the days compare at a glance.
     val classRows = rows.filter { it.slots.isNotEmpty() }
     val span = if (classRows.isEmpty()) null else classRows.minOf { r -> r.slots.minOf { it.start } } to classRows.maxOf { r -> r.slots.maxOf { it.end } }
     val scheme = MaterialTheme.colorScheme

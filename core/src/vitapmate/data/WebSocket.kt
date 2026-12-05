@@ -38,7 +38,7 @@ internal const val OP_CLOSE = 0x8
 internal const val OP_PING = 0x9
 internal const val OP_PONG = 0xA
 
-/** Connecting, and the server's answer to the upgrade (the timeouts the chat had before). */
+/** Connect and HTTP upgrade response timeout (ms). */
 private const val CONNECT_MS = 10_000
 private const val HANDSHAKE_READ_MS = 10_000
 
@@ -66,18 +66,14 @@ private const val OUTBOX_CAPACITY = 256
 /** Maximum number of status + header lines accepted in an HTTP upgrade response. */
 private const val MAX_HEADER_LINES = 128
 
-/** One frame as read: unmasked [payload]. */
 internal class Frame(val fin: Boolean, val opcode: Int, val payload: ByteArray)
 
-/** The server answered the upgrade with [code] instead of 101, and [body] (at most 8 KB). */
 internal class Refused(val code: Int, val body: ByteArray = ByteArray(0)) : ProtocolException("HTTP $code")
 
-/** What happens to a [WebSocket], on its reader coroutine. */
 internal interface SocketEvents {
     fun opened()
     fun text(text: String)
     fun binary(data: ByteArray) = Unit
-    /** Once, last: why it closed. A refused upgrade comes as [Refused] first. */
     fun closed(reason: String, refused: Refused? = null)
 }
 
@@ -128,7 +124,6 @@ internal class WebSocket(
         }
     }
 
-    /** Queues our close frame, the last one; false when closing already. */
     private fun startClose(): Boolean {
         if (!closing.compareAndSet(false, true)) return false
         outbox.trySend(masked(OP_CLOSE, byteArrayOf((1000 shr 8).toByte(), 1000.toByte())))
@@ -194,7 +189,6 @@ internal class WebSocket(
         if (!HttpsURLConnection.getDefaultHostnameVerifier().verify(host, session)) throw SSLPeerUnverifiedException("hostname")
     }
 
-    /** Reads frames until a close frame (answered, then waited for) or a failure; the close reason. */
     private suspend fun read(input: InputStream): String {
         val message = ByteArrayOutputStream()
         var type: Int? = null
@@ -233,7 +227,6 @@ internal class WebSocket(
     }
 }
 
-/** One frame: FIN, [opcode], the length in 7, 16 or 64 bits, then [payload] masked with [mask] when given (a client's frames are). */
 internal fun frame(opcode: Int, payload: ByteArray, mask: ByteArray? = null, fin: Boolean = true): ByteArray {
     val out = ByteArrayOutputStream(payload.size + 14)
     out.write((if (fin) 0x80 else 0) or opcode)
@@ -255,7 +248,6 @@ internal fun frame(opcode: Int, payload: ByteArray, mask: ByteArray? = null, fin
     return out.apply { write(payload.xor(mask)) }.toByteArray()
 }
 
-/** The next frame from [input], unmasked; checks the reserved bits and control frames' rules. */
 internal fun readFrame(input: InputStream, maxMessage: Int = MAX_MESSAGE): Frame {
     val data = DataInputStream(input)
     val b0 = data.readUnsignedByte()
@@ -277,7 +269,6 @@ internal fun readFrame(input: InputStream, maxMessage: Int = MAX_MESSAGE): Frame
 
 private fun ByteArray.xor(mask: ByteArray) = ByteArray(size) { (this[it].toInt() xor mask[it % 4].toInt()).toByte() }
 
-/** The HTTP/1.1 upgrade request for [url] with [key] and [headers]. */
 internal fun upgradeRequest(url: URI, key: String, headers: List<Pair<String, String>> = emptyList()): String {
     for ((name, value) in headers) {
         if (name.isEmpty() || ':' in name || '\r' in name || '\n' in name || '\r' in value || '\n' in value) {
@@ -291,14 +282,12 @@ internal fun upgradeRequest(url: URI, key: String, headers: List<Pair<String, St
         "Sec-WebSocket-Key: $key\r\nSec-WebSocket-Version: 13\r\n$extra\r\n"
 }
 
-/** A refusal's body: its Content-Length's worth, at most 8 KB; empty when it says none. */
 internal fun readBody(head: List<String>, input: InputStream): ByteArray {
     val length = head.firstOrNull { it.startsWith("content-length:", ignoreCase = true) }
         ?.substringAfter(':')?.trim()?.toIntOrNull()?.coerceIn(0, 8192) ?: return ByteArray(0)
     return runCatching { DataInputStream(input).let { data -> ByteArray(length).also(data::readFully) } }.getOrDefault(ByteArray(0))
 }
 
-/** The response's status line and headers, up to the blank line, leaving the frames after it in [input]. */
 internal fun readHead(input: InputStream): List<String> {
     val lines = mutableListOf<String>()
     val line = StringBuilder()
@@ -318,7 +307,6 @@ internal fun readHead(input: InputStream): List<String> {
     }
 }
 
-/** Throws unless [head] is a 101 upgrade to websocket that answers [key]; a refusal carries its body from [input]. */
 internal fun checkUpgrade(head: List<String>, key: String, input: InputStream? = null) {
     val code = head.firstOrNull()?.split(' ')?.getOrNull(1)?.toIntOrNull() ?: throw ProtocolException("bad status line")
     if (code != 101) throw Refused(code, input?.let { readBody(head, it) } ?: ByteArray(0))
@@ -329,6 +317,5 @@ internal fun checkUpgrade(head: List<String>, key: String, input: InputStream? =
     if (headers["sec-websocket-accept"] != accept(key)) throw ProtocolException("bad Sec-WebSocket-Accept")
 }
 
-/** The Sec-WebSocket-Accept a server must answer [key] with. */
 internal fun accept(key: String): String =
     Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-1").digest((key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").encodeToByteArray()))

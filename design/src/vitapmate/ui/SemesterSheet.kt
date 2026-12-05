@@ -27,10 +27,6 @@ import vitapmate.core.Semester
 import vitapmate.data.Problem
 import androidx.compose.material3.IconButton
 
-/**
- * Picks the semester pages show (Settings → Account → Semester, the season icon in the bar):
- * [SemesterList] in a sheet, with a refresh.
- */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun SemesterSheet(
@@ -63,7 +59,6 @@ fun SemesterSheet(
     }
 }
 
-/** VTOP's [semesters] in its order (newest first), grouped by academic year; [selected] is ticked. */
 @Composable
 fun SemesterList(
     semesters: List<Semester>,
@@ -133,7 +128,6 @@ private fun SemesterRow(semester: Semester, selected: Boolean, onClick: () -> Un
     }
 }
 
-/** Snowflake, leaf or sun for a semester's season; a calendar otherwise. */
 fun seasonIcon(season: String): ImageVector = when (season.lowercase()) {
     "fall" -> Lucide.Leaf
     "winter" -> Lucide.Snowflake
@@ -141,6 +135,5 @@ fun seasonIcon(season: String): ImageVector = when (season.lowercase()) {
     else -> Lucide.Calendar
 }
 
-/** "Fall 2025-26": VTOP's name without "Semester"; the full name when it has another shape. */
 fun shortSemesterName(semester: Semester): String =
     if (semester.year.isEmpty()) semester.name else "${semester.season} ${semester.year}"

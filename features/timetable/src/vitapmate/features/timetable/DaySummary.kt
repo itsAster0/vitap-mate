@@ -23,18 +23,12 @@ import vitapmate.core.DayClass
 import vitapmate.ui.AppTheme
 import vitapmate.ui.nums
 
-/**
- * The card once the day's classes are over: the title beside the class count in a cookie, a track
- * with one capsule per class in class order, coloured and marked by its posted attendance (dim
- * until VTOP posts it, amber for a Lab FAT), and the counts as chips.
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun DaySummary(classes: List<DayClass>, labFats: Set<DayClass>, isToday: Boolean, showPosted: Boolean = true) {
     val scheme = MaterialTheme.colorScheme
     val tones = AppTheme.tones
     val pending = scheme.surfaceContainerHighest
-    // Fill and icon per class; the icon is on the surface colour (dark on light tones in dark mode).
     val marks = classes.map { c ->
         if (c in labFats) Triple(tones.warning.base, Lucide.FlaskConical, scheme.surface) else when (c.posted) {
             null -> Triple(pending, Lucide.Ellipsis, scheme.onSurfaceVariant)
@@ -75,7 +69,6 @@ fun DaySummary(classes: List<DayClass>, labFats: Set<DayClass>, isToday: Boolean
                 }
             }
             if (showPosted && marks.isNotEmpty()) BoxWithConstraints(Modifier.padding(top = 16.dp, bottom = 14.dp)) {
-                // Narrower capsules (8+ classes on a small phone) take a smaller gap and icon.
                 val gap = if (maxWidth / marks.size < 32.dp) 2.dp else 3.dp
                 val icon = min(18.dp, maxWidth / marks.size - gap - 8.dp)
                 Row(

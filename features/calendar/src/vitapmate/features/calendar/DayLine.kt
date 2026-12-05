@@ -16,10 +16,6 @@ import vitapmate.ui.formatDay
 import vitapmate.ui.neutralTone
 import vitapmate.ui.nums
 
-/**
- * The tapped day and, under it, what VTOP lists for it: "Thu 5 Nov" / "Instructional Day (LAB FAT)",
- * on its mark's fill (neutral without one), with how far off it is from [today].
- */
 @Composable
 fun DayLine(day: CalendarDay, today: Int, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme

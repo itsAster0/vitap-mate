@@ -54,28 +54,20 @@ import vitapmate.ui.is24Hour
 import vitapmate.ui.monthName
 import vitapmate.ui.showToast
 
-/** What the mess import reads: a picked or [shared] file not in Docs yet, or a document already there. */
 internal sealed interface MessFile {
     data class Picked(val uri: Uri, val shared: Boolean) : MessFile
 
     data class Saved(val doc: Doc) : MessFile
 }
 
-/**
- * The one way a mess menu is added: from the Mess screen and tab, Docs, a long press on a
- * document, or a file shared from another app. Nothing is copied into Docs until the student
- * saves (or keeps the file there).
- */
 object MessImport {
     internal var file by mutableStateOf<MessFile?>(null)
     internal var picking by mutableStateOf(false)
 
-    /** Opens the file picker, then the import sheet. */
     fun pick() {
         picking = true
     }
 
-    /** A file another app shared with, or opened in, Vitap Mate. */
     fun shared(uri: Uri) {
         file = MessFile.Picked(uri, shared = true)
     }
@@ -85,7 +77,6 @@ object MessImport {
     }
 }
 
-/** The import's picker and sheet, drawn once by the app; [onShared] runs after a shared file is saved as the menu. */
 @Composable
 fun MessImportHost(onShared: () -> Unit) {
     // Outlives the sheet: a save carries on after it closes.
@@ -105,10 +96,8 @@ fun MessImportHost(onShared: () -> Unit) {
     MessImport.file?.let { file -> key(file) { MessImportSheet(file, scope, onShared) { MessImport.file = null } } }
 }
 
-/** What the sheet has read: the file staged in the cache (a picked one), its sheets and Rust's preview. */
 private class Read(val staged: Docs.Staged?, val tables: List<MessTable>?, val preview: MessPreview)
 
-/** A blocking issue, else null (an old month can still be saved). */
 private val MessPreview.blocking: MessIssue? get() = issue?.takeIf { sheets.isEmpty() }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -121,7 +110,6 @@ private fun MessImportSheet(file: MessFile, scope: CoroutineScope, onShared: () 
     val shared = file is MessFile.Picked && file.shared
     DisposableEffect(Unit) { onDispose { if (!handedOver) read?.staged?.file?.let { AppScope.launch { offMain("docs", "staged delete") { it.delete() } } } } }
 
-    /** Saves the file into Docs (a picked one) and, with [asMenu], makes it the menu with [tables] and [sheet]. */
     fun finish(asMenu: Boolean, tables: List<MessTable>?, sheet: String?) {
         val r = read ?: return
         handedOver = true
@@ -164,7 +152,6 @@ private fun MessImportSheet(file: MessFile, scope: CoroutineScope, onShared: () 
             }
         }.onSuccess { r ->
             read = r
-            // A shared file that isn't a menu goes into Docs as it is.
             if (shared && r.preview.blocking != null) finish(asMenu = false, tables = null, sheet = null)
         }.onFailure { e ->
             Log.warn(SRC, "mess import unreadable: ${e::class.simpleName}")
@@ -197,7 +184,6 @@ private fun MessImportSheet(file: MessFile, scope: CoroutineScope, onShared: () 
     }
 }
 
-/** The menu as it would be: month, which mess, a sample meal, the timings; saved only on Save. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Preview(preview: MessPreview, onCancel: () -> Unit, onSave: (sheet: String?) -> Unit) {
@@ -236,7 +222,6 @@ private fun Preview(preview: MessPreview, onCancel: () -> Unit, onSave: (sheet: 
             icon = { kindIcon(preview.sheets[it].kind) },
         )
     }
-    // A sample meal, so the student sees it reads right.
     val window = MessTimings.windows[meal.ordinal]
     val day = if (preview.sampleToday) "Today" else if (month != null) formatDay(epochDay(preview.year, month, sheet.sampleDay), "d MMMM") else "Day ${sheet.sampleDay}"
     Column(Modifier.fillMaxWidth().padding(top = Space.lg).background(scheme.surfaceContainerHigh, MaterialTheme.shapes.extraLarge).padding(Space.lg).testTag("mess.import.sample")) {
@@ -287,7 +272,6 @@ private fun kindIcon(kind: MessKind) = when (kind) {
     MessKind.VEG -> Lucide.Leaf
 }
 
-/** Why the file isn't a menu to read, and what the student can do instead. */
 @Composable
 private fun Problem(issue: MessIssue, isPhoto: Boolean, onAnother: () -> Unit, onKeep: () -> Unit, onShowAsMenu: () -> Unit) {
     val scheme = MaterialTheme.colorScheme

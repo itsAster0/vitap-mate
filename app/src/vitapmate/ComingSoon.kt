@@ -7,7 +7,6 @@ import com.composables.icons.lucide.Construction
 import com.composables.icons.lucide.Lucide
 import vitapmate.ui.EmptyView
 
-/** A feature that isn't built yet. */
 @Composable
 fun ComingSoon(id: String) {
     val feature = featureById(id)

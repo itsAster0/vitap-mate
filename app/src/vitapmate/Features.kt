@@ -26,7 +26,6 @@ import vitapmate.ui.INSPECTOR
 import vitapmate.ui.MORE
 import vitapmate.ui.SETTINGS
 
-/** More's sections, three features to a row. */
 val featureGroups: List<Pair<String, List<Feature>>> = listOf(
     "Classes" to listOf(timetableFeature, attendanceFeature, coursePageFeature),
     "Exams and results" to listOf(examsFeature, marksFeature, gradesFeature),
@@ -41,21 +40,18 @@ val featureGroups: List<Pair<String, List<Feature>>> = listOf(
  */
 val features: List<Feature> = featureGroups.flatMap { it.second } + wrappedFeature
 
-/** Screens the shell itself provides; they can be tabs too. Their content is drawn by [Shell]. */
 val builtIns: List<Feature> = listOf(
     Feature(MORE, "More", Lucide.LayoutGrid) {},
     Feature(SETTINGS, "Settings", Lucide.Settings) {},
     Feature(INSPECTOR, "Inspector", Lucide.SquareActivity) {},
 )
 
-/** What can be a tab: features first, then [MessOrExams] (named for both in the tab picker), then the built-ins. */
 val tabChoices: List<Feature> = features.filterNot { it.fullScreen } +
     Feature(MessOrExams.ID, "Mess or exams", Lucide.Utensils) {} + builtIns.filter { it.id != INSPECTOR }
 
 /** Need a real VTOP session or the server: hidden for the demo account ([AppStore.view.account.demo]). */
 val notInDemo = setOf(vtopFeature.id)
 
-/** Whether [f] is offered to this account. */
 fun available(f: Feature): Boolean = !(AppStore.view.account.demo && f.id in notInDemo)
 
 fun featureById(id: String): Feature? = if (id == MessOrExams.ID) MessOrExams.feature else (features + builtIns).firstOrNull { it.id == id }

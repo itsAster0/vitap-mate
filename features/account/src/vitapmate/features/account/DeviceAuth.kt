@@ -14,7 +14,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import vitapmate.observability.Log
 
-/** Asks for the phone's lock (biometric or PIN/pattern/password) before [onPassed]; cancelling runs nothing. */
 fun interface DeviceAuth {
     fun confirm(title: String, onPassed: () -> Unit)
 }

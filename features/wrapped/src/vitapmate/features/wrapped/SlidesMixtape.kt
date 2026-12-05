@@ -17,8 +17,6 @@ import vitapmate.core.WrappedMixtape
 import vitapmate.core.WrappedMixtapeTone
 import vitapmate.core.WrappedReport
 
-// The semester as a five-track tape.
-
 private fun WrappedMixtapeTone.ink() = when (this) {
     WrappedMixtapeTone.WARNING -> Ink.Warning
     WrappedMixtapeTone.ACCENT -> Ink.Accent
@@ -27,10 +25,8 @@ private fun WrappedMixtapeTone.ink() = when (this) {
     WrappedMixtapeTone.DANGER -> Ink.Danger
 }
 
-/** The album cover, its tracks and runtime. Flexible; with Hide grades the tape without the grade tracks. */
 internal fun mixtapeSlide(r: WrappedReport): Slide? {
     val tape = r.mixtape?.takeIf { it.tracks.isNotEmpty() } ?: return null
-    /** The tape [p] leaves: without the grade tracks, the hostel and outing ones, or both. */
     fun of(p: Privacy) = when {
         p.grades && p.hostel -> r.mixtapeWithoutEither
         p.grades -> r.mixtapeWithoutGrades
@@ -85,7 +81,6 @@ internal fun mixtapeSlide(r: WrappedReport): Slide? {
                             Text(track.title, color = if (now) ink.shape else ink.text, style = type(15.5f, 800, -0.025f, 1.12f), maxLines = 2, overflow = TextOverflow.Ellipsis)
                             Text(track.statLine, Modifier.padding(top = 1.dp), color = ink.text.copy(alpha = 0.78f), style = type(12f, 600, 0f, 1.25f), maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
-                        // On the title's first line.
                         Text(track.duration, Modifier.padding(top = 1.dp), color = ink.text.copy(alpha = 0.85f), style = type(13f, 700, 0f, 1.2f), maxLines = 1)
                     }
                 }
@@ -94,7 +89,6 @@ internal fun mixtapeSlide(r: WrappedReport): Slide? {
     }
 }
 
-/** Three bars; moving on screen, still in a share image. */
 @Composable
 private fun Equalizer(animate: Boolean, color: Color) {
     val levels = if (animate) {
@@ -108,15 +102,10 @@ private fun Equalizer(animate: Boolean, color: Color) {
     }
 }
 
-/**
- * The cover: the stamp and four theme shapes whose places and sizes come from the tape's seed, so
- * each student's cover differs but stays the same; the lead shape in the cover's tone.
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun Cover(t: WrappedMixtape, size: Dp, modifier: Modifier) {
     val seed = t.coverSeed
-    /** A fraction from 0 to 1 out of the seed's bits from [at]. */
     fun part(at: Int) = ((seed shr at) and 0xFFu).toInt() / 255f
     val lead = t.coverTone.ink()
     val others = listOf(Ink.Success, Ink.Warning, Ink.Danger, Ink.Lab, Ink.Accent).filter { it != lead }

@@ -14,7 +14,6 @@ import vitapmate.ui.Tone
 import vitapmate.ui.formatDay
 import vitapmate.ui.nums
 
-/** "MON 10 AUG", how far off (Today in danger, Tomorrow in warning, In 3 days in the accent), and the day's count. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun DayHeader(day: Int, today: Int, count: Int, modifier: Modifier = Modifier) {
@@ -39,7 +38,6 @@ internal fun DayHeader(day: Int, today: Int, count: Int, modifier: Modifier = Mo
     }
 }
 
-/** The weekday over the day number in [tone]'s fill (a day header, a written paper). */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun DateBlock(day: Int, tone: Tone, modifier: Modifier = Modifier) {

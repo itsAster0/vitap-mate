@@ -57,13 +57,8 @@ object BackgroundSync {
     private const val OLD_CHANNEL = "changes"
     private val debugRegistered = AtomicBoolean(false)
 
-    /**
-     * Whether it can be turned on: OTP auto-fill is set up and ready; for mail forwarding, an OTP
-     * got through or Gmail's confirmation arrived (the student may also mark setup done).
-     */
     fun available(): Boolean = OtpAutofill.state.backgroundSyncAvailable()
 
-    /** Schedules or cancels the job to match the settings; call after any of them changes. */
     fun apply(context: Context) {
         val work = WorkManager.getInstance(context)
         val settings = AppStore.flow.value.settings
@@ -79,14 +74,12 @@ object BackgroundSync {
         work.enqueueUniquePeriodicWork(WORK, ExistingPeriodicWorkPolicy.UPDATE, request)
     }
 
-    /** When WorkManager plans the next scheduled run (epoch ms), or null when none is planned. */
     suspend fun nextRunAt(context: Context): Long? = withContext(Dispatchers.IO) {
         // The Flow, not the ListenableFuture: Guava (with AppFunctions) hides that class from the compiler.
         WorkManager.getInstance(context).getWorkInfosForUniqueWorkFlow(WORK).first()
             .firstOrNull { !it.state.isFinished }?.nextScheduleTimeMillis?.takeIf { it in 1 until Long.MAX_VALUE }
     }
 
-    /** One run now, as a scheduled one would (Developer → Run background sync now). */
     fun runNow(context: Context) {
         WorkManager.getInstance(context).enqueueUniqueWork(
             "${WORK}_now",
@@ -117,7 +110,6 @@ object BackgroundSync {
         if (Build.VERSION.SDK_INT >= 33) app.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED) else app.registerReceiver(receiver, filter)
     }
 
-    /** A sample change through [notify] (Developer → Show a test notification). */
     fun notifyTest(context: Context) {
         notify(
             context,
@@ -153,7 +145,6 @@ object BackgroundSync {
         val seen = PendingIntent.getBroadcast(context, 0, Intent(context, SeenReceiver::class.java), PendingIntent.FLAG_IMMUTABLE)
         for ((kind, list) in changes.groupBy { it.kind }) {
             val title = if (list.size == 1) list[0].title else "${list.size} ${pluralLabelOf(kind)}"
-            // One change: its text in full; several: a line each.
             val style = if (list.size == 1) NotificationCompat.BigTextStyle().bigText(list[0].body)
             else NotificationCompat.InboxStyle().also { s -> list.take(6).forEach { s.addLine("${it.title} · ${it.body}") } }
             val page = pageOf(kind)
@@ -191,7 +182,6 @@ private fun pluralLabelOf(kind: ChangeKind) = when (kind) {
     ChangeKind.CALENDAR -> "calendar updates"
 }
 
-/** A change notification's "Mark as seen": every change counts as seen, and the notifications go. */
 class SeenReceiver : android.content.BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val pending = goAsync()

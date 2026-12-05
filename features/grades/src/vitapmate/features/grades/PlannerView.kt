@@ -22,7 +22,6 @@ import com.composables.icons.lucide.History
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Minus
 import com.composables.icons.lucide.Plus
-import kotlinx.coroutines.launch
 import vitapmate.core.Core
 import vitapmate.core.GpaPlan
 import vitapmate.core.GradeHistory
@@ -31,7 +30,6 @@ import vitapmate.core.TargetOutlook
 import vitapmate.core.planGpa
 import vitapmate.data.SemesterChoice
 import vitapmate.data.coreFlow
-import vitapmate.observability.Log
 import vitapmate.observability.logAction
 import vitapmate.ui.AppTheme
 import vitapmate.ui.Button
@@ -46,11 +44,6 @@ import vitapmate.ui.tappable
 import vitapmate.data.attempt
 import vitapmate.ui.labelMediumSemiBold
 
-/**
- * The GPA planner: planned courses (this semester's from the saved timetable to start) give the
- * semester GPA; with the CGPA and credits so far (from [history], editable) the CGPA after it and
- * the semester GPA a target needs. Arithmetic in Rust ([planGpa]). Flows `grades.plan.*`.
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun PlannerView(planner: Planner, history: GradeHistory?, list: LazyListState) {
@@ -86,7 +79,6 @@ internal fun PlannerView(planner: Planner, history: GradeHistory?, list: LazyLis
             end = Space.sm,
             bottom = LocalContentPadding.current.calculateBottomPadding() + Space.lg,
         ),
-        // The target attaches to the summary, and the course cards form one segmented run, 3 dp apart.
         verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
         item("summary") { PlanSummary(planner, plan, rows.size, joined = plan.needed != null) }
@@ -125,10 +117,6 @@ internal fun PlannerView(planner: Planner, history: GradeHistory?, list: LazyLis
     }
 }
 
-/**
- * Semester GPA in a ring in its letter's tone; the CGPA now → after with the change; the base it
- * counts from. [joined] squares its foot for the target block under it.
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun PlanSummary(planner: Planner, plan: GpaPlan, count: Int, joined: Boolean) {
@@ -209,7 +197,6 @@ private fun PlanSummary(planner: Planner, plan: GpaPlan, count: Int, joined: Boo
     }
 }
 
-/** The target CGPA with a stepper of 0.05, and the semester GPA it needs; attached under [PlanSummary]. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun TargetCard(plan: GpaPlan, modifier: Modifier, onTarget: (Double) -> Unit) {

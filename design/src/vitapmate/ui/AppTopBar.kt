@@ -7,11 +7,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 
-/**
- * The screen's title bar: an M3 flexible top app bar (medium, or [large]) that collapses with
- * [scrollBehavior], e.g. `TopAppBarDefaults.exitUntilCollapsedScrollBehavior()` with its
- * `nestedScrollConnection` on the screen. Page-coloured; it tints when content scrolls under it.
- */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun AppTopBar(

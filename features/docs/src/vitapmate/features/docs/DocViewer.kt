@@ -41,7 +41,6 @@ import vitapmate.ui.LocalContentPadding
 import vitapmate.ui.Radii
 import vitapmate.ui.Space
 
-/** The full-screen viewer (Feature.detail): logs `docs.view` and marks the document opened. */
 @Composable
 internal fun DocViewer(id: String) {
     if (!Docs.isLoaded) return Loading()
@@ -56,7 +55,6 @@ internal fun DocViewer(id: String) {
     Box(Modifier.fillMaxSize().padding(LocalContentPadding.current).testTag("docs.viewer")) { DocContent(doc, embedded = false) }
 }
 
-/** [doc] drawn by its kind; [embedded] is Docs' "Continue viewing" card (no saved position, the menu's next meal only); [inTab] is the app's Mess tab. */
 @Composable
 internal fun DocContent(doc: Doc, embedded: Boolean, inTab: Boolean = false) {
     var failed by remember(doc.uri) { mutableStateOf<Throwable?>(null) }
@@ -131,7 +129,6 @@ private fun TextView(doc: Doc, embedded: Boolean, onFailed: (Throwable) -> Unit)
     }
 }
 
-/** [text] with each [needle] (lowercase) on [color], bold. */
 private fun marked(text: String, needle: String, color: Color): AnnotatedString = buildAnnotatedString {
     append(text)
     if (needle.isEmpty()) return@buildAnnotatedString
@@ -189,7 +186,6 @@ private fun SheetView(doc: Doc, embedded: Boolean, onFailed: (Throwable) -> Unit
 
 private val CELL = 132.dp
 
-/** Search in the document: lines (text) or rows (sheet) that contain it. */
 @Composable
 private fun ViewerSearch(query: String, onChange: (String) -> Unit) {
     TextField(
@@ -204,7 +200,6 @@ private fun ViewerSearch(query: String, onChange: (String) -> Unit) {
     )
 }
 
-/** Back to 1× (Flutter's re-centre button). */
 @Composable
 internal fun androidx.compose.foundation.layout.BoxScope.Recenter(zoom: ZoomState) {
     if (zoom.scale > 1.01f) {

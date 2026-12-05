@@ -11,7 +11,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.*
 import vitapmate.ui.Tone
 
-/** A tone's shape with an icon or initials, a title and lines under it (hostel, parent). */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun Headline(tone: Tone, title: String, lines: List<String>, icon: ImageVector? = null, initials: String = "", size: Dp = 42.dp, shape: Shape = CircleShape) {

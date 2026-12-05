@@ -15,7 +15,6 @@ import vitapmate.core.GradeCount
 import vitapmate.ui.AppTheme
 import vitapmate.ui.Space
 
-/** One bar of the grade mix (a segment per grade, as wide as its count, lettered when it fits), then a legend. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun GradeMix(counts: List<GradeCount>, modifier: Modifier = Modifier) {

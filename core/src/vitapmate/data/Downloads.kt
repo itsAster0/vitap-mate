@@ -44,18 +44,14 @@ object Downloads {
     private val lock = Mutex()
     private var app: Context? = null
 
-    /** The app, once [init] ran; every use is after it. */
     private val ctx: Context get() = checkNotNull(app) { "Downloads.init not called" }
     private val prefs get() = ctx.getSharedPreferences("downloads", Context.MODE_PRIVATE)
     @Volatile private var imported = false
 
-    /** The chosen folder (a tree URI), or null for Downloads/vitapmate. Compose state (Rust's [Settings]). */
     val folder: Uri? get() = (Settings.current.downloadFolder as? DownloadFolder.Chosen)?.uri?.let(Uri::parse)
 
-    /** Told the old → new URI of each file a folder change moved (Docs follows them). */
     var onMoved: ((Map<String, String>) -> Unit)? = null
 
-    /** Set while a save waits for the student to pick a folder the first time; complete it to go on. Changes under `this`. */
     var prompt by mutableStateOf<CompletableDeferred<Unit>?>(null)
         private set
 
@@ -101,18 +97,14 @@ object Downloads {
         uri
     }
 
-    /** Where files go, for Settings: the chosen folder's name or [DEFAULT_LABEL]. */
     fun label(): String = folder?.let { DocumentsContract.getTreeDocumentId(it).substringAfterLast(':').ifEmpty { "Chosen folder" } } ?: DEFAULT_LABEL
 
-    /** Saves [bytes] as [name] in the folder, asking for one the first time; returns where. */
     suspend fun save(name: String, mime: String, bytes: ByteArray, flow: String? = null): Uri =
         saveStream(name, mime, flow) { bytes.inputStream() }.first
 
-    /** Streams what [open] reads to [name] in the folder, as [save]; never whole in memory. */
     suspend fun save(name: String, mime: String, flow: String? = null, open: () -> InputStream): Uri =
         saveStream(name, mime, flow, open).first
 
-    /** Streams what [open] reads to [name] in the folder and returns its URI and actual byte count. */
     internal suspend fun saveStream(name: String, mime: String, flow: String? = null, open: () -> InputStream): Pair<Uri, Long> {
         target()
         return lock.withLock {
@@ -123,12 +115,10 @@ object Downloads {
         }
     }
 
-    /** Saves without asking for a folder (the chosen one, else Downloads/vitapmate): Docs' move out of app storage. */
     suspend fun saveQuietly(name: String, mime: String, open: () -> InputStream): Uri = lock.withLock {
         withContext(Dispatchers.IO) { write(folder, name, mime, open).first }.also { record(it, name, mime, "downloads.save") }
     }
 
-    /** Deletes a file this app saved, and forgets it in Rust. */
     suspend fun delete(uri: Uri) = lock.withLock {
         val context = app ?: return@withLock
         withContext(Dispatchers.IO) { delete(context, uri) }
@@ -136,10 +126,8 @@ object Downloads {
         withContext(Dispatchers.IO) { core.downloadAction("downloads.delete", DownloadAction.Forget(uri.toString())) }
     }
 
-    /** Whether [uri] still opens (the student may have deleted the file in their file manager). */
     fun exists(uri: Uri): Boolean = runCatching { ctx.contentResolver.openFileDescriptor(uri, "r")?.use { true } ?: false }.getOrDefault(false)
 
-    /** A file in the folder: where it is, its name and size. */
     class Entry(val uri: String, val name: String, val size: Long)
 
     /**
@@ -172,7 +160,6 @@ object Downloads {
         }
     }.onFailure { Log.warn("downloads", "list failed: ${it::class.simpleName}") }.getOrNull()
 
-    /** What the app saved, by file name: its URI (the newest when a name repeats). */
     suspend fun savedByName(): Map<String, String> = lock.withLock {
         val core = coreReady("downloads.saved_by_name")
         withContext(Dispatchers.IO) { core.downloadsSavedByName("downloads.saved_by_name") }

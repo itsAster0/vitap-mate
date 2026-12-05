@@ -20,11 +20,7 @@ private const val FEATURE_LOAD_EXTERNAL_DTD = "http://apache.org/xml/features/no
 private const val ACCESS_EXTERNAL_DTD = "http://javax.xml.XMLConstants/property/accessExternalDTD"
 private const val ACCESS_EXTERNAL_SCHEMA = "http://javax.xml.XMLConstants/property/accessExternalSchema"
 
-/**
- * An .xlsx/.xlsm file as sheet name → rows of cell text, in workbook order; empty cells (and the
- * covered part of a merged range) are "". The Flutter app's `decodeSpreadsheetTables`, with the
- * platform's zip and XML parser instead of a package. Legacy .xls and .ods are refused.
- */
+/** Reads an .xlsx/.xlsm file as sheet name → rows of cell text (empty/merged cells are ""); refuses .xls/.ods. */
 fun readSpreadsheet(file: File): Map<String, List<List<String>>> = ZipFile(file).use { zip ->
     val builder = secureDocumentBuilder()
     fun xml(name: String): Document? = zip.getEntry(name)?.let { e ->

@@ -14,15 +14,8 @@ import java.time.LocalDate
 import vitapmate.core.WrappedReport
 import vitapmate.ui.Corners
 
-// Marks, exams, grades and the last semester.
-
-/** "CAT-I" as "CAT-1". */
 private fun cat(exam: String) = exam.replace("CAT-II", "CAT-2").replace("CAT-I", "CAT-1")
 
-/**
- * Marks: the best CAT on a burst, the best course, the CAT-1 to CAT-2 jump, and full marks out
- * of every assessment posted, by kind. Flexible; grades.
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
 internal fun marksSlide(r: WrappedReport): Slide? {
     val m = r.marks
@@ -73,7 +66,6 @@ internal fun marksSlide(r: WrappedReport): Slide? {
     }
 }
 
-/** A panel with a number beside two lines (the Marks slide's rows). */
 @Composable
 private fun Wide(value: String, line: String, name: String?) {
     val ink = LocalInks.current
@@ -90,10 +82,6 @@ private fun Wide(value: String, line: String, name: String?) {
     }
 }
 
-/**
- * Exams: papers sat, CATs and FATs, hours in exam halls, the busiest week as a column per day
- * with a shape per paper, and the venue used most. Flexible.
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 internal fun examsSlide(r: WrappedReport): Slide? {
     val e = r.exams?.takeIf { it.cats + it.fats > 0 } ?: return null
@@ -113,7 +101,6 @@ internal fun examsSlide(r: WrappedReport): Slide? {
                 ).joinToString(" and ") + if (hours > 0) ", ${count(hours, "hour")} under the clock" else "",
                 14f, top = 4,
             )
-            // CATs, FATs and the hours, across the column.
             BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 10.dp).height(fits(104f, 88f).dp)) {
                 val w = maxWidth
                 val size = minOf(maxHeight, w * 0.32f)
@@ -133,7 +120,6 @@ internal fun examsSlide(r: WrappedReport): Slide? {
             if (c != null) {
                 Label("Crunch week, ${day(c.firstDay)} to ${day(c.lastDay)}", 14f)
                 val most = c.byDay.maxOrNull()?.coerceAtLeast(1) ?: 1
-                // The busiest day on a pill, only when it had more than one.
                 val busiest = if (most > 1) c.byDay.indexOf(most) else -1
                 BoxWithConstraints(Modifier.fillMaxWidth().weight(1f).padding(top = 8.dp).heightIn(min = 72.dp, max = 150.dp)) {
                     val dot = minOf((maxHeight - 34.dp) / most - 6.dp, 30.dp).coerceAtLeast(12.dp)
@@ -169,7 +155,6 @@ internal fun examsSlide(r: WrappedReport): Slide? {
     }
 }
 
-/** The semester's GPA on a clover, the grade mix, S grades, and credits earned in a first semester (no Degree journey then). */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
 internal fun gradesSlide(r: WrappedReport): Slide? {
     val g = r.grades ?: return null
@@ -199,10 +184,6 @@ internal fun gradesSlide(r: WrappedReport): Slide? {
     }
 }
 
-/**
- * Better than last semester: attendance first, its change large over last semester's bar and
- * this one's; the GPA's too, only when the Degree journey doesn't show it. Flexible.
- */
 internal fun previousSlide(r: WrappedReport): Slide? {
     val p = r.previous ?: return null
     val attendance = p.attendanceChange?.let { change -> r.attendance?.let { it.percent to change } }
@@ -253,7 +234,6 @@ internal fun previousSlide(r: WrappedReport): Slide? {
     }
 }
 
-/** Two small shapes under the facts, so a short slide still has its tone's shapes. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun Shapes(ink: Inks) {
@@ -263,7 +243,6 @@ private fun Shapes(ink: Inks) {
     }
 }
 
-/** Last semester's bar over this one's, for one fact. */
 @Composable
 private fun Compare(label: String, before: String, after: String, change: String, ratio: Float) {
     val ink = LocalInks.current

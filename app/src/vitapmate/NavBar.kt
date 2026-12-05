@@ -33,17 +33,11 @@ import vitapmate.ui.rememberHaptics
 private val BarHeight = 62.dp
 private val BarPad = 5.dp
 
-/**
- * Scroll-driven show/hide state for [NavBar]: slides down out of the way on scroll down and
- * returns on scroll up, settling cleanly to shown or hidden when a fling finishes.
- */
 @Stable
 class NavBarScrollState(private val scope: CoroutineScope) {
-    /** Downward translation in px: 0 = visible, [limit] = hidden below the screen. */
     var offset by mutableFloatStateOf(0f)
         private set
 
-    /** Maximum downward translation in px (set from the bar's layout height above bottom). */
     var limit by mutableFloatStateOf(0f)
 
     private var snapJob: Job? = null
@@ -57,7 +51,6 @@ class NavBarScrollState(private val scope: CoroutineScope) {
         override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
             if (limit <= 0f) return Offset.Zero
             snapJob?.cancel()
-            // Scrolling down (available.y < 0) hides the bar; scrolling up reveals it.
             offset = (offset - available.y).coerceIn(0f, limit)
             return Offset.Zero
         }
@@ -81,14 +74,6 @@ fun rememberNavBarScrollState(): NavBarScrollState {
     return remember(scope) { NavBarScrollState(scope) }
 }
 
-/**
- * Floating pill navigation bar with a fluid sliding selection indicator.
- *
- * Every tab shows its icon above a compact label in an equal-width slot. Tapping any tab glides
- * both the pill and the tab pager straight to it; pressing and dragging horizontally across the
- * bar scrubs the pill and pages 1:1 in real time with a translucent liquid-glass lens and snaps
- * crisply on release. Long-pressing opens the tab editor ([onEdit]).
- */
 @Composable
 fun NavBar(
     tabs: List<Feature>,
@@ -121,17 +106,14 @@ fun NavBar(
     var dragging by remember { mutableStateOf(false) }
     var dragVelocity by remember { mutableFloatStateOf(0f) }
 
-    // Smoothly lifts and illuminates the pill into a translucent glass lens while dragging.
     val dragLift by animateFloatAsState(
         if (dragging) 1f else 0f,
         spring(dampingRatio = 0.85f, stiffness = 1600f),
         label = "nav.dragLift",
     )
 
-    // Balanced floating width: ~92 dp per tab for 2-3 tabs, up to 388 dp for 4-5 tabs.
     val maxWidth = (tabs.size * 94).dp.coerceIn(216.dp, 388.dp)
 
-    // Subtle elevated pill at rest; crisp luminous glass rim when gliding or scrubbing.
     val barBg = scheme.surfaceContainerHigh.copy(alpha = if (dark) 0.96f else 0.97f)
     val barRim = scheme.outlineVariant.copy(alpha = if (dark) 0.55f else 0.65f)
     val restPillFill = if (dark) scheme.onSurface.copy(alpha = 0.13f) else scheme.primaryContainer.copy(alpha = 0.72f)
@@ -257,7 +239,6 @@ fun NavBar(
                     }
                 },
         ) {
-            // Sliding liquid indicator drawn on the full capsule so lifting while dragging never clips.
             val sheenColor = scheme.onSurface
             Box(
                 Modifier
@@ -271,13 +252,11 @@ fun NavBar(
                         val pos = position().coerceIn(0f, (count - 1).toFloat())
                         val slotW = trackW / count
 
-                        // Organic elastic stretch mid-glide and while dragging quickly.
-                        val frac = abs(pos - pos.roundToInt()) * 2f // 0 at rest, 1 midway between tabs
+                        val frac = abs(pos - pos.roundToInt()) * 2f
                         val speedStretch = (abs(dragVelocity) * 2.8f).coerceIn(0f, 1f)
                         val stretch = maxOf(frac * 0.15f, speedStretch * 0.18f) + dragLift * 0.06f
 
                         val pillW = (slotW * (1f + stretch)).coerceAtMost(trackW)
-                        // Subtle vertical swell into the capsule's pad margin while dragging.
                         val extraH = pad * 1.1f * dragLift
                         val pillH = trackH + extraH
                         val centerX = pad + (pos + 0.5f) * slotW
@@ -287,7 +266,6 @@ fun NavBar(
                         val top = (size.height - pillH) * 0.5f
                         val radius = CornerRadius(pillH * 0.5f, pillH * 0.5f)
 
-                        // Clean tonal pill at rest; shifts to a clearer translucent glass lens while gliding/dragging.
                         val activeMotion = maxOf(dragLift, frac * 0.7f)
                         val fillAlpha = restPillFill.alpha * (1f - dragLift * 0.35f)
                         drawRoundRect(
@@ -297,7 +275,6 @@ fun NavBar(
                             cornerRadius = radius,
                         )
 
-                        // Soft top-edge glass reflection when moving or dragging.
                         val sheenAlpha = (dragLift * 0.12f + frac * 0.06f).coerceIn(0f, 0.16f)
                         if (sheenAlpha > 0.004f) {
                             drawRoundRect(
@@ -312,7 +289,6 @@ fun NavBar(
                             )
                         }
 
-                        // Subtle rim at rest; crisp illuminated glass border while gliding/dragging.
                         val rimColor = lerp(restPillRim, glassRim, activeMotion)
                         drawRoundRect(
                             color = rimColor,
@@ -324,7 +300,6 @@ fun NavBar(
                     },
             )
 
-            // Equal-width tab slots over the sliding pill.
             Row(
                 Modifier.fillMaxSize().padding(BarPad),
                 verticalAlignment = Alignment.CenterVertically,

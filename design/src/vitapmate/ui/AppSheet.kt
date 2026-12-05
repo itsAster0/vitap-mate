@@ -11,10 +11,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 
-/**
- * A sheet that opens straight at its height, unless [halfStop] gives it M3's half-height stop.
- * [confirmValueChange] can hold it open (while sending).
- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun rememberAppSheetState(halfStop: Boolean = false, confirmValueChange: (SheetValue) -> Boolean = { true }): SheetState =
@@ -24,11 +20,6 @@ fun rememberAppSheetState(halfStop: Boolean = false, confirmValueChange: (SheetV
         confirmValueChange = confirmValueChange,
     )
 
-/**
- * The app's bottom sheet, tagged [tag] (as a resource id: a sheet is its own window), with a tap
- * of [OpenHaptic] unless [haptic] is off (a sheet the user didn't open). [slimHandle] is a slimmer
- * drag handle than M3's (22 dp above and below), so the title sits higher.
- */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
 fun AppSheet(

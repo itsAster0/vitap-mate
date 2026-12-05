@@ -8,10 +8,8 @@ import androidx.compose.runtime.snapshots.Snapshot
 import vitapmate.core.Route as VtopRoute
 import vitapmate.core.SettingsPage
 
-/** Built-in screen route ids shared between the shell and extracted feature modules. */
 const val MORE = "more"
 const val SETTINGS = "settings"
-/** Settings scrolled to the insights toggle (a screen's hint while insights are off). */
 const val INSIGHTS_SETTING = "settings.insights"
 const val INSPECTOR = "inspector"
 const val ACCOUNT = "account"
@@ -24,13 +22,11 @@ const val SYNC_HISTORY = "sync_history"
 const val UPDATES = "updates"
 const val INBOX = "inbox"
 
-/** User-facing title for each VTOP route (shared by Connection and Settings). */
 fun VtopRoute.title(): String = when (this) {
     VtopRoute.DIRECT -> "Direct"
     VtopRoute.PROXY -> "Data saver"
 }
 
-/** A place in the app: a feature or built-in screen by id, the tab editor, or one flow's log lines. */
 sealed interface Route {
     val key: String
 
@@ -38,7 +34,6 @@ sealed interface Route {
         override val key get() = id
     }
 
-    /** One of Rust's settings pages, opened from a Settings hub row. */
     data class Settings(val page: SettingsPage) : Route {
         override val key get() = "settings.page:${page.name}"
     }
@@ -51,7 +46,6 @@ sealed interface Route {
         override val key get() = "flow:$flow"
     }
 
-    /** A feature's detail screen ([Feature.detail]) for [item], titled [title]. */
     data class Detail(val feature: String, val item: String, val title: String) : Route {
         override val key get() = "detail:" + listOf(feature, item, title).joinToString("\u0000")
     }
@@ -68,10 +62,6 @@ sealed interface Route {
     }
 }
 
-/**
- * The back stack. Its root is a bar tab; everything opened from there is pushed on top. Survives
- * process death as route keys.
- */
 @Stable
 class Nav(keys: List<String>) {
     val stack = mutableStateListOf<Route>().apply { addAll(keys.map(Route::parse)) }
@@ -79,7 +69,6 @@ class Nav(keys: List<String>) {
     val top: Route get() = stack.last()
     val root: Route get() = stack.first()
 
-    /** The tab shown as selected: the root, when it is in [tabs]. */
     fun tabIn(tabs: List<String>): String? = (root as? Route.Screen)?.id?.takeIf { it in tabs }
 
     fun goTab(id: String) = Snapshot.withMutableSnapshot {
@@ -108,13 +97,8 @@ val LocalNav = staticCompositionLocalOf<Nav> { error("no Nav") }
  */
 val LocalRoute = staticCompositionLocalOf<Route?> { null }
 
-/** The signed-in username, for the avatar and Account; null while unknown. */
 val LocalUser = staticCompositionLocalOf<String?> { null }
 
-/**
- * The shell's page chrome, provided by `app`: draws the tab bar (when a tab root) or the
- * back-arrow top bar, and passes content padding that clears both bars.
- */
 fun interface PageHost {
     @Composable
     fun Draw(
@@ -127,7 +111,6 @@ fun interface PageHost {
 
 val LocalPage = staticCompositionLocalOf<PageHost> { error("no PageHost") }
 
-/** One screen in the shell, drawn via [LocalPage]. */
 @Composable
 fun Page(
     title: String,

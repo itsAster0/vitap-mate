@@ -9,11 +9,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 
-/**
- * The standard raised surface: card colour (white on the grey page in light), large radius, flat
- * like an M3 card. [borderColor] draws a hairline, e.g. to mark what is live; it is painted
- * behind [content]. Pass [onPress] to make it tappable with a gentle press-scale.
- */
 @Composable
 fun Surface(
     modifier: Modifier = Modifier,

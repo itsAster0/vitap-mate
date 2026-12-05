@@ -15,10 +15,8 @@ import vitapmate.core.decodeMealWindows
 // Spreadsheet zip/XML decoding stays in Kotlin (`Spreadsheet.kt`); parsing, dates, dishes and
 // meal windows are Rust's (`rust/vmate-core/src/mess_menu.rs`).
 
-/** [doc]'s sheets, decoded for Rust (name and rows of cell text, in workbook order). Disk: off the main thread. */
 fun messTables(doc: Doc): List<MessTable> = Docs.withFile(doc, ::readSpreadsheet).map { (name, rows) -> MessTable(name, rows) }
 
-/** [file]'s sheets for Rust; null when it has none to read (not an .xlsx: .xls, .ods, a PDF). Disk: off the main thread. */
 fun messTables(file: java.io.File): List<MessTable>? = attempt { readSpreadsheet(file) }.getOrNull()?.map { (name, rows) -> MessTable(name, rows) }
 
 /**
@@ -33,21 +31,18 @@ suspend fun messToday(core: Core, flow: String, atMs: Long): MessToday {
     return withContext(Dispatchers.IO) { core.messToday(flow, atMs) }
 }
 
-/** Settings → Mess Timings and the menu's picked sheet, kept in Rust's settings; Compose state through [Settings]. */
 object MessTimings {
-    /** Breakfast to dinner (index by `Meal.ordinal`). */
     var windows: List<MealWindow>
         get() = Settings.current.messWindows()
         set(value) = Settings.set(SettingChange.MessTimings(value))
 
-    /** The mess picked ("Special"); null for the first sheet. */
     var sheet: String?
         get() = Settings.current.messSheet
         set(value) = Settings.set(SettingChange.MessSheet(value))
 
     fun reset() = Settings.set(SettingChange.MessTimings(null))
 
-    /** Moves the values older versions kept in SharedPreferences (the Flutter keys) into Rust's settings, once. */
+    /** Migrates legacy SharedPreferences mess timings into Rust's settings once. */
     fun load(context: Context) {
         Settings.load(context)
         val p = context.getSharedPreferences("settings", Context.MODE_PRIVATE)

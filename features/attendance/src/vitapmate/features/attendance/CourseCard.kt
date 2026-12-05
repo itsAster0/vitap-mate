@@ -34,12 +34,6 @@ import vitapmate.ui.nums
 import vitapmate.ui.tappable
 import vitapmate.ui.Corners
 
-/**
- * One course: VTOP's percentage in a badge shaped by its standing, beside the name (two lines at
- * most), kind and code; the progress line (tick at 75%) in the standing's tone, attended/held
- * with the advice pill, any debarment in a banner, then the [plan]'s outlook cells. A refresh that
- * moves the count rolls the digits that changed and rings the card once.
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun CourseCard(
@@ -136,7 +130,6 @@ internal fun CourseCard(
     }
 }
 
-/** The advice as a pill on the tone's quiet fill; [solid] (debarred) on its base, with a ban icon. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun AdvicePill(label: String, tone: Tone, solid: Boolean = false) {
@@ -153,12 +146,6 @@ private fun AdvicePill(label: String, tone: Tone, solid: Boolean = false) {
     }
 }
 
-/**
- * The percentage in a 62 dp Material shape that sharpens as the course gets into trouble: a soft
- * cookie when safe, a sun on the line, a burst below 75% (filled solid when debarred), a circle
- * before the first class. A new standing morphs the shape and fades the colours; a new percentage
- * on the same cookie turns it one lobe, so it lands on the same outline, and rolls the digits.
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun StandingBadge(standing: Standing, label: String, tone: Tone) {

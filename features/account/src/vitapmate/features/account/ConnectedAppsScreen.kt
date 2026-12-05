@@ -67,15 +67,6 @@ import vitapmate.ui.showToast
 /** The extension's latest build (Chrome zip and signed Firefox add-on), replaced by CI. */
 private const val EXTENSION_URL = "https://github.com/itsAster0/vitap-mate/releases/tag/extension-latest"
 
-/**
- * Connected apps (Rust's `keys.rs`): the access keys of the browser extension and AI apps (MCP),
- * each with its last uses, outings switch and revoke; "Pair a browser" (scan the extension's or
- * the AI app's QR code or type its code), "Copy MCP link" and "Make a key by hand" (shown once).
- * Making a key asks for the screen lock and links this phone to the server account the first time.
- * Below the keys: "Session handover" ([SessionHandover]: the cookie question and what the server
- * stores, off by default) and the semester and recent sign-ins. Flows `connected_apps.*`, lines
- * `ui.connected_apps`; keys, codes and cookies are never logged.
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ConnectedAppsScreen() {
@@ -99,7 +90,6 @@ fun ConnectedAppsScreen() {
     }
     val change by rememberLive(LiveTopic.ACCOUNT, phase is ServerLoad.Ready)
     LaunchedEffect(change) { if (change > 0) load() }
-    /** A change to the account's phones behind the screen lock ([title]), then the keys again. */
     fun change(title: String, name: String, done: String, call: suspend (Core, String) -> Unit) {
         deviceAuth.confirm(title) {
             scope.launch {
@@ -207,10 +197,6 @@ fun ConnectedAppsScreen() {
     opened?.let { key -> KeySheet(key, onChanged = { opened = null; load() }, onDismiss = { opened = null }) }
 }
 
-/**
- * Keys that can't reach this phone while the app is closed: notifications not allowed (tap asks)
- * or no push token on the server ([ServerPush.NO_TOKEN]). Read again on each return to the app.
- */
 @Composable
 private fun PushWarning(push: ServerPush) {
     val context = LocalContext.current
@@ -246,7 +232,6 @@ internal val KeyKind.label get() = if (this == KeyKind.BROWSER) "Browser" else "
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 internal val KeyKind.shape: Shape @Composable get() = if (this == KeyKind.BROWSER) CircleShape else MaterialShapes.Cookie7Sided.toShape()
 
-/** A key's kind, last use and (in the warning tone) outings, as tags under its label. */
 @Composable
 private fun KeyTags(key: AccessKey) {
     val scheme = MaterialTheme.colorScheme
@@ -260,9 +245,7 @@ private fun KeyTags(key: AccessKey) {
     }
 }
 
-/** Connected apps' calls, as flows `connected_apps.<name>`. */
 internal val appsCall = ServerCalls("connected_apps", "Connected apps")
-
 
 internal fun copy(context: Context, label: String, text: String) {
     if (context.copyText(label, text)) showToast("Copied", label)

@@ -26,13 +26,8 @@ import vitapmate.ui.SectionCard
 import vitapmate.ui.Space
 import vitapmate.ui.Tone
 
-/** The attendance feature's detail item for [AttendanceGuide]. */
 const val ATTENDANCE_GUIDE = "guide"
 
-/**
- * Settings → How the numbers work (the Flutter app's attendance guide): what each number on a
- * course means, worked through one example course, and when the estimate can be off.
- */
 @Composable
 fun AttendanceGuide() {
     val tones = AppTheme.tones
@@ -110,7 +105,6 @@ fun AttendanceGuide() {
     }
 }
 
-/** One example course, drawn like a course card, with each number marked 1 to 7. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ExampleCourse() {
@@ -148,7 +142,6 @@ private fun ExampleCourse() {
     }
 }
 
-/** A small numbered dot tying a number on the example to its explanation. */
 @Composable
 private fun Mark(n: Int) {
     val scheme = MaterialTheme.colorScheme
@@ -176,7 +169,6 @@ private fun Explained(n: Int, title: String, body: String, math: String? = null,
     }
 }
 
-/** "Can skip 5" as dots: 22 attended, 2 missed, then 5 more misses that keep 75% and the one that doesn't. */
 @Composable
 private fun SkipStrip() {
     val tones = AppTheme.tones

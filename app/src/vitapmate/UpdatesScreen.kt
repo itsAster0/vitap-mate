@@ -44,16 +44,10 @@ private const val WEBSITE = "https://aster0.dev/vitapmate"
 private const val GITHUB = "https://github.com/itsAster0/vitap-mate"
 private const val INSTAGRAM = "https://www.instagram.com/itsaster0/"
 
-/** Notes shown before "Show more" on a long list. */
 private const val NOTES_SHOWN = 3
 
-/** Notes of each section an open earlier release shows before "Show all". */
 private const val NOTES_PER_SECTION = 2
 
-/**
- * About: who the app is (with GitHub and Instagram right there), what's new in this version
- * (newest first, by section), earlier versions folded, what the app does, and the credits.
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun UpdatesScreen() {
@@ -79,7 +73,6 @@ fun UpdatesScreen() {
     }
 }
 
-/** The app's mark in a cookie, its name, the version (the 7-tap target that turns Developer on) and the two links. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun Hero(version: String?) {
@@ -111,14 +104,12 @@ private fun Hero(version: String?) {
     }
 }
 
-/** A round logo button on the hero; [label] is read out. */
 @Composable
 private fun HeroLink(label: String, tag: String, icon: ImageVector, onClick: () -> Unit) =
     Box(Modifier.size(40.dp).clip(CircleShape).background(AppTheme.colors.card).tappable(onClick, label, Role.Button).testTag(tag), Alignment.Center) {
         Icon(icon, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurface)
     }
 
-/** This version: its summary's first sentence as the headline, the rest folded to two lines, then its notes by section. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun LatestRelease(release: GuideRelease) {
@@ -127,7 +118,6 @@ private fun LatestRelease(release: GuideRelease) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     var allNotes by rememberSaveable { mutableStateOf(false) }
     val section = picked?.takeIf { p -> release.sections.any { it.title == p } } ?: release.sections.first().title
-    // The first sentence leads; a summary of one sentence has no rest.
     val cut = release.summary.indexOf(". ")
     val headline = if (cut < 0) release.summary else release.summary.substring(0, cut + 1)
     val rest = if (cut < 0) null else release.summary.substring(cut + 2)
@@ -165,7 +155,6 @@ private fun LatestRelease(release: GuideRelease) {
     }
 }
 
-/** Older versions, folded; one opens at a time with its summary and a few notes from each section. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun EarlierReleases(releases: List<GuideRelease>) {
@@ -186,7 +175,6 @@ private fun EarlierReleases(releases: List<GuideRelease>) {
     }
 }
 
-/** One earlier version: a badge with its minor version, its counts, and when [open] its summary and notes. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ReleaseRow(release: GuideRelease, shape: Shape, open: Boolean, all: Boolean, onToggle: () -> Unit, onShowAll: () -> Unit) {
@@ -232,7 +220,6 @@ private fun ReleaseRow(release: GuideRelease, shape: Shape, open: Boolean, all: 
     }
 }
 
-/** What the app does: a tile per More section (in its shape and first feature's icon), then the picked one's notes. */
 @Composable
 private fun FeatureSections(features: List<GuideSection>) {
     var picked by rememberSaveable { mutableStateOf<String?>(null) }
@@ -242,7 +229,6 @@ private fun FeatureSections(features: List<GuideSection>) {
         GroupTitle("What's in the app", Modifier.padding(horizontal = 16.dp))
         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             itemsIndexed(features) { i, (title, notes) ->
-                // A section More also has keeps its icon there; the rest get the sparkle.
                 val icon = featureGroups.firstOrNull { it.first == title }?.second?.firstOrNull()?.icon ?: Lucide.Sparkles
                 SectionTile(title, notes.size, icon, sectionShape(i), title == feature) { picked = title; all = false }
             }
@@ -255,7 +241,6 @@ private fun FeatureSections(features: List<GuideSection>) {
     }
 }
 
-/** A section of [FeatureSections]: its icon in [shape], its title and how many notes it has; filled when [on]. */
 @Composable
 private fun SectionTile(title: String, count: Int, icon: ImageVector, shape: Shape, on: Boolean, onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
@@ -281,7 +266,6 @@ private fun SectionTile(title: String, count: Int, icon: ImageVector, shape: Sha
     }
 }
 
-/** The website, source code and Instagram tiles (open in the browser), and who builds the app. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun Credits() {
@@ -295,7 +279,6 @@ private fun Credits() {
     }
 }
 
-/** A section title in [ListGroup]'s style, for sections laid out by hand. */
 @Composable
 private fun GroupTitle(text: String, modifier: Modifier = Modifier) = Text(
     text,
@@ -304,7 +287,6 @@ private fun GroupTitle(text: String, modifier: Modifier = Modifier) = Text(
     color = MaterialTheme.colorScheme.primary,
 )
 
-/** A primary text button with a chevron that points the way it will fold. */
 @Composable
 private fun MoreButton(label: String, expanded: Boolean, tag: String, onClick: () -> Unit) = Row(
     Modifier.padding(top = 6.dp).clip(MaterialTheme.shapes.small).tappable(onClick, label, Role.Button).testTag(tag).padding(vertical = 6.dp),
@@ -315,7 +297,6 @@ private fun MoreButton(label: String, expanded: Boolean, tag: String, onClick: (
     Icon(if (expanded) Lucide.ChevronUp else Lucide.ChevronDown, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
 }
 
-/** A note with a small Sunny marker in the accent. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun NoteLine(note: String, modifier: Modifier = Modifier) = Row(modifier, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -323,7 +304,6 @@ private fun NoteLine(note: String, modifier: Modifier = Modifier) = Row(modifier
     Text(note, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
-/** Notes as one rounded group of segments; past [limit] (null: all) a last segment shows the rest. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun NoteSegments(notes: List<String>, modifier: Modifier = Modifier, limit: Int? = null, onShowAll: () -> Unit = {}) {

@@ -9,7 +9,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import vitapmate.core.ScheduledPaper
 import vitapmate.ui.Space
 
-/** A paper VTOP has not dated yet: course name and code. */
 @Composable
 internal fun CourseLine(paper: ScheduledPaper, modifier: Modifier = Modifier) {
     Row(modifier.fillMaxWidth().testTag("exams.undated.${paper.key}"), verticalAlignment = Alignment.CenterVertically) {

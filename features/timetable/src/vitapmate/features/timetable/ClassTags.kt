@@ -10,10 +10,6 @@ import com.composables.icons.lucide.TriangleAlert
 import vitapmate.ui.AppTheme
 import vitapmate.ui.StatusChip
 
-/**
- * Lab FAT, Last class, Clash (overlaps another class) and [note] ("No lab") when they apply. Theory
- * and lab need no tag (the code and the rail's colour tell them apart).
- */
 @Composable
 fun ClassTags(
     modifier: Modifier = Modifier,

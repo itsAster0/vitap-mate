@@ -7,10 +7,6 @@ import androidx.compose.ui.*
 import vitapmate.ui.LocalContentPadding
 import vitapmate.ui.AppSheet
 
-/**
- * A course's [CourseDetail] in a modal sheet nine tenths of the window tall, under its [title]
- * and a slim drag handle; dragging it down, a tap outside or back (predictive) calls [onDismiss].
- */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalComposeUiApi::class)
 @Composable
 internal fun CourseSheet(key: String, title: String, onDismiss: () -> Unit) {

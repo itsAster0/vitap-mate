@@ -11,7 +11,6 @@ import androidx.compose.ui.text.style.*
 import androidx.compose.ui.unit.*
 import vitapmate.ui.nums
 
-/** The room, large, in an expressive cookie shape (it's what you look for on the way), its block under it. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun RoomTile(room: String, block: String, fill: Color, onFill: Color, size: Dp, blockColor: Color = MaterialTheme.colorScheme.onSurfaceVariant, modifier: Modifier = Modifier) {

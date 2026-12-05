@@ -10,7 +10,6 @@ import vitapmate.core.GmailAccount
 import vitapmate.core.GmailClient
 import vitapmate.core.GmailError as CoreGmailException
 import vitapmate.core.gmailParseClient
-import vitapmate.core.vtopOtpSender
 import vitapmate.observability.Log
 import vitapmate.observability.flow
 
@@ -20,7 +19,6 @@ import vitapmate.observability.flow
  * redirect alive while the student signs in in the browser.
  */
 object Gmail {
-    val SENDER: String get() = vtopOtpSender()
     private const val CLIENT_SUFFIX = ".apps.googleusercontent.com"
 
     /** A Desktop-app OAuth client from Google Cloud's JSON. Redacted `toString`: it holds the secret. */
@@ -29,7 +27,6 @@ object Gmail {
         val secret: String? get() = raw.secret
         val project: String get() = raw.project
 
-        /** `123456…abcd.apps.googleusercontent.com`, for showing. */
         val shortId: String
             get() = id.removeSuffix(CLIENT_SUFFIX).let { if (it.length <= 10) it else "${it.take(6)}…${it.takeLast(4)}" } + CLIENT_SUFFIX
 
@@ -45,30 +42,24 @@ object Gmail {
         val grantEndsAtMs: Long get() = raw.grantEndsAtMs
         val ended: Boolean get() = raw.ended
 
-        /** The grant ended, or its end had passed when Rust read it. */
         val needsReconnect: Boolean get() = raw.needsReconnect
 
-        /** Days until the grant ends (0 on the last day), or null when it doesn't end. */
         val daysLeft: Long? get() = raw.daysLeft
 
         override fun toString(): String = "Account($email)"
     }
 
-    /** What went wrong: [message] for the student, [id] stable, for logs. */
     class GmailException(val id: String, message: String, cause: Throwable? = null) : Exception(message, cause)
 
-    /** The connected account, or null. Pushed from Rust ([AppStore.view]). */
     val account: Account? get() = AppStore.view.gmail?.let(::Account)
 
     private lateinit var app: Context
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    /** Call once at start so [connect] can start [SignInService]. */
     fun init(context: Context) {
         app = context.applicationContext
     }
 
-    /** The client in Google Cloud's JSON ([bytes]), or a [GmailException] saying what's wrong. */
     fun parseClient(bytes: ByteArray): Client = mapErrors { Client(gmailParseClient(bytes)) }
 
     /**
@@ -85,12 +76,10 @@ object Gmail {
         }
     }
 
-    /** Forgets the account and revokes its grant (best effort). */
     suspend fun disconnect(flow: String) = withContext(Dispatchers.IO) {
         AppCore.await().gmailDisconnect(flow)
     }
 
-    /** Updates whether OTP mails are trashed after reading, persisted by Rust. */
     fun setDeleteAfterReading(on: Boolean) {
         scope.launch {
             runCatching {

@@ -9,10 +9,6 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 
-/**
- * A ring of [color] around [shape] that lights up and fades when [key] changes while shown: after a
- * refresh, the cards whose values moved say so. Nothing on the first frame or when nothing changed.
- */
 @Composable
 fun Modifier.flashOnChange(key: Any?, shape: Shape, color: Color = MaterialTheme.colorScheme.primary): Modifier {
     val glow = remember { Animatable(0f) }

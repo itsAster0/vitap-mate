@@ -14,8 +14,6 @@ import kotlin.math.roundToInt
 import vitapmate.core.WrappedReport
 import vitapmate.ui.Corners
 
-// Streaks, courses, close calls, rhythm and class time.
-
 internal fun streakSlide(r: WrappedReport): Slide? {
     val s = r.streak ?: return null
     val weeks = s.perfectWeeks.takeIf { it > 0 }
@@ -30,7 +28,6 @@ internal fun streakSlide(r: WrappedReport): Slide? {
         }
         Txt(340) {
             if (total != null && share != null) {
-                // Every posted class of the semester in time order, the run where it fell.
                 BoxWithConstraints(Modifier.fillMaxWidth().height(44.dp).background(ink.text.copy(alpha = 0.14f), Corners.panel)) {
                     val run = (maxWidth * s.length / total).coerceIn(16.dp, maxWidth)
                     val x = (maxWidth * s.offset.coerceAtLeast(0) / total).coerceIn(0.dp, maxWidth - run)
@@ -52,10 +49,6 @@ internal fun streakSlide(r: WrappedReport): Slide? {
     }
 }
 
-/**
- * Your class rhythm: the side of the day with most attended classes and classes by start hour,
- * the worst weekday for misses, the quietest weekday, and the 8 AM rate. Flexible.
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 internal fun rhythmSlide(r: WrappedReport): Slide? {
     val d = r.dayHalf
@@ -76,12 +69,10 @@ internal fun rhythmSlide(r: WrappedReport): Slide? {
             if (d != null) {
                 Row(verticalAlignment = Alignment.Top) {
                     Big("${d.percent}%", fits(96f, 80f), Modifier.weight(1f))
-                    // A sun either way.
                     Box(Modifier.size(fits(88f, 68f).dp).background(Ink.Warning.tone().base, MaterialShapes.Cookie12Sided.toShape()))
                 }
                 H(if (d.morning) "A morning person" else "An afternoon person", fits(30f, 26f), Modifier.padding(top = 6.dp))
                 P("${d.classes} of ${count(d.total, "class", "classes")} started " + if (d.morning) "before noon" else "at 2 PM or later", 14f, top = 6)
-                // Classes by start hour, 8 AM to 6 PM; the winning side in the tone.
                 Column(Modifier.weight(1f).padding(top = 14.dp).heightIn(min = 64.dp)) {
                     Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.Bottom) {
                         val most = d.byHour.maxOrNull()?.coerceAtLeast(1) ?: 1
@@ -111,7 +102,6 @@ internal fun rhythmSlide(r: WrappedReport): Slide? {
                     Column(Modifier.weight(1f).fillMaxHeight().background(ink.panel, Corners.panel).padding(horizontal = 14.dp, vertical = 11.dp)) {
                         Text(WEEKDAYS[day], color = pick, style = type(21f, 800, -0.04f, 1.15f), maxLines = 1, autoSize = TextAutoSize.StepBased(minFontSize = 14.sp, maxFontSize = 21.sp))
                         Text(line, color = ink.text, style = type(12f, 600, -0.01f, 1.3f), maxLines = 2)
-                        // Each weekday's misses (worst) or classes a day (quietest), Monday to Saturday.
                         val values = (if (isWorst) h.missesByWeekday else h.classesPerDayTenths).take(6)
                         val top = values.maxOrNull()?.coerceAtLeast(1) ?: 1
                         Row(Modifier.padding(top = 8.dp).height(22.dp), horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.Bottom) {
@@ -135,7 +125,6 @@ internal fun rhythmSlide(r: WrappedReport): Slide? {
     }
 }
 
-/** 21 as "2.1". */
 private fun tenths(n: Int) = "${n / 10}.${n % 10}"
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -165,7 +154,6 @@ internal fun coursesSlide(r: WrappedReport): Slide? {
             drawPath(path, lab.bg)
         }
         Txt(56) { Label(if (top.size > 1) "Most attended, top ${top.size}" else "Most attended") }
-        // The best in its shape with the name beside, the next two as pills that narrow above the slant.
         val (first, firstPercent) = top.first()
         Shaped(MaterialShapes.Cookie7Sided.toShape(), 24, 82, 88, text = "$firstPercent%", size = 25f)
         Column(Modifier.offset(126.dp, 82.dp).width(210.dp).height(88.dp), verticalArrangement = Arrangement.Center) {
@@ -181,7 +169,6 @@ internal fun coursesSlide(r: WrappedReport): Slide? {
                 Text(titled(name), color = ink.text, style = type(if (name.length > 22) 13f else 15f, 700, -0.01f, 1.1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
-        // Never missed: the 100% courses, one badge in place of their own slide.
         val never = r.neverMissed
         if (never.isNotEmpty()) Box(Modifier.offset(24.dp, (182 + 54 * (top.size - 1)).dp)) {
             Chip(if (never.size == 1) "Never missed: ${titled(never[0])}" else "Never missed in ${never.size} courses")
@@ -194,7 +181,6 @@ internal fun coursesSlide(r: WrappedReport): Slide? {
     }
 }
 
-/** The tightest any course got to 75%: classes to spare then, or how far under it dipped. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 internal fun closeCallSlide(r: WrappedReport): Slide? {
     val c = r.closeCall ?: return null
@@ -219,7 +205,6 @@ internal fun closeCallSlide(r: WrappedReport): Slide? {
                 top = 0,
             )
         }
-        // 50% to 100%, the 75% line, the moment's percent.
         Txt(332) {
             val at = ((c.percent - 50) / 50f).coerceIn(0f, 1f)
             BoxWithConstraints(Modifier.fillMaxWidth().height(44.dp).background(ink.text.copy(alpha = 0.14f), Corners.panel)) {
@@ -238,10 +223,6 @@ internal fun closeCallSlide(r: WrappedReport): Slide? {
     }
 }
 
-/**
- * Hours in class on a tilted pill, theory against labs, and where they went: the room and the
- * faculty with the most of them. Flexible.
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 internal fun timeSlide(r: WrappedReport): Slide? {
     val t = r.time?.takeIf { it.minutes > 0 } ?: return null
@@ -262,7 +243,6 @@ internal fun timeSlide(r: WrappedReport): Slide? {
     return Slide("time", Ink.Accent, tiles = tiles, fixed = false) {
         val ink = LocalInks.current
         Flow {
-            // The hours on a pill that runs off both sides.
             Box(Modifier.fillMaxWidth().height(fits(150f, 118f).dp), Alignment.Center) {
                 Box(
                     Modifier.requiredWidth(380.dp).height(fits(150f, 116f).dp).rotate(-9f).background(ink.shape, RoundedCornerShape(80.dp)),

@@ -48,13 +48,11 @@ import vitapmate.core.SwitchKey
 import vitapmate.data.Settings
 import vitapmate.observability.Log
 
-/** Rust's settings rows cut into groups: each starts at a Section or a Block. */
 fun List<SettingRow>.groups(): List<List<SettingRow>> = fold(mutableListOf<MutableList<SettingRow>>()) { groups, row ->
     if (groups.isEmpty() || row is SettingRow.Section || row is SettingRow.Block) groups.add(mutableListOf(row)) else groups.last().add(row)
     groups
 }
 
-/** A confirmation waiting to be accepted; [tag] is its row's. */
 private class Pending(val confirm: SettingConfirm, val tag: String, val run: () -> Unit)
 
 /**
@@ -149,7 +147,6 @@ private fun setTunable(n: SettingRow.Number, value: Int?) {
     Log.info("ui.settings", if (value == null) "tunable default" else "tunable set", fields = mapOf("key" to n.key.name.lowercase()))
 }
 
-/** A tunable: its value in a badge in place of an icon, filled with a "Default …" chip when it differs. */
 @Composable
 private fun NumberRow(row: SettingRow.Number, onClick: () -> Unit) {
     val changed = row.defaultShown != null
@@ -171,7 +168,6 @@ private fun NumberRow(row: SettingRow.Number, onClick: () -> Unit) {
     )
 }
 
-/** A row's confirmation; Accept counts down its wait first. */
 @Composable
 private fun ConfirmDialog(p: Pending, onDismiss: () -> Unit) {
     val c = p.confirm
