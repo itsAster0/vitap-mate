@@ -1498,7 +1498,7 @@ mod tests {
         assert_eq!(lab["debar"]["next_exam"], "FAT");
         assert_eq!(
             lab["debar_line"],
-            "Debarred for CAT-II · Permitted · Clear for FAT at 2 labs more"
+            "Debarred for CAT-II · Permitted · Clear for FAT after 2 labs more"
         );
         assert_eq!(lab["if_attend_next"]["attended"], 8);
         assert_eq!(lab["if_attend_next"]["total"], 11);

@@ -6,7 +6,7 @@
 
 use serde::Deserialize;
 use serde_json::{Value, json};
-use tracing::info;
+use tracing::{info, warn};
 use vmate_domain::policy::handover_board::KeyKind;
 
 use crate::device::EdgeError;
@@ -238,13 +238,17 @@ pub(crate) fn refused(error: EdgeError) -> CoreError {
         return error.into();
     };
     let reason = match code {
-        ServerCode::KeyLimit => "Revoke a key first: this account has the most keys allowed.",
+        ServerCode::KeyLimit => {
+            "Remove a connected app first — you've reached the maximum number of connected apps."
+        }
         ServerCode::PairExpired => "That code has expired. Start connecting again in the app.",
-        ServerCode::BadRequest => "Check the code: it's the 10 characters the extension shows.",
-        ServerCode::KeyNotFound => "That key is already gone.",
-        ServerCode::PhoneNotFound => "That phone is already gone.",
-        ServerCode::SessionInvalid => "VTOP didn't accept this phone's session. Try again.",
-        ServerCode::VtopUnreachable => "The server couldn't reach VTOP. Try again in a minute.",
+        ServerCode::BadRequest => {
+            "Check the 10-character code shown in the browser extension or app and try again."
+        }
+        ServerCode::KeyNotFound => "That connected app has already been removed.",
+        ServerCode::PhoneNotFound => "That device has already been removed.",
+        ServerCode::SessionInvalid => "VTOP didn't accept your sign-in. Try again.",
+        ServerCode::VtopUnreachable => "Vitap Mate couldn't reach VTOP. Try again in a minute.",
         _ => return error.into(),
     };
     CoreError::Other {
@@ -322,7 +326,7 @@ impl Core {
         name: Option<String>,
     ) -> Result<NewKey, CoreError> {
         traced("create_key", &flow, async {
-            self.create_key_with(&flow, "Make an access key", outings, pair_code, name)
+            self.create_key_with(&flow, "Connect an app", outings, pair_code, name)
                 .await
         })
         .await
@@ -336,7 +340,7 @@ impl Core {
         name: String,
     ) -> Result<(), CoreError> {
         traced("rename_key", &flow, async {
-            let (path, action) = ("keys:rename", "Rename an access key");
+            let (path, action) = ("keys:rename", "Rename a connected app");
             let body = json!({ "id": id, "label": name.trim() });
             self.account_call(&flow, Kind::Mutation, path, action, true, body)
                 .await?
@@ -357,7 +361,7 @@ impl Core {
 
     pub async fn revoke_key(&self, flow: String, id: String) -> Result<(), CoreError> {
         traced("revoke_key", &flow, async {
-            let (path, action) = ("keys:revoke", "Revoke an access key");
+            let (path, action) = ("keys:revoke", "Remove a connected app");
             let body = json!({ "id": id });
             self.account_call(&flow, Kind::Mutation, path, action, true, body)
                 .await?
@@ -372,7 +376,7 @@ impl Core {
     /// phones no longer linked; without `from`, only the latter. The number of keys moved.
     pub async fn move_keys(&self, flow: String, from: Option<String>) -> Result<u32, CoreError> {
         traced("move_keys", &flow, async {
-            let (path, action) = ("keys:move", "Move keys to this phone");
+            let (path, action) = ("keys:move", "Move connected apps to this phone");
             let mut body = json!({});
             if let Some(from) = from {
                 crate::json_set(&mut body, "from", json!(from));
@@ -395,7 +399,7 @@ impl Core {
         outings: bool,
     ) -> Result<(), CoreError> {
         traced("set_key_outings", &flow, async {
-            let (path, action) = ("keys:setOutings", "Change a key's outing access");
+            let (path, action) = ("keys:setOutings", "Change a connected app's outing access");
             let body = json!({ "id": id, "outings": outings });
             self.account_call(&flow, Kind::Mutation, path, action, true, body)
                 .await?
@@ -414,7 +418,10 @@ impl Core {
         session: bool,
     ) -> Result<(), CoreError> {
         traced("set_key_session", &flow, async {
-            let (path, action) = ("keys:setSession", "Change a key's VTOP sign-in access");
+            let (path, action) = (
+                "keys:setSession",
+                "Change a connected app's VTOP sign-in access",
+            );
             let body = json!({ "id": id, "session": session });
             self.account_call(&flow, Kind::Mutation, path, action, true, body)
                 .await?
@@ -440,8 +447,13 @@ impl Core {
                 Err(error) if error.is(&ServerCode::Unauthenticated) => Vec::new(),
                 answer => {
                     serde_json::from_value::<Vec<SessionRequestWire>>(answer.map_err(refused)?)
-                        .map_err(|_| CoreError::Other {
-                            reason: "The server sent an unexpected answer.".into(),
+                        .map_err(|error| {
+                            warn!(%error, "unexpected pending session requests payload");
+                            CoreError::Other {
+                                reason:
+                                    "Couldn't reach Vitap Mate right now. Try again in a moment."
+                                        .into(),
+                            }
                         })?
                         .into_iter()
                         .map(SessionRequest::from)
@@ -482,7 +494,9 @@ impl Core {
             let status = match &delivered {
                 Ok(Delivered::Taken) => HandoverStatus::Sent,
                 Ok(Delivered::Late) => HandoverStatus::Failed {
-                    reason: "The app had stopped waiting.".into(),
+                    reason:
+                        "The connected app stopped waiting. Try connecting again from that app."
+                            .into(),
                 },
                 Err(error) => HandoverStatus::Failed {
                     reason: why_not(error),
@@ -632,10 +646,11 @@ fn why_not(error: &CoreError) -> String {
         CoreError::Offline => "The phone is offline.".to_string(),
         CoreError::OtpRequired { .. } => "The phone needs an OTP to sign in.".into(),
         CoreError::InvalidCredentials => "VTOP rejected the phone's password.".into(),
-        CoreError::ConsentDenied | CoreError::RegnoNotShared => {
-            "The student hasn't allowed it on the phone.".into()
+        CoreError::ConsentDenied | CoreError::RegnoNotShared => "Not approved on the phone.".into(),
+        error => {
+            warn!(%error, "handover failed to get VTOP session");
+            "Couldn't sign in to VTOP on this phone. Try again.".into()
         }
-        error => format!("The phone couldn't get a session: {error}"),
     }
 }
 

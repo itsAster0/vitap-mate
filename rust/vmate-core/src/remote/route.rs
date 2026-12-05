@@ -140,7 +140,8 @@ impl Core {
                 self.shared.routes().proxy = Some(proxy);
             }
             Err(error) if error.is(&ServerCode::ProxyUnavailable) => {
-                self.shared.failed(Route::Proxy, "the server has no proxy");
+                self.shared
+                    .failed(Route::Proxy, "Data saver isn't available right now");
             }
             // A URL kept from before stays in use until the server can be asked.
             Err(error) => info!(code = error.code(), "proxy url not fetched"),
@@ -226,8 +227,11 @@ impl Routed {
                         .header("content-type")
                         .is_some_and(|kind| kind.contains("json")) =>
             {
-                self.1
-                    .failed(Route::Proxy, &format!("proxy answered {}", response.status));
+                warn!(status = response.status, "proxy returned error");
+                self.1.failed(
+                    Route::Proxy,
+                    "Data saver returned an error — switched to Direct",
+                );
                 None
             }
             Ok(mut response) => {
@@ -241,7 +245,11 @@ impl Routed {
                 Some(Ok(response))
             }
             Err(error) => {
-                self.1.failed(Route::Proxy, &error.to_string());
+                warn!(%error, "proxy transport failed");
+                self.1.failed(
+                    Route::Proxy,
+                    "Couldn't reach Data saver — switched to Direct",
+                );
                 None
             }
         }

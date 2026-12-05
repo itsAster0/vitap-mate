@@ -275,7 +275,7 @@ fn plain(id: &str) -> Result<&str, CoreError> {
     let id = id.trim();
     if id.is_empty() || id.len() > 40 || !id.chars().all(|c| c.is_ascii_alphanumeric()) {
         return Err(CoreError::Other {
-            reason: "not a course page id".to_string(),
+            reason: "Couldn't open this course.".to_string(),
         });
     }
     Ok(id)

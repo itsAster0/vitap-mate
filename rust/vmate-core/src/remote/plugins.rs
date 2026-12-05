@@ -91,7 +91,10 @@ impl CapturedReveal for BurnCaptured {
     fn into_reveal_json(self: Box<Self>) -> Result<String, CoreError> {
         vtop_proof::protocol::RevealMessage::from_scalar(&self.0.scalar)
             .to_json()
-            .map_err(|error| failed(error.to_string()))
+            .map_err(|error| {
+                tracing::warn!(route = "proof", %error, "could not serialize reveal");
+                failed("Couldn't verify your VTOP account right now. Try again in a moment.")
+            })
     }
 }
 
@@ -219,7 +222,10 @@ impl IdentityProver for BurnProver {
         let (host, roots) = Self::proof_target(core)?;
         let stmt = vtop_proof::content::Content { host, binding }
             .statement()
-            .map_err(|error| failed(error.to_string()))?;
+            .map_err(|error| {
+                tracing::warn!(route = "proof", %error, "could not build proof statement");
+                failed("Couldn't verify your VTOP account right now. Try again in a moment.")
+            })?;
         Ok(Box::new(BurnPrepared {
             stmt,
             roots,
@@ -234,7 +240,9 @@ pub(crate) struct DisabledProver;
 #[cfg(any(test, not(feature = "proof")))]
 impl IdentityProver for DisabledProver {
     fn check_available(&self) -> Result<(), CoreError> {
-        Err(failed("account proof is unavailable in this build"))
+        Err(failed(
+            "Account verification is unavailable in this version of the app.",
+        ))
     }
 
     fn session_id(&self, _cookies: &str) -> Option<SecretString> {
@@ -248,7 +256,9 @@ impl IdentityProver for DisabledProver {
         _device: &str,
         _session_id: SecretString,
     ) -> Result<Box<dyn PreparedProof>, CoreError> {
-        Err(failed("account proof is unavailable in this build"))
+        Err(failed(
+            "Account verification is unavailable in this version of the app.",
+        ))
     }
 }
 
@@ -260,13 +270,19 @@ mod tests {
     fn disabled_prover_returns_unavailable_error() {
         let prover = DisabledProver;
         let err = prover.check_available().unwrap_err();
-        assert!(err.to_string().contains("unavailable"), "{err}");
+        assert_eq!(
+            err.to_string(),
+            "Account verification is unavailable in this version of the app."
+        );
         assert!(prover.session_id("JSESSIONID=abc").is_none());
         let core = Core::for_test(std::env::temp_dir());
         let prep_err = prover
             .prepare(&core, "t", "d", SecretString::new("s".into()))
             .err()
             .unwrap();
-        assert!(prep_err.to_string().contains("unavailable"), "{prep_err}");
+        assert_eq!(
+            prep_err.to_string(),
+            "Account verification is unavailable in this version of the app."
+        );
     }
 }

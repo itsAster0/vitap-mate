@@ -376,8 +376,12 @@ impl Core {
                     return Err(error.into());
                 }
             };
-            let issued: Issued = serde_json::from_value(issued).map_err(|_| CoreError::Other {
-                reason: "The server sent an unexpected answer.".into(),
+            let issued: Issued = serde_json::from_value(issued).map_err(|error| {
+                warn!(%error, "unexpected auth:token payload");
+                CoreError::Other {
+                    reason: "Something went wrong talking to Vitap Mate. Try again in a moment."
+                        .into(),
+                }
             })?;
             // ms; seconds from a server that counts them.
             let expires_at = match issued.jwt_expires_at {
@@ -406,7 +410,8 @@ impl Core {
             return Ok((stamp, true));
         }
         Err(CoreError::Other {
-            reason: "The server turned down this phone's sign-in.".into(),
+            reason: "Couldn't connect this phone to your account. Sign in again and try again."
+                .into(),
         })
     }
 

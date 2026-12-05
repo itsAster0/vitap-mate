@@ -104,11 +104,13 @@ fn pause_reason_stored_roundtrip() {
 #[test]
 fn texts_name_the_reason() {
     assert_eq!(
-        "Gmail refused: invalid_grant",
+        "Gmail blocked access. Reconnect Gmail in Settings → Account & semester → OTP auto-fill.",
         refused("invalid_grant").text()
     );
+    assert!(!refused("invalid_grant").text().contains("invalid_grant"));
+    assert!(!refused("http_500").text().contains("http_500"));
     assert_eq!(
-        "Gmail refused the request",
+        "Gmail blocked access. Reconnect Gmail to resume.",
         PauseReason::GmailRefused { code: None }.text()
     );
     assert_eq!(
@@ -116,16 +118,24 @@ fn texts_name_the_reason() {
         off(Some(ForwardingOffKind::DeviceRemoved)).text()
     );
     assert_eq!(
-        "Your forwarding address no longer exists. Set it up again",
+        "Your forwarding address was deleted. Set up mail forwarding again to resume.",
         off(Some(ForwardingOffKind::AddressDeleted)).text()
     );
     assert_eq!(
-        "Mail forwarding reconnects once you're signed in",
+        "Sign in to VTOP to reconnect mail forwarding.",
         off(Some(ForwardingOffKind::NeedsSignIn)).text()
     );
     assert_eq!(
         "Mail forwarding is off",
         off(Some(ForwardingOffKind::NotSetUp)).text()
+    );
+    assert_eq!(
+        "VTOP didn't accept your password. Update it in Your account.",
+        PauseReason::PasswordRejected.text()
+    );
+    assert_eq!(
+        "Couldn't auto-fill the OTP. Check your OTP auto-fill settings.",
+        PauseReason::OtpFailed.text()
     );
 }
 

@@ -140,7 +140,7 @@ pub fn outing_date(day: i32) -> VtopResult<OutingDate> {
 }
 
 pub fn outing_time(minute: i32) -> VtopResult<OutingTime> {
-    let invalid = || VtopError::ConfigurationError("outing time must be a real time of day".into());
+    let invalid = || VtopError::ConfigurationError("Pick a valid time of day.".into());
     let hour = u8::try_from(minute / 60).map_err(|_| invalid())?;
     let minute = u8::try_from(minute % 60).map_err(|_| invalid())?;
     OutingTime::new(hour, minute)

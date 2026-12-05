@@ -605,7 +605,9 @@ impl Core {
                 .is_some_and(|list| list.semesters.iter().any(|semester| semester.id == id))
             {
                 return Err(CoreError::Other {
-                    reason: format!("unknown semester {id}"),
+                    reason:
+                        "That semester isn't available anymore. Refresh your semesters and try again."
+                            .into(),
                 });
             }
             self.try_write(SELECTED, &id)?;
@@ -1089,7 +1091,9 @@ impl Core {
             Ok(requested.to_owned())
         } else {
             Err(CoreError::Other {
-                reason: format!("unknown semester {requested}"),
+                reason:
+                    "That semester isn't available anymore. Refresh your semesters and try again."
+                        .into(),
             })
         }
     }

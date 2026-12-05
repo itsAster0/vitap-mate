@@ -81,6 +81,26 @@ impl PageId {
             Self::CoursePageCourse { .. } => "course_files",
         }
     }
+
+    /// Clean student-facing label for this page.
+    pub const fn display_name(&self) -> &'static str {
+        match self {
+            Self::Attendance => "Attendance",
+            Self::AttendanceDetail => "Class history",
+            Self::Timetable => "Timetable",
+            Self::Calendar => "Calendar",
+            Self::Marks => "Marks",
+            Self::Exams => "Exams",
+            Self::Grades => "Grades",
+            Self::GradeHistory => "Grade history",
+            Self::Profile => "Profile",
+            Self::GeneralOuting => "General outing",
+            Self::WeekendOuting => "Weekend outing",
+            Self::Biometric => "Biometric",
+            Self::CoursePage => "Course page",
+            Self::CoursePageCourse { .. } => "Course",
+        }
+    }
 }
 
 /// `page`'s id: `attendance`, `attendance_detail`, ...
@@ -379,18 +399,42 @@ pub fn refresh_trigger(wake: Wake, seen: Seen) -> Option<&'static str> {
     }
 }
 
+fn page_display_name(id: &str) -> String {
+    let known = match id {
+        "attendance" => PageId::Attendance.display_name(),
+        "attendance_detail" | "history" => PageId::AttendanceDetail.display_name(),
+        "timetable" => PageId::Timetable.display_name(),
+        "calendar" => PageId::Calendar.display_name(),
+        "marks" => PageId::Marks.display_name(),
+        "exams" => PageId::Exams.display_name(),
+        "grades" => PageId::Grades.display_name(),
+        "grade_history" => PageId::GradeHistory.display_name(),
+        "grade_details" => "Grade details",
+        "profile" => PageId::Profile.display_name(),
+        "outing" => "Outings",
+        "general_outing" => PageId::GeneralOuting.display_name(),
+        "weekend_outing" => PageId::WeekendOuting.display_name(),
+        "biometric" | "biometric_range" => PageId::Biometric.display_name(),
+        "coursepage" | "course_page" => PageId::CoursePage.display_name(),
+        "coursepage_course" | "course_view" => "Course",
+        "course_files" => "Course files",
+        "semesters" => "Semesters",
+        _ => {
+            let name = id.replace('_', " ");
+            let mut chars = name.chars();
+            return chars
+                .next()
+                .map_or_default(|first| first.to_uppercase().chain(chars).collect());
+        }
+    };
+    known.into()
+}
+
 /// "Waiting for Attendance to finish" behind the page ids holding the lanes; None with none.
 pub fn waiting_for(pages: &[String]) -> Option<String> {
     match pages {
         [] => None,
-        [page] => {
-            let name = page.replace('_', " ");
-            let mut chars = name.chars();
-            let name: String = chars
-                .next()
-                .map_or_default(|first| first.to_uppercase().chain(chars).collect());
-            Some(format!("Waiting for {name} to finish"))
-        }
+        [page] => Some(format!("Waiting for {} to finish", page_display_name(page))),
         _ => Some("Waiting for other pages to finish".into()),
     }
 }
@@ -609,6 +653,18 @@ mod tests {
         assert_eq!(
             waiting_for(&["grade_history".into()]).as_deref(),
             Some("Waiting for Grade history to finish")
+        );
+        assert_eq!(
+            waiting_for(&["attendance_detail".into()]).as_deref(),
+            Some("Waiting for Class history to finish")
+        );
+        assert_eq!(
+            waiting_for(&["coursepage_course".into()]).as_deref(),
+            Some("Waiting for Course to finish")
+        );
+        assert_eq!(
+            waiting_for(&["coursepage".into()]).as_deref(),
+            Some("Waiting for Course page to finish")
         );
         assert_eq!(
             waiting_for(&["marks".into(), "exams".into()]).as_deref(),

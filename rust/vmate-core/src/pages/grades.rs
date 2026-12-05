@@ -208,7 +208,7 @@ impl Core {
             .is_some_and(|grades| grades.courses.iter().any(|c| c.course_id == course_id));
         if semester.is_empty() || !known {
             return Err(CoreError::Other {
-                reason: format!("no course {course_id} in {semester}'s grades"),
+                reason: "Grade breakdown isn't available for this course.".into(),
             });
         }
         let file = course_id.replace(['/', '\\', '.'], "_");

@@ -317,7 +317,7 @@ impl Core {
                 Some(url) => {
                     if !(url.starts_with("http://") || url.starts_with("https://")) {
                         return Err(CoreError::Other {
-                            reason: "the server must start with http:// or https://".to_string(),
+                            reason: "Server URL must start with http:// or https://.".to_string(),
                         });
                     }
                     let line = format!("{url}\n");

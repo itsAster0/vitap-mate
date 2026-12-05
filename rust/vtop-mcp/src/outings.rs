@@ -180,7 +180,11 @@ fn weekend_problem(
         if offered.is_empty() {
             "VTOP offers no weekend outing day right now".into()
         } else {
-            format!("{message}; VTOP offers {}", offered.join(", "))
+            format!(
+                "{}; VTOP offers {}",
+                message.trim_end_matches('.'),
+                offered.join(", ")
+            )
         }
     });
     [check.purpose, day, check.contact]
@@ -682,7 +686,7 @@ mod tests {
             check(trip("07-Dec-2026", "10:00", "07-Dec-2026", "18:00"))
                 .first()
                 .unwrap()
-                .contains("Up to 30 days ahead")
+                .contains("up to 30 days ahead")
         );
         // No days ahead allows no day, where 0 used to mean no limit.
         let none_ahead = GeneralOutingData {
@@ -697,7 +701,7 @@ mod tests {
             )
             .first()
             .unwrap()
-            .contains("Up to 0 days ahead")
+            .contains("up to 0 days ahead")
         );
     }
 
@@ -741,7 +745,7 @@ mod tests {
         );
         assert_eq!(
             weekend_problem(&sundays, &outing_on("07-Nov-2026"), tuesday).as_deref(),
-            Some("Not a day VTOP offers; VTOP offers Sunday 08-Nov-2026")
+            Some("VTOP doesn't allow weekend outings on this day; VTOP offers Sunday 08-Nov-2026")
         );
     }
 

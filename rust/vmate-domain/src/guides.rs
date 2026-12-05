@@ -14,8 +14,10 @@ pub enum GuideError {
 impl fmt::Display for GuideError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
-            Self::Unreachable => "guide unreachable",
-            Self::NeedsUpdate => "guide needs a newer app",
+            Self::Unreachable => {
+                "Couldn't load the guide. Check your internet connection and try again."
+            }
+            Self::NeedsUpdate => "Update Vitap Mate to view this guide.",
         })
     }
 }

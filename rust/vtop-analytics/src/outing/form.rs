@@ -70,7 +70,7 @@ pub fn general_check(
     );
     let leaving_error = problems.leaving.and_then(|problem| match problem {
         LeavingProblem::TooFarAhead { last_day } => Some(format!(
-            "Up to {} days ahead ({})",
+            "You can apply up to {} days ahead (by {}).",
             rules.max_days_ahead,
             format_day(last_day as i32, "d MMM")
         )),
@@ -85,7 +85,9 @@ pub fn general_check(
     let returning_error = problems.returning.and_then(|problem| match problem {
         ReturningProblem::OutsideHours => window(&rules.in_hours)
             .map(|(a, b)| format!("Be back between {} and {}", clock(a), clock(b))),
-        ReturningProblem::NotAfterLeaving => Some("Has to be after you leave".into()),
+        ReturningProblem::NotAfterLeaving => {
+            Some("Return time must be after your leaving time.".into())
+        }
     });
     let away = (leaving_error.is_none() && returning_error.is_none())
         .then(|| trip_length(at(returning) - at(leaving)))
@@ -191,8 +193,10 @@ pub fn weekend_check(
         purpose: text_error(problems.purpose, "Add why you're going"),
         day: problems.day.map(|problem| match problem {
             DayProblem::Missing => "Pick a day".into(),
-            DayProblem::NotOffered => "Not a day VTOP offers".into(),
+            DayProblem::NotOffered => "VTOP doesn't allow weekend outings on this day.".into(),
         }),
-        contact: problems.contact.map(|_| "A 10-digit mobile number".into()),
+        contact: problems
+            .contact
+            .map(|_| "Enter a 10-digit mobile number.".into()),
     }
 }

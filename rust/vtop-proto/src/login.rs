@@ -111,27 +111,23 @@ impl Login {
     fn read(&mut self, response: Response) -> VtopResult<Step<SignIn>> {
         match self.stage {
             Stage::Landing => {
-                let url = self.url("/vtop/open/page");
                 check_status(
                     &response,
-                    &format!("VTOP returned HTTP {} at {url}", response.status),
+                    "VTOP isn't responding right now. Please try again.",
                 )?;
                 let landing = response.text();
                 self.csrf = page::extract_csrf_token(&landing).ok_or_else(|| {
-                    VtopError::VtopServerError(format!(
-                        "VTOP's sign-in page loaded without a security token ({} characters). This is usually a temporary VTOP or network problem — please try again.",
-                        landing.chars().count()
-                    ))
+                    VtopError::VtopServerError(
+                        "VTOP's sign-in page didn't load properly. This is usually temporary — please try again."
+                            .into(),
+                    )
                 })?;
                 Ok(self.prelogin())
             }
             Stage::Prelogin => {
                 check_status(
                     &response,
-                    &format!(
-                        "VTOP returned HTTP {} while preparing captcha",
-                        response.status
-                    ),
+                    "VTOP isn't responding right now. Please try again.",
                 )?;
                 let text = response.text();
                 if !text.contains("base64,") {
@@ -166,7 +162,7 @@ impl Login {
                     let (csrf, registration_number) = page::extract_session_fields(&text);
                     let csrf = csrf.ok_or_else(|| {
                         VtopError::ParseError(
-                            "VTOP's response after sign-in was missing its session token".into(),
+                            "Couldn't finish signing in to VTOP. Please try again.".into(),
                         )
                     })?;
                     let registration_number = RegistrationNumber::parse(
@@ -180,7 +176,7 @@ impl Login {
                 if text.contains("Invalid Captcha") {
                     if self.attempts >= MAX_CAPTCHA_ATTEMPTS {
                         return Err(VtopError::AuthenticationFailed(
-                            "We could not complete sign-in after several captcha attempts. Please try again."
+                            "Couldn't complete VTOP sign-in right now. Please try again."
                                 .to_string(),
                         ));
                     }
@@ -251,14 +247,18 @@ pub fn read_content(
 ) -> VtopResult<Option<(String, RegistrationNumber)>> {
     let login = is_login_url(&response.url) || response.redirect().is_some_and(is_login_url);
     if server_error_is_error && response.status >= 500 && !login {
-        check_status(response, &format!("HTTP {}", response.status))?;
+        check_status(
+            response,
+            "VTOP isn't responding right now. Please try again.",
+        )?;
     }
     if login || !(200..300).contains(&response.status) {
         return Ok(None);
     }
     let (csrf, registration_number) = page::extract_session_fields(&response.text());
-    let csrf = csrf
-        .ok_or_else(|| VtopError::ParseError("VTOP's session page was missing its token".into()))?;
+    let csrf = csrf.ok_or_else(|| {
+        VtopError::ParseError("VTOP didn't respond as expected. Please try again.".into())
+    })?;
     let registration_number = RegistrationNumber::parse(
         &registration_number.ok_or(VtopError::RegistrationParsingError)?,
     )?;

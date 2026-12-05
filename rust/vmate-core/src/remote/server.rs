@@ -8,7 +8,7 @@
 
 use serde::Deserialize;
 use serde_json::{Value, json};
-use tracing::info;
+use tracing::{info, warn};
 
 use crate::device::EdgeError;
 use crate::remote::backend::Kind;
@@ -246,9 +246,10 @@ struct MailPhoneView {
     this_device: bool,
 }
 
-pub(crate) fn unexpected(_: serde_json::Error) -> CoreError {
+pub(crate) fn unexpected(error: serde_json::Error) -> CoreError {
+    warn!(%error, "unexpected server response");
     CoreError::Other {
-        reason: "The server sent an unexpected answer.".into(),
+        reason: "Something went wrong talking to Vitap Mate. Try again in a moment.".into(),
     }
 }
 
@@ -353,7 +354,7 @@ impl Core {
                 {
                     return Err(CoreError::ForwardingOff {
                         kind: ForwardingOffKind::NeedsSignIn,
-                        reason: "Mail forwarding reconnects once you're signed in.".into(),
+                        reason: "Sign in to VTOP to reconnect mail forwarding.".into(),
                     });
                 }
                 Err(error) if error.is(&ServerCode::MailboxNotFound) => {
@@ -427,9 +428,9 @@ impl Core {
     pub async fn set_server_storage(&self, flow: String, enabled: bool) -> Result<(), CoreError> {
         traced("set_server_storage", &flow, async {
             let action = if enabled {
-                "Let the server keep your VTOP session for connected apps"
+                "Stay signed in for connected apps"
             } else {
-                "Delete what the server keeps of your VTOP"
+                "Delete your saved VTOP data from Vitap Mate"
             };
             // The server takes the settings whole: the password options stay as they are.
             let options = self.account_view(&flow, action).await?.settings.options();
@@ -468,7 +469,7 @@ impl Core {
         gmail: Option<GmailGrant>,
     ) -> Result<(), CoreError> {
         traced("save_server_password", &flow, async {
-            let action = "Save your password on the server (it gets your password too)";
+            let action = "Save your VTOP password for offline sign-in";
             self.save_password_with(&flow, action, true, gmail).await
         })
         .await
@@ -606,7 +607,7 @@ impl Core {
     /// Drops the sealed VTOP session the server keeps for the extension and MCP.
     pub async fn clear_server_session(&self, flow: String) -> Result<(), CoreError> {
         traced("clear_server_session", &flow, async {
-            let action = "Drop the session the server keeps";
+            let action = "Clear your saved VTOP sign-in";
             let path = "app:sessionClear";
             self.account_call(&flow, Kind::Mutation, path, action, true, json!({}))
                 .await?
@@ -795,8 +796,8 @@ impl Core {
             .map_err(refused)?;
         if answer.get("savedCredentials") != Some(&json!(true)) {
             return Err(CoreError::Other {
-                reason: "The server keeps a password only with a forwarding address or \
-                             Gmail OTP auto-fill set up."
+                reason: "Set up mail forwarding or Gmail OTP auto-fill first so Vitap Mate can \
+                         sign in when your phone is offline."
                     .into(),
             });
         }

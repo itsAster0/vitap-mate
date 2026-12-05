@@ -133,7 +133,7 @@ pub struct AttendanceCourse {
     /// What VTOP's debar status says, when it debars.
     pub debar: Option<Debar>,
     /// The debarment in one line: "Debarred for CAT-II · Permitted · Clear
-    /// for FAT", or "… · Clear for FAT at 3 more" while below 75%.
+    /// for FAT", or "… · Clear for FAT after 3 more" while below 75%.
     pub debar_line: Option<String>,
     /// VTOP's trimmed debar status text; empty when blank or "-".
     pub raw_debar_status: String,

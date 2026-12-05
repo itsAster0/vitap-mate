@@ -1340,7 +1340,7 @@ pub fn pull_error_action(code: Option<&ServerCode>, already_rejoined: bool) -> P
         }),
         Some(ServerCode::Unauthenticated) => PullErrorAction::Fail(CoreError::ForwardingOff {
             kind: ForwardingOffKind::NeedsSignIn,
-            reason: "Mail forwarding reconnects once you're signed in.".into(),
+            reason: "Sign in to VTOP to reconnect mail forwarding.".into(),
         }),
         Some(ServerCode::DeviceRemoved) => {
             PullErrorAction::ForgetAndFail(CoreError::ForwardingOff {
@@ -1365,7 +1365,7 @@ pub fn after_rejoin_action(outcome: RejoinOutcome) -> AfterRejoinAction {
         RejoinOutcome::Joined => AfterRejoinAction::RetryInbox,
         RejoinOutcome::Later => AfterRejoinAction::Fail(CoreError::ForwardingOff {
             kind: ForwardingOffKind::NeedsSignIn,
-            reason: "Mail forwarding reconnects once you're signed in.".into(),
+            reason: "Sign in to VTOP to reconnect mail forwarding.".into(),
         }),
         RejoinOutcome::NoAddress => AfterRejoinAction::ForgetAndFail(CoreError::ForwardingOff {
             kind: ForwardingOffKind::AddressDeleted,

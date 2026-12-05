@@ -172,25 +172,30 @@ pub(crate) struct State {
 pub fn gmail_parse_client(bytes: Vec<u8>) -> Result<GmailClient, GmailError> {
     if bytes.is_empty() || bytes.len() > MAX_CLIENT_BYTES {
         return Err(GmailError::BadFile {
-            reason: "This isn't a Google OAuth client file.".into(),
+            reason: "This file isn't a Google sign-in file downloaded from Google Cloud.".into(),
         });
     }
     let json: Value = serde_json::from_slice(&bytes).map_err(|_| GmailError::BadJson {
-        reason: "This isn't a valid Google OAuth JSON file.".into(),
+        reason: "Couldn't read this file. Make sure you picked the JSON file downloaded from Google Cloud."
+            .into(),
     })?;
     let Some(obj) = json.as_object() else {
         return Err(GmailError::BadJson {
-            reason: "This isn't a valid Google OAuth JSON file.".into(),
+            reason: "Couldn't read this file. Make sure you picked the JSON file downloaded from Google Cloud."
+                .into(),
         });
     };
     if obj.contains_key("web") {
         return Err(GmailError::WrongClientType {
-            reason: "Create a Desktop app OAuth client, not a Web application client.".into(),
+            reason:
+                "Create a 'Desktop app' credential in Google Cloud, not a 'Web application' one."
+                    .into(),
         });
     }
     let Some(installed) = obj.get("installed").and_then(Value::as_object) else {
         return Err(GmailError::WrongClientType {
-            reason: "Pick the JSON downloaded for a Desktop app OAuth client.".into(),
+            reason: "Pick the file downloaded for a 'Desktop app' credential in Google Cloud."
+                .into(),
         });
     };
     let id = installed
@@ -200,7 +205,8 @@ pub fn gmail_parse_client(bytes: Vec<u8>) -> Result<GmailClient, GmailError> {
         .trim();
     if !id.ends_with(CLIENT_SUFFIX) || id.len() <= CLIENT_SUFFIX.len() {
         return Err(GmailError::BadClientId {
-            reason: "The file has no valid Google OAuth client ID.".into(),
+            reason: "This file is missing a valid Google client ID. Download it again from Google Cloud."
+                .into(),
         });
     }
     let secret = installed
@@ -554,7 +560,7 @@ impl Core {
         let finish: Result<GmailAccount, GmailError> = async {
             if access_token.is_empty() || refresh_token.is_empty() {
                 return Err(GmailError::NoTokens {
-                    reason: "Google didn't send the tokens. Try again.".into(),
+                    reason: "Google didn't finish signing you in. Please try again.".into(),
                 });
             }
             if !tokens.scope.split(' ').any(|s| s == SCOPE) {
@@ -757,20 +763,27 @@ fn map_api_error(error: GmailApiError) -> GmailError {
         GmailApiError::Unauthorized => GmailError::Unauthorized {
             reason: "Gmail turned down the sign-in. Connect Gmail again.".into(),
         },
-        GmailApiError::Forbidden { status } => GmailError::Forbidden {
-            reason: format!("Gmail refused access ({status})."),
-            status,
-        },
+        GmailApiError::Forbidden { status } => {
+            warn!(status, "gmail api forbidden");
+            GmailError::Forbidden {
+                reason: "Gmail blocked access. Reconnect Gmail in Settings and try again.".into(),
+                status,
+            }
+        }
         GmailApiError::InvalidGrant => GmailError::InvalidGrant {
-            reason: "Google ended the connection.".into(),
+            reason: "Google disconnected Gmail. Reconnect Gmail in Settings to continue.".into(),
         },
         GmailApiError::InvalidClient => GmailError::InvalidClient {
-            reason: "Google doesn't know this client. Import a new client JSON.".into(),
+            reason: "Google didn't recognize your setup file. Download a new one from Google Cloud and import it again."
+                .into(),
         },
-        GmailApiError::Http { status, .. } => GmailError::Http {
-            status,
-            reason: format!("Google answered HTTP {status}."),
-        },
+        GmailApiError::Http { status, .. } => {
+            warn!(status, "gmail api http error");
+            GmailError::Http {
+                status,
+                reason: "Couldn't reach Google right now. Try again in a moment.".into(),
+            }
+        }
     }
 }
 

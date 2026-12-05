@@ -62,7 +62,7 @@ pub(crate) fn is(account: &Account) -> bool {
 
 pub(crate) fn unavailable() -> CoreError {
     CoreError::Other {
-        reason: "Not in the demo.".into(),
+        reason: "This feature isn't available in the demo account.".into(),
     }
 }
 
@@ -92,11 +92,22 @@ impl Core {
             .public_call(flow, Kind::Query, "guides:demo", json!({}))
             .await
             .map_err(|error| {
-                warn!(code = error.code(), "demo not downloaded");
+                match &error {
+                    EdgeError::Offline => warn!(code = error.code(), "demo not downloaded"),
+                    EdgeError::Status { message, .. } => {
+                        warn!(
+                            code = error.code(),
+                            message = message.as_str(),
+                            "demo not downloaded"
+                        );
+                    }
+                }
                 match error {
                     EdgeError::Offline => CoreError::Offline,
-                    EdgeError::Status { message, .. } => CoreError::VtopUnavailable {
-                        reason: format!("The demo isn't available right now ({message})."),
+                    EdgeError::Status { .. } => CoreError::VtopUnavailable {
+                        reason:
+                            "The demo account isn't available right now. Try again in a moment."
+                                .into(),
                     },
                 }
             })?;
@@ -106,12 +117,15 @@ impl Core {
 
     /// Signs in as the demo account on `bytes`, the downloaded sample pages.
     async fn open_demo(&self, account: Account, bytes: Vec<u8>) -> Result<SignIn, CoreError> {
-        let bundle: Bundle = serde_json::from_slice(&bytes).map_err(|error| CoreError::Other {
-            reason: format!("unreadable demo: {error}"),
+        let bundle: Bundle = serde_json::from_slice(&bytes).map_err(|error| {
+            warn!(%error, "unreadable demo bundle");
+            CoreError::Other {
+                reason: "Couldn't load the demo account data. Try again in a moment.".into(),
+            }
         })?;
         if bundle.schema > SCHEMA {
             return Err(CoreError::Other {
-                reason: "This demo needs a newer app.".into(),
+                reason: "Update Vitap Mate to use the demo account.".into(),
             });
         }
         let slot = self.install(crate::Session::new(account, &self.shared)?);

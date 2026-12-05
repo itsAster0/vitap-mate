@@ -44,7 +44,8 @@ pub(super) fn edge_error(path: &str, error: CallError) -> EdgeError {
                 } else {
                     ServerCode::ServerError
                 },
-                message: "The server sent an unexpected answer.".into(),
+                message: "Something went wrong talking to Vitap Mate. Try again in a moment."
+                    .into(),
             }
         }
         CallError::Convex { message, data } => {
@@ -327,7 +328,9 @@ impl Core {
             Err(CoreError::ConsentDenied | CoreError::NotSignedIn | CoreError::RegnoNotShared) => {
                 Err(EdgeError::Status {
                     code: ServerCode::Unauthenticated,
-                    message: "This phone hasn't proved who you are to the server yet.".into(),
+                    message:
+                        "Your account hasn't been verified on this phone yet. Open the app and try again."
+                            .into(),
                 })
             }
             Err(CoreError::Offline) => Err(EdgeError::Offline),

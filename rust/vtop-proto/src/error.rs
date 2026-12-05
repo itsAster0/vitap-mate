@@ -12,15 +12,15 @@ pub enum VtopError {
     VtopServerError(String),
     #[error("Authentication failed: {0}")]
     AuthenticationFailed(String),
-    #[error("Failed to parse registration number")]
+    #[error("Couldn't read your registration number from VTOP.")]
     RegistrationParsingError,
     #[error("Invalid username or password")]
     InvalidCredentials,
-    #[error("Session has expired")]
+    #[error("Your VTOP sign-in expired.")]
     SessionExpired,
-    #[error("Parse error: {0}")]
+    #[error("Couldn't read VTOP's response.")]
     ParseError(String),
-    #[error("Configuration error: {0}")]
+    #[error("{0}")]
     ConfigurationError(String),
     #[error("Captcha verification required")]
     CaptchaRequired,
@@ -28,7 +28,7 @@ pub enum VtopError {
     InvalidResponse,
     /// VTOP wants the emailed security OTP. Carries a message and the unix
     /// time (seconds) the challenge was issued.
-    #[error("OTP required: {0} at {1}")]
+    #[error("Verification code required: {0}")]
     OTPRequired(String, u64),
     /// VTOP is down or too slow to answer, as opposed to the phone being
     /// offline. Carries what happened, worded for the user.

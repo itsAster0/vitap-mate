@@ -48,7 +48,7 @@ impl Debar {
                 format!("Clear for {next}")
             } else {
                 let n = plan.must_attend;
-                format!("Clear for {next} at {n}{} more", labs(lab, n))
+                format!("Clear for {next} after {n}{} more", labs(lab, n))
             });
         }
         parts.join(" · ")

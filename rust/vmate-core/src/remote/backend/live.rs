@@ -533,7 +533,7 @@ pub(super) fn run_renewal_coordinator(core: Weak<Core>, shared: &Arc<Shared>, ru
                         tell_error(
                             listener.as_ref(),
                             LiveError::NoIdentity {
-                                message: "Sign in again to follow changes.".into(),
+                                message: "Sign in again to get live updates.".into(),
                             },
                         );
                     }

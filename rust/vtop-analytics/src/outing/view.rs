@@ -104,7 +104,7 @@ impl WeekendOuting {
             notice: if !taking {
                 data.notice.trim().to_string()
             } else if dates.is_empty() {
-                "No outing day in the coming week.".to_string()
+                "No weekend outing days are open this week.".to_string()
             } else {
                 String::new()
             },

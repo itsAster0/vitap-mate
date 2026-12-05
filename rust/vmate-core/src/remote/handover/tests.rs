@@ -217,8 +217,8 @@ async fn past_its_limit_the_answer_is_dropped_and_only_the_timeout_sent() {
             .any(|view| matches!(view.consent, ConsentAsk::Handover { .. })),
         "the student was asked"
     );
-    // The server hears it as any other reason the phone has no words of its own for.
-    let error = format!("The phone couldn't get a session: {TIMEOUT}");
+    // The server hears a clean fallback without leaking raw error details.
+    let error = "Couldn't sign in to VTOP on this phone. Try again.";
     assert_eq!(
         answers(&edge),
         [json!({ "requestId": "r1", "error": error })]

@@ -476,7 +476,7 @@ fn account(rows: &mut Vec<SettingRow>, s: &Settings, host: &SettingsHost) {
         let (detail, tone) = if host.rejected {
             ("VTOP rejected the saved password", Some(RowTone::Warning))
         } else {
-            ("VTOP sign-in, server and linked phones", None)
+            ("VTOP sign-in, account sync and linked devices", None)
         };
         let item = RowItem {
             tone,
@@ -575,7 +575,7 @@ fn advanced(rows: &mut Vec<SettingRow>, s: &Settings, host: &SettingsHost) {
                 "settings.developer",
                 SettingIcon::Bug,
                 "Developer",
-                "Session, cache, refresh times and tools",
+                "Sign-in, saved data, refresh times and tools",
             )
         };
         rows.push(link(item, "developer"));
@@ -644,7 +644,7 @@ fn live_updates(rows: &mut Vec<SettingRow>, s: &Settings, host: &SettingsHost) {
             "settings.live_updates",
             SettingIcon::Radio,
             "Live updates",
-            "The class on now and the next one; an exam paper on its day; an outing request until VTOP decides",
+            "Shows your current and next class, today's exam papers and pending outing requests.",
         ),
         SwitchKey::LiveUpdates,
         s.live_updates,
@@ -876,7 +876,7 @@ fn developer(rows: &mut Vec<SettingRow>, s: &Settings, host: &SettingsHost) {
 
     rows.push(section(
         "Server",
-        Some("Requests carry a short-lived token from your account proof, renewed with a key only this phone holds."),
+        Some("Requests are authenticated using a short-lived credential from your verified account, renewed with a key stored only on this phone."),
     ));
     rows.push(custom(CustomRow::Server));
     rows.push(number(s, TunableKey::OtpPoll));

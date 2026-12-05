@@ -358,6 +358,26 @@ impl PageFetcher for Core {
     }
 }
 
+/// Student-facing lowercase label for activity rows (`"Refreshing class history"`).
+pub(crate) fn page_label(page: &PageId) -> &'static str {
+    match page {
+        PageId::Attendance => "attendance",
+        PageId::AttendanceDetail => "class history",
+        PageId::Timetable => "timetable",
+        PageId::Calendar => "calendar",
+        PageId::Marks => "marks",
+        PageId::Exams => "exams",
+        PageId::Grades => "grades",
+        PageId::GradeHistory => "grade history",
+        PageId::Profile => "profile",
+        PageId::GeneralOuting => "general outing",
+        PageId::WeekendOuting => "weekend outing",
+        PageId::Biometric => "biometric",
+        PageId::CoursePage => "course page",
+        PageId::CoursePageCourse { .. } => "course",
+    }
+}
+
 /// One page a run fetches: the semester list, or a page with its item (see [`PageId`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum SyncPage {
@@ -382,11 +402,20 @@ impl SyncPage {
         )
     }
 
-    /// The name in labels and logs (`biometric`).
+    /// The name in logs (`biometric`).
     fn name(&self) -> &'static str {
         match self {
             Self::Semesters => "semesters",
             Self::Page(page, _) => page.sync_name(),
+        }
+    }
+
+    /// Student-facing lowercase label for activity rows (`"Syncing general outing"`).
+    fn label(&self) -> &'static str {
+        match self {
+            Self::Semesters => "semesters",
+            Self::Page(PageId::CoursePageCourse { .. }, _) => "course files",
+            Self::Page(page, _) => page_label(page),
         }
     }
 
@@ -668,14 +697,14 @@ impl Run {
         Ok(())
     }
 
-    /// One try of `page` once it has a lane, tracked as `<label>: <name>`, within the page
+    /// One try of `page` once it has a lane, tracked as `<label> <page>`, within the page
     /// timeout.
     async fn queued(&self, page: &SyncPage) -> Result<Fetched, FlightError> {
         let core = self.core.clone();
         let source = self.source.clone();
         let page_owned = page.clone();
         let (flow, timeout) = (self.flow.clone(), self.page_timeout_ms);
-        let label = format!("{}: {}", self.label, page.name());
+        let label = format!("{} {}", self.label, page.label());
         let everything = self.kind == SyncKind::FetchAll;
         let opts = RunOpts {
             source: RunSource::Sync,
@@ -897,8 +926,8 @@ impl Core {
             source,
             flow: flow.clone(),
             label: match kind {
-                SyncKind::Background => "Background sync",
-                SyncKind::FetchAll => "Fetch all",
+                SyncKind::Background => "Syncing",
+                SyncKind::FetchAll => "Updating",
             },
             kind,
             page_timeout_ms,

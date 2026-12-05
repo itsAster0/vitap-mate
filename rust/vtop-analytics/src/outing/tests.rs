@@ -267,7 +267,7 @@ fn weekend_days_dates_and_requests() {
     none.max_days_ahead = 0;
     let closed = WeekendOuting::new(none, (sunday, 0));
     assert!(!closed.open);
-    assert_eq!(closed.notice, "No outing day in the coming week.");
+    assert_eq!(closed.notice, "No weekend outing days are open this week.");
     let mut shut = weekend_data(vec![0, 1]);
     shut.student = None;
     shut.notice = "Applications open on Friday".into();
@@ -292,8 +292,14 @@ fn weekend_checks() {
     assert_eq!(ok.first(), None);
     let bad = weekend_check(&rules, "  ", Some(day("2026-11-07")), "98765", friday);
     assert_eq!(bad.purpose.as_deref(), Some("Add why you're going"));
-    assert_eq!(bad.day.as_deref(), Some("Not a day VTOP offers"));
-    assert_eq!(bad.contact.as_deref(), Some("A 10-digit mobile number"));
+    assert_eq!(
+        bad.day.as_deref(),
+        Some("VTOP doesn't allow weekend outings on this day.")
+    );
+    assert_eq!(
+        bad.contact.as_deref(),
+        Some("Enter a 10-digit mobile number.")
+    );
     assert_eq!(
         weekend_check(&rules, "x", None, "9876543210", friday)
             .day
@@ -331,7 +337,7 @@ fn general_checks_follow_the_flutter_rules() {
     );
     assert_eq!(
         check(m(31, 600), m(31, 700)).leaving.as_deref(),
-        Some("Up to 30 days ahead (6 Dec)")
+        Some("You can apply up to 30 days ahead (by 6 Dec).")
     );
     let late = check(m(2, 600), m(2, 21 * 60));
     assert_eq!(
@@ -341,7 +347,7 @@ fn general_checks_follow_the_flutter_rules() {
     assert_eq!(late.away, None);
     assert_eq!(
         check(m(2, 600), m(2, 540)).returning.as_deref(),
-        Some("Has to be after you leave")
+        Some("Return time must be after your leaving time.")
     );
     let texts = general_check(&rules, "   ", &"x".repeat(26), m(2, 600), m(2, 700), now);
     assert_eq!(texts.place.as_deref(), Some("Add where you're going"));

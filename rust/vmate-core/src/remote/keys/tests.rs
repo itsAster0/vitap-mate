@@ -292,7 +292,10 @@ async fn refusals_read_as_what_to_do() {
         other => panic!("{other:?}"),
     };
     let full = core.create_key_with("f", "Key", false, None, None).await;
-    assert!(reason(full).starts_with("Revoke a key first"));
+    assert_eq!(
+        reason(full),
+        "Remove a connected app first — you've reached the maximum number of connected apps."
+    );
     let bad = core
         .create_key_with(
             "f",
@@ -302,7 +305,10 @@ async fn refusals_read_as_what_to_do() {
             Some(" ".into()),
         )
         .await;
-    assert!(reason(bad).starts_with("Check the code"));
+    assert_eq!(
+        reason(bad),
+        "Check the 10-character code shown in the browser extension or app and try again."
+    );
     assert_eq!(edge.lock().unwrap().requests[1].body["label"], "MCP");
     // A blank name isn't sent: the server names it.
     assert!(edge.lock().unwrap().requests[2].body.get("name").is_none());
@@ -349,7 +355,7 @@ async fn handover_unattended_answers_with_error_not_cookies() {
         .body;
     assert_eq!(
         answer,
-        &json!({ "requestId": "r1", "error": "The student hasn't allowed it on the phone." })
+        &json!({ "requestId": "r1", "error": "Not approved on the phone." })
     );
     assert!(answer.get("cookies").is_none());
 }

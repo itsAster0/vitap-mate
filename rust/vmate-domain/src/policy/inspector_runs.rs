@@ -5,7 +5,7 @@
 //!
 //! - a `core.<call>` span (closed with `ms` and `outcome`) that talked to VTOP is a step named
 //!   after its page (`fetch_timetable` → "Timetable", `sign_in` → "Sign in"); its `start` line
-//!   shows it running before any answer (Server and UDP log nothing until then);
+//!   shows it running before any answer;
 //! - `fetch.queue` `queued` marks a page waiting for a lane, until `started`;
 //! - `session expired, signing in again` (core) ends that step as not signed in and starts
 //!   "Sign in"; `rust.auth` stages end it, turn it into "OTP" or fail it;
@@ -175,9 +175,9 @@ pub struct FlowSummary {
 pub struct FlowDetail {
     pub summary: FlowSummary,
     pub lines: Vec<LogLine>,
-    /// "Direct", "Proxy", "Server" or "UDP": the flow's last route used.
+    /// "Direct" or "Data saver": the flow's last route used.
     pub route: Option<String>,
-    /// "Proxy failed → Direct" after a fallback.
+    /// "Data saver failed — switched to Direct" after a fallback.
     pub fallback: Option<String>,
 }
 
@@ -296,9 +296,9 @@ pub struct Run {
     pub trigger: RunTrigger,
     pub start_t: i64,
     pub steps: Vec<RunStep>,
-    /// How VTOP's answers came: "Direct", "Proxy", "Server" or "UDP"; None before any did.
+    /// How VTOP's answers came: "Direct" or "Data saver"; None before any did.
     pub route: Option<String>,
-    /// "Proxy failed → Direct" when a route failed and the run fell back.
+    /// "Data saver failed — switched to Direct" when a route failed and the run fell back.
     pub fallback: Option<String>,
     /// A flow of it started in this process and hasn't ended: running even between its calls.
     pub live: bool,
@@ -343,7 +343,7 @@ const NET: &str = "rust.network";
 const AUTH: &str = "rust.auth";
 const QUEUE: &str = "fetch.queue";
 /// A running step's note while its page waits for a lane.
-pub const WAITING: &str = "Waiting for a free lane";
+pub const WAITING: &str = "Waiting for another page to finish";
 const STARTS: [&str; 2] = ["refreshing", "fetching"];
 const FOLDS: [StepState; 3] = [StepState::Done, StepState::Cached, StepState::Running];
 
@@ -933,7 +933,7 @@ pub fn route_of(lines: &[LogLine]) -> Option<String> {
         .map(route_name)
 }
 
-/// "Proxy failed → Direct": the last failed route and the one used after it.
+/// "Data saver failed — switched to Direct": the last failed route and the one used after it.
 pub fn fallback_of(lines: &[LogLine]) -> Option<String> {
     let at = lines
         .iter()
@@ -941,11 +941,15 @@ pub fn fallback_of(lines: &[LogLine]) -> Option<String> {
     let (failed, after) = lines.get(at..)?.split_first()?;
     let failed = route_name(failed.field("route")?);
     let then = route_of(after).unwrap_or_else(|| "Direct".into());
-    Some(format!("{failed} failed → {then}"))
+    Some(format!("{failed} failed — switched to {then}"))
 }
 
 fn route_name(route: &str) -> String {
-    capitalized(route)
+    if route.eq_ignore_ascii_case("proxy") {
+        "Data saver".into()
+    } else {
+        capitalized(route)
+    }
 }
 
 fn capitalized(text: &str) -> String {

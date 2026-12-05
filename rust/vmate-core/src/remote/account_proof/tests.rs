@@ -333,12 +333,18 @@ async fn burn_logout_failure_aborts_and_sends_zero_reveal_frames() {
     edge.lock().unwrap().vtop_logout_status = Some(500);
 
     let error = core.connected_apps("f".into()).await.unwrap_err();
+    let problem = vmate_domain::policy::problem::Problem::of(&error, "f", true);
+    assert_eq!(
+        problem.message,
+        "Couldn't finish verifying your account with VTOP. Try again in a moment."
+    );
+    assert!(!problem.message.contains("500") && !problem.message.contains("session"));
     let CoreError::Other { reason } = error else {
         panic!("{error:?}");
     };
-    assert!(
-        reason.starts_with("Could not prove who you are"),
-        "{reason}"
+    assert_eq!(
+        reason,
+        "Couldn't finish verifying your account with VTOP. Try again in a moment."
     );
     // HARD INVARIANT: scalar is NEVER revealed when logout fails.
     assert!(
@@ -360,9 +366,9 @@ async fn burn_confirm_still_logged_in_aborts_and_sends_zero_reveal_frames() {
     let CoreError::Other { reason } = error else {
         panic!("{error:?}");
     };
-    assert!(
-        reason.starts_with("Could not prove who you are"),
-        "{reason}"
+    assert_eq!(
+        reason,
+        "Couldn't finish verifying your account with VTOP. Try again in a moment."
     );
     // HARD INVARIANT: scalar is NEVER revealed unless VTOP confirms logout.
     assert!(
@@ -436,14 +442,23 @@ async fn a_failed_proof_fails_the_call_cleanly() {
     // locally before burning the live VTOP session.
     let (core, edge, _server, network) = setup("failed", Page::SetsCookie).await;
     let error = core.connected_apps("f".into()).await.unwrap_err();
+    let problem = vmate_domain::policy::problem::Problem::of(&error, "f", true);
+    assert_eq!(
+        problem.message,
+        "Couldn't verify your VTOP account right now. Try again in a moment."
+    );
+    assert!(
+        !problem.message.contains("cookie") && !problem.message.contains("proof"),
+        "{}",
+        problem.message
+    );
     let CoreError::Other { reason } = error else {
         panic!("{error:?}");
     };
-    assert!(
-        reason.starts_with("Could not prove who you are"),
-        "{reason}"
+    assert_eq!(
+        reason,
+        "Couldn't verify your VTOP account right now. Try again in a moment."
     );
-    assert!(reason.contains("sets a cookie"), "{reason}");
     assert!(network.reveals_sent.lock().unwrap().is_empty());
     assert!(!edge.lock().unwrap().vtop_logged_out);
     assert_eq!(paths(&edge), ["auth:proveStart"]);
@@ -460,7 +475,10 @@ async fn the_engines_refusal_and_a_missing_network_are_clear_errors() {
 
     let core = on_network(core, None);
     let error = core.connected_apps("f".into()).await.unwrap_err();
-    assert!(error.to_string().contains("cannot open"), "{error}");
+    assert_eq!(
+        error.to_string(),
+        "Account verification isn't available right now. Update the app or try again later."
+    );
     assert!(core.device().refresh.is_none());
     assert!(!paths(&edge).contains(&"auth:token".to_string()));
 }
@@ -486,10 +504,11 @@ async fn a_session_id_the_proof_cannot_carry_fails_before_the_server() {
         .import_cookie_header("JSESSIONID=abc")
         .unwrap();
     let error = core.connected_apps("f".into()).await.unwrap_err();
-    assert!(
-        error.to_string().contains("not one the proof can carry"),
-        "{error}"
+    assert_eq!(
+        error.to_string(),
+        "Your VTOP sign-in needs to be refreshed before verifying your account. Sign in again and try again."
     );
+    assert!(!error.to_string().contains("cookie") && !error.to_string().contains("proof"));
     assert!(network.opened.lock().unwrap().is_empty());
     assert!(paths(&edge).is_empty());
 }
@@ -819,10 +838,11 @@ async fn burn_with_missing_csrf_and_transient_500_fails_closed_with_zero_reveals
     .await;
 
     let error = core.connected_apps("f".into()).await.unwrap_err();
-    assert!(
-        error.to_string().starts_with("Could not prove who you are"),
-        "{error}"
+    assert_eq!(
+        error.to_string(),
+        "Couldn't finish verifying your account with VTOP. Try again in a moment."
     );
+    assert!(!error.to_string().contains("500"));
     // HARD INVARIANT: 0 reveal frames when logout returns 500.
     assert!(network.reveals_sent.lock().unwrap().is_empty());
     assert_eq!(paths(&edge), ["auth:proveStart"]);
@@ -848,10 +868,11 @@ async fn burn_with_missing_csrf_and_transient_500_fails_closed_with_zero_reveals
         .burn_proven_session(&slot, sid, prover)
         .await
         .unwrap_err();
-    assert!(
-        err.to_string().contains("could not end VTOP session"),
-        "{err}"
+    assert_eq!(
+        err.to_string(),
+        "Couldn't finish verifying your account with VTOP. Try again in a moment."
     );
+    assert!(!err.to_string().contains("500") && !err.to_string().contains("session"));
     // Jar must still hold the cookie (never wiped on a transient 500!).
     #[expect(
         clippy::disallowed_methods,
@@ -905,9 +926,9 @@ async fn burn_http_200_error_page_mentioning_login_fails_closed_with_zero_reveal
         .await;
 
     let error = core.connected_apps("f".into()).await.unwrap_err();
-    assert!(
-        error.to_string().starts_with("Could not prove who you are"),
-        "{error}"
+    assert_eq!(
+        error.to_string(),
+        "Couldn't finish verifying your account with VTOP. Try again in a moment."
     );
     // HARD INVARIANT: HTTP 200 error page mentioning "login" MUST NOT be treated as logged out.
     assert!(
@@ -1046,10 +1067,11 @@ async fn direct_burn_clears_session_client_when_logout_succeeds_but_confirm_fail
         .prove_account("f", Duration::from_secs(30))
         .await
         .unwrap_err();
-    assert!(
-        err.to_string().contains("could not confirm VTOP logout"),
-        "{err}"
+    assert_eq!(
+        err.to_string(),
+        "Couldn't finish verifying your account with VTOP. Try again in a moment."
     );
+    assert!(!err.to_string().contains("500") && !err.to_string().contains("logout"));
     // HARD INVARIANT: scalar is never revealed when confirm fails.
     assert!(network.reveals_sent.lock().unwrap().is_empty());
     // Direct transport handled logout + confirm; routed transport only handled verify_session.

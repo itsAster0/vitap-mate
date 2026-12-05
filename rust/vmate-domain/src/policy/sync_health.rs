@@ -52,25 +52,33 @@ impl PauseReason {
             Self::NotSetUp => "OTP auto-fill isn't set up".into(),
             Self::GmailReconnect => "Gmail needs reconnecting".into(),
             Self::GmailRefused { code } => match Self::clean(code.as_deref()) {
-                Some(code) => format!("Gmail refused: {code}"),
-                None => "Gmail refused the request".into(),
+                Some(_) => {
+                    "Gmail blocked access. Reconnect Gmail in Settings → Account & semester → OTP auto-fill."
+                        .into()
+                }
+                None => "Gmail blocked access. Reconnect Gmail to resume.".into(),
             },
             Self::NoCode => "No code came in time".into(),
             Self::CodeRefused => "VTOP didn't take the code".into(),
             Self::ForwardingOff { kind } => match kind {
                 None | Some(ForwardingOffKind::NotSetUp) => "Mail forwarding is off".into(),
                 Some(ForwardingOffKind::NeedsSignIn) => {
-                    "Mail forwarding reconnects once you're signed in".into()
+                    "Sign in to VTOP to reconnect mail forwarding.".into()
                 }
                 Some(ForwardingOffKind::AddressDeleted) => {
-                    "Your forwarding address no longer exists. Set it up again".into()
+                    "Your forwarding address was deleted. Set up mail forwarding again to resume."
+                        .into()
                 }
                 Some(ForwardingOffKind::DeviceRemoved) => {
                     "This phone was removed from your account. Sign in again".into()
                 }
             },
-            Self::PasswordRejected => "VTOP turned down your password".into(),
-            Self::OtpFailed => "The OTP couldn't be filled in".into(),
+            Self::PasswordRejected => {
+                "VTOP didn't accept your password. Update it in Your account.".into()
+            }
+            Self::OtpFailed => {
+                "Couldn't auto-fill the OTP. Check your OTP auto-fill settings.".into()
+            }
         }
     }
 
@@ -95,7 +103,16 @@ impl PauseReason {
         {
             return reason;
         }
-        if saved == GMAIL_REFUSED || saved == "Gmail refused the request" {
+        if saved == "VTOP turned down your password" {
+            return Self::PasswordRejected;
+        }
+        if saved == "The OTP couldn't be filled in" {
+            return Self::OtpFailed;
+        }
+        if saved == GMAIL_REFUSED
+            || saved == "Gmail refused the request"
+            || saved.starts_with("Gmail blocked access.")
+        {
             return Self::GmailRefused { code: None };
         }
         if let Some(code) = saved.strip_prefix(&format!("{GMAIL_REFUSED}:")) {
@@ -122,9 +139,9 @@ impl PauseReason {
             Self::GmailRefused { code: None }
         } else if lower.contains("removed from your account") {
             kind(ForwardingOffKind::DeviceRemoved)
-        } else if lower.contains("no longer exists") {
+        } else if lower.contains("no longer exists") || lower.contains("was deleted") {
             kind(ForwardingOffKind::AddressDeleted)
-        } else if lower.contains("reconnects once") {
+        } else if lower.contains("reconnects once") || lower.contains("reconnect mail forwarding") {
             kind(ForwardingOffKind::NeedsSignIn)
         } else if lower.contains("forwarding") {
             kind(ForwardingOffKind::NotSetUp)

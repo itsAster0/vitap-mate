@@ -126,7 +126,9 @@ fn live_errors_say_what_the_app_does_next() {
     assert_eq!(
         LiveError::from(EdgeError::Offline),
         LiveError::Stopped {
-            message: "The server can't be reached.".into()
+            message:
+                "Can't reach Vitap Mate right now. Check your internet connection and try again."
+                    .into()
         }
     );
 }

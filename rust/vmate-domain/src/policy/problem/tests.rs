@@ -113,7 +113,7 @@ fn unexpected_never_shows_internals() {
 fn server_failures_blame_the_server_and_keep_their_flow() {
     let offline = Problem::of(&CoreError::Offline, "s1", true);
     assert_eq!(offline.flow, "s1");
-    assert!(offline.message.contains("vitapmate") && !offline.message.contains("VTOP"));
+    assert!(offline.message.contains("Vitap Mate") && !offline.message.contains("VTOP"));
     assert_eq!(
         Problem::of(&other(" Proof rejected "), "s2", true).message,
         "Proof rejected"
@@ -142,7 +142,11 @@ fn server_other_shows_reason() {
 #[test]
 fn not_loaded_is_quiet_and_retryable() {
     let p = Problem::not_loaded("f");
-    assert_eq!(p.title, "Not loaded");
+    assert_eq!(p.title, "Couldn't finish loading");
+    assert_eq!(
+        p.message,
+        "Loading was interrupted. Pull to refresh and try again."
+    );
     assert!(p.retryable && !p.user_initiated);
     assert!(!p.toasts(false));
 }

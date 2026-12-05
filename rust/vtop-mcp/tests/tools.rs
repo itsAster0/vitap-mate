@@ -80,7 +80,7 @@ async fn retry_gives_up_after_second_expiry() {
         Err(VtopError::SessionExpired)
     })
     .await;
-    assert_eq!(result, Err("Session has expired".to_string()));
+    assert_eq!(result, Err("Your VTOP sign-in expired.".to_string()));
     assert_eq!(source.sessions.load(Ordering::SeqCst), 2);
 }
 

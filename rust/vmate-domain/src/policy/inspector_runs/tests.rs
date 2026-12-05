@@ -81,7 +81,10 @@ fn route_fallback_from_proxy_to_direct() {
     let [run] = &list[..] else { panic!("{list:?}") };
     assert_eq!(
         (run.route.as_deref(), run.fallback.as_deref()),
-        (Some("Direct"), Some("Proxy failed → Direct"))
+        (
+            Some("Direct"),
+            Some("Data saver failed — switched to Direct")
+        )
     );
     let step = &run.steps[0];
     assert_eq!((step.start_t, step.end_t), (1002, Some(1546)));

@@ -960,7 +960,7 @@ impl PageWatch {
         let fetcher = self.fetcher.clone();
         let page = self.page.clone();
         let item = self.item.clone();
-        let label = format!("Refreshing {}", self.page.name().replace('_', " "));
+        let label = format!("Refreshing {}", super::page_label(&self.page));
         async move {
             let clock = fetcher.schedule().runtime.clock().clone();
             let start = clock.now_ms();

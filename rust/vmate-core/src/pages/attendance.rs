@@ -73,7 +73,7 @@ impl Core {
                     .into_iter()
                     .find(|course| course.key == course_key)
                     .ok_or_else(|| CoreError::Other {
-                        reason: format!("no course {course_key} in this semester's attendance"),
+                        reason: "That course wasn't found in this semester's attendance.".into(),
                     })?,
             };
             let key = self.run_key(PageId::AttendanceDetail, course.key.clone());

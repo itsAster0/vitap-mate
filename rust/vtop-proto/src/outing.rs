@@ -98,15 +98,15 @@ pub fn read_pass(response: &Response) -> VtopResult<Vec<u8>> {
         }
         502 | 503 => return Err(VtopError::VtopUnavailable("VTOP is down right now".into())),
         200..=299 => {}
-        status => {
-            return Err(VtopError::VtopServerError(format!(
-                "VTOP returned HTTP {status}"
-            )));
+        _ => {
+            return Err(VtopError::VtopServerError(
+                "VTOP returned an error. Please try again.".into(),
+            ));
         }
     }
     if !response.body.starts_with(b"%PDF") {
         return Err(VtopError::VtopServerError(
-            "VTOP did not return the pass".into(),
+            "Couldn't download the outing pass. Please try again.".into(),
         ));
     }
     Ok(response.body.clone())
@@ -314,18 +314,18 @@ pub fn check_weekend_outing(
     let purpose = limited_text(&application.purpose, "purpose", form.purpose_max_length)?;
     if application.date.day_number() <= today_ist {
         return Err(invalid(
-            "a weekend outing cannot be applied for on its own day",
+            "You can't apply for a weekend outing on the same day.",
         ));
     }
     if !form.places.iter().any(|o| o.value == application.place) {
-        return Err(invalid("place is not one VTOP offers"));
+        return Err(invalid("Pick a place from VTOP's list."));
     }
     if !form
         .time_slots
         .iter()
         .any(|o| o.value == application.time_slot)
     {
-        return Err(invalid("time slot is not one VTOP offers"));
+        return Err(invalid("Pick a time slot from VTOP's list."));
     }
     Ok(purpose)
 }
@@ -584,9 +584,9 @@ fn invalid(message: &str) -> VtopError {
 
 fn limited_text(value: &str, label: &str, max_length: u32) -> VtopResult<String> {
     match text_problem(value, max_length) {
-        Some(TextProblem::Missing) => Err(invalid(&format!("{label} must not be empty"))),
+        Some(TextProblem::Missing) => Err(invalid(&format!("Enter a {label}."))),
         Some(TextProblem::TooLong { max_length }) => Err(invalid(&format!(
-            "{label} must be at most {max_length} characters"
+            "{label} can be at most {max_length} characters."
         ))),
         None => Ok(tidy(value)),
     }
@@ -598,7 +598,7 @@ fn offered_time(time: OutingTime, hours: &[u8], label: &str) -> VtopResult<()> {
         i32::from(time.hour()) * 60 + i32::from(time.minute()),
     ) {
         return Err(invalid(&format!(
-            "{label} time is outside the allowed hours"
+            "Pick a {label} time within VTOP's allowed hours."
         )));
     }
     Ok(())

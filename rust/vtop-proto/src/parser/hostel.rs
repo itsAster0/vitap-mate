@@ -127,7 +127,7 @@ pub fn parse_apply_response(html: &str, requests_before: usize) -> OutingApplyRe
         return OutingApplyResult {
             applied: true,
             message: if success.is_empty() {
-                "Applied. It now waits for approval.".to_string()
+                "Application submitted. Waiting for approval.".to_string()
             } else {
                 success
             },
@@ -138,7 +138,8 @@ pub fn parse_apply_response(html: &str, requests_before: usize) -> OutingApplyRe
         message: if document.pick(&REQUESTS).next().is_some() {
             "VTOP did not add the request. Check the list before trying again.".to_string()
         } else {
-            "VTOP sent back an unexpected page. Check the list before trying again.".to_string()
+            "VTOP sent an unexpected response. Check your requests list before trying again."
+                .to_string()
         },
     }
 }
@@ -157,7 +158,8 @@ pub fn parse_cancel_response(html: &str, cancel_id: &str) -> OutingCancelResult 
     if document.pick(&REQUESTS).next().is_none() {
         return OutingCancelResult {
             cancelled: false,
-            message: "VTOP sent back an unexpected page. Check the list.".to_string(),
+            message: "VTOP sent an unexpected response. Check your requests list to confirm."
+                .to_string(),
         };
     }
     let still_there = request_rows(&document)

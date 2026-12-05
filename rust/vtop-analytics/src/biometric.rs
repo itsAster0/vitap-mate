@@ -50,7 +50,7 @@ pub enum PunchKind {
 pub fn validate_range(from: i32, to: i32) -> VtopResult<std::ops::RangeInclusive<i32>> {
     if to < from || to - from >= MAX_RANGE_DAYS {
         return Err(VtopError::ConfigurationError(format!(
-            "a range is 1 to {MAX_RANGE_DAYS} days, from first to last"
+            "Pick a range between 1 and {MAX_RANGE_DAYS} days."
         )));
     }
     Ok(from..=to)

@@ -110,7 +110,9 @@ impl EdgeError {
     /// What the server said, for the student.
     pub(crate) fn message(&self) -> &str {
         match self {
-            Self::Offline => "The server can't be reached.",
+            Self::Offline => {
+                "Can't reach Vitap Mate right now. Check your internet connection and try again."
+            }
             Self::Status { message, .. } => message,
         }
     }

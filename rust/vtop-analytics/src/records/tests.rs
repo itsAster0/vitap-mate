@@ -466,7 +466,7 @@ fn debar_line_matches_kotlin() {
     let c = debarred(" CAT - II : Debarred & Permitted ", "67%");
     assert_eq!(
         c.debar_line.as_deref(),
-        Some("Debarred for CAT-II · Permitted · Clear for FAT at 3 more")
+        Some("Debarred for CAT-II · Permitted · Clear for FAT after 3 more")
     );
     assert_eq!(c.raw_debar_status, "CAT - II : Debarred & Permitted");
     let c = debarred("CAT - I : Debarred", "80%");

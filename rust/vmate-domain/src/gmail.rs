@@ -148,7 +148,7 @@ impl GmailError {
 
     pub fn ended() -> Self {
         Self::Ended {
-            reason: "Google ended the Gmail connection (a project in Testing does this every 7 days). Reconnect it in Settings → OTP auto-fill.".into(),
+            reason: "Google disconnected Gmail (unverified Google projects expire every 7 days). Reconnect in Settings → Account & semester → OTP auto-fill.".into(),
         }
     }
 
@@ -159,14 +159,18 @@ impl GmailError {
     }
 
     pub fn sign_in_refused(error: &str) -> Self {
-        let reason = if error == "access_denied" {
-            "Google denied access. Is your college email a test user (step 4)?".into()
-        } else {
-            format!("Google sign-in failed: {error}.")
+        let reason = match error {
+            "access_denied" => {
+                "Google denied access. Make sure your college email is added as a test user (step 4 of the guide), then try again."
+            }
+            "invalid_client" | "unauthorized_client" => {
+                "Google didn't recognise your OAuth client. Check the file you imported and try again."
+            }
+            _ => "Google sign-in didn't finish. Please try again.",
         };
         Self::SignInRefused {
             code: error.into(),
-            reason,
+            reason: reason.into(),
         }
     }
 }
@@ -225,5 +229,30 @@ mod tests {
         let gmail_dbg = format!("{gmail:?}");
         assert!(!gmail_dbg.contains("gmail-client-secret"));
         assert!(!gmail_dbg.contains("gmail-refresh-secret"));
+    }
+
+    #[test]
+    fn gmail_errors_use_clean_copy_and_preserve_ids() {
+        let ended = GmailError::ended();
+        assert_eq!(ended.id(), "ended");
+        assert_eq!(
+            ended.to_string(),
+            "Google disconnected Gmail (unverified Google projects expire every 7 days). Reconnect in Settings → Account & semester → OTP auto-fill."
+        );
+
+        let denied = GmailError::sign_in_refused("access_denied");
+        assert_eq!(denied.id(), "access_denied");
+        assert_eq!(
+            denied.to_string(),
+            "Google denied access. Make sure your college email is added as a test user (step 4 of the guide), then try again."
+        );
+
+        let refused = GmailError::sign_in_refused("invalid_request");
+        assert_eq!(refused.id(), "invalid_request");
+        assert_eq!(
+            refused.to_string(),
+            "Google sign-in didn't finish. Please try again."
+        );
+        assert!(!refused.to_string().contains("invalid_request"));
     }
 }

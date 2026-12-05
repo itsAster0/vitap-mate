@@ -146,7 +146,9 @@ impl SubmitOtp {
                 let text = response.text();
                 let reply = OtpReply::parse(&text);
                 let status = reply.status.clone();
-                if status.as_deref() == Some("INVALID") || text.to_lowercase().contains("invalid otp") {
+                if status.as_deref() == Some("INVALID")
+                    || text.to_lowercase().contains("invalid otp")
+                {
                     return Err(failed(reply.message, "Invalid OTP. Please try again."));
                 }
                 if status.as_deref() == Some("EXPIRED") {
@@ -156,8 +158,16 @@ impl SubmitOtp {
                             .unwrap_or_else(|| "OTP has expired. Please resend.".to_string()),
                     ));
                 }
-                let redirect = reply.redirect_url.clone().filter(|_| status.as_deref() == Some("SUCCESS"));
-                self.answer = Answer { reply, status: response.status, url: response.url.clone(), text };
+                let redirect = reply
+                    .redirect_url
+                    .clone()
+                    .filter(|_| status.as_deref() == Some("SUCCESS"));
+                self.answer = Answer {
+                    reply,
+                    status: response.status,
+                    url: response.url.clone(),
+                    text,
+                };
                 match redirect {
                     Some(redirect) => {
                         self.stage = Stage::Redirect;
@@ -177,34 +187,43 @@ impl SubmitOtp {
                 }
                 match response.status {
                     200..=299 => {}
-                    504 => return Err(VtopError::VtopUnavailable("VTOP took too long to answer".into())),
-                    502 | 503 => return Err(VtopError::VtopUnavailable("VTOP is down right now".into())),
-                    status => {
-                        return Err(VtopError::VtopServerError(format!(
-                            "VTOP returned HTTP {status} at {}",
-                            response.url
-                        )));
+                    504 => {
+                        return Err(VtopError::VtopUnavailable(
+                            "VTOP took too long to answer".into(),
+                        ));
+                    }
+                    502 | 503 => {
+                        return Err(VtopError::VtopUnavailable("VTOP is down right now".into()));
+                    }
+                    _ => {
+                        return Err(VtopError::VtopServerError(
+                            "VTOP isn't responding right now. Please try again.".into(),
+                        ));
                     }
                 }
                 let (csrf, registration_number) = page::extract_session_fields(&response.text());
-                RegistrationNumber::parse(&registration_number.ok_or(VtopError::RegistrationParsingError)?)?;
+                RegistrationNumber::parse(
+                    &registration_number.ok_or(VtopError::RegistrationParsingError)?,
+                )?;
                 if let Some(csrf) = csrf {
                     self.csrf = csrf;
                 }
                 Ok(self.check(Stage::CheckAfterRedirect))
             }
             Stage::CheckAfterRedirect => match read_content(&response, false) {
-                Ok(Some((csrf, registration_number))) => {
-                    Ok(Step::Done(Ok(SignIn::SignedIn { csrf, registration_number })))
-                }
+                Ok(Some((csrf, registration_number))) => Ok(Step::Done(Ok(SignIn::SignedIn {
+                    csrf,
+                    registration_number,
+                }))),
                 _ => self.after_answer(),
             },
             Stage::Check => match read_content(&response, false) {
-                Ok(Some((csrf, registration_number))) => {
-                    Ok(Step::Done(Ok(SignIn::SignedIn { csrf, registration_number })))
-                }
+                Ok(Some((csrf, registration_number))) => Ok(Step::Done(Ok(SignIn::SignedIn {
+                    csrf,
+                    registration_number,
+                }))),
                 _ if self.answer.declares_success() => Err(VtopError::AuthenticationFailed(
-                    "VTOP accepted the OTP, but did not open a signed-in session. Please try again."
+                    "VTOP accepted the code, but sign-in didn't finish. Please try again."
                         .to_string(),
                 )),
                 _ => Err(VtopError::AuthenticationFailed(

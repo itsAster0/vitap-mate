@@ -128,10 +128,7 @@ struct Proved {
 
 pub(crate) fn failed(reason: impl Into<String>) -> CoreError {
     CoreError::Other {
-        reason: format!(
-            "Could not prove who you are to the server: {}",
-            reason.into()
-        ),
+        reason: reason.into(),
     }
 }
 
@@ -140,7 +137,10 @@ fn refusal(body: &[u8]) -> CoreError {
     let body: Value = serde_json::from_slice(body).unwrap_or_default();
     let text = |key| body.get(key).and_then(Value::as_str).unwrap_or_default();
     match (text("code"), text("error")) {
-        ("", _) => failed("the server sent an unexpected answer"),
+        ("", _) => {
+            warn!(route = "proof", "verifier sent an unexpected answer");
+            failed("Couldn't verify your VTOP account right now. Try again in a moment.")
+        }
         (code, message) => EdgeError::Status {
             code: ServerCode::parse(code),
             message: message.into(),
@@ -247,7 +247,12 @@ impl Core {
                 };
                 (out, outcome)
             }
-            Either::Right(_) => (Err(failed("the server took too long")), "timed out"),
+            Either::Right(_) => (
+                Err(failed(
+                    "Verifying your account took too long. Check your connection and try again.",
+                )),
+                "timed out",
+            ),
         };
         stats.log(outcome, since(started));
         out
@@ -256,8 +261,9 @@ impl Core {
     async fn prove_with(&self, flow: &str, stats: &Stats) -> Result<String, CoreError> {
         let prover = plugins::identity_prover();
         prover.check_available()?;
-        let network = (self.shared.proof.clone())
-            .ok_or_else(|| failed("this app cannot open the proof's connection"))?;
+        let network = (self.shared.proof.clone()).ok_or_else(|| {
+            failed("Account verification isn't available right now. Update the app or try again later.")
+        })?;
         let device = self.registration().0;
 
         // Verify (or re-login) with VTOP *before* capturing `slot`, validating the 32-hex
@@ -278,9 +284,12 @@ impl Core {
             });
             Stats::set(&stats.verify_ms, since(at));
             let (regno, cookies) = checked?;
-            let session_id = prover
-                .session_id(&cookies)
-                .ok_or_else(|| failed("VTOP's session cookie is not one the proof can carry"))?;
+            let session_id = prover.session_id(&cookies).ok_or_else(|| {
+                warn!(route = "proof", "VTOP session cookie is not provable");
+                failed(
+                    "Your VTOP sign-in needs to be refreshed before verifying your account. Sign in again and try again.",
+                )
+            })?;
             (regno, session_id)
         };
         let slot = self.current()?;
@@ -300,7 +309,10 @@ impl Core {
                         && t.bytes()
                             .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
                 })
-                .ok_or_else(|| failed("the server sent no ticket"))?
+                .ok_or_else(|| {
+                    warn!(route = "proof", "auth:proveStart returned no valid ticket");
+                    failed("Couldn't start account verification. Try again in a moment.")
+                })?
                 .to_string()
         };
         let prepared = prover.prepare(self, &ticket, &device, session_id.clone())?;
@@ -321,7 +333,14 @@ impl Core {
                 TransportError::Connect { .. } | TransportError::Timeout { .. } => {
                     CoreError::Offline
                 }
-                TransportError::Other { reason } => failed(reason),
+                TransportError::Other { reason } => {
+                    warn!(
+                        route = "proof",
+                        reason = reason.as_str(),
+                        "proof socket open failed"
+                    );
+                    failed("Lost connection while verifying your account. Try again.")
+                }
             })?;
             let socket = match opened {
                 ProofSocketOpened::Open { socket } => socket,
@@ -360,7 +379,9 @@ impl Core {
                     {
                         refusal(text.as_bytes())
                     }
-                    _ => failed(error.message),
+                    _ => failed(
+                        "Couldn't verify your VTOP account right now. Try again in a moment.",
+                    ),
                 });
             }
         };
@@ -377,7 +398,9 @@ impl Core {
                 route = "proof",
                 "relayed page names another student"
             );
-            return Err(failed("VTOP's session is another student's"));
+            return Err(failed(
+                "You're signed into a different VTOP account. Sign in again and try again.",
+            ));
         }
 
         // Step 2: Single-burn cookie directly with VTOP via the user's chosen Direct/Proxy route.
@@ -413,7 +436,7 @@ impl Core {
                 Some(text) if serde_json::from_str::<Proved>(&text).is_err() => {
                     refusal(text.as_bytes())
                 }
-                _ => failed(error.to_string()),
+                _ => failed("Lost connection while verifying your account. Try again."),
             });
         }
 
@@ -437,7 +460,9 @@ impl Core {
         };
         if !proved.registration_number.eq_ignore_ascii_case(&regno) {
             warn!(ms, route = "proof", "proof names another student");
-            return Err(failed("VTOP's session is another student's"));
+            return Err(failed(
+                "You're signed into a different VTOP account. Sign in again and try again.",
+            ));
         }
         Ok(ticket)
     }
@@ -474,7 +499,10 @@ impl Core {
             .session_id(&current_cookies)
             .is_none_or(|id| id.as_str() != proven_session_id)
         {
-            return Err(failed("VTOP session changed before logout"));
+            warn!(route = "proof", "VTOP session changed before logout");
+            return Err(failed(
+                "Your VTOP sign-in changed during verification. Try again.",
+            ));
         }
 
         // Remove persisted `SESSION` if this future is cancelled (e.g. outer `budget` fires)
@@ -525,10 +553,19 @@ impl Core {
                             .confirm_logged_out_session(proven_session_id)
                             .await
                             .map_err(|error| {
-                                failed(format!("could not confirm VTOP logout: {error}"))
+                                warn!(route = "proof", %error, "could not confirm direct VTOP logout");
+                                failed(
+                                    "Couldn't finish verifying your account with VTOP. Try again in a moment.",
+                                )
                             })?;
                         if !dead {
-                            return Err(failed("VTOP did not confirm the session ended"));
+                            warn!(
+                                route = "proof",
+                                "direct VTOP burn did not confirm session ended"
+                            );
+                            return Err(failed(
+                                "Couldn't finish verifying your account with VTOP. Try again in a moment.",
+                            ));
                         }
                         cleanup.armed = false;
                         return Ok(());
@@ -541,7 +578,10 @@ impl Core {
                     }
                     Err(error) => {
                         cleanup.armed = false;
-                        return Err(failed(format!("could not end VTOP session: {error}")));
+                        warn!(route = "proof", %error, "could not end VTOP session directly");
+                        return Err(failed(
+                            "Couldn't finish verifying your account with VTOP. Try again in a moment.",
+                        ));
                     }
                 }
             }
@@ -549,7 +589,10 @@ impl Core {
 
         if let Err(error) = session.client.logout_session(proven_session_id).await {
             cleanup.armed = false;
-            return Err(failed(format!("could not end VTOP session: {error}")));
+            warn!(route = "proof", %error, "could not end VTOP session");
+            return Err(failed(
+                "Couldn't finish verifying your account with VTOP. Try again in a moment.",
+            ));
         }
         // VTOP accepted logout: clear `SESSION` and the in-memory client/cookie store immediately
         // so an outer timeout or confirmation error never leaves the burned session dirty.
@@ -559,9 +602,15 @@ impl Core {
             .client
             .confirm_logged_out_session(proven_session_id)
             .await
-            .map_err(|error| failed(format!("could not confirm VTOP logout: {error}")))?;
+            .map_err(|error| {
+                warn!(route = "proof", %error, "could not confirm VTOP logout");
+                failed("Couldn't finish verifying your account with VTOP. Try again in a moment.")
+            })?;
         if !dead {
-            return Err(failed("VTOP did not confirm the session ended"));
+            warn!(route = "proof", "VTOP did not confirm session ended");
+            return Err(failed(
+                "Couldn't finish verifying your account with VTOP. Try again in a moment.",
+            ));
         }
         cleanup.armed = false;
         Ok(())

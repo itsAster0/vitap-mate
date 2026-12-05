@@ -56,7 +56,7 @@ fn string_field(body: &Value, key: &str) -> Result<String, CoreError> {
         .as_str()
         .map(str::to_string)
         .ok_or_else(|| CoreError::Other {
-            reason: "The server sent an unexpected answer.".into(),
+            reason: "Something went wrong talking to Vitap Mate. Try again in a moment.".into(),
         })
 }
 
@@ -119,7 +119,9 @@ impl Core {
             {
                 return Err(CoreError::ForwardingOff {
                     kind: ForwardingOffKind::AddressDeleted,
-                    reason: "Your forwarding address no longer exists. Set it up again.".into(),
+                    reason:
+                        "Your forwarding address was deleted. Set up mail forwarding again to resume."
+                            .into(),
                 });
             }
             self.pull(&flow).await?;

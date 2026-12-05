@@ -1989,11 +1989,11 @@ data class FlowDetail(
     val summary: FlowSummary,
     val lines: List<LogLine>,
     /**
-     * "Direct", "Proxy", "Server" or "UDP": the flow's last route used.
+     * "Direct" or "Data saver": the flow's last route used.
      */
     val route: String?,
     /**
-     * "Proxy failed → Direct" after a fallback.
+     * "Data saver failed — switched to Direct" after a fallback.
      */
     val fallback: String?
 ) {
@@ -4593,11 +4593,11 @@ data class Run(
     val startT: Long,
     val steps: List<RunStep>,
     /**
-     * How VTOP's answers came: "Direct", "Proxy", "Server" or "UDP"; None before any did.
+     * How VTOP's answers came: "Direct" or "Data saver"; None before any did.
      */
     val route: String?,
     /**
-     * "Proxy failed → Direct" when a route failed and the run fell back.
+     * "Data saver failed — switched to Direct" when a route failed and the run fell back.
      */
     val fallback: String?,
     /**
@@ -6328,7 +6328,7 @@ data class AttendanceCourse(
     val debar: Debar?,
     /**
      * The debarment in one line: "Debarred for CAT-II · Permitted · Clear
-     * for FAT", or "… · Clear for FAT at 3 more" while below 75%.
+     * for FAT", or "… · Clear for FAT after 3 more" while below 75%.
      */
     val debarLine: String?,
     /**

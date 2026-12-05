@@ -78,10 +78,10 @@ impl std::fmt::Display for CoreError {
             Self::Offline => formatter.write_str("offline"),
             Self::InvalidCredentials => formatter.write_str("invalid credentials"),
             Self::NotSignedIn => formatter.write_str("not signed in"),
-            Self::PasswordLocked => formatter.write_str("the saved password didn't open"),
-            Self::SemesterNeeded => formatter.write_str("no semester picked"),
+            Self::PasswordLocked => formatter.write_str("Couldn't unlock your saved password."),
+            Self::SemesterNeeded => formatter.write_str("No semester selected."),
             Self::ConsentDenied => {
-                formatter.write_str("Not sent: your VTOP cookie stays on the phone.")
+                formatter.write_str("Not sent: your VTOP sign-in stays on this phone.")
             }
             Self::RegnoNotShared => {
                 formatter.write_str("Not shared: your registration number stays on the phone.")
@@ -187,7 +187,7 @@ pub struct Problem {
 const VTOP_DOWN: &str = "This is on VTOP's side, not your connection. Try again in a few minutes.";
 
 const UNEXPECTED: &str =
-    "Something went wrong. Try again; if it keeps happening, open Details and share the log.";
+    "Something went wrong. Try again — if it keeps happening, open Details to report it.";
 
 impl Problem {
     fn new(kind: ProblemKind, title: &str, message: impl Into<String>, flow: &str) -> Self {
@@ -221,7 +221,7 @@ impl Problem {
                 "No internet connection",
                 &format!(
                     "Couldn't reach {}. Check your internet connection and try again.",
-                    if server { "vitapmate" } else { "VTOP" }
+                    if server { "Vitap Mate" } else { "VTOP" }
                 ),
             ),
             // VTOP's reason ("Gateway timeout", "VTOP returned 502") is for the log, not the student.
@@ -233,13 +233,13 @@ impl Problem {
             CoreError::InvalidCredentials => p(
                 K::SignInNeeded,
                 "VTOP sign-in failed",
-                "VTOP didn't accept your saved password. Update it in Settings, under Your account.",
+                "VTOP didn't accept your saved password. Update it in Settings → Account & semester → Your account.",
             )
             .not_retryable(),
             CoreError::NotSignedIn => p(
                 K::SignInNeeded,
                 "Sign in again",
-                "You've been signed out of VTOP. Sign in again to carry on.",
+                "You've been signed out of VTOP. Sign in again to continue.",
             )
             .not_retryable(),
             CoreError::PasswordLocked => p(
@@ -275,7 +275,7 @@ impl Problem {
             CoreError::RegnoNotShared => p(
                 K::ConsentDenied,
                 "Not shared",
-                "This needs your registration number shared with vitapmate. Share it from Settings → Account & semester → Your account.",
+                "Share your registration number with Vitap Mate to use this feature. Turn it on in Settings → Account & semester → Your account.",
             ),
             CoreError::Other { reason } if server => {
                 p(K::Unexpected, "Something went wrong", &or(reason, UNEXPECTED))
@@ -291,8 +291,8 @@ impl Problem {
             user_initiated: false,
             ..Self::new(
                 ProblemKind::Unexpected,
-                "Not loaded",
-                "This page stopped loading before it finished. Try again.",
+                "Couldn't finish loading",
+                "Loading was interrupted. Pull to refresh and try again.",
                 flow,
             )
         }
