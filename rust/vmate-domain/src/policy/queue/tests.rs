@@ -515,3 +515,101 @@ fn network_failures_halve_the_lanes_and_quick_fetches_add_one_back() {
     q.on_with(shown("marks", true), 0, start);
     assert_eq!(q.0.lanes, 6);
 }
+
+#[test]
+fn course_page_course_run_key_ignores_item_for_eq_hash_ord_and_display() {
+    use std::collections::hash_map::DefaultHasher;
+    use std::hash::{Hash, Hasher};
+
+    let hash_of = |key: &RunKey| {
+        let mut h = DefaultHasher::new();
+        key.hash(&mut h);
+        h.finish()
+    };
+
+    let page = PageId::CoursePageCourse {
+        course_id: "CSE1001".into(),
+        class_id: Some("AP202601".into()),
+        insights: true,
+    };
+    let empty_item = RunKey::Page {
+        page: page.clone(),
+        item: String::new(),
+        semester: Some("AP1".into()),
+    };
+    let stray_item = RunKey::Page {
+        page,
+        item: "stray-item".into(),
+        semester: Some("AP1".into()),
+    };
+
+    assert_eq!(empty_item, stray_item);
+    assert_eq!(empty_item.cmp(&stray_item), Ordering::Equal);
+    assert_eq!(hash_of(&empty_item), hash_of(&stray_item));
+    assert_eq!(empty_item.to_string(), stray_item.to_string());
+    assert_eq!(
+        empty_item.to_string(),
+        "coursepage_course/CSE1001/AP202601/1/AP1"
+    );
+
+    // Distinct CoursePageCourse fields remain distinct keys.
+    let other_course = RunKey::Page {
+        page: PageId::CoursePageCourse {
+            course_id: "CSE1001".into(),
+            class_id: Some("AP202601".into()),
+            insights: false,
+        },
+        item: String::new(),
+        semester: Some("AP1".into()),
+    };
+    assert_ne!(empty_item, other_course);
+    assert_ne!(empty_item.cmp(&other_course), Ordering::Equal);
+
+    // Non-CoursePageCourse pages still distinguish `item`.
+    let detail_a = RunKey::Page {
+        page: PageId::AttendanceDetail,
+        item: "CSE1001.TH".into(),
+        semester: Some("AP1".into()),
+    };
+    let detail_b = RunKey::Page {
+        page: PageId::AttendanceDetail,
+        item: "CSE1002.TH".into(),
+        semester: Some("AP1".into()),
+    };
+    assert_ne!(detail_a, detail_b);
+}
+
+#[test]
+fn backwards_clock_jump_drops_only_offscreen_cached_automatic_tickets() {
+    let mut q = Q::default();
+    q.start_at(ap1(PageId::Profile), 10_000, false, true); // holds the 1 lane
+
+    // Off-screen, cached, automatic: dropped immediately when clock jumps backwards (`now < at`).
+    let (auto_cached, _) = q.start_at(ap1(PageId::Marks), 10_000, false, true);
+    // User-requested: kept despite backwards jump.
+    let (user_run, _) = q.start_at(ap1(PageId::Exams), 10_000, true, true);
+    // Uncached: kept despite backwards jump.
+    let (uncached, _) = q.start_at(ap1(PageId::Timetable), 10_000, false, false);
+    // On-screen: kept despite backwards jump.
+    q.on(shown("grades", true), 10_000);
+    let (on_screen, _) = q.start_at(ap1(PageId::Grades), 10_000, false, true);
+
+    let effects = q.on(fetched(100), 9_999);
+    assert!(effects.contains(&QueueEffect::Drop(auto_cached)));
+    assert!(!effects.contains(&QueueEffect::Drop(user_run)));
+    assert!(!effects.contains(&QueueEffect::Drop(uncached)));
+    assert!(!effects.contains(&QueueEffect::Drop(on_screen)));
+    assert!(q.0.active(&ap1(PageId::Marks)).is_none());
+    assert_eq!(
+        q.0.active(&ap1(PageId::Exams)).map(|t| t.id),
+        Some(user_run)
+    );
+    assert_eq!(
+        q.0.active(&ap1(PageId::Timetable)).map(|t| t.id),
+        Some(uncached)
+    );
+    assert_eq!(
+        q.0.active(&ap1(PageId::Grades)).map(|t| t.id),
+        Some(on_screen)
+    );
+}

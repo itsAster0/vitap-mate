@@ -31,7 +31,7 @@ while IFS= read -r f; do
       add_crate vtop-proto
       add_crate vmate-domain
       ;;
-    rust/*.md) ;;
+    rust/*.md | rust/*/*.md) ;;
     rust/Cargo.toml | rust/Cargo.lock | rust/deny.toml) whole=true deny=true ;;
     rust/.cargo/* | rust/clippy.toml | rust/rust-toolchain.toml) whole=true ;;
     rust/*/*)
@@ -68,8 +68,15 @@ if [ ${#pkgs[@]} -gt 0 ]; then
   fmt=(cargo fmt --check)
   $whole || fmt+=("${pkgs[@]}")
   run rust "${fmt[@]}"
+  run rust cargo check -p vmate-domain -p vtop-analytics
+  run rust cargo check -p vmate-core --no-default-features
+  run rust cargo check -p vtop-client --no-default-features
+  run rust cargo check -p vtop-proof --no-default-features
+  run rust cargo check -p vmate-server --no-default-features
+  run rust cargo check -p vmate-ffi --no-default-features
   run rust cargo clippy "${pkgs[@]}" --all-targets -- -D warnings
   run rust cargo test "${pkgs[@]}"
+  run rust cargo test -p vmate-domain --test arch_tests
 fi
 $deny && run rust cargo deny check
 if $kotlin; then

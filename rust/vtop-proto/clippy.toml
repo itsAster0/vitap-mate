@@ -1,0 +1,26 @@
+allow-print-in-tests = true
+allow-dbg-in-tests = true
+
+disallowed-types = [
+    { path = "std::fs::File", reason = "vtop-proto has no filesystem I/O" },
+    { path = "std::fs::OpenOptions", reason = "vtop-proto has no filesystem I/O" },
+    { path = "std::net::TcpStream", reason = "vtop-proto has no network I/O" },
+    { path = "std::net::UdpSocket", reason = "vtop-proto has no network I/O" },
+    { path = "std::process::Command", reason = "vtop-proto spawns no processes" },
+]
+
+disallowed-methods = [
+    { path = "std::time::SystemTime::now", reason = "vtop-proto is pure: pass timestamps in from caller" },
+    { path = "std::time::Instant::now", reason = "vtop-proto is pure: pass timestamps in from caller" },
+    { path = "std::fs::read", reason = "vtop-proto has no filesystem I/O" },
+    { path = "std::fs::read_to_string", reason = "vtop-proto has no filesystem I/O" },
+    { path = "std::fs::write", reason = "vtop-proto has no filesystem I/O" },
+    { path = "std::fs::remove_file", reason = "vtop-proto has no filesystem I/O" },
+    { path = "std::fs::remove_dir", reason = "vtop-proto has no filesystem I/O" },
+    { path = "std::fs::remove_dir_all", reason = "vtop-proto has no filesystem I/O" },
+    { path = "std::fs::rename", reason = "vtop-proto has no filesystem I/O" },
+    { path = "std::fs::read_dir", reason = "vtop-proto has no filesystem I/O" },
+    { path = "std::env::var", reason = "vtop-proto reads no environment variables" },
+    { path = "std::env::var_os", reason = "vtop-proto reads no environment variables" },
+    { path = "std::thread::spawn", reason = "vtop-proto spawns no threads" },
+]

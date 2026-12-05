@@ -186,3 +186,17 @@ fn a_remark_repeating_the_score_is_dropped() {
     repeated.remark = "Good".into();
     assert_eq!(Assessment::from(&repeated).remark.as_deref(), Some("Good"));
 }
+
+#[test]
+fn round2_avoids_overflow_on_huge_finite_values() {
+    assert_eq!(round2(12.345), 12.35);
+    assert_eq!(round2(f64::NAN), 0.0);
+    assert_eq!(round2(f64::INFINITY), 0.0);
+    assert_eq!(round2(f64::NEG_INFINITY), 0.0);
+
+    let huge = 1e307;
+    assert!(round2(huge).is_finite());
+    assert_eq!(round2(huge), huge);
+    assert!(round2(-huge).is_finite());
+    assert_eq!(round2(-huge), -huge);
+}

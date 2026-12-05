@@ -649,6 +649,10 @@ mod jpeg {
 }
 
 #[cfg(test)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "CAPTCHA tests read fixture images and benchmark solve time"
+)]
 mod tests {
     use super::*;
     use std::collections::BTreeMap;

@@ -10,6 +10,11 @@
 //!
 //! Fixtures are synthetic or redacted. Never commit a real student's page.
 
+#![expect(
+    clippy::disallowed_methods,
+    reason = "parser snapshot tests read and optionally update fixture files"
+)]
+
 use std::path::PathBuf;
 
 use serde::Serialize;

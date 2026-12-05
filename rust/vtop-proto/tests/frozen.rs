@@ -2,6 +2,11 @@
 //! as that release shipped them (copied at each release); each must still read as its spec's
 //! type, since the phone's cache and the engine's answers to older apps use these formats.
 
+#![expect(
+    clippy::disallowed_methods,
+    reason = "frozen snapshot tests read fixture files from tests/frozen"
+)]
+
 use std::fs;
 use std::path::PathBuf;
 

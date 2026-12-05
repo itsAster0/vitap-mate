@@ -437,7 +437,11 @@ impl DocIndex {
         &self.docs
     }
 
-    pub fn replace_all(&mut self, docs: Vec<Doc>) {
+    pub fn replace_all(&mut self, mut docs: Vec<Doc>) {
+        for doc in &mut docs {
+            doc.zoom = sanitize_zoom(doc.zoom);
+        }
+        normalize_mess_menus(&mut docs);
         self.docs = docs;
     }
 

@@ -1,15 +1,16 @@
 //! Stateful `proptest` event-sequence tests for `vmate-domain` reducers and state machines,
 //! explicitly including backwards clock jumps (`now < previous_now`).
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use proptest::prelude::*;
 use vmate_domain::forwarding::{
     ForwardingReadiness, InboxUpdate, MailPayload, Mailbox, MailboxState, Progress, Setup,
 };
 use vmate_domain::policy::consent::{
-    ConsentAnswer, ConsentAsk, ConsentDecision, ConsentMachine, CookieAnswer, CookieGateCheck,
-    CookieKind, CookiePayload, HandoverAnswer, HandoverSheetPhase, RegnoAnswer,
+    ConsentAnswer, ConsentAsk, ConsentDecision, ConsentEffect, ConsentMachine, CookieAnswer,
+    CookieGateCheck, CookieKind, CookiePayload, DeniedWhy, HandoverAnswer, HandoverSheetPhase,
+    RegnoAnswer, SentWhy,
 };
 use vmate_domain::policy::handover_board::{
     Board, HandoverAsk, HandoverEvent, HandoverStatus, Request, Start,
@@ -19,7 +20,8 @@ use vmate_domain::policy::page_state::{
 };
 use vmate_domain::policy::problem::{Problem, ProblemKind};
 use vmate_domain::policy::queue::{
-    FetchQueue, Outcome as QueueOutcome, QueueConfig, QueueEvent, RunKey, RunSource, Slot, Ticket,
+    FetchQueue, Outcome as QueueOutcome, QueueConfig, QueueEffect, QueueEvent, RunKey, RunSource,
+    Slot, Ticket,
 };
 use vmate_domain::policy::route_plan::{Outcome, Route, RoutePlan, SKIP_S};
 use vmate_domain::policy::tries::TriesState;
@@ -427,13 +429,20 @@ proptest! {
         };
         let mut queue = FetchQueue::default();
         let mut now = 1_000_000i64;
+        let mut started_ids: HashSet<u64> = HashSet::new();
+        let mut dropped_ids: HashSet<u64> = HashSet::new();
+        let mut tickets: HashMap<u64, (RunKey, bool, bool)> = HashMap::new();
 
         for op in ops {
-            match op {
+            let mut is_cancel_all = false;
+            let mut expected_cancelled: BTreeSet<u64> = BTreeSet::new();
+            let effects = match op {
                 QueueOp::Start { key, source, user, has_cache } => {
                     if queue.active(&key).is_none() {
+                        let id = queue.next_id();
+                        tickets.insert(id, (key.clone(), user, has_cache));
                         let ticket = Ticket {
-                            id: queue.next_id(),
+                            id,
                             key,
                             flow: "f".into(),
                             source,
@@ -446,9 +455,17 @@ proptest! {
                         };
                         let step = queue.next(QueueEvent::Start(ticket), now, config);
                         queue = step.queue;
+                        step.effects
+                    } else {
+                        Vec::new()
                     }
                 }
                 QueueOp::Join { key, source, user } => {
+                    if user && let Some(active) = queue.active(&key)
+                        && let Some(meta) = tickets.get_mut(&active.id)
+                    {
+                        meta.1 = true;
+                    }
                     let step = queue.next(
                         QueueEvent::Join {
                             key,
@@ -460,11 +477,15 @@ proptest! {
                         config,
                     );
                     queue = step.queue;
+                    step.effects
                 }
                 QueueOp::Leave { key } => {
                     if let Some(id) = queue.active(&key).map(|t| t.id) {
                         let step = queue.next(QueueEvent::Leave { ticket_id: id, key }, now, config);
                         queue = step.queue;
+                        step.effects
+                    } else {
+                        Vec::new()
                     }
                 }
                 QueueOp::Shown { page, on } => {
@@ -477,6 +498,7 @@ proptest! {
                         config,
                     );
                     queue = step.queue;
+                    step.effects
                 }
                 QueueOp::Fetched { ms } => {
                     let step = queue.next(
@@ -488,6 +510,7 @@ proptest! {
                         config,
                     );
                     queue = step.queue;
+                    step.effects
                 }
                 QueueOp::Finished { key, outcome } => {
                     if let Some(id) = queue.active(&key).map(|t| t.id) {
@@ -502,14 +525,91 @@ proptest! {
                             config,
                         );
                         queue = step.queue;
+                        step.effects
+                    } else {
+                        Vec::new()
                     }
                 }
                 QueueOp::CancelAll => {
+                    is_cancel_all = true;
+                    expected_cancelled = queue
+                        .slots()
+                        .keys()
+                        .filter_map(|key| queue.active(key).map(|t| t.id))
+                        .collect();
                     let step = queue.next(QueueEvent::CancelAll, now, config);
                     queue = step.queue;
+                    step.effects
                 }
                 QueueOp::ClockJump { delta_ms } => {
                     now = now.saturating_add(delta_ms);
+                    Vec::new()
+                }
+            };
+
+            if is_cancel_all {
+                let mut cancelled = BTreeSet::new();
+                for effect in effects {
+                    match effect {
+                        QueueEffect::Cancel(id) => {
+                            prop_assert!(cancelled.insert(id), "duplicate Cancel({id})");
+                        }
+                        other => prop_assert!(false, "unexpected effect on CancelAll: {other:?}"),
+                    }
+                }
+                prop_assert_eq!(cancelled, expected_cancelled);
+                prop_assert!(queue.slots().is_empty());
+            } else {
+                for effect in effects {
+                    match effect {
+                        QueueEffect::Go(id) => {
+                            prop_assert!(started_ids.insert(id), "ticket {id} started twice");
+                            prop_assert!(
+                                !dropped_ids.contains(&id),
+                                "ticket {id} was both dropped and started"
+                            );
+                            prop_assert!(
+                                queue.slots().values().any(|slot| matches!(
+                                    slot,
+                                    Slot::Running { ticket, .. } if ticket.id == id
+                                )),
+                                "Go({id}) ticket is not Running"
+                            );
+                        }
+                        QueueEffect::Drop(id) => {
+                            prop_assert!(dropped_ids.insert(id), "ticket {id} dropped twice");
+                            prop_assert!(
+                                !started_ids.contains(&id),
+                                "ticket {id} was both started and dropped"
+                            );
+                            let (key, was_user, had_cache) =
+                                tickets.get(&id).expect("dropped ticket exists");
+                            prop_assert!(!*was_user, "user ticket {id} was dropped");
+                            prop_assert!(*had_cache, "uncached ticket {id} was dropped");
+                            prop_assert!(
+                                !queue.is_shown(key.page()),
+                                "on-screen ticket {id} was dropped"
+                            );
+                            prop_assert!(
+                                !queue.slots().values().any(|slot| matches!(
+                                    slot,
+                                    Slot::Queued { ticket, .. } | Slot::Running { ticket, .. }
+                                        if ticket.id == id
+                                )),
+                                "Drop({id}) ticket remained active"
+                            );
+                        }
+                        QueueEffect::Cancel(id) => {
+                            prop_assert!(false, "unexpected Cancel({id}) outside CancelAll");
+                        }
+                        QueueEffect::Log { msg, fields, .. } => {
+                            prop_assert!(
+                                matches!(msg, "queued" | "started" | "dropped" | "lanes"),
+                                "unexpected queue log msg: {msg}"
+                            );
+                            prop_assert!(!fields.is_empty());
+                        }
+                    }
                 }
             }
 
@@ -540,32 +640,96 @@ proptest! {
     #[test]
     fn consent_machine_stateful_invariants_and_backwards_clock_ttl(
         ops in prop::collection::vec(consent_op_strategy(), 1..60),
+        back_kind in prop_oneof![Just(CookieKind::Account), Just(CookieKind::Handover)],
+        back_allow in any::<bool>(),
+        recorded_at in -1_000_000i64..1_000_000,
+        back_jump in 1i64..100_000,
     ) {
         let mut machine = ConsentMachine::default();
         let mut now_s = 10_000i64;
+        let mut last_pushed = ConsentAsk::None;
+        let mut pending_cookie_waiters: HashSet<u64> = HashSet::new();
+        let mut pending_regno: Option<u64> = None;
+        let mut pending_handover: Option<u64> = None;
+        let mut in_flight_waiters: HashMap<(String, CookieKind), Vec<u64>> = HashMap::new();
 
         for op in ops {
+            let mut effects: Vec<ConsentEffect> = Vec::new();
+            let mut new_regno: Option<u64> = None;
+            let mut new_handover: Option<u64> = None;
+
             match op {
                 ConsentOp::BeginCheck { flow, kind, ask, attended } => {
-                    let _ = machine.begin_cookie_check(flow, kind, ask, true, attended, now_s);
+                    let check = machine.begin_cookie_check(flow, kind, ask, true, attended, now_s);
+                    if flow.is_empty() {
+                        prop_assert_eq!(
+                            check,
+                            CookieGateCheck::Decided(ConsentDecision::Denied(DeniedWhy::NoGate))
+                        );
+                    } else if !attended {
+                        prop_assert_eq!(
+                            check,
+                            CookieGateCheck::Decided(ConsentDecision::Denied(DeniedWhy::Unattended))
+                        );
+                    } else if machine.is_remembered(kind) {
+                        prop_assert_eq!(
+                            check,
+                            CookieGateCheck::Decided(ConsentDecision::Sent(SentWhy::Remembered))
+                        );
+                    }
+                    match check {
+                        CookieGateCheck::AskLeader => {
+                            let prev = in_flight_waiters.insert((flow.to_owned(), kind), Vec::new());
+                            prop_assert!(prev.is_none(), "AskLeader while already in flight");
+                        }
+                        CookieGateCheck::WaitInFlight { waiter_id } => {
+                            in_flight_waiters
+                                .get_mut(&(flow.to_owned(), kind))
+                                .expect("WaitInFlight without leader")
+                                .push(waiter_id);
+                        }
+                        CookieGateCheck::Decided(_) => {}
+                    }
                 }
                 ConsentOp::FinishCheck { flow, kind, answer } => {
-                    let _ = machine.finish_cookie_check(flow, kind, answer, now_s);
+                    let finished = machine.finish_cookie_check(flow, kind, answer, now_s);
+                    let expected_waiters = in_flight_waiters
+                        .remove(&(flow.to_owned(), kind))
+                        .unwrap_or_default();
+                    prop_assert_eq!(finished.waiter_ids, expected_waiters);
+                    prop_assert_eq!(
+                        finished.save_remembered,
+                        matches!(answer, CookieAnswer::Allow { remember: true })
+                    );
+                    let allow = matches!(answer, CookieAnswer::Allow { .. });
+                    prop_assert_eq!(finished.leader_decision.is_sent(), allow);
+                    prop_assert_eq!(finished.waiter_decision.is_sent(), allow);
                 }
                 ConsentOp::CancelCheck { flow, kind } => {
-                    let _ = machine.cancel_cookie_check(flow, kind);
+                    let cancelled = machine.cancel_cookie_check(flow, kind);
+                    let expected_waiters = in_flight_waiters
+                        .remove(&(flow.to_owned(), kind))
+                        .unwrap_or_default();
+                    prop_assert_eq!(cancelled, expected_waiters);
                 }
                 ConsentOp::OpenCookie { flow, kind } => {
-                    let _ = machine.open_cookie_prompt(
+                    let opened = machine.open_cookie_prompt(
                         flow,
                         kind,
                         CookiePayload::Cookie,
                         "sync",
                         "vmate.example",
                     );
+                    prop_assert!(
+                        pending_cookie_waiters.insert(opened.waiter_id),
+                        "duplicate cookie waiter id"
+                    );
+                    effects = opened.effects;
                 }
                 ConsentOp::OpenRegno { flow } => {
-                    let _ = machine.open_regno_prompt(flow);
+                    let opened = machine.open_regno_prompt(flow);
+                    new_regno = Some(opened.prompt_id);
+                    effects = opened.effects;
                 }
                 ConsentOp::OpenHandover { flow, req_id } => {
                     let ask = HandoverAsk {
@@ -575,7 +739,9 @@ proptest! {
                         expires_at: Some((now_s + 120) * 1000),
                         server: "vmate.example".into(),
                     };
-                    let _ = machine.open_handover_prompt(flow, ask);
+                    let opened = machine.open_handover_prompt(flow, ask);
+                    new_handover = Some(opened.prompt_id);
+                    effects = opened.effects;
                 }
                 ConsentOp::AnswerCurrent { answer } => {
                     let id = match machine.current_ask() {
@@ -585,12 +751,15 @@ proptest! {
                         ConsentAsk::None => None,
                     };
                     if let Some(id) = id {
-                        let _ = machine.answer(id, answer);
+                        effects = machine.answer(id, answer);
                     }
                 }
                 ConsentOp::ExpireCurrent => {
-                    if let ConsentAsk::Handover { id, .. } = machine.current_ask() {
-                        let _ = machine.expire_handover_prompt(id);
+                    if let ConsentAsk::Handover { id, phase, .. } = machine.current_ask() {
+                        effects = machine.expire_handover_prompt(id);
+                        if phase == HandoverSheetPhase::Asking && pending_handover == Some(id) {
+                            pending_handover = None;
+                        }
                     }
                 }
                 ConsentOp::UpdateHandover { req_id, sent } => {
@@ -601,10 +770,10 @@ proptest! {
                             reason: "err".into(),
                         }
                     };
-                    let _ = machine.update_handover_status("f", req_id, &status);
+                    effects = machine.update_handover_status("f", req_id, &status);
                 }
                 ConsentOp::AppLeft => {
-                    let _ = machine.on_app_left();
+                    effects = machine.on_app_left();
                     prop_assert_eq!(machine.cookie_prompt_count(), 0);
                     let cleared = !matches!(
                         machine.current_ask(),
@@ -623,17 +792,72 @@ proptest! {
                     now_s = now_s.saturating_add(delta);
                 }
             }
+
+            for effect in effects {
+                match effect {
+                    ConsentEffect::Push(ask) => {
+                        prop_assert_ne!(&ask, &last_pushed, "redundant Push effect");
+                        last_pushed = ask;
+                    }
+                    ConsentEffect::ResolveCookie { waiter_ids, .. } => {
+                        prop_assert!(!waiter_ids.is_empty(), "empty ResolveCookie");
+                        for wid in waiter_ids {
+                            prop_assert!(
+                                pending_cookie_waiters.remove(&wid),
+                                "cookie waiter {wid} resolved unknown or twice"
+                            );
+                        }
+                    }
+                    ConsentEffect::ResolveRegno { prompt_id, .. } => {
+                        prop_assert_eq!(pending_regno, Some(prompt_id));
+                        pending_regno = None;
+                    }
+                    ConsentEffect::ResolveHandover { prompt_id, .. } => {
+                        prop_assert_eq!(pending_handover, Some(prompt_id));
+                        pending_handover = None;
+                    }
+                    ConsentEffect::Log(_) => {}
+                }
+            }
+            if let Some(id) = new_regno {
+                prop_assert!(pending_regno.is_none(), "replaced regno prompt was not resolved");
+                pending_regno = Some(id);
+            }
+            if let Some(id) = new_handover {
+                prop_assert!(
+                    pending_handover.is_none(),
+                    "replaced handover prompt was not resolved"
+                );
+                pending_handover = Some(id);
+            }
+            prop_assert_eq!(
+                &last_pushed,
+                &machine.current_ask(),
+                "pushed ConsentAsk diverged from machine.current_ask()"
+            );
         }
 
         // Backwards clock jump must immediately expire an unremembered flow grant (no TTL hang).
         machine.forget_all();
-        let _ = machine.finish_cookie_check("f-back", CookieKind::Account, CookieAnswer::Deny, 5_000);
-        let check = machine.begin_cookie_check("f-back", CookieKind::Account, false, true, true, 4_999);
+        let back_answer = if back_allow {
+            CookieAnswer::Allow { remember: false }
+        } else {
+            CookieAnswer::Deny
+        };
+        let finished = machine.finish_cookie_check("f-back", back_kind, back_answer, recorded_at);
+        prop_assert_eq!(finished.leader_decision.is_sent(), back_allow);
+        prop_assert!(!finished.save_remembered);
+        let check = machine.begin_cookie_check(
+            "f-back",
+            back_kind,
+            false,
+            true,
+            true,
+            recorded_at.saturating_sub(back_jump),
+        );
         prop_assert_eq!(
             check,
-            CookieGateCheck::Decided(ConsentDecision::Denied(
-                vmate_domain::policy::consent::DeniedWhy::Quiet
-            ))
+            CookieGateCheck::Decided(ConsentDecision::Denied(DeniedWhy::Quiet))
         );
     }
 

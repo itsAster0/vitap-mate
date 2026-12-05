@@ -495,3 +495,33 @@ fn non_finite_and_non_positive_zoom_is_rejected_and_sanitized() {
     assert_eq!(recovered.docs.len(), 1);
     assert_eq!(recovered.docs[0].zoom, 1.0);
 }
+
+#[test]
+fn replace_all_sanitizes_zoom_and_normalizes_mess_menus() {
+    let mut index = DocIndex::default();
+    let mut older_menu = doc("m1", "Oct Menu", 10, None, DocKind::Spreadsheet, 100);
+    older_menu.as_mess_menu = true;
+    older_menu.zoom = f64::NAN;
+
+    let mut newer_menu = doc("m2", "Nov Menu", 20, None, DocKind::Spreadsheet, 100);
+    newer_menu.as_mess_menu = true;
+    newer_menu.zoom = -2.0;
+
+    let mut notes = doc("n1", "Notes", 30, None, DocKind::Pdf, 50);
+    notes.zoom = 1.75;
+
+    let mut bad_inf = doc("n2", "Inf", 40, None, DocKind::Pdf, 50);
+    bad_inf.zoom = f64::INFINITY;
+
+    index.replace_all(vec![older_menu, newer_menu, notes, bad_inf]);
+    assert_eq!(index.docs().len(), 4);
+    assert_eq!(index.docs()[0].zoom, 1.0);
+    assert_eq!(index.docs()[1].zoom, 1.0);
+    assert_eq!(index.docs()[2].zoom, 1.75);
+    assert_eq!(index.docs()[3].zoom, 1.0);
+    assert!(!index.docs()[0].as_mess_menu);
+    assert!(index.docs()[1].as_mess_menu);
+    assert!(!index.docs()[2].as_mess_menu);
+    assert!(!index.docs()[3].as_mess_menu);
+    assert_eq!(index.active_mess_menu().map(|d| d.id), Some("m2".into()));
+}

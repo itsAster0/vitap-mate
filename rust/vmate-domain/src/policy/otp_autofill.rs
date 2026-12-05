@@ -6,6 +6,7 @@
 //! lifetime too. `vmate-core`'s `otp_autofill.rs` drives it.
 
 use std::collections::HashSet;
+use std::fmt;
 
 use super::problem::ForwardingOffKind;
 use super::settings_rows::OtpSource;
@@ -152,7 +153,7 @@ pub enum PullFailure {
     ForwardingOff { kind: ForwardingOffKind },
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub enum SolveEvent {
     /// A pull came back, with the code it found.
     Pulled {
@@ -174,7 +175,29 @@ pub enum SolveEvent {
     ResendFailed,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+impl fmt::Debug for SolveEvent {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Pulled { code } => f
+                .debug_struct("Pulled")
+                .field("code", &code.as_ref().map(|_| "[REDACTED]"))
+                .finish(),
+            Self::PullFailed(failure) => f.debug_tuple("PullFailed").field(failure).finish(),
+            Self::Accepted => f.write_str("Accepted"),
+            Self::Rejected => f.write_str("Rejected"),
+            Self::SubmitFailed => f.write_str("SubmitFailed"),
+            Self::Expired => f.write_str("Expired"),
+            Self::Resent { sent_at, now } => f
+                .debug_struct("Resent")
+                .field("sent_at", sent_at)
+                .field("now", now)
+                .finish(),
+            Self::ResendFailed => f.write_str("ResendFailed"),
+        }
+    }
+}
+
+#[derive(Clone, PartialEq, Eq)]
 pub enum SolveEffect {
     /// After `after_ms`, look for a code mailed since `since` (unix seconds).
     Pull {
@@ -192,8 +215,26 @@ pub enum SolveEffect {
     },
 }
 
+impl fmt::Debug for SolveEffect {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Pull { since, after_ms } => f
+                .debug_struct("Pull")
+                .field("since", since)
+                .field("after_ms", after_ms)
+                .finish(),
+            Self::Submit { .. } => f
+                .debug_struct("Submit")
+                .field("code", &"[REDACTED]")
+                .finish(),
+            Self::Resend => f.write_str("Resend"),
+            Self::Done { why } => f.debug_struct("Done").field("why", why).finish(),
+        }
+    }
+}
+
 /// One background solve: the source in use, the code's round and the codes tried.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct Solve {
     source: OtpSource,
     /// When the round's code was mailed (unix seconds).
@@ -201,6 +242,17 @@ pub struct Solve {
     resent: bool,
     /// Codes already submitted: a code VTOP turned down isn't sent again.
     tried: HashSet<String>,
+}
+
+impl fmt::Debug for Solve {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Solve")
+            .field("source", &self.source)
+            .field("issued_at", &self.issued_at)
+            .field("resent", &self.resent)
+            .field("tried_count", &self.tried.len())
+            .finish()
+    }
 }
 
 impl Solve {
@@ -532,5 +584,30 @@ mod tests {
             retried.last(),
             Some(SolveEffect::Pull { after_ms, .. }) if *after_ms == PULL_EVERY_MS
         ));
+    }
+
+    #[test]
+    fn debug_redacts_otp_codes_in_solve_event_effect_and_state() {
+        let secret = "482913";
+        let event = pulled(Some(secret));
+        let (state, effects) = solve([event.clone()]);
+        let submit = effects.last().expect("submit effect");
+
+        for rendered in [
+            format!("{event:?}"),
+            format!("{event:#?}"),
+            format!("{submit:?}"),
+            format!("{submit:#?}"),
+            format!("{state:?}"),
+            format!("{state:#?}"),
+        ] {
+            assert!(
+                !rendered.contains(secret),
+                "leaked OTP in Debug: {rendered}"
+            );
+        }
+        assert!(format!("{event:?}").contains("[REDACTED]"));
+        assert!(format!("{submit:?}").contains("[REDACTED]"));
+        assert!(format!("{state:?}").contains("tried_count: 1"));
     }
 }

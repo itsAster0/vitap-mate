@@ -112,3 +112,25 @@ fn stored_route_roundtrips_and_falls_back_legacy_routes_to_direct() {
         assert_eq!(Route::from(parsed), Route::Direct, "{legacy}");
     }
 }
+
+#[test]
+fn retry_in_secs_stays_bounded_at_extreme_timestamps() {
+    let mut plan = plan(Route::Proxy);
+    plan.on_result(Route::Proxy, failed("502"), i64::MAX);
+    let status = plan.status(i64::MAX);
+    assert_eq!(status.retry_in_secs, Some(SKIP_S));
+    assert!(
+        (1..=SKIP_S).contains(&status.retry_in_secs.unwrap()),
+        "retry_in_secs at i64::MAX must stay in 1..=SKIP_S"
+    );
+
+    plan.on_result(Route::Proxy, failed("502"), i64::MAX - 10);
+    let near_max = plan.status(i64::MAX);
+    assert_eq!(near_max.retry_in_secs, Some(SKIP_S - 10));
+
+    plan.on_result(Route::Proxy, failed("502"), i64::MIN);
+    assert_eq!(plan.status(i64::MIN).retry_in_secs, Some(SKIP_S));
+    assert_eq!(plan.status(i64::MIN + SKIP_S - 1).retry_in_secs, Some(1));
+    assert_eq!(plan.status(i64::MIN + SKIP_S).retry_in_secs, None);
+    assert_eq!(plan.status(i64::MAX).retry_in_secs, None);
+}

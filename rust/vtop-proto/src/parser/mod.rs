@@ -109,6 +109,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "selector guard scans src/parser source files"
+    )]
     fn every_parser_selector_compiles() {
         let selectors: &[(&str, &LazyLock<Option<Selector>>)] = &[
             ("mod::TR", &TR),

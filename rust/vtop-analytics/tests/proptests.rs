@@ -6,7 +6,9 @@ use proptest::prelude::*;
 use vtop_analytics::calendar::SemesterCalendar;
 use vtop_analytics::calendar_diff::{CalendarRow, SyncEvent, calendar_diff};
 use vtop_analytics::changes_diff::{self, ChangeKind, ChangeStore, Context, Draft, KEEP};
-use vtop_analytics::grades_plan::{PlannedCourse, TargetOutlook, plan_gpa};
+use vtop_analytics::grades_plan::{
+    GradeDetails, PlannedCourse, TargetOutlook, parse_credits, plan_gpa,
+};
 use vtop_analytics::marks::{Marks, MarksCourse};
 use vtop_analytics::records::{
     AttendanceCourse, ClassKind, ClassSlot, attendance_goal_split, project_attendance,
@@ -14,7 +16,8 @@ use vtop_analytics::records::{
 };
 use vtop_proto::spec;
 use vtop_proto::types::{
-    AcademicCalendarData, CalendarEntry, MarksData, MarksRecord, MarksRecordEach,
+    AcademicCalendarData, CalendarEntry, GradeDetailMark, GradeDetailsData, MarksData, MarksRecord,
+    MarksRecordEach,
 };
 
 fn synthetic_course(attended: i32, total: i32, counted: i32, kind: ClassKind) -> AttendanceCourse {
@@ -252,6 +255,7 @@ proptest! {
             .into_iter()
             .map(|(credits, grade)| PlannedCourse { credits, grade })
             .collect();
+        let completed_num = parse_credits(&completed).unwrap_or(0.0);
         let plan = plan_gpa(planned, cgpa, completed, target);
 
         prop_assert!(plan.semester_gpa.is_finite());
@@ -269,6 +273,37 @@ proptest! {
             prop_assert!(n.is_finite());
         }
         prop_assert!((0.0..=10.0 + 1e-9).contains(&plan.semester_gpa));
+
+        // Algebraic projection and target-solving identities.
+        if let (Some(c), Some(p)) = (plan.current, plan.projected) {
+            prop_assert!((plan.delta - (p - c)).abs() <= 1e-12);
+            let total_credits = completed_num + plan.credits;
+            if total_credits > 0.0 && total_credits.is_finite() {
+                if plan.credits > 0.0 {
+                    let lo = c.min(plan.semester_gpa);
+                    let hi = c.max(plan.semester_gpa);
+                    prop_assert!(p >= lo - 1e-9 && p <= hi + 1e-9);
+                }
+                let expected = (c * completed_num + plan.semester_gpa * plan.credits) / total_credits;
+                if expected.is_finite() {
+                    prop_assert!((p - expected).abs() <= 1e-9 * (1.0 + expected.abs()));
+                }
+            } else if total_credits == 0.0 {
+                prop_assert_eq!(p, 0.0);
+            }
+        }
+        if let (Some(c), Some(n)) = (plan.current, plan.needed) {
+            prop_assert!(plan.credits > 0.0);
+            let total_credits = completed_num + plan.credits;
+            if plan.target.abs() <= 1e6 && total_credits <= 1e6 && n.abs() <= 1e6 {
+                let reconstructed = (c * completed_num + n * plan.credits) / total_credits;
+                prop_assert!(
+                    (reconstructed - plan.target).abs() <= 1e-6 * (1.0 + plan.target.abs()),
+                    "needed={n} did not reconstruct target={} (got {reconstructed})",
+                    plan.target
+                );
+            }
+        }
 
         // Outlook matches needed cleanly.
         match (plan.needed, plan.outlook) {
@@ -448,10 +483,20 @@ proptest! {
     }
 
     #[test]
-    fn marks_totals_are_order_invariant(
-        scores in prop::collection::vec((1u32..50, 1u32..30), 1..12),
+    fn marks_totals_are_arbitrary_permutation_invariant(
+        (forward, permuted) in prop::collection::vec((1u32..50, 1u32..30, any::<bool>()), 1..12)
+            .prop_flat_map(|scores| {
+                let mut entries: Vec<(usize, u32, u32, bool)> = Vec::new();
+                for (i, (s, w, with_reeval)) in scores.into_iter().enumerate() {
+                    entries.push((i, s, w, false));
+                    if with_reeval {
+                        entries.push((i, (s + 7) % 50 + 1, w, true));
+                    }
+                }
+                (Just(entries.clone()), Just(entries).prop_shuffle())
+            }),
     ) {
-        let make_records = |items: Vec<(usize, u32, u32)>| {
+        let make_records = |items: Vec<(usize, u32, u32, bool)>| {
             MarksData {
                 semester_id: "AP2026".into(),
                 update_time: 1,
@@ -464,13 +509,17 @@ proptest! {
                     slot: "A1".into(),
                     marks: items
                         .into_iter()
-                        .map(|(i, s, w)| MarksRecordEach {
+                        .map(|(i, s, w, reeval)| MarksRecordEach {
                             serial: i.to_string(),
-                            markstitle: format!("Assessment-{i:02}"),
+                            markstitle: if reeval {
+                                format!("Assessment-{i:02} Re-Evaluation")
+                            } else {
+                                format!("Assessment-{i:02}")
+                            },
                             maxmarks: "50".into(),
                             weightage: w.to_string(),
                             status: "Present".into(),
-                            scoredmark: format!("{}.33", s),
+                            scoredmark: format!("{s}.33"),
                             weightagemark: format!("{:.2}", f64::from(s) / 50.0 * f64::from(w)),
                             remark: String::new(),
                         })
@@ -479,20 +528,88 @@ proptest! {
             }
         };
 
-        let forward: Vec<_> = scores
-            .iter()
-            .enumerate()
-            .map(|(i, &(s, w))| (i, s, w))
-            .collect();
-        let mut reversed = forward.clone();
-        reversed.reverse();
-
         let seen = HashMap::new();
         let m1: MarksCourse = Marks::new(make_records(forward), &seen).courses.remove(0);
-        let m2: MarksCourse = Marks::new(make_records(reversed), &seen).courses.remove(0);
+        let m2: MarksCourse = Marks::new(make_records(permuted), &seen).courses.remove(0);
 
         prop_assert_eq!(m1.weighted.to_bits(), m2.weighted.to_bits());
         prop_assert_eq!(m1.max_weighted.to_bits(), m2.max_weighted.to_bits());
         prop_assert_eq!(m1.percent.map(f64::to_bits), m2.percent.map(f64::to_bits));
+    }
+
+    #[test]
+    fn grade_details_weighted_total_is_permutation_invariant_and_dedupes_reeval(
+        (forward, permuted) in prop::collection::vec((0u32..400, 0u32..300, any::<bool>(), 0u32..400), 1..10)
+            .prop_flat_map(|rows| {
+                let mut entries: Vec<(usize, u32, u32, bool)> = Vec::new();
+                for (i, (wm, w, with_reeval, reeval_wm)) in rows.into_iter().enumerate() {
+                    entries.push((i, wm, w, false));
+                    if with_reeval {
+                        entries.push((i, reeval_wm, w, true));
+                    }
+                }
+                (Just(entries.clone()), Just(entries).prop_shuffle())
+            }),
+    ) {
+        let to_details = |items: Vec<(usize, u32, u32, bool)>| {
+            GradeDetails::from(GradeDetailsData {
+                semester_id: "AP2026".into(),
+                course_id: "CSE1001".into(),
+                class_number: "AP202601".into(),
+                class_course_type: "ETH".into(),
+                grand_total: "80".into(),
+                grade_ranges: Vec::new(),
+                marks: items
+                    .into_iter()
+                    .map(|(i, wm_tenths, w_tenths, reeval)| GradeDetailMark {
+                        serial: i.to_string(),
+                        mark_title: if reeval {
+                            format!("ETH • CAT-{i:02} Re-Evaluation")
+                        } else {
+                            format!("ETH • CAT-{i:02}")
+                        },
+                        max_mark: "50".into(),
+                        weightage: format!("{:.1}", f64::from(w_tenths) / 10.0),
+                        status: "Present".into(),
+                        scored_mark: "40".into(),
+                        weightage_mark: format!("{:.1}", f64::from(wm_tenths) / 10.0),
+                    })
+                    .collect(),
+                update_time: 1,
+            })
+        };
+
+        let d1 = to_details(forward.clone());
+        let d2 = to_details(permuted);
+        prop_assert_eq!(d1.sections.len(), 1);
+        prop_assert_eq!(d2.sections.len(), 1);
+        let t1 = &d1.sections[0].total;
+        let t2 = &d2.sections[0].total;
+        prop_assert_eq!(t1, t2);
+        prop_assert!(!t1.contains("NaN") && !t1.contains("inf"));
+
+        // Expected total: per assessment index, max of original & re-eval weightage_mark and weightage.
+        let mut best: BTreeMap<usize, (f64, f64)> = BTreeMap::new();
+        for (i, wm_tenths, w_tenths, _) in forward {
+            let wm = format!("{:.1}", f64::from(wm_tenths) / 10.0)
+                .parse::<f64>()
+                .unwrap();
+            let w = format!("{:.1}", f64::from(w_tenths) / 10.0)
+                .parse::<f64>()
+                .unwrap();
+            let entry = best.entry(i).or_insert((0.0, 0.0));
+            entry.0 = entry.0.max(wm);
+            entry.1 = entry.1.max(w);
+        }
+        let (gained, possible) = best
+            .values()
+            .fold((0.0, 0.0), |(g, p), (gm, pm)| (g + gm, p + pm));
+        if gained == 0.0 {
+            prop_assert!(t1.is_empty(), "expected empty total when gained == 0, got {t1:?}");
+        } else if possible > 0.0 {
+            prop_assert!(t1.contains(" / "), "expected 'gained / possible', got {t1:?}");
+        } else {
+            prop_assert!(!t1.is_empty() && !t1.contains(" / "), "got {t1:?}");
+        }
     }
 }

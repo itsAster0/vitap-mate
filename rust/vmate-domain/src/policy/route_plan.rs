@@ -94,8 +94,20 @@ pub struct RoutePlan {
     last: Option<(Route, i64)>,
 }
 
+fn skip_remaining_secs(failed_at: i64, now: i64) -> Option<i64> {
+    if now < failed_at {
+        return None;
+    }
+    let elapsed = i128::from(now) - i128::from(failed_at);
+    if elapsed < i128::from(SKIP_S) {
+        i64::try_from(i128::from(SKIP_S) - elapsed).ok()
+    } else {
+        None
+    }
+}
+
 fn skip_active(failed_at: i64, now: i64) -> bool {
-    now >= failed_at && now.saturating_sub(failed_at) < SKIP_S
+    skip_remaining_secs(failed_at, now).is_some()
 }
 
 impl RoutePlan {
@@ -146,21 +158,28 @@ impl RoutePlan {
     }
 
     pub fn status(&self, now: i64) -> RouteStatus {
-        let mut skipped: Vec<SkippedRoute> = self
+        let mut active_skips: Vec<(i64, SkippedRoute)> = self
             .skipped
             .iter()
-            .filter(|(_, (failed_at, _))| skip_active(*failed_at, now))
-            .map(|(route, (failed_at, reason))| SkippedRoute {
-                route: *route,
-                until: failed_at.saturating_add(SKIP_S),
-                reason: reason.clone(),
+            .filter_map(|(route, (failed_at, reason))| {
+                let remaining = skip_remaining_secs(*failed_at, now)?;
+                Some((
+                    remaining,
+                    SkippedRoute {
+                        route: *route,
+                        until: failed_at.saturating_add(SKIP_S),
+                        reason: reason.clone(),
+                    },
+                ))
             })
             .collect();
-        skipped.sort_by_key(|skip| skip.until);
+        active_skips.sort_by_key(|(remaining, _)| *remaining);
+        let retry_in_secs = active_skips.first().map(|(remaining, _)| *remaining);
+        let skipped = active_skips.into_iter().map(|(_, skip)| skip).collect();
         RouteStatus {
             chosen: self.chosen,
             last_use: self.last.map(|(route, at)| LastRouteUse { route, at }),
-            retry_in_secs: skipped.first().map(|skip| skip.until.saturating_sub(now)),
+            retry_in_secs,
             skipped,
         }
     }

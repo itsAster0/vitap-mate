@@ -58,7 +58,17 @@ fn normal_dep_tree(package: &str) -> BTreeSet<String> {
 
 #[test]
 fn phone_crates_never_pull_server_or_root_bundle_normal_deps() {
-    const FORBIDDEN: [&str; 5] = ["tokio", "reqwest", "axum", "vmate-server", "webpki-roots"];
+    const FORBIDDEN: [&str; 9] = [
+        "tokio",
+        "reqwest",
+        "axum",
+        "vmate-server",
+        "webpki-roots",
+        "smol",
+        "async-net",
+        "async-process",
+        "async-fs",
+    ];
 
     for pkg in ["vmate-ffi", "vmate-core"] {
         let deps = normal_dep_tree(pkg);
@@ -74,7 +84,7 @@ fn phone_crates_never_pull_server_or_root_bundle_normal_deps() {
 }
 
 #[test]
-fn vtop_analytics_workspace_dependencies_are_only_vtop_proto() {
+fn pure_and_protocol_crates_keep_exact_workspace_dependencies() {
     let metadata = cargo_metadata_no_deps();
     let packages = metadata["packages"]
         .as_array()
@@ -84,25 +94,34 @@ fn vtop_analytics_workspace_dependencies_are_only_vtop_proto() {
         .filter_map(|pkg| pkg["name"].as_str())
         .collect();
 
-    let analytics = packages
-        .iter()
-        .find(|pkg| pkg["name"].as_str() == Some("vtop-analytics"))
-        .expect("vtop-analytics in workspace metadata");
+    const EXPECTED: [(&str, &[&str]); 4] = [
+        ("vtop-proto", &[]),
+        ("convex-client", &[]),
+        ("vtop-analytics", &["vtop-proto"]),
+        ("vmate-domain", &["vtop-analytics", "vtop-proto"]),
+    ];
 
-    let workspace_deps: BTreeSet<&str> = analytics["dependencies"]
-        .as_array()
-        .expect("vtop-analytics dependencies")
-        .iter()
-        .filter(|dep| dep["kind"].is_null())
-        .filter_map(|dep| dep["name"].as_str())
-        .filter(|name| workspace_names.contains(name))
-        .collect();
+    for (crate_name, expected_deps) in EXPECTED {
+        let pkg = packages
+            .iter()
+            .find(|pkg| pkg["name"].as_str() == Some(crate_name))
+            .unwrap_or_else(|| panic!("{crate_name} in workspace metadata"));
 
-    assert_eq!(
-        workspace_deps,
-        BTreeSet::from(["vtop-proto"]),
-        "vtop-analytics normal workspace dependencies must be only vtop-proto"
-    );
+        let workspace_deps: BTreeSet<&str> = pkg["dependencies"]
+            .as_array()
+            .unwrap_or_else(|| panic!("{crate_name} dependencies"))
+            .iter()
+            .filter(|dep| dep["kind"].is_null())
+            .filter_map(|dep| dep["name"].as_str())
+            .filter(|name| workspace_names.contains(name))
+            .collect();
+
+        let expected: BTreeSet<&str> = expected_deps.iter().copied().collect();
+        assert_eq!(
+            workspace_deps, expected,
+            "{crate_name} normal workspace dependencies must be exactly {expected:?}"
+        );
+    }
 }
 
 fn collect_rs_files(dir: &Path, out: &mut Vec<PathBuf>) {
@@ -116,33 +135,52 @@ fn collect_rs_files(dir: &Path, out: &mut Vec<PathBuf>) {
     }
 }
 
+fn has_target_os_cfg(src: &str) -> bool {
+    let compact: String = src
+        .lines()
+        .map(str::trim_start)
+        .filter(|line| !line.starts_with("//"))
+        .flat_map(str::chars)
+        .filter(|ch| !ch.is_whitespace())
+        .collect();
+    compact.contains("target_os")
+        && (compact.contains("#[cfg(")
+            || compact.contains("#![cfg(")
+            || compact.contains("#[cfg_attr(")
+            || compact.contains("#![cfg_attr(")
+            || compact.contains("cfg!("))
+}
+
 #[test]
-fn vmate_core_src_has_no_target_os_cfgs() {
-    let core_src = workspace_dir().join("vmate-core/src");
-    let mut files = Vec::new();
-    collect_rs_files(&core_src, &mut files);
-    assert!(
-        !files.is_empty(),
-        "expected Rust source files under {}",
-        core_src.display()
-    );
+fn platform_neutral_crates_have_no_target_os_cfgs() {
+    assert!(has_target_os_cfg("#[cfg(\n    target_os = \"android\"\n)]"));
+    assert!(has_target_os_cfg(
+        "#[cfg_attr(\n    all(unix, target_os = \"linux\"),\n    allow(dead_code)\n)]"
+    ));
+    assert!(!has_target_os_cfg("// #[cfg(target_os = \"android\")]"));
+
+    const CRATES: [&str; 4] = ["vmate-core", "vmate-domain", "vtop-analytics", "vtop-proto"];
 
     let mut offenders = Vec::new();
-    for path in files {
-        let src = std::fs::read_to_string(&path).expect("read vmate-core source file");
-        for (idx, line) in src.lines().enumerate() {
-            let trimmed = line.trim_start();
-            if trimmed.starts_with("//") {
-                continue;
-            }
-            if trimmed.contains("target_os") && trimmed.contains("cfg") {
-                offenders.push(format!("{}:{}: {trimmed}", path.display(), idx + 1));
+    for crate_name in CRATES {
+        let src_dir = workspace_dir().join(crate_name).join("src");
+        let mut files = Vec::new();
+        collect_rs_files(&src_dir, &mut files);
+        assert!(
+            !files.is_empty(),
+            "expected Rust source files under {}",
+            src_dir.display()
+        );
+        for path in files {
+            let src = std::fs::read_to_string(&path).expect("read crate source file");
+            if has_target_os_cfg(&src) {
+                offenders.push(path.display().to_string());
             }
         }
     }
     assert!(
         offenders.is_empty(),
-        "vmate-core/src must remain platform-neutral (zero #[cfg(target_os = ...)]):\n{}",
+        "platform-neutral crates must have zero #[cfg(target_os = ...)]:\n{}",
         offenders.join("\n")
     );
 }

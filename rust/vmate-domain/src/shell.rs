@@ -1,5 +1,7 @@
 //! App shell snapshot (`ShellView`, `shell_boot`) and OTP prompt view models.
 
+use std::fmt;
+
 use crate::account::{AccountStatus, SemesterState};
 use crate::activity::ActivityEntry;
 use crate::forwarding::Forwarding;
@@ -50,7 +52,7 @@ pub struct OtpEntryView {
 }
 
 /// What OTP auto-fill asks of the sheet.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum AutofillStep {
     /// It watches the mail: the sheet stays its pill until a code comes or the wait ends.
@@ -60,6 +62,16 @@ pub enum AutofillStep {
     /// It stopped watching this round. `open`: nothing more will come by itself, so the sheet
     /// opens for the student to type the code.
     Ended { open: bool },
+}
+
+impl fmt::Debug for AutofillStep {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Watching => f.write_str("Watching"),
+            Self::Fill { .. } => f.debug_struct("Fill").field("code", &"[REDACTED]").finish(),
+            Self::Ended { open } => f.debug_struct("Ended").field("open", open).finish(),
+        }
+    }
 }
 
 /// What the shell shows of the core, as one snapshot.
@@ -151,6 +163,27 @@ impl ShellView {
             self.settings.otp_source,
             self.forwarding.uses(),
             self.gmail.as_ref(),
+        );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn autofill_step_debug_redacts_otp_code() {
+        let secret = "739204";
+        let step = AutofillStep::Fill {
+            code: secret.to_owned(),
+        };
+        let rendered = format!("{step:?}");
+        assert!(!rendered.contains(secret), "leaked OTP: {rendered}");
+        assert!(rendered.contains("[REDACTED]"));
+        assert_eq!(format!("{:?}", AutofillStep::Watching), "Watching");
+        assert_eq!(
+            format!("{:?}", AutofillStep::Ended { open: true }),
+            "Ended { open: true }"
         );
     }
 }

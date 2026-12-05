@@ -241,6 +241,10 @@ impl Machine for AcademicCalendar {
 }
 
 #[cfg(test)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "page machine tests read HTML fixtures from tests/fixtures"
+)]
 mod tests {
     use super::*;
     use crate::error::VtopError;

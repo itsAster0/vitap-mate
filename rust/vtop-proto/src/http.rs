@@ -235,6 +235,10 @@ pub fn parse_http_date(text: &str) -> Option<u64> {
     {
         return None;
     }
+    let tz = parts.next()?;
+    if !matches!(tz, "GMT" | "UTC") || parts.next().is_some() {
+        return None;
+    }
     let days = crate::dates::day_number(day, month, year);
     let total = days
         .checked_mul(86_400)?
@@ -386,6 +390,14 @@ mod tests {
             None
         );
         assert_eq!(parse_http_date("Wed, 31 Dec 1969 23:59:59 GMT"), None);
+        assert_eq!(
+            parse_http_date("Sun, 06 Nov 1994 08:49:37 UTC"),
+            Some(784_111_777)
+        );
+        assert_eq!(parse_http_date("Sun, 06 Nov 1994 08:49:37"), None);
+        assert_eq!(parse_http_date("Sun, 06 Nov 1994 08:49:37 +0530"), None);
+        assert_eq!(parse_http_date("Sun, 06 Nov 1994 08:49:37 PST"), None);
+        assert_eq!(parse_http_date("Sun, 06 Nov 1994 08:49:37 GMT extra"), None);
     }
 
     #[test]

@@ -311,7 +311,11 @@ fn round2(value: f64) -> f64 {
     if !value.is_finite() {
         return 0.0;
     }
-    (value * 100.0).round() / 100.0
+    let scaled = value * 100.0;
+    if !scaled.is_finite() {
+        return value;
+    }
+    scaled.round() / 100.0
 }
 
 /// "SHAIK WASIM AKRAM" → "Shaik Wasim Akram"; mixed case is kept (as

@@ -6,9 +6,10 @@
 //! to `lanes_max`, and a network failure or a slow fetch halves it down to `lanes_min`. Over UDP
 //! one runs at a time.
 
-use std::cmp::Reverse;
+use std::cmp::{Ordering, Reverse};
 use std::collections::BTreeMap;
 use std::fmt;
+use std::hash::{Hash, Hasher};
 
 use super::page_state::PageId;
 
@@ -20,7 +21,10 @@ const RECENT: usize = 3;
 pub const MAX_AGE_BONUS: i64 = 600;
 
 /// Typed key for the fetch queue, flight deduplication and retry cooldowns.
-#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+///
+/// For [`PageId::CoursePageCourse`], course identity lives inside the `PageId` variant itself, so
+/// `item` is normalized to `""` for equality, hashing, ordering and [`fmt::Display`].
+#[derive(Clone, Debug)]
 pub enum RunKey {
     /// One VTOP page under a semester (None when none is picked yet).
     Page {
@@ -49,7 +53,71 @@ pub enum RunKey {
     FetchAll,
 }
 
+#[derive(PartialEq, Eq, Hash, PartialOrd, Ord)]
+enum CanonicalRunKey<'a> {
+    Page {
+        page: &'a PageId,
+        item: &'a str,
+        semester: Option<&'a str>,
+    },
+    Semesters {
+        semester: Option<&'a str>,
+    },
+    Spec {
+        name: &'static str,
+        args: &'a str,
+        semester: Option<&'a str>,
+    },
+    Calendar {
+        semester: &'a str,
+    },
+    Exams {
+        semester: &'a str,
+    },
+    Sweep,
+    Proof,
+    FetchAll,
+}
+
 impl RunKey {
+    fn canonical(&self) -> CanonicalRunKey<'_> {
+        match self {
+            Self::Page {
+                page,
+                item,
+                semester,
+            } => CanonicalRunKey::Page {
+                page,
+                item: match page {
+                    PageId::CoursePageCourse { .. } => "",
+                    _ => item.as_str(),
+                },
+                semester: semester.as_deref(),
+            },
+            Self::Semesters { semester } => CanonicalRunKey::Semesters {
+                semester: semester.as_deref(),
+            },
+            Self::Spec {
+                name,
+                args,
+                semester,
+            } => CanonicalRunKey::Spec {
+                name,
+                args: args.as_str(),
+                semester: semester.as_deref(),
+            },
+            Self::Calendar { semester } => CanonicalRunKey::Calendar {
+                semester: semester.as_str(),
+            },
+            Self::Exams { semester } => CanonicalRunKey::Exams {
+                semester: semester.as_str(),
+            },
+            Self::Sweep => CanonicalRunKey::Sweep,
+            Self::Proof => CanonicalRunKey::Proof,
+            Self::FetchAll => CanonicalRunKey::FetchAll,
+        }
+    }
+
     /// The page or job name used for `on_screen` priority, `running_pages` and queue logs.
     pub fn page(&self) -> &'static str {
         match self {
@@ -76,6 +144,32 @@ impl RunKey {
                 | Self::Calendar { .. }
                 | Self::Exams { .. }
         )
+    }
+}
+
+impl PartialEq for RunKey {
+    fn eq(&self, other: &Self) -> bool {
+        self.canonical() == other.canonical()
+    }
+}
+
+impl Eq for RunKey {}
+
+impl Hash for RunKey {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.canonical().hash(state);
+    }
+}
+
+impl PartialOrd for RunKey {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for RunKey {
+    fn cmp(&self, other: &Self) -> Ordering {
+        self.canonical().cmp(&other.canonical())
     }
 }
 
@@ -664,6 +758,9 @@ impl FetchQueue {
             );
             effects.push(QueueEffect::Go(t.id));
         }
+        // Drop stale off-screen cached automatic tickets. A backwards clock jump (`now < t.at`)
+        // also drops them immediately so a ticket queued under a future timestamp never wedges in
+        // the queue until wall time catches up; user-requested, uncached and on-screen runs stay.
         for t in waiting {
             if t.user
                 || !t.has_cache
