@@ -1,5 +1,5 @@
 //! The app's executor: work that outlives the call that started it (the fetch queue's runs, the
-//! sweep, sync, consent timeouts) runs here, on smol, never on the futures Kotlin polls.
+//! sweep, sync, consent timeouts) runs here on `async-executor`, never on the futures Kotlin polls.
 //!
 //! Each [`Runtime`] owns its own [`async_executor::Executor`] and worker threads (`vtop-rt-*`) and shuts
 //! them down cleanly on [`Drop`], so multiple instances (including parallel tests) never share
@@ -57,7 +57,7 @@ pub(crate) trait Clock: Send + Sync {
 }
 
 /// The phone's clock, moved by a shift in ms (the debug hook `DevConfig::clock_shift_min`, so
-/// Rust's "now" matches the times Kotlin passes in), and smol's timer.
+/// Rust's "now" matches the times Kotlin passes in), and `async-io`'s timer.
 pub(crate) struct SystemClock(pub(crate) i64);
 
 impl Clock for SystemClock {
@@ -243,18 +243,6 @@ impl Runtime {
     ) -> async_executor::Task<T> {
         self.executor
             .spawn(fut.instrument(info_span!("task", flow)))
-    }
-
-    /// Runs blocking work off the executor's worker threads.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "used by Phase 4 callers and tests")
-    )]
-    pub(crate) fn unblock<T: Send + 'static>(
-        &self,
-        work: impl FnOnce() -> T + Send + 'static,
-    ) -> impl Future<Output = T> + Send + 'static {
-        blocking::unblock(work)
     }
 
     /// `fut`'s output, or [`TimedOut`] once `ms` pass on the clock first.

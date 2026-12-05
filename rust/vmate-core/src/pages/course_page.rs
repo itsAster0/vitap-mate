@@ -1,8 +1,6 @@
 //! Course page: this semester's courses grouped by code, a course's sections
 //! (the student's one found from the timetable) and a section's lecture plan
-//! with its material, and the files saved to the app's files dir. Port of
-//! the Flutter app's `lib/features/course_page/` (`course_page_logic.dart`,
-//! `course_page_service.dart`).
+//! with its material, and the files saved to the app's files dir.
 
 use tracing::info;
 use vtop_analytics::course_page::{

@@ -56,12 +56,21 @@ fn a_finished_run_tops_recent_and_offline_is_the_latest_runs_problem() {
         ),
     );
     assert_eq!(state.running, [entry(2)]);
-    assert!(state.offline());
-    assert!(
-        !state
-            .finished(2, done(2, ActivityRun::Done { ms: 0 }))
-            .offline()
-    );
+    assert!(matches!(
+        state.recent.first(),
+        Some(ActivityEntry {
+            run: ActivityRun::Failed { problem, .. },
+            ..
+        }) if problem.kind == ProblemKind::Offline
+    ));
+    let done_state = state.finished(2, done(2, ActivityRun::Done { ms: 0 }));
+    assert!(matches!(
+        done_state.recent.first(),
+        Some(ActivityEntry {
+            run: ActivityRun::Done { .. },
+            ..
+        })
+    ));
 }
 
 #[test]
@@ -80,7 +89,13 @@ fn track_records_done_failed_and_cancelled_and_pushes_each_change() {
     let failed =
         block_on(activity.track::<()>("Refreshing exams", "f2", async { Err(CoreError::Offline) }));
     assert_eq!(failed, Err(CoreError::Offline));
-    assert!(activity.state().offline());
+    assert!(matches!(
+        activity.state().recent.first(),
+        Some(ActivityEntry {
+            run: ActivityRun::Failed { problem, .. },
+            ..
+        }) if problem.kind == ProblemKind::Offline
+    ));
     // Dropped while it runs: cancelled.
     let mut pending =
         Box::pin(activity.track::<()>("Refreshing grades", "f3", std::future::pending()));

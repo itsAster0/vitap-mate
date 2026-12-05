@@ -350,7 +350,7 @@ pub fn semester_summary(
     courses: Vec<GradeCourse>,
     history: Option<GradeHistory>,
 ) -> SemesterSummary {
-    // The last course of a code wins, as in Flutter's map.
+    // The last course of a code wins.
     let by_code: HashMap<String, f64> = history
         .iter()
         .flat_map(|history| &history.sessions)

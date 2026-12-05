@@ -1,6 +1,5 @@
 //! Settings → Developer: put the app in odd states on purpose and tune the
-//! client. Port of the Flutter app's `features/developer/debug_page.dart`
-//! (Session, Saved data) and its tunables. Never logs cookies or CAs.
+//! client (Session, Saved data, and tunables). Never logs cookies or CAs.
 
 use std::io::ErrorKind;
 use std::path::Path;
@@ -28,7 +27,7 @@ use vmate_domain::foundations::secret::SecretString;
 use vmate_domain::policy::problem::CoreError;
 use vtop_analytics::records;
 
-/// The Flutter app's Cookie-Editor domain.
+/// Cookie-Editor domain for exported VTOP cookies.
 pub(crate) const COOKIE_DOMAIN: &str = vtop_client::VTOP_HOST;
 
 /// Whether the app said it is debuggable; false without a platform (host tests).
@@ -168,8 +167,8 @@ impl Core {
         })
     }
 
-    /// Saves the selected semester's attendance with no courses, as before VTOP posts any (the
-    /// Flutter app's Clear Attendance); a refresh restores it. False when none is saved.
+    /// Saves the selected semester's attendance with no courses, as before VTOP posts any; a
+    /// refresh restores it. False when none is saved.
     pub fn dev_clear_attendance(&self, flow: String) -> Result<bool, CoreError> {
         traced_sync("dev_clear_attendance", &flow, || {
             let Some(path) = self.page_path(ATTENDANCE) else {
@@ -186,8 +185,7 @@ impl Core {
     }
 
     /// Removes the newest class from every saved course history of the selected semester, so
-    /// it disagrees with the summary (the Flutter app's Drop Latest History Entry); a refresh
-    /// restores it. Returns how many histories changed.
+    /// it disagrees with the summary; a refresh restores it. Returns how many histories changed.
     pub fn dev_drop_latest_history(&self, flow: String) -> Result<u32, CoreError> {
         traced_sync("dev_drop_latest_history", &flow, || {
             let Some(dir) = self.page_path(ATTENDANCE_DETAIL) else {
@@ -273,8 +271,8 @@ impl Core {
         })
     }
 
-    /// The client's VTOP cookies as Cookie-Editor JSON (the Flutter app's Copy Saved Cookies),
-    /// for a browser; None without cookies. Only how many is logged.
+    /// The client's VTOP cookies as Cookie-Editor JSON for a browser; None without cookies.
+    /// Only how many is logged.
     pub async fn dev_cookie_editor_json(&self, flow: String) -> Result<Option<String>, CoreError> {
         traced("dev_cookie_editor_json", &flow, async {
             let slot = self.current()?;
@@ -358,8 +356,7 @@ fn drop_latest(data: &mut FullAttendanceData) -> bool {
         .is_some()
 }
 
-/// A `Cookie` header as Cookie-Editor's import list, as the Flutter app's
-/// `cookieEditorCookiesFromHeader`.
+/// A `Cookie` header formatted as Cookie-Editor's import list.
 fn cookie_editor(header: &str) -> Vec<serde_json::Value> {
     header
         .split(';')

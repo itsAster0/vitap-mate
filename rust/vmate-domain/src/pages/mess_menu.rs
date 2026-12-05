@@ -1,6 +1,6 @@
 //! VIT-AP monthly mess menu spreadsheet parser, dish variant resolution, and meal serving windows.
 //!
-//! Port of the Flutter app's `mess_menu.dart`: one sheet per menu ("Veg & Non-Veg", "Special"),
+//! One sheet per menu ("Veg & Non-Veg", "Special"),
 //! a header row of meals, and day blocks whose first cell names the weekday and dates it covers
 //! ("Thu\n1, 15, 29"). Spreadsheet zip/XML decoding stays in Kotlin (`Spreadsheet.kt`).
 

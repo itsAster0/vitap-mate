@@ -433,7 +433,7 @@ impl Core {
     }
 
     /// The connected apps' session requests waiting on this phone (`sessions:pending`, which
-    /// [`LiveTopic::SessionRequests`](crate::remote::backend::LiveTopic) follows); none without
+    /// [`LiveTopic::SessionRequests`](vmate_domain::server::LiveTopic) follows); none without
     /// an identity.
     pub async fn pending_session_requests(
         &self,

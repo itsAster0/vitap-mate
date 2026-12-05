@@ -11,15 +11,15 @@ fn a_copy_forgotten_while_parsing_is_not_kept() {
     fs::write(&path, "1").unwrap();
     let real_fs = RealFs::new();
     let decoded = Decoded::default();
-    let read = decoded.read(&real_fs, &path, |bytes| {
+    let read = decoded.read_arc(&real_fs, &path, |bytes| {
         // A write lands while this read parses, outside the lock.
         decoded.forget(&path);
         Some(bytes.to_vec())
     });
-    assert_eq!(read.as_deref(), Some(&b"1"[..]));
+    assert_eq!(read.as_deref().map(Vec::as_slice), Some(&b"1"[..]));
     assert_eq!(decoded.kept(&path), 0);
     // Undisturbed, the next read is kept.
-    decoded.read(&real_fs, &path, |bytes| Some(bytes.to_vec()));
+    decoded.read_arc(&real_fs, &path, |bytes| Some(bytes.to_vec()));
     assert_eq!(decoded.kept(&path), 1);
     fs::remove_dir_all(&dir).unwrap();
 }
@@ -31,24 +31,24 @@ fn in_memory_fs_stamp_invalidates_cached_copy_on_external_overwrite() {
     mem.write_raw(&path, b"v1");
     let decoded = Decoded::default();
     let mut parses = 0_usize;
-    let first = decoded.read(&mem, &path, |bytes| {
+    let first = decoded.read_arc(&mem, &path, |bytes| {
         parses += 1;
         Some(bytes.to_vec())
     });
-    let second = decoded.read(&mem, &path, |bytes| {
+    let second = decoded.read_arc(&mem, &path, |bytes| {
         parses += 1;
         Some(bytes.to_vec())
     });
-    assert_eq!(first.as_deref(), Some(&b"v1"[..]));
-    assert_eq!(second.as_deref(), Some(&b"v1"[..]));
+    assert_eq!(first.as_deref().map(Vec::as_slice), Some(&b"v1"[..]));
+    assert_eq!(second.as_deref().map(Vec::as_slice), Some(&b"v1"[..]));
     assert_eq!(parses, 1, "second read hits cache");
 
     // Same-length overwrite still bumps inode in InMemoryFs so Decoded re-reads.
     mem.corrupt_file(&path, b"v2");
-    let third = decoded.read(&mem, &path, |bytes| {
+    let third = decoded.read_arc(&mem, &path, |bytes| {
         parses += 1;
         Some(bytes.to_vec())
     });
-    assert_eq!(third.as_deref(), Some(&b"v2"[..]));
+    assert_eq!(third.as_deref().map(Vec::as_slice), Some(&b"v2"[..]));
     assert_eq!(parses, 2, "overwrite invalidates cache via FileStamp");
 }

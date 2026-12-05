@@ -1,6 +1,5 @@
-//! The OTP sheet's entry (Flutter's `VtopOtpChallenge`): a 3-minute countdown per code, after
-//! which it is expired and Resend unlocks; what VTOP's answer to a submit or resend does; which
-//! auto-filled codes are worth trying; and whether an accepted code was typed by hand while
+//! The OTP sheet's entry: a 3-minute countdown per code, after which it is expired and Resend
+//! unlocks; what VTOP's answer to a submit or resend does; which auto-filled codes are worth trying; and whether an accepted code was typed by hand while
 //! forwarding is the pick. Transitions are pure ([`next`]); [`OtpEntry`] drives them, ticks on
 //! the [`Runtime`] and tells the sheet each state ([`OtpEntryListener`]). Its auto-fill
 //! ([`OtpEntry::autofill`]) watches the source in use and puts each code worth trying in the

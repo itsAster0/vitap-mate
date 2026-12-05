@@ -1,6 +1,6 @@
 //! Waiting that needs no runtime: an async read-write lock (`async_lock::RwLock`, fair to
 //! writers) and a sleep. The app's library has no tokio; its futures run on whatever polls them
-//! (Kotlin coroutines through BoltFFI or `vmate-core`'s `smol` runtime).
+//! (Kotlin coroutines through BoltFFI or `vmate-core`'s `async-executor` runtime).
 
 use std::collections::BTreeMap;
 use std::future::Future;

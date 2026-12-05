@@ -83,18 +83,7 @@ impl Decoded {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// `path` decoded as `T`: the kept copy while the file is unchanged, else `load(bytes)`, kept.
-    #[cfg_attr(not(test), expect(dead_code, reason = "used by tests and read_kept"))]
-    pub(crate) fn read<T: Clone + Send + Sync + 'static>(
-        &self,
-        fs: &dyn FileSystem,
-        path: &Path,
-        load: impl FnOnce(&[u8]) -> Option<T>,
-    ) -> Option<T> {
-        self.read_arc(fs, path, load).map(Arc::unwrap_or_clone)
-    }
-
-    /// Like [`Decoded::read`], returning an `Arc<T>` directly so callers avoid cloning on hit.
+    /// `path` decoded as `T`, returned as an `Arc<T>` so callers avoid cloning on hit.
     /// On miss, opens the file once and validates its size via `fstat` on that fd before reading
     /// to avoid TOCTOU races and unbounded allocations.
     pub(crate) fn read_arc<T: Send + Sync + 'static>(

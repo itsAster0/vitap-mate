@@ -97,9 +97,7 @@ impl Core {
 
     /// Keys of the courses whose saved history is missing or no longer
     /// matches the summary (VTOP says 10/11, the history 9/10), for the list
-    /// to fetch after each refresh (like Flutter's `pullMismatchedHistory`,
-    /// which skips missing ones; here they are fetched too). Courses without
-    /// classes yet are left out. No network.
+    /// to fetch after each refresh. Courses without classes yet are left out. No network.
     pub fn mismatched_attendance_details(&self, flow: String) -> Vec<String> {
         traced_sync("mismatched_attendance_details", &flow, || {
             let keys: Vec<String> = self

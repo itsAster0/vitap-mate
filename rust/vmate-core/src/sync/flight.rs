@@ -467,7 +467,7 @@ impl Flight {
         self.inner.lock().queue.succeeded_within(key, ms, now)
     }
 
-    /// Most of the last few fetches took over `slow_fetch_ms`, or the last came over UDP.
+    /// Most of the last few fetches took over `slow_fetch_ms`.
     pub(crate) fn slow_link(&self) -> bool {
         let config = (self.inner.config)();
         self.inner.lock().queue.slow(config)

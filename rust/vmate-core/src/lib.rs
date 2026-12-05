@@ -142,7 +142,7 @@ pub use transport::vtop_intermediate_ca;
 const ACCOUNT: &str = "account.json";
 const SESSION: &str = "session.json";
 const SEMESTERS: &str = spec::SEMESTERS.file;
-/// The semester the student picked; pages wait for it, as in the Flutter app.
+/// The semester the student picked; pages wait for it.
 const SELECTED: &str = "semester.json";
 /// Pages are cached per semester: `pages/<semester id>/<page>.json`.
 const PAGES: &str = "pages";
@@ -1318,8 +1318,8 @@ async fn traced<T>(
     work: impl Future<Output = Result<T, CoreError>>,
 ) -> Result<T, CoreError> {
     let span = span(call, flow);
-    // A Server or UDP call logs nothing until its answer is back: this line shows it in flight
-    // (Activity). The OTP prompt's forwarded-mail poll stays quiet.
+    // Log in-flight fetches, downloads and sign-ins for Activity. The OTP prompt's
+    // forwarded-mail poll stays quiet.
     if (call.starts_with("fetch_") || call.starts_with("download_") || call == "sign_in")
         && !call.contains("forward")
     {

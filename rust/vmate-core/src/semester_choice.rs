@@ -1,6 +1,6 @@
 //! VTOP's semesters and the one pages show ([`SemesterState`]). Rust keeps the pick and a cache
 //! per semester; the shell shows the state ([`crate::shell::ShellView::semesters`]). Nothing is
-//! guessed: with no pick the app shows the picker, as the Flutter app's onboarding.
+//! guessed: with no pick the app shows the picker.
 
 use std::collections::HashMap;
 use std::sync::{Mutex, PoisonError};

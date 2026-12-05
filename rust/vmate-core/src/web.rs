@@ -1,7 +1,6 @@
 //! The in-app VTOP web view's session. The web view shares the app's cookie store
 //! (`CookieManager`, see [`crate::store::cookies`]), so nothing is copied: this only makes sure the
-//! session is signed in before the view loads VTOP. Port of the Flutter app's
-//! `vtop_webview_cookie_service.dart` (`loadVtopWebviewSession`), less its cookie copying.
+//! session is signed in before the view loads VTOP.
 
 use tracing::info;
 use vtop_client::VtopError;
@@ -11,7 +10,7 @@ use crate::{Core, traced};
 use vmate_domain::dev::WebSession;
 use vmate_domain::policy::problem::CoreError;
 
-/// The page the Flutter app opens first: VTOP's signed-in dashboard.
+/// VTOP's signed-in dashboard, opened first in the web view.
 const START_PATH: &str = "/vtop/content?";
 
 impl Core {

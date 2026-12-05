@@ -25,13 +25,8 @@ use tracing_subscriber::layer::{Context, Layer, SubscriberExt};
 use tracing_subscriber::registry::LookupSpan;
 use tracing_subscriber::util::SubscriberInitExt;
 
-use crate::inspector::LogView;
-use vmate_domain::policy::inspector_runs::LogLevel;
-
 const MAX_BYTES: u64 = 1024 * 1024;
 const LOG_FILE: &str = "app.jsonl";
-const STATE_DUMP_FLOW_LIMIT: usize = 20;
-const STATE_DUMP_LOG_WINDOW: usize = 2000;
 
 /// Platform-specific log and span-trace output (registered by the platform shell; no-op by default).
 pub trait LogSink: Send + Sync {
@@ -155,65 +150,6 @@ pub(crate) fn with_seeded_flow_ids<T>(seed: u64, work: impl FnOnce() -> T) -> T 
     let prev = TEST_FLOW_SEED.with(|cell| cell.borrow_mut().replace((seed, 0)));
     let _restore = Restore(prev);
     work()
-}
-
-/// Inputs for [`build_state_dump`], matching `StateDump.kt`'s JSON layout.
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "wired into Query::StateDump in Phase 4")
-)]
-pub(crate) struct StateDumpInput<'a> {
-    pub(crate) now_ms: i64,
-    pub(crate) cache_dir: &'a Path,
-    pub(crate) route: Option<Value>,
-    pub(crate) settings: Value,
-    pub(crate) activity: Value,
-    pub(crate) pages: Map<String, Value>,
-    pub(crate) reported: Map<String, Value>,
-}
-
-/// Builds the pretty-printed JSON agent state dump (`files/state.json`), combining the supplied
-/// app snapshots with the 20 most recent flows from `<cache_dir>/logs/app.jsonl`.
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "wired into Query::StateDump in Phase 4")
-)]
-pub(crate) fn build_state_dump(input: StateDumpInput<'_>) -> String {
-    let view = LogView::open(input.cache_dir, STATE_DUMP_LOG_WINDOW);
-    // The return only says whether lines changed; we read every loaded flow either way.
-    view.poll();
-    let flows: Vec<Value> = view
-        .flows(LogLevel::Trace, String::new())
-        .into_iter()
-        .take(STATE_DUMP_FLOW_LIMIT)
-        .map(|flow| {
-            let mut obj = Map::new();
-            obj.insert("id".into(), flow.id.into());
-            obj.insert("name".into(), flow.name.into());
-            obj.insert("startT".into(), flow.start_t.into());
-            obj.insert("ms".into(), flow.ms.map_or(Value::Null, Value::from));
-            obj.insert(
-                "outcome".into(),
-                flow.outcome.unwrap_or_else(|| "running".to_owned()).into(),
-            );
-            obj.insert("lines".into(), flow.lines.into());
-            obj.insert(
-                "lastWarning".into(),
-                flow.last_warning.map_or(Value::Null, Value::from),
-            );
-            Value::Object(obj)
-        })
-        .collect();
-
-    let mut root = Map::new();
-    root.insert("t".into(), input.now_ms.into());
-    root.insert("route".into(), input.route.unwrap_or(Value::Null));
-    root.insert("settings".into(), input.settings);
-    root.insert("activity".into(), input.activity);
-    root.insert("pages".into(), Value::Object(input.pages));
-    root.insert("reported".into(), Value::Object(input.reported));
-    root.insert("flows".into(), Value::Array(flows));
-    serde_json::to_string_pretty(&Value::Object(root)).unwrap_or_else(|_| "{}".to_owned())
 }
 
 struct LogFile {

@@ -34,7 +34,7 @@ struct FakeNetwork {
     reveals_sent: Arc<Mutex<Vec<String>>>,
     /// Opening never answers (a link gone quiet).
     hang: bool,
-    /// Tokio handle so the fake verifier can spawn even when called from smol (`vtop-rt`) threads.
+    /// Tokio handle so the fake verifier can spawn even when called from `vtop-rt` threads.
     rt: tokio::runtime::Handle,
     /// Optional gate to pause a proof while testing concurrent callers joining.
     gate: Mutex<Option<(async_channel::Sender<()>, async_channel::Receiver<()>)>>,

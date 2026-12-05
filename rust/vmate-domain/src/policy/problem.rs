@@ -1,5 +1,5 @@
 //! What went wrong, in words for the student: the one mapping from a [`CoreError`] to a
-//! [`Problem`] (texts from the Flutter app's `app_errors.dart` and `common_toast.dart`).
+//! [`Problem`].
 
 use vtop_proto::VtopError;
 

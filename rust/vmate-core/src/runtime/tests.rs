@@ -100,9 +100,6 @@ fn two_runtimes_run_concurrently_and_shut_down_cleanly_on_drop() {
     drop(rt_a);
 
     // rt_b remains completely functional after rt_a has been dropped.
-    let unblocked = future::block_on(rt_b.unblock(|| 21 + 21));
-    assert_eq!(unblocked, 42);
-
     clock_b.advance(100);
     assert_eq!(rt_b.now_ms(), 100);
     assert_eq!(future::block_on(rx_b.recv()), Ok("b-done"));

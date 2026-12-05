@@ -22,8 +22,7 @@ const HISTORY: &str = spec::GRADE_HISTORY.file;
 
 impl Core {
     /// `semester_id`'s cached grades. With an empty id the picked semester's,
-    /// or, while it has none (grades come once a semester ends), the one
-    /// before it, as the Flutter app opens the page.
+    /// or, while it has none (grades come once a semester ends), the one before it.
     pub fn cached_grades(&self, flow: String, semester_id: String) -> Option<Grades> {
         traced_sync("cached_grades", &flow, || {
             let (semester, previous) = self.grade_semesters(&semester_id)?;

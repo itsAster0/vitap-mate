@@ -10,7 +10,7 @@ use futures::channel::oneshot;
 use crate::Core;
 use crate::runtime::Clock;
 use vmate_domain::policy::problem::CoreError;
-use vmate_domain::policy::problem::{Problem, ProblemKind};
+use vmate_domain::policy::problem::Problem;
 
 /// Finished runs kept, newest first.
 pub(crate) const KEEP: usize = 30;
@@ -34,24 +34,6 @@ impl ActivityState {
         self.recent.insert(0, finished);
         self.recent.truncate(KEEP);
         self
-    }
-
-    /// The latest finished run failed because the phone is offline.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "the Connection screen reads it once Activity mirrors Rust"
-        )
-    )]
-    pub(crate) fn offline(&self) -> bool {
-        matches!(
-            self.recent.first(),
-            Some(ActivityEntry {
-                run: ActivityRun::Failed { problem, .. },
-                ..
-            }) if problem.kind == ProblemKind::Offline
-        )
     }
 
     /// Running first, then recent: what the shell shows.

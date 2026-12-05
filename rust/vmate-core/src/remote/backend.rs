@@ -1,5 +1,5 @@
-//! Every call to our server (`backend/`, Convex) goes through here, on one WebSocket
-//! (`docs/plans/2026-11-23-backend-v3-api.md`). Split by responsibility:
+//! Every call to our server (`backend/`, Convex) goes through here, on one WebSocket.
+//! Split by responsibility:
 //! - [`rpc`]: `public`, `signed`, `jwt`, `account` and `device` function calls and error mapping;
 //! - [`identity`]: JWT and refresh lifecycle, kept sign-outs and background proofs, driven by the
 //!   pure state machine in [`auth`];
@@ -36,7 +36,6 @@ use live::Renewal;
 pub use live::{LiveListener, LiveWatch};
 use vmate_domain::server::LiveTopic;
 use vmate_domain::server::ProofConnectivity;
-// Also here for `keys.rs`'s doc link, which the Kotlin bindings copy word for word.
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Kind {

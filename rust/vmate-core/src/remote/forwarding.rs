@@ -1,6 +1,5 @@
-//! Mail forwarding (the Flutter app's `mail_forwarding_service.dart`): thin async I/O and disk
-//! driver over [`vmate_domain::forwarding`]'s pure state machine. Gmail forwards VTOP's OTP mail
-//! to `otp+<id>@<domain>`; the edge Worker reads it, seals the code to this install's X25519 seal
+//! Mail forwarding: thin async I/O and disk driver over [`vmate_domain::forwarding`]'s pure state
+//! machine. Gmail forwards VTOP's OTP mail to `otp+<id>@<domain>`; the edge Worker reads it, seals the code to this install's X25519 seal
 //! key (`device.json`, see [`crate::device`]; `vmate_shared::mail_seal`, the mailbox id as
 //! associated data) and the server keeps the latest box for 5 minutes, which the app reads from
 //! `mail:inbox`. Codes and mail contents are never logged.

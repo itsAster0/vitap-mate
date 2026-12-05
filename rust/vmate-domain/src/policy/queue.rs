@@ -3,8 +3,7 @@
 //! Waiting laned runs are ordered by a live numeric [`priority`] (higher starts first), recomputed
 //! on every queue event; ties break by oldest (`at`), then `id`. How many run at once adapts as
 //! congestion control does (AIMD): it starts at `fetch_lanes`, each quick page fetch adds one up
-//! to `lanes_max`, and a network failure or a slow fetch halves it down to `lanes_min`. Over UDP
-//! one runs at a time.
+//! to `lanes_max`, and a network failure or a slow fetch halves it down to `lanes_min`.
 
 use std::cmp::{Ordering, Reverse};
 use std::collections::BTreeMap;

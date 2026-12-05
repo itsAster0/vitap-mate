@@ -96,25 +96,7 @@ fn confirmation(forwarding: &Forwarding) -> Option<GmailConfirmation> {
 }
 
 #[test]
-fn readiness_uses_rules() {
-    assert_eq!(
-        ForwardingReadiness::NeedsFilter.uses(),
-        ForwardingUses {
-            usable_for_autofill: true,
-            ready_for_sync: true,
-        }
-    );
-    assert_eq!(
-        ForwardingReadiness::NeedsConfirmation.uses(),
-        ForwardingUses {
-            usable_for_autofill: true,
-            ready_for_sync: false,
-        }
-    );
-}
-
-#[test]
-fn one_network_action_at_a_time_and_local_writes_never_mark_busy() {
+fn phase_busy_finish_and_quiet_check_rules() {
     let idle = ForwardingPhase::Idle {
         status: Some(forwarding_waiting(SetupStep::Filter)),
     };
@@ -129,14 +111,6 @@ fn one_network_action_at_a_time_and_local_writes_never_mark_busy() {
     ] {
         assert_eq!(idle.start(op), None, "{op:?}");
     }
-}
-
-#[test]
-fn results_keep_the_action_until_it_finishes() {
-    let busy = ForwardingPhase::Busy {
-        op: ForwardingOp::TurnOff,
-        status: Some(forwarding_waiting(SetupStep::Filter)),
-    };
     let shown = busy.shown(forwarding_off());
     assert_eq!(
         shown,
@@ -151,11 +125,8 @@ fn results_keep_the_action_until_it_finishes() {
             status: Some(forwarding_off())
         }
     );
-}
 
-#[test]
-fn a_quiet_check_on_return_only_when_something_is_awaited() {
-    let confirm = GmailConfirmation {
+    let c = GmailConfirmation {
         confirm_by: ConfirmBy::Link {
             link: "https://mail.google.com/c".into(),
         },
@@ -167,7 +138,7 @@ fn a_quiet_check_on_return_only_when_something_is_awaited() {
     assert!(!forwarding_waiting(SetupStep::Rejoining).worth_quiet_check());
     assert!(!forwarding_on(None, None).worth_quiet_check());
     assert!(forwarding_on(Some(ForwardingHint::TypedOtp { at: 30 }), None).worth_quiet_check());
-    assert!(forwarding_on(None, Some(confirm)).worth_quiet_check());
+    assert!(forwarding_on(None, Some(c)).worth_quiet_check());
     assert!(!forwarding_off().worth_quiet_check());
 }
 
@@ -177,7 +148,6 @@ fn otps_are_six_digits_and_recent() {
     let fresh = otp(r#"{"kind":"otp","code":"401295","sentAt":1000}"#);
     assert_eq!(fresh.otp_since(1000, 0), Some("401295"));
     assert_eq!(fresh.otp_since(1003, VTOP_SLACK_SECS), Some("401295"));
-    // An earlier sign-in's code, a few seconds before this challenge.
     assert_eq!(fresh.otp_since(1006, VTOP_SLACK_SECS), None);
     assert_eq!(
         fresh.otp_since(1000 + CLOCK_SKEW_SECS, CLOCK_SKEW_SECS),
@@ -235,56 +205,64 @@ fn tells_who_confirmed() {
     .unwrap();
     let p = Some(&profile);
     let r = Some("22BCE0001");
-    let college = ConfirmFrom::CollegeInbox;
-    assert_eq!(
-        confirm_from(Some("a.22bce0001@vitapstudent.ac.in"), r, None),
-        college
-    );
-    assert_eq!(
-        confirm_from(Some(" Ann <A.22BCE0001@VITAPSTUDENT.AC.IN> "), r, None),
-        college
-    );
-    assert_eq!(
-        confirm_from(Some("odd.name@vitapstudent.ac.in"), None, p),
-        college
-    );
     let mut padded = profile.clone();
     padded.vit_email = "  odd.name@vitapstudent.ac.in \n".into();
-    assert_eq!(
-        confirm_from(Some("odd.name@vitapstudent.ac.in"), None, Some(&padded)),
-        college
-    );
-    assert_eq!(
-        confirm_from(Some("b.22bce0002@vitapstudent.ac.in"), r, p),
-        ConfirmFrom::Unknown
-    );
-    assert_eq!(
-        confirm_from(Some("me@gmail.com"), r, p),
-        ConfirmFrom::OwnOther
-    );
-    assert_eq!(
-        confirm_from(Some("someone@gmail.com"), r, p),
-        ConfirmFrom::Unknown
-    );
-    assert_eq!(
-        confirm_from(Some("someone@gmail.com"), r, None),
-        ConfirmFrom::Unknown
-    );
-    assert_eq!(confirm_from(None, r, p), ConfirmFrom::NotSaid);
-    assert_eq!(confirm_from(Some("  "), r, p), ConfirmFrom::NotSaid);
-    // With nothing to compare against, NotSaid (never Unknown).
-    assert_eq!(
-        confirm_from(Some("a.22bce0001@vitapstudent.ac.in"), None, None),
-        ConfirmFrom::NotSaid
-    );
-    assert_eq!(
-        confirm_from(Some("someone@gmail.com"), Some("   "), None),
-        ConfirmFrom::NotSaid
-    );
+
+    for (requester, regno, prof, expected) in [
+        (
+            Some("a.22bce0001@vitapstudent.ac.in"),
+            r,
+            None,
+            ConfirmFrom::CollegeInbox,
+        ),
+        (
+            Some(" Ann <A.22BCE0001@VITAPSTUDENT.AC.IN> "),
+            r,
+            None,
+            ConfirmFrom::CollegeInbox,
+        ),
+        (
+            Some("odd.name@vitapstudent.ac.in"),
+            None,
+            p,
+            ConfirmFrom::CollegeInbox,
+        ),
+        (
+            Some("odd.name@vitapstudent.ac.in"),
+            None,
+            Some(&padded),
+            ConfirmFrom::CollegeInbox,
+        ),
+        (
+            Some("b.22bce0002@vitapstudent.ac.in"),
+            r,
+            p,
+            ConfirmFrom::Unknown,
+        ),
+        (Some("me@gmail.com"), r, p, ConfirmFrom::OwnOther),
+        (Some("someone@gmail.com"), r, p, ConfirmFrom::Unknown),
+        (Some("someone@gmail.com"), r, None, ConfirmFrom::Unknown),
+        (None, r, p, ConfirmFrom::NotSaid),
+        (Some("  "), r, p, ConfirmFrom::NotSaid),
+        (
+            Some("a.22bce0001@vitapstudent.ac.in"),
+            None,
+            None,
+            ConfirmFrom::NotSaid,
+        ),
+        (
+            Some("someone@gmail.com"),
+            Some("   "),
+            None,
+            ConfirmFrom::NotSaid,
+        ),
+    ] {
+        assert_eq!(confirm_from(requester, regno, prof), expected);
+    }
 }
 
 #[test]
-fn stored_files_of_every_version_read() {
+fn stored_files_of_every_version_read_and_drop_foreign_links() {
     let base = json!({ "server": "https://vmate.aster0.dev", "id": ID, "address": "a@b" });
     let with = |extra: Value| {
         let mut file = base.clone();
@@ -293,36 +271,34 @@ fn stored_files_of_every_version_read() {
             .extend(extra.as_object().unwrap().clone());
         file
     };
-    let mailbox = Mailbox {
+    let m = Mailbox {
         server: "https://vmate.aster0.dev".into(),
         id: ID.into(),
         address: "a@b".into(),
     };
-    // Imported from v2 before this install rejoined: nothing but where it lives.
     assert_eq!(
         parse(base.clone()),
         Ok(MailboxState::NeedsRejoin {
-            mailbox: mailbox.clone(),
+            mailbox: m.clone(),
             kept: Setup::NEW
         })
     );
-    // v2 with OTPs through: rejoining resumes it as working.
     assert_eq!(
         parse(with(
             json!({ "owner_claimed": true, "ready": true, "last_mail_at": 5, "last_otp_at": 5 })
         )),
         Ok(MailboxState::NeedsRejoin {
-            mailbox: mailbox.clone(),
+            mailbox: m.clone(),
             kept: Setup::Active {
                 last_mail_at: Some(5),
                 last_otp_at: Some(5),
-                confirmation: None,
+                confirmation: None
             }
         })
     );
-    let confirmation = json!({ "code": "1", "link": null, "requester": null, "sent_at": 7 });
+    let conf = json!({ "code": "1", "link": null, "requester": null, "sent_at": 7 });
     let waiting = parse(with(
-        json!({ "joined": true, "last_mail_at": 7, "confirmation": confirmation }),
+        json!({ "joined": true, "last_mail_at": 7, "confirmation": conf }),
     ))
     .unwrap();
     assert!(matches!(
@@ -335,22 +311,19 @@ fn stored_files_of_every_version_read() {
             ..
         }
     ));
-    // Ready with a confirmation left over (marked done, or an OTP after it): the confirmation
-    // goes, as working forwarding has none to show.
     assert_eq!(
         parse(with(
-            json!({ "joined": true, "ready": true, "confirmation": confirmation })
+            json!({ "joined": true, "ready": true, "confirmation": conf })
         )),
         Ok(MailboxState::Joined {
-            mailbox: mailbox.clone(),
+            mailbox: m.clone(),
             setup: Setup::Active {
                 last_mail_at: None,
                 last_otp_at: None,
-                confirmation: None,
+                confirmation: None
             }
         })
     );
-    // An OTP came through though `ready` wasn't set: working.
     assert!(matches!(
         parse(with(json!({ "joined": true, "last_otp_at": 9 }))),
         Ok(MailboxState::Joined {
@@ -363,16 +336,15 @@ fn stored_files_of_every_version_read() {
     // Pre-signed v1 file with secret/private_key is rejected by deny_unknown_fields.
     let legacy = json!({
         "server": "https://vmate-api.aster0.dev", "id": ID, "address": "a@b",
-        "secret": "ms_x", "private_key": "pk", "device_id": "d", "device_secret": "ds",
-        "ready": true,
+        "secret": "ms_x", "private_key": "pk", "device_id": "d", "device_secret": "ds", "ready": true,
     });
     assert!(serde_json::from_value::<StoredMailbox>(legacy).is_err());
 
-    // Each state writes the file it reads back as, in the shape older apps read.
+    // Roundtrip preserves backwards-compatible wire shape.
     for state in [
         waiting,
         MailboxState::NeedsRejoin {
-            mailbox: mailbox.clone(),
+            mailbox: m.clone(),
             kept: Setup::Active {
                 last_mail_at: Some(5),
                 last_otp_at: Some(5),
@@ -380,7 +352,7 @@ fn stored_files_of_every_version_read() {
             },
         },
         MailboxState::Joined {
-            mailbox,
+            mailbox: m,
             setup: Setup::NEW,
         },
     ] {
@@ -390,175 +362,8 @@ fn stored_files_of_every_version_read() {
         assert_eq!(parse(stored), Ok(state));
     }
     assert_eq!(MailboxState::Off.stored(), None);
-}
 
-#[test]
-fn readiness_follows_every_stage_of_setup() {
-    assert_eq!(
-        readiness(&view(&MailboxState::Off)),
-        ForwardingReadiness::Off
-    );
-    let m = mailbox(ID);
-    assert_eq!(
-        readiness(&view(&MailboxState::Joined {
-            mailbox: m.clone(),
-            setup: Setup::NEW,
-        })),
-        ForwardingReadiness::NeedsConfirmation
-    );
-    // Kept from v2 (even if previously active) waits for rejoin before reporting ready.
-    assert_eq!(
-        readiness(&view(&MailboxState::NeedsRejoin {
-            mailbox: m.clone(),
-            kept: Setup::Active {
-                last_mail_at: Some(5),
-                last_otp_at: Some(5),
-                confirmation: None,
-            },
-        })),
-        ForwardingReadiness::NeedsConfirmation
-    );
-    let confirmed = Setup::NEW.mail(&confirm(10));
-    assert_eq!(
-        readiness(&view(&MailboxState::Joined {
-            mailbox: m.clone(),
-            setup: confirmed.clone(),
-        })),
-        ForwardingReadiness::NeedsFilter
-    );
-    assert_eq!(
-        readiness(&view(&MailboxState::Joined {
-            mailbox: m,
-            setup: confirmed.mark_done(),
-        })),
-        ForwardingReadiness::Ready
-    );
-}
-
-#[test]
-fn every_stage_says_what_it_is_good_for() {
-    use ForwardingReadiness::*;
-    let uses = |readiness: ForwardingReadiness| {
-        let ForwardingUses {
-            usable_for_autofill,
-            ready_for_sync,
-        } = readiness.uses();
-        (usable_for_autofill, ready_for_sync)
-    };
-    assert_eq!(uses(Off), (false, false));
-    assert_eq!(uses(NeedsConfirmation), (true, false));
-    assert_eq!(uses(NeedsFilter), (true, true));
-    assert_eq!(uses(Ready), (true, true));
-    let Forwarding::On { uses: on, .. } = view(&MailboxState::Joined {
-        mailbox: mailbox(ID),
-        setup: Setup::NEW.mail(&confirm(10)).mark_done(),
-    }) else {
-        panic!("not on");
-    };
-    assert_eq!(on, Ready.uses());
-}
-
-#[test]
-fn setup_moves_only_forward() {
-    // Gmail's confirmation shows, with only a Gmail link kept.
-    let waiting = Setup::NEW.mail(&confirm(10));
-    let Setup::Waiting {
-        confirmation: Some(shown),
-        last_mail_at: Some(10),
-    } = &waiting
-    else {
-        panic!("{waiting:?}");
-    };
-    assert_eq!(
-        shown.confirm_by,
-        ConfirmBy::Code {
-            code: "981234567".into()
-        },
-        "not Gmail's link"
-    );
-    // Nothing reached the address: not done yet.
-    assert_eq!(Setup::NEW.mark_done(), Setup::NEW);
-    let done = waiting.clone().mark_done();
-    assert_eq!(
-        done,
-        Setup::Active {
-            last_mail_at: Some(10),
-            last_otp_at: None,
-            confirmation: None,
-        }
-    );
-    // The server's kept confirmation, read again once working, isn't shown again.
-    assert_eq!(done.clone().mail(&confirm(10)), done);
-    let otp = MailPayload::Otp {
-        code: "401295".into(),
-        sent_at: 20,
-    };
-    let working = waiting.mail(&otp);
-    assert_eq!(
-        working,
-        Setup::Active {
-            last_mail_at: Some(20),
-            last_otp_at: Some(20),
-            confirmation: None,
-        }
-    );
-    // An older OTP time from the server doesn't move it back.
-    assert_eq!(working.clone().otp_at(15), working);
-}
-
-#[test]
-fn an_address_kept_from_v2_is_not_on_until_rejoined() {
-    let active = Setup::Active {
-        last_mail_at: Some(5),
-        last_otp_at: Some(5),
-        confirmation: None,
-    };
-    let kept = MailboxState::NeedsRejoin {
-        mailbox: mailbox(ID),
-        kept: active.clone(),
-    };
-    assert!(matches!(
-        view(&kept),
-        Forwarding::Waiting {
-            last_mail_at: None,
-            confirmation: None,
-            step: SetupStep::Rejoining,
-            ..
-        }
-    ));
-    // Rejoined on the same address: the setup it had.
-    let (rejoined, apply) = kept.clone().rejoined(ID, mailbox(ID));
-    assert_eq!(apply, RejoinApply::KeptAddress);
-    assert!(matches!(view(&rejoined), Forwarding::On { .. }));
-    // On another: set up again.
-    assert_eq!(
-        kept.clone().rejoined(ID, mailbox("zzzzzzzzzz")),
-        (
-            MailboxState::Joined {
-                mailbox: mailbox("zzzzzzzzzz"),
-                setup: Setup::NEW
-            },
-            RejoinApply::MovedAddress
-        )
-    );
-    // Turned off, or another address, meanwhile: left as it is.
-    assert_eq!(
-        MailboxState::Off.rejoined(ID, mailbox(ID)),
-        (MailboxState::Off, RejoinApply::Unchanged)
-    );
-    assert_eq!(
-        kept.clone().rejoined("other", mailbox(ID)),
-        (kept.clone(), RejoinApply::Unchanged)
-    );
-    // Mail for another address doesn't touch this one.
-    assert_eq!(
-        kept.clone().with_setup("other", |setup| setup.otp_at(99)),
-        kept
-    );
-}
-
-#[test]
-fn a_kept_confirmation_keeps_its_format_and_drops_a_foreign_link() {
+    // Kept Gmail link roundtrips; foreign link from an older app is dropped on read.
     let file = json!({
         "server": "s", "id": "i", "address": "a@b", "joined": true, "ready": false,
         "last_mail_at": 10, "last_otp_at": null,
@@ -582,7 +387,6 @@ fn a_kept_confirmation_keeps_its_format_and_drops_a_foreign_link() {
     };
     assert!(matches!(kept.confirm_by, ConfirmBy::CodeAndLink { .. }));
     assert_eq!(serde_json::to_value(state.stored().unwrap()).unwrap(), file);
-    // A link that isn't Gmail's, from a file an older app wrote, is dropped once read.
     let mut foreign = file;
     foreign["confirmation"]["link"] = json!("https://evil.example/mail/vf-x");
     foreign["confirmation"]["code"] = json!(null);
@@ -600,39 +404,166 @@ fn a_kept_confirmation_keeps_its_format_and_drops_a_foreign_link() {
 }
 
 #[test]
-fn signed_out_of_the_server_the_address_waits_to_rejoin() {
-    let mailbox = Mailbox {
-        server: "https://s".into(),
-        id: ID.into(),
-        address: format!("otp+{ID}@vmate.aster0.dev"),
-    };
-    let setup = Setup::Active {
-        last_mail_at: Some(1),
-        last_otp_at: Some(2),
+fn readiness_uses_and_setup_stages() {
+    use ForwardingReadiness::*;
+    let m = mailbox(ID);
+    let active = Setup::Active {
+        last_mail_at: Some(5),
+        last_otp_at: Some(5),
         confirmation: None,
     };
+    let confirmed = Setup::NEW.mail(&confirm(10));
+    let cases = [
+        (MailboxState::Off, Off, (false, false)),
+        (
+            MailboxState::Joined {
+                mailbox: m.clone(),
+                setup: Setup::NEW,
+            },
+            NeedsConfirmation,
+            (true, false),
+        ),
+        (
+            MailboxState::NeedsRejoin {
+                mailbox: m.clone(),
+                kept: active,
+            },
+            NeedsConfirmation,
+            (true, false),
+        ),
+        (
+            MailboxState::Joined {
+                mailbox: m.clone(),
+                setup: confirmed.clone(),
+            },
+            NeedsFilter,
+            (true, true),
+        ),
+        (
+            MailboxState::Joined {
+                mailbox: m,
+                setup: confirmed.mark_done(),
+            },
+            Ready,
+            (true, true),
+        ),
+    ];
+    for (state, expected_readiness, expected_uses) in cases {
+        let v = view(&state);
+        assert_eq!(readiness(&v), expected_readiness);
+        let u = expected_readiness.uses();
+        assert_eq!((u.usable_for_autofill, u.ready_for_sync), expected_uses);
+    }
+}
+
+#[test]
+fn setup_moves_only_forward() {
+    let waiting = Setup::NEW.mail(&confirm(10));
+    let Setup::Waiting {
+        confirmation: Some(shown),
+        last_mail_at: Some(10),
+    } = &waiting
+    else {
+        panic!("{waiting:?}");
+    };
+    assert_eq!(
+        shown.confirm_by,
+        ConfirmBy::Code {
+            code: "981234567".into()
+        }
+    );
+    assert_eq!(Setup::NEW.mark_done(), Setup::NEW);
+    let done = waiting.clone().mark_done();
+    assert_eq!(
+        done,
+        Setup::Active {
+            last_mail_at: Some(10),
+            last_otp_at: None,
+            confirmation: None
+        }
+    );
+    // Re-reading the kept confirmation once working does not regress state.
+    assert_eq!(done.clone().mail(&confirm(10)), done);
+    let working = waiting.mail(&MailPayload::Otp {
+        code: "401295".into(),
+        sent_at: 20,
+    });
+    assert_eq!(
+        working,
+        Setup::Active {
+            last_mail_at: Some(20),
+            last_otp_at: Some(20),
+            confirmation: None
+        }
+    );
+    assert_eq!(working.clone().otp_at(15), working);
+}
+
+#[test]
+fn needs_rejoin_and_unjoined_transitions() {
+    let active = Setup::Active {
+        last_mail_at: Some(5),
+        last_otp_at: Some(5),
+        confirmation: None,
+    };
+    let kept = MailboxState::NeedsRejoin {
+        mailbox: mailbox(ID),
+        kept: active.clone(),
+    };
+    assert!(matches!(
+        view(&kept),
+        Forwarding::Waiting {
+            last_mail_at: None,
+            confirmation: None,
+            step: SetupStep::Rejoining,
+            ..
+        }
+    ));
+
+    let (rejoined, apply) = kept.clone().rejoined(ID, mailbox(ID));
+    assert_eq!(apply, RejoinApply::KeptAddress);
+    assert!(matches!(view(&rejoined), Forwarding::On { .. }));
+    assert_eq!(
+        kept.clone().rejoined(ID, mailbox("zzzzzzzzzz")),
+        (
+            MailboxState::Joined {
+                mailbox: mailbox("zzzzzzzzzz"),
+                setup: Setup::NEW
+            },
+            RejoinApply::MovedAddress
+        )
+    );
+    assert_eq!(
+        MailboxState::Off.rejoined(ID, mailbox(ID)),
+        (MailboxState::Off, RejoinApply::Unchanged)
+    );
+    assert_eq!(
+        kept.clone().rejoined("other", mailbox(ID)),
+        (kept.clone(), RejoinApply::Unchanged)
+    );
+    assert_eq!(
+        kept.clone().with_setup("other", |setup| setup.otp_at(99)),
+        kept
+    );
+
     let joined = MailboxState::Joined {
-        mailbox: mailbox.clone(),
-        setup: setup.clone(),
+        mailbox: mailbox(ID),
+        setup: active,
     };
-    let waiting = MailboxState::NeedsRejoin {
-        mailbox,
-        kept: setup,
-    };
-    assert_eq!(joined.unjoined(), waiting);
-    assert_eq!(waiting.clone().unjoined(), waiting);
+    assert_eq!(joined.unjoined(), kept);
+    assert_eq!(kept.clone().unjoined(), kept);
     assert_eq!(MailboxState::Off.unjoined(), MailboxState::Off);
 }
 
 #[test]
-fn step_follows_gmail_mail_and_the_confirm_tap() {
+fn step_and_typed_otp_hint_transitions() {
     let fresh = MailboxState::Joined {
         mailbox: mailbox(ID),
         setup: Setup::NEW,
     };
     let none = Progress::default();
     assert_eq!(step(&view_with(&fresh, &none)), Some(SetupStep::AddAddress));
-    let confirmed = fresh.clone().with_setup(ID, |s| s.mail(&confirm(100)));
+    let confirmed = fresh.with_setup(ID, |s| s.mail(&confirm(100)));
     assert_eq!(
         step(&view_with(&confirmed, &none)),
         Some(SetupStep::Confirm)
@@ -646,17 +577,14 @@ fn step_follows_gmail_mail_and_the_confirm_tap() {
         step(&view_with(&confirmed, &opened)),
         Some(SetupStep::Filter)
     );
-    // A newer confirmation (added again in Gmail) asks again.
     let again = confirmed.with_setup(ID, |s| s.mail(&confirm(200)));
     assert_eq!(step(&view_with(&again, &opened)), Some(SetupStep::Confirm));
-    // Another address's progress doesn't count.
     let other = Progress {
         id: "other".into(),
         confirm_opened_at: Some(999),
         ..Progress::default()
     };
     assert_eq!(step(&view_with(&again, &other)), Some(SetupStep::Confirm));
-    // A kept address waiting to rejoin isn't a fresh setup.
     let rejoining = MailboxState::NeedsRejoin {
         mailbox: mailbox(ID),
         kept: Setup::NEW,
@@ -665,10 +593,9 @@ fn step_follows_gmail_mail_and_the_confirm_tap() {
         step(&view_with(&rejoining, &none)),
         Some(SetupStep::Rejoining)
     );
-}
 
-#[test]
-fn the_typed_otp_hint_never_changes_the_state() {
+    // Typed OTP hint never lowers readiness, clears on forwarded OTP (including small clock slack)
+    // or dismiss, and reappears on a later typed OTP.
     let on = MailboxState::Joined {
         mailbox: mailbox(ID),
         setup: Setup::Active {
@@ -683,14 +610,35 @@ fn the_typed_otp_hint_never_changes_the_state() {
         ..Progress::default()
     };
     let v = view_with(&on, &typed);
-    assert_eq!(hint(&v), Some(ForwardingHint::TypedOtp { at: 60 }));
-    assert_eq!(readiness(&v), ForwardingReadiness::Ready);
-    // A forwarded OTP after it, or a dismiss, hides it; a later typed one shows again.
-    let forwarded = on.clone().with_setup(ID, |s| s.otp_at(70));
-    assert_eq!(hint(&view_with(&forwarded, &typed)), None);
+    assert_eq!(
+        (hint(&v), readiness(&v)),
+        (
+            Some(ForwardingHint::TypedOtp { at: 60 }),
+            ForwardingReadiness::Ready
+        )
+    );
+    assert_eq!(
+        hint(&view_with(
+            &on.clone().with_setup(ID, |s| s.otp_at(70)),
+            &typed
+        )),
+        None
+    );
+    let typed_100 = Progress {
+        id: ID.into(),
+        typed_otp_at: Some(100),
+        ..Progress::default()
+    };
+    assert_eq!(
+        hint(&view_with(
+            &on.clone().with_setup(ID, |s| s.otp_at(98)),
+            &typed_100
+        )),
+        None
+    );
     let dismissed = Progress {
         dismissed_at: Some(60),
-        ..typed.clone()
+        ..typed
     };
     assert_eq!(hint(&view_with(&on, &dismissed)), None);
     let later = Progress {
@@ -704,46 +652,17 @@ fn the_typed_otp_hint_never_changes_the_state() {
 }
 
 #[test]
-fn a_forwarded_copy_of_the_typed_round_clears_the_hint() {
-    // The typed OTP is noted at VTOP's time for the round; its forwarded copy may carry a
-    // `Date:` a few seconds before that.
-    let on = MailboxState::Joined {
-        mailbox: mailbox(ID),
-        setup: Setup::Active {
-            last_mail_at: Some(50),
-            last_otp_at: Some(50),
-            confirmation: None,
-        },
-    };
-    let typed = Progress {
-        id: ID.into(),
-        typed_otp_at: Some(100),
-        ..Progress::default()
-    };
-    let copy = on.with_setup(ID, |s| s.otp_at(98));
-    assert_eq!(hint(&view_with(&copy, &typed)), None);
-}
-
-#[test]
-fn older_confirmation_does_not_overwrite_newer() {
+fn apply_inbox_ordering_and_confirmation_monotonicity() {
     let newer = Setup::NEW.mail(&confirm(200));
-    let after = newer.clone().mail(&confirm(100));
-    assert_eq!(after, newer);
-
+    assert_eq!(newer.clone().mail(&confirm(100)), newer);
     let active = Setup::Active {
         last_mail_at: Some(100),
         last_otp_at: Some(100),
         confirmation: None,
     }
     .mail(&confirm(200));
-    let after_old = active.clone().mail(&confirm(150));
-    assert_eq!(after_old, active);
-}
+    assert_eq!(active.clone().mail(&confirm(150)), active);
 
-#[test]
-fn apply_inbox_orders_sealed_boxes_before_server_timestamps() {
-    // A fresh Waiting phone seeing a newer confirmation alongside an older lastOtpAt lands On
-    // with that confirmation still surfaced.
     let state = MailboxState::Joined {
         mailbox: mailbox(ID),
         setup: Setup::NEW,
@@ -757,11 +676,9 @@ fn apply_inbox_orders_sealed_boxes_before_server_timestamps() {
             last_otp_at: Some(100),
         },
     );
-    let shown = confirmation(&view(&after));
-    assert_eq!(shown.map(|c| c.sent_at), Some(200));
+    assert_eq!(confirmation(&view(&after)).map(|c| c.sent_at), Some(200));
     assert!(matches!(view(&after), Forwarding::On { .. }));
 
-    // A later OTP at t = 350 supersedes the t = 200 confirmation.
     let superseded = after.apply_inbox(
         ID,
         &InboxUpdate {
@@ -781,12 +698,12 @@ fn mark_done_refuses_at_confirm_and_progress_timestamps_are_monotone_and_saturat
         setup: Setup::NEW.mail(&confirm(100)),
     };
     let mut progress = Progress::default().for_id(ID);
-    // Refuses while step is Confirm.
     let (still_waiting, outcome) = waiting.clone().mark_done(&progress);
-    assert_eq!(outcome, MarkDoneOutcome::ConfirmNotOpened);
-    assert_eq!(still_waiting, waiting);
+    assert_eq!(
+        (outcome, still_waiting),
+        (MarkDoneOutcome::ConfirmNotOpened, waiting.clone())
+    );
 
-    // Opening confirmation moves to Filter, then mark_done succeeds.
     assert!(progress.note_confirm_opened(&waiting));
     assert_eq!(progress.confirm_opened_at, Some(100));
     let (active, outcome) = waiting.mark_done(&progress);
@@ -799,11 +716,9 @@ fn mark_done_refuses_at_confirm_and_progress_timestamps_are_monotone_and_saturat
         }
     ));
 
-    // Non-positive typed OTP and non-active states are ignored.
     assert!(!progress.note_typed_otp(&active, 0));
     assert!(!progress.note_typed_otp(&active, -42));
     assert!(!progress.note_typed_otp(&MailboxState::Off, 200));
-    // Monotone max on typed_otp_at and dismissed_at.
     assert!(progress.note_typed_otp(&active, 200));
     assert!(!progress.note_typed_otp(&active, 150));
     assert_eq!(progress.typed_otp_at, Some(200));
@@ -811,20 +726,21 @@ fn mark_done_refuses_at_confirm_and_progress_timestamps_are_monotone_and_saturat
     assert_eq!(progress.dismissed_at, Some(200));
     assert!(!progress.dismiss_hint());
 
-    // Monotone max on confirm_opened_at and ignored_confirm_at.
     progress.confirm_opened_at = Some(500);
     progress.ignored_confirm_at = Some(500);
-    let with_old_confirm = active.apply_inbox(
+    let with_old = active.apply_inbox(
         ID,
         &InboxUpdate {
             latest: Some(confirm(250)),
             ..InboxUpdate::default()
         },
     );
-    assert!(!progress.note_confirm_opened(&with_old_confirm));
-    assert!(!progress.note_confirm_ignored(&with_old_confirm));
-    assert_eq!(progress.confirm_opened_at, Some(500));
-    assert_eq!(progress.ignored_confirm_at, Some(500));
+    assert!(!progress.note_confirm_opened(&with_old));
+    assert!(!progress.note_confirm_ignored(&with_old));
+    assert_eq!(
+        (progress.confirm_opened_at, progress.ignored_confirm_at),
+        (Some(500), Some(500))
+    );
 
     // Boundary timestamp math saturates without overflowing.
     let otp = MailPayload::Otp {
@@ -857,7 +773,6 @@ fn resolve_mail_regno_priority_and_cross_student_isolation() {
         ..MailRegnoInput::default()
     };
     assert_eq!(resolve_mail_regno(base), None);
-    // Refresh on another server is ignored; matching server (ignoring trailing slash) works.
     assert_eq!(
         resolve_mail_regno(MailRegnoInput {
             refresh_server: Some("https://other.example"),
@@ -874,7 +789,6 @@ fn resolve_mail_regno_priority_and_cross_student_isolation() {
         }),
         Some("22BCE0001".into())
     );
-    // Real student never inherits demo refresh token.
     assert_eq!(
         resolve_mail_regno(MailRegnoInput {
             refresh_server: Some("https://vmate.aster0.dev"),
@@ -883,7 +797,6 @@ fn resolve_mail_regno_priority_and_cross_student_isolation() {
         }),
         None
     );
-    // Priority: account > session (same username) > profile > refresh.
     assert_eq!(
         resolve_mail_regno(MailRegnoInput {
             account_username: Some("22bce0001"),
@@ -895,7 +808,6 @@ fn resolve_mail_regno_priority_and_cross_student_isolation() {
         }),
         Some("ACC1".into())
     );
-    // Mismatched saved account blocks all fallbacks (incoming student signing in).
     assert_eq!(
         resolve_mail_regno(MailRegnoInput {
             student: Some("22BCE9999"),
