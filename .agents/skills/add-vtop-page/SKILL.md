@@ -46,8 +46,9 @@ keep a method in `rust/vtop-client/src/client/`.
 6. **FFI.** Add typed `#[boltffi::export]` forwarders (`cached_x`, `fetch_x`) on
    `Core` in `rust/vmate-ffi/src/pages.rs` (wrapping async methods with
    `catch_async_result`).
-7. **Bindings.** `mise run rust-android` (or `mise run rust-android-dev` for a
-   quick arm64 run; `mise run bindings` regenerates only the Kotlin file).
+7. **Bindings.** `mise run rust-android-dev` for a quick arm64 emulator build
+   (or `mise run bindings` to regenerate only the Kotlin file; reserve
+   `mise run rust-android` for releases and 32-bit testing).
    `core/src/vitapmate/core/VmateFfi.kt` is gitignored and regenerated on build;
    never edit it by hand.
 8. **Screen.** In the feature, off the main thread and once per screen state:
@@ -69,9 +70,10 @@ keep a method in `rust/vtop-client/src/client/`.
 ## Check
 
 ```sh
-cd rust && cargo fmt && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace
-./kotlin test
 mise run check-changed
 ```
+
+(Covers `cargo fmt`, feature-isolation checks, `clippy`, Rust tests, Kotlin tests,
+and `detekt` for everything touched.)
 
 Then run it on the emulator (see the `test-on-emulator` skill).

@@ -1,0 +1,1 @@
+Smoother app launch: the mascot opens straight into the app with no blank flash or cut-off splash animation.

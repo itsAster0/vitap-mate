@@ -9,7 +9,7 @@ dry=false
 [ "${1:-}" = "-n" ] && dry=true
 
 if [ -d .jj ] && command -v jj >/dev/null; then
-  files=$(jj diff --name-only)
+  files=$(jj --no-pager diff --name-only)
 else
   files=$( { git diff --name-only HEAD; git ls-files --others --exclude-standard; } | sort -u)
 fi
@@ -64,19 +64,39 @@ else
   pkgs=()
   for c in ${crates[@]+"${crates[@]}"}; do pkgs+=(-p "$c"); done
 fi
+# True when the whole workspace is dirty or any listed crate is in crates[].
+touches_any() {
+  $whole && return 0
+  local target c
+  for target in "$@"; do
+    for c in ${crates[@]+"${crates[@]}"}; do
+      [ "$c" = "$target" ] && return 0
+    done
+  done
+  return 1
+}
+
 if [ ${#pkgs[@]} -gt 0 ]; then
   fmt=(cargo fmt --check)
   $whole || fmt+=("${pkgs[@]}")
   run rust "${fmt[@]}"
-  run rust cargo check -p vmate-domain -p vtop-analytics
-  run rust cargo check -p vmate-core --no-default-features
-  run rust cargo check -p vtop-client --no-default-features
-  run rust cargo check -p vtop-proof --no-default-features
-  run rust cargo check -p vmate-server --no-default-features
-  run rust cargo check -p vmate-ffi --no-default-features
+  touches_any vtop-proto vtop-analytics vmate-domain &&
+    run rust cargo check -p vmate-domain -p vtop-analytics
+  touches_any vtop-proto vtop-analytics vtop-client vtop-proof vmate-shared convex-client vmate-domain vmate-core &&
+    run rust cargo check -p vmate-core --no-default-features
+  touches_any vtop-proto vmate-shared vtop-client &&
+    run rust cargo check -p vtop-client --no-default-features
+  touches_any vtop-proto vtop-proof &&
+    run rust cargo check -p vtop-proof --no-default-features
+  touches_any vmate-server &&
+    run rust cargo check -p vmate-server --no-default-features
+  touches_any vtop-proto vtop-analytics vtop-client vtop-proof vmate-shared convex-client vmate-domain vmate-core vmate-ffi &&
+    run rust cargo check -p vmate-ffi --no-default-features
   run rust cargo clippy "${pkgs[@]}" --all-targets -- -D warnings
   run rust cargo test "${pkgs[@]}"
-  run rust cargo test -p vmate-domain --test arch_tests
+  if $deny || touches_any vmate-core vmate-domain vtop-analytics vtop-proto; then
+    run rust cargo test -p vmate-domain --test arch_tests
+  fi
 fi
 $deny && run rust cargo deny check
 if $kotlin; then
