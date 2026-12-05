@@ -1,0 +1,1 @@
+Much faster page loading and smoother 120 Hz scrolling across Timetable, Attendance, Exams, Marks, Grades, and Calendar. Timetable now opens straight to your classes without flashing a loading screen, switching tabs and returning from pages feels instant, and the app is smaller with faster VTOP parsing underneath.
