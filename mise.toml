@@ -119,15 +119,17 @@ dir = "extension"
 run = ["[ -d node_modules ] || bun install --frozen-lockfile", "bun run check", "bun run test", "bun run build"]
 
 [tasks.firebase]
-description = "Write app/res/values/firebase.xml (gitignored) from .env.json, the resources Firebase starts from; prints no secrets"
+description = "Write app/res/values/firebase.xml (gitignored) from .env.json, the resources Firebase starts from; prints no secrets (--test: vitapmate.aster0.dev test app)"
+usage = 'flag "--test" help="Use FIREBASE_TEST_ANDROID_APP_ID (vitapmate.aster0.dev) instead of the Play app"'
 run = '''
 set -eu
 python3 - <<'PY'
 import json, os
 from xml.sax.saxutils import escape
 env = json.load(open(".env.json"))
+app_id_key = "FIREBASE_TEST_ANDROID_APP_ID" if os.environ.get("usage_test") == "true" else "FIREBASE_ANDROID_APP_ID"
 keys = {
-    "google_app_id": "FIREBASE_ANDROID_APP_ID",
+    "google_app_id": app_id_key,
     "google_api_key": "FIREBASE_ANDROID_API_KEY",
     "gcm_defaultSenderId": "FIREBASE_MESSAGING_SENDER_ID",
     "project_id": "FIREBASE_PROJECT_ID",
@@ -140,7 +142,7 @@ lines = [f'  <string name="{k}" translatable="false">{escape(env[v])}</string>' 
 os.umask(0o077)
 with open("app/res/values/firebase.xml", "w") as f:
     f.write("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<!-- Written by `mise run firebase` from .env.json; not committed. -->\n<resources>\n" + "\n".join(lines) + "\n</resources>\n")
-print("wrote app/res/values/firebase.xml")
+print(f"wrote app/res/values/firebase.xml ({app_id_key})")
 PY
 '''
 
@@ -204,6 +206,18 @@ cp build/tasks/_app_bundleAndroid/gradle-project-release.aab "$aab"
 jarsigner -verify "$aab" | grep -q '^jar verified' || { echo "$aab is not signed" >&2; exit 1; }
 echo "$aab (Play: bundle exec fastlane android upload_internal)"
 '''
+
+[tasks.distribute]
+description = "Build a signed arm64-only vitapmate.aster0.dev test APK (build/vitapmate-test.apk) via rust-android-dev and push an update to Firebase App Distribution (defaults to all dashboard groups)"
+usage = '''
+flag "--groups <groups>" help="Comma-separated Firebase App Distribution group aliases (default: all dashboard groups)"
+flag "--testers <testers>" help="Comma-separated tester emails"
+flag "--notes <notes>" help="Release notes (default: latest git commit)"
+flag "--both" help="Full rust-android build with both arm64-v8a and armeabi-v7a (slower, full LTO)"
+flag "--skip-rust" help="Reuse existing app/jniLibs without rebuilding Rust"
+flag "--build-only" help="Build build/vitapmate-test.apk without uploading to Firebase"
+'''
+run = 'scripts/firebase-distribute.sh'
 
 [tasks.notes]
 description = "Draft the release notes from the commits since the last release (or [since]): prints them and stubs this versionCode's Play changelog and updates.json entry"
