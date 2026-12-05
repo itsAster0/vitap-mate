@@ -7,7 +7,8 @@
 //! field ([`AutofillStep`]). The sheet keeps only the code being typed and whether it is
 //! collapsed.
 
-use std::collections::HashSet;
+use std::collections::{HashSet, VecDeque};
+use std::mem::DropGuard;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 
@@ -379,11 +380,23 @@ pub trait OtpEntryListener: Send + Sync {
     fn on_autofill(&self, step: AutofillStep);
 }
 
+/// Entry state plus an ordered FIFO delivery queue so concurrent `apply()` calls never deliver
+/// [`OtpEntryView`] snapshots out of order after dropping the mutex.
+struct EntryState {
+    entry: Entry,
+    pending: VecDeque<OtpEntryView>,
+    delivering: bool,
+}
+
 /// One OTP prompt's entry, for VTOP's `message` and the code mailed at `issued_at`.
 pub struct OtpEntry {
-    entry: Mutex<Entry>,
+    me: Weak<Self>,
+    entry: Mutex<EntryState>,
     listener: Arc<dyn OtpEntryListener>,
     countdown: Mutex<Option<async_executor::Task<()>>>,
+    /// Flow passed to [`OtpEntry::start`], remembered so a manual resend after `Phase::Expired`
+    /// resumes the 1s countdown.
+    countdown_flow: Mutex<Option<String>>,
     autofill: Mutex<Option<async_executor::Task<()>>>,
     /// The Gmail message auto-fill last found, tidied once VTOP takes its code.
     gmail: Mutex<Option<GmailOtp>>,
@@ -391,34 +404,55 @@ pub struct OtpEntry {
 
 impl OtpEntry {
     pub fn new(message: String, issued_at: u64, listener: Arc<dyn OtpEntryListener>) -> Arc<Self> {
-        Arc::new(Self {
-            entry: Mutex::new(Entry::new(&message, issued_at)),
+        Arc::new_cyclic(|me| Self {
+            me: me.clone(),
+            entry: Mutex::new(EntryState {
+                entry: Entry::new(&message, issued_at),
+                pending: VecDeque::new(),
+                delivering: false,
+            }),
             listener,
             countdown: Mutex::new(None),
+            countdown_flow: Mutex::new(None),
             autofill: Mutex::new(None),
             gmail: Mutex::new(None),
         })
     }
 
     pub fn view(&self) -> OtpEntryView {
-        self.lock().view()
+        self.lock().entry.view()
     }
 
     /// Starts the countdown on `core`'s shared runtime; an auto-resend goes to `core` in flow
-    /// `flow`. Later calls restart it. Stops on [`OtpEntry::stop`] or once the sheet lets go of
-    /// the entry.
+    /// `flow`. Later calls restart it. Stops on [`OtpEntry::stop`], `Phase::Done`, `Phase::Expired`,
+    /// or once the sheet lets go of the entry.
     pub fn start(self: Arc<Self>, core: Arc<Core>, flow: String) {
+        *self
+            .countdown_flow
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = Some(flow.clone());
         let entry = Arc::downgrade(&self);
         let runtime = core.shared.runtime.clone();
         let clock = runtime.clock().clone();
         let task = runtime.spawn(&flow.clone(), async move {
             loop {
+                {
+                    let Some(entry) = Weak::upgrade(&entry) else {
+                        return;
+                    };
+                    if matches!(entry.phase(), Phase::Done | Phase::Expired) {
+                        return;
+                    }
+                }
                 clock.sleep(1000).await;
                 let Some(entry) = Weak::upgrade(&entry) else {
                     return;
                 };
                 if entry.apply(Event::Tick) == Effect::Resend {
                     entry.resent(&core, &flow).await;
+                }
+                if matches!(entry.phase(), Phase::Done | Phase::Expired) {
+                    return;
                 }
             }
         });
@@ -430,6 +464,10 @@ impl OtpEntry {
 
     /// Stops the countdown and auto-fill.
     pub fn stop(&self) {
+        self.countdown_flow
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
         for task in [&self.countdown, &self.autofill] {
             task.lock().unwrap_or_else(PoisonError::into_inner).take();
         }
@@ -491,7 +529,21 @@ impl OtpEntry {
 
     /// Asks VTOP for a new code in flow `flow`; true once it sent one.
     pub async fn resend(&self, core: Arc<Core>, flow: String) -> bool {
-        self.apply(Event::Resend) == Effect::Resend && self.resent(&core, &flow).await
+        if self.apply(Event::Resend) != Effect::Resend {
+            return false;
+        }
+        let ok = self.resent(&core, &flow).await;
+        if ok
+            && let Some(start_flow) = self
+                .countdown_flow
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .clone()
+            && let Some(this) = self.me.upgrade()
+        {
+            this.start(core, start_flow);
+        }
+        ok
     }
 
     /// Fills in the code by itself from the auto-fill in use: the forwarded OTP (flow
@@ -554,11 +606,16 @@ async fn watch(entry: Weak<OtpEntry>, core: Arc<Core>, src: String) {
     loop {
         let Some(this) = entry.upgrade() else { return };
         let view = this.view();
+        // Drop the upgraded Arc before awaiting network/timeout I/O so dropping the sheet releases
+        // `OtpEntry` promptly instead of pinning it for up to `PULL_TIMEOUT_MS`.
+        drop(this);
         if view.remaining == 0 || view.done {
             break;
         }
         let look = core.pull_otp(&flow, source, view.issued_at, &read);
-        let found = match core.shared.runtime.timeout(PULL_TIMEOUT_MS, look).await {
+        let pull_result = core.shared.runtime.timeout(PULL_TIMEOUT_MS, look).await;
+        let Some(this) = entry.upgrade() else { return };
+        let found = match pull_result {
             Ok(Ok(found)) => found,
             Ok(Err(PullError::Retry)) | Err(_) => None,
             // A revoked grant or a refusal isn't worth another look.
@@ -628,8 +685,12 @@ async fn watch(entry: Weak<OtpEntry>, core: Arc<Core>, src: String) {
 }
 
 impl OtpEntry {
-    fn lock(&self) -> MutexGuard<'_, Entry> {
+    fn lock(&self) -> MutexGuard<'_, EntryState> {
         self.entry.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn phase(&self) -> Phase {
+        self.lock().entry.phase.clone()
     }
 
     fn tell_entry(&self, view: OtpEntryView) {
@@ -644,20 +705,49 @@ impl OtpEntry {
         }
     }
 
-    /// Moves the entry on and tells the sheet when it changed.
+    /// Moves the entry on and tells the sheet when it changed, preserving exact transition order
+    /// across concurrent callers without holding `self.entry` across the listener callback.
     fn apply(&self, event: Event) -> Effect {
-        let (changed, effect) = {
-            let mut entry = self.lock();
-            let before = entry.view();
-            let (after, effect) = next(entry.clone(), event);
-            *entry = after;
-            let view = entry.view();
-            ((view != before).then_some(view), effect)
+        let (start_draining, effect) = {
+            let mut state = self.lock();
+            let before = state.entry.view();
+            let (after, effect) = next(state.entry.clone(), event);
+            state.entry = after;
+            let view = state.entry.view();
+            if view != before {
+                state.pending.push_back(view);
+            }
+            let start_draining = if !state.delivering && !state.pending.is_empty() {
+                state.delivering = true;
+                true
+            } else {
+                false
+            };
+            (start_draining, effect)
         };
-        if let Some(view) = changed {
-            self.tell_entry(view);
+        if start_draining {
+            self.drain_views();
         }
         effect
+    }
+
+    fn drain_views(&self) {
+        let guard = DropGuard::new((), |()| {
+            self.lock().delivering = false;
+        });
+        loop {
+            let next_view = {
+                let mut state = self.lock();
+                if let Some(view) = state.pending.pop_front() {
+                    view
+                } else {
+                    state.delivering = false;
+                    DropGuard::dismiss(guard);
+                    return;
+                }
+            };
+            self.tell_entry(next_view);
+        }
     }
 
     /// Resends the code (the entry already Resending) and moves on with VTOP's answer.

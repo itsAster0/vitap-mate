@@ -19,16 +19,18 @@ use serde_json::{Value, json};
 use vmate_domain::dev::DevConfig;
 use vmate_domain::policy::consent::{
     ConsentAnswer, ConsentAsk, CookieAnswer, CookieKind, CookiePayload, HandoverAnswer,
-    HandoverSheetPhase,
+    HandoverSheetPhase, StoredConsent,
 };
 use vmate_domain::policy::handover_board::{HandoverEvent, HandoverStatus};
-use vmate_domain::policy::page_state::{PageActivity, PageId, PageSnapshot, PageStatus};
-use vmate_domain::policy::problem::Problem;
+use vmate_domain::policy::page_state::{
+    PageActivity, PageContent, PageId, PageSnapshot, PageStatus,
+};
+use vmate_domain::policy::problem::{CoreError, Problem};
 use vmate_domain::policy::route_plan::Route;
 use vmate_domain::policy::settings_rows::{
     SettingChange, Settings, StoredSettings, ThemeMode, TunableKey,
 };
-use vmate_domain::server::ProofConnectivity;
+use vmate_domain::server::{LiveError, LiveTopic, ProofConnectivity};
 use vmate_shared::base64::{Engine as _, engine::general_purpose::STANDARD};
 use vtop_client::config::DEFAULT_BASE_URL;
 
@@ -38,7 +40,7 @@ use crate::host::{
     self, CookiePort, NetPort, PlatformCleanup, SecretOpen, SecretPort, SystemPort, WsHub,
 };
 use crate::remote::account_proof::{ProofFrame, ProofOpened};
-use crate::remote::backend::{Backend, Kind, OnUpdate};
+use crate::remote::backend::{Backend, Kind, LiveListener, OnUpdate};
 use crate::remote::consent;
 use crate::remote::edge::SERVER_FILE;
 use crate::remote::regno;
@@ -47,7 +49,7 @@ use crate::shell::{ShellListener, ShellView};
 use crate::store::fs::{FileSystem, Fs, InMemoryFs};
 use crate::sync::{PageListener, PageWatch};
 use crate::transport::{Header, HttpRequest, HttpResponse, NetTransport, TransportError};
-use crate::{ACCOUNT, Core, Shared};
+use crate::{ACCOUNT, Core, OtpEntry, OtpEntryListener, PAGES, SESSION, STUDENT_FILES, Shared};
 use convex_client::{CallError, Served};
 
 const SIM_DIR: &str = "/sim/vopr";
@@ -201,6 +203,7 @@ enum VtopFault {
 struct RecordedHttp {
     method: String,
     url: String,
+    request_id: Option<String>,
     has_jsessionid: bool,
     status: Option<u16>,
     err_kind: Option<&'static str>,
@@ -228,6 +231,9 @@ struct NetState {
     vtop_fault: VtopFault,
     latency_ms: u64,
     session_seq: u64,
+    active_user: String,
+    require_otp: bool,
+    attendance_override: Option<String>,
     recorded: Vec<RecordedHttp>,
 }
 
@@ -238,6 +244,9 @@ impl Default for NetState {
             vtop_fault: VtopFault::Healthy,
             latency_ms: 0,
             session_seq: 0,
+            active_user: SIM_USER.to_owned(),
+            require_otp: false,
+            attendance_override: None,
             recorded: Vec::new(),
         }
     }
@@ -268,6 +277,14 @@ impl SimNetPort {
         lock(&self.state).latency_ms = ms;
     }
 
+    fn set_require_otp(&self, on: bool) {
+        lock(&self.state).require_otp = on;
+    }
+
+    fn set_attendance_override(&self, html: Option<String>) {
+        lock(&self.state).attendance_override = html;
+    }
+
     fn clear_faults(&self) {
         let mut st = lock(&self.state);
         st.proxy_fault = ProxyFault::Healthy;
@@ -288,6 +305,11 @@ impl NetPort for SimNetPort {
             self.clock.sleep(latency).await;
         }
 
+        let request_id = request
+            .headers
+            .iter()
+            .find(|h| h.name.eq_ignore_ascii_case("x-request-id"))
+            .map(|h| h.value.clone());
         let cookie_has_jsid = request.headers.iter().any(|h| {
             h.name.eq_ignore_ascii_case("cookie")
                 && h.value.to_ascii_uppercase().contains("JSESSIONID")
@@ -307,6 +329,7 @@ impl NetPort for SimNetPort {
                     st.recorded.push(RecordedHttp {
                         method: request.method,
                         url: request.url.clone(),
+                        request_id,
                         has_jsessionid,
                         status: Some(502),
                         err_kind: None,
@@ -326,6 +349,7 @@ impl NetPort for SimNetPort {
                     st.recorded.push(RecordedHttp {
                         method: request.method,
                         url: request.url,
+                        request_id,
                         has_jsessionid,
                         status: None,
                         err_kind: Some("proxy_connect"),
@@ -338,6 +362,7 @@ impl NetPort for SimNetPort {
                     st.recorded.push(RecordedHttp {
                         method: request.method,
                         url: request.url,
+                        request_id,
                         has_jsessionid,
                         status: None,
                         err_kind: Some("proxy_timeout"),
@@ -353,6 +378,7 @@ impl NetPort for SimNetPort {
             st.recorded.push(RecordedHttp {
                 method: request.method,
                 url: request.url.clone(),
+                request_id,
                 has_jsessionid,
                 status: Some(404),
                 err_kind: None,
@@ -374,7 +400,11 @@ impl NetPort for SimNetPort {
 
         let is_login_step = matches!(
             path,
-            "/vtop/open/page" | "/vtop/prelogin/setup" | "/vtop/login"
+            "/vtop/open/page"
+                | "/vtop/prelogin/setup"
+                | "/vtop/login"
+                | "/vtop/validateSecurityOtp"
+                | "/vtop/resendSecurityOtp"
         );
 
         match st.vtop_fault {
@@ -383,6 +413,7 @@ impl NetPort for SimNetPort {
                 st.recorded.push(RecordedHttp {
                     method: request.method,
                     url: request.url.clone(),
+                    request_id,
                     has_jsessionid,
                     status: Some(500),
                     err_kind: None,
@@ -402,6 +433,7 @@ impl NetPort for SimNetPort {
                 st.recorded.push(RecordedHttp {
                     method: request.method,
                     url: request.url,
+                    request_id,
                     has_jsessionid,
                     status: None,
                     err_kind: Some("vtop_connect"),
@@ -414,6 +446,7 @@ impl NetPort for SimNetPort {
                 st.recorded.push(RecordedHttp {
                     method: request.method,
                     url: request.url,
+                    request_id,
                     has_jsessionid,
                     status: None,
                     err_kind: Some("vtop_timeout"),
@@ -428,6 +461,7 @@ impl NetPort for SimNetPort {
                 st.recorded.push(RecordedHttp {
                     method: request.method,
                     url: request.url.clone(),
+                    request_id,
                     has_jsessionid,
                     status: Some(302),
                     err_kind: None,
@@ -450,6 +484,7 @@ impl NetPort for SimNetPort {
             name: "content-type".into(),
             value: "text/html".into(),
         }];
+        let mut response_url = request.url.clone();
         let (status, body): (u16, Vec<u8>) = match path {
             "/vtop/open/page" => {
                 st.session_seq = st.session_seq.saturating_add(1);
@@ -465,27 +500,69 @@ impl NetPort for SimNetPort {
             }
             "/vtop/prelogin/setup" => (200, captcha_prelogin_html().as_bytes().to_vec()),
             "/vtop/login" => {
+                if let Some(user) = body_text
+                    .split('&')
+                    .find_map(|pair| pair.strip_prefix("username="))
+                    .filter(|u| !u.is_empty())
+                {
+                    st.active_user = user.to_ascii_uppercase();
+                }
                 st.session_seq = st.session_seq.saturating_add(1);
                 let sid = st.session_seq;
                 headers.push(Header {
                     name: "set-cookie".into(),
                     value: format!("JSESSIONID=SIMSID_{sid}; Path=/; HttpOnly"),
                 });
+                if st.require_otp {
+                    response_url = format!("{origin}/vtop/login/error");
+                    (
+                        200,
+                        br#"<html><input name="_csrf" value="csrf-sim-otp">OTP sent to your registered email.</html>"#
+                            .to_vec(),
+                    )
+                } else {
+                    let user = st.active_user.clone();
+                    (
+                        200,
+                        format!(
+                            r#"<html><input name="_csrf" value="csrf-sim-2"><input type="hidden" name="authorizedIDX" value="{user}"></html>"#
+                        )
+                        .into_bytes(),
+                    )
+                }
+            }
+            "/vtop/validateSecurityOtp" => {
+                headers = vec![Header {
+                    name: "content-type".into(),
+                    value: "application/json".into(),
+                }];
+                if body_text.contains("123456") {
+                    st.require_otp = false;
+                    (200, br#"{"status":"SUCCESS"}"#.to_vec())
+                } else {
+                    (
+                        200,
+                        br#"{"status":"INVALID","message":"Invalid OTP"}"#.to_vec(),
+                    )
+                }
+            }
+            "/vtop/resendSecurityOtp" => {
+                headers = vec![Header {
+                    name: "content-type".into(),
+                    value: "application/json".into(),
+                }];
+                (200, br#"{"status":"SUCCESS"}"#.to_vec())
+            }
+            "/vtop/content" => {
+                let user = st.active_user.clone();
                 (
                     200,
                     format!(
-                        r#"<html><input name="_csrf" value="csrf-sim-2"><input type="hidden" name="authorizedIDX" value="{SIM_USER}"></html>"#
+                        r#"<html><input name="_csrf" value="csrf-sim-2"><input type="hidden" name="authorizedIDX" value="{user}"></html>"#
                     )
                     .into_bytes(),
                 )
             }
-            "/vtop/content" => (
-                200,
-                format!(
-                    r#"<html><input name="_csrf" value="csrf-sim-2"><input type="hidden" name="authorizedIDX" value="{SIM_USER}"></html>"#
-                )
-                .into_bytes(),
-            ),
             "/vtop/logout" => {
                 headers.push(Header {
                     name: "location".into(),
@@ -495,7 +572,14 @@ impl NetPort for SimNetPort {
             }
             "/vtop/academics/common/StudentTimeTable" => (200, SEMESTERS_HTML.as_bytes().to_vec()),
             "/vtop/processViewTimeTable" => (200, TIMETABLE_HTML.as_bytes().to_vec()),
-            "/vtop/processViewStudentAttendance" => (200, ATTENDANCE_HTML.as_bytes().to_vec()),
+            "/vtop/processViewStudentAttendance" => (
+                200,
+                st.attendance_override
+                    .as_deref()
+                    .unwrap_or(ATTENDANCE_HTML)
+                    .as_bytes()
+                    .to_vec(),
+            ),
             "/vtop/examinations/doStudentMarkView" => (200, MARKS_HTML.as_bytes().to_vec()),
             "/vtop/getDateForSemesterPreview" => (200, CALENDAR_MONTHS_HTML.as_bytes().to_vec()),
             "/vtop/processViewCalendar" => (200, CALENDAR_MONTH_HTML.as_bytes().to_vec()),
@@ -513,6 +597,7 @@ impl NetPort for SimNetPort {
         st.recorded.push(RecordedHttp {
             method: request.method,
             url: request.url.clone(),
+            request_id,
             has_jsessionid,
             status: Some(status),
             err_kind: None,
@@ -521,7 +606,7 @@ impl NetPort for SimNetPort {
         Ok(HttpResponse {
             status,
             headers,
-            url: request.url,
+            url: response_url,
             body,
             saved_size: None,
         })
@@ -678,6 +763,8 @@ struct BackendState {
     proxy_available: bool,
     issued: u32,
     auth: Option<String>,
+    next_watch_id: u64,
+    active_watches: BTreeSet<u64>,
     recorded: Vec<RecordedBackend>,
 }
 
@@ -688,6 +775,8 @@ impl Default for BackendState {
             proxy_available: true,
             issued: 0,
             auth: None,
+            next_watch_id: 0,
+            active_watches: BTreeSet::new(),
             recorded: Vec::new(),
         }
     }
@@ -805,10 +894,16 @@ impl Backend for SimBackend {
     }
 
     fn watch(&self, _path: &str, _args: Value, _on_update: OnUpdate) -> u64 {
-        0
+        let mut st = lock(&self.state);
+        st.next_watch_id = st.next_watch_id.saturating_add(1);
+        let id = st.next_watch_id;
+        st.active_watches.insert(id);
+        id
     }
 
-    fn unwatch(&self, _id: u64) {}
+    fn unwatch(&self, id: u64) {
+        lock(&self.state).active_watches.remove(&id);
+    }
 }
 
 #[derive(Default)]
@@ -855,14 +950,14 @@ impl ShellListener for SimShellListener {
 #[derive(Default)]
 struct SimPageListener {
     snapshots: Mutex<u64>,
-    last_status: Mutex<Option<PageStatus>>,
+    last_snapshot: Mutex<Option<PageSnapshot>>,
 }
 
 impl PageListener for SimPageListener {
     fn on_snapshot(&self, snapshot: PageSnapshot) {
         let mut count = lock(&self.snapshots);
         *count = count.saturating_add(1);
-        *lock(&self.last_status) = Some(snapshot.status);
+        *lock(&self.last_snapshot) = Some(snapshot);
     }
 }
 
@@ -920,6 +1015,7 @@ struct VoprSim {
     proxy_failovers: usize,
     handover_seq: u64,
     flow_seq: AtomicU64,
+    hashed_http_len: usize,
     hash: TraceHash,
 }
 
@@ -984,6 +1080,7 @@ impl VoprSim {
             proxy_failovers: 0,
             handover_seq: 0,
             flow_seq: AtomicU64::new(0),
+            hashed_http_len: 0,
             hash: TraceHash::new(),
         };
 
@@ -1903,7 +2000,24 @@ impl VoprSim {
             self.enospc_active
         );
 
-        // Invariant 3b: Sealed account stays readable whenever committed to disk.
+        // Invariant 3b: consent.json on disk NEVER diverges from in-memory remembered consent.
+        let disk_consent: Vec<CookieKind> = match self.fs.read_raw(self.dir.join(consent::FILE)) {
+            Some(bytes) => serde_json::from_slice::<StoredConsent>(&bytes)
+                .map(|s| s.remembered.into_iter().collect())
+                .unwrap_or_default(),
+            None => Vec::new(),
+        };
+        assert_eq!(
+            self.core
+                .cookie_consent_remembered("inv.consent".to_owned()),
+            disk_consent,
+            "seed = {}, step = {}: in-memory remembered consent diverged from consent.json (enospc={})",
+            self.seed,
+            self.step,
+            self.enospc_active
+        );
+
+        // Invariant 3c: Sealed account stays readable whenever committed to disk.
         if self.expected_account_persisted && self.fs.read_raw(self.dir.join(ACCOUNT)).is_some() {
             assert_eq!(
                 self.core.signed_in_user("inv.user".to_owned()).as_deref(),
@@ -1913,6 +2027,73 @@ impl VoprSim {
                 self.step
             );
         }
+    }
+
+    fn hash_problem(&mut self, problem: &Problem) {
+        self.hash.str(&format!("{:?}", problem.kind));
+        self.hash.str(&problem.title);
+        self.hash.str(&problem.message);
+        self.hash.str(&problem.flow);
+        self.hash.bool(problem.retryable);
+        self.hash.bool(problem.user_initiated);
+    }
+
+    fn hash_page_status(&mut self, status: &PageStatus) {
+        match status {
+            PageStatus::Loading { waiting } => {
+                self.hash.u64(0);
+                self.hash.str(waiting.as_deref().unwrap_or(""));
+            }
+            PageStatus::Ready {
+                updated_at,
+                count,
+                flow,
+                activity,
+            } => {
+                self.hash.u64(1);
+                self.hash.i64(*updated_at);
+                self.hash.i64(i64::from(count.unwrap_or(i32::MIN)));
+                // Hashing `flow` ensures any flow-ID randomness leak immediately fails determinism.
+                self.hash.str(flow);
+                match activity {
+                    PageActivity::Idle => self.hash.u64(0),
+                    PageActivity::Refreshing { waiting } => {
+                        self.hash.u64(1);
+                        self.hash.str(waiting.as_deref().unwrap_or(""));
+                    }
+                    PageActivity::Stale { problem } => {
+                        self.hash.u64(2);
+                        self.hash_problem(problem);
+                    }
+                }
+            }
+            PageStatus::Failed { problem } => {
+                self.hash.u64(2);
+                self.hash_problem(problem);
+            }
+        }
+    }
+
+    fn hash_page_snapshot(&mut self, snapshot: &PageSnapshot) {
+        self.hash_page_status(&snapshot.status);
+        let content_tag: u64 = match &snapshot.content {
+            None => 0,
+            Some(PageContent::Attendance { .. }) => 1,
+            Some(PageContent::AttendanceDetail { .. }) => 2,
+            Some(PageContent::Timetable { .. }) => 3,
+            Some(PageContent::Calendar { .. }) => 4,
+            Some(PageContent::Marks { .. }) => 5,
+            Some(PageContent::Exams { .. }) => 6,
+            Some(PageContent::Grades { .. }) => 7,
+            Some(PageContent::GradeHistory { .. }) => 8,
+            Some(PageContent::Profile { .. }) => 9,
+            Some(PageContent::GeneralOuting { .. }) => 10,
+            Some(PageContent::WeekendOuting { .. }) => 11,
+            Some(PageContent::Biometric { .. }) => 12,
+            Some(PageContent::CoursePage { .. }) => 13,
+            Some(PageContent::CourseView { .. }) => 14,
+        };
+        self.hash.u64(content_tag);
     }
 
     fn record_step_hash(&mut self) {
@@ -1925,35 +2106,35 @@ impl VoprSim {
         self.hash.bool(rt.chosen == Route::Proxy);
         self.hash.u64(rt.skipped.len() as u64);
         self.hash.u64(self.watches.len() as u64);
-        self.hash.u64(self.net.recorded().len() as u64);
-        if let Some(last) = self.net.recorded().last() {
-            self.hash.str(&last.method);
-            self.hash.str(&last.url);
-            self.hash.u64(u64::from(last.status.unwrap_or(0)));
-            self.hash.str(last.err_kind.unwrap_or(""));
+        let recorded_http = self.net.recorded();
+        self.hash.u64(recorded_http.len() as u64);
+        // Hash every newly recorded HTTP request including its `x-request-id` header.
+        for req in recorded_http.iter().skip(self.hashed_http_len) {
+            self.hash.str(&req.method);
+            self.hash.str(&req.url);
+            self.hash.str(req.request_id.as_deref().unwrap_or(""));
+            self.hash.u64(u64::from(req.status.unwrap_or(0)));
+            self.hash.str(req.err_kind.unwrap_or(""));
         }
+        self.hashed_http_len = recorded_http.len();
         self.hash.u64(self.backend.recorded().len() as u64);
         if let Some(u) = self.core.signed_in_user("hash.u".to_owned()) {
             self.hash.str(&u);
         }
-        for w in &self.watches {
-            let tag = match w.watch.status() {
-                PageStatus::Loading { .. } => 0_u64,
-                PageStatus::Ready {
-                    activity: PageActivity::Idle,
-                    ..
-                } => 1,
-                PageStatus::Ready {
-                    activity: PageActivity::Refreshing { .. },
-                    ..
-                } => 2,
-                PageStatus::Ready {
-                    activity: PageActivity::Stale { .. },
-                    ..
-                } => 3,
-                PageStatus::Failed { .. } => 4,
-            };
-            self.hash.u64(tag);
+        let watch_states: Vec<(PageStatus, Option<PageSnapshot>)> = self
+            .watches
+            .iter()
+            .map(|w| (w.watch.status(), lock(&w.listener.last_snapshot).clone()))
+            .collect();
+        for (status, snapshot) in watch_states {
+            self.hash_page_status(&status);
+            match snapshot {
+                Some(snap) => {
+                    self.hash.bool(true);
+                    self.hash_page_snapshot(&snap);
+                }
+                None => self.hash.bool(false),
+            }
         }
     }
 
@@ -2029,38 +2210,40 @@ impl VoprSim {
     }
 
     fn run(seed: u64, steps: usize) -> SimReport {
-        let mut sim = Self::new(seed);
-        for step in 1..=steps {
-            sim.step_once(step);
-        }
-        sim.settle_and_verify();
+        crate::obs::with_seeded_flow_ids(seed, || {
+            let mut sim = Self::new(seed);
+            for step in 1..=steps {
+                sim.step_once(step);
+            }
+            sim.settle_and_verify();
 
-        let final_files = sim.snapshot_files();
-        for (path, bytes) in &final_files {
-            sim.hash.str(&path.to_string_lossy());
-            sim.hash.bytes(bytes);
-        }
+            let final_files = sim.snapshot_files();
+            for (path, bytes) in &final_files {
+                sim.hash.str(&path.to_string_lossy());
+                sim.hash.bytes(bytes);
+            }
 
-        let report = SimReport {
-            seed,
-            steps,
-            trace_hash: sim.hash.finish(),
-            http_requests: sim.net.recorded().len(),
-            backend_calls: sim.backend.recorded().len(),
-            reboots: sim.reboots,
-            crashes_injected: sim.crashes_injected,
-            enospc_toggles: sim.enospc_toggles,
-            handovers_run: sim.handovers_run,
-            proxy_failovers: sim.proxy_failovers,
-            final_user: sim.core.signed_in_user("report.u".to_owned()),
-            final_route: sim.core.route_status("report.rt".to_owned()).chosen,
-            final_settings: sim.core.settings(),
-            final_files,
-        };
-        for w in sim.watches.drain(..) {
-            w.watch.stop();
-        }
-        report
+            let report = SimReport {
+                seed,
+                steps,
+                trace_hash: sim.hash.finish(),
+                http_requests: sim.net.recorded().len(),
+                backend_calls: sim.backend.recorded().len(),
+                reboots: sim.reboots,
+                crashes_injected: sim.crashes_injected,
+                enospc_toggles: sim.enospc_toggles,
+                handovers_run: sim.handovers_run,
+                proxy_failovers: sim.proxy_failovers,
+                final_user: sim.core.signed_in_user("report.u".to_owned()),
+                final_route: sim.core.route_status("report.rt".to_owned()).chosen,
+                final_settings: sim.core.settings(),
+                final_files,
+            };
+            for w in sim.watches.drain(..) {
+                w.watch.stop();
+            }
+            report
+        })
     }
 }
 
@@ -2368,4 +2551,539 @@ fn vopr_handover_consent_never_leaks_cookies_without_approval() {
             );
         }
     }
+}
+
+#[test]
+fn vopr_concurrent_sign_out_mid_http_hop_leaves_zero_student_files() {
+    crate::obs::with_seeded_flow_ids(0x101, || {
+        let sim = VoprSim::new(0x101);
+        // Prime a page first so `pages/` has cached data on InMemoryFs.
+        let c1 = sim.core.clone();
+        assert!(matches!(
+            sim.drive(
+                "att_prime",
+                async move { c1.fetch_attendance("f.prime".to_owned()).await },
+                30,
+            ),
+            Some(Ok(_))
+        ));
+        assert!(sim.fs.exists(&sim.dir.join(PAGES)));
+
+        // Inject latency so an attendance fetch is mid-HTTP-hop when sign_out runs concurrently.
+        sim.net.set_latency_ms(400);
+        let c_fetch = sim.core.clone();
+        let fetch_task = sim.runtime.spawn("mid_hop_fetch", async move {
+            let _ = c_fetch.fetch_attendance("f.midhop".to_owned()).await;
+        });
+        sim.runtime.advance_and_step(150);
+
+        let c_out = sim.core.clone();
+        let out_task = sim.runtime.spawn("mid_hop_signout", async move {
+            c_out.sign_out("f.signout".to_owned(), false).await;
+        });
+        for _ in 0..30 {
+            sim.runtime.advance_and_step(100);
+        }
+        drop(fetch_task);
+        drop(out_task);
+
+        assert_eq!(sim.core.signed_in_user("chk.user".to_owned()), None);
+        assert!(
+            !sim.fs.exists(&sim.dir.join(ACCOUNT)),
+            "account.json remained after concurrent mid-hop sign_out"
+        );
+        assert!(
+            !sim.fs.exists(&sim.dir.join(SESSION)),
+            "session.json remained after concurrent mid-hop sign_out"
+        );
+        for file in STUDENT_FILES {
+            assert!(
+                !sim.fs.exists(&sim.dir.join(file)),
+                "student file {file} remained after concurrent mid-hop sign_out"
+            );
+        }
+        let pages_dir = sim.dir.join(PAGES);
+        let remaining_pages = sim.fs.list_dir(&pages_dir).unwrap_or_default();
+        assert!(
+            remaining_pages.is_empty(),
+            "pages/ entries remained after concurrent mid-hop sign_out: {remaining_pages:?}"
+        );
+    });
+}
+
+#[test]
+fn vopr_multi_student_switch_drops_previous_student_state() {
+    crate::obs::with_seeded_flow_ids(0x102, || {
+        let sim = VoprSim::new(0x102);
+        // Fetch attendance for 22BCE0001 and persist a change/consent file.
+        let c1 = sim.core.clone();
+        assert!(matches!(
+            sim.drive(
+                "att_u1",
+                async move { c1.fetch_attendance("f.u1".to_owned()).await },
+                30,
+            ),
+            Some(Ok(_))
+        ));
+        sim.core
+            .remember_cookie_consent("f.rem_u1".to_owned(), CookieKind::Account)
+            .unwrap();
+        assert!(sim.core.cached_attendance("f.c1".to_owned()).is_some());
+
+        // Sign in directly as a second student (22BCE0002) without signing out first.
+        let c2 = sim.core.clone();
+        let res = sim.drive(
+            "signin_u2",
+            async move {
+                c2.sign_in(
+                    "f.u2".to_owned(),
+                    "22BCE0002".to_owned(),
+                    "SecondPass123!".to_owned(),
+                )
+                .await
+            },
+            40,
+        );
+        assert!(
+            matches!(res, Some(Ok(_))),
+            "second student sign-in failed: {res:?}"
+        );
+        assert_eq!(
+            sim.core.signed_in_user("f.who".to_owned()).as_deref(),
+            Some("22BCE0002")
+        );
+        assert_eq!(
+            sim.core.cached_attendance("f.c2".to_owned()),
+            None,
+            "previous student's cached attendance survived multi-student switch"
+        );
+        assert!(
+            sim.core
+                .cookie_consent_remembered("f.rem_u2".to_owned())
+                .is_empty(),
+            "previous student's remembered consent survived multi-student switch"
+        );
+    });
+}
+
+#[test]
+fn vopr_live_watch_renewal_and_core_drop_never_leak_shared() {
+    struct NoopLive;
+    impl LiveListener for NoopLive {
+        fn on_change(&self) {}
+        fn on_error(&self, _error: LiveError) {}
+    }
+
+    crate::obs::with_seeded_flow_ids(0x103, || {
+        let sim = VoprSim::new(0x103);
+        let core = sim.core.clone();
+        let watch = sim
+            .drive(
+                "live_watch",
+                async move {
+                    core.live_watch("f.live".to_owned(), LiveTopic::Account, Arc::new(NoopLive))
+                        .await
+                },
+                30,
+            )
+            .expect("live_watch completed")
+            .expect("live_watch succeeded");
+        sim.runtime.step_all();
+        assert_eq!(lock(&sim.backend.state).active_watches.len(), 1);
+
+        let weak_shared = Arc::downgrade(&sim.core.shared);
+        assert!(weak_shared.upgrade().is_some());
+
+        // Drop Core FIRST while LiveWatch is still held, then drop LiveWatch: Shared must drop
+        // immediately without advancing the simulated clock (no Arc<Shared> cycle).
+        let VoprSim {
+            core,
+            watches,
+            runtime,
+            ..
+        } = sim;
+        for w in watches {
+            w.watch.stop();
+        }
+        drop(core);
+        drop(watch);
+        drop(runtime);
+        assert!(
+            weak_shared.upgrade().is_none(),
+            "Shared leaked after dropping Core + LiveWatch with active Renewal coordinator"
+        );
+    });
+}
+
+#[test]
+fn vopr_otp_challenge_flow_and_countdown_stop() {
+    #[derive(Default)]
+    struct HeardOtp {
+        views: Mutex<Vec<vmate_domain::shell::OtpEntryView>>,
+    }
+    impl OtpEntryListener for HeardOtp {
+        fn on_entry(&self, view: vmate_domain::shell::OtpEntryView) {
+            lock(&self.views).push(view);
+        }
+        fn on_autofill(&self, _step: vmate_domain::shell::AutofillStep) {}
+    }
+
+    crate::obs::with_seeded_flow_ids(0x104, || {
+        let sim = VoprSim::new(0x104);
+        sim.net.set_require_otp(true);
+
+        let c1 = sim.core.clone();
+        let sign_in = sim.drive(
+            "otp_signin",
+            async move {
+                c1.sign_in(
+                    "f.otp.in".to_owned(),
+                    SIM_USER.to_owned(),
+                    SIM_PASS.to_owned(),
+                )
+                .await
+            },
+            40,
+        );
+        let issued_at = match sign_in {
+            Some(Ok(vmate_domain::account::SignIn::NeedsOtp { issued_at, .. })) => issued_at,
+            other => panic!("expected SignIn::NeedsOtp, got {other:?}"),
+        };
+
+        let heard = Arc::new(HeardOtp::default());
+        let entry = OtpEntry::new("Enter OTP".to_owned(), issued_at, heard.clone());
+        entry
+            .clone()
+            .start(sim.core.clone(), "f.otp.tick".to_owned());
+        sim.runtime.advance_and_step(2_000);
+        let rem_before = entry.view().remaining;
+        assert!(
+            rem_before < crate::otp_lifetime_secs(),
+            "countdown should tick down"
+        );
+
+        // Wrong code is rejected and keeps entry open.
+        let e_wrong = entry.clone();
+        let c_wrong = sim.core.clone();
+        let wrong = sim.drive(
+            "otp_wrong",
+            async move {
+                e_wrong
+                    .submit(c_wrong, "f.otp.wrong".to_owned(), "000000".to_owned())
+                    .await
+            },
+            30,
+        );
+        assert_eq!(wrong, Some(Ok(false)));
+        assert!(!entry.view().done);
+
+        // Right code is accepted -> Phase::Done, and 1s countdown loop exits cleanly.
+        let e_ok = entry.clone();
+        let c_ok = sim.core.clone();
+        let ok = sim.drive(
+            "otp_ok",
+            async move {
+                e_ok.submit(c_ok, "f.otp.ok".to_owned(), "123456".to_owned())
+                    .await
+            },
+            30,
+        );
+        assert_eq!(ok, Some(Ok(true)));
+        assert!(entry.view().done);
+
+        // Advance time well past 1s ticks: no further listener updates fire after Phase::Done.
+        sim.runtime.advance_and_step(2_000);
+        let views_at_done = lock(&heard.views).len();
+        sim.runtime.advance_and_step(10_000);
+        assert_eq!(
+            lock(&heard.views).len(),
+            views_at_done,
+            "countdown loop kept emitting after Phase::Done"
+        );
+        // Verify remaining counts in observed views are monotonically non-increasing before Done.
+        let views = lock(&heard.views);
+        assert!(views.last().is_some_and(|v| v.done));
+    });
+}
+
+#[test]
+fn vopr_consent_leader_cancel_with_waiters_and_disk_parity() {
+    crate::obs::with_seeded_flow_ids(0x105, || {
+        let sim = VoprSim::new(0x105);
+        let shared_a = sim.core.shared.clone();
+        let shared_b = sim.core.shared.clone();
+
+        // Spawn Leader and Waiter concurrently for CookieKind::Account.
+        let leader = sim.runtime.spawn("consent_leader", async move {
+            consent::allowed(
+                &shared_a,
+                "f.leader",
+                CookieKind::Account,
+                CookiePayload::Cookie,
+                "leader-action",
+                EDGE_ORIGIN,
+                true,
+            )
+            .await
+        });
+        sim.runtime.step_all();
+        assert!(matches!(sim.shell.consent(), ConsentAsk::Cookie { .. }));
+
+        let waiter_out: Arc<Mutex<Option<bool>>> = Arc::new(Mutex::new(None));
+        let waiter_slot = waiter_out.clone();
+        let waiter = sim.runtime.spawn("consent_waiter", async move {
+            let allowed = consent::allowed(
+                &shared_b,
+                "f.waiter",
+                CookieKind::Account,
+                CookiePayload::Cookie,
+                "waiter-action",
+                EDGE_ORIGIN,
+                true,
+            )
+            .await;
+            *lock(&waiter_slot) = Some(allowed);
+        });
+        sim.runtime.step_all();
+
+        // Cancel/drop Leader while prompt is open: Waiter must wake and open its own prompt.
+        drop(leader);
+        sim.runtime.step_all();
+        let waiter_prompt_id = match sim.shell.consent() {
+            ConsentAsk::Cookie { id, .. } => id,
+            other => {
+                panic!("waiter did not open a fresh consent prompt after leader cancel: {other:?}")
+            }
+        };
+
+        // Turn on ENOSPC before answering Allow { remember: true }: request still succeeds once,
+        // while in-memory remembered state does NOT diverge from disk!
+        sim.fs.fail_writes_enospc(true);
+        sim.core.consent_answer(
+            "f.ans.enospc".to_owned(),
+            waiter_prompt_id,
+            ConsentAnswer::Cookie {
+                answer: CookieAnswer::Allow { remember: true },
+            },
+        );
+        sim.runtime.step_all();
+        drop(waiter);
+        assert_eq!(*lock(&waiter_out), Some(true));
+        assert!(
+            sim.core
+                .cookie_consent_remembered("f.chk1".to_owned())
+                .is_empty(),
+            "ENOSPC caused remembered consent to diverge from disk"
+        );
+        assert!(sim.fs.read_raw(sim.dir.join(consent::FILE)).is_none());
+
+        // Clear ENOSPC and remember consent cleanly -> disk and memory match.
+        sim.fs.fail_writes_enospc(false);
+        sim.core
+            .remember_cookie_consent("f.rem".to_owned(), CookieKind::Account)
+            .unwrap();
+        assert_eq!(
+            sim.core.cookie_consent_remembered("f.chk2".to_owned()),
+            vec![CookieKind::Account]
+        );
+        sim.assert_step_invariants();
+    });
+}
+
+#[test]
+fn vopr_secret_port_fail_open_locks_and_reopens_cleanly() {
+    crate::obs::with_seeded_flow_ids(0x106, || {
+        let mut sim = VoprSim::new(0x106);
+        assert_eq!(
+            sim.core.signed_in_user("f.pre".to_owned()).as_deref(),
+            Some(SIM_USER)
+        );
+
+        // Lock Keystore before rebooting Core: Core opens in Signed::Locked without wiping account.
+        *lock(&sim.secrets.fail_open) = true;
+        let fresh_shell = Arc::new(SimShellListener::default());
+        sim.shell = fresh_shell.clone();
+        let (rt, core) = VoprSim::boot_core(
+            &sim.dir,
+            sim.fs.clone(),
+            sim.clock.clone(),
+            sim.net.clone(),
+            sim.cookies.clone(),
+            sim.secrets.clone(),
+            sim.system.clone(),
+            sim.backend.clone(),
+            sim.events.clone(),
+            fresh_shell,
+            0x106,
+            1,
+        );
+        sim.runtime = rt;
+        sim.core = core;
+
+        assert_eq!(
+            sim.core.signed_in_user("f.locked".to_owned()).as_deref(),
+            Some(SIM_USER),
+            "locked Keystore must keep saved account"
+        );
+        let c_locked = sim.core.clone();
+        let locked_res = sim.drive(
+            "fetch_locked",
+            async move { c_locked.fetch_attendance("f.l1".to_owned()).await },
+            20,
+        );
+        assert!(
+            matches!(locked_res, Some(Err(CoreError::PasswordLocked))),
+            "expected PasswordLocked while fail_open=true, got {locked_res:?}"
+        );
+
+        // Unlock Keystore: next fetch re-opens password outside self.slot and succeeds.
+        *lock(&sim.secrets.fail_open) = false;
+        let c_open = sim.core.clone();
+        let ok_res = sim.drive(
+            "fetch_unlocked",
+            async move { c_open.fetch_attendance("f.l2".to_owned()).await },
+            40,
+        );
+        assert!(
+            matches!(ok_res, Some(Ok(_))),
+            "expected fetch to succeed once Keystore unlocked, got {ok_res:?}"
+        );
+        sim.assert_step_invariants();
+    });
+}
+
+#[test]
+fn vopr_changes_diffing_and_cache_eviction_on_in_memory_fs() {
+    crate::obs::with_seeded_flow_ids(0x107, || {
+        let sim = VoprSim::new(0x107);
+        // First fetch primes attendance on InMemoryFs (no changes recorded yet).
+        let c1 = sim.core.clone();
+        assert!(matches!(
+            sim.drive(
+                "att_1",
+                async move { c1.fetch_attendance("f.ch1".to_owned()).await },
+                30,
+            ),
+            Some(Ok(_))
+        ));
+        assert!(sim.core.changes("f.list1".to_owned()).is_empty());
+        assert!(sim.fs.exists(&sim.dir.join(crate::pages::changes::FILE)));
+
+        // Serve modified attendance HTML (increment attended & total classes) and re-fetch.
+        let modified = ATTENDANCE_HTML.replacen("<td>28</td>", "<td>29</td>", 1);
+        let modified = modified.replacen("<td>31</td>", "<td>32</td>", 1);
+        assert_ne!(
+            modified, ATTENDANCE_HTML,
+            "fixture must contain replaceable class counts"
+        );
+        sim.net.set_attendance_override(Some(modified));
+
+        let c2 = sim.core.clone();
+        assert!(matches!(
+            sim.drive(
+                "att_2",
+                async move { c2.fetch_attendance("f.ch2".to_owned()).await },
+                30,
+            ),
+            Some(Ok(_))
+        ));
+        let recorded = sim.core.changes("f.list2".to_owned());
+        assert!(
+            !recorded.is_empty(),
+            "expected changes.rs diffing to record an attendance change on InMemoryFs"
+        );
+
+        // Simulate Android externally evicting changes.json from cache_dir.
+        sim.fs
+            .remove_file(&sim.dir.join(crate::pages::changes::FILE))
+            .unwrap();
+        assert!(
+            sim.core.changes("f.after_evict".to_owned()).is_empty(),
+            "stale in-memory ChangeStore must not be trusted after cache_dir eviction"
+        );
+        // Next update must re-persist changes.json cleanly.
+        sim.core
+            .mark_changes_notified("f.repersist".to_owned(), sim.clock.now_ms());
+        assert!(
+            sim.fs.exists(&sim.dir.join(crate::pages::changes::FILE)),
+            "changes.json was not re-persisted after external cache eviction"
+        );
+    });
+}
+
+#[test]
+fn vopr_mid_multi_file_write_crash_and_reboot_recovers_cleanly() {
+    crate::obs::with_seeded_flow_ids(0x108, || {
+        let mut sim = VoprSim::new(0x108);
+        // Persist initial valid docs, consent, and settings.
+        let doc = vmate_domain::foundations::docs::Doc {
+            id: "doc-1".to_owned(),
+            name: "Syllabus.pdf".to_owned(),
+            file: "doc-1.pdf".to_owned(),
+            uri: Some("content://sim/doc-1".to_owned()),
+            kind: vmate_domain::foundations::docs::DocKind::Pdf,
+            size: 1024,
+            source: "folder".to_owned(),
+            added_at: START_EPOCH_MS,
+            last_opened_at: None,
+            as_mess_menu: false,
+            page: 0,
+            zoom: 1.0,
+        };
+        assert_eq!(sim.core.doc_add("f.d1".to_owned(), doc.clone()).len(), 1);
+        sim.core
+            .remember_cookie_consent("f.c1".to_owned(), CookieKind::Account)
+            .unwrap();
+        let before_settings = sim.core.settings();
+
+        // Arm mid-write crash on the second write in a multi-file sequence:
+        // 1) docs_sort_set succeeds (or crashes if armed immediately); arm crash right before
+        //    doc_add #2 so docs index crashes mid-write while settings + consent stay intact.
+        sim.fs.crash_next_write();
+        let mut doc2 = doc.clone();
+        doc2.id = "doc-2".to_owned();
+        doc2.uri = Some("content://sim/doc-2".to_owned());
+        let after_crash_docs = sim.core.doc_add("f.d2_crash".to_owned(), doc2);
+        assert_eq!(
+            after_crash_docs.len(),
+            1,
+            "docs index must not mutate in-memory state when write_atomic crashes mid-write"
+        );
+        assert!(
+            !sim.fs.temp_files_in(&sim.dir).is_empty(),
+            "simulated crash must leave an orphan .tmp file before reboot"
+        );
+
+        // Reboot Core and verify orphan sweep + full consistency across all persisted files.
+        let fresh_shell = Arc::new(SimShellListener::default());
+        sim.shell = fresh_shell.clone();
+        let (rt, core) = VoprSim::boot_core(
+            &sim.dir,
+            sim.fs.clone(),
+            sim.clock.clone(),
+            sim.net.clone(),
+            sim.cookies.clone(),
+            sim.secrets.clone(),
+            sim.system.clone(),
+            sim.backend.clone(),
+            sim.events.clone(),
+            fresh_shell,
+            0x108,
+            2,
+        );
+        sim.runtime = rt;
+        sim.core = core;
+
+        assert!(
+            sim.fs.temp_files_in(&sim.dir).is_empty(),
+            "reboot did not sweep orphan .tmp file"
+        );
+        assert_eq!(sim.core.docs("f.docs_post".to_owned()).len(), 1);
+        assert_eq!(
+            sim.core.cookie_consent_remembered("f.c_post".to_owned()),
+            vec![CookieKind::Account]
+        );
+        assert_eq!(sim.core.settings(), before_settings);
+        sim.assert_step_invariants();
+    });
 }

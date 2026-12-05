@@ -45,6 +45,12 @@ impl Shared {
     pub(crate) fn consent(&self) -> MutexGuard<'_, State> {
         self.consent.lock().unwrap_or_else(PoisonError::into_inner)
     }
+
+    fn consent_write(&self) -> MutexGuard<'_, ()> {
+        self.consent_write
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
 }
 
 /// Side effects extracted while holding the consent lock, then executed lock-free.
@@ -231,19 +237,19 @@ pub(crate) fn forget(shared: &Shared) {
     shared.consent().machine.forget_all();
 }
 
-/// Writes the remembered kinds with `state` held, so two saves land in the order they were
-/// made, through a temporary file, so a crash leaves the old ticks or the new ones.
-fn save(fs: &crate::store::fs::Fs, state: &State) {
-    let Some(path) = &state.path else {
-        return;
+/// Persists `stored` to `path` atomically (called under [`Shared::consent_write`], outside
+/// [`Shared::consent`]), so callers persist before mutating memory and never diverge on `ENOSPC`.
+fn persist_stored(
+    fs: &crate::store::fs::Fs,
+    path: Option<&PathBuf>,
+    stored: &StoredConsent,
+) -> Result<(), CoreError> {
+    let Some(path) = path else {
+        return Ok(());
     };
-    let stored = state.machine.stored();
-    let result = serde_json::to_vec(&stored)
-        .map_err(std::io::Error::other)
-        .and_then(|bytes| fs.write_atomic(path, &bytes));
-    if let Err(error) = result {
-        warn!(%error, "consent not saved");
-    }
+    let bytes = serde_json::to_vec(stored).map_err(std::io::Error::other)?;
+    fs.write_atomic(path, &bytes)?;
+    Ok(())
 }
 
 /// Whether `flow` has the student on screen (no shell watching, no flow, backgrounded or
@@ -463,13 +469,31 @@ async fn decide(
             }
         });
         let answer = ask_cookie(shared, flow, kind, payload, action, server).await;
+        // Persist remembered consent before mutating in-memory state (outside `Shared::consent`),
+        // downgrading to remember=false if disk persistence fails so memory never diverges from disk.
+        let wants_remember = matches!(answer, CookieAnswer::Allow { remember: true });
+        let _write_guard = wants_remember.then(|| shared.consent_write());
+        let effective_answer = if wants_remember {
+            let (path, mut stored) = {
+                let state = shared.consent();
+                (state.path.clone(), state.machine.stored())
+            };
+            stored.remembered.insert(kind);
+            if let Err(error) = persist_stored(&shared.fs, path.as_ref(), &stored) {
+                warn!(%error, "consent not saved");
+                CookieAnswer::Allow { remember: false }
+            } else {
+                CookieAnswer::Allow { remember: true }
+            }
+        } else {
+            answer
+        };
         let (decision, waiter_decision, waiters) = {
             let mut state = shared.consent();
             let now = shared.unix_now();
-            let finished = state.machine.finish_cookie_check(flow, kind, answer, now);
-            if finished.save_remembered {
-                save(&shared.fs, &state);
-            }
+            let finished = state
+                .machine
+                .finish_cookie_check(flow, kind, effective_answer, now);
             let waiters: Vec<_> = finished
                 .waiter_ids
                 .into_iter()
@@ -478,6 +502,7 @@ async fn decide(
             DropGuard::dismiss(guard);
             (finished.leader_decision, finished.waiter_decision, waiters)
         };
+        drop(_write_guard);
         for tx in waiters {
             #[expect(
                 clippy::let_underscore_must_use,
@@ -561,11 +586,14 @@ impl Core {
     /// dialog would (choosing Server fetch already says the cookie goes to the server).
     pub fn remember_cookie_consent(&self, flow: String, kind: CookieKind) -> Result<(), CoreError> {
         traced_sync("remember_cookie_consent", &flow, || {
-            {
-                let mut state = self.shared.consent();
-                state.machine.remember(kind);
-                save(&self.shared.fs, &state);
-            }
+            let _write = self.shared.consent_write();
+            let (path, mut stored) = {
+                let state = self.shared.consent();
+                (state.path.clone(), state.machine.stored())
+            };
+            stored.remembered.insert(kind);
+            persist_stored(&self.shared.fs, path.as_ref(), &stored)?;
+            self.shared.consent().machine.remember(kind);
             info!(?kind, "cookie consent remembered");
             Ok(())
         })
@@ -574,11 +602,14 @@ impl Core {
     /// Asks every time again for `kind` only (the other kinds' ticks stay).
     pub fn forget_cookie_consent(&self, flow: String, kind: CookieKind) -> Result<(), CoreError> {
         traced_sync("forget_cookie_consent", &flow, || {
-            {
-                let mut state = self.shared.consent();
-                state.machine.forget_kind(kind);
-                save(&self.shared.fs, &state);
-            }
+            let _write = self.shared.consent_write();
+            let (path, mut stored) = {
+                let state = self.shared.consent();
+                (state.path.clone(), state.machine.stored())
+            };
+            stored.remembered.remove(&kind);
+            persist_stored(&self.shared.fs, path.as_ref(), &stored)?;
+            self.shared.consent().machine.forget_kind(kind);
             info!(?kind, "cookie consent forgotten");
             Ok(())
         })
@@ -587,14 +618,16 @@ impl Core {
     /// Asks every time again.
     pub fn reset_cookie_consent(&self, flow: String) -> Result<(), CoreError> {
         traced_sync("reset_cookie_consent", &flow, || {
-            forget(&self.shared);
+            let _write = self.shared.consent_write();
             match self.shared.fs.remove_file(&self.at(FILE)) {
-                Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error.into()),
-                _ => {
-                    info!("cookie consent reset");
-                    Ok(())
+                Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                    return Err(error.into());
                 }
+                _ => {}
             }
+            forget(&self.shared);
+            info!("cookie consent reset");
+            Ok(())
         })
     }
 }

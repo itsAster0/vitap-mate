@@ -195,6 +195,39 @@ impl Core {
             }
         }
     }
+}
+
+/// Pre-sealed password computed outside `locks.account` so `PasswordCipher::seal` (Keystore JNI)
+/// never runs while holding a file lock.
+pub(crate) enum PreparedSeal {
+    /// No platform cipher (host tests): password is stored as-is.
+    Plain,
+    /// Platform cipher present: `Some(sealed)` on success, `None` when Keystore was unavailable.
+    Cipher(Option<String>),
+}
+
+impl Core {
+    /// Seals `password` outside `locks.account` (reusing the cached ciphertext when unchanged).
+    pub(crate) fn prepare_sealed(&self, password: &SecretString) -> PreparedSeal {
+        let Some(cipher) = &self.shared.cipher else {
+            return PreparedSeal::Plain;
+        };
+        if let Some(sealed) = self.shared.sealed.sealed_for(password) {
+            return PreparedSeal::Cipher(Some(sealed));
+        }
+        match cipher.seal(password.expose().to_owned()) {
+            Sealing::Sealed { sealed } => {
+                self.shared.sealed.keep(password, &sealed);
+                PreparedSeal::Cipher(Some(sealed))
+            }
+            Sealing::Unavailable => PreparedSeal::Cipher(None),
+        }
+    }
+
+    /// The username currently saved in `account.json` without opening its sealed password.
+    pub(crate) fn saved_username(&self) -> Option<String> {
+        self.read::<Stored>(ACCOUNT).map(|stored| stored.username)
+    }
 
     /// Seals a password saved in plain text by an older version and writes it back; run once,
     /// when the core opens. When the Keystore fails the plain file stays as it is, for the next
@@ -203,30 +236,37 @@ impl Core {
         let Some(cipher) = &self.shared.cipher else {
             return;
         };
-        let _file = self.lock_account();
-        let Some(mut stored) = self.read::<Stored>(ACCOUNT) else {
-            return;
-        };
-        let Some(plain) = stored
-            .password
-            .take()
+        let Some(plain) = self
+            .read::<Stored>(ACCOUNT)
+            .filter(|stored| stored.sealed.is_none())
+            .and_then(|stored| stored.password)
             .filter(|password| !password.is_empty())
             .map(SecretString::from)
         else {
             return;
         };
-        if stored.sealed.is_some() {
-            return;
-        }
-        match cipher.seal(plain.expose().to_owned()) {
+        // Seal outside `locks.account` so Keystore JNI never runs while holding a file lock.
+        let sealed = match cipher.seal(plain.expose().to_owned()) {
             Sealing::Sealed { sealed } => {
                 self.shared.sealed.keep(&plain, &sealed);
-                stored.sealed = Some(sealed);
-                self.write(ACCOUNT, &stored);
-                info!("saved password sealed");
+                sealed
             }
-            Sealing::Unavailable => warn!("saved password not sealed yet: the keystore failed"),
+            Sealing::Unavailable => {
+                warn!("saved password not sealed yet: the keystore failed");
+                return;
+            }
+        };
+        let _file = self.lock_account();
+        let Some(mut stored) = self.read::<Stored>(ACCOUNT) else {
+            return;
+        };
+        if stored.sealed.is_some() || stored.password.as_deref() != Some(plain.expose()) {
+            return;
         }
+        stored.password = None;
+        stored.sealed = Some(sealed);
+        self.write(ACCOUNT, &stored);
+        info!("saved password sealed");
     }
 
     pub(crate) fn lock_account(&self) -> AccountFile<'_> {
@@ -244,22 +284,23 @@ impl Core {
     /// registration number (when `account` has none: it is only known once signed in) and the
     /// server's rejection stay.
     pub(crate) fn write_account(&self, account: &Account, rejected: bool) {
+        let sealed = self.prepare_sealed(&account.password);
         {
             let file = self.lock_account();
-            self.write_account_held(&file, account, rejected);
+            self.write_account_held(&file, account, rejected, sealed);
         }
         self.account_changed();
     }
 
     /// [`Core::write_account`] for `slot`'s sign-in, unless it was signed out or replaced
-    /// meanwhile; checked under the lock, so a sign-out can't land between.
+    /// meanwhile; checked via strict L2 (`self.slot`) → L3 (`locks.account`) lock ordering.
     pub(crate) fn write_account_of(&self, slot: &Arc<Slot>, account: &Account, rejected: bool) {
+        let sealed = self.prepare_sealed(&account.password);
         {
-            let file = self.lock_account();
-            if !self.is_current(slot) {
+            let Some(file) = self.lock_account_if_current(slot) else {
                 return;
-            }
-            self.write_account_held(&file, account, rejected);
+            };
+            self.write_account_held(&file, account, rejected, sealed);
         }
         self.account_changed();
     }
@@ -271,6 +312,7 @@ impl Core {
         _file: &AccountFile<'_>,
         account: &Account,
         rejected: bool,
+        sealed: PreparedSeal,
     ) {
         let same = self
             .read::<Stored>(ACCOUNT)
@@ -288,7 +330,10 @@ impl Core {
             .and_then(|saved| saved.password)
             .filter(|plain| plain == account.password.expose())
             .map(SecretString::from);
-        self.write_stored(&account, rejected, server_rejected, plain);
+        self.write_stored(&account, rejected, server_rejected, plain, sealed);
+        self.shared
+            .account_epoch
+            .fetch_add(1, std::sync::atomic::Ordering::Release);
     }
 
     /// Flags (or clears) the server's rejection of the saved account's password.
@@ -303,44 +348,36 @@ impl Core {
             }
             stored.server_rejected = rejected;
             self.write(ACCOUNT, &stored);
+            self.shared
+                .account_epoch
+                .fetch_add(1, std::sync::atomic::Ordering::Release);
         }
         self.account_changed();
     }
 
-    /// Writes `account` with its password sealed; without a cipher (host tests), as it is. The
-    /// password sealed last is reused, so the Keystore is asked only for a new one. `plain`:
-    /// the file holds this password in plain text, which stays when the Keystore fails.
+    /// Writes `account` with its pre-sealed password; without a cipher (host tests), as it is.
+    /// `plain`: the file holds this password in plain text, which stays when the Keystore fails.
     fn write_stored(
         &self,
         account: &Account,
         rejected: bool,
         server_rejected: bool,
         plain: Option<SecretString>,
+        prepared: PreparedSeal,
     ) {
-        let (password, sealed) = match &self.shared.cipher {
-            Some(cipher) => {
-                let sealed = self.shared.sealed.sealed_for(&account.password);
-                match sealed {
-                    Some(sealed) => (None, Some(sealed)),
-                    None => match cipher.seal(account.password.expose().to_owned()) {
-                        Sealing::Sealed { sealed } => {
-                            self.shared.sealed.keep(&account.password, &sealed);
-                            (None, Some(sealed))
-                        }
-                        Sealing::Unavailable if plain.is_some() => {
-                            warn!("password not sealed yet: the keystore failed, kept as it was");
-                            (plain.map(|p| p.expose().to_owned()), None)
-                        }
-                        Sealing::Unavailable => {
-                            // A new password the Keystore can't take: the old sealed one is
-                            // not this one, so the student types it again after a restart.
-                            warn!("password not sealed: saved without it");
-                            (None, None)
-                        }
-                    },
-                }
+        let (password, sealed) = match prepared {
+            PreparedSeal::Cipher(Some(sealed)) => (None, Some(sealed)),
+            PreparedSeal::Cipher(None) if plain.is_some() => {
+                warn!("password not sealed yet: the keystore failed, kept as it was");
+                (plain.map(|p| p.expose().to_owned()), None)
             }
-            None => (Some(account.password.expose().to_owned()), None),
+            PreparedSeal::Cipher(None) => {
+                // A new password the Keystore can't take: the old sealed one is not this one, so
+                // the student types it again after a restart.
+                warn!("password not sealed: saved without it");
+                (None, None)
+            }
+            PreparedSeal::Plain => (Some(account.password.expose().to_owned()), None),
         };
         let stored = Stored {
             username: account.username.clone(),
@@ -353,66 +390,66 @@ impl Core {
         self.write(ACCOUNT, &stored);
     }
 
+    /// Reads the current slot username (L2) and matching saved account metadata (disk) outside L5
+    /// `account_watch` so `account_watch` never nests `Core::slot`.
+    fn read_account_snapshot(&self) -> (Option<String>, Option<Stored>) {
+        let Some(username) = self.student() else {
+            return (None, None);
+        };
+        let stored = self
+            .read::<Stored>(ACCOUNT)
+            .filter(|stored| stored.username.eq_ignore_ascii_case(&username));
+        (Some(username), stored)
+    }
+
     /// Where the account stands now, as the shell would hear it.
     #[cfg(test)]
     pub(crate) fn account_status(&self) -> AccountStatus {
+        let snapshot = self.read_account_snapshot();
         let watch = self
             .shared
             .account_watch
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
-        self.account_status_after(watch.heard.as_ref())
+        status_from(snapshot, watch.heard.as_ref())
     }
 
-    /// Where the account stands after `heard`: the installed (or locked) student, once their
-    /// account is saved; a rejection as saved beside it, this phone's first. A sign-in waiting
-    /// for its first OTP has saved nothing yet, so the phone is still whoever `heard` said
-    /// (another student, whose account and pages stay until the code is accepted, or nobody).
-    fn account_status_after(&self, heard: Option<&AccountStatus>) -> AccountStatus {
-        let Some(username) = self.student() else {
-            return AccountStatus::SignedOut;
-        };
-        let Some(stored) = self
-            .read::<Stored>(ACCOUNT)
-            .filter(|stored| stored.username.eq_ignore_ascii_case(&username))
-        else {
-            return heard.cloned().unwrap_or(AccountStatus::SignedOut);
-        };
-        let standing = if username == demo::USERNAME {
-            Standing::Demo
-        } else if stored.rejected {
-            Standing::PasswordRejected {
-                by: RejectedBy::Phone,
-            }
-        } else if stored.server_rejected {
-            Standing::PasswordRejected {
-                by: RejectedBy::Server,
-            }
-        } else {
-            Standing::Good
-        };
-        AccountStatus::SignedIn { username, standing }
-    }
-
-    /// Puts the status in the shell, when it changed since it last heard. The watch's lock is
-    /// held throughout, so two changes reach it in order.
+    /// Puts the status in the shell, when it changed since it last heard. Reads L2 `Core::slot`
+    /// and `account.json` outside L5 `account_watch`, retrying if `account_epoch` advances
+    /// concurrently so changes still reach the shell in order without inverting L5 → L2.
     pub(crate) fn account_changed(&self) {
-        let mut watch = self
-            .shared
-            .account_watch
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        if !watch.on {
+        loop {
+            let epoch = self
+                .shared
+                .account_epoch
+                .load(std::sync::atomic::Ordering::Acquire);
+            let snapshot = self.read_account_snapshot();
+            let mut watch = self
+                .shared
+                .account_watch
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            if !watch.on {
+                return;
+            }
+            if self
+                .shared
+                .account_epoch
+                .load(std::sync::atomic::Ordering::Acquire)
+                != epoch
+            {
+                continue;
+            }
+            let status = status_from(snapshot, watch.heard.as_ref());
+            if watch.heard.as_ref() != Some(&status) {
+                info!(?status, "account status");
+                watch.heard = Some(status.clone());
+                self.account_heard(&status);
+                self.events
+                    .shell
+                    .update(|view| view.account = status.clone());
+            }
             return;
-        }
-        let status = self.account_status_after(watch.heard.as_ref());
-        if watch.heard.as_ref() != Some(&status) {
-            info!(?status, "account status");
-            watch.heard = Some(status.clone());
-            self.account_heard(&status);
-            self.events
-                .shell
-                .update(|view| view.account = status.clone());
         }
     }
 
@@ -428,6 +465,34 @@ impl Core {
         };
         self.account_changed();
     }
+}
+
+/// Computes the [`AccountStatus`] from a pre-read `(student, stored)` snapshot and the last
+/// `heard` status (used while a sign-in is waiting for its first OTP before saving `account.json`).
+fn status_from(
+    (student, stored): (Option<String>, Option<Stored>),
+    heard: Option<&AccountStatus>,
+) -> AccountStatus {
+    let Some(username) = student else {
+        return AccountStatus::SignedOut;
+    };
+    let Some(stored) = stored else {
+        return heard.cloned().unwrap_or(AccountStatus::SignedOut);
+    };
+    let standing = if username == demo::USERNAME {
+        Standing::Demo
+    } else if stored.rejected {
+        Standing::PasswordRejected {
+            by: RejectedBy::Phone,
+        }
+    } else if stored.server_rejected {
+        Standing::PasswordRejected {
+            by: RejectedBy::Server,
+        }
+    } else {
+        Standing::Good
+    };
+    AccountStatus::SignedIn { username, standing }
 }
 
 impl Core {

@@ -80,6 +80,8 @@ fn log_fields_match_kotlin() {
 
 // Watches over a lightweight fake PageFetcher (no Core, Store, or Edge).
 
+type CachedReadHook = Box<dyn FnOnce(&str) + Send>;
+
 /// A fake fetcher whose cache and fetch the test sets; a fetch waits for `gate` (when set) and
 /// saves what it got, as the real ones do.
 struct FakeFetcher {
@@ -89,6 +91,7 @@ struct FakeFetcher {
     saved: Mutex<Option<PageData>>,
     answer: Mutex<Option<PageData>>,
     gate: Mutex<Option<async_channel::Receiver<()>>>,
+    on_cached_read: Mutex<Option<CachedReadHook>>,
     fetches: AtomicUsize,
 }
 
@@ -109,6 +112,7 @@ impl FakeFetcher {
             saved: Mutex::default(),
             answer: Mutex::default(),
             gate: Mutex::default(),
+            on_cached_read: Mutex::default(),
             fetches: AtomicUsize::new(0),
         })
     }
@@ -174,7 +178,11 @@ impl PageFetcher for FakeFetcher {
 
     fn report_background_problem(&self, _problem: Problem) {}
 
-    fn cached_page(&self, _page: &PageId, _item: &str, _flow: &str) -> Option<PageData> {
+    fn cached_page(&self, _page: &PageId, _item: &str, flow: &str) -> Option<PageData> {
+        let hook = self.on_cached_read.lock().unwrap().take();
+        if let Some(hook) = hook {
+            hook(flow);
+        }
         *self.saved.lock().unwrap()
     }
 
@@ -994,5 +1002,110 @@ fn listener_callback_may_reenter_watch_without_deadlocking() {
     *watch_slot.lock().unwrap() = Some(watch.clone());
     block_on(done_rx.recv()).unwrap();
     // If WatchState had been held across on_snapshot, calling shown()/stop() above would deadlock.
+    watch.stop();
+}
+
+#[test]
+fn superseded_driver_does_not_overwrite_newer_refresh_or_data() {
+    let lab = lab();
+    lab.fake.saved(Some(at(50)));
+    lab.fake
+        .schedule
+        .mark_fetched(&lab.fake.run_key(PageId::Marks, ""));
+    let (watch, statuses) = lab.open();
+    block_on(watch.opened.clone());
+    assert!(matches!(
+        block_on(statuses.recv()).unwrap(),
+        PageStatus::Ready {
+            updated_at: 50,
+            activity: PageActivity::Idle,
+            ..
+        }
+    ));
+
+    // Start an external run R1 that Driver 1 joins, so Driver 1 must read the cache unlocked on
+    // completion.
+    let (r1_open, r1_wait) = async_channel::bounded::<()>(1);
+    let fake_r1 = lab.fake.clone();
+    let _ext = lab.fake.schedule.flight.start(
+        lab.fake.run_key(PageId::Marks, ""),
+        "f.ext1",
+        RunOpts::default(),
+        async move {
+            let _ = r1_wait.recv().await;
+            fake_r1.saved(Some(at(100)));
+            Ok(())
+        },
+    );
+
+    // Pause Driver 1 inside its unlocked cache read after R1 completes.
+    let (entered_tx, entered_rx) = std::sync::mpsc::channel::<()>();
+    let (release_tx, release_rx) = std::sync::mpsc::channel::<()>();
+    *lab.fake.on_cached_read.lock().unwrap() = Some(Box::new(move |flow| {
+        if flow == "f.ext1" {
+            let _ = entered_tx.send(());
+            let _ = release_rx.recv();
+        }
+    }));
+
+    let d1_watch = watch.clone();
+    let d1 =
+        std::thread::spawn(move || block_on(d1_watch.refresh("f.d1".into(), "pull".into(), true)));
+    // Wait until Driver 1 has moved the watch to Refreshing.
+    assert!(matches!(
+        block_on(statuses.recv()).unwrap(),
+        PageStatus::Ready {
+            updated_at: 50,
+            activity: PageActivity::Refreshing { .. },
+            ..
+        }
+    ));
+
+    // Finish R1 so Driver 1 enters its unlocked cache read and pauses there.
+    r1_open.close();
+    entered_rx.recv().unwrap();
+
+    // While Driver 1 is paused in disk read, Driver 2 starts a brand-new fetch R2 (updated_at=200).
+    let r2_gate = lab.fake.gated();
+    lab.fake.answer(200);
+    let d2_watch = watch.clone();
+    let d2 =
+        std::thread::spawn(move || block_on(d2_watch.refresh("f.d2".into(), "pull".into(), true)));
+    // Wait for Driver 2 to start R2 (fetch count becomes 1).
+    while lab.fake.fetches() == 0 {
+        std::thread::yield_now();
+    }
+
+    // Release Driver 1's disk read while R2 is still in flight: Driver 1 must NOT overwrite
+    // Driver 2's Refreshing status with Idle(100).
+    let _ = release_tx.send(());
+    d1.join().unwrap().unwrap();
+    assert!(
+        matches!(
+            watch.status(),
+            PageStatus::Ready {
+                activity: PageActivity::Refreshing { .. },
+                ..
+            }
+        ),
+        "stale Driver 1 clobbered Driver 2's Refreshing status: {:?}",
+        watch.status()
+    );
+
+    // Finish R2 and verify Driver 2 lands updated_at = 200.
+    r2_gate.close();
+    d2.join().unwrap().unwrap();
+    assert!(
+        matches!(
+            watch.status(),
+            PageStatus::Ready {
+                updated_at: 200,
+                activity: PageActivity::Idle,
+                ..
+            }
+        ),
+        "expected Driver 2's updated_at=200, got {:?}",
+        watch.status()
+    );
     watch.stop();
 }

@@ -14,7 +14,6 @@
 
 use std::any::Any;
 use std::collections::BTreeMap;
-use std::fs;
 use std::sync::PoisonError;
 
 use serde::de::DeserializeOwned;
@@ -139,7 +138,10 @@ impl Core {
 impl Core {
     /// The inbox file's size, for the app's storage cap.
     pub(crate) fn changes_bytes(&self) -> u64 {
-        fs::metadata(self.at(FILE)).map_or(0, |meta| meta.len())
+        self.shared
+            .fs
+            .stat(&self.at(FILE))
+            .map_or(0, |meta| meta.len)
     }
 
     /// Drops the oldest changes until the file is at most `max_bytes`.
@@ -177,7 +179,7 @@ impl Core {
         if page != GRADES && semester.is_some() && picked.as_deref() != semester {
             return;
         }
-        if !self.at(file).is_file() {
+        if !self.shared.fs.exists(&self.at(file)) {
             // A first copy: nothing to compare, but it is primed now.
             self.update_store(|store| {
                 prime(store, picked.as_deref(), semester, page);
@@ -245,6 +247,11 @@ impl Core {
             .changes
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
+        let path = self.at(FILE);
+        // `changes.json` lives in `cache_dir`, which Android may clear externally at any time.
+        if self.shared.fs.stat(&path).is_err() {
+            *kept = None;
+        }
         kept.get_or_insert_with(|| upgraded(self.read::<ChangeStore>(FILE).unwrap_or_default()))
             .clone()
     }
@@ -257,6 +264,11 @@ impl Core {
                 .changes
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner);
+            let path = self.at(FILE);
+            let on_disk = self.shared.fs.stat(&path).is_ok();
+            if !on_disk {
+                *kept = None;
+            }
             let current = kept.get_or_insert_with(|| {
                 upgraded(self.read::<ChangeStore>(FILE).unwrap_or_default())
             });
@@ -264,6 +276,13 @@ impl Core {
             change(&mut next);
             if next == *current {
                 return;
+            }
+            if let Some(parent) = path.parent() {
+                #[expect(
+                    clippy::let_underscore_must_use,
+                    reason = "a failed mkdir surfaces on the write immediately below"
+                )]
+                let _ = self.shared.fs.create_dir_all(parent);
             }
             if let Err(error) = self.try_write_plain(FILE, &next) {
                 warn!(file = FILE, %error, "not saved");

@@ -126,7 +126,9 @@ impl Shared {
     /// Wakes the next time [`Shared::identity_may_have_changed`] runs.
     fn identity_change(&self) -> oneshot::Receiver<()> {
         let (wake, woken) = oneshot::channel();
-        self.backend_state().identity_waiters.push(wake);
+        let mut state = self.backend_state();
+        state.identity_waiters.retain(|tx| !tx.is_canceled());
+        state.identity_waiters.push(wake);
         woken
     }
 
@@ -147,6 +149,12 @@ impl Shared {
     /// ready JWT in the state machine so the next call refreshes.
     fn on_socket_auth_error(&self) {
         let (_, _) = self.backend_state().auth.on_jwt_rejected(None);
+    }
+
+    /// Cancels any live-watch renewal coordinator task without dropping it under the backend lock.
+    pub(crate) fn stop_renewal(&self) {
+        let task = self.backend_state().renewal.cancel();
+        drop(task);
     }
 }
 

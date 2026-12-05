@@ -87,19 +87,23 @@ impl Default for Choice {
 }
 
 impl Core {
-    /// Applies `event` and puts it in the shell, under the lock so changes keep their order.
+    /// Applies `event` and puts it in the shell, dropping `sync.choice.state` before calling
+    /// `pick_changed` (which acquires `Core::phase` and may write `SettingsStore`).
     fn on_semesters(&self, event: SemesterEvent) -> SemesterState {
-        let mut state = self
-            .sync
-            .choice
-            .state
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        *state = next(std::mem::replace(&mut *state, SemesterState::None), event);
-        let now = state.clone();
-        self.events
-            .shell
-            .update(|view| view.semesters = now.clone());
+        let now = {
+            let mut state = self
+                .sync
+                .choice
+                .state
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            *state = next(std::mem::replace(&mut *state, SemesterState::None), event);
+            let now = state.clone();
+            self.events
+                .shell
+                .update(|view| view.semesters = now.clone());
+            now
+        };
         self.pick_changed(&now);
         now
     }

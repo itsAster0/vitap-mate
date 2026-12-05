@@ -108,7 +108,7 @@ impl LiveWatch {
             state.renewal.watch(&held, &self.flow)
         };
         if let Some(run_id) = start_run_id {
-            run_renewal_coordinator(Arc::downgrade(core), core.shared.clone(), run_id);
+            run_renewal_coordinator(Arc::downgrade(core), &core.shared, run_id);
         }
         let weak_core = Arc::downgrade(core);
         let renew_flow = self.flow.clone();
@@ -227,7 +227,7 @@ impl Core {
             .renewal
             .request_now(flow, listener);
         if let Some(run_id) = start_run_id {
-            run_renewal_coordinator(Arc::downgrade(self), self.shared.clone(), run_id);
+            run_renewal_coordinator(Arc::downgrade(self), &self.shared, run_id);
         }
     }
 }
@@ -354,6 +354,18 @@ impl Renewal {
         self.bump_and_wake();
     }
 
+    /// Cancels any running coordinator task (e.g. when [`Core`] drops) and returns it so the
+    /// caller can drop it outside the backend state lock.
+    pub(super) fn cancel(&mut self) -> Option<async_executor::Task<()>> {
+        self.renew_now = false;
+        self.retry_after_ms = None;
+        self.pending.clear();
+        self.phase = RenewPhase::Idle;
+        self.running = false;
+        self.bump_and_wake();
+        self.task.take()
+    }
+
     /// Pure decision for the coordinator loop's next step.
     fn decide(&mut self, due_ms: Option<i64>, now_ms: i64, clock_ms: i64) -> RenewDecision {
         self.watched.retain(|held| held.strong_count() > 0);
@@ -374,13 +386,14 @@ impl Renewal {
         }
         if let Some(until_ms) = self.retry_after_ms {
             let left_ms = until_ms.saturating_sub(clock_ms);
-            if left_ms > 0 {
+            if left_ms > 0 && left_ms <= KEEP_CHECK_MS {
                 self.phase = RenewPhase::Scheduled;
                 return RenewDecision::Wait {
-                    duration: Duration::from_millis(left_ms.unsigned_abs()).min(KEEP_CHECK),
+                    duration: Duration::from_millis(left_ms.unsigned_abs()),
                     signal: self.signal,
                 };
             }
+            // Elapsed or clock jumped backwards past the maximum backoff window.
             self.retry_after_ms = None;
         }
         if let Some(wait) = renew_in(due_ms, now_ms) {
@@ -428,35 +441,41 @@ impl Renewal {
 }
 
 /// Ensures `renewal.running` is never left stuck true if the coordinator task exits, cancels, or
-/// unwinds unexpectedly.
+/// unwinds unexpectedly. Holds a `Weak<Shared>` so the task never forms a strong reference cycle
+/// with `Shared -> backend -> renewal -> task`.
 struct RunningGuard {
-    shared: Arc<Shared>,
+    shared: Weak<Shared>,
     run_id: u64,
 }
 
 impl Drop for RunningGuard {
     fn drop(&mut self) {
-        let mut state = self.shared.backend_state();
-        if state.renewal.run_id == self.run_id {
-            state.renewal.phase = RenewPhase::Idle;
-            state.renewal.running = false;
+        if let Some(shared) = self.shared.upgrade() {
+            let mut state = shared.backend_state();
+            if state.renewal.run_id == self.run_id {
+                state.renewal.phase = RenewPhase::Idle;
+                state.renewal.running = false;
+            }
         }
     }
 }
 
 /// Runs the single live-watch JWT renewal coordinator task on `shared.runtime` until no watches
 /// remain, no identity is available, or the [`Core`] is dropped.
-pub(super) fn run_renewal_coordinator(core: Weak<Core>, shared: Arc<Shared>, run_id: u64) {
+pub(super) fn run_renewal_coordinator(core: Weak<Core>, shared: &Arc<Shared>, run_id: u64) {
     let runtime = shared.runtime.clone();
-    let task_shared = shared.clone();
+    let weak_shared = Arc::downgrade(shared);
+    let clock = shared.runtime.clock().clone();
     let task = runtime.spawn("convex-keep-jwt", async move {
         let _guard = RunningGuard {
-            shared: task_shared.clone(),
+            shared: weak_shared.clone(),
             run_id,
         };
-        let clock = task_shared.runtime.clock().clone();
         loop {
             let Some(strong) = core.upgrade() else {
+                return;
+            };
+            let Some(task_shared) = weak_shared.upgrade() else {
                 return;
             };
             let now_ms = strong.server_now_ms();
@@ -472,11 +491,14 @@ pub(super) fn run_renewal_coordinator(core: Weak<Core>, shared: Arc<Shared>, run
             match decision {
                 RenewDecision::Stop => return,
                 RenewDecision::Wait { duration, signal } => {
-                    // Drop the strong Core reference before sleeping so Core can be dropped.
+                    // Drop strong Core and Shared references before sleeping so Core/Shared can
+                    // drop immediately without waiting for the sleep timer.
                     drop(strong);
                     // Drain any stale wake, then recheck `signal` under lock so no wake is lost.
                     while wake_rx.try_recv().is_ok() {}
-                    if task_shared.backend_state().renewal.signal == signal {
+                    let still_same_signal = task_shared.backend_state().renewal.signal == signal;
+                    drop(task_shared);
+                    if still_same_signal {
                         let wait_ms = u64::try_from(duration.as_millis()).unwrap_or(u64::MAX);
                         futures_lite::future::or(clock.sleep(wait_ms), async {
                             #[expect(
@@ -506,6 +528,7 @@ pub(super) fn run_renewal_coordinator(core: Weak<Core>, shared: Arc<Shared>, run
                         .renewal
                         .finish(&renewed, clock.now_ms());
                     drop(strong);
+                    drop(task_shared);
                     for listener in notify {
                         tell_error(
                             listener.as_ref(),

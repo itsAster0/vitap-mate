@@ -5,13 +5,11 @@
 //! after each SAF write or delete. Logs never include file names.
 
 use std::collections::HashMap;
-use std::fs;
-use std::sync::PoisonError;
+use std::sync::{MutexGuard, PoisonError};
 
 use tracing::warn;
 
-use crate::store::write_atomic;
-use crate::{Core, traced_sync};
+use crate::{Core, Shared, traced_sync};
 use vmate_domain::foundations::docs::{
     Doc, DocIndex, DocKind, DocReconcile, DocSort, FolderFile, PendingDownload, StoredDocIndex,
     StoredSavedFile, merge_legacy_pending, saved_files_by_name,
@@ -32,117 +30,184 @@ pub(crate) struct State {
     downloads: Vec<StoredSavedFile>,
 }
 
-impl State {
-    fn ensure_index(&mut self, core: &Core) {
-        if self.index_loaded {
+impl Shared {
+    fn docs(&self) -> MutexGuard<'_, State> {
+        self.docs.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn docs_write(&self) -> MutexGuard<'_, ()> {
+        self.docs_write
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+impl Core {
+    fn ensure_index_loaded(&self) {
+        if self.shared.docs().index_loaded {
             return;
         }
-        let path = core.at(INDEX_FILE);
-        if path.is_file() {
-            match fs::read(&path) {
+        let _write = self.shared.docs_write();
+        self.ensure_index_loaded_with_write(&_write);
+    }
+
+    fn ensure_index_loaded_with_write(&self, _write: &MutexGuard<'_, ()>) {
+        if self.shared.docs().index_loaded {
+            return;
+        }
+        let path = self.at(INDEX_FILE);
+        let mut loaded = DocIndex::default();
+        if self.shared.fs.exists(&path) {
+            match self.shared.fs.read_bytes(&path) {
                 Ok(bytes) => match serde_json::from_slice::<StoredDocIndex>(&bytes) {
                     // Older versions let several be the menu; only the newest stays it.
                     Ok(stored) => {
-                        self.index.load_stored(stored);
+                        loaded.load_stored(stored);
                     }
                     Err(error) => warn!(file = INDEX_FILE, %error, "docs index unreadable"),
                 },
                 Err(error) => warn!(file = INDEX_FILE, %error, "docs index unreadable"),
             }
         }
-        self.index_loaded = true;
+        let mut state = self.shared.docs();
+        if !state.index_loaded {
+            state.index = loaded;
+            state.index_loaded = true;
+        }
     }
 
-    fn save_index(&self, core: &Core) {
-        let stored = self.index.to_stored();
-        let path = core.at(INDEX_FILE);
-        if let Some(parent) = path.parent()
-            && let Err(error) = fs::create_dir_all(parent)
-        {
-            warn!(file = INDEX_FILE, %error, "docs dir not created");
+    fn persist_index(&self, index: &DocIndex) -> Result<(), CoreError> {
+        let stored = index.to_stored();
+        let path = self.at(INDEX_FILE);
+        if let Some(parent) = path.parent() {
+            self.shared.fs.create_dir_all(parent)?;
+        }
+        let bytes = serde_json::to_vec(&stored).map_err(|error| CoreError::Other {
+            reason: error.to_string(),
+        })?;
+        self.shared.fs.write_atomic(&path, &bytes)?;
+        Ok(())
+    }
+
+    /// Serializes an index mutation under `docs_write`, persists `index.json` BEFORE mutating
+    /// in-memory state (outside `Shared::docs`), and pushes the updated docs to the shell when
+    /// `push` is true. On disk failure (`ENOSPC`/crash), in-memory state stays unchanged.
+    fn mutate_index<R>(
+        &self,
+        push: bool,
+        change: impl FnOnce(&mut DocIndex) -> (bool, R),
+    ) -> Result<(Vec<Doc>, R), CoreError> {
+        let _write = self.shared.docs_write();
+        self.ensure_index_loaded_with_write(&_write);
+        let mut next = self.shared.docs().index.clone();
+        let (changed, out) = change(&mut next);
+        if !changed {
+            let docs = self.shared.docs().index.docs().to_vec();
+            return Ok((docs, out));
+        }
+        if let Err(error) = self.persist_index(&next) {
+            warn!(file = INDEX_FILE, %error, "docs index not saved");
+            return Err(error);
+        }
+        let docs = {
+            let mut state = self.shared.docs();
+            state.index = next;
+            state.index.docs().to_vec()
+        };
+        drop(_write);
+        if push {
+            self.events.shell.set_docs(docs.clone());
+        }
+        Ok((docs, out))
+    }
+
+    fn current_docs(&self) -> Vec<Doc> {
+        self.ensure_index_loaded();
+        self.shared.docs().index.docs().to_vec()
+    }
+
+    fn ensure_downloads_loaded(&self) {
+        if self.shared.docs().downloads_loaded {
             return;
         }
-        match serde_json::to_vec(&stored) {
-            Ok(bytes) => {
-                if let Err(error) = write_atomic(&path, &bytes) {
-                    warn!(file = INDEX_FILE, %error, "docs index not saved");
-                }
-            }
-            Err(error) => warn!(file = INDEX_FILE, %error, "docs index not serialized"),
-        }
+        let _write = self.shared.docs_write();
+        self.ensure_downloads_loaded_with_write(&_write);
     }
 
-    fn save_and_push_index(&self, core: &Core) {
-        self.save_index(core);
-        core.events.shell.set_docs(self.index.docs().to_vec());
-    }
-
-    fn ensure_downloads(&mut self, core: &Core) {
-        if self.downloads_loaded {
+    fn ensure_downloads_loaded_with_write(&self, _write: &MutexGuard<'_, ()>) {
+        if self.shared.docs().downloads_loaded {
             return;
         }
-        let path = core.at(DOWNLOADS_FILE);
-        if path.is_file() {
-            match fs::read(&path) {
+        let path = self.at(DOWNLOADS_FILE);
+        let mut loaded = Vec::new();
+        if self.shared.fs.exists(&path) {
+            match self.shared.fs.read_bytes(&path) {
                 Ok(bytes) => match serde_json::from_slice::<Vec<StoredSavedFile>>(&bytes) {
-                    Ok(files) => self.downloads = files,
+                    Ok(files) => loaded = files,
                     Err(error) => warn!(file = DOWNLOADS_FILE, %error, "saved files unreadable"),
                 },
                 Err(error) => warn!(file = DOWNLOADS_FILE, %error, "saved files unreadable"),
             }
         }
-        self.downloads_loaded = true;
+        let mut state = self.shared.docs();
+        if !state.downloads_loaded {
+            state.downloads = loaded;
+            state.downloads_loaded = true;
+        }
     }
 
-    fn save_downloads(&self, core: &Core) -> Result<(), CoreError> {
-        let path = core.at(DOWNLOADS_FILE);
+    fn persist_downloads(&self, downloads: &[StoredSavedFile]) -> Result<(), CoreError> {
+        let path = self.at(DOWNLOADS_FILE);
         if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent)?;
+            self.shared.fs.create_dir_all(parent)?;
         }
-        let bytes = serde_json::to_vec(&self.downloads).map_err(|error| CoreError::Other {
+        let bytes = serde_json::to_vec(downloads).map_err(|error| CoreError::Other {
             reason: error.to_string(),
         })?;
-        write_atomic(&path, &bytes)?;
+        self.shared.fs.write_atomic(&path, &bytes)?;
         Ok(())
     }
-}
 
-impl Core {
+    /// Serializes a downloads mutation under `docs_write` and persists `downloads.json` BEFORE
+    /// updating in-memory state.
+    fn mutate_downloads(
+        &self,
+        load_first: bool,
+        change: impl FnOnce(&mut Vec<StoredSavedFile>),
+    ) -> Result<(), CoreError> {
+        let _write = self.shared.docs_write();
+        if load_first {
+            self.ensure_downloads_loaded_with_write(&_write);
+        }
+        let mut next = if load_first {
+            self.shared.docs().downloads.clone()
+        } else {
+            Vec::new()
+        };
+        change(&mut next);
+        self.persist_downloads(&next)?;
+        let mut state = self.shared.docs();
+        state.downloads = next;
+        state.downloads_loaded = true;
+        Ok(())
+    }
+
     /// Loads the Docs index if needed and pushes it into [`crate::shell::ShellHub`].
     pub(crate) fn push_docs(&self) {
-        let mut state = self
-            .shared
-            .docs
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        state.ensure_index(self);
-        self.events.shell.set_docs(state.index.docs().to_vec());
+        let docs = self.current_docs();
+        self.events.shell.set_docs(docs);
     }
 
     /// Every document in the Docs index, in saved order.
     pub fn docs(&self, flow: String) -> Vec<Doc> {
-        traced_sync("docs", &flow, || {
-            let mut state = self
-                .shared
-                .docs
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner);
-            state.ensure_index(self);
-            Ok(state.index.docs().to_vec())
-        })
-        .unwrap_or_default()
+        traced_sync("docs", &flow, || Ok(self.current_docs())).unwrap_or_default()
     }
 
     /// The library's saved sort option.
     pub fn docs_sort(&self, flow: String) -> DocSort {
         traced_sync("docs_sort", &flow, || {
-            let mut state = self
-                .shared
-                .docs
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner);
-            state.ensure_index(self);
-            Ok(state.index.sort())
+            self.ensure_index_loaded();
+            Ok(self.shared.docs().index.sort())
         })
         .unwrap_or_default()
     }
@@ -154,14 +219,10 @@ impl Core {
             reason = "traced_sync already logs the error"
         )]
         let _ = traced_sync("docs_sort_set", &flow, || {
-            let mut state = self
-                .shared
-                .docs
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner);
-            state.ensure_index(self);
-            state.index.set_sort(sort);
-            state.save_index(self);
+            self.mutate_index(false, |index| {
+                index.set_sort(sort);
+                (true, ())
+            })?;
             Ok(())
         });
     }
@@ -175,13 +236,8 @@ impl Core {
         kind: Option<DocKind>,
     ) -> Vec<Doc> {
         traced_sync("docs_query", &flow, || {
-            let mut state = self
-                .shared
-                .docs
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner);
-            state.ensure_index(self);
-            Ok(state.index.query(sort, &query, kind))
+            self.ensure_index_loaded();
+            Ok(self.shared.docs().index.query(sort, &query, kind))
         })
         .unwrap_or_default()
     }
@@ -189,101 +245,61 @@ impl Core {
     /// Adds or replaces `doc` (matching by id or non-empty uri) and persists `index.json`.
     pub fn doc_add(&self, flow: String, doc: Doc) -> Vec<Doc> {
         traced_sync("doc_add", &flow, || {
-            let mut state = self
-                .shared
-                .docs
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner);
-            state.ensure_index(self);
-            state.index.add(doc);
-            state.save_and_push_index(self);
-            Ok(state.index.docs().to_vec())
+            let (docs, ()) = self.mutate_index(true, |index| {
+                index.add(doc);
+                (true, ())
+            })?;
+            Ok(docs)
         })
-        .unwrap_or_default()
+        .unwrap_or_else(|_| self.current_docs())
     }
 
     /// Renames `id` to trimmed `name` (blank keeps the old name).
     pub fn doc_rename(&self, flow: String, id: String, name: String) -> Vec<Doc> {
         traced_sync("doc_rename", &flow, || {
-            let mut state = self
-                .shared
-                .docs
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner);
-            state.ensure_index(self);
-            if state.index.rename(&id, &name) {
-                state.save_and_push_index(self);
-            }
-            Ok(state.index.docs().to_vec())
+            let (docs, ()) = self.mutate_index(true, |index| (index.rename(&id, &name), ()))?;
+            Ok(docs)
         })
-        .unwrap_or_default()
+        .unwrap_or_else(|_| self.current_docs())
     }
 
     /// Marks `id` as the mess menu, the only one (the others stay plain files), or unmarks it.
     pub fn doc_set_mess_menu(&self, flow: String, id: String, on: bool) -> Vec<Doc> {
         traced_sync("doc_set_mess_menu", &flow, || {
-            let mut state = self
-                .shared
-                .docs
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner);
-            state.ensure_index(self);
-            if state.index.set_mess_menu(&id, on) {
-                state.save_and_push_index(self);
-            }
-            Ok(state.index.docs().to_vec())
+            let (docs, ()) = self.mutate_index(true, |index| (index.set_mess_menu(&id, on), ()))?;
+            Ok(docs)
         })
-        .unwrap_or_default()
+        .unwrap_or_else(|_| self.current_docs())
     }
 
     /// Records `now_ms` as when `id` was last opened.
     pub fn doc_opened(&self, flow: String, id: String, now_ms: i64) -> Vec<Doc> {
         traced_sync("doc_opened", &flow, || {
-            let mut state = self
-                .shared
-                .docs
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner);
-            state.ensure_index(self);
-            if state.index.mark_opened(&id, now_ms) {
-                state.save_and_push_index(self);
-            }
-            Ok(state.index.docs().to_vec())
+            let (docs, ()) =
+                self.mutate_index(true, |index| (index.mark_opened(&id, now_ms), ()))?;
+            Ok(docs)
         })
-        .unwrap_or_default()
+        .unwrap_or_else(|_| self.current_docs())
     }
 
     /// Saves viewer `page` and `zoom` for `id`.
     pub fn doc_save_view(&self, flow: String, id: String, page: i32, zoom: f64) -> Vec<Doc> {
         traced_sync("doc_save_view", &flow, || {
-            let mut state = self
-                .shared
-                .docs
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner);
-            state.ensure_index(self);
-            if state.index.save_view(&id, page, zoom) {
-                state.save_and_push_index(self);
-            }
-            Ok(state.index.docs().to_vec())
+            let (docs, ()) =
+                self.mutate_index(true, |index| (index.save_view(&id, page, zoom), ()))?;
+            Ok(docs)
         })
-        .unwrap_or_default()
+        .unwrap_or_else(|_| self.current_docs())
     }
 
     /// Removes `id` from the index, persists `index.json`, and returns the removed [`Doc`].
     pub fn doc_remove(&self, flow: String, id: String) -> Option<Doc> {
         traced_sync("doc_remove", &flow, || {
-            let mut state = self
-                .shared
-                .docs
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner);
-            state.ensure_index(self);
-            let Some(removed) = state.index.remove(&id) else {
-                return Ok(None);
-            };
-            state.save_and_push_index(self);
-            Ok(Some(removed))
+            let (_, removed) = self.mutate_index(true, |index| {
+                let removed = index.remove(&id);
+                (removed.is_some(), removed)
+            })?;
+            Ok(removed)
         })
         .ok()
         .flatten()
@@ -292,13 +308,8 @@ impl Core {
     /// The mess menu in use ([`active_mess_menu`]).
     pub fn docs_active_mess_menu(&self, flow: String) -> Option<Doc> {
         traced_sync("docs_active_mess_menu", &flow, || {
-            let mut state = self
-                .shared
-                .docs
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner);
-            state.ensure_index(self);
-            Ok(state.index.active_mess_menu())
+            self.ensure_index_loaded();
+            Ok(self.shared.docs().index.active_mess_menu())
         })
         .ok()
         .flatten()
@@ -307,34 +318,26 @@ impl Core {
     /// Remaps document URIs after a download-folder move (`old_uri -> new_uri`).
     pub fn docs_remap(&self, flow: String, moves: HashMap<String, String>) -> Vec<Doc> {
         traced_sync("docs_remap", &flow, || {
-            let mut state = self
-                .shared
-                .docs
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner);
-            state.ensure_index(self);
-            // Saved whether or not a URI moved, as before.
-            state.index.remap(&moves);
-            state.save_and_push_index(self);
-            Ok(state.index.docs().to_vec())
+            let (docs, ()) = self.mutate_index(true, |index| {
+                // Saved whether or not a URI moved, as before.
+                index.remap(&moves);
+                (true, ())
+            })?;
+            Ok(docs)
         })
-        .unwrap_or_default()
+        .unwrap_or_else(|_| self.current_docs())
     }
 
     /// Replaces the entire list (used after one-time migration out of app storage).
     pub fn docs_replace_all(&self, flow: String, docs: Vec<Doc>) -> Vec<Doc> {
         traced_sync("docs_replace_all", &flow, || {
-            let mut state = self
-                .shared
-                .docs
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner);
-            state.ensure_index(self);
-            state.index.replace_all(docs);
-            state.save_and_push_index(self);
-            Ok(state.index.docs().to_vec())
+            let (docs, ()) = self.mutate_index(true, |index| {
+                index.replace_all(docs);
+                (true, ())
+            })?;
+            Ok(docs)
         })
-        .unwrap_or_default()
+        .unwrap_or_else(|_| self.current_docs())
     }
 
     /// Catches up with external edits in the download folder: removes deleted files, matches
@@ -346,22 +349,15 @@ impl Core {
         now_ms: i64,
     ) -> DocReconcile {
         traced_sync("docs_reconcile", &flow, || {
-            let mut state = self
-                .shared
-                .docs
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner);
-            state.ensure_index(self);
-
-            let reconciled = state.index.reconcile(&files, now_ms);
-            if reconciled.changed {
-                state.save_and_push_index(self);
-            }
+            let (_, reconciled) = self.mutate_index(true, |index| {
+                let reconciled = index.reconcile(&files, now_ms);
+                (reconciled.changed, reconciled)
+            })?;
             Ok(reconciled)
         })
         .unwrap_or_else(|_| DocReconcile {
             changed: false,
-            docs: Vec::new(),
+            docs: self.current_docs(),
             removed: 0,
             renamed: 0,
             added: 0,
@@ -396,7 +392,7 @@ impl Core {
     /// `"downloads"` SharedPreferences needed).
     pub fn downloads_needs_import(&self, flow: String) -> bool {
         traced_sync("downloads_needs_import", &flow, || {
-            Ok(!self.at(DOWNLOADS_FILE).is_file())
+            Ok(!self.shared.fs.exists(&self.at(DOWNLOADS_FILE)))
         })
         .unwrap_or(false)
     }
@@ -408,18 +404,7 @@ impl Core {
         files: Vec<StoredSavedFile>,
     ) -> Result<(), CoreError> {
         traced_sync("downloads_import", &flow, || {
-            let mut state = self
-                .shared
-                .docs
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner);
-            let prev = std::mem::replace(&mut state.downloads, files);
-            if let Err(error) = state.save_downloads(self) {
-                state.downloads = prev;
-                return Err(error);
-            }
-            state.downloads_loaded = true;
-            Ok(())
+            self.mutate_downloads(false, |downloads| *downloads = files)
         })
     }
 
@@ -430,14 +415,9 @@ impl Core {
             reason = "traced_sync already logs the error"
         )]
         let _ = traced_sync("downloads_saved", &flow, || {
-            let mut state = self
-                .shared
-                .docs
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner);
-            state.ensure_downloads(self);
-            state.downloads.push(StoredSavedFile { uri, name, mime });
-            if let Err(error) = state.save_downloads(self) {
+            if let Err(error) = self.mutate_downloads(true, |downloads| {
+                downloads.push(StoredSavedFile { uri, name, mime });
+            }) {
                 warn!(file = DOWNLOADS_FILE, %error, "saved files not saved");
             }
             Ok(())
@@ -451,18 +431,13 @@ impl Core {
             reason = "traced_sync already logs the error"
         )]
         let _ = traced_sync("downloads_moved", &flow, || {
-            let mut state = self
-                .shared
-                .docs
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner);
-            state.ensure_downloads(self);
-            for file in &mut state.downloads {
-                if file.uri == old_uri {
-                    file.uri = new_uri.clone();
+            if let Err(error) = self.mutate_downloads(true, |downloads| {
+                for file in downloads {
+                    if file.uri == old_uri {
+                        file.uri = new_uri.clone();
+                    }
                 }
-            }
-            if let Err(error) = state.save_downloads(self) {
+            }) {
                 warn!(file = DOWNLOADS_FILE, %error, "saved files not saved");
             }
             Ok(())
@@ -476,14 +451,9 @@ impl Core {
             reason = "traced_sync already logs the error"
         )]
         let _ = traced_sync("downloads_forget", &flow, || {
-            let mut state = self
-                .shared
-                .docs
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner);
-            state.ensure_downloads(self);
-            state.downloads.retain(|f| f.uri != uri);
-            if let Err(error) = state.save_downloads(self) {
+            if let Err(error) = self.mutate_downloads(true, |downloads| {
+                downloads.retain(|f| f.uri != uri);
+            }) {
                 warn!(file = DOWNLOADS_FILE, %error, "saved files not saved");
             }
             Ok(())
@@ -493,13 +463,8 @@ impl Core {
     /// All tracked saved files, in saved order, for folder moves.
     pub fn downloads_saved_list(&self, flow: String) -> Vec<StoredSavedFile> {
         traced_sync("downloads_saved_list", &flow, || {
-            let mut state = self
-                .shared
-                .docs
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner);
-            state.ensure_downloads(self);
-            Ok(state.downloads.clone())
+            self.ensure_downloads_loaded();
+            Ok(self.shared.docs().downloads.clone())
         })
         .unwrap_or_default()
     }
@@ -507,13 +472,8 @@ impl Core {
     /// What the app saved, by file name → URI (the newest when a name repeats).
     pub fn downloads_saved_by_name(&self, flow: String) -> HashMap<String, String> {
         traced_sync("downloads_saved_by_name", &flow, || {
-            let mut state = self
-                .shared
-                .docs
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner);
-            state.ensure_downloads(self);
-            Ok(saved_files_by_name(&state.downloads))
+            self.ensure_downloads_loaded();
+            Ok(saved_files_by_name(&self.shared.docs().downloads))
         })
         .unwrap_or_default()
     }
@@ -526,17 +486,16 @@ impl Core {
         change: impl FnOnce(&mut Vec<PendingDownload>),
     ) -> Vec<PendingDownload> {
         traced_sync("docs_pending", flow, || {
-            let _one = self
-                .shared
-                .docs
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner);
-            let mut pending: Vec<PendingDownload> = self.read(PENDING_FILE).unwrap_or_default();
-            let before = pending.clone();
+            let _write = self.shared.docs_write();
+            let before: Vec<PendingDownload> = self.read(PENDING_FILE).unwrap_or_default();
+            let mut pending = before.clone();
             change(&mut pending);
             if pending != before {
-                fs::create_dir_all(self.at("docs"))?;
-                self.write_plain(PENDING_FILE, &pending);
+                self.shared.fs.create_dir_all(&self.at("docs"))?;
+                if let Err(error) = self.try_write_plain(PENDING_FILE, &pending) {
+                    warn!(file = PENDING_FILE, %error, "pending downloads not saved");
+                    return Ok(before);
+                }
             }
             Ok(pending)
         })

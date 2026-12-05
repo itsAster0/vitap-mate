@@ -736,7 +736,7 @@ async fn fresh_session_skips_sign_in() {
     let (base, logins) = login_vtop(false).await;
     let (core, slot, dir) = core_signed_in_ago(base, "skip", 60);
     core.ensure_fresh_session("f".into(), 900).await.unwrap();
-    assert_eq!(logins.load(std::sync::atomic::Ordering::SeqCst), 0);
+    assert_eq!(logins.load(Ordering::SeqCst), 0);
     assert_eq!(slot.read().await.logins, 0);
     let _ = fs::remove_dir_all(&dir);
 }
@@ -747,7 +747,7 @@ async fn stale_session_signs_in_again() {
     let (core, slot, dir) = core_signed_in_ago(base, "stale", 1000);
     let before = core.shared.unix_now().unsigned_abs();
     core.ensure_fresh_session("f".into(), 900).await.unwrap();
-    assert_eq!(logins.load(std::sync::atomic::Ordering::SeqCst), 1);
+    assert_eq!(logins.load(Ordering::SeqCst), 1);
     let session = slot.read().await;
     assert_eq!(session.logins, 1);
     assert!(session.client.session_state().logged_in_at.unwrap() >= before);
@@ -764,7 +764,7 @@ async fn stale_session_needing_otp_returns_otp_required() {
         matches!(result, Err(CoreError::OtpRequired { .. })),
         "{result:?}"
     );
-    assert_eq!(logins.load(std::sync::atomic::Ordering::SeqCst), 1);
+    assert_eq!(logins.load(Ordering::SeqCst), 1);
     assert!(slot.read().await.is_awaiting_otp());
     let _ = fs::remove_dir_all(&dir);
 }

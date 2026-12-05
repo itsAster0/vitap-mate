@@ -99,6 +99,7 @@ impl Activity {
                 return;
             }
             let (tx, rx) = oneshot::channel();
+            tracker.idle_waiters.retain(|w| !w.is_canceled());
             tracker.idle_waiters.push(tx);
             rx
         };

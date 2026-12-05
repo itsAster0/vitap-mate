@@ -164,7 +164,7 @@ impl Core {
         args: &[(&str, &str)],
         data: &impl Serialize,
     ) {
-        if !dev::debuggable(&self.shared) || !self.at(RECORD).is_file() {
+        if !dev::debuggable(&self.shared) || !self.shared.fs.exists(&self.at(RECORD)) {
             return;
         }
         let _lock = self

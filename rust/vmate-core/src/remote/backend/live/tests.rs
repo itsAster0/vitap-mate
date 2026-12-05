@@ -130,3 +130,71 @@ fn live_errors_say_what_the_app_does_next() {
         }
     );
 }
+
+#[test]
+fn backwards_clock_jump_does_not_wedge_proactive_renewal() {
+    let mut renewal = Renewal::default();
+    let held = Arc::new(());
+    assert!(renewal.watch(&held, "f.clock").is_some());
+
+    // Simulate a transient failure at T = 10_000_000 ms (sets retry_after_ms = T + 30_000).
+    let t0 = 10_000_000_i64;
+    let (stop, notify) = renewal.finish(&Err(CoreError::Offline), t0);
+    assert!(!stop);
+    assert!(notify.is_empty());
+
+    // Normal forward progress within KEEP_CHECK_MS still waits for the remaining backoff.
+    assert!(matches!(
+        renewal.decide(None, t0 + 10_000, t0 + 10_000),
+        RenewDecision::Wait { duration, .. } if duration == Duration::from_millis(20_000)
+    ));
+
+    // Clock jumps backwards by 2 hours: left_ms > KEEP_CHECK_MS resets retry_after_ms instead of
+    // stalling renewals for 2 hours.
+    let jumped_back = t0 - 2 * 3_600_000;
+    assert_eq!(
+        renewal.decide(None, jumped_back, jumped_back),
+        RenewDecision::Run {
+            flow: "f.clock".into()
+        }
+    );
+    assert!(renewal.retry_after_ms.is_none());
+}
+
+#[test]
+fn dropping_core_releases_shared_while_renewal_coordinator_is_sleeping() {
+    let fs = Arc::new(crate::store::fs::InMemoryFs::new());
+    let clock = Arc::new(crate::runtime::ManualClock::at(10_000));
+    let core = Core::open_simulated("/sim", fs, clock).unwrap();
+    let weak_shared = Arc::downgrade(&core.shared);
+
+    // Start the renewal coordinator sleeping on a watch with a far-future JWT due time.
+    let held = Arc::new(());
+    let run_id = {
+        let mut state = core.shared.backend_state();
+        let _ = state.auth.on_issued(
+            super::super::auth::GrantKind::Refresh,
+            "https://test",
+            "22BCE0001",
+            "jwt-test".into(),
+            10_000_000,
+            None,
+        );
+        state.renewal.watch(&held, "f.leak")
+    };
+    let run_id = run_id.expect("first watch starts renewal coordinator");
+    run_renewal_coordinator(Arc::downgrade(&core), &core.shared, run_id);
+
+    // Pump simulated runtime so the coordinator enters its 30s sleep.
+    let _ = core.shared.runtime.step_all();
+    assert!(core.shared.backend_state().renewal.running);
+
+    // Dropping Core (even while `held` is still alive and without advancing the clock) must
+    // immediately cancel the task and drop `Shared` (no Arc<Shared> cycle).
+    drop(core);
+    assert!(
+        weak_shared.upgrade().is_none(),
+        "Shared leaked after Core drop while renewal coordinator was sleeping"
+    );
+    drop(held);
+}

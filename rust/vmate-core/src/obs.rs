@@ -392,7 +392,23 @@ fn emit(sink: &dyn LogSink, level: &str, src: &str, msg: &str, fields: Map<Strin
     // Logging never breaks the app: a full disk only loses lines.
     if log.bytes_written > MAX_BYTES {
         let rolled = log.path.with_extension("jsonl.1");
-        if fs::rename(&log.path, &rolled).is_ok() {
+        let rotated = match fs::rename(&log.path, &rolled) {
+            Ok(()) => true,
+            // If `app.jsonl` (or its directory) was deleted externally, recreate it cleanly
+            // instead of failing rotation on every write forever.
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                if let Some(parent) = log.path.parent() {
+                    #[expect(
+                        clippy::let_underscore_must_use,
+                        reason = "a failed mkdir shows up on File::create below"
+                    )]
+                    let _ = fs::create_dir_all(parent);
+                }
+                true
+            }
+            Err(_) => false,
+        };
+        if rotated {
             match File::create(&log.path) {
                 Ok(file) => {
                     log.file = file;

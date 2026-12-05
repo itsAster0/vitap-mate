@@ -11,6 +11,7 @@
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 
 use tracing::info;
+use vtop_client::VtopClock;
 use vtop_client::session::{CookieStore, ResettableJar};
 
 use crate::host::CookiePort;
@@ -73,9 +74,12 @@ impl std::fmt::Debug for SessionCookies {
 }
 
 impl SessionCookies {
-    /// A session's cookies before it is installed: a jar of its own.
-    pub(crate) fn new() -> Arc<Self> {
-        Arc::new(Self(Mutex::new(Place::Own(ResettableJar::default()))))
+    /// A session's cookies before it is installed: a jar of its own, driven by `clock` so
+    /// simulated tests never fall back to `SystemClock`.
+    pub(crate) fn new(clock: Arc<dyn VtopClock>) -> Arc<Self> {
+        Arc::new(Self(Mutex::new(Place::Own(ResettableJar::with_clock(
+            clock,
+        )))))
     }
 
     /// Makes this the session in the shared store; the one before sees no cookies from now on.

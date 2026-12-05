@@ -328,6 +328,12 @@ struct QueuedSnapshot {
     snapshot: PageSnapshot,
 }
 
+struct Watching {
+    generation: u64,
+    flow: String,
+    user: bool,
+}
+
 struct WatchState {
     status: PageStatus,
     /// Last `(semester, updated_at)` whose [`PageContent`] was delivered to the listener.
@@ -336,8 +342,11 @@ struct WatchState {
     seq: u64,
     /// Snapshots waiting for the single delivery task, in strict transition order.
     pending: VecDeque<QueuedSnapshot>,
-    /// While this watch is driving status events for an active [`Flight`] run: `(run.flow, user)`.
-    watching_flow: Option<(String, bool)>,
+    /// Monotonic generation stamped on each new driver so a superseded driver cannot clobber a
+    /// newer driver's status after returning from an unlocked cache read.
+    watching_gen: u64,
+    /// While this watch is driving status events for an active [`Flight`] run.
+    watching_flow: Option<Watching>,
     tasks: Vec<async_executor::Task<()>>,
     shown: bool,
     closed: bool,
@@ -550,6 +559,7 @@ impl PageWatch {
                 delivered: None,
                 seq: 0,
                 pending: VecDeque::new(),
+                watching_gen: 0,
                 watching_flow: None,
                 tasks: Vec::new(),
                 shown: false,
@@ -778,32 +788,32 @@ impl PageWatch {
             if state.closed {
                 return Ok(());
             }
-            match &mut state.watching_flow {
-                Some((active_flow, asked)) if *active_flow == run.flow => {
-                    *asked |= user;
-                    None
-                }
-                slot => {
-                    *slot = Some((run.flow.clone(), user));
-                    let what = if matches!(state.status, PageStatus::Ready { .. }) {
-                        "refreshing"
-                    } else {
-                        "fetching"
-                    };
-                    state.status = next(state.status.clone(), PageEvent::FetchStarted);
-                    let status = state.status.clone();
-                    self.enqueue(&mut state, status.clone(), None, None);
-                    Some((what, status))
-                }
+            if let Some(active) = &mut state.watching_flow
+                && run.joined
+                && active.flow == run.flow
+            {
+                active.user |= user;
+                None
+            } else {
+                state.watching_gen = state.watching_gen.saturating_add(1);
+                let generation = state.watching_gen;
+                state.watching_flow = Some(Watching {
+                    generation,
+                    flow: run.flow.clone(),
+                    user,
+                });
+                let what = if matches!(state.status, PageStatus::Ready { .. }) {
+                    "refreshing"
+                } else {
+                    "fetching"
+                };
+                state.status = next(state.status.clone(), PageEvent::FetchStarted);
+                let status = state.status.clone();
+                self.enqueue(&mut state, status.clone(), None, None);
+                Some((generation, what, status))
             }
         };
-        let driver = if let Some((what, status)) = started_line {
-            self.write_line(what, flow, &status, &[("trigger", trigger.to_owned())]);
-            true
-        } else {
-            false
-        };
-        if !driver {
+        let Some((watching_gen, what, status)) = started_line else {
             self.log(
                 "join",
                 flow,
@@ -821,10 +831,11 @@ impl PageWatch {
                 Some(Err(FlightError::Failed(error))) => Err(error),
                 _ => Ok(()),
             };
-        }
+        };
+        self.write_line(what, flow, &status, &[("trigger", trigger.to_owned())]);
         let _guard = WatchingGuard {
             watch: self,
-            flow: run.flow.clone(),
+            generation: watching_gen,
         };
         if run.joined {
             let extra = [
@@ -848,21 +859,10 @@ impl PageWatch {
         let Some(outcome) = outcome else {
             return Ok(());
         };
-        let asked = {
-            let mut state = self.lock();
-            match &state.watching_flow {
-                Some((active_flow, asked)) if *active_flow == run.flow => {
-                    let asked = *asked;
-                    state.watching_flow = None;
-                    asked
-                }
-                _ => user,
-            }
-        };
         match outcome {
             Ok(()) => {
-                // When we joined another caller (sync, sweep, history sync), our download did
-                // not run, so read what that caller saved to disk outside the state lock.
+                // Keep `watching_flow` stamped across the unlocked disk read so we can atomically
+                // verify ownership and apply the terminal event inside one critical section.
                 let semester = self.fetcher.selected_semester();
                 let fetched = got
                     .lock()
@@ -872,62 +872,79 @@ impl PageWatch {
                         self.fetcher
                             .cached_page_with_content(&self.page, &self.item, &run.flow)
                     });
-                if let Some((data, content)) = fetched {
+                let fetched = fetched.map(|(data, content)| {
                     let content = content.or_else(|| {
                         self.fetcher
                             .cached_content(&self.page, &self.item, &run.flow)
                     });
-                    let event = PageEvent::FetchSucceeded {
-                        data,
-                        flow: run.flow.clone(),
-                    };
-                    self.on_with_content(event, "fresh", flow, &[], semester, content);
-                } else {
-                    self.on(
-                        PageEvent::FetchDropped {
-                            flow: run.flow.clone(),
+                    (data, content)
+                });
+                let run_flow = run.flow;
+                self.finish_driver(watching_gen, flow, move |_state, _asked| match fetched {
+                    Some((data, content)) => (
+                        PageEvent::FetchSucceeded {
+                            data,
+                            flow: run_flow,
                         },
+                        "fresh",
+                        Vec::new(),
+                        semester,
+                        content,
+                    ),
+                    None => (
+                        PageEvent::FetchDropped { flow: run_flow },
                         "dropped",
-                        flow,
-                        &[],
-                    );
-                }
+                        Vec::new(),
+                        None,
+                        None,
+                    ),
+                });
                 Ok(())
             }
             Err(FlightError::Cancelled) => {
-                self.on(
-                    PageEvent::FetchCancelled { flow: run.flow },
-                    "cancelled",
-                    flow,
-                    &[],
-                );
+                let run_flow = run.flow;
+                self.finish_driver(watching_gen, flow, move |_state, _asked| {
+                    (
+                        PageEvent::FetchCancelled { flow: run_flow },
+                        "cancelled",
+                        Vec::new(),
+                        None,
+                        None,
+                    )
+                });
                 Ok(())
             }
             // Waited off screen past QueueDrop: the cached copy stays, no problem.
             Err(FlightError::Dropped) => {
-                self.on(
-                    PageEvent::FetchDropped { flow: run.flow },
-                    "dropped",
-                    flow,
-                    &[],
-                );
+                let run_flow = run.flow;
+                self.finish_driver(watching_gen, flow, move |_state, _asked| {
+                    (
+                        PageEvent::FetchDropped { flow: run_flow },
+                        "dropped",
+                        Vec::new(),
+                        None,
+                        None,
+                    )
+                });
                 Ok(())
             }
             Err(FlightError::Failed(error)) => {
-                let problem = Problem {
-                    user_initiated: asked,
-                    ..Problem::of(&error, &run.flow, false)
-                };
-                let what = if self.is_ready() {
-                    "stale_kept"
-                } else {
-                    "failed"
-                };
-                let extra = [
-                    ("error", error.kind().to_owned()),
-                    ("user", asked.to_string()),
-                ];
-                self.on(PageEvent::FetchFailed(problem), what, flow, &extra);
+                let run_flow = run.flow;
+                let problem_base = Problem::of(&error, &run_flow, false);
+                let error_kind = error.kind().to_owned();
+                self.finish_driver(watching_gen, flow, move |state, asked| {
+                    let problem = Problem {
+                        user_initiated: asked,
+                        ..problem_base
+                    };
+                    let what = if matches!(state.status, PageStatus::Ready { .. }) {
+                        "stale_kept"
+                    } else {
+                        "failed"
+                    };
+                    let extra = vec![("error", error_kind), ("user", asked.to_string())];
+                    (PageEvent::FetchFailed(problem), what, extra, None, None)
+                });
                 Err(error)
             }
         }
@@ -1025,9 +1042,44 @@ impl PageWatch {
         }
     }
 
-    /// `event` applied, logged as `what` and queued for delivery; nothing after close.
-    fn on(&self, event: PageEvent, what: &str, flow: &str, extra: &[(&'static str, String)]) {
-        self.on_with_content(event, what, flow, extra, None, None);
+    /// Atomically clears `watching_flow` and applies the terminal event iff `watching_gen` is
+    /// still the active driver, preventing a superseded driver from overwriting a newer driver's
+    /// status after returning from an unlocked cache read.
+    fn finish_driver(
+        &self,
+        watching_gen: u64,
+        flow: &str,
+        build: impl FnOnce(
+            &WatchState,
+            bool,
+        ) -> (
+            PageEvent,
+            &'static str,
+            Vec<(&'static str, String)>,
+            Option<String>,
+            Option<PageContent>,
+        ),
+    ) {
+        let logged = {
+            let mut state = self.lock();
+            if state.closed {
+                return;
+            }
+            let Some(active) = state
+                .watching_flow
+                .take_if(|active| active.generation == watching_gen)
+            else {
+                return;
+            };
+            let (event, what, extra, semester, content) = build(&state, active.user);
+            state.status = next(state.status.clone(), event);
+            let status = state.status.clone();
+            self.enqueue(&mut state, status.clone(), semester, content);
+            Some((what, status, extra))
+        };
+        if let Some((what, status, extra)) = logged {
+            self.write_line(what, flow, &status, &extra);
+        }
     }
 
     /// `event` applied with pre-decoded `content` (read outside the lock), logged and queued.
@@ -1135,7 +1187,7 @@ impl PageWatch {
 /// Clears [`WatchState::watching_flow`] if the driver future is dropped before finishing.
 struct WatchingGuard<'a> {
     watch: &'a PageWatch,
-    flow: String,
+    generation: u64,
 }
 
 impl Drop for WatchingGuard<'_> {
@@ -1144,7 +1196,7 @@ impl Drop for WatchingGuard<'_> {
         if state
             .watching_flow
             .as_ref()
-            .is_some_and(|(active, _)| *active == self.flow)
+            .is_some_and(|active| active.generation == self.generation)
         {
             state.watching_flow = None;
         }

@@ -14,7 +14,6 @@
 
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use super::PageFetcher;
 use super::flight::RunOpts;
@@ -31,11 +30,7 @@ pub(crate) const RETRY_MS: i64 = 15 * 60_000;
 
 /// Short 8-hex flow id, matching Kotlin's `flow()`.
 pub(crate) fn flow_id() -> String {
-    use std::hash::{BuildHasher, Hasher};
-    static NEXT: AtomicU64 = AtomicU64::new(0);
-    let mut hasher = std::collections::hash_map::RandomState::new().build_hasher();
-    hasher.write_u64(NEXT.fetch_add(1, Ordering::Relaxed));
-    format!("{:08x}", hasher.finish() as u32)
+    crate::obs::mint_flow_id("sync")
 }
 
 /// Writes one structured log line into the app's log pipeline.

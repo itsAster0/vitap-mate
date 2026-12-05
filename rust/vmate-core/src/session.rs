@@ -7,7 +7,8 @@ use vtop_client::VtopError;
 use vtop_client::types::PersistedVtopSession;
 
 use crate::remote::route;
-use crate::store::account::{AccountFile, SavedPassword};
+use crate::store::account::{AccountFile, PreparedSeal, SavedPassword};
+use crate::store::cookies::SessionCookies;
 use crate::{
     ACCOUNT, Account, Core, SESSION, STUDENT_FILES, Session, Slot, demo, obs, traced, traced_sync,
 };
@@ -73,7 +74,7 @@ impl Core {
                 return self.sign_in_demo(&flow, account).await;
             }
             let mut session = Session::new(account, &self.shared)?;
-            let outcome = match session.client.login().await {
+            let outcome = match Box::pin(session.client.login()).await {
                 Ok(()) => SignIn::Done,
                 Err(VtopError::OTPRequired(message, issued_at)) => {
                     session.begin_otp(message.clone(), issued_at);
@@ -403,27 +404,31 @@ impl Core {
     }
 
     pub(crate) fn save(&self, slot: &Arc<Slot>, session: &Session) {
-        {
-            // Held to the end: a sign-out after this check waits for the writes below and
-            // forgets them; one before it leaves nothing to write.
-            let file = self.lock_account();
-            if !self.is_current(slot) {
+        // Seal password outside `locks.account` so Keystore JNI never runs while holding a lock.
+        let sealed = self.prepare_sealed(&session.account.password);
+        let should_flush = {
+            // Strict L2 (`self.slot`) → L3 (`locks.account`) order: a sign-out after this check
+            // waits for the writes below and forgets them; one before leaves nothing to write.
+            let Some(file) = self.lock_account_if_current(slot) else {
                 return;
-            }
-            self.save_held(&file, session);
+            };
+            self.save_held(&file, session, sealed)
+        };
+        if should_flush {
+            // Flush CookieManager outside `locks.account` so CookiePort JNI never runs under a lock.
+            session.cookies.flush();
         }
         self.account_changed();
         self.push_forwarding();
     }
 
-    fn save_held(&self, file: &AccountFile<'_>, session: &Session) {
+    fn save_held(&self, file: &AccountFile<'_>, session: &Session, sealed: PreparedSeal) -> bool {
         // Another student signed in over the saved one ("Sign in again"): the last one's
-        // semesters, pick and pages are not theirs.
-        if self.read_account().is_some_and(|saved| {
-            !saved
-                .username
-                .eq_ignore_ascii_case(&session.account.username)
-        }) {
+        // semesters, pick and pages are not theirs. Check `saved_username()` (no Keystore JNI).
+        if self
+            .saved_username()
+            .is_some_and(|saved| !saved.eq_ignore_ascii_case(&session.account.username))
+        {
             info!("another account signed in: cached pages and forwarding address dropped");
             self.queue_leave();
             self.schedule.cancel_all();
@@ -437,25 +442,28 @@ impl Core {
         if let Ok(regno) = session.client.registration_number() {
             account.registration_number = Some(regno);
         }
-        self.write_account_held(file, &account, session.is_password_rejected());
+        self.write_account_held(file, &account, session.is_password_rejected(), sealed);
         #[expect(
             clippy::disallowed_methods,
             reason = "saved to session.json on the phone; nothing leaves it"
         )]
         let mut saved = session.client.export_persisted_session(saved_at_ms);
-        if session.cookies.is_shared() {
-            // The shared store keeps (and saves) them.
+        let should_flush = session.cookies.is_shared();
+        if should_flush {
+            // The shared store keeps (and saves) them; flush runs after releasing `locks.account`.
             saved.cookies = None;
-            session.cookies.flush();
         }
         self.write(SESSION, &saved);
+        should_flush
     }
 
-    /// Restores `saved` into `session` (not installed yet) and makes it the shared store's
-    /// session. Without cookies in `saved`, the store's are this session's and stay; a
-    /// `session.json` from before the shared store (cookies in it) moves them there once and is
-    /// saved again without; no `saved`: the store starts empty.
-    pub(crate) fn restore(&self, session: &Session, saved: Option<PersistedVtopSession>) {
+    /// Restores `saved` into `session`'s in-memory client without calling `CookiePort` or writing
+    /// `session.json`, returning the cookie activation work for [`Core::finish_restore_cookies`].
+    pub(crate) fn restore_client_only(
+        &self,
+        session: &Session,
+        saved: Option<PersistedVtopSession>,
+    ) -> PendingCookieRestore {
         let carry = saved.as_ref().is_none_or(|saved| saved.cookies.is_some());
         if let Some(saved) = &saved {
             obs::set_regno(saved.registration_number.clone());
@@ -467,10 +475,21 @@ impl Core {
                 Err(error) => warn!(%error, "saved session not restored"),
             }
         }
-        session.cookies.activate(&self.shared.cookies, carry);
-        if let Some(mut saved) = saved
-            && saved.cookies.is_some()
-            && session.cookies.is_shared()
+        PendingCookieRestore {
+            cookies: session.cookies.clone(),
+            carry,
+            migrate: saved.filter(|saved| saved.cookies.is_some()),
+        }
+    }
+
+    /// Completes cookie activation (calling `CookiePort`) and legacy `session.json` migration
+    /// outside `self.slot`.
+    pub(crate) fn finish_restore_cookies(&self, pending: PendingCookieRestore) {
+        pending
+            .cookies
+            .activate(&self.shared.cookies, pending.carry);
+        if let Some(mut saved) = pending.migrate
+            && pending.cookies.is_shared()
         {
             saved.cookies = None;
             self.write(SESSION, &saved);
@@ -478,22 +497,37 @@ impl Core {
         }
     }
 
+    /// Restores `saved` into `session` (not installed yet) and makes it the shared store's
+    /// session. Without cookies in `saved`, the store's are this session's and stay; a
+    /// `session.json` from before the shared store (cookies in it) moves them there once and is
+    /// saved again without; no `saved`: the store starts empty.
+    pub(crate) fn restore(&self, session: &Session, saved: Option<PersistedVtopSession>) {
+        let pending = self.restore_client_only(session, saved);
+        self.finish_restore_cookies(pending);
+    }
+
     /// Saves `account`'s password over the saved account's when it's the same username
     /// (another username is another account, saved only once signed in).
     pub(crate) fn keep_accepted_password(&self, account: &Account) {
+        // Open and seal outside `locks.account` so Keystore JNI never runs under a file lock.
+        let Some(saved) = self.read_account() else {
+            return;
+        };
+        if saved.username != account.username
+            || (saved.password() == Some(account.password.expose()) && !saved.rejected)
         {
-            // Read and written under the lock: a sign-out meanwhile leaves nothing to save over.
+            return;
+        }
+        let sealed = self.prepare_sealed(&account.password);
+        {
+            // Re-check username under `locks.account`: a sign-out meanwhile leaves nothing to
+            // save over (no Keystore JNI needed for the username check).
             let file = self.lock_account();
-            let Some(saved) = self.read_account() else {
-                return;
-            };
-            if saved.username != account.username
-                || (saved.password() == Some(account.password.expose()) && !saved.rejected)
-            {
+            if self.saved_username().as_deref() != Some(account.username.as_str()) {
                 return;
             }
             info!("password accepted before the otp: saved");
-            self.write_account_held(&file, account, false);
+            self.write_account_held(&file, account, false, sealed);
         }
         self.account_changed();
         self.push_forwarding();
@@ -507,6 +541,14 @@ impl Core {
         session.mark_password_rejected();
         self.write_account_of(slot, &session.account, true);
     }
+}
+
+/// Cookie activation and optional legacy `session.json` migration deferred until after `self.slot`
+/// is released.
+pub(crate) struct PendingCookieRestore {
+    cookies: Arc<SessionCookies>,
+    carry: bool,
+    migrate: Option<PersistedVtopSession>,
 }
 
 #[cfg(test)]

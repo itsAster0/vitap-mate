@@ -5,7 +5,6 @@
 //! associated data) and the server keeps the latest box for 5 minutes, which the app reads from
 //! `mail:inbox`. Codes and mail contents are never logged.
 
-use std::fs;
 use std::sync::{Arc, PoisonError};
 
 use serde::Deserialize;
@@ -278,12 +277,12 @@ impl Core {
         })
     }
 
-    /// Saves `state`; Off removes the file. The caller holds the forwarding lock (`Locks::forwarding`).
+    /// Saves `state`; Off removes the file. The caller holds `Locks::forwarding` and calls
+    /// [`Core::push_forwarding`] AFTER releasing it (avoiding L3 → L2 inversion into `Core::slot`).
     fn store_mailbox(&self, state: &MailboxState) {
         let Some(stored) = state.stored() else {
             self.remove_file(FILE);
             self.remove_file(PROGRESS_FILE);
-            self.push_forwarding();
             return;
         };
         self.write(FILE, &stored);
@@ -293,7 +292,6 @@ impl Core {
         {
             self.write(PROGRESS_FILE, &updated);
         }
-        self.push_forwarding();
     }
 
     async fn rejoin_kept(&self, flow: &str, prove: bool) -> Result<RejoinOutcome, CoreError> {
@@ -313,47 +311,55 @@ impl Core {
 
     /// The saved state through `next`, under the forwarding lock; written only when it changed.
     fn update_mailbox(&self, next: impl FnOnce(MailboxState) -> MailboxState) -> MailboxState {
-        let _lock = self
-            .shared
-            .locks
-            .forwarding
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        let before = self.mailbox_state();
-        let after = next(before.clone());
-        if after != before {
-            self.store_mailbox(&after);
+        let (after, changed) = {
+            let _lock = self
+                .shared
+                .locks
+                .forwarding
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            let before = self.mailbox_state();
+            let after = next(before.clone());
+            let changed = after != before;
+            if changed {
+                self.store_mailbox(&after);
+            }
+            (after, changed)
+        };
+        if changed {
+            self.push_forwarding();
         }
         after
     }
 
     /// Saves the address `mail:register` gave while `slot` was signed in, unless this phone got
-    /// one meanwhile.
+    /// one meanwhile. Checks `slot` in strict L2 (`self.slot`) → L3 (`locks.forwarding`) order.
     fn save_new_mailbox(&self, slot: &Arc<Slot>, mailbox: Mailbox) -> Result<(), CoreError> {
-        let _lock = self
-            .shared
-            .locks
-            .forwarding
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        if !self.is_current(slot) {
-            // Signed out (or another student signed in) during the call: this install is on the
-            // address now, and the next student mustn't get its OTPs.
-            info!("signed out while setting up: address queued to leave");
-            self.queue_leave_of(&mailbox);
-            return Err(CoreError::NotSignedIn);
+        let saved = {
+            let Some(_lock) = self.lock_forwarding_if_current(slot) else {
+                // Signed out (or another student signed in) during the call: this install is on
+                // the address now, and the next student mustn't get its OTPs.
+                info!("signed out while setting up: address queued to leave");
+                self.queue_leave_of(&mailbox);
+                return Err(CoreError::NotSignedIn);
+            };
+            if self.mailbox_state() != MailboxState::Off {
+                info!("set up meanwhile");
+                false
+            } else {
+                // A progress file left for this id (a crash, or an older app) isn't this setup's.
+                self.remove_file(PROGRESS_FILE);
+                self.store_mailbox(&MailboxState::Joined {
+                    mailbox,
+                    setup: Setup::NEW,
+                });
+                info!("forwarding address set up");
+                true
+            }
+        };
+        if saved {
+            self.push_forwarding();
         }
-        if self.mailbox_state() != MailboxState::Off {
-            info!("set up meanwhile");
-            return Ok(());
-        }
-        // A progress file left for this id (a crash, or an older app) isn't this setup's.
-        self.remove_file(PROGRESS_FILE);
-        self.store_mailbox(&MailboxState::Joined {
-            mailbox,
-            setup: Setup::NEW,
-        });
-        info!("forwarding address set up");
         Ok(())
     }
 
@@ -511,7 +517,7 @@ impl Core {
                 clippy::let_underscore_must_use,
                 reason = "a file already gone is the goal"
             )]
-            let _ = fs::remove_file(self.at(LEAVE_FILE));
+            let _ = self.shared.fs.remove_file(&self.at(LEAVE_FILE));
         } else {
             self.write(LEAVE_FILE, &queue);
         }
@@ -620,21 +626,27 @@ impl Core {
     }
 
     fn update_progress(&self, next: impl FnOnce(&MailboxState, &mut Progress)) {
-        let _lock = self
-            .shared
-            .locks
-            .forwarding
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        let state = self.mailbox_state();
-        let Some(id) = state.id() else {
-            return;
+        let changed = {
+            let _lock = self
+                .shared
+                .locks
+                .forwarding
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            let state = self.mailbox_state();
+            let Some(id) = state.id() else {
+                return;
+            };
+            let mut progress = self.progress().for_id(id);
+            let before = progress.clone();
+            next(&state, &mut progress);
+            let changed = progress != before;
+            if changed {
+                self.write(PROGRESS_FILE, &progress);
+            }
+            changed
         };
-        let mut progress = self.progress().for_id(id);
-        let before = progress.clone();
-        next(&state, &mut progress);
-        if progress != before {
-            self.write(PROGRESS_FILE, &progress);
+        if changed {
             self.push_forwarding();
         }
     }

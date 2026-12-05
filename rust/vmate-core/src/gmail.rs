@@ -8,7 +8,6 @@
 //! mail contents and the email address are never logged.
 
 use std::collections::HashSet;
-use std::fs;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -303,7 +302,7 @@ impl Core {
                         clippy::let_underscore_must_use,
                         reason = "the sealed file may already be absent on disconnect"
                     )]
-                    let _ = fs::remove_file(self.at(SECRET_FILE));
+                    let _ = self.shared.fs.remove_file(&self.at(SECRET_FILE));
                 }
                 existing
             };

@@ -21,8 +21,10 @@
 //! 2. **Session slot** (`Core::slot`) — dropped before calling `account_changed()`,
 //!    `identity_may_have_changed()`, or `otp::Board::close_all()`.
 //! 3. **File locks** (`store::Locks`: `account` → `forwarding`; `changes`; `device`; `demo`;
-//!    `regno`; `forwarding_leave`; `SettingsStore::write_lock`) — `account` may nest `forwarding`
-//!    (`Core::forget_held`); `SettingsStore::write_lock` may nest `SettingsStore::state`.
+//!    `regno`; `forwarding_leave`; `SettingsStore::write_lock`; `Shared::consent_write`;
+//!    `Shared::docs_write`) — `account` may nest `forwarding` (`Core::forget_held`);
+//!    `SettingsStore::write_lock` may nest `SettingsStore::state`; `consent_write` may nest
+//!    `Shared::consent`; `docs_write` may nest `Shared::docs`.
 //! 4. **Cookie stores** (`store::cookies::Shared::active` → `SessionCookies`) — `active` is
 //!    dropped before locking `SessionCookies`; neither is held across `CookiePort` JNI calls.
 //! 5. **Subsystem state locks** (`Shared::backend`, `Shared::route`, `Shared::consent`,
@@ -95,6 +97,7 @@ mod web;
 #[cfg(test)]
 use std::fs;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use serde::Serialize;
@@ -214,12 +217,13 @@ impl Session {
             Username::parse(&account.username).map_err(|_| CoreError::InvalidCredentials)?;
         let password = Password::parse(account.password.expose())
             .map_err(|_| CoreError::InvalidCredentials)?;
-        let cookies = store::cookies::SessionCookies::new();
+        let clock = shared.runtime.vtop_clock();
+        let cookies = store::cookies::SessionCookies::new(clock.clone());
         let client = VtopClient::builder()
             .config(dev::vtop_config(shared))
             .transport(transport::current(shared)?)
             .cookie_store(cookies.clone())
-            .clock(shared.runtime.vtop_clock());
+            .clock(clock);
         Ok(Self {
             client: client.with_credentials(username, password)?,
             cookies,
@@ -237,7 +241,7 @@ impl Session {
         let otp = Arc::new(otp::Board::default());
         Self {
             client,
-            cookies: store::cookies::SessionCookies::new(),
+            cookies: store::cookies::SessionCookies::new(Arc::new(vtop_client::SystemClock)),
             account,
             logins: 0,
             phase: SessionPhase::Active,
@@ -368,6 +372,8 @@ struct Shared {
     backend: Mutex<remote::backend::State>,
     /// One identity fetch at a time ([`remote::backend`]): a refresh token works once.
     identity_turn: futures::lock::Mutex<()>,
+    /// Serialises `consent.json` disk writes outside [`Shared::consent`] (Level 3 → Level 5).
+    consent_write: Mutex<()>,
     consent: Mutex<remote::consent::State>,
     /// Connected apps' session requests and how far each got ([`remote::handover`]).
     handover: Mutex<vmate_domain::policy::handover_board::Board>,
@@ -408,6 +414,11 @@ struct Shared {
     sealed: store::account::Sealed,
     /// Who hears [`AccountStatus`] changes, and what it heard last.
     account_watch: Mutex<store::account::Watch>,
+    /// Bumped on every slot/account write so `account_changed` can read L2 `Core::slot` outside
+    /// L5 `account_watch` without ever publishing a stale status over a newer transition.
+    account_epoch: AtomicU64,
+    /// Serialises `docs/` disk writes outside [`Shared::docs`] (Level 3 → Level 5).
+    docs_write: Mutex<()>,
     /// The Docs index and download folder bookkeeping (`docs/`).
     docs: Mutex<docs::State>,
     /// App-wide event pushes and `app_shown` state (same `Arc` as `Core::events`).
@@ -443,6 +454,7 @@ impl Shared {
             route: Mutex::default(),
             backend: Mutex::default(),
             identity_turn: futures::lock::Mutex::default(),
+            consent_write: Mutex::default(),
             consent: Mutex::default(),
             handover: Mutex::default(),
             regno_ask: futures::lock::Mutex::default(),
@@ -466,6 +478,8 @@ impl Shared {
             decoded: store::decoded::Decoded::default(),
             sealed: store::account::Sealed::default(),
             account_watch: Mutex::default(),
+            account_epoch: AtomicU64::new(0),
+            docs_write: Mutex::default(),
             docs: Mutex::default(),
             events: Arc::default(),
             runtime,
@@ -623,17 +637,19 @@ impl Core {
         shared.otp.set_listener(events.shell.otp_listener());
         shared.runtime = runtime;
         shared.settings = Some(settings.clone());
+        let shared = Arc::new(shared);
+        let phase = teardown::Phase::for_shared(&shared);
         let core = Self {
             dir: PathBuf::from(data_dir),
             cache: PathBuf::from(cache_dir),
             slot: Mutex::new(Signed::Out),
-            shared: Arc::new(shared),
+            shared,
             schedule,
             events,
             settings,
             sync: sync::SyncState::default(),
             me: std::sync::OnceLock::new(),
-            phase: teardown::Phase::default(),
+            phase,
         };
         traced_sync("new", &flow, || {
             core.shared.fs.create_dir_all(&core.dir)?;
@@ -662,28 +678,33 @@ impl Core {
         core
     }
 
-    /// The saved account's session, restored; no password (another phone's, or the key is
-    /// gone): signed out.
-    fn restore_saved(&self) -> Result<Signed, CoreError> {
+    /// Prepares the saved account's session from disk (`SecretPort::open` runs here, outside
+    /// `self.slot`), returning the new `Signed` state and any cookie-activation work to run after
+    /// installing it.
+    fn prepare_restore_saved(
+        &self,
+    ) -> Result<(Signed, Option<session::PendingCookieRestore>), CoreError> {
         let Some(saved) = self.read_account() else {
-            return Ok(Signed::Out);
+            return Ok((Signed::Out, None));
         };
         let rejected = saved.rejected;
         let account = match saved.password {
             store::account::SavedPassword::Locked => {
-                return Ok(Signed::Locked {
-                    username: saved.username,
-                });
+                return Ok((
+                    Signed::Locked {
+                        username: saved.username,
+                    },
+                    None,
+                ));
             }
-            store::account::SavedPassword::Gone => return Ok(Signed::Out),
+            store::account::SavedPassword::Gone => return Ok((Signed::Out, None)),
             store::account::SavedPassword::Open(_) => saved.usable(),
         };
         let Some(mut account) = account else {
-            return Ok(Signed::Out);
+            return Ok((Signed::Out, None));
         };
         // An account saved before it kept the regno: this student's saved session has the one
-        // VTOP gave. Only in memory here, as this may run under the slot's lock;
-        // `Core::keep_regno` saves it after the next VTOP call.
+        // VTOP gave. Only in memory here; `Core::keep_regno` saves it after the next VTOP call.
         if account.registration_number.is_none() {
             account.registration_number = self
                 .read::<PersistedVtopSession>(SESSION)
@@ -694,11 +715,24 @@ impl Core {
         let saved = self
             .read::<PersistedVtopSession>(SESSION)
             .filter(|saved| dev::reusable(&self.shared, saved));
-        self.restore(&session, saved);
-        Ok(Signed::In {
-            username: session.account.username.clone(),
-            slot: Arc::new(RwLock::new(session)),
-        })
+        let pending = self.restore_client_only(&session, saved);
+        Ok((
+            Signed::In {
+                username: session.account.username.clone(),
+                slot: Arc::new(RwLock::new(session)),
+            },
+            Some(pending),
+        ))
+    }
+
+    /// The saved account's session, restored at startup; no password (another phone's, or the key
+    /// is gone): signed out.
+    fn restore_saved(&self) -> Result<Signed, CoreError> {
+        let (signed, pending) = self.prepare_restore_saved()?;
+        if let Some(pending) = pending {
+            self.finish_restore_cookies(pending);
+        }
+        Ok(signed)
     }
 
     /// A core on `dir` (its cache folder too), signed out, with no platform.
@@ -717,17 +751,19 @@ impl Core {
         shared.otp.set_listener(events.shell.otp_listener());
         shared.runtime = schedule.runtime.clone();
         shared.settings = Some(settings.clone());
+        let shared = Arc::new(shared);
+        let phase = teardown::Phase::for_shared(&shared);
         Self {
             cache: dir.clone(),
             dir,
             slot: Mutex::new(Signed::Out),
-            shared: Arc::new(shared),
+            shared,
             schedule,
             events,
             settings,
             sync: sync::SyncState::default(),
             me: std::sync::OnceLock::new(),
-            phase: teardown::Phase::default(),
+            phase,
         }
     }
 
@@ -746,17 +782,19 @@ impl Core {
         shared.otp.set_listener(events.shell.otp_listener());
         shared.runtime = runtime;
         shared.settings = Some(settings.clone());
+        let shared = Arc::new(shared);
+        let phase = teardown::Phase::for_shared(&shared);
         Self {
             cache: dir.clone(),
             dir,
             slot: Mutex::new(Signed::Out),
-            shared: Arc::new(shared),
+            shared,
             schedule,
             events,
             settings,
             sync: sync::SyncState::default(),
             me: std::sync::OnceLock::new(),
-            phase: teardown::Phase::default(),
+            phase,
         }
     }
 
@@ -779,17 +817,19 @@ impl Core {
         shared.otp.set_listener(events.shell.otp_listener());
         shared.runtime = runtime;
         shared.settings = Some(settings.clone());
+        let shared = Arc::new(shared);
+        let phase = teardown::Phase::for_shared(&shared);
         let core = Self {
             dir,
             cache,
             slot: Mutex::new(Signed::Out),
-            shared: Arc::new(shared),
+            shared,
             schedule,
             events,
             settings,
             sync: sync::SyncState::default(),
             me: std::sync::OnceLock::new(),
-            phase: teardown::Phase::default(),
+            phase,
         };
         core.shared.fs.create_dir_all(&core.dir)?;
         core.shared.fs.create_dir_all(&core.cache)?;
@@ -845,6 +885,7 @@ impl Core {
 
     fn put(&self, signed: Signed) {
         *self.slot.lock().unwrap_or_else(PoisonError::into_inner) = signed;
+        self.shared.account_epoch.fetch_add(1, Ordering::Release);
         // The last session's prompt (and the calls waiting on it) end with it.
         self.shared.otp.close_all();
         self.shared.identity_may_have_changed();
@@ -859,19 +900,48 @@ impl Core {
         )
     }
 
-    /// The signed-in session. A password the Keystore didn't open at start is opened again here;
-    /// when it turns out gone, the student hears they are signed out.
+    /// The signed-in session. A password the Keystore didn't open at start is opened again here
+    /// outside `self.slot` (never holding a mutex across Keystore or CookiePort JNI calls); when
+    /// it turns out gone, the student hears they are signed out.
     fn current(&self) -> Result<Arc<Slot>, CoreError> {
-        let (current, reopened) = {
+        let locked_user = {
+            let signed = self.slot.lock().unwrap_or_else(PoisonError::into_inner);
+            match &*signed {
+                Signed::In { slot, .. } => return Ok(slot.clone()),
+                Signed::Out => return Err(CoreError::NotSignedIn),
+                Signed::Locked { username } => username.clone(),
+            }
+        };
+        let (restored, pending) = self.prepare_restore_saved().unwrap_or_else(|error| {
+            warn!(%error, "saved account not restored");
+            (Signed::Out, None)
+        });
+        // Hold the brand-new slot's async write lock before publishing it so concurrent callers
+        // wait until shared cookie activation completes outside `self.slot`.
+        let new_slot = match &restored {
+            Signed::In { slot, .. } => Some(slot.clone()),
+            Signed::Locked { .. } | Signed::Out => None,
+        };
+        let hold = new_slot.as_ref().and_then(|slot| slot.try_write());
+        let (current, installed, changed) = {
             let mut signed = self.slot.lock().unwrap_or_else(PoisonError::into_inner);
-            let reopened = matches!(*signed, Signed::Locked { .. });
-            if reopened {
-                *signed = self.restore_saved().unwrap_or_else(|error| {
-                    warn!(%error, "saved account not restored");
-                    Signed::Out
-                });
-                if let Signed::In { .. } = *signed {
+            let still_locked = matches!(
+                &*signed,
+                Signed::Locked { username } if username == &locked_user
+            );
+            let mut installed = false;
+            let mut changed = false;
+            if still_locked {
+                if matches!(restored, Signed::In { .. }) {
                     info!("saved password opened on a later try");
+                    installed = true;
+                    changed = true;
+                } else if matches!(restored, Signed::Out) {
+                    changed = true;
+                }
+                *signed = restored;
+                if changed {
+                    self.shared.account_epoch.fetch_add(1, Ordering::Release);
                 }
             }
             let current = match &*signed {
@@ -879,13 +949,55 @@ impl Core {
                 Signed::Locked { .. } => Err(CoreError::PasswordLocked),
                 Signed::Out => Err(CoreError::NotSignedIn),
             };
-            (current, reopened)
+            (current, installed, changed)
         };
+        if installed && let Some(pending) = pending {
+            self.finish_restore_cookies(pending);
+        }
+        drop(hold);
         // Outside the slot's lock: the status reads it.
-        if reopened {
+        if changed {
             self.account_changed();
         }
         current
+    }
+
+    /// Acquires `locks.account` iff `slot` is still the active signed-in session, preserving
+    /// strict L2 (`self.slot`) → L3 (`locks.account`) lock order, then releases `self.slot`
+    /// immediately so no disk I/O runs while holding `self.slot`.
+    fn lock_account_if_current(&self, slot: &Arc<Slot>) -> Option<store::account::AccountFile<'_>> {
+        let signed = self.slot.lock().unwrap_or_else(PoisonError::into_inner);
+        let matches =
+            matches!(&*signed, Signed::In { slot: current, .. } if Arc::ptr_eq(current, slot));
+        if !matches {
+            return None;
+        }
+        let file = self.lock_account();
+        drop(signed);
+        Some(file)
+    }
+
+    /// Acquires `locks.forwarding` iff `slot` is still the active signed-in session, preserving
+    /// strict L2 (`self.slot`) → L3 (`locks.forwarding`) lock order, then releases `self.slot`
+    /// immediately so no disk I/O runs while holding `self.slot`.
+    fn lock_forwarding_if_current(
+        &self,
+        slot: &Arc<Slot>,
+    ) -> Option<std::sync::MutexGuard<'_, ()>> {
+        let signed = self.slot.lock().unwrap_or_else(PoisonError::into_inner);
+        let matches =
+            matches!(&*signed, Signed::In { slot: current, .. } if Arc::ptr_eq(current, slot));
+        if !matches {
+            return None;
+        }
+        let guard = self
+            .shared
+            .locks
+            .forwarding
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        drop(signed);
+        Some(guard)
     }
 
     /// The signed-in student's username (their password perhaps not opened yet); None signed out.
@@ -905,6 +1017,7 @@ impl Core {
             && Arc::ptr_eq(current, slot)
         {
             username.clone_into(named);
+            self.shared.account_epoch.fetch_add(1, Ordering::Release);
         }
     }
 

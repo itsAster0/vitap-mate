@@ -127,7 +127,7 @@ pub(crate) fn forget(core: &Core) {
         .regno
         .lock()
         .unwrap_or_else(PoisonError::into_inner);
-    if core.at(FILE).exists() {
+    if core.shared.fs.exists(&core.at(FILE)) {
         core.write_plain(FILE, &Stored::default());
     }
 }
@@ -150,8 +150,9 @@ impl Core {
             return stored;
         }
         let account_regno = self
-            .at(forwarding::FILE)
-            .exists()
+            .shared
+            .fs
+            .exists(&self.at(forwarding::FILE))
             .then(|| self.read::<AccountMeta>(crate::ACCOUNT))
             .flatten()
             .and_then(|saved| {

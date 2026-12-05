@@ -6,15 +6,16 @@
 #[cfg(test)]
 mod tests;
 
+use std::io;
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::sync::{Arc, Mutex, OnceLock, PoisonError};
-use std::{fs, io};
+use std::path::Path;
+use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
 
 use tracing::{info, warn};
 
 use crate::host::PlatformCleanup;
 use crate::obs::mint_flow_id;
-use crate::{Core, span, traced};
+use crate::{Core, Shared, span, traced};
 use vmate_domain::account::{AccountStatus, SemesterState};
 use vmate_domain::foundations::session_phase::{self, AppPhase, SessionEvent, Setup};
 use vmate_domain::policy::problem::CoreError;
@@ -28,10 +29,38 @@ fn student(status: &AccountStatus) -> Option<String> {
     }
 }
 
+/// Coalescing bounded signal carrying the latest account status to [`Core::follow_account`].
+struct AccountSignal {
+    /// Latest unread student status (`None` = nothing pending; `Some(None)` = signed out).
+    latest: Mutex<Option<Option<String>>>,
+    wake: async_channel::Sender<()>,
+}
+
+impl AccountSignal {
+    fn push(&self, student: Option<String>) {
+        *self.latest.lock().unwrap_or_else(PoisonError::into_inner) = Some(student);
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "capacity-1 wake channel: Full means a wake is already queued, Closed means the core ended"
+        )]
+        let _ = self.wake.try_send(());
+    }
+
+    fn take(&self) -> Option<Option<String>> {
+        self.latest
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take()
+    }
+}
+
 /// The phase, and the task that follows the account ([`Core::follow_account`]).
 pub(crate) struct Phase {
     now: Mutex<AppPhase>,
-    accounts: OnceLock<async_channel::Sender<Option<String>>>,
+    accounts: OnceLock<Arc<AccountSignal>>,
+    /// Weak handle to `Shared` so dropping `Core` cancels/pokes background coordinators without
+    /// requiring `impl Drop for Core` (which would forbid `..core` test builders).
+    shared: Option<Weak<Shared>>,
 }
 
 impl Default for Phase {
@@ -39,6 +68,25 @@ impl Default for Phase {
         Self {
             now: Mutex::new(AppPhase::Booting),
             accounts: OnceLock::new(),
+            shared: None,
+        }
+    }
+}
+
+impl Phase {
+    pub(crate) fn for_shared(shared: &Arc<Shared>) -> Self {
+        Self {
+            now: Mutex::new(AppPhase::Booting),
+            accounts: OnceLock::new(),
+            shared: Some(Arc::downgrade(shared)),
+        }
+    }
+}
+
+impl Drop for Phase {
+    fn drop(&mut self) {
+        if let Some(shared) = self.shared.as_ref().and_then(Weak::upgrade) {
+            shared.stop_renewal();
         }
     }
 }
@@ -91,11 +139,7 @@ impl Core {
     /// order.
     pub(crate) fn account_heard(&self, status: &AccountStatus) {
         if let Some(accounts) = self.phase.accounts.get() {
-            #[expect(
-                clippy::let_underscore_must_use,
-                reason = "unbounded: fails only once the task ended with its core"
-            )]
-            let _ = accounts.try_send(student(status));
+            accounts.push(student(status));
         }
     }
 
@@ -195,7 +239,7 @@ impl Core {
         self.push_forwarding();
         span("forget_student", flow).in_scope(|| {
             if let Some(photo) = self.settings().avatar_path {
-                match fs::remove_file(photo) {
+                match self.shared.fs.remove_file(Path::new(&photo)) {
                     Err(error) if error.kind() != io::ErrorKind::NotFound => {
                         warn!(%error, "photo not removed");
                     }
@@ -233,21 +277,24 @@ impl Core {
             if self.phase.accounts.get().is_some() {
                 return;
             }
-            let (accounts, heard) = async_channel::unbounded();
+            let (wake_tx, wake_rx) = async_channel::bounded(1);
+            let signal = Arc::new(AccountSignal {
+                latest: Mutex::new(None),
+                wake: wake_tx,
+            });
             if let Some(status) = &watch.heard {
-                #[expect(
-                    clippy::let_underscore_must_use,
-                    reason = "unbounded, and its receiver is right here"
-                )]
-                let _ = accounts.try_send(student(status));
+                signal.push(student(status));
             }
             let me = Arc::downgrade(&self);
+            let task_signal = signal.clone();
             self.schedule
                 .runtime
                 .spawn(&flow, async move {
-                    while let Ok(student) = heard.recv().await {
-                        let Some(core) = me.upgrade() else { break };
-                        core.on_account(student).await;
+                    while wake_rx.recv().await.is_ok() {
+                        while let Some(student) = task_signal.take() {
+                            let Some(core) = me.upgrade() else { return };
+                            core.on_account(student).await;
+                        }
                     }
                 })
                 .detach();
@@ -255,7 +302,7 @@ impl Core {
                 clippy::let_underscore_must_use,
                 reason = "set under the watch's lock, after checking it was empty"
             )]
-            let _ = self.phase.accounts.set(accounts);
+            let _ = self.phase.accounts.set(signal);
         });
     }
 

@@ -2,7 +2,6 @@
 //! client. Port of the Flutter app's `features/developer/debug_page.dart`
 //! (Session, Saved data) and its tunables. Never logs cookies or CAs.
 
-use std::fs;
 use std::io::ErrorKind;
 use std::path::Path;
 use std::time::Duration;
@@ -20,7 +19,6 @@ use vtop_client::types::{
 };
 
 use crate::remote::edge;
-use crate::store;
 use crate::{
     ATTENDANCE, ATTENDANCE_DETAIL, Account, Core, PAGES, SELECTED, SESSION, Session, Shared,
     TIMETABLE, traced, traced_sync,
@@ -152,7 +150,7 @@ impl Core {
                         return Ok(());
                     };
                     let folder = self.at(PAGES).join(semester);
-                    remove_dir(&folder);
+                    remove_dir(&self.shared.fs, &folder);
                     self.shared.decoded.forget(&folder);
                 }
             }
@@ -196,8 +194,15 @@ impl Core {
                 return Ok(0);
             };
             let mut dropped = 0;
-            for entry in fs::read_dir(self.at(&dir)).into_iter().flatten().flatten() {
-                let file = format!("{dir}/{}", entry.file_name().to_string_lossy());
+            for entry in self
+                .shared
+                .fs
+                .list_dir(&self.at(&dir))
+                .unwrap_or_default()
+                .into_iter()
+                .filter(|entry| !entry.is_dir)
+            {
+                let file = format!("{dir}/{}", entry.name.to_string_lossy());
                 let Some(mut data) = self.read_kept::<FullAttendanceData>(&file) else {
                     continue;
                 };
@@ -316,7 +321,9 @@ impl Core {
                         });
                     }
                     let line = format!("{url}\n");
-                    store::write_atomic(&self.at(edge::SERVER_FILE), line.as_bytes())?;
+                    self.shared
+                        .fs
+                        .write_atomic(&self.at(edge::SERVER_FILE), line.as_bytes())?;
                     info!(server = url, "forwarding server set");
                 }
                 None => {
@@ -371,8 +378,8 @@ fn cookie_editor(header: &str) -> Vec<serde_json::Value> {
         .collect()
 }
 
-fn remove_dir(path: &Path) {
-    if let Err(error) = fs::remove_dir_all(path)
+fn remove_dir(fs: &crate::store::fs::Fs, path: &Path) {
+    if let Err(error) = fs.remove_dir_all(path)
         && error.kind() != ErrorKind::NotFound
     {
         warn!(%error, "not removed");

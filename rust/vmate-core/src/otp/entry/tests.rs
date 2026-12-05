@@ -262,3 +262,45 @@ fn panicking_otp_listener_does_not_unwind() {
     entry.apply(Event::Tick);
     entry.tell_autofill(AutofillStep::Watching);
 }
+
+#[test]
+fn concurrent_and_reentrant_apply_delivers_views_in_strict_transition_order() {
+    let seen = Arc::new(Mutex::new(Vec::<(u32, bool)>::new()));
+    let entry_slot: Arc<Mutex<Option<Arc<OtpEntry>>>> = Arc::default();
+    let seen_clone = seen.clone();
+    let slot_clone = entry_slot.clone();
+
+    struct ReentrantOrder {
+        seen: Arc<Mutex<Vec<(u32, bool)>>>,
+        entry: Arc<Mutex<Option<Arc<OtpEntry>>>>,
+    }
+    impl OtpEntryListener for ReentrantOrder {
+        fn on_entry(&self, view: OtpEntryView) {
+            self.seen.lock().unwrap().push((view.remaining, view.done));
+            // On the first tick, re-enter apply(Accepted) from inside on_entry: it must be
+            // queued behind the first view and never delivered before it or deadlock.
+            if view.remaining == LIFETIME_S - 1
+                && let Some(entry) = self.entry.lock().unwrap().as_ref().cloned()
+            {
+                entry.apply(Event::Accepted { gmail_picked: true });
+            }
+        }
+        fn on_autofill(&self, _step: AutofillStep) {}
+    }
+
+    let entry = OtpEntry::new(
+        "x".into(),
+        10,
+        Arc::new(ReentrantOrder {
+            seen: seen_clone,
+            entry: slot_clone,
+        }),
+    );
+    *entry_slot.lock().unwrap() = Some(entry.clone());
+    entry.apply(Event::Tick);
+
+    assert_eq!(
+        *seen.lock().unwrap(),
+        vec![(LIFETIME_S - 1, false), (0, true)]
+    );
+}

@@ -246,10 +246,9 @@ impl Events {
     /// Told (with nothing) each time the app comes back on screen, until dropped.
     pub(crate) fn resumed(&self) -> async_channel::Receiver<()> {
         let (watch, resumes) = async_channel::bounded(1);
-        self.resumed
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .push(watch);
+        let mut list = self.resumed.lock().unwrap_or_else(PoisonError::into_inner);
+        list.retain(|tx| !tx.is_closed());
+        list.push(watch);
         resumes
     }
 }

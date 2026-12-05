@@ -10,7 +10,6 @@
 
 use std::any::{Any, TypeId};
 use std::collections::HashMap;
-use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
@@ -131,10 +130,10 @@ impl Decoded {
         };
         let (bytes, stamp) = match fs.read_capped_with_stamp(path, MAX_READ_BYTES) {
             Ok(read) => read,
-            Err(error) => {
-                if error.kind() != io::ErrorKind::InvalidData {
-                    self.forget(path);
-                }
+            Err(_) => {
+                // Evict stale entries even on InvalidData (e.g. file grew past read cap) so they
+                // do not stay pinned in memory.
+                self.forget(path);
                 return None;
             }
         };
@@ -147,6 +146,8 @@ impl Decoded {
             .and_then(|token| cache.reads.remove(&token))
             .is_some_and(|reading| !reading.spoiled);
         if fresh && cacheable && bytes.len() as u64 == stamp.len {
+            // Strictly monotonic per-entry clock so LRU eviction never ties across HashMap order.
+            cache.clock = cache.clock.saturating_add(1);
             let used = cache.clock;
             let entry = Entry {
                 stamp,
@@ -161,7 +162,7 @@ impl Decoded {
                 let Some(oldest) = cache
                     .entries
                     .iter()
-                    .min_by_key(|(_, entry)| entry.used)
+                    .min_by_key(|((path, _), entry)| (entry.used, path.as_os_str()))
                     .map(|(key, _)| key.clone())
                 else {
                     break;

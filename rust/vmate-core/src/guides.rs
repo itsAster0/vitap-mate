@@ -6,7 +6,6 @@
 #[cfg(test)]
 mod tests;
 
-use std::fs;
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -16,7 +15,6 @@ use serde_json::Value;
 use tracing::{Instrument, info, warn};
 use vtop_client::client::Hop;
 
-use crate::store::write_atomic;
 use crate::{Core, span};
 use vmate_domain::guides::GuideError;
 use vmate_domain::guides::GuideNote;
@@ -181,7 +179,10 @@ impl Core {
     /// Where the kept image at `path` (beside a guide) is, or None.
     pub fn cached_guide_image(&self, path: String) -> Option<String> {
         let file = self.guide_file(&path)?;
-        file.is_file().then(|| file.to_string_lossy().into_owned())
+        self.shared
+            .fs
+            .exists(&file)
+            .then(|| file.to_string_lossy().into_owned())
     }
 
     /// Where the image at `path` is once fetched (or found unchanged).
@@ -201,12 +202,16 @@ impl Core {
     }
 
     fn kept_guide(&self, path: &str) -> Option<Value> {
-        serde_json::from_slice(&fs::read(self.guide_file(path)?).ok()?).ok()
+        serde_json::from_slice(&self.shared.fs.read_bytes(&self.guide_file(path)?).ok()?).ok()
     }
 
     async fn fetched_guide(&self, flow: &str, path: &str) -> Result<Value, GuideError> {
         let file = self.refresh_guide(flow, path).await?;
-        let bytes = fs::read(file).map_err(|_| GuideError::Unreachable)?;
+        let bytes = self
+            .shared
+            .fs
+            .read_bytes(&file)
+            .map_err(|_| GuideError::Unreachable)?;
         serde_json::from_slice(&bytes).map_err(|_| GuideError::Unreachable)
     }
 
@@ -221,8 +226,9 @@ impl Core {
             let tag = PathBuf::from(tag_name);
             let transport = self.shared.http.clone().ok_or(GuideError::Unreachable)?;
             let mut headers = vec![("x-request-id".to_owned(), flow.to_owned())];
-            if file.is_file()
-                && let Ok(etag) = fs::read_to_string(&tag)
+            if self.shared.fs.exists(&file)
+                && let Ok(bytes) = self.shared.fs.read_bytes(&tag)
+                && let Ok(etag) = String::from_utf8(bytes)
             {
                 headers.push(("If-None-Match".to_owned(), etag));
             }
@@ -244,7 +250,7 @@ impl Core {
             let ms = self.shared.runtime.clock().now_ms() - started;
             info!(path, status, ms, "guide");
             match status {
-                304 if file.is_file() => Ok(file),
+                304 if self.shared.fs.exists(&file) => Ok(file),
                 200 => {
                     let etag = response.header("ETag").map(str::to_owned);
                     if response
@@ -269,12 +275,12 @@ impl Core {
                     }
                     let keep = || -> std::io::Result<()> {
                         if let Some(parent) = file.parent() {
-                            fs::create_dir_all(parent)?;
+                            self.shared.fs.create_dir_all(parent)?;
                         }
-                        write_atomic(&file, &bytes)?;
+                        self.shared.fs.write_atomic(&file, &bytes)?;
                         match &etag {
-                            Some(etag) => write_atomic(&tag, etag.as_bytes()),
-                            None => fs::remove_file(&tag).or_else(|e| {
+                            Some(etag) => self.shared.fs.write_atomic(&tag, etag.as_bytes()),
+                            None => self.shared.fs.remove_file(&tag).or_else(|e| {
                                 if e.kind() == std::io::ErrorKind::NotFound {
                                     Ok(())
                                 } else {

@@ -30,6 +30,10 @@ pub(crate) fn with_shared() -> (Arc<Memory>, Shared) {
 
 const VTOP: &str = "https://vtop.example.in/vtop/content";
 
+fn test_clock() -> Arc<dyn VtopClock> {
+    Arc::new(vtop_client::SystemClock)
+}
+
 #[test]
 fn only_the_active_session_uses_the_shared_store() {
     let (memory, shared) = with_shared();
@@ -38,7 +42,7 @@ fn only_the_active_session_uses_the_shared_store() {
         .add_cookie_str("JSESSIONID=web; Path=/vtop", VTOP);
 
     // A sign-in collects its cookies apart; the store keeps the signed-in session's.
-    let signing_in = SessionCookies::new();
+    let signing_in = SessionCookies::new(test_clock());
     signing_in.set_cookies(VTOP, &["JSESSIONID=new; Path=/vtop"]);
     assert_eq!(
         memory.cookie(VTOP.into()).as_deref(),
@@ -46,7 +50,7 @@ fn only_the_active_session_uses_the_shared_store() {
     );
 
     // Restored at launch: the store's cookies stay and are this session's.
-    let restored = SessionCookies::new();
+    let restored = SessionCookies::new(test_clock());
     restored.activate(&shared, false);
     assert!(restored.is_shared());
     assert_eq!(restored.header_for(VTOP).as_deref(), Some("JSESSIONID=web"));
@@ -79,7 +83,7 @@ fn only_the_active_session_uses_the_shared_store() {
 
 #[test]
 fn without_a_shared_store_a_session_keeps_its_own_jar() {
-    let cookies = SessionCookies::new();
+    let cookies = SessionCookies::new(test_clock());
     cookies.activate(&Shared::default(), true);
     cookies.set_cookies(VTOP, &["JSESSIONID=a; Path=/vtop"]);
     assert!(!cookies.is_shared());
@@ -105,7 +109,7 @@ fn activate_drops_place_lock_before_calling_cookie_port() {
     }
     let port = Arc::new(ReentrantPort(session_slot.clone()));
     let shared = Shared::new(port);
-    let session = SessionCookies::new();
+    let session = SessionCookies::new(test_clock());
     session.set_cookies(VTOP, &["JSESSIONID=reenter; Path=/vtop"]);
     *session_slot.lock().unwrap() = Some(session.clone());
     session.activate(&shared, true);

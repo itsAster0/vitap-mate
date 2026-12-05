@@ -7,8 +7,6 @@
 #[cfg(test)]
 mod tests;
 
-use std::fs;
-
 use serde::{Deserialize, Serialize};
 use tracing::info;
 use vtop_client::dates::{civil_date, day_number};
@@ -330,7 +328,7 @@ impl Core {
                 sheets: tables.into_iter().map(StoredSheet::from).collect(),
             });
             stored.snoozed_on = None;
-            fs::create_dir_all(self.at("docs"))?;
+            self.shared.fs.create_dir_all(&self.at("docs"))?;
             self.write_plain(FILE, &stored);
             info!(table = stored.table.is_some(), "mess menu set");
             Ok(())
@@ -362,7 +360,7 @@ impl Core {
         let _ = traced_sync("mess_snooze", &flow, || {
             let mut stored: StoredMess = self.read(FILE).unwrap_or_default();
             stored.snoozed_on = Some(ist(at_ms).0);
-            fs::create_dir_all(self.at("docs"))?;
+            self.shared.fs.create_dir_all(&self.at("docs"))?;
             self.write_plain(FILE, &stored);
             Ok(())
         });
