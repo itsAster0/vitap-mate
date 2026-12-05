@@ -5,48 +5,49 @@
 //! educational, family, proctor and hostel information. The tables are read
 //! generically, so their rows stay in VTOP's order and wording.
 
-use std::sync::LazyLock;
-
-use scraper::{ElementRef, Html, Selector};
-
-use super::{Pick, TD, TR, selector, word_text};
+use super::html::{Tag, Tags, find_first, for_each_element, for_each_row_cells};
+use super::word_text;
 use crate::types::{ProfileField, ProfileGroup, ProfileSection, StudentProfile};
 
-pub(super) static LABEL: LazyLock<Option<Selector>> = LazyLock::new(|| selector("label"));
-pub(super) static PARAGRAPH: LazyLock<Option<Selector>> = LazyLock::new(|| selector("p"));
-pub(super) static PHOTO: LazyLock<Option<Selector>> =
-    LazyLock::new(|| selector("img[src^='data:']"));
-pub(super) static SECTION: LazyLock<Option<Selector>> =
-    LazyLock::new(|| selector(".accordion-item"));
-pub(super) static SECTION_TITLE: LazyLock<Option<Selector>> =
-    LazyLock::new(|| selector(".accordion-header"));
-
 pub fn parse_profile(html: &str, now_unix: u64) -> StudentProfile {
-    let document = Html::parse_document(html);
-    let header = header_fields(&document);
+    let header = header_fields(html);
     let header_value = |key: &str| {
         header
             .iter()
             .find(|(label, _)| label == key)
             .map_or_default(|(_, value)| value.clone())
     };
-    let sections = document
-        .pick(&SECTION)
-        .map(|item| ProfileSection {
-            title: item
-                .pick(&SECTION_TITLE)
-                .next()
-                .map_or_default(|title| word_text(&title)),
-            groups: groups(&item),
-        })
-        .filter(|section| !section.groups.is_empty())
-        .collect::<Vec<_>>();
+    let mut sections = Vec::new();
+    for_each_element(
+        html,
+        |_, attrs| attrs.has_class("accordion-item"),
+        |item| {
+            let item_groups = groups(item.inner);
+            if item_groups.is_empty() {
+                return;
+            }
+            let title = find_first(item.inner, |_, attrs| attrs.has_class("accordion-header"))
+                .map_or_default(|header| word_text(header.inner));
+            sections.push(ProfileSection {
+                title,
+                groups: item_groups,
+            });
+        },
+    );
 
-    let mut name = document
-        .pick(&PARAGRAPH)
-        .map(|p| word_text(&p))
-        .find(|text| !text.is_empty())
-        .unwrap_or_default();
+    let mut name = String::new();
+    for_each_element(
+        html,
+        |tag, _| tag.eq_ignore_ascii_case("p"),
+        |p| {
+            if name.is_empty() {
+                let text = word_text(p.inner);
+                if !text.is_empty() {
+                    name = text;
+                }
+            }
+        },
+    );
     if name.is_empty() {
         name = field(&sections, "STUDENT NAME");
     }
@@ -61,18 +62,20 @@ pub fn parse_profile(html: &str, now_unix: u64) -> StudentProfile {
         vit_email: header_value("VIT EMAIL"),
         program: header_value("PROGRAM & BRANCH"),
         school: header_value("SCHOOL NAME"),
-        photo: photo(&document),
+        photo: photo(html),
         sections,
         update_time: now_unix,
     }
 }
 
 /// The header card's `LABEL:` / value label pairs, keys without the colon.
-fn header_fields(document: &Html) -> Vec<(String, String)> {
-    let labels = document
-        .pick(&LABEL)
-        .map(|label| word_text(&label))
-        .collect::<Vec<_>>();
+fn header_fields(html: &str) -> Vec<(String, String)> {
+    let mut labels = Vec::new();
+    for_each_element(
+        html,
+        |tag, _| tag.eq_ignore_ascii_case("label"),
+        |label| labels.push(word_text(label.inner)),
+    );
     labels
         .windows(2)
         .filter_map(|pair| {
@@ -88,38 +91,35 @@ fn header_fields(document: &Html) -> Vec<(String, String)> {
 /// A section's rows: a lone (spanning) cell starts a new group, two or
 /// more cells are a label and its value; anything after the value, like
 /// the proctor's picture, is left out.
-pub(crate) fn groups(item: &ElementRef<'_>) -> Vec<ProfileGroup> {
+pub(crate) fn groups(html: &str) -> Vec<ProfileGroup> {
     let mut groups = vec![ProfileGroup {
         title: String::new(),
         fields: Vec::new(),
     }];
-    for row in item.pick(&TR) {
-        let cells = row.pick(&TD).collect::<Vec<_>>();
-        match cells.as_slice() {
-            [title] => {
-                let title = word_text(title);
-                if !title.is_empty() {
-                    groups.push(ProfileGroup {
-                        title,
-                        fields: Vec::new(),
-                    });
-                }
+    for_each_row_cells(html, |_, cells| match cells {
+        [title] => {
+            let title = word_text(title);
+            if !title.is_empty() {
+                groups.push(ProfileGroup {
+                    title,
+                    fields: Vec::new(),
+                });
             }
-            [label, value, ..] => {
-                let label = word_text(label);
-                if label.is_empty() {
-                    continue;
-                }
-                if let Some(group) = groups.last_mut() {
-                    group.fields.push(ProfileField {
-                        label,
-                        value: word_text(value),
-                    });
-                }
-            }
-            [] => {}
         }
-    }
+        [label, value, ..] => {
+            let label = word_text(label);
+            if label.is_empty() {
+                return;
+            }
+            if let Some(group) = groups.last_mut() {
+                group.fields.push(ProfileField {
+                    label,
+                    value: word_text(value),
+                });
+            }
+        }
+        [] => {}
+    });
     groups.retain(|group| !group.fields.is_empty());
     groups
 }
@@ -135,12 +135,18 @@ fn field(sections: &[ProfileSection], label: &str) -> String {
 }
 
 /// The inline photo's base64, without the `data:...;base64,` prefix.
-fn photo(document: &Html) -> String {
-    document
-        .pick(&PHOTO)
-        .filter_map(|img| img.value().attr("src"))
-        .find_map(|src| src.split_once("base64,"))
-        .map_or_default(|(_, data)| data.chars().filter(|c| !c.is_whitespace()).collect())
+fn photo(html: &str) -> String {
+    for tok in Tags::new(html) {
+        if let Tag::Start { name, attrs, .. } = tok
+            && name.eq_ignore_ascii_case("img")
+            && let Some(src) = attrs.get("src")
+            && src.starts_with("data:")
+            && let Some((_, data)) = src.split_once("base64,")
+        {
+            return data.chars().filter(|c| !c.is_whitespace()).collect();
+        }
+    }
+    String::new()
 }
 
 #[cfg(test)]

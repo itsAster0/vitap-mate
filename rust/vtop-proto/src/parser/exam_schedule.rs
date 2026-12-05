@@ -1,8 +1,7 @@
 //! Exam schedule, grouped by exam (CAT1, FAT, ...).
 
-use scraper::Html;
-
-use super::{Pick, TD, TR, compact_text};
+use super::compact_text;
+use super::html::for_each_row_cells;
 use crate::types::{ExamScheduleData, ExamScheduleRecord, PerExamScheduleRecord};
 
 /// Column header and spacer rows before the first exam group.
@@ -10,22 +9,26 @@ const HEADER_ROWS: usize = 2;
 const RECORD_MIN_CELLS: usize = 13;
 
 pub fn parse_schedule(html: &str, sem: &str, now_unix: u64) -> ExamScheduleData {
-    let document = Html::parse_document(html);
     let mut exams: Vec<PerExamScheduleRecord> = Vec::new();
+    let mut row_index = 0usize;
 
-    for row in document.pick(&TR).skip(HEADER_ROWS) {
-        let cells: Vec<_> = row.pick(&TD).collect();
+    for_each_row_cells(html, |_, cells| {
+        let current = row_index;
+        row_index += 1;
+        if current < HEADER_ROWS {
+            return;
+        }
         if cells.len() < 3 {
             // A one-cell row names the next exam group.
             let Some(title) = cells.first() else {
-                continue;
+                return;
             };
             exams.push(PerExamScheduleRecord {
                 exam_type: compact_text(title),
                 records: Vec::new(),
             });
         } else if cells.len() >= RECORD_MIN_CELLS {
-            let text = |index: usize| cells.get(index).map_or_default(compact_text);
+            let text = |index: usize| cells.get(index).map_or_default(|s| compact_text(s));
             let record = ExamScheduleRecord {
                 serial: text(0),
                 slot: text(5),
@@ -52,7 +55,7 @@ pub fn parse_schedule(html: &str, sem: &str, now_unix: u64) -> ExamScheduleData 
                 group.records.push(record);
             }
         }
-    }
+    });
 
     ExamScheduleData {
         exams,

@@ -1,29 +1,25 @@
 //! Academic calendar: the semester's month list and each month's grid.
 
-use std::sync::LazyLock;
-
-use scraper::{Html, Selector};
-
-use super::{Pick, TD, selector, word_text};
+use super::html::{Tag, Tags, for_each_descendant, for_each_element};
+use super::word_text;
 use crate::types::CalendarEntry;
-
-pub(super) static MONTH_BUTTON: LazyLock<Option<Selector>> =
-    LazyLock::new(|| selector("a[onclick]"));
-pub(super) static SPAN: LazyLock<Option<Selector>> = LazyLock::new(|| selector("span"));
 
 /// The `calDate` of every month button on the semester's calendar page
 /// (`getDateForSemesterPreview`), e.g. `01-JUL-2026`, in page order.
 pub fn parse_calendar_months(html: &str) -> Vec<String> {
-    let document = Html::parse_fragment(html);
-    document
-        .pick(&MONTH_BUTTON)
-        .filter_map(|link| {
-            let onclick = link.value().attr("onclick")?;
-            let (_, rest) = onclick.split_once("processViewCalendar(")?;
-            let date = rest.split('\'').nth(1)?;
-            month_of(date).map(|_| date.to_string())
-        })
-        .collect()
+    let mut months = Vec::new();
+    for tok in Tags::new(html) {
+        if let Tag::Start { name, attrs, .. } = tok
+            && name.eq_ignore_ascii_case("a")
+            && let Some(onclick) = attrs.get("onclick")
+            && let Some((_, rest)) = onclick.split_once("processViewCalendar(")
+            && let Some(date) = rest.split('\'').nth(1)
+            && month_of(date).is_some()
+        {
+            months.push(date.to_string());
+        }
+    }
+    months
 }
 
 /// The entries of one month page (`processViewCalendar`). [`cal_date`] is
@@ -33,40 +29,49 @@ pub fn parse_calendar_month(html: &str, cal_date: &str) -> Vec<CalendarEntry> {
     let Some((year, month)) = month_of(cal_date) else {
         return Vec::new();
     };
-    let document = Html::parse_fragment(html);
     let mut entries = Vec::new();
+    let mut spans: Vec<String> = Vec::new();
 
-    for cell in document.pick(&TD) {
-        let spans: Vec<String> = cell.pick(&SPAN).map(|span| word_text(&span)).collect();
-        let Some(day) = spans.first().and_then(|day| day.parse::<u32>().ok()) else {
-            continue;
-        };
-        if !(1..=31).contains(&day) {
-            continue;
-        }
-        let date = format!("{year:04}-{month:02}-{day:02}");
-        // After the day: "Kind - Group" then "(Note)", once per event.
-        for pair in spans.get(1..).unwrap_or_default().chunks(2) {
-            let Some(event) = pair.first().map(String::as_str) else {
-                continue;
+    for_each_element(
+        html,
+        |tag, _| tag.eq_ignore_ascii_case("td"),
+        |cell| {
+            spans.clear();
+            for_each_descendant(
+                cell.inner,
+                |tag, _| tag.eq_ignore_ascii_case("span"),
+                |span| spans.push(word_text(span.inner)),
+            );
+            let Some(day) = spans.first().and_then(|day| day.parse::<u32>().ok()) else {
+                return;
             };
-            if event.is_empty() {
-                continue;
+            if !(1..=31).contains(&day) {
+                return;
             }
-            let (kind, group) = event.rsplit_once(" - ").unwrap_or((event, ""));
-            let note = pair.get(1).map_or_default(String::as_str);
-            let note = note
-                .strip_prefix('(')
-                .and_then(|note| note.strip_suffix(')'))
-                .unwrap_or(note);
-            entries.push(CalendarEntry {
-                date: date.clone(),
-                kind: kind.trim().to_string(),
-                group: group.trim().to_string(),
-                note: note.trim().to_string(),
-            });
-        }
-    }
+            let date = format!("{year:04}-{month:02}-{day:02}");
+            // After the day: "Kind - Group" then "(Note)", once per event.
+            for pair in spans.get(1..).unwrap_or_default().chunks(2) {
+                let Some(event) = pair.first().map(String::as_str) else {
+                    continue;
+                };
+                if event.is_empty() {
+                    continue;
+                }
+                let (kind, group) = event.rsplit_once(" - ").unwrap_or((event, ""));
+                let note = pair.get(1).map_or_default(String::as_str);
+                let note = note
+                    .strip_prefix('(')
+                    .and_then(|note| note.strip_suffix(')'))
+                    .unwrap_or(note);
+                entries.push(CalendarEntry {
+                    date: date.clone(),
+                    kind: kind.trim().to_string(),
+                    group: group.trim().to_string(),
+                    note: note.trim().to_string(),
+                });
+            }
+        },
+    );
     entries
 }
 

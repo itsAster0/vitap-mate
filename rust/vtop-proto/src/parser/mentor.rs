@@ -2,20 +2,14 @@
 //! label/value rows, and `proctor/viewMessagesSendByProctor`, the messages
 //! of the last week.
 
-use std::sync::LazyLock;
-
-use scraper::{ElementRef, Html, Selector};
-
+use super::html::for_each_element;
 use super::profile::groups;
-use super::{Pick, TD, TH, TR, selector, word_text};
+use super::word_text;
 use crate::types::{MentorData, MentorMessage, ProfileField};
 
-pub(super) static TABLE: LazyLock<Option<Selector>> = LazyLock::new(|| selector("table"));
-
 pub fn parse_mentor(details_html: &str, messages_html: &str, now_unix: u64) -> MentorData {
-    let details = Html::parse_document(details_html);
     MentorData {
-        details: groups(&details.root_element())
+        details: groups(details_html)
             .into_iter()
             .flat_map(|group| group.fields)
             .collect(),
@@ -28,36 +22,56 @@ pub fn parse_mentor(details_html: &str, messages_html: &str, now_unix: u64) -> M
 /// message, kept as heading/cell pairs since VTOP's columns are not fixed.
 /// With no messages the page has no table.
 pub fn parse_messages(html: &str) -> Vec<MentorMessage> {
-    let document = Html::parse_document(html);
-    document
-        .pick(&TABLE)
-        .flat_map(|table| {
-            let mut rows = table.pick(&TR);
-            let headings = rows.next().map_or_default(|row| cells(&row));
-            rows.filter_map(move |row| {
-                let values = cells(&row);
-                if values.iter().all(String::is_empty) {
-                    return None;
-                }
-                let fields = values
-                    .into_iter()
-                    .enumerate()
-                    .map(|(index, value)| ProfileField {
-                        label: headings.get(index).cloned().unwrap_or_default(),
-                        value,
-                    })
-                    .collect();
-                Some(MentorMessage { fields })
-            })
-            .collect::<Vec<_>>()
-        })
-        .collect()
+    let mut messages = Vec::new();
+    for_each_element(
+        html,
+        |tag, _| tag.eq_ignore_ascii_case("table"),
+        |table| {
+            let mut headings: Option<Vec<String>> = None;
+            for_each_element(
+                table.inner,
+                |tag, _| tag.eq_ignore_ascii_case("tr"),
+                |row| {
+                    let values = cells(row.inner);
+                    let Some(ref heading_row) = headings else {
+                        headings = Some(values);
+                        return;
+                    };
+                    if values.iter().all(String::is_empty) {
+                        return;
+                    }
+                    let fields = values
+                        .into_iter()
+                        .enumerate()
+                        .map(|(index, value)| ProfileField {
+                            label: heading_row.get(index).cloned().unwrap_or_default(),
+                            value,
+                        })
+                        .collect();
+                    messages.push(MentorMessage { fields });
+                },
+            );
+        },
+    );
+    messages
 }
 
-fn cells(row: &ElementRef<'_>) -> Vec<String> {
-    let headings = row.pick(&TH).map(|cell| word_text(&cell));
-    let cells = row.pick(&TD).map(|cell| word_text(&cell));
-    headings.chain(cells).collect()
+fn cells(row_html: &str) -> Vec<String> {
+    let mut headings = Vec::new();
+    let mut data_cells = Vec::new();
+    for_each_element(
+        row_html,
+        |tag, _| tag.eq_ignore_ascii_case("th") || tag.eq_ignore_ascii_case("td"),
+        |cell| {
+            if cell.name.eq_ignore_ascii_case("th") {
+                headings.push(word_text(cell.inner));
+            } else {
+                data_cells.push(word_text(cell.inner));
+            }
+        },
+    );
+    headings.extend(data_cells);
+    headings
 }
 
 #[cfg(test)]

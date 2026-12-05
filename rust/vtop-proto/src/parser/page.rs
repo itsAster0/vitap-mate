@@ -1,20 +1,11 @@
 //! Small extractors for the login and landing pages: CSRF token,
 //! registration number, CAPTCHA image and login error banner.
 
-use std::sync::LazyLock;
+use super::html::{Tag, Tags, find_first};
+use super::word_text;
 
-use scraper::{Html, Selector};
-
-use super::{Pick, selector};
-
-pub(super) static CSRF_INPUT: LazyLock<Option<Selector>> =
-    LazyLock::new(|| selector("input[name='_csrf']"));
-pub(super) static REGISTRATION_INPUT: LazyLock<Option<Selector>> =
-    LazyLock::new(|| selector("input[type=hidden][name=authorizedIDX]"));
-pub(super) static CAPTCHA_IMAGE: LazyLock<Option<Selector>> =
-    LazyLock::new(|| selector("img.form-control.img-fluid.bg-light.border-0"));
-pub(super) static LOGIN_ALERT: LazyLock<Option<Selector>> =
-    LazyLock::new(|| selector(r#"span.text-danger.text-center[role="alert"]"#));
+const CAPTCHA_CLASSES: [&str; 4] = ["form-control", "img-fluid", "bg-light", "border-0"];
+const ALERT_CLASSES: [&str; 2] = ["text-danger", "text-center"];
 
 /// Reads `var <name> = "<value>"` (either quote style) out of inline script.
 pub fn extract_javascript_var(page: &str, name: &str) -> Option<String> {
@@ -32,64 +23,91 @@ pub fn extract_javascript_var(page: &str, name: &str) -> Option<String> {
 }
 
 pub fn extract_csrf_token(page: &str) -> Option<String> {
-    let document = Html::parse_document(page);
-    document
-        .pick(&CSRF_INPUT)
-        .next()
-        .and_then(|element| element.value().attr("value"))
-        .map(str::to_string)
-        .or_else(|| extract_javascript_var(page, "csrfValue"))
+    for tok in Tags::new(page) {
+        if let Tag::Start { name, attrs, .. } = tok
+            && name.eq_ignore_ascii_case("input")
+            && attrs.eq_attr("name", "_csrf")
+        {
+            if let Some(value) = attrs.get("value") {
+                return Some(value.into_owned());
+            }
+            break;
+        }
+    }
+    extract_javascript_var(page, "csrfValue")
 }
 
 pub fn extract_registration_number(page: &str) -> Option<String> {
-    let document = Html::parse_document(page);
-    document
-        .pick(&REGISTRATION_INPUT)
-        .next()
-        .and_then(|element| element.value().attr("value"))
-        .map(str::to_string)
-        .or_else(|| extract_javascript_var(page, "id"))
+    for tok in Tags::new(page) {
+        if let Tag::Start { name, attrs, .. } = tok
+            && name.eq_ignore_ascii_case("input")
+            && attrs.eq_attr("type", "hidden")
+            && attrs.eq_attr("name", "authorizedIDX")
+        {
+            if let Some(value) = attrs.get("value") {
+                return Some(value.into_owned());
+            }
+            break;
+        }
+    }
+    extract_javascript_var(page, "id")
 }
 
 /// The CSRF token and registration number from one parse of a signed-in page.
 pub fn extract_session_fields(page: &str) -> (Option<String>, Option<String>) {
-    let document = Html::parse_document(page);
-    let csrf = document
-        .pick(&CSRF_INPUT)
-        .next()
-        .and_then(|element| element.value().attr("value"))
-        .map(str::to_string)
-        .or_else(|| extract_javascript_var(page, "csrfValue"));
-    let registration = document
-        .pick(&REGISTRATION_INPUT)
-        .next()
-        .and_then(|element| element.value().attr("value"))
-        .map(str::to_string)
-        .or_else(|| extract_javascript_var(page, "id"));
+    let mut csrf: Option<String> = None;
+    let mut registration: Option<String> = None;
+    let mut saw_csrf = false;
+    let mut saw_reg = false;
+
+    for tok in Tags::new(page) {
+        if let Tag::Start { name, attrs, .. } = tok
+            && name.eq_ignore_ascii_case("input")
+        {
+            if !saw_csrf && attrs.eq_attr("name", "_csrf") {
+                saw_csrf = true;
+                csrf = attrs.get("value").map(|v| v.into_owned());
+            }
+            if !saw_reg && attrs.eq_attr("type", "hidden") && attrs.eq_attr("name", "authorizedIDX")
+            {
+                saw_reg = true;
+                registration = attrs.get("value").map(|v| v.into_owned());
+            }
+            if saw_csrf && saw_reg {
+                break;
+            }
+        }
+    }
+
+    let csrf = csrf.or_else(|| extract_javascript_var(page, "csrfValue"));
+    let registration = registration.or_else(|| extract_javascript_var(page, "id"));
     (csrf, registration)
 }
 
 /// The `data:image/...;base64,...` CAPTCHA source on the prelogin page.
 pub fn extract_captcha_data(page: &str) -> Option<String> {
-    let document = Html::parse_document(page);
-    document
-        .pick(&CAPTCHA_IMAGE)
-        .next()
-        .and_then(|element| element.value().attr("src"))
-        .filter(|src| src.contains("base64,"))
-        .map(str::to_string)
+    for tok in Tags::new(page) {
+        if let Tag::Start { name, attrs, .. } = tok
+            && name.eq_ignore_ascii_case("img")
+            && attrs.has_all_classes(&CAPTCHA_CLASSES)
+        {
+            return attrs
+                .get("src")
+                .filter(|src| src.contains("base64,"))
+                .map(|src| src.into_owned());
+        }
+    }
+    None
 }
 
 /// Text of the red alert banner on the login page, whitespace-collapsed.
 pub fn login_alert_message(page: &str) -> Option<String> {
-    let document = Html::parse_document(page);
-    document.pick(&LOGIN_ALERT).next().map(|element| {
-        element
-            .text()
-            .flat_map(str::split_whitespace)
-            .collect::<Vec<_>>()
-            .join(" ")
+    find_first(page, |tag, attrs| {
+        tag.eq_ignore_ascii_case("span")
+            && attrs.has_all_classes(&ALERT_CLASSES)
+            && attrs.eq_attr("role", "alert")
     })
+    .map(|element| word_text(element.inner))
 }
 
 pub fn login_page_error(page: &str) -> String {

@@ -2,54 +2,50 @@
 //! lecture plan. Tables are read by their header text so a reordered
 //! column does not shift the data.
 
-use std::sync::LazyLock;
+use std::rc::Rc;
 
-use scraper::{ElementRef, Html, Selector};
-
-use super::{Pick, TD, TR, selector, word_text};
+use super::html::{Tag, Tags, find_first, for_each_element};
+use super::word_text;
 use crate::types::{
     CourseLecture, CourseMaterial, CoursePageClass, CoursePageClasses, CoursePageCourse,
     CoursePageCourses, CoursePageDetail,
 };
 
-pub(super) static COURSE_OPTION: LazyLock<Option<Selector>> =
-    LazyLock::new(|| selector("select#courseCode option"));
-pub(super) static TABLE: LazyLock<Option<Selector>> = LazyLock::new(|| selector("table"));
-pub(super) static DOWNLOAD_LINK: LazyLock<Option<Selector>> =
-    LazyLock::new(|| selector("a[href*='vtopDownload']"));
-pub(super) static ANCHOR: LazyLock<Option<Selector>> = LazyLock::new(|| selector("a"));
-pub(super) static SPAN: LazyLock<Option<Selector>> = LazyLock::new(|| selector("span"));
-pub(super) static INPUT: LazyLock<Option<Selector>> = LazyLock::new(|| selector("input[id]"));
-pub(super) static BUTTON: LazyLock<Option<Selector>> =
-    LazyLock::new(|| selector("button[onclick]"));
-
 pub fn parse_courses(html: &str, semester_id: &str, now_unix: u64) -> CoursePageCourses {
-    let document = Html::parse_document(html);
-    let courses = document
-        .pick(&COURSE_OPTION)
-        .filter_map(|option| {
-            let id = option.value().attr("value")?.trim().to_string();
-            if id.is_empty() {
-                return None;
-            }
-            // "CSE4007 - Digital Image Processing - ETH"; the title itself
-            // may hold " - ", so take the ends.
-            let label = word_text(&option);
-            let parts: Vec<&str> = label.split(" - ").collect();
-            let (code, title, course_type) = match parts.as_slice() {
-                [code, middle @ .., kind] if !middle.is_empty() => {
-                    (code.to_string(), middle.join(" - "), kind.to_string())
+    let mut courses = Vec::new();
+    if let Some(select) = find_first(html, |tag, attrs| {
+        tag.eq_ignore_ascii_case("select") && attrs.eq_attr("id", "courseCode")
+    }) {
+        for_each_element(
+            select.inner,
+            |tag, _| tag.eq_ignore_ascii_case("option"),
+            |option| {
+                let Some(id_raw) = option.attrs.get("value") else {
+                    return;
+                };
+                let id = id_raw.trim().to_string();
+                if id.is_empty() {
+                    return;
                 }
-                _ => (String::new(), label.clone(), String::new()),
-            };
-            Some(CoursePageCourse {
-                id,
-                code,
-                title,
-                course_type,
-            })
-        })
-        .collect();
+                // "CSE4007 - Digital Image Processing - ETH"; the title itself
+                // may hold " - ", so take the ends.
+                let label = word_text(option.inner);
+                let parts: Vec<&str> = label.split(" - ").collect();
+                let (code, title, course_type) = match parts.as_slice() {
+                    [code, middle @ .., kind] if !middle.is_empty() => {
+                        ((*code).to_string(), middle.join(" - "), (*kind).to_string())
+                    }
+                    _ => (String::new(), label, String::new()),
+                };
+                courses.push(CoursePageCourse {
+                    id,
+                    code,
+                    title,
+                    course_type,
+                });
+            },
+        );
+    }
     CoursePageCourses {
         semester_id: semester_id.to_string(),
         courses,
@@ -63,16 +59,25 @@ pub fn parse_classes(
     course_id: &str,
     now_unix: u64,
 ) -> CoursePageClasses {
-    let document = Html::parse_document(html);
-    let classes = document
-        .pick(&TABLE)
-        .find_map(|table| {
-            let rows = header_rows(&table);
-            rows.iter()
+    let mut matched_rows = Vec::new();
+    for_each_element(
+        html,
+        |tag, _| tag.eq_ignore_ascii_case("table"),
+        |table| {
+            if !matched_rows.is_empty() {
+                return;
+            }
+            let rows = header_rows(table.inner);
+            if rows
+                .iter()
                 .any(|row| row.has("faculty") && row.has("class id"))
-                .then_some(rows)
-        })
-        .unwrap_or_default()
+            {
+                matched_rows = rows;
+            }
+        },
+    );
+
+    let classes = matched_rows
         .into_iter()
         .filter_map(|row| {
             // processViewStudentCourseDetail('AP2026272','70435','AP2026272000042')
@@ -108,8 +113,38 @@ pub fn parse_detail(
     erp_id: &str,
     now_unix: u64,
 ) -> CoursePageDetail {
-    let document = Html::parse_document(html);
-    let tables: Vec<Vec<HeaderRow>> = document.pick(&TABLE).map(|t| header_rows(&t)).collect();
+    let mut tables: Vec<Vec<HeaderRow<'_>>> = Vec::new();
+    for_each_element(
+        html,
+        |tag, _| tag.eq_ignore_ascii_case("table"),
+        |table| tables.push(header_rows(table.inner)),
+    );
+
+    let mut class_id = String::new();
+    let mut course_id = String::new();
+    let mut got_class_id = false;
+    let mut got_course_id = false;
+    for tok in Tags::new(html) {
+        if let Tag::Start { name, attrs, .. } = tok
+            && name.eq_ignore_ascii_case("input")
+            && let Some(id) = attrs.get("id")
+        {
+            if !got_class_id && id == "classId" {
+                got_class_id = true;
+                if let Some(val) = attrs.get("value") {
+                    class_id = val.trim().to_string();
+                }
+            } else if !got_course_id && id == "courseId" {
+                got_course_id = true;
+                if let Some(val) = attrs.get("value") {
+                    course_id = val.trim().to_string();
+                }
+            }
+            if got_class_id && got_course_id {
+                break;
+            }
+        }
+    }
 
     let info = tables
         .iter()
@@ -117,7 +152,7 @@ pub fn parse_detail(
         .find(|row| row.has("class id") && row.has("faculty"));
     let (faculty, faculty_school) = split_faculty(&info.map_or_default(|r| r.cell("faculty")));
     let class = CoursePageClass {
-        class_id: input_value(&document, "classId"),
+        class_id,
         erp_id: erp_id.to_string(),
         class_group: info.map_or_default(|r| r.cell("class group")),
         course_code: info.map_or_default(|r| r.cell("course code")),
@@ -135,42 +170,59 @@ pub fn parse_detail(
         .filter_map(|row| {
             let serial = row.cell("sl.no.");
             serial.parse::<u32>().ok()?;
-            let date_cell = row.element("lecture date")?;
+            let date_cell = row.raw("lecture date")?;
             Some(CourseLecture {
                 serial,
-                date: lecture_date(&date_cell),
+                date: lecture_date(date_cell),
                 day: row.cell("lecture day"),
                 topic: row.cell("lecture topic"),
-                materials: row
-                    .element("reference material")
-                    .map_or_default(|cell| materials(&cell)),
+                materials: row.raw("reference material").map_or_default(materials),
             })
         })
         .collect();
 
-    let link_titled = |title: &str| {
-        document
-            .pick(&DOWNLOAD_LINK)
-            .find(|link| word_text(link).eq_ignore_ascii_case(title))
-            .and_then(|link| download_path(&link))
-            .unwrap_or_default()
-    };
-    let syllabus_path = document
-        .pick(&DOWNLOAD_LINK)
-        .filter_map(|link| download_path(&link))
-        .find(|path| path.starts_with("courseSyllabusDownload/"))
-        .unwrap_or_default();
+    let mut all_materials_path = String::new();
+    let mut general_materials_path = String::new();
+    let mut syllabus_path = String::new();
+    let mut has_course_plan = false;
+
+    for_each_element(
+        html,
+        |tag, _| tag.eq_ignore_ascii_case("a"),
+        |link| {
+            let text = word_text(link.inner);
+            if !has_course_plan && text.eq_ignore_ascii_case("Download Course Plan") {
+                has_course_plan = true;
+            }
+            if let Some(href) = link.attrs.get("href")
+                && href.contains("vtopDownload")
+                && let Some(path) = download_path_from_href(&href)
+            {
+                if all_materials_path.is_empty()
+                    && text.eq_ignore_ascii_case("Download ALL Materials")
+                {
+                    all_materials_path = path.clone();
+                }
+                if general_materials_path.is_empty()
+                    && text.eq_ignore_ascii_case("Download General Materials")
+                {
+                    general_materials_path = path.clone();
+                }
+                if syllabus_path.is_empty() && path.starts_with("courseSyllabusDownload/") {
+                    syllabus_path = path;
+                }
+            }
+        },
+    );
 
     CoursePageDetail {
         semester_id: semester_id.to_string(),
         class,
-        course_id: input_value(&document, "courseId"),
-        all_materials_path: link_titled("Download ALL Materials"),
-        general_materials_path: link_titled("Download General Materials"),
+        course_id,
+        all_materials_path,
+        general_materials_path,
         syllabus_path,
-        has_course_plan: document
-            .pick(&ANCHOR)
-            .any(|a| word_text(&a).eq_ignore_ascii_case("Download Course Plan")),
+        has_course_plan,
         lectures,
         update_time: now_unix,
     }
@@ -179,8 +231,8 @@ pub fn parse_detail(
 /// A body row of a table whose first row is the header, keyed by
 /// lower-cased header text.
 struct HeaderRow<'a> {
-    headers: std::rc::Rc<Vec<String>>,
-    cells: Vec<ElementRef<'a>>,
+    headers: Rc<Vec<String>>,
+    cells: Vec<&'a str>,
     /// The arguments of the row's View button, if it has one.
     view_args: Option<Vec<String>>,
 }
@@ -190,43 +242,61 @@ impl<'a> HeaderRow<'a> {
         self.headers.iter().any(|h| h == header)
     }
 
-    fn element(&self, header: &str) -> Option<ElementRef<'a>> {
+    fn raw(&self, header: &str) -> Option<&'a str> {
         let index = self.headers.iter().position(|h| h == header)?;
         self.cells.get(index).copied()
     }
 
     fn cell(&self, header: &str) -> String {
-        self.element(header).map_or_default(|c| word_text(&c))
+        self.raw(header).map_or_default(word_text)
     }
 }
 
-fn header_rows<'a>(table: &ElementRef<'a>) -> Vec<HeaderRow<'a>> {
-    let mut rows = table.pick(&TR);
-    let Some(header) = rows.next() else {
-        return Vec::new();
-    };
-    let headers = std::rc::Rc::new(
-        header
-            .pick(&TD)
-            .map(|cell| word_text(&cell).to_lowercase())
-            .collect::<Vec<_>>(),
+fn header_rows(table_html: &str) -> Vec<HeaderRow<'_>> {
+    let mut headers: Option<Rc<Vec<String>>> = None;
+    let mut result = Vec::new();
+
+    for_each_element(
+        table_html,
+        |tag, _| tag.eq_ignore_ascii_case("tr"),
+        |row| {
+            let mut cells = Vec::new();
+            for_each_element(
+                row.inner,
+                |tag, _| tag.eq_ignore_ascii_case("td"),
+                |td| cells.push(td.inner),
+            );
+            let Some(ref headers_rc) = headers else {
+                headers = Some(Rc::new(
+                    cells
+                        .into_iter()
+                        .map(|cell| word_text(cell).to_lowercase())
+                        .collect(),
+                ));
+                return;
+            };
+            if cells.len() < headers_rc.len() {
+                return;
+            }
+            let mut view_args = None;
+            for tok in Tags::new(row.inner) {
+                if let Tag::Start { name, attrs, .. } = tok
+                    && name.eq_ignore_ascii_case("button")
+                    && let Some(call) = attrs.get("onclick")
+                    && let Some(args) = call_args(&call, "processViewStudentCourseDetail(")
+                {
+                    view_args = Some(args);
+                    break;
+                }
+            }
+            result.push(HeaderRow {
+                headers: headers_rc.clone(),
+                cells,
+                view_args,
+            });
+        },
     );
-    rows.filter_map(|row| {
-        let cells: Vec<ElementRef<'a>> = row.pick(&TD).collect();
-        if cells.len() < headers.len() {
-            return None;
-        }
-        let view_args = row
-            .pick(&BUTTON)
-            .filter_map(|button| button.value().attr("onclick"))
-            .find_map(|call| call_args(call, "processViewStudentCourseDetail("));
-        Some(HeaderRow {
-            headers: headers.clone(),
-            cells,
-            view_args,
-        })
-    })
-    .collect()
+    result
 }
 
 /// The quoted arguments of `name(...)` in `script`.
@@ -244,18 +314,16 @@ fn call_args(script: &str, name: &str) -> Option<Vec<String>> {
 fn split_faculty(value: &str) -> (String, String) {
     let parts: Vec<&str> = value.split(" - ").map(str::trim).collect();
     match parts.as_slice() {
-        [_, name, school] => (name.to_string(), school.to_string()),
-        [_, name] => (name.to_string(), String::new()),
+        [_, name, school] => ((*name).to_string(), (*school).to_string()),
+        [_, name] => ((*name).to_string(), String::new()),
         _ => (value.to_string(), String::new()),
     }
 }
 
 /// The first span holds `14-07-2026`; returned as `2026-07-14`.
-fn lecture_date(cell: &ElementRef<'_>) -> String {
-    let raw = cell
-        .pick(&SPAN)
-        .next()
-        .map_or_else(|| word_text(cell), |span| word_text(&span));
+fn lecture_date(cell_html: &str) -> String {
+    let raw = find_first(cell_html, |tag, _| tag.eq_ignore_ascii_case("span"))
+        .map_or_else(|| word_text(cell_html), |span| word_text(span.inner));
     let parts: Vec<&str> = raw.split('-').collect();
     match parts.as_slice() {
         [day, month, year] if year.len() == 4 => format!("{year}-{month}-{day}"),
@@ -263,32 +331,32 @@ fn lecture_date(cell: &ElementRef<'_>) -> String {
     }
 }
 
-fn materials(cell: &ElementRef<'_>) -> Vec<CourseMaterial> {
-    cell.pick(&DOWNLOAD_LINK)
-        .filter_map(|link| {
-            Some(CourseMaterial {
-                label: word_text(&link),
-                path: download_path(&link)?,
-            })
-        })
-        .collect()
+fn materials(cell_html: &str) -> Vec<CourseMaterial> {
+    let mut items = Vec::new();
+    for_each_element(
+        cell_html,
+        |tag, _| tag.eq_ignore_ascii_case("a"),
+        |link| {
+            if let Some(href) = link.attrs.get("href")
+                && href.contains("vtopDownload")
+                && let Some(path) = download_path_from_href(&href)
+            {
+                items.push(CourseMaterial {
+                    label: word_text(link.inner),
+                    path,
+                });
+            }
+        },
+    );
+    items
 }
 
 /// `javascript:vtopDownload('downloadPdf/…')` → `downloadPdf/…`.
-fn download_path(link: &ElementRef<'_>) -> Option<String> {
-    let href = link.value().attr("href")?;
+fn download_path_from_href(href: &str) -> Option<String> {
     call_args(href, "vtopDownload(")?
         .into_iter()
         .next()
         .filter(|path| !path.is_empty())
-}
-
-fn input_value(document: &Html, id: &str) -> String {
-    document
-        .pick(&INPUT)
-        .find(|input| input.value().attr("id") == Some(id))
-        .and_then(|input| input.value().attr("value"))
-        .map_or_default(|value| value.trim().to_string())
 }
 
 #[cfg(test)]

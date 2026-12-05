@@ -6,28 +6,14 @@
 //! follows VTOP when they change; the defaults below are what VTOP served
 //! when this was written and only apply when a value cannot be read.
 
-use std::sync::LazyLock;
-
-use scraper::{ElementRef, Html, Selector};
-
-use super::{Pick, TD, TH, TR, selector, word_text};
+use super::html::{
+    Element, Tag, Tags, collapse_whitespace, find_first, for_each_descendant, for_each_element,
+};
+use super::word_text;
 use crate::types::{
     GeneralOutingData, GeneralOutingRecord, OutingApplyResult, OutingCancelResult, OutingOption,
     OutingStudent, WeekendOutingData, WeekendOutingRecord,
 };
-
-pub(super) static INPUT: LazyLock<Option<Selector>> = LazyLock::new(|| selector("input[id]"));
-pub(super) static REQUESTS: LazyLock<Option<Selector>> =
-    LazyLock::new(|| selector("table#BookingRequests"));
-pub(super) static REQUEST_SPANS: LazyLock<Option<Selector>> =
-    LazyLock::new(|| selector("table#BookingRequests span"));
-pub(super) static CANCEL_BUTTON: LazyLock<Option<Selector>> =
-    LazyLock::new(|| selector("button[onclick*='deleteStudentBookingInfo']"));
-pub(super) static PASS_LINK: LazyLock<Option<Selector>> =
-    LazyLock::new(|| selector("a[data-url], a[data-leave-url]"));
-pub(super) static OPTION: LazyLock<Option<Selector>> = LazyLock::new(|| selector("option"));
-pub(super) static STYLED_SPAN: LazyLock<Option<Selector>> =
-    LazyLock::new(|| selector("span[style]"));
 
 const DEFAULT_OUT_HOURS: std::ops::RangeInclusive<u8> = 6..=22;
 const DEFAULT_IN_HOURS: std::ops::RangeInclusive<u8> = 6..=20;
@@ -38,8 +24,10 @@ const DEFAULT_WEEKEND_DAYS_AHEAD: u32 = 6;
 const DEFAULT_WEEKEND_DAYS: [u8; 2] = [0, 1];
 
 pub fn parse_general_outing(html: &str, now_unix: u64) -> GeneralOutingData {
-    let document = Html::parse_document(html);
-    let records = request_rows(&document)
+    let table = booking_table(html);
+    let records = table
+        .map(request_rows)
+        .unwrap_or_default()
         .into_iter()
         .map(|row| GeneralOutingRecord {
             serial: row.cell("s.no"),
@@ -56,13 +44,13 @@ pub fn parse_general_outing(html: &str, now_unix: u64) -> GeneralOutingData {
         .collect();
 
     GeneralOutingData {
-        student: student(&document),
-        notice: notice(&document),
+        student: student(html),
+        notice: notice(html, table.map(|t| (t.start, t.end))),
         records,
-        out_hours: hours(&document, "outTimeHr", DEFAULT_OUT_HOURS),
-        in_hours: hours(&document, "inTimeHr", DEFAULT_IN_HOURS),
-        place_max_length: max_length(&document, "placeOfVisit"),
-        purpose_max_length: max_length(&document, "purposeOfVisit"),
+        out_hours: hours(html, "outTimeHr", DEFAULT_OUT_HOURS),
+        in_hours: hours(html, "inTimeHr", DEFAULT_IN_HOURS),
+        place_max_length: max_length(html, "placeOfVisit"),
+        purpose_max_length: max_length(html, "purposeOfVisit"),
         max_days_ahead: datepicker_number(html, "outDate", "maxDate")
             .unwrap_or(DEFAULT_GENERAL_DAYS_AHEAD),
         // `maxDate.setDate(maxDate.getDate() + 15)` once a leaving date is set.
@@ -72,8 +60,10 @@ pub fn parse_general_outing(html: &str, now_unix: u64) -> GeneralOutingData {
 }
 
 pub fn parse_weekend_outing(html: &str, now_unix: u64) -> WeekendOutingData {
-    let document = Html::parse_document(html);
-    let records = request_rows(&document)
+    let table = booking_table(html);
+    let records = table
+        .map(request_rows)
+        .unwrap_or_default()
         .into_iter()
         .map(|row| WeekendOutingRecord {
             serial: row.cell("s.no"),
@@ -90,12 +80,12 @@ pub fn parse_weekend_outing(html: &str, now_unix: u64) -> WeekendOutingData {
         .collect();
 
     WeekendOutingData {
-        student: student(&document),
-        notice: notice(&document),
+        student: student(html),
+        notice: notice(html, table.map(|t| (t.start, t.end))),
         records,
-        places: options(&document, "outPlace"),
-        time_slots: options(&document, "outTime"),
-        purpose_max_length: max_length(&document, "purposeOfVisit"),
+        places: options(html, "outPlace"),
+        time_slots: options(html, "outTime"),
+        purpose_max_length: max_length(html, "purposeOfVisit"),
         max_days_ahead: datepicker_number(html, "outingDate", "maxDate")
             .unwrap_or(DEFAULT_WEEKEND_DAYS_AHEAD),
         weekdays: allowed_weekdays(html),
@@ -112,10 +102,10 @@ pub fn parse_weekend_outing(html: &str, now_unix: u64) -> WeekendOutingData {
 /// coloured form-level span (outside the list, whose red "Waiting for ...
 /// Approval" statuses are not errors) is passed on when present.
 pub fn parse_apply_response(html: &str, requests_before: usize) -> OutingApplyResult {
-    let document = Html::parse_document(html);
-    let success = input_value(&document, "success");
-    let error = notice(&document);
-    let requests_now = request_rows(&document).len();
+    let table = booking_table(html);
+    let success = input_value(html, "success");
+    let error = notice(html, table.map(|t| (t.start, t.end)));
+    let requests_now = table.map(request_rows).map_or(0, |rows| rows.len());
 
     if !error.is_empty() {
         return OutingApplyResult {
@@ -135,7 +125,7 @@ pub fn parse_apply_response(html: &str, requests_before: usize) -> OutingApplyRe
     }
     OutingApplyResult {
         applied: false,
-        message: if document.pick(&REQUESTS).next().is_some() {
+        message: if table.is_some() {
             "VTOP did not add the request. Check the list before trying again.".to_string()
         } else {
             "VTOP sent an unexpected response. Check your requests list before trying again."
@@ -147,22 +137,22 @@ pub fn parse_apply_response(html: &str, requests_before: usize) -> OutingApplyRe
 /// Reads the page VTOP sends back after a delete: the outing page reloaded.
 /// The request is cancelled when no row carries [cancel_id] any more.
 pub fn parse_cancel_response(html: &str, cancel_id: &str) -> OutingCancelResult {
-    let document = Html::parse_document(html);
-    let error = notice(&document);
+    let table = booking_table(html);
+    let error = notice(html, table.map(|t| (t.start, t.end)));
     if !error.is_empty() {
         return OutingCancelResult {
             cancelled: false,
             message: error,
         };
     }
-    if document.pick(&REQUESTS).next().is_none() {
+    let Some(table) = table else {
         return OutingCancelResult {
             cancelled: false,
             message: "VTOP sent an unexpected response. Check your requests list to confirm."
                 .to_string(),
         };
-    }
-    let still_there = request_rows(&document)
+    };
+    let still_there = request_rows(table)
         .iter()
         .any(|row| row.cancel_id == cancel_id);
     OutingCancelResult {
@@ -173,6 +163,12 @@ pub fn parse_cancel_response(html: &str, cancel_id: &str) -> OutingCancelResult 
             "Request cancelled.".to_string()
         },
     }
+}
+
+fn booking_table(html: &str) -> Option<Element<'_>> {
+    find_first(html, |tag, attrs| {
+        tag.eq_ignore_ascii_case("table") && attrs.eq_attr("id", "BookingRequests")
+    })
 }
 
 /// One row of `#BookingRequests`, its cells keyed by lower-cased header.
@@ -191,81 +187,94 @@ impl RequestRow {
     }
 }
 
-fn request_rows(document: &Html) -> Vec<RequestRow> {
-    let Some(table) = document.pick(&REQUESTS).next() else {
-        return Vec::new();
-    };
-    let headers: Vec<String> = table
-        .pick(&TH)
-        .map(|header| word_text(&header).to_lowercase())
-        .collect();
-    table
-        .pick(&TR)
-        .filter_map(|row| {
-            let cells: Vec<ElementRef<'_>> = row.pick(&TD).collect();
-            if cells.is_empty() {
-                return None;
-            }
+fn request_rows(table: Element<'_>) -> Vec<RequestRow> {
+    let mut headers = Vec::new();
+    for_each_element(
+        table.inner,
+        |tag, _| tag.eq_ignore_ascii_case("th"),
+        |th| headers.push(word_text(th.inner).to_lowercase()),
+    );
+
+    let mut rows = Vec::new();
+    let mut cells: Vec<&str> = Vec::with_capacity(16);
+    for_each_element(
+        table.inner,
+        |tag, _| tag.eq_ignore_ascii_case("tr"),
+        |row| {
+            cells.clear();
+            for_each_element(
+                row.inner,
+                |tag, _| tag.eq_ignore_ascii_case("td"),
+                |td| cells.push(td.inner),
+            );
             // DataTables renders "No data available in table" as one cell.
-            if cells.len() < headers.len() {
-                return None;
+            if cells.is_empty() || cells.len() < headers.len() {
+                return;
             }
-            let pass_id = row
-                .pick(&PASS_LINK)
-                .next()
-                .and_then(|link| {
-                    link.value()
-                        .attr("data-url")
-                        .or_else(|| link.value().attr("data-leave-url"))
-                })
-                .and_then(|url| url.rsplit('/').next())
-                .unwrap_or_default()
-                .to_string();
-            // `deleteStudentBookingInfo(this.getAttribute('data-bookingId'))`
-            // with the id in `data-bookingId` (attribute names arrive
-            // lower-cased), or the id written into the call itself.
-            let cancel_id = row
-                .pick(&CANCEL_BUTTON)
-                .next()
-                .and_then(|button| {
-                    button
-                        .value()
-                        .attr("data-bookingid")
-                        .map(str::to_string)
+
+            let mut pass_id = String::new();
+            let mut cancel_id = String::new();
+            for tok in Tags::new(row.inner) {
+                let Tag::Start { name, attrs, .. } = tok else {
+                    continue;
+                };
+                if pass_id.is_empty() && name.eq_ignore_ascii_case("a") {
+                    if let Some(url) = attrs
+                        .get("data-url")
+                        .or_else(|| attrs.get("data-leave-url"))
+                        && let Some(id) = url.rsplit('/').next()
+                    {
+                        pass_id = id.to_string();
+                    }
+                } else if cancel_id.is_empty()
+                    && name.eq_ignore_ascii_case("button")
+                    && let Some(call) = attrs.get("onclick")
+                    && call.contains("deleteStudentBookingInfo")
+                {
+                    // `deleteStudentBookingInfo(this.getAttribute('data-bookingId'))`
+                    // with the id in `data-bookingId` (matched case-insensitively),
+                    // or the id written into the call itself.
+                    let raw = attrs
+                        .get("data-bookingid")
+                        .map(|id| id.into_owned())
                         .or_else(|| {
-                            let call = button.value().attr("onclick")?;
                             let (_, args) = call.split_once("deleteStudentBookingInfo(")?;
                             let arg = args.split(')').next()?.trim();
                             arg.starts_with('\'')
                                 .then(|| arg.trim_matches('\'').to_string())
-                        })
-                })
-                .map(|id| id.trim().to_string())
-                .filter(|id| !id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric()))
-                .unwrap_or_default();
-            Some(RequestRow {
+                        });
+                    if let Some(id) = raw.map(|id| id.trim().to_string()).filter(|id| {
+                        !id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric())
+                    }) {
+                        cancel_id = id;
+                    }
+                }
+            }
+
+            rows.push(RequestRow {
                 cells: headers
                     .iter()
                     .cloned()
-                    .zip(cells.iter().map(word_text))
+                    .zip(cells.iter().map(|c| word_text(c)))
                     .collect(),
                 pass_id,
                 cancel_id,
-            })
-        })
-        .collect()
+            });
+        },
+    );
+    rows
 }
 
 /// VTOP leaves the student fields out while it is not taking applications.
-fn student(document: &Html) -> Option<OutingStudent> {
+fn student(html: &str) -> Option<OutingStudent> {
     let student = OutingStudent {
-        registration_number: input_value(document, "regNo"),
-        name: input_value(document, "name"),
-        application_no: input_value(document, "applicationNo"),
-        gender: input_value(document, "gender"),
-        hostel_block: input_value(document, "hostelBlock"),
-        room_number: input_value(document, "roomNo"),
-        parent_contact_number: input_value(document, "parentContactNumber"),
+        registration_number: input_value(html, "regNo"),
+        name: input_value(html, "name"),
+        application_no: input_value(html, "applicationNo"),
+        gender: input_value(html, "gender"),
+        hostel_block: input_value(html, "hostelBlock"),
+        room_number: input_value(html, "roomNo"),
+        parent_contact_number: input_value(html, "parentContactNumber"),
     };
     (!student.registration_number.is_empty()).then_some(student)
 }
@@ -273,78 +282,111 @@ fn student(document: &Html) -> Option<OutingStudent> {
 /// VTOP's message about the form: the `jsonBom` input it raises as an error
 /// popup (e.g. "You are eligible to fill this form from Tuesday 12:00AM to
 /// Friday 11:59PM"), else a red form-level span.
-fn notice(document: &Html) -> String {
-    let popup = input_value(document, "jsonBom");
+fn notice(html: &str, booking_range: Option<(usize, usize)>) -> String {
+    let popup = input_value(html, "jsonBom");
     if !popup.is_empty() {
         return popup;
     }
-    let in_requests: Vec<_> = document.pick(&REQUEST_SPANS).map(|el| el.id()).collect();
-    document
-        .pick(&STYLED_SPAN)
-        .filter(|span| !in_requests.contains(&span.id()))
-        .filter(|span| {
-            let style = span
-                .value()
-                .attr("style")
-                .unwrap_or_default()
-                .replace(' ', "");
-            style.contains("color:red")
-        })
-        .map(|span| word_text(&span))
-        .find(|text| !text.is_empty())
-        .unwrap_or_default()
+    let mut found = String::new();
+    for_each_descendant(
+        html,
+        |tag, attrs| tag.eq_ignore_ascii_case("span") && attrs.has("style"),
+        |span| {
+            if !found.is_empty() {
+                return;
+            }
+            if let Some((start, end)) = booking_range
+                && span.start >= start
+                && span.start < end
+            {
+                return;
+            }
+            let style = span.attrs.get("style").unwrap_or_default().replace(' ', "");
+            if style.contains("color:red") {
+                let text = word_text(span.inner);
+                if !text.is_empty() {
+                    found = text;
+                }
+            }
+        },
+    );
+    found
 }
 
-fn input_value(document: &Html, id: &str) -> String {
-    document
-        .pick(&INPUT)
-        .find(|input| input.value().attr("id") == Some(id))
-        .and_then(|input| input.value().attr("value"))
-        .map_or_default(|value| value.split_whitespace().collect::<Vec<_>>().join(" "))
+fn input_value(html: &str, id: &str) -> String {
+    for tok in Tags::new(html) {
+        if let Tag::Start { name, attrs, .. } = tok
+            && name.eq_ignore_ascii_case("input")
+            && attrs.eq_attr("id", id)
+        {
+            return attrs
+                .get("value")
+                .map_or_default(|value| collapse_whitespace(&value));
+        }
+    }
+    String::new()
 }
 
-fn max_length(document: &Html, id: &str) -> u32 {
-    document
-        .pick(&INPUT)
-        .find(|input| input.value().attr("id") == Some(id))
-        .and_then(|input| input.value().attr("maxlength"))
-        .and_then(|value| value.trim().parse().ok())
-        .filter(|length| *length > 0)
-        .unwrap_or(DEFAULT_TEXT_LENGTH)
+fn max_length(html: &str, id: &str) -> u32 {
+    for tok in Tags::new(html) {
+        if let Tag::Start { name, attrs, .. } = tok
+            && name.eq_ignore_ascii_case("input")
+            && attrs.eq_attr("id", id)
+        {
+            return attrs
+                .get("maxlength")
+                .and_then(|value| value.trim().parse().ok())
+                .filter(|length| *length > 0)
+                .unwrap_or(DEFAULT_TEXT_LENGTH);
+        }
+    }
+    DEFAULT_TEXT_LENGTH
 }
 
-fn select_options<'a>(document: &'a Html, id: &str) -> Vec<ElementRef<'a>> {
-    let select = Selector::parse(&format!("select#{id}")).ok();
-    select
-        .and_then(|select| document.select(&select).next())
-        .map_or_default(|select| select.pick(&OPTION).collect())
+fn for_each_select_option(html: &str, id: &str, mut f: impl FnMut(&str)) {
+    let Some(select) = find_first(html, |tag, attrs| {
+        tag.eq_ignore_ascii_case("select") && attrs.eq_attr("id", id)
+    }) else {
+        return;
+    };
+    for_each_element(
+        select.inner,
+        |tag, _| tag.eq_ignore_ascii_case("option"),
+        |option| {
+            if let Some(value) = option.attrs.get("value") {
+                f(&value);
+            }
+        },
+    );
 }
 
 /// The options of `select#id`, without the empty placeholder.
-fn options(document: &Html, id: &str) -> Vec<OutingOption> {
-    select_options(document, id)
-        .into_iter()
-        .filter_map(|option| {
-            let value = option.value().attr("value")?.trim().to_string();
-            if value.is_empty() {
-                return None;
-            }
-            Some(OutingOption {
-                // The label carries typos ("12:30 AM- 6:30PM" for the 12:30 PM
-                // slot); the value is what VTOP stores and shows in the list.
-                label: value.clone(),
-                value,
-            })
-        })
-        .collect()
+fn options(html: &str, id: &str) -> Vec<OutingOption> {
+    let mut out = Vec::new();
+    for_each_select_option(html, id, |raw| {
+        let value = raw.trim().to_string();
+        if value.is_empty() {
+            return;
+        }
+        out.push(OutingOption {
+            // The label carries typos ("12:30 AM- 6:30PM" for the 12:30 PM
+            // slot); the value is what VTOP stores and shows in the list.
+            label: value.clone(),
+            value,
+        });
+    });
+    out
 }
 
-fn hours(document: &Html, id: &str, default: std::ops::RangeInclusive<u8>) -> Vec<u8> {
-    let hours: Vec<u8> = select_options(document, id)
-        .into_iter()
-        .filter_map(|option| option.value().attr("value")?.trim().parse().ok())
-        .filter(|hour| *hour < 24)
-        .collect();
+fn hours(html: &str, id: &str, default: std::ops::RangeInclusive<u8>) -> Vec<u8> {
+    let mut hours = Vec::new();
+    for_each_select_option(html, id, |raw| {
+        if let Ok(hour) = raw.trim().parse::<u8>()
+            && hour < 24
+        {
+            hours.push(hour);
+        }
+    });
     if hours.is_empty() {
         default.collect()
     } else {

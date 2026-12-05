@@ -46,6 +46,12 @@ lto = true # Enables link to optimizations
 opt-level = "z" # Optimize more aggressively for binary size
 strip = true # Remove debug symbols
 
+[profile.release.package.vtop-proto]
+opt-level = 3
+
+[profile.release.package.vtop-analytics]
+opt-level = 3
+
 [profile.server]
 inherits = "release"
 opt-level = 3

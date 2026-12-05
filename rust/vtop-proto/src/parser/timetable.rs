@@ -1,103 +1,155 @@
 //! Registered courses and the weekly timetable grid, plus the semester list
 //! from the same page.
 
-use std::collections::HashMap;
-use std::sync::LazyLock;
+use std::borrow::Cow;
 
-use scraper::{ElementRef, Html, Selector};
-
-use super::{Pick, TD, TR, compact_text, selector};
+use super::compact_text;
+use super::html::{
+    Tag, Tags, compact_text_cow, find_first, first_text_node, for_each_element, for_each_row_cells,
+    is_table, is_table_section_tag, is_td, is_th, is_tr, last_word, small_uint_string,
+};
 use crate::types::{
     ClassKind, SemesterData, SemesterInfo, TimetableCourse, TimetableData, TimetableSlot,
 };
 
-pub(super) static TBODY: LazyLock<Option<Selector>> = LazyLock::new(|| selector("tbody"));
-pub(super) static SEMESTER_OPTION: LazyLock<Option<Selector>> =
-    LazyLock::new(|| selector(r#"select[name="semesterSubId"] option"#));
+struct RegEntry {
+    code: String,
+    name: String,
+    theory_faculty: Option<String>,
+    lab_faculty: Option<String>,
+    theory_credits: String,
+    lab_credits: String,
+}
 
 /// What the registration table says about each course.
-#[derive(Default)]
 struct Registration {
     courses: Vec<TimetableCourse>,
-    names: HashMap<String, String>,
-    theory_faculty: HashMap<String, String>,
-    lab_faculty: HashMap<String, String>,
-    credits: HashMap<(String, bool), String>,
+    by_code: Vec<RegEntry>,
+}
+
+impl Default for Registration {
+    fn default() -> Self {
+        Self {
+            courses: Vec::with_capacity(10),
+            by_code: Vec::with_capacity(8),
+        }
+    }
 }
 
 impl Registration {
-    fn parse(table: ElementRef<'_>) -> Self {
-        let mut registration = Self::default();
-        for row in table.pick(&TR) {
-            let cells: Vec<_> = row.pick(&TD).collect();
-            if cells.len() > 8 {
-                registration.add_row(&cells);
-            }
+    #[inline]
+    fn lookup(&self, code: &str, is_lab: bool) -> (&str, &str, &str) {
+        if let Some(entry) = self.by_code.iter().find(|e| e.code == code) {
+            let (faculty, credits) = if is_lab {
+                (
+                    entry.lab_faculty.as_deref().unwrap_or(""),
+                    entry.lab_credits.as_str(),
+                )
+            } else {
+                (
+                    entry.theory_faculty.as_deref().unwrap_or(""),
+                    entry.theory_credits.as_str(),
+                )
+            };
+            (entry.name.as_str(), faculty, credits)
+        } else {
+            ("", "", "")
         }
-        registration
     }
 
     /// Reads a "CODE - Name (Type)" row with credits in cell 3 ("L T P J C")
     /// and faculty in cell 8.
-    fn add_row(&mut self, cells: &[ElementRef<'_>]) {
+    fn add_row(&mut self, cells: &[&str]) {
         let (Some(course), Some(credits), Some(faculty)) =
             (cells.get(2), cells.get(3), cells.get(8))
         else {
             return;
         };
-        let course = compact_text(course);
-        let parts: Vec<_> = course
-            .splitn(2, '-')
-            .filter(|part| !part.is_empty())
-            .collect();
-        let [code, rest] = parts.as_slice() else {
+        let course = compact_text_cow(course);
+        let Some((code, rest)) = course.split_once('-') else {
             return;
         };
-        let code = code.trim().to_string();
-        let (name, course_type) = rest.split_once('(').unwrap_or(("", ""));
-        let name = name.trim().to_string();
-        let course_type = course_type.trim().trim_end_matches(')').trim().to_string();
-        let is_lab = course_type.to_lowercase().contains("lab");
-        let credits = credits
-            .text()
-            .flat_map(str::split_whitespace)
-            .last()
-            .unwrap_or("")
-            .to_string();
+        if code.is_empty() || rest.is_empty() {
+            return;
+        }
+        let code_str = code.trim();
+        let (name_raw, type_raw) = rest.split_once('(').unwrap_or(("", ""));
+        let name_str = name_raw.trim();
+        let type_str = type_raw.trim().trim_end_matches(')').trim();
+        let is_lab = type_str
+            .as_bytes()
+            .windows(3)
+            .any(|w| w.eq_ignore_ascii_case(b"lab"));
+        let credits = last_word(credits);
 
-        self.credits.insert((code.clone(), is_lab), credits.clone());
+        if let Some(entry) = self.by_code.iter_mut().find(|e| e.code == code_str) {
+            if is_lab {
+                entry.lab_credits.clone_from(&credits);
+                if entry.lab_faculty.is_none() {
+                    entry.lab_faculty = Some(compact_text(faculty));
+                }
+            } else {
+                entry.theory_credits.clone_from(&credits);
+                if entry.theory_faculty.is_none() {
+                    entry.theory_faculty = Some(compact_text(faculty));
+                }
+            }
+        } else {
+            let fac = compact_text(faculty);
+            self.by_code.push(if is_lab {
+                RegEntry {
+                    code: code_str.to_owned(),
+                    name: name_str.to_owned(),
+                    theory_faculty: None,
+                    lab_faculty: Some(fac),
+                    theory_credits: String::new(),
+                    lab_credits: credits.clone(),
+                }
+            } else {
+                RegEntry {
+                    code: code_str.to_owned(),
+                    name: name_str.to_owned(),
+                    theory_faculty: Some(fac),
+                    lab_faculty: None,
+                    theory_credits: credits.clone(),
+                    lab_credits: String::new(),
+                }
+            });
+        }
+
         if !self
             .courses
             .iter()
-            .any(|known| known.course_code == code && known.course_type == course_type)
+            .any(|known| known.course_code == code_str && known.course_type == type_str)
         {
             self.courses.push(TimetableCourse {
-                course_code: code.clone(),
-                name: name.clone(),
-                course_type,
+                course_code: code_str.to_owned(),
+                name: name_str.to_owned(),
+                course_type: type_str.to_owned(),
                 credits,
             });
         }
-        self.names.entry(code.clone()).or_insert(name);
-        let faculty = compact_text(faculty);
-        let by_code = if is_lab {
-            &mut self.lab_faculty
-        } else {
-            &mut self.theory_faculty
-        };
-        by_code.entry(code).or_insert(faculty);
     }
 }
 
 /// Start and end times for each grid column, for theory and lab rows.
-#[derive(Default)]
-struct ColumnTimes {
-    theory: Vec<(String, String)>,
-    lab: Vec<(String, String)>,
+struct ColumnTimes<'a> {
+    theory: Vec<(Cow<'a, str>, Cow<'a, str>)>,
+    lab: Vec<(Cow<'a, str>, Cow<'a, str>)>,
 }
 
-impl ColumnTimes {
-    fn for_kind(&self, kind: ClassKind) -> &[(String, String)] {
+impl Default for ColumnTimes<'_> {
+    fn default() -> Self {
+        Self {
+            theory: Vec::with_capacity(16),
+            lab: Vec::with_capacity(16),
+        }
+    }
+}
+
+impl<'a> ColumnTimes<'a> {
+    #[inline]
+    fn for_kind(&self, kind: ClassKind) -> &[(Cow<'a, str>, Cow<'a, str>)] {
         match kind {
             ClassKind::Theory => &self.theory,
             ClassKind::Lab => &self.lab,
@@ -113,118 +165,430 @@ fn grid_slot(
     day: &str,
     kind: ClassKind,
     registration: &Registration,
+    times: &ColumnTimes<'_>,
 ) -> Option<TimetableSlot> {
     if text.len() <= 5 || column == 0 {
         return None;
     }
-    if text.split('-').filter(|part| !part.is_empty()).count() <= 2 {
-        return None;
-    }
-    let is_lab = kind == ClassKind::Lab;
-    let code = text.split('-').nth(1).unwrap_or("").trim().to_string();
     let mut parts = text.split('-');
-    let mut next = || parts.next().unwrap_or("").trim().to_string();
-    let slot = next();
-    let course_code = next();
-    let course_type = next();
-    let room_no = next();
-    let block = parts.take(2).collect::<Vec<_>>().join(" ");
-    let faculty = if is_lab {
-        &registration.lab_faculty
-    } else {
-        &registration.theory_faculty
-    };
-    Some(TimetableSlot {
-        serial: column.to_string(),
-        day: day.to_string(),
-        slot,
-        course_code,
-        course_type,
-        room_no,
-        block,
-        start_time: String::new(),
-        end_time: String::new(),
-        name: registration.names.get(&code).cloned().unwrap_or_default(),
-        kind,
-        faculty: faculty.get(&code).cloned().unwrap_or_default(),
-        credits: registration
-            .credits
-            .get(&(code, is_lab))
-            .cloned()
-            .unwrap_or_default(),
-    })
-}
-
-/// Walks the timetable grid. The first four rows are theory start, theory
-/// end, lab start and lab end times; then each day has a theory row (which
-/// starts with the day name) and a lab row.
-fn parse_grid(grid: ElementRef<'_>, registration: &Registration) -> Vec<TimetableSlot> {
-    let mut times = ColumnTimes::default();
-    let mut slots = Vec::new();
-    let mut day = String::new();
-    let mut row_index = 0usize;
-
-    for row in grid.pick(&TR) {
-        let all: Vec<_> = row.pick(&TD).collect();
-        if all.len() <= 6 {
-            continue;
-        }
-        let mut cells = all.as_slice();
-        if row_index.is_multiple_of(2)
-            && let Some((first, rest)) = cells.split_first()
-        {
-            day = compact_text(first);
-            cells = rest;
-        }
-        for (column, cell) in cells.iter().enumerate() {
-            let text = compact_text(cell);
-            match row_index {
-                0 => times.theory.push((text, String::new())),
-                1 => {
-                    if let Some(entry) = times.theory.get_mut(column) {
-                        entry.1 = text;
-                    }
-                }
-                2 => times.lab.push((text, String::new())),
-                3 => {
-                    if let Some(entry) = times.lab.get_mut(column) {
-                        entry.1 = text;
-                    }
-                }
-                _ => {
-                    let kind = if !row_index.is_multiple_of(2) {
-                        ClassKind::Lab
-                    } else {
-                        ClassKind::Theory
-                    };
-                    slots.extend(grid_slot(&text, column, &day, kind, registration));
+    let p0 = parts.next();
+    let p1 = parts.next();
+    let p2 = parts.next();
+    let p3 = parts.next();
+    let p4 = parts.next();
+    let p5 = parts.next();
+    let mut non_empty = usize::from(p0.is_some_and(|s| !s.is_empty()))
+        + usize::from(p1.is_some_and(|s| !s.is_empty()))
+        + usize::from(p2.is_some_and(|s| !s.is_empty()))
+        + usize::from(p3.is_some_and(|s| !s.is_empty()))
+        + usize::from(p4.is_some_and(|s| !s.is_empty()))
+        + usize::from(p5.is_some_and(|s| !s.is_empty()));
+    if non_empty <= 2 {
+        for p in parts {
+            if !p.is_empty() {
+                non_empty += 1;
+                if non_empty > 2 {
+                    break;
                 }
             }
         }
-        row_index += 1;
-    }
-
-    for slot in &mut slots {
-        let column = slot.serial.parse::<usize>().ok();
-        if let Some((start, end)) = column.and_then(|column| times.for_kind(slot.kind).get(column))
-        {
-            slot.start_time = start.clone();
-            slot.end_time = end.clone();
+        if non_empty <= 2 {
+            return None;
         }
     }
-    slots
+    let is_lab = kind == ClassKind::Lab;
+    let slot = p0.unwrap_or("").trim().to_owned();
+    let course_code_raw = p1.unwrap_or("").trim();
+    let course_type = p2.unwrap_or("").trim().to_owned();
+    let room_no = p3.unwrap_or("").trim().to_owned();
+    let block = match (p4, p5) {
+        (Some(a), Some(b)) => {
+            let mut s = String::with_capacity(a.len() + 1 + b.len());
+            s.push_str(a);
+            s.push(' ');
+            s.push_str(b);
+            s
+        }
+        (Some(a), None) => a.to_owned(),
+        _ => String::new(),
+    };
+    let (start_time, end_time) = times.for_kind(kind).get(column).map_or_else(
+        || (String::new(), String::new()),
+        |(s, e)| (s.as_ref().to_owned(), e.as_ref().to_owned()),
+    );
+    let (name, faculty, credits) = registration.lookup(course_code_raw, is_lab);
+
+    Some(TimetableSlot {
+        serial: small_uint_string(column),
+        day: day.to_owned(),
+        slot,
+        course_code: course_code_raw.to_owned(),
+        course_type,
+        room_no,
+        block,
+        start_time,
+        end_time,
+        name: name.to_owned(),
+        kind,
+        faculty: faculty.to_owned(),
+        credits: credits.to_owned(),
+    })
 }
 
+/// Accumulates grid rows as they stream in.
+struct GridBuilder<'a> {
+    times: ColumnTimes<'a>,
+    slots: Vec<TimetableSlot>,
+    day: Cow<'a, str>,
+    row_index: usize,
+}
+
+impl Default for GridBuilder<'_> {
+    fn default() -> Self {
+        Self {
+            times: ColumnTimes::default(),
+            slots: Vec::with_capacity(32),
+            day: Cow::Borrowed(""),
+            row_index: 0,
+        }
+    }
+}
+
+impl<'a> GridBuilder<'a> {
+    fn add_row(&mut self, all: &[&'a str], registration: &Registration) {
+        if all.len() <= 6 {
+            return;
+        }
+        let mut cells = all;
+        if self.row_index.is_multiple_of(2)
+            && let Some((first, rest)) = cells.split_first()
+        {
+            self.day = compact_text_cow(first);
+            cells = rest;
+        }
+        match self.row_index {
+            0 => {
+                for cell in cells {
+                    self.times
+                        .theory
+                        .push((compact_text_cow(cell), Cow::Borrowed("")));
+                }
+            }
+            1 => {
+                for (column, cell) in cells.iter().enumerate() {
+                    if let Some(entry) = self.times.theory.get_mut(column) {
+                        entry.1 = compact_text_cow(cell);
+                    }
+                }
+            }
+            2 => {
+                for cell in cells {
+                    self.times
+                        .lab
+                        .push((compact_text_cow(cell), Cow::Borrowed("")));
+                }
+            }
+            3 => {
+                for (column, cell) in cells.iter().enumerate() {
+                    if let Some(entry) = self.times.lab.get_mut(column) {
+                        entry.1 = compact_text_cow(cell);
+                    }
+                }
+            }
+            _ => {
+                let kind = if !self.row_index.is_multiple_of(2) {
+                    ClassKind::Lab
+                } else {
+                    ClassKind::Theory
+                };
+                for (column, cell) in cells.iter().enumerate().skip(1) {
+                    if cell.len() <= 5 {
+                        continue;
+                    }
+                    let text = compact_text_cow(cell);
+                    if let Some(slot) =
+                        grid_slot(&text, column, &self.day, kind, registration, &self.times)
+                    {
+                        self.slots.push(slot);
+                    }
+                }
+            }
+        }
+        self.row_index += 1;
+    }
+}
+
+/// Single-pass streaming parse of the first two `<tbody>` (or `<table>` when
+/// `<tbody>` is omitted) sections.
 pub fn parse_timetable(html: &str, sem: &str, now_unix: u64) -> TimetableData {
-    let document = Html::parse_document(html);
-    let mut tables = document.pick(&TBODY);
-    let registration = tables.next().map_or_default(Registration::parse);
-    let slots = tables
-        .next()
-        .map_or_default(|grid| parse_grid(grid, &registration));
+    let mut registration = Registration::default();
+    let mut grid = GridBuilder::default();
+
+    let has_explicit_tbody = html.contains("tbody") || html.contains("TBODY");
+    let mut section_index = 0usize; // 1 = registration, 2 = grid
+    let mut in_section = false;
+    let mut in_row = false;
+    let mut td_start: Option<usize> = None;
+    let mut cells: [&str; 16] = [""; 16];
+    let mut cell_len = 0usize;
+    let mut overflow: Vec<&str> = Vec::new();
+
+    fn push_cell<'a>(
+        slice: &'a str,
+        cells: &mut [&'a str; 16],
+        cell_len: &mut usize,
+        overflow: &mut Vec<&'a str>,
+    ) {
+        if !overflow.is_empty() {
+            overflow.push(slice);
+        } else if let Some(slot) = cells.get_mut(*cell_len) {
+            *slot = slice;
+            *cell_len += 1;
+        } else {
+            overflow.reserve(32);
+            overflow.extend_from_slice(cells);
+            overflow.push(slice);
+        }
+    }
+
+    fn flush_row<'a>(
+        section_index: usize,
+        cells: &[&'a str; 16],
+        cell_len: usize,
+        overflow: &[&'a str],
+        registration: &mut Registration,
+        grid: &mut GridBuilder<'a>,
+    ) {
+        let slice = if !overflow.is_empty() {
+            overflow
+        } else {
+            cells.get(..cell_len).unwrap_or(&[])
+        };
+        if section_index == 1 {
+            if slice.len() > 8 {
+                registration.add_row(slice);
+            }
+        } else if section_index == 2 {
+            grid.add_row(slice, registration);
+        }
+    }
+
+    for tok in Tags::new(html) {
+        match tok {
+            Tag::Start {
+                name, start, after, ..
+            } => {
+                let is_section_open = if has_explicit_tbody {
+                    name.len() == 5 && name.eq_ignore_ascii_case("tbody")
+                } else {
+                    is_table(name)
+                };
+                if is_section_open {
+                    if in_row {
+                        if let Some(s) = td_start.take() {
+                            push_cell(
+                                html.get(s..start).unwrap_or(""),
+                                &mut cells,
+                                &mut cell_len,
+                                &mut overflow,
+                            );
+                        }
+                        flush_row(
+                            section_index,
+                            &cells,
+                            cell_len,
+                            &overflow,
+                            &mut registration,
+                            &mut grid,
+                        );
+                        in_row = false;
+                    }
+                    section_index += 1;
+                    if section_index > 2 {
+                        break;
+                    }
+                    in_section = true;
+                    continue;
+                }
+                if !in_section {
+                    continue;
+                }
+                if is_tr(name) {
+                    if in_row {
+                        if let Some(s) = td_start.take() {
+                            push_cell(
+                                html.get(s..start).unwrap_or(""),
+                                &mut cells,
+                                &mut cell_len,
+                                &mut overflow,
+                            );
+                        }
+                        flush_row(
+                            section_index,
+                            &cells,
+                            cell_len,
+                            &overflow,
+                            &mut registration,
+                            &mut grid,
+                        );
+                    }
+                    in_row = true;
+                    td_start = None;
+                    cell_len = 0;
+                    overflow.clear();
+                } else if in_row {
+                    if is_td(name) {
+                        if let Some(s) = td_start.take() {
+                            push_cell(
+                                html.get(s..start).unwrap_or(""),
+                                &mut cells,
+                                &mut cell_len,
+                                &mut overflow,
+                            );
+                        }
+                        td_start = Some(after);
+                    } else if is_th(name) {
+                        if let Some(s) = td_start.take() {
+                            push_cell(
+                                html.get(s..start).unwrap_or(""),
+                                &mut cells,
+                                &mut cell_len,
+                                &mut overflow,
+                            );
+                        }
+                    } else if is_table_section_tag(name) {
+                        if let Some(s) = td_start.take() {
+                            push_cell(
+                                html.get(s..start).unwrap_or(""),
+                                &mut cells,
+                                &mut cell_len,
+                                &mut overflow,
+                            );
+                        }
+                        flush_row(
+                            section_index,
+                            &cells,
+                            cell_len,
+                            &overflow,
+                            &mut registration,
+                            &mut grid,
+                        );
+                        in_row = false;
+                        in_section = false;
+                    }
+                }
+            }
+            Tag::End { name, start, .. } => {
+                if !in_section {
+                    continue;
+                }
+                let is_section_close = if has_explicit_tbody {
+                    (name.len() == 5 && name.eq_ignore_ascii_case("tbody")) || is_table(name)
+                } else {
+                    is_table(name)
+                };
+                if is_section_close {
+                    if in_row {
+                        if let Some(s) = td_start.take() {
+                            push_cell(
+                                html.get(s..start).unwrap_or(""),
+                                &mut cells,
+                                &mut cell_len,
+                                &mut overflow,
+                            );
+                        }
+                        flush_row(
+                            section_index,
+                            &cells,
+                            cell_len,
+                            &overflow,
+                            &mut registration,
+                            &mut grid,
+                        );
+                        in_row = false;
+                    }
+                    in_section = false;
+                    if section_index >= 2 {
+                        break;
+                    }
+                } else if in_row {
+                    if is_td(name) {
+                        if let Some(s) = td_start.take() {
+                            push_cell(
+                                html.get(s..start).unwrap_or(""),
+                                &mut cells,
+                                &mut cell_len,
+                                &mut overflow,
+                            );
+                        }
+                    } else if is_tr(name) {
+                        if let Some(s) = td_start.take() {
+                            push_cell(
+                                html.get(s..start).unwrap_or(""),
+                                &mut cells,
+                                &mut cell_len,
+                                &mut overflow,
+                            );
+                        }
+                        flush_row(
+                            section_index,
+                            &cells,
+                            cell_len,
+                            &overflow,
+                            &mut registration,
+                            &mut grid,
+                        );
+                        in_row = false;
+                    }
+                }
+            }
+        }
+    }
+
+    if in_section && in_row {
+        if let Some(s) = td_start.take() {
+            push_cell(
+                html.get(s..html.len()).unwrap_or(""),
+                &mut cells,
+                &mut cell_len,
+                &mut overflow,
+            );
+        }
+        flush_row(
+            section_index,
+            &cells,
+            cell_len,
+            &overflow,
+            &mut registration,
+            &mut grid,
+        );
+    }
+
+    // Fallback when `html` contained "tbody" only in text/comments, not as a tag.
+    if has_explicit_tbody && section_index == 0 {
+        let mut table_idx = 0usize;
+        for_each_element(
+            html,
+            |tag, _| is_table(tag),
+            |table| {
+                table_idx += 1;
+                if table_idx == 1 {
+                    for_each_row_cells(table.inner, |_, row_cells| {
+                        if row_cells.len() > 8 {
+                            registration.add_row(row_cells);
+                        }
+                    });
+                } else if table_idx == 2 {
+                    for_each_row_cells(table.inner, |_, row_cells| {
+                        grid.add_row(row_cells, &registration);
+                    });
+                }
+            },
+        );
+    }
 
     TimetableData {
-        slots,
+        slots: grid.slots,
         courses: registration.courses,
         semester_id: sem.to_string(),
         update_time: now_unix,
@@ -234,19 +598,35 @@ pub fn parse_timetable(html: &str, sem: &str, now_unix: u64) -> TimetableData {
 /// The semester picker on the timetable page. The first option is the
 /// "choose" placeholder.
 pub fn parse_semid_timetable(html: &str, now_unix: u64) -> SemesterData {
-    let document = Html::parse_document(html);
-    let semesters = document
-        .pick(&SEMESTER_OPTION)
-        .skip(1)
-        .filter_map(|option| {
-            let id = option.value().attr("value")?;
-            let name = option.text().next()?;
-            Some(SemesterInfo {
-                id: id.trim().to_string(),
-                name: name.trim().replace("- AMR", ""),
-            })
-        })
-        .collect();
+    let mut semesters = Vec::new();
+    if let Some(select) = find_first(html, |tag, attrs| {
+        tag.len() == 6
+            && tag.eq_ignore_ascii_case("select")
+            && attrs.eq_attr("name", "semesterSubId")
+    }) {
+        let mut option_index = 0usize;
+        for_each_element(
+            select.inner,
+            |tag, _| tag.len() == 6 && tag.eq_ignore_ascii_case("option"),
+            |option| {
+                let current = option_index;
+                option_index += 1;
+                if current == 0 {
+                    return;
+                }
+                let Some(id) = option.attrs.get("value") else {
+                    return;
+                };
+                let Some(name) = first_text_node(option.inner) else {
+                    return;
+                };
+                semesters.push(SemesterInfo {
+                    id: id.trim().to_string(),
+                    name: name.trim().replace("- AMR", ""),
+                });
+            },
+        );
+    }
     SemesterData {
         semesters,
         update_time: now_unix,

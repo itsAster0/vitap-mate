@@ -1,31 +1,26 @@
 //! Biometric punch history.
 
-use scraper::Html;
-
-use super::{Pick, TD, TR, word_text};
+use super::html::{for_each_row_cells, word_text_cow};
+use super::word_text;
 use crate::types::{BiometricData, BiometricRecord};
 
 pub fn parse_biometric(html: &str, requested_date: &str, now_unix: u64) -> BiometricData {
-    let document = Html::parse_document(html);
-    let records = document
-        .pick(&TR)
-        .filter_map(|row| {
-            let cells = row.pick(&TD).collect::<Vec<_>>();
-            let [serial, punch_date, punch_time, venue] = cells.as_slice() else {
-                return None;
-            };
-            let serial = word_text(serial);
-            if serial.eq_ignore_ascii_case("sl.no") || serial.parse::<u32>().is_err() {
-                return None;
-            }
-            Some(BiometricRecord {
-                serial,
-                punch_date: word_text(punch_date),
-                punch_time: word_text(punch_time),
-                venue: word_text(venue),
-            })
-        })
-        .collect();
+    let mut records = Vec::new();
+    for_each_row_cells(html, |_, cells| {
+        let [serial, punch_date, punch_time, venue] = cells else {
+            return;
+        };
+        let serial = word_text_cow(serial);
+        if serial.eq_ignore_ascii_case("sl.no") || serial.parse::<u32>().is_err() {
+            return;
+        }
+        records.push(BiometricRecord {
+            serial: serial.into_owned(),
+            punch_date: word_text(punch_date),
+            punch_time: word_text(punch_time),
+            venue: word_text(venue),
+        });
+    });
 
     BiometricData {
         records,
