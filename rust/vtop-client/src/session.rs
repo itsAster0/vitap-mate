@@ -353,6 +353,7 @@ impl SessionManager {
     /// Marks the session signed in. Without a CSRF token that is impossible,
     /// so the session falls back to anonymous.
     pub fn set_authenticated(&mut self, authenticated: bool) {
+        self.external_cookie_header = None;
         let csrf_token = self.csrf_token();
         self.state = match (authenticated, csrf_token) {
             (true, Some(csrf_token)) => AuthState::Authenticated { csrf_token },
@@ -494,6 +495,7 @@ mod tests {
         assert_eq!(session.external_cookie_header(), Some("JSESSIONID=stale"));
         session.set_csrf_token("csrf".to_string());
         session.set_authenticated(true);
+        assert_eq!(session.external_cookie_header(), None);
         session.set_cookie_external(false);
         assert!(session.is_authenticated());
         assert_eq!(session.external_cookie_header(), None);

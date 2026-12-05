@@ -577,14 +577,14 @@ impl ConvexClient {
             state.push_io(Io::Close(socket));
         }
         // Whatever was queued is sent again after the next Connect.
-        while state.base.pop_next_message().is_some() {}
+        state.base.clear_outgoing_messages();
     }
 
     /// Sends what the base client queued, while the socket is open.
     fn flush(&self, state: &mut State) {
         if !state.link.is_open() {
             // Rebuilt from canonical state in `enter_open` on the next socket.
-            while state.base.pop_next_message().is_some() {}
+            state.base.clear_outgoing_messages();
             return;
         }
         while let Some(message) = state.base.pop_next_message() {
@@ -625,7 +625,7 @@ impl ConvexClient {
     fn enter_open(&self, state: &mut State) {
         info!("convex socket open");
         state.last_used_ms = self.clock.now_ms();
-        while state.base.pop_next_message().is_some() {}
+        state.base.clear_outgoing_messages();
         let connect = ClientMessage::Connect {
             session_id: state.session_id,
             connection_count: state.connection_count,
@@ -771,7 +771,7 @@ impl ConvexClient {
         };
         self.use_now(&mut state);
         let subscriber = state.base.subscribe(path, args);
-        let last = state
+        let mut last = state
             .base
             .latest_results()
             .get(&subscriber)
@@ -784,7 +784,9 @@ impl ConvexClient {
         };
         if let Some(result) = &last {
             let update = Io::Update(on_update.clone(), outcome_of(result.clone()));
-            state.push_io(update);
+            if !state.push_io(update) {
+                last = None;
+            }
         }
         state.subscriptions.insert(
             id,
@@ -968,12 +970,13 @@ fn queue_updates(state: &mut State) {
         let Some(result) = results.get(&subscription.subscriber) else {
             continue;
         };
-        if subscription.last.as_ref() != Some(result) {
-            push_io(
+        if subscription.last.as_ref() != Some(result)
+            && push_io(
                 io,
                 current_epoch,
                 Io::Update(subscription.on_update.clone(), outcome_of(result.clone())),
-            );
+            )
+        {
             subscription.last = Some(result.clone());
         }
     }

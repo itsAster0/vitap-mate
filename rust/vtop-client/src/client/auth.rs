@@ -385,11 +385,14 @@ impl VtopClient {
     /// an expired session, so callers can tell an outage from a dead login.
     async fn check_authenticated_session(&self, server_error_is_error: bool) -> VtopResult<bool> {
         self.log_cookie_names("validate_authenticated_session.before_request");
-        let external_header = self
-            .state()
-            .session
-            .external_cookie_header()
-            .map(str::to_owned);
+        let external_header = {
+            let state = self.state();
+            state
+                .session
+                .is_cookie_external()
+                .then(|| state.session.external_cookie_header().map(str::to_owned))
+                .flatten()
+        };
         let request = login::content(&self.config.base_url, external_header.as_deref());
         Self::log_request("validate_authenticated_session.send", "GET", &request.url);
         let response = self
@@ -721,5 +724,109 @@ mod tests {
         assert!(!looks_like_login_html(
             r#"<html><body>Session timed out error</body></html>"#
         ));
+    }
+
+    #[tokio::test]
+    async fn verify_session_uses_rotated_jar_cookie_after_external_resume() {
+        let content_html = br#"<html><input name="_csrf" value="csrf-2"><input type="hidden" name="authorizedIDX" value="22BCE0001"></html>"#;
+        let transport = ScriptedTransport::new(vec![
+            HopResponse::whole(
+                200,
+                vec![
+                    ("Content-Type".into(), "text/html".into()),
+                    ("Set-Cookie".into(), "JSESSIONID=ROTATED; Path=/".into()),
+                ],
+                "https://portal.example/vtop/content".into(),
+                content_html.to_vec(),
+            ),
+            HopResponse::whole(
+                200,
+                vec![("Content-Type".into(), "text/html".into())],
+                "https://portal.example/vtop/content".into(),
+                content_html.to_vec(),
+            ),
+        ]);
+        // Bare external cookie resume: first verify sends the external cookie, receives
+        // a rotated Set-Cookie into the jar, and marks the session authenticated.
+        let client = VtopClient::builder()
+            .config(VtopConfig {
+                base_url: "https://portal.example".into(),
+                ..VtopConfig::default()
+            })
+            .transport(transport.clone())
+            .with_session(&SessionState {
+                cookies: "JSESSIONID=INITIAL".into(),
+                csrf_token: None,
+                registration_number: None,
+                otp_issued_at: None,
+                logged_in_at: None,
+            })
+            .unwrap();
+
+        assert_eq!(client.verify_session().await.unwrap(), "22BCE0001");
+        assert!(client.is_authenticated());
+        assert!(!client.state().session.is_cookie_external());
+        assert_eq!(client.state().session.external_cookie_header(), None);
+
+        // Second verify_session must use the rotated jar cookie, never the stale initial header.
+        assert_eq!(client.verify_session().await.unwrap(), "22BCE0001");
+        assert_eq!(
+            *transport.cookies_seen.lock().unwrap(),
+            vec![
+                Some("JSESSIONID=INITIAL".into()),
+                Some("JSESSIONID=ROTATED".into()),
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn verify_session_after_authenticated_resume_does_not_shadow_rotated_cookie() {
+        let content_html = br#"<html><input name="_csrf" value="csrf-2"><input type="hidden" name="authorizedIDX" value="22BCE0001"></html>"#;
+        let transport = ScriptedTransport::new(vec![
+            HopResponse::whole(
+                200,
+                vec![
+                    ("Content-Type".into(), "text/html".into()),
+                    ("Set-Cookie".into(), "JSESSIONID=ROTATED; Path=/".into()),
+                ],
+                "https://portal.example/vtop/content".into(),
+                content_html.to_vec(),
+            ),
+            HopResponse::whole(
+                200,
+                vec![("Content-Type".into(), "text/html".into())],
+                "https://portal.example/vtop/content".into(),
+                content_html.to_vec(),
+            ),
+        ]);
+        // Authenticated resume (has csrf_token + registration_number): set_authenticated(true)
+        // clears external_cookie_header immediately so subsequent rotations are never shadowed.
+        let client = VtopClient::builder()
+            .config(VtopConfig {
+                base_url: "https://portal.example".into(),
+                ..VtopConfig::default()
+            })
+            .transport(transport.clone())
+            .with_session(&SessionState {
+                cookies: "JSESSIONID=INITIAL".into(),
+                csrf_token: Some("csrf-1".into()),
+                registration_number: Some("22BCE0001".into()),
+                otp_issued_at: None,
+                logged_in_at: None,
+            })
+            .unwrap();
+
+        assert!(client.is_authenticated());
+        assert_eq!(client.state().session.external_cookie_header(), None);
+
+        assert_eq!(client.verify_session().await.unwrap(), "22BCE0001");
+        assert_eq!(client.verify_session().await.unwrap(), "22BCE0001");
+        assert_eq!(
+            *transport.cookies_seen.lock().unwrap(),
+            vec![
+                Some("JSESSIONID=INITIAL".into()),
+                Some("JSESSIONID=ROTATED".into()),
+            ]
+        );
     }
 }

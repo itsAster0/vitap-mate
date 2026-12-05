@@ -309,12 +309,7 @@ pub fn verify_with_anchors(
         tls12_prf_sha256(&master_secret, b"server finished", &hash_through_cfin, 12)?;
     verify_finished_msg(&server_fin, &server_expected, "server Finished")?;
 
-    let client_app = Zeroizing::new(decrypt_app_records(
-        &client_cipher,
-        &client_iv,
-        c2s_app_recs,
-        "client",
-    )?);
+    let client_app = decrypt_app_records(&client_cipher, &client_iv, c2s_app_recs, "client")?;
     let server_app = decrypt_app_records(&server_cipher, &server_iv, s2c_app_recs, "server")?;
     statement.check_plain(&client_app, &server_app)
 }
@@ -700,10 +695,10 @@ fn decrypt_app_records(
     implicit_iv: &[u8; 4],
     records: &[TlsRecord<'_>],
     dir: &'static str,
-) -> ProofResult<Vec<u8>> {
+) -> ProofResult<Zeroizing<Vec<u8>>> {
     let mut seq = 1u64;
     let mut closed = false;
-    let mut app_data = Vec::new();
+    let mut app_data = Zeroizing::new(Vec::new());
     for rec in records {
         if closed {
             return Err(rec_err(format!(

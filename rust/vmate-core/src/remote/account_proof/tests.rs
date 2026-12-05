@@ -960,6 +960,112 @@ async fn burn_clears_session_file_even_if_outer_budget_fires_after_logout_succee
         .unwrap_err();
     assert!(err.to_string().contains("took too long"), "{err}");
     assert!(network.reveals_sent.lock().unwrap().is_empty());
-    // Even though the outer budget cancelled burn mid-confirm, SESSION must be removed from disk.
+    // Even though the outer budget cancelled burn mid-confirm, SESSION and the in-memory client
+    // must both be cleared.
     assert!(!core.at(SESSION).exists());
+    {
+        let slot = core.current().unwrap();
+        let session = slot.read().await;
+        assert!(!session.client.is_authenticated());
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "test verifying local cookies were cleared after logout succeeded"
+        )]
+        let cookies = session.client.cookie_header();
+        assert!(cookies.is_none());
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn direct_burn_clears_session_client_when_logout_succeeds_but_confirm_fails() {
+    let sid = fake::SID;
+    let initial = SessionState {
+        cookies: format!("JSESSIONID={sid}"),
+        csrf_token: Some("csrf-1".into()),
+        registration_number: Some("22BCE0001".into()),
+        otp_issued_at: None,
+        logged_in_at: None,
+    };
+    let (core, _edge, network, routed_hops) =
+        setup_scripted_vtop("direct-burn-confirm-err", initial, |idx, hop| {
+            Box::pin(async move {
+                match idx {
+                    // verify_session runs on the routed session client.
+                    0 => Ok(vtop_client::client::HopResponse::whole(
+                        200,
+                        vec![("Content-Type".into(), "text/html".into())],
+                        hop.url,
+                        SIGNED_IN_HTML.as_bytes().to_vec(),
+                    )),
+                    other => panic!("unexpected routed hop #{other}: {}", hop.url),
+                }
+            })
+        })
+        .await;
+
+    // Attach a raw direct HTTP transport (`shared.http`): logout succeeds (302), confirm fails (500).
+    let direct_hops: RecordedHops = Arc::new(Mutex::new(Vec::new()));
+    let direct_transport = Arc::new(ScriptedVtopTransport {
+        hops: direct_hops.clone(),
+        handler: Arc::new(|idx, hop| {
+            Box::pin(async move {
+                match idx {
+                    0 => Ok(vtop_client::client::HopResponse::whole(
+                        302,
+                        vec![("Location".into(), "/vtop/login".into())],
+                        hop.url,
+                        Vec::new(),
+                    )),
+                    1 => Ok(vtop_client::client::HopResponse::whole(
+                        500,
+                        Vec::new(),
+                        hop.url,
+                        b"Internal Server Error".to_vec(),
+                    )),
+                    other => panic!("unexpected direct hop #{other}: {}", hop.url),
+                }
+            })
+        }),
+    });
+    let shared = crate::Shared {
+        http: Some(direct_transport),
+        proof: core.shared.proof.clone(),
+        proof_target: Mutex::new(Some((fake::HOST.into(), fake::roots()))),
+        events: core.events.clone(),
+        runtime: core.schedule.runtime.clone(),
+        settings: Some(core.settings.clone()),
+        ..Default::default()
+    };
+    let core = Core {
+        shared: Arc::new(shared),
+        ..core
+    };
+
+    assert!(core.at(SESSION).exists());
+    let err = core
+        .prove_account("f", Duration::from_secs(30))
+        .await
+        .unwrap_err();
+    assert!(
+        err.to_string().contains("could not confirm VTOP logout"),
+        "{err}"
+    );
+    // HARD INVARIANT: scalar is never revealed when confirm fails.
+    assert!(network.reveals_sent.lock().unwrap().is_empty());
+    // Direct transport handled logout + confirm; routed transport only handled verify_session.
+    assert_eq!(routed_hops.lock().unwrap().len(), 1);
+    assert_eq!(direct_hops.lock().unwrap().len(), 2);
+    // Both persisted SESSION and session.client (auth state + cookie jar) must be cleared.
+    assert!(!core.at(SESSION).exists());
+    {
+        let slot = core.current().unwrap();
+        let session = slot.read().await;
+        assert!(!session.client.is_authenticated());
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "test verifying session.client cookies were cleared after direct logout"
+        )]
+        let cookies = session.client.cookie_header();
+        assert!(cookies.is_none());
+    }
 }

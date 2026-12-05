@@ -1009,3 +1009,93 @@ fn ongoing_request_limit_rejects_excess_calls() {
     );
     assert!(next.as_mut().now_or_never().is_none());
 }
+
+#[test]
+fn mutation_resolves_immediately_when_transition_already_passed_its_ts() {
+    let harness = Harness::new();
+    harness.connect();
+    harness.push(transition(version(0, 0, 0), version(1, 1, 5), vec![]));
+    let mut sending = std::pin::pin!(
+        harness
+            .client
+            .mutation("messages:send", json!({ "body": "early-transition" })),
+    );
+    assert!(sending.as_mut().now_or_never().is_none());
+
+    // Transition arrives BEFORE MutationResponse and advances past the mutation's commit ts.
+    harness.push(transition(version(1, 1, 5), version(1, 1, 25), vec![]));
+    assert!(sending.as_mut().now_or_never().is_none());
+
+    // MutationResponse with ts=20 <= 25 must resolve immediately without waiting for another transition.
+    harness.push(mutation_response(0, json!("id-early"), 20));
+    assert_eq!(sending.as_mut().now_or_never(), Some(Ok(json!("id-early"))));
+}
+
+#[test]
+fn in_flight_action_fails_on_reconnect_without_resending_while_mutation_resends() {
+    let harness = Harness::new();
+    harness.connect();
+    let mut acting = std::pin::pin!(harness.client.action("mail:send", json!({ "n": 1 })));
+    let mut mutating = std::pin::pin!(harness.client.mutation("messages:send", json!({ "n": 2 })));
+    assert!(acting.as_mut().now_or_never().is_none());
+    assert!(mutating.as_mut().now_or_never().is_none());
+
+    // Both went out on socket 0.
+    let sent0 = harness.sent(0);
+    assert!(
+        sent0
+            .iter()
+            .any(|m| matches!(m, ClientMessage::Action { request_id: 0, .. }))
+    );
+    assert_eq!(mutations(&sent0), vec![1]);
+
+    // Socket drops before either answers; client reconnects.
+    harness.listener(0).on_closed("dropped".into());
+    harness.run_until_opens(2);
+    harness.connect();
+
+    // Non-idempotent in-flight action must fail and NOT be re-sent; mutation IS re-sent.
+    assert!(matches!(
+        acting.as_mut().now_or_never(),
+        Some(Err(CallError::Message(ref msg))) if msg.contains("Connection lost")
+    ));
+    let sent1 = harness.sent(1);
+    assert!(
+        !sent1
+            .iter()
+            .any(|m| matches!(m, ClientMessage::Action { .. })),
+        "in-flight action must not be re-sent on reconnect"
+    );
+    assert_eq!(mutations(&sent1), vec![1]);
+
+    harness.push(mutation_response(1, json!("ok"), 10));
+    harness.push(transition(version(0, 0, 0), version(1, 0, 10), vec![]));
+    assert_eq!(mutating.as_mut().now_or_never(), Some(Ok(json!("ok"))));
+}
+
+#[test]
+fn action_queued_before_socket_opens_is_sent_on_open() {
+    let harness = Harness::new();
+    // Socket 0 has not opened yet: action is queued, not sent.
+    let mut acting = std::pin::pin!(harness.client.action("vtop:fetch", json!({})));
+    assert!(acting.as_mut().now_or_never().is_none());
+    assert!(harness.sent(0).is_empty());
+
+    harness.connect();
+    assert!(
+        harness
+            .sent(0)
+            .iter()
+            .any(|m| matches!(m, ClientMessage::Action { request_id: 0, .. })),
+        "never-sent action must be sent once the socket opens"
+    );
+    harness.push(ServerMessage::ActionResponse {
+        request_id: 0,
+        result: Ok(ConvexValue(json!({ "ok": true }))),
+        log_lines: LogLinesMessage(Vec::new()),
+    });
+    assert_eq!(
+        acting.as_mut().now_or_never(),
+        Some(Ok(json!({ "ok": true })))
+    );
+}

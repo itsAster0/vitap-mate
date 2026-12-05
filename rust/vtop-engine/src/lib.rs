@@ -76,13 +76,15 @@ impl AppState {
 }
 
 pub fn router(state: Arc<AppState>) -> Router {
-    build_router(state, None, RouterLimits::DEFAULT)
+    let limits = RouterLimits::for_config(&state.config);
+    build_router(state, None, limits)
 }
 
 /// Engine routes merged with `/mcp`, with shared body limits, compression,
 /// concurrency/timeout guards, and access logging applied to every route.
 pub fn router_with_mcp(state: Arc<AppState>, mcp: Router) -> Router {
-    build_router(state, Some(mcp), RouterLimits::DEFAULT)
+    let limits = RouterLimits::for_config(&state.config);
+    build_router(state, Some(mcp), limits)
 }
 
 #[derive(Clone, Copy)]
@@ -93,11 +95,16 @@ pub(crate) struct RouterLimits {
 }
 
 impl RouterLimits {
-    const DEFAULT: Self = Self {
-        max_body_bytes: MAX_BODY_BYTES,
-        max_in_flight: MAX_IN_FLIGHT,
-        request_timeout: REQUEST_TIMEOUT,
-    };
+    pub(crate) fn for_config(config: &Config) -> Self {
+        Self {
+            max_body_bytes: MAX_BODY_BYTES,
+            max_in_flight: MAX_IN_FLIGHT,
+            request_timeout: config
+                .otp_wait
+                .saturating_add(OTP_TIMEOUT_HEADROOM)
+                .max(MIN_REQUEST_TIMEOUT),
+        }
+    }
 }
 
 pub(crate) fn build_router(
@@ -105,8 +112,7 @@ pub(crate) fn build_router(
     mcp: Option<Router>,
     limits: RouterLimits,
 ) -> Router {
-    let mut app = Router::new()
-        .route("/healthz", vmate_server::healthz("vtop-engine"))
+    let mut protected = Router::new()
         .route(vmate_shared::engine::MAIL_OWNER, post(engine::owner_check))
         .route(vmate_shared::engine::SESSION, post(engine::session))
         .route(vmate_shared::engine::SEAL, post(engine::seal))
@@ -115,19 +121,26 @@ pub(crate) fn build_router(
         .route(engine::OWNER_HASH, post(engine::owner_hash_of))
         .with_state(state);
     if let Some(mcp) = mcp {
-        app = app.merge(mcp);
+        protected = protected.merge(mcp);
     }
     let guard = RequestGuard {
         in_flight: Arc::new(Semaphore::new(limits.max_in_flight)),
         timeout: limits.request_timeout,
     };
-    app.layer(DefaultBodyLimit::max(limits.max_body_bytes))
+    let protected = protected
+        .layer(DefaultBodyLimit::max(limits.max_body_bytes))
         .layer(middleware::from_fn_with_state(
             limits.max_body_bytes,
             enforce_body_limit,
         ))
         .layer(CompressionLayer::new())
-        .layer(middleware::from_fn_with_state(guard, limit_and_timeout))
+        .layer(middleware::from_fn_with_state(guard, limit_and_timeout));
+
+    // Mount `/healthz` outside `limit_and_timeout` so saturation never returns 503 to
+    // liveness probes and triggers cascading restarts.
+    Router::new()
+        .route("/healthz", vmate_server::healthz("vtop-engine"))
+        .merge(protected)
         .layer(middleware::from_fn(access_log))
 }
 
@@ -135,8 +148,10 @@ pub(crate) fn build_router(
 const MAX_BODY_BYTES: usize = 64 * 1024;
 /// Bound concurrent in-flight HTTP requests so slow upstreams cannot exhaust memory.
 const MAX_IN_FLIGHT: usize = 64;
-/// Outer request deadline covering login OTP waits and MCP tool calls.
-const REQUEST_TIMEOUT: Duration = Duration::from_secs(90);
+/// Minimum outer request deadline covering login OTP waits and MCP tool calls.
+const MIN_REQUEST_TIMEOUT: Duration = Duration::from_secs(90);
+/// Headroom added on top of `OTP_WAIT_SECS` for OAuth/VTOP hops around OTP delivery.
+const OTP_TIMEOUT_HEADROOM: Duration = Duration::from_secs(60);
 
 #[derive(Clone)]
 struct RequestGuard {
@@ -153,6 +168,31 @@ fn payload_too_large() -> Response {
         })),
     )
         .into_response()
+}
+
+enum BodyReadError {
+    TooLarge,
+    Read,
+}
+
+async fn read_bounded_body(body: Body, max_bytes: usize) -> Result<Vec<u8>, BodyReadError> {
+    use axum::body::HttpBody as _;
+
+    if u64::try_from(max_bytes).is_ok_and(|limit| body.size_hint().lower() > limit) {
+        return Err(BodyReadError::TooLarge);
+    }
+    let mut bytes = Vec::new();
+    let mut body = std::pin::pin!(body);
+    while let Some(frame) = std::future::poll_fn(|cx| body.as_mut().poll_frame(cx)).await {
+        let frame = frame.map_err(|_| BodyReadError::Read)?;
+        if let Ok(chunk) = frame.into_data() {
+            if bytes.len().saturating_add(chunk.len()) > max_bytes {
+                return Err(BodyReadError::TooLarge);
+            }
+            bytes.extend_from_slice(&chunk);
+        }
+    }
+    Ok(bytes)
 }
 
 /// Enforces `max_bytes` for all routes, including nested Tower services like `/mcp`
@@ -172,8 +212,19 @@ async fn enforce_body_limit(
         return payload_too_large();
     }
     let (parts, body) = request.into_parts();
-    let Ok(bytes) = axum::body::to_bytes(body, max_bytes).await else {
-        return payload_too_large();
+    let bytes = match read_bounded_body(body, max_bytes).await {
+        Ok(bytes) => bytes,
+        Err(BodyReadError::TooLarge) => return payload_too_large(),
+        Err(BodyReadError::Read) => {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(serde_json::json!({
+                    "code": "bad_request",
+                    "error": "failed to read request body"
+                })),
+            )
+                .into_response();
+        }
     };
     next.run(Request::from_parts(parts, Body::from(bytes)))
         .await

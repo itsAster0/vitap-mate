@@ -927,7 +927,8 @@ async fn concurrency_limit_and_request_timeout_protect_the_router() {
     });
     entered.notified().await;
 
-    let second = limited
+    // Even while `max_in_flight` is saturated, `/healthz` bypasses the limit and returns 200.
+    let health = limited
         .clone()
         .oneshot(
             Request::builder()
@@ -937,22 +938,32 @@ async fn concurrency_limit_and_request_timeout_protect_the_router() {
         )
         .await
         .unwrap();
-    assert_eq!(second.status(), StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(health.status(), StatusCode::OK);
+
+    // A second protected request while saturated is rejected with 503.
+    let (second_status, second_body) = post(
+        &limited,
+        vmate_shared::engine::SESSION,
+        RELAY,
+        json!({ "cookies": "REG=22BCE0001" }),
+    )
+    .await;
+    assert_eq!(second_status, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(second_body["code"], "overloaded");
 
     release.notify_one();
     assert_eq!(first.await.unwrap().0, StatusCode::OK);
 
-    // After the permit is released, the next request succeeds.
-    let after = limited
-        .oneshot(
-            Request::builder()
-                .uri("/healthz")
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    assert_eq!(after.status(), StatusCode::OK);
+    // After the permit is released, the next protected request succeeds.
+    release.notify_one();
+    let (after_status, _) = post(
+        &limited,
+        vmate_shared::engine::SESSION,
+        RELAY,
+        json!({ "cookies": "REG=22BCE0001" }),
+    )
+    .await;
+    assert_eq!(after_status, StatusCode::OK);
 
     // Outer timeout returns 504 Gateway Timeout on a stalled handler.
     let timed = crate::build_router(
@@ -973,4 +984,66 @@ async fn concurrency_limit_and_request_timeout_protect_the_router() {
     .await;
     assert_eq!(status, StatusCode::GATEWAY_TIMEOUT);
     assert_eq!(body["code"], "request_timeout");
+}
+
+#[test]
+fn router_request_timeout_scales_with_otp_wait() {
+    use std::time::Duration;
+
+    let make = |otp_wait_secs: &str| {
+        Config::from_lookup(|name| match name {
+            "VAULT_KEY" => Some("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=".into()),
+            "CONVEX_URL" => Some("https://edge.example".into()),
+            "INTERNAL_TOKEN" => Some(RELAY.into()),
+            "OTP_WAIT_SECS" => Some(otp_wait_secs.into()),
+            "PORT" => Some("8080".into()),
+            _ => None,
+        })
+        .unwrap()
+    };
+
+    // Short OTP wait stays at the 90s minimum floor.
+    assert_eq!(
+        crate::RouterLimits::for_config(&make("2")).request_timeout,
+        Duration::from_secs(90)
+    );
+    // 45s OTP wait gets 60s of headroom (105s total) so slow OAuth/VTOP hops aren't truncated.
+    assert_eq!(
+        crate::RouterLimits::for_config(&make("45")).request_timeout,
+        Duration::from_secs(105)
+    );
+}
+
+#[tokio::test]
+async fn body_limit_distinguishes_stream_read_error_from_oversized_body() {
+    use axum::body::Bytes;
+    use http_body_util::{BodyExt as _, Full, Limited};
+
+    let (app, _) = engine_app(FakeLogin::default());
+
+    // A mid-stream body read error (e.g. client disconnect) returns 400 Bad Request,
+    // NOT a false 413 Payload Too Large.
+    let broken_body = Limited::new(Full::from(Bytes::from_static(b"hello")), 1).map_err(|_| {
+        std::io::Error::new(std::io::ErrorKind::ConnectionReset, "client disconnected")
+    });
+    let broken_req = Request::builder()
+        .method("POST")
+        .uri(vmate_shared::engine::SESSION)
+        .header("content-type", "application/json")
+        .header("authorization", format!("Bearer {RELAY}"))
+        .body(Body::new(broken_body))
+        .unwrap();
+    let broken_resp = app.clone().oneshot(broken_req).await.unwrap();
+    assert_eq!(broken_resp.status(), StatusCode::BAD_REQUEST);
+
+    // An oversized body without a Content-Length header still returns 413 Payload Too Large.
+    let oversized_req = Request::builder()
+        .method("POST")
+        .uri(vmate_shared::engine::SESSION)
+        .header("content-type", "application/json")
+        .header("authorization", format!("Bearer {RELAY}"))
+        .body(Body::from(vec![b'a'; crate::MAX_BODY_BYTES + 1]))
+        .unwrap();
+    let oversized_resp = app.oneshot(oversized_req).await.unwrap();
+    assert_eq!(oversized_resp.status(), StatusCode::PAYLOAD_TOO_LARGE);
 }

@@ -37,6 +37,7 @@ pub enum RequestStatus {
 pub struct Request {
     pub typ: RequestType,
     pub status: RequestStatus,
+    pub sent: bool,
     pub ts: Option<Timestamp>,
     pub value: Option<FunctionResult>,
     pub message: ClientMessage,
@@ -47,6 +48,7 @@ impl Request {
         Self {
             typ,
             status: RequestStatus::Requested,
+            sent: false,
             ts: None,
             value: None,
             message,
@@ -171,11 +173,40 @@ impl RequestManager {
         rx
     }
 
+    pub fn mark_sent(&mut self, request_id: RequestId) {
+        if let Some((request, _)) = self.ongoing_requests.get_mut(&request_id) {
+            request.sent = true;
+        }
+    }
+
     pub fn restart(&mut self) -> VecDeque<ClientMessage> {
         // vitapmate: a request whose caller gave up (timed out) isn't kept or sent again, so a
         // write the phone reported as failed doesn't run later on its own.
         self.ongoing_requests
             .retain(|_, (_, sender)| !sender.is_canceled());
+        // Actions are non-idempotent: fail and remove any in-flight action that was already sent
+        // on a previous socket rather than executing it twice (matching upstream convex-rs).
+        // Actions queued while disconnected (`!request.sent`) have never been sent yet and proceed.
+        let sent_actions: Vec<RequestId> = self
+            .ongoing_requests
+            .iter()
+            .filter_map(|(id, (request, _))| {
+                (request.typ == RequestType::Action && request.sent).then_some(*id)
+            })
+            .collect();
+        for id in sent_actions {
+            if let Some((_, sender)) = self.ongoing_requests.remove(&id)
+                && sender
+                    .send(FunctionResult::ErrorMessage(
+                        "Connection lost while action was in flight".into(),
+                    ))
+                    .is_err()
+            {
+                tracing::info!(
+                    "Action {id:?} failed on reconnect, but result receiver was dropped"
+                );
+            }
+        }
         // Already-completed mutations stay tracked until the post-reconnect transition reaches
         // their commit timestamp (guaranteed via `max_observed_timestamp` in `Connect`), and must
         // not be re-sent on the wire. Only unanswered `Requested` calls are re-sent, in ascending

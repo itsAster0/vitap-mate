@@ -41,34 +41,26 @@ pub use vmate_domain::host::{ProofFrame, ProofOpened};
 use vmate_domain::policy::problem::CoreError;
 use vmate_domain::policy::server_code::ServerCode;
 
-/// Holds a live VTOP `JSESSIONID` / cookie header and zeroizes its buffer on drop.
-#[cfg(feature = "proof")]
-pub(crate) type SecretString = vtop_proof::Zeroizing<String>;
+/// Holds a live VTOP `JSESSIONID` / cookie header backed by
+/// [`vmate_domain::foundations::secret::SecretString`] (zeroized on drop and redacted in logs).
+#[derive(Clone, Debug)]
+pub(crate) struct SecretString(vmate_domain::foundations::secret::SecretString);
 
-#[cfg(not(feature = "proof"))]
-#[derive(Clone)]
-pub(crate) struct SecretString(String);
-
-#[cfg(not(feature = "proof"))]
 impl SecretString {
     pub(crate) fn new(value: String) -> Self {
-        Self(value)
+        Self(vmate_domain::foundations::secret::SecretString::from(value))
+    }
+
+    pub(crate) fn as_str(&self) -> &str {
+        self.0.expose()
     }
 }
 
-#[cfg(not(feature = "proof"))]
 impl std::ops::Deref for SecretString {
-    type Target = String;
+    type Target = str;
 
     fn deref(&self) -> &Self::Target {
-        &self.0
-    }
-}
-
-#[cfg(not(feature = "proof"))]
-impl Drop for SecretString {
-    fn drop(&mut self) {
-        self.0.clear();
+        self.0.expose()
     }
 }
 
@@ -244,7 +236,8 @@ impl Core {
         let stats = Stats::default();
         let started = Instant::now();
         let proving = std::pin::pin!(self.prove_with(flow, &stats));
-        let deadline = std::pin::pin!(vtop_client::sync::sleep(budget));
+        let budget_ms = u64::try_from(budget.as_millis()).unwrap_or(u64::MAX);
+        let deadline = self.shared.runtime.sleep(budget_ms);
         let (out, outcome) = match select(proving, deadline).await {
             Either::Left((out, _)) => {
                 let outcome = match &out {
@@ -527,6 +520,7 @@ impl Core {
                 match direct_client.logout_session(proven_session_id).await {
                     Ok(()) => {
                         self.remove_file(SESSION);
+                        session.client.clear_session();
                         let dead = direct_client
                             .confirm_logged_out_session(proven_session_id)
                             .await
@@ -536,7 +530,6 @@ impl Core {
                         if !dead {
                             return Err(failed("VTOP did not confirm the session ended"));
                         }
-                        session.client.clear_session();
                         cleanup.armed = false;
                         return Ok(());
                     }
@@ -558,9 +551,10 @@ impl Core {
             cleanup.armed = false;
             return Err(failed(format!("could not end VTOP session: {error}")));
         }
-        // VTOP accepted logout: clear `SESSION` immediately so an outer timeout during
-        // confirmation never leaves the burned session on disk.
+        // VTOP accepted logout: clear `SESSION` and the in-memory client/cookie store immediately
+        // so an outer timeout or confirmation error never leaves the burned session dirty.
         self.remove_file(SESSION);
+        session.client.clear_session();
         let dead = session
             .client
             .confirm_logged_out_session(proven_session_id)
@@ -569,7 +563,6 @@ impl Core {
         if !dead {
             return Err(failed("VTOP did not confirm the session ended"));
         }
-        // `confirm_logged_out_session` already cleared the client's auth state and shared cookie jar.
         cleanup.armed = false;
         Ok(())
     }

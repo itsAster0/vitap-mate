@@ -193,7 +193,7 @@ pub fn router(source: Arc<dyn SessionSource>) -> Router {
 
 pub fn router_with_cache(source: Arc<dyn SessionSource>, key_ttl: Duration) -> Router {
     Router::new()
-        .route("/health", vmate_server::healthz("vtop-mcp"))
+        .route("/healthz", vmate_server::healthz("vtop-mcp"))
         .merge(mcp_router(source, key_ttl))
 }
 

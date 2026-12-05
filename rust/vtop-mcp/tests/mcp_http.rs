@@ -95,7 +95,7 @@ async fn call(
 #[tokio::test]
 async fn health_needs_no_key() {
     let response = router(Arc::new(RecordingSource::default()))
-        .oneshot(Request::get("/health").body(Body::empty()).unwrap())
+        .oneshot(Request::get("/healthz").body(Body::empty()).unwrap())
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::OK);

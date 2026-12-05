@@ -379,7 +379,16 @@ impl BaseConvexClient {
 
     /// Pop the next message from the outgoing message queue.
     pub fn pop_next_message(&mut self) -> Option<ClientMessage> {
-        self.outgoing_message_queue.pop_front()
+        let message = self.outgoing_message_queue.pop_front()?;
+        if let ClientMessage::Action { request_id, .. } = &message {
+            self.request_manager.mark_sent(RequestId::new(*request_id));
+        }
+        Some(message)
+    }
+
+    /// Discard unsent messages while disconnected (canonical state rebuilds them on open).
+    pub fn clear_outgoing_messages(&mut self) {
+        self.outgoing_message_queue.clear();
     }
 
     fn observe_timestamp(&mut self, ts: Timestamp) {
@@ -435,6 +444,10 @@ impl BaseConvexClient {
                     result.into(),
                     ts,
                 )?;
+                if self.remote_query_set.version.ts > Timestamp::MIN {
+                    self.request_manager
+                        .remove_and_notify_completed(self.remote_query_set.version.ts);
+                }
             }
             ServerMessage::AuthError {
                 error_message,
