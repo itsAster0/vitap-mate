@@ -30,6 +30,7 @@ import vitapmate.data.byAiApp
 import vitapmate.data.who
 import vitapmate.ui.nums
 import vitapmate.ui.AppTheme
+import vitapmate.ui.agoMs
 import vitapmate.ui.rememberHaptics
 import vitapmate.ui.rememberNow
 import vitapmate.ui.AppSheet
@@ -158,7 +159,7 @@ private fun Details(ask: HandoverAsk, modifier: Modifier = Modifier) {
                 ip.address,
                 tag = "handover.ip",
                 mono = true,
-                note = ask.askedAt?.let { agoText(now - it) },
+                note = ask.askedAt?.let { "Asked ${agoMs(it, now, seconds = true)}" },
                 chip = if (ip.seen) DetailChip("Seen before", tones.success.subtle, tones.success.onSubtle) else DetailChip("New network", tones.warning.subtle, tones.warning.onSubtle),
                 warn = !ip.seen,
             )
@@ -264,9 +265,4 @@ private fun ServerFooter(server: String, modifier: Modifier = Modifier) {
         Text("Via ", style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
         Text(server, Modifier.padding(start = 0.dp), style = MaterialTheme.typography.labelMedium, color = scheme.onSurface)
     }
-}
-
-private fun agoText(ms: Long): String {
-    val s = (ms / 1000).coerceAtLeast(0)
-    return if (s < 60) "Asked $s s ago" else "Asked ${s / 60} min ago"
 }

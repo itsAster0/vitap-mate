@@ -93,6 +93,8 @@ pub struct ShellView {
     pub sync_paused: Option<String>,
     /// A foreground "Fetch all" (`RunKey::FetchAll`) runs.
     pub fetch_all_running: bool,
+    /// Live progress subtitle for "Fetch all" ("Starting…", "Updating attendance…"); None when idle.
+    pub fetch_all_status: Option<String>,
     /// The tracked runs: running ones oldest first, then finished ones newest first.
     pub activity: Vec<ActivityEntry>,
     /// Changes that came after the inbox (or their page) was last seen.
@@ -123,6 +125,7 @@ pub fn shell_boot(settings: Settings) -> ShellView {
         sync_health: SyncHealth::Active { otp_misses: 0 },
         sync_paused: None,
         fetch_all_running: false,
+        fetch_all_status: None,
         activity: Vec::new(),
         unseen_changes: 0,
         consent: ConsentAsk::None,

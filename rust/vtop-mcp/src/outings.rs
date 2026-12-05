@@ -19,7 +19,8 @@ use sha2::{Digest, Sha256};
 use vtop_analytics::outing::form::{general_check, weekend_check, weekend_dates};
 use vtop_analytics::outing::time::outing_date;
 use vtop_analytics::outing::{
-    GeneralOutingCheck, GeneralOutingRules, OutingMoment, WeekendOutingRules,
+    GeneralOutingCheck, GeneralOutingRules, OutingKind as AnalyticsKind, OutingMoment,
+    WeekendOutingRules,
 };
 use vtop_analytics::records::{ist_at, ist_day};
 use vtop_client::client::{
@@ -77,10 +78,10 @@ pub struct WeekendOutingArgs {
 
 #[derive(Deserialize, schemars::JsonSchema)]
 pub struct CancelOutingArgs {
-    #[schemars(description = "general or weekend")]
+    #[schemars(description = "general, vacation or weekend")]
     pub kind: String,
     #[schemars(
-        description = "The request's cancel_id from get_general_outing or get_weekend_outing; set only while VTOP lets it be cancelled"
+        description = "The request's cancel_id from get_general_outing, get_vacation_outing or get_weekend_outing; set only while VTOP lets it be cancelled"
     )]
     pub cancel_id: String,
     #[schemars(
@@ -91,10 +92,10 @@ pub struct CancelOutingArgs {
 
 #[derive(Deserialize, schemars::JsonSchema)]
 pub struct OutingPassArgs {
-    #[schemars(description = "general or weekend")]
+    #[schemars(description = "general, vacation or weekend")]
     pub kind: String,
     #[schemars(
-        description = "The accepted request's pass_id from get_general_outing or get_weekend_outing"
+        description = "The accepted request's pass_id from get_general_outing, get_vacation_outing or get_weekend_outing"
     )]
     pub pass_id: String,
 }
@@ -106,8 +107,9 @@ fn invalid(message: impl Into<String>) -> VtopError {
 fn outing_kind(raw: &str) -> VtopResult<OutingKind> {
     match raw.trim().to_ascii_lowercase().as_str() {
         "general" => Ok(OutingKind::General),
+        "vacation" => Ok(OutingKind::Vacation),
         "weekend" => Ok(OutingKind::Weekend),
-        _ => Err(invalid("kind must be general or weekend")),
+        _ => Err(invalid("kind must be general, vacation or weekend")),
     }
 }
 
@@ -142,11 +144,18 @@ fn moment(date: &OutingDate, time: OutingTime) -> OutingMoment {
 /// Checks a general outing against the shared `vtop-analytics` rules as of
 /// `now` `(day, minute)` in India.
 fn check_general_application(
+    kind: OutingKind,
     form: &GeneralOutingData,
     application: &GeneralOutingApplication,
     now: (i32, i32),
 ) -> GeneralOutingCheck {
-    let rules = GeneralOutingRules::from(form);
+    let rules = GeneralOutingRules::new(
+        match kind {
+            OutingKind::Vacation => AnalyticsKind::Vacation,
+            _ => AnalyticsKind::General,
+        },
+        form,
+    );
     general_check(
         &rules,
         &application.place,
@@ -287,24 +296,16 @@ impl VtopTools {
             Err(message) => Err(tool_error(message)),
         }
     }
-}
 
-#[tool_router(router = outing_tools_router, vis = "pub(crate)")]
-impl VtopTools {
-    #[tool(
-        description = "Applies for a general outing (a leave) on VTOP, in two calls. Needs the student's permission on this access key (whoami: outings). First call it without confirmation: it checks the request against VTOP's form and returns what would be sent and a confirmation code, and sends nothing. Show the student that request (place, purpose, leaving and return date with weekday and time) and ask them to confirm. Only after they say yes, call again with the same arguments and the confirmation. Never confirm on your own. The code lapses after 10 minutes. The request then goes to the student's mentor and warden for approval.",
-        annotations(
-            read_only_hint = false,
-            destructive_hint = false,
-            idempotent_hint = false
-        )
-    )]
-    async fn apply_general_outing(
+    /// Applies for a general outing or vacation (`kind`), in the two calls
+    /// the tools describe.
+    async fn apply_leave(
         &self,
-        Parameters(args): Parameters<GeneralOutingArgs>,
-        Extension(parts): Extension<Parts>,
+        kind: OutingKind,
+        args: GeneralOutingArgs,
+        parts: &Parts,
     ) -> CallToolResult {
-        let caller = match self.outing_caller(&parts).await {
+        let caller = match self.outing_caller(parts).await {
             Ok(caller) => caller,
             Err(error) => return error,
         };
@@ -331,11 +332,22 @@ impl VtopTools {
             application.in_date.as_str(),
             in_time.as_str(),
         ];
-        let action = "apply_general_outing";
+        let (action, spec, list_tool) = match kind {
+            OutingKind::Vacation => (
+                "apply_vacation_outing",
+                &spec::VACATION_OUTING,
+                "get_vacation_outing",
+            ),
+            _ => (
+                "apply_general_outing",
+                &spec::GENERAL_OUTING,
+                "get_general_outing",
+            ),
+        };
 
         let Some(code) = args.confirmation else {
             let form = match with_retry(self.source.as_ref(), &caller, |client| async move {
-                client.fetch(&spec::GENERAL_OUTING, &Query::NONE).await
+                client.fetch(spec, &Query::NONE).await
             })
             .await
             {
@@ -345,8 +357,12 @@ impl VtopTools {
             let Some(student) = form.student.as_ref() else {
                 return tool_error(closed(&form.notice));
             };
-            let check =
-                check_general_application(&form, &application, ist_at(now_unix() as i64 * 1000));
+            let check = check_general_application(
+                kind,
+                &form,
+                &application,
+                ist_at(now_unix() as i64 * 1000),
+            );
             if let Some(problem) = check.first() {
                 return tool_error(format!("VTOP would not take this request: {problem}"));
             }
@@ -365,7 +381,7 @@ impl VtopTools {
                 },
                 "for": student_json(student),
                 "confirmation": new_confirmation(&caller.key, action, &fields),
-                "next": "Show the student this request and ask them to confirm. Only if they say yes, call apply_general_outing again with the same arguments and this confirmation.",
+                "next": format!("Show the student this request and ask them to confirm. Only if they say yes, call {action} again with the same arguments and this confirmation."),
             }));
         };
 
@@ -378,16 +394,20 @@ impl VtopTools {
             async move {
                 // A second send of the same code (or a retry after VTOP
                 // dropped the session mid-send) must not file it twice.
-                let form = client.fetch(&spec::GENERAL_OUTING, &Query::NONE).await?;
+                let form = client.fetch(spec, &Query::NONE).await?;
                 if form.records.iter().any(|record| {
                     record.from_date == out_iso
                         && record.place.eq_ignore_ascii_case(&application.place)
                 }) {
-                    return Err(invalid(
-                        "a request for this place and leaving date is already on VTOP; see get_general_outing",
-                    ));
+                    return Err(invalid(format!(
+                        "a request for this place and leaving date is already on VTOP; see {list_tool}",
+                    )));
                 }
-                client.apply_general_outing(&application).await
+                if kind == OutingKind::Vacation {
+                    client.apply_vacation_outing(&application).await
+                } else {
+                    client.apply_general_outing(&application).await
+                }
             }
         })
         .await;
@@ -395,6 +415,41 @@ impl VtopTools {
             Ok(result) => json_result(&result),
             Err(message) => tool_error(message),
         }
+    }
+}
+
+#[tool_router(router = outing_tools_router, vis = "pub(crate)")]
+impl VtopTools {
+    #[tool(
+        description = "Applies for a general outing (a leave) on VTOP, in two calls. Needs the student's permission on this access key (whoami: outings). First call it without confirmation: it checks the request against VTOP's form and returns what would be sent and a confirmation code, and sends nothing. Show the student that request (place, purpose, leaving and return date with weekday and time) and ask them to confirm. Only after they say yes, call again with the same arguments and the confirmation. Never confirm on your own. The code lapses after 10 minutes. The request then goes to the student's mentor and warden for approval.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = false,
+            idempotent_hint = false
+        )
+    )]
+    async fn apply_general_outing(
+        &self,
+        Parameters(args): Parameters<GeneralOutingArgs>,
+        Extension(parts): Extension<Parts>,
+    ) -> CallToolResult {
+        self.apply_leave(OutingKind::General, args, &parts).await
+    }
+
+    #[tool(
+        description = "Applies for a vacation (VTOP's vacation request, a longer leave) on VTOP, in two calls. Needs the student's permission on this access key (whoami: outings). Unlike a general outing it needs no 24 h notice and can be for any day ahead, but the stay is capped at max_days_away days counting both ends (see get_vacation_outing). First call it without confirmation: it checks the request against VTOP's form and returns what would be sent and a confirmation code, and sends nothing. Show the student that request (place, purpose, leaving and return date with weekday and time) and ask them to confirm. Only after they say yes, call again with the same arguments and the confirmation. Never confirm on your own. The code lapses after 10 minutes.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = false,
+            idempotent_hint = false
+        )
+    )]
+    async fn apply_vacation_outing(
+        &self,
+        Parameters(args): Parameters<GeneralOutingArgs>,
+        Extension(parts): Extension<Parts>,
+    ) -> CallToolResult {
+        self.apply_leave(OutingKind::Vacation, args, &parts).await
     }
 
     #[tool(
@@ -502,7 +557,7 @@ impl VtopTools {
     }
 
     #[tool(
-        description = "Cancels (deletes) a general or weekend outing request on VTOP, in two calls; needs the student's permission on this access key (whoami: outings); only possible before the mentor approves it, while the request has a cancel_id. First call it without confirmation: it finds the request and returns it with a confirmation code, and cancels nothing. Show the student which request will be cancelled and ask them to confirm. Only after they say yes, call again with the same arguments and the confirmation. Never confirm on your own.",
+        description = "Cancels (deletes) a general, vacation or weekend outing request on VTOP, in two calls; needs the student's permission on this access key (whoami: outings); only possible before the mentor approves it, while the request has a cancel_id. First call it without confirmation: it finds the request and returns it with a confirmation code, and cancels nothing. Show the student which request will be cancelled and ask them to confirm. Only after they say yes, call again with the same arguments and the confirmation. Never confirm on your own.",
         annotations(
             read_only_hint = false,
             destructive_hint = true,
@@ -530,6 +585,7 @@ impl VtopTools {
         };
         let kind_name = match kind {
             OutingKind::General => "general",
+            OutingKind::Vacation => "vacation",
             OutingKind::Weekend => "weekend",
         };
         let fields = [kind_name, id.as_str()];
@@ -540,8 +596,15 @@ impl VtopTools {
                 let id = id.clone();
                 async move {
                     Ok(match kind {
-                        OutingKind::General => client
-                            .fetch(&spec::GENERAL_OUTING, &Query::NONE)
+                        OutingKind::General | OutingKind::Vacation => client
+                            .fetch(
+                                if kind == OutingKind::Vacation {
+                                    &spec::VACATION_OUTING
+                                } else {
+                                    &spec::GENERAL_OUTING
+                                },
+                                &Query::NONE,
+                            )
                             .await?
                             .records
                             .into_iter()
@@ -581,6 +644,7 @@ impl VtopTools {
             async move {
                 match kind {
                     OutingKind::General => client.cancel_general_outing(&id).await,
+                    OutingKind::Vacation => client.cancel_vacation_outing(&id).await,
                     OutingKind::Weekend => client.cancel_weekend_outing(&id).await,
                 }
             }
@@ -593,7 +657,7 @@ impl VtopTools {
     }
 
     #[tool(
-        description = "The PDF pass of an accepted general or weekend outing, as an embedded resource. Takes the request's pass_id, which is set once it is accepted.",
+        description = "The PDF pass of an accepted general, vacation or weekend outing, as an embedded resource. Takes the request's pass_id, which is set once it is accepted.",
         annotations(read_only_hint = true)
     )]
     async fn get_outing_pass(
@@ -667,7 +731,8 @@ mod tests {
         // Friday 06-Nov-2026, 10:00 in India.
         let now = (20_763, 600);
         let form = general_form();
-        let check = |application| check_general_application(&form, &application, now);
+        let check =
+            |application| check_general_application(OutingKind::General, &form, &application, now);
         let ok = check(trip("07-Nov-2026", "10:00", "07-Nov-2026", "18:00"));
         assert_eq!(ok.first(), None);
         assert_eq!(ok.away.as_deref(), Some("Away for 8 h"));
@@ -695,6 +760,7 @@ mod tests {
         };
         assert!(
             check_general_application(
+                OutingKind::General,
                 &none_ahead,
                 &trip("08-Nov-2026", "10:00", "08-Nov-2026", "18:00"),
                 now
@@ -703,6 +769,34 @@ mod tests {
             .unwrap()
             .contains("up to 0 days ahead")
         );
+    }
+
+    #[test]
+    fn vacation_needs_no_notice_and_caps_the_stay() {
+        // Friday 06-Nov-2026, 10:00 in India.
+        let now = (20_763, 600);
+        let form = GeneralOutingData {
+            max_days_ahead: 0,
+            max_days_away: 30,
+            ..general_form()
+        };
+        let check =
+            |application| check_general_application(OutingKind::Vacation, &form, &application, now);
+        assert_eq!(
+            check(trip("06-Nov-2026", "18:00", "06-Nov-2026", "20:00")).first(),
+            None
+        );
+        assert_eq!(
+            check(trip("10-Jan-2027", "10:00", "08-Feb-2027", "18:00")).first(),
+            None
+        );
+        assert!(
+            check(trip("10-Jan-2027", "10:00", "09-Feb-2027", "18:00"))
+                .first()
+                .unwrap()
+                .contains("up to 30 days")
+        );
+        assert_eq!(outing_kind(" Vacation ").unwrap(), OutingKind::Vacation);
     }
 
     fn weekend_form(weekdays: Vec<u8>) -> WeekendOutingData {

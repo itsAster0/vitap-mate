@@ -105,6 +105,8 @@ pub fn timetable_days(
             let (mark, title) = calendar
                 .and_then(|calendar| calendar.mark_on(day))
                 .map_or((None, None), |(mark, title)| (Some(mark), Some(title)));
+            let named = calendar.is_some_and(|calendar| calendar.day_named(day));
+            let is_lab_fat = mark == Some(crate::records::CalendarMark::LabFat);
             TimetableDay {
                 day,
                 holds_theory: match calendar {
@@ -114,6 +116,8 @@ pub fn timetable_days(
                 classes,
                 mark,
                 title,
+                named,
+                is_lab_fat,
                 last_class_day: last_day == Some(day),
                 papers: Vec::new(),
                 class_days_left: (class_days.len() - class_days.partition_point(|&d| d <= day))
@@ -236,7 +240,9 @@ impl From<TimetableData> for Timetable {
             .courses
             .into_iter()
             .map(|course| Course {
-                kind: if course.course_type.to_lowercase().contains("lab") {
+                kind: if vtop_proto::classify_course_type(&course.course_type)
+                    == vtop_proto::CourseTypeKind::Lab
+                {
                     ClassKind::Lab
                 } else {
                     ClassKind::Theory

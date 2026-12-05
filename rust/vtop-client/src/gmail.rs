@@ -349,16 +349,15 @@ impl GmailClient {
             .map(str::to_owned))
     }
 
-    /// One look at the mailbox: the newest OTP email sent at or after
-    /// `issued_at_secs - CLOCK_SLACK_SECS`, skipping message ids in `tried`.
+    /// One look at the mailbox: the newest OTP email sent at or after `since_secs`
+    /// (unix seconds, caller-owned clock slack), skipping message ids in `tried`.
     pub async fn find_otp(
         &self,
         access_token: &str,
-        issued_at_secs: u64,
+        since_secs: u64,
         tried: &HashSet<String>,
     ) -> Result<Option<GmailOtp>, GmailApiError> {
-        let since = issued_at_secs.saturating_sub(CLOCK_SLACK_SECS);
-        let q = format!("from:{SENDER} after:{since}");
+        let q = format!("from:{SENDER} after:{since_secs}");
         let list_url = format!(
             "{API_BASE}/messages?{}",
             encode_query(&[("maxResults", "3"), ("q", &q)])
@@ -377,13 +376,13 @@ impl GmailClient {
             .collect();
 
         for id in ids {
-            let encoded_id = percent_encode(&id, false);
+            let encoded_id = vtop_proto::http::url_encode(&id);
             let msg_url = format!("{API_BASE}/messages/{encoded_id}?format=full");
             let raw = self
                 .send_json("GET", &msg_url, Some(access_token), None)
                 .await?;
             if let Ok(message) = serde_json::from_value::<Message>(raw)
-                && let Some(code) = otp(&message, since)
+                && let Some(code) = otp(&message, since_secs)
             {
                 return Ok(Some(GmailOtp {
                     code,
@@ -394,7 +393,8 @@ impl GmailClient {
         Ok(None)
     }
 
-    /// One look at the mailbox with expiry checking up front.
+    /// One look at the mailbox with expiry checking up front, applying
+    /// [`CLOCK_SLACK_SECS`] to `issued_at_secs`.
     pub async fn find_otp_with_access(
         &self,
         access: &GmailAccess,
@@ -404,7 +404,8 @@ impl GmailClient {
         if access.expires_within_at(self.now_unix(), Duration::from_secs(5)) {
             return Err(GmailOtpError::Unauthorized);
         }
-        self.find_otp(&access.access_token, issued_at_secs, tried)
+        let since = issued_at_secs.saturating_sub(CLOCK_SLACK_SECS);
+        self.find_otp(&access.access_token, since, tried)
             .await
             .map_err(GmailOtpError::from)
     }
@@ -463,7 +464,7 @@ impl GmailClient {
         message_id: &str,
         delete_after_reading: bool,
     ) -> Result<(), GmailApiError> {
-        let encoded_id = percent_encode(message_id, false);
+        let encoded_id = vtop_proto::http::url_encode(message_id);
         let (url, body) = if delete_after_reading {
             (format!("{API_BASE}/messages/{encoded_id}/trash"), None)
         } else {
@@ -595,44 +596,17 @@ pub fn encode_query(pairs: &[(&str, &str)]) -> String {
         }
         out.push_str(key);
         out.push('=');
-        out.push_str(&percent_encode(value, false));
+        out.push_str(&vtop_proto::http::url_encode(value));
     }
     out
 }
 
 fn encode_form(fields: &[(&str, Option<&str>)]) -> String {
-    let mut out = String::new();
-    for &(key, value) in fields {
-        let Some(value) = value else { continue };
-        if !out.is_empty() {
-            out.push('&');
-        }
-        out.push_str(&percent_encode(key, true));
-        out.push('=');
-        out.push_str(&percent_encode(value, true));
-    }
-    out
-}
-
-fn percent_encode(input: &str, space_as_plus: bool) -> String {
-    let mut out = String::with_capacity(input.len());
-    for &byte in input.as_bytes() {
-        match byte {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'*' => {
-                out.push(char::from(byte));
-            }
-            b' ' if space_as_plus => out.push('+'),
-            _ => {
-                use std::fmt::Write as _;
-                #[expect(
-                    clippy::let_underscore_must_use,
-                    reason = "writing to a String never fails"
-                )]
-                let _ = write!(out, "%{byte:02X}");
-            }
-        }
-    }
-    out
+    let pairs: Vec<(&str, &str)> = fields
+        .iter()
+        .filter_map(|&(key, value)| Some((key, value?)))
+        .collect();
+    vtop_proto::http::form_encode(&pairs)
 }
 
 fn url_path(url: &str) -> &str {
@@ -908,22 +882,23 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn find_otp_applies_clock_slack_and_skips_tried() {
+    async fn find_otp_uses_caller_since_and_skips_tried() {
         let transport = Arc::new(MockTransport::default());
         let client = GmailClient::new(transport.clone());
-        let issued_at: u64 = 1_763_700_000;
+        let since: u64 = 1_763_700_000;
 
         transport.push_json(
             200,
             json!({ "messages": [{ "id": "m1" }, { "id": "m2" }, { "id": "m3" }] }),
         );
-        // m2 is 120s before issued_at (outside 30s slack), m3 is 20s before (inside 30s slack).
-        transport.push_json(200, message_json("m2", (issued_at - 120) * 1000, "111111"));
-        transport.push_json(200, message_json("m3", (issued_at - 20) * 1000, "654321"));
+        // m2 is 10s before since (rejected — find_otp does not subtract extra slack),
+        // m3 is at since (accepted).
+        transport.push_json(200, message_json("m2", (since - 10) * 1000, "111111"));
+        transport.push_json(200, message_json("m3", since * 1000, "654321"));
 
         let tried: HashSet<String> = ["m1".to_owned()].into_iter().collect();
         let found = client
-            .find_otp("ya29.tok", issued_at, &tried)
+            .find_otp("ya29.tok", since, &tried)
             .await
             .unwrap()
             .expect("should find m3");
@@ -933,12 +908,36 @@ mod tests {
 
         let seen = transport.seen.lock().unwrap();
         assert_eq!(seen.len(), 3);
+        assert!(seen[0].url.contains(&format!("after%3A{since}")));
+        assert!(!seen.iter().any(|h| h.url.contains("/messages/m1")));
+    }
+
+    #[tokio::test]
+    async fn find_otp_with_access_applies_clock_slack() {
+        let transport = Arc::new(MockTransport::default());
+        let client = GmailClient::new(transport.clone());
+        let issued_at: u64 = 1_763_700_000;
+
+        transport.push_json(200, json!({ "messages": [{ "id": "m1" }] }));
+        transport.push_json(200, message_json("m1", (issued_at - 20) * 1000, "654321"));
+
+        let access = GmailAccess {
+            access_token: "ya29.tok".into(),
+            delete_after_reading: false,
+            expires_at: Some(crate::now_unix() + 3600),
+        };
+        let found = client
+            .find_otp_with_access(&access, issued_at, &HashSet::new())
+            .await
+            .unwrap()
+            .expect("should find m1 within slack");
+        assert_eq!(found.code, "654321");
+        let seen = transport.seen.lock().unwrap();
         assert!(
             seen[0]
                 .url
                 .contains(&format!("after%3A{}", issued_at - CLOCK_SLACK_SECS))
         );
-        assert!(!seen.iter().any(|h| h.url.contains("/messages/m1")));
     }
 
     #[tokio::test]

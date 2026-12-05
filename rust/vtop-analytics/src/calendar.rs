@@ -74,6 +74,9 @@ pub struct CalendarDay {
     /// "Deepavali", "CAT-II", "Lab FAT", "No instructional day"; empty when
     /// not listed.
     pub title: String,
+    /// Whether this day has its own specific name (e.g. "Deepavali"), rather than a generic
+    /// "Holiday" or "No instructional day".
+    pub named: bool,
     /// VTOP's text for every entry of the day: "Holiday (Deepavali)".
     pub label: String,
 }
@@ -375,6 +378,12 @@ impl SemesterCalendar {
         spans
     }
 
+    /// Whether `day`'s most notable entry has its own name (not generic "Holiday" /
+    /// "No instructional day").
+    pub fn day_named(&self, day: i32) -> bool {
+        self.entry_on(day).is_some_and(Entry::named)
+    }
+
     /// The day's mark and title, for the agenda. The day header beside
     /// "Today" is narrow, so a long title VTOP uses gets a short name there;
     /// the calendar screen keeps VTOP's.
@@ -519,6 +528,7 @@ impl SemesterCalendar {
             kind: top.map(|entry| entry.kind.clone()),
             mark: top.map(|entry| entry.mark),
             title: top.map_or_default(|entry| entry.title.clone()),
+            named: top.is_some_and(Entry::named),
             label: entries.map_or_else(String::new, |entries| {
                 entries
                     .iter()

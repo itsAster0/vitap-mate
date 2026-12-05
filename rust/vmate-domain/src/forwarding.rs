@@ -294,21 +294,7 @@ impl ConfirmBy {
 /// Gmail's confirm link, if it is one: https, a google.com host and `/mail/vf-`, so the button
 /// opens nothing else whatever the mail held.
 pub fn gmail_link(link: &str) -> Option<String> {
-    let rest = link.strip_prefix("https://")?;
-    let (host, after_slash) = rest.split_once('/')?;
-    let host_ok = host
-        .bytes()
-        .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'.' || b == b'-')
-        && (host == "google.com" || host.ends_with(".google.com"));
-    // One path segment only: a `/` (or `\`, which browsers read as one) after `vf-` could walk
-    // up with `..` to any page on the host.
-    let token_ok = after_slash.strip_prefix("mail/vf-").is_some_and(|token| {
-        !token.is_empty()
-            && token
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b"%._~-".contains(&b))
-    });
-    (host_ok && token_ok).then(|| link.to_string())
+    vtop_proto::gmail::confirm_link(link).filter(|found| found == link)
 }
 
 /// From the mail's (or the file's) code and link; a link that isn't Gmail's is dropped.
@@ -329,12 +315,7 @@ pub fn confirm_from(
     regno: Option<&str>,
     profile: Option<&StudentProfile>,
 ) -> ConfirmFrom {
-    let raw = requester.unwrap_or_default();
-    let inner = raw
-        .split_once('<')
-        .and_then(|(_, rest)| rest.split_once('>'))
-        .map_or(raw, |(inner, _)| inner);
-    let address = inner.trim().to_ascii_lowercase();
+    let address = vtop_proto::gmail::address(requester.unwrap_or_default()).to_ascii_lowercase();
     if address.is_empty() {
         return ConfirmFrom::NotSaid;
     }

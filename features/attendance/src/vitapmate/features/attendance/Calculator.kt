@@ -28,6 +28,7 @@ import kotlin.math.floor
 import vitapmate.core.AttendanceCourse
 import vitapmate.core.AttendancePlan
 import vitapmate.core.attendanceGoalSplit
+import vitapmate.core.attendanceThreshold
 import vitapmate.core.projectAttendance
 import vitapmate.observability.logAction
 import vitapmate.ui.AppTheme
@@ -48,8 +49,10 @@ internal fun Calculator(course: AttendanceCourse, plans: List<AttendancePlan>, m
     var od by rememberSaveable(course.key) { mutableIntStateOf(0) }
     var picked by rememberSaveable(course.key) { mutableStateOf(emptyList<Int>()) }
     var going by rememberSaveable(course.key) { mutableStateOf(emptyList<Int>()) }
+    val threshold = remember { attendanceThreshold() }
+    val goals = remember(threshold) { listOf(threshold, 80, 85, 90).distinct().sorted() }
     var target by rememberSaveable(course.key) { mutableIntStateOf(0) }
-    var goal by rememberSaveable(course.key) { mutableIntStateOf(75) }
+    var goal by rememberSaveable(course.key) { mutableIntStateOf(threshold) }
     var calendar by rememberSaveable(course.key) { mutableStateOf(false) }
     val days = plans.lastOrNull()?.days.orEmpty()
     val pickedClasses = days.filter { it.day in picked }.sumOf { it.classes }
@@ -170,7 +173,7 @@ internal fun Calculator(course: AttendanceCourse, plans: List<AttendancePlan>, m
             val canMiss = split.canMiss
             SectionCard(Modifier.fillMaxWidth().testTag("attendance.detail.calc.plan"), title = "To finish at $goal%", shape = MaterialTheme.shapes.extraLargeIncreased) {
                 ConnectedChoice(
-                    GOALS,
+                    goals,
                     goal,
                     { g -> goal = g; log("goal", mapOf("goal" to "$g")) },
                     tag = "attendance.detail.calc.goal",
@@ -233,8 +236,6 @@ internal fun Calculator(course: AttendanceCourse, plans: List<AttendancePlan>, m
         }
     }
 }
-
-private val GOALS = listOf(75, 80, 85, 90)
 
 @Composable
 private fun LeftStrip(left: Int, must: Int, tone: Tone, modifier: Modifier = Modifier) {

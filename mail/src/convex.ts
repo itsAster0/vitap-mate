@@ -1,20 +1,16 @@
 // Posts parsed mail to Convex's `POST {CONVEX_URL}/internal/mail` (see `backend/API.md`).
 
 import { logError } from "@vmate/edge-kit/errors";
+import { MAIL_INTERNAL_PATH, type MailInternalBody } from "@vmate/edge-kit/mailbox";
 import type { Parsed } from "./parse";
 
-export const MAIL_PATH = "/internal/mail";
+export const MAIL_PATH = MAIL_INTERNAL_PATH;
 /** Longest wait for Convex on one try; the mail server, or the queue, tries again. */
 const POST_TIMEOUT_MS = 10_000;
 
 /** The body Convex takes. `receivedAt` (ms) is the mail's own date, capped at its arrival,
  * so a retry from the queue carries the same time as the first try. */
-export type MailBody = {
-  addressId: string;
-  receivedAt: number;
-  otp: string | null;
-  gmailConfirm: { code: string | null; link: string | null; requester: string | null } | null;
-};
+export type MailBody = MailInternalBody;
 
 export type MailEnv = {
   CONVEX_URL: string;

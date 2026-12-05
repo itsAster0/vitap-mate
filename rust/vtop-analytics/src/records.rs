@@ -15,6 +15,16 @@ pub use timetable::{next_classes, timetable_days};
 /// Minimum attendance VIT requires, in percent: the one owner of the 75% line.
 pub const THRESHOLD: i32 = 75;
 
+/// Canonical `{code}.{kind}` key (`"CSE4007.theory"`, `"CSE4007.lab"`, `"CSE4007.project"`).
+pub fn course_key(code: &str, course_type: &str) -> String {
+    let suffix = match vtop_proto::classify_course_type(course_type) {
+        vtop_proto::CourseTypeKind::Project => "project",
+        vtop_proto::CourseTypeKind::Lab => "lab",
+        vtop_proto::CourseTypeKind::Theory => "theory",
+    };
+    format!("{}.{suffix}", code.trim())
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum ClassKind {
@@ -324,6 +334,11 @@ pub struct TimetableDay {
     pub mark: Option<CalendarMark>,
     /// The calendar's name for the day ("Deepavali", "CAT - I").
     pub title: Option<String>,
+    /// Whether the day's calendar entry has its own name (not generic "Holiday" or
+    /// "No instructional day").
+    pub named: bool,
+    /// Whether the day is a Lab FAT day.
+    pub is_lab_fat: bool,
     pub holds_theory: bool,
     pub last_class_day: bool,
     pub papers: Vec<ExamPaper>,
@@ -449,7 +464,7 @@ pub fn person_name(raw: &str) -> String {
         .join(" ")
 }
 
-/// "08:00", "2:05 PM" → minutes since midnight.
+/// "08:00", "2:05 PM", "7 AM" → minutes since midnight.
 pub fn minutes(raw: &str) -> Option<i32> {
     let upper = raw.trim().to_ascii_uppercase();
     let (clock, pm) = match (upper.strip_suffix("PM"), upper.strip_suffix("AM")) {
@@ -457,8 +472,11 @@ pub fn minutes(raw: &str) -> Option<i32> {
         (_, Some(clock)) => (clock, Some(false)),
         _ => (upper.as_str(), None),
     };
-    let (hour, minute) = clock.trim().split_once(':')?;
-    let (mut hour, minute): (i32, i32) = (hour.trim().parse().ok()?, minute.trim().parse().ok()?);
+    let (mut hour, minute): (i32, i32) = match clock.trim().split_once(':') {
+        Some((h, m)) => (h.trim().parse().ok()?, m.trim().parse().ok()?),
+        None if pm.is_some() => (clock.trim().parse().ok()?, 0),
+        None => return None,
+    };
     match pm {
         Some(true) if hour != 12 => hour += 12,
         Some(false) if hour == 12 => hour = 0,

@@ -130,6 +130,7 @@ async fn mcp_tools_list_names_every_tool() {
         names,
         [
             "apply_general_outing",
+            "apply_vacation_outing",
             "apply_weekend_outing",
             "cancel_outing",
             "get_academic_calendar",
@@ -154,6 +155,7 @@ async fn mcp_tools_list_names_every_tool() {
             "get_semesters",
             "get_session",
             "get_timetable",
+            "get_vacation_outing",
             "get_weekend_outing",
             "whoami",
         ]
@@ -246,7 +248,7 @@ async fn legacy_protocol_clients_work_without_sessions() {
     let body: Value = serde_json::from_slice(&bytes).unwrap();
     assert_eq!(
         body["result"]["tools"].as_array().unwrap().len(),
-        27,
+        29,
         "{body}"
     );
 }
@@ -548,6 +550,7 @@ async fn every_tool_says_whether_it_only_reads() {
     .await;
     let acting = [
         "apply_general_outing",
+        "apply_vacation_outing",
         "apply_weekend_outing",
         "cancel_outing",
         "get_session",

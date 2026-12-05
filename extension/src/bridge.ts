@@ -1,4 +1,7 @@
-import { VTOP_DOMAIN } from "@vmate/edge-kit/vtop";
+import { PAIR_POLL_AFTER_MS, PAIR_TTL_MS, generatePairCode } from "@vmate/edge-kit/pairing";
+import { VTOP_DOMAIN, isAccessKey } from "@vmate/edge-kit/vtop";
+
+export { PAIR_TTL_MS, isAccessKey };
 
 export type CookieEditorCookie = {
   domain: string;
@@ -118,16 +121,10 @@ export function clampPollAfter(value: unknown) {
   return Math.min(5000, Math.max(500, parsed));
 }
 
-const ACCESS_KEY_PATTERN = /^vtm_[0-9a-f]{64}$/;
-
 export const UNKNOWN_KEY_MESSAGE =
   "This access key is unknown or was revoked. Pair the extension again from VITAP Mate → Connected apps.";
 export const PHONE_TIMEOUT_MESSAGE =
   "Your phone didn't answer in time. Open VITAP Mate on your phone and try again, or turn on Store on server in Connected apps.";
-
-export function isAccessKey(value: string) {
-  return ACCESS_KEY_PATTERN.test(value.trim());
-}
 
 /** VTOP sends dead sessions to its login (or open) page. */
 export function isLoginRedirect(url: string) {
@@ -249,20 +246,14 @@ export function normalizeBridgeUrl(input: string): string | null {
   }
 }
 
-// ---- pairing with the app (`POST /v1/pair`, see backend/convex/lib/pairing.ts) ------------
-
-/** Crockford base32: no I, L, O or U, so a code reads back as typed. */
-const PAIR_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
-
-/** How long the edge holds a key made for a code. */
-export const PAIR_TTL_MS = 300_000;
+// ---- pairing with the app (`POST /v1/pair`, see @vmate/edge-kit/pairing) -----------------
 
 /** A fresh pairing code, 10 characters (50 bits), as `XXXXX-XXXXX`. */
 export function newPairCode(
-  random: (bytes: Uint8Array<ArrayBuffer>) => Uint8Array = (b) => crypto.getRandomValues(b),
+  random?: (bytes: Uint8Array<ArrayBuffer>) => Uint8Array,
 ) {
-  const chars = [...random(new Uint8Array(10))].map((byte) => PAIR_ALPHABET[byte & 31]);
-  return `${chars.slice(0, 5).join("")}-${chars.slice(5).join("")}`;
+  const code = generatePairCode(random);
+  return `${code.slice(0, 5)}-${code.slice(5)}`;
 }
 
 export type PairOutcome =
@@ -278,6 +269,6 @@ export function interpretPairResponse(httpStatus: number, body: unknown): PairOu
     pollAfterMs?: number;
   };
   if (reply.status === "ready" && isAccessKey(reply.key ?? "")) return { kind: "ready", key: reply.key!.trim() };
-  if (httpStatus === 202) return { kind: "pending", pollAfterMs: clampPollAfter(reply.pollAfterMs ?? 2000) };
+  if (httpStatus === 202) return { kind: "pending", pollAfterMs: clampPollAfter(reply.pollAfterMs ?? PAIR_POLL_AFTER_MS) };
   return { kind: "error", message: friendlyLoginError(httpStatus, JSON.stringify(reply)) };
 }

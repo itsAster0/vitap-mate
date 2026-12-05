@@ -172,7 +172,7 @@ impl From<CoursePageCourses> for CoursePage {
 impl From<CoursePageCourse> for CoursePart {
     fn from(course: CoursePageCourse) -> Self {
         Self {
-            label: type_label(&course.course_type),
+            label: vtop_proto::course_type_label(&course.course_type),
             lab: is_lab(&course.course_type),
             id: course.id,
             code: course.code.trim().to_string(),
@@ -181,20 +181,8 @@ impl From<CoursePageCourse> for CoursePart {
     }
 }
 
-/// `ETH` → "Theory", `ELA` → "Lab"...
-fn type_label(kind: &str) -> String {
-    match kind.trim().to_ascii_uppercase().as_str() {
-        "TH" | "ETH" => "Theory".to_string(),
-        "LO" | "ELA" => "Lab".to_string(),
-        "EPJ" | "PJT" => "Project".to_string(),
-        "SS" => "Soft skills".to_string(),
-        _ => kind.trim().to_string(),
-    }
-}
-
 pub fn is_lab(kind: &str) -> bool {
-    matches!(kind.trim().to_ascii_uppercase().as_str(), "LO" | "ELA")
-        || kind.to_lowercase().contains("lab")
+    vtop_proto::classify_course_type(kind) == vtop_proto::CourseTypeKind::Lab
 }
 
 /// "Reference Material II" → "Material II".

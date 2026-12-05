@@ -2,7 +2,8 @@
 // the mail Worker (see `backend/API.md`): key routes, pairing, OAuth, `/mcp`,
 // `/guides/*`, `/internal/*` and `/healthz`. Phones use functions over the socket.
 
-import { hasTraversalSegment } from "@vmate/edge-kit/http";
+import { hasTraversalSegment, stripHopByHopHeaders } from "@vmate/edge-kit/http";
+import { MAIL_INTERNAL_PATH, type MailInternalBody } from "@vmate/edge-kit/mailbox";
 import { isValidOtp } from "@vmate/edge-kit/vtop";
 import { httpRouter } from "convex/server";
 import { rateLimits } from "./lib/rateLimits";
@@ -14,11 +15,12 @@ import { randomHex, sha256Hex } from "./lib/crypto";
 import { GUIDE_FILES } from "./lib/guideFiles";
 import { badRequest, empty, error } from "./lib/errors";
 import { engineJson, engineSend } from "./lib/engine";
+import { OWNER_HASH, type OwnerHashRequest, type OwnerHashResponse } from "./lib/engineApi";
 import { MAX_BODY_BYTES, addressOf, bearer, clientIp, corsRoutes, headerHolds, holds, jsonBody, notInternal, readBodyCapped, route } from "./lib/httpKit";
 import { signAccessJwt } from "./lib/jwt";
 import { seal } from "./lib/mailSeal";
 import { page, pairingPage } from "./lib/oauthPage";
-import { ALPHABET, POLL_AFTER_MS, pairCode } from "./lib/pairing";
+import { POLL_AFTER_MS, generatePairCode, pairCode } from "./lib/pairing";
 import { accountId, env, logError, logWarn, now, parseObject, str } from "./lib/util";
 import { hostOf, redirectMatches, redirectUriOk, s256 } from "./oauth";
 import { begin, cachedCookies } from "./sessions";
@@ -29,30 +31,14 @@ const http = httpRouter();
 const get = (path: string, handler: (ctx: ActionCtx, req: Request) => Promise<Response>) => http.route({ path, method: "GET", handler: route(handler) });
 const post = (path: string, handler: (ctx: ActionCtx, req: Request) => Promise<Response>) => http.route({ path, method: "POST", handler: route(handler) });
 
-const MAX_MCP_BODY_BYTES = 64 * 1024;
 const MCP_TIMEOUT_MS = 32_000;
 const NO_STORE = { "cache-control": "no-store", pragma: "no-cache" } as const;
 
-const MCP_STRIP_HEADERS = new Set([
-  "host",
-  "x-forwarded-for",
-  "x-forwarded-host",
-  "x-forwarded-proto",
-  "x-real-ip",
-  "true-client-ip",
-  "forwarded",
-  "content-length",
+const MCP_EXTRA_STRIP_HEADERS = new Set([
   "x-vtop-internal",
   "x-vtop-asker-ip",
   "x-vtop-flow",
   "x-vtop-regno",
-  "connection",
-  "proxy-connection",
-  "keep-alive",
-  "transfer-encoding",
-  "upgrade",
-  "te",
-  "trailer",
 ]);
 
 function decodeSegment(raw: string): string {
@@ -307,7 +293,7 @@ get("/authorize", async (ctx, req) => {
   if (state !== null && state.length > 4096) return back("invalid_request", "state is too long.");
   const resource = params.get("resource");
   if (resource !== null && !resourceOk(resource)) return back("invalid_target", "Unknown resource.");
-  const code = Array.from(crypto.getRandomValues(new Uint8Array(10)), (b) => ALPHABET[b & 31]).join("");
+  const code = generatePairCode();
   const poll = randomHex(32);
   await ctx.runMutation(internal.oauth.open, {
     clientId: client.id,
@@ -385,23 +371,12 @@ async function mcp(ctx: ActionCtx, req: Request): Promise<Response> {
   if (!presented) return unauthorized("unauthorized", "Connect with OAuth or an access key from the app.");
   const accountId = presented.startsWith(KEY_PREFIX) ? await ctx.runQuery(internal.sessions.keyHolder, { keyHash: await sha256Hex(presented) }) : null;
   if (!accountId) return unauthorized("key_unknown", "Unknown or revoked access key.");
-  // RFC 9110 §7.6.1: strip any hop-by-hop headers nominated in `Connection` too.
-  const connectionHop = new Set(
-    (req.headers.get("connection") ?? "")
-      .split(",")
-      .map((h) => h.trim().toLowerCase())
-      .filter(Boolean),
-  );
-  const headers = new Headers();
-  for (const [rawName, value] of req.headers) {
-    const name = rawName.toLowerCase();
-    if (!MCP_STRIP_HEADERS.has(name) && !connectionHop.has(name) && !name.startsWith("cf-")) headers.append(rawName, value);
-  }
+  const headers = stripHopByHopHeaders(req.headers, MCP_EXTRA_STRIP_HEADERS);
   const ip = clientIp(req);
   if (ip) headers.set("x-forwarded-for", ip);
   const init: RequestInit = { method: req.method, headers, signal: AbortSignal.timeout(MCP_TIMEOUT_MS) };
   if (!["GET", "HEAD"].includes(req.method)) {
-    const body = await readBodyCapped(req, MAX_MCP_BODY_BYTES);
+    const body = await readBodyCapped(req, MAX_BODY_BYTES);
     if (body === null) return cors(error(413, "too_large", "The request is too large."));
     if (body.byteLength > 0) init.body = body;
   }
@@ -453,7 +428,8 @@ internalRoute("/internal/proof-ticket", verifierTokens, async (ctx, req) => {
  * keeps the hash it has, and a new one gets it at its next proof. */
 async function ownerHashOf(regno: string): Promise<string | undefined> {
   try {
-    const { ownerHash } = await engineJson<{ ownerHash?: unknown }>("/engine/owner-hash", { registrationNumber: regno }, { regno });
+    const req: OwnerHashRequest = { registrationNumber: regno };
+    const { ownerHash } = await engineJson<Partial<OwnerHashResponse>>(OWNER_HASH, req, { regno });
     return str(ownerHash);
   } catch (e) {
     logError({ regno }, "auth: no owner hash for a proof", e);
@@ -475,8 +451,8 @@ internalRoute("/internal/proof-done", verifierTokens, async (ctx, req) => {
 
 /** A mail from the mail Worker (`mail/`): sealed here to each install on the address, then stored
  * and pushed; an OTP also goes to the student's server sign-ins waiting for it. */
-internalRoute("/internal/mail", () => [process.env.MAIL_TOKEN], async (ctx, req) => {
-  const body = await jsonBody(req);
+internalRoute(MAIL_INTERNAL_PATH, () => [process.env.MAIL_TOKEN], async (ctx, req) => {
+  const body = (await jsonBody(req)) as Partial<MailInternalBody> | null;
   const addressId = str(body?.addressId) ?? "";
   const receivedAt = body?.receivedAt;
   if (!body || typeof receivedAt !== "number" || !Number.isFinite(receivedAt)) return error(400, "bad_request", "Invalid JSON body.");

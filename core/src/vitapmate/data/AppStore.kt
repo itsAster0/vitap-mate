@@ -152,6 +152,7 @@ private fun initialBootView(): ShellView = ShellView(
     syncHealth = SyncHealth.Active(0u),
     syncPaused = null,
     fetchAllRunning = false,
+    fetchAllStatus = null,
     activity = emptyList(),
     unseenChanges = 0u,
     consent = ConsentAsk.None,

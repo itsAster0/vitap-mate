@@ -18,25 +18,36 @@ use crate::Core;
 use crate::host::PlatformCleanup;
 use crate::sync::{flow_id, log};
 use vmate_domain::gmail::GmailOtp;
-use vmate_domain::policy::otp_autofill::OTP_LIFETIME_S;
+use vmate_domain::policy::otp_autofill::{OTP_LIFETIME_S, SINCE_SLACK_S};
 use vmate_domain::policy::problem::Problem;
 use vmate_domain::policy::problem::{CoreError, OtpRejection};
 use vmate_domain::policy::settings_rows::{OtpSource, TunableKey};
 pub use vmate_domain::shell::{AutofillStep, OtpEntryView};
+use vtop_client::inputs::{OTP_MAX_LEN, OtpCode};
 
 #[expect(clippy::cast_possible_truncation, reason = "three minutes fit a u32")]
 const LIFETIME_S: u32 = OTP_LIFETIME_S as u32;
 const RECONNECT_GMAIL: &str = "Reconnect Gmail in Settings → OTP auto-fill";
 /// One look at the mail may take this long.
 const PULL_TIMEOUT_MS: u64 = 8_000;
-const DEFAULT_MESSAGE: &str = "VTOP sent a 6-digit code to your registered email.";
+const DEFAULT_MESSAGE: &str = "VTOP sent a verification code to your registered email.";
 const EXPIRED_MESSAGE: &str = "The code expired. Ask for a new one to continue.";
 const RESENT_MESSAGE: &str = "VTOP sent a new code to your registered email.";
-const CODE_LEN: usize = 6;
 
 /// [`LIFETIME_S`], for the sheet's progress bar.
 pub fn otp_lifetime_secs() -> u32 {
     LIFETIME_S
+}
+
+/// Whether `code` (after trimming surrounding whitespace) is a valid VTOP OTP.
+pub fn otp_code_is_valid(code: String) -> bool {
+    OtpCode::is_valid(code.trim())
+}
+
+/// Maximum accepted length of a VTOP security OTP.
+#[expect(clippy::cast_possible_truncation, reason = "OTP_MAX_LEN is 64")]
+pub fn otp_code_max_len() -> u32 {
+    OTP_MAX_LEN as u32
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -252,17 +263,21 @@ pub(crate) fn next(mut entry: Entry, event: Event) -> (Entry, Effect) {
             }
             Phase::Expired | Phase::Resending | Phase::Done => Effect::None,
         },
-        Event::Submit { code } => match entry.phase {
-            Phase::Active { .. } | Phase::Expired if code.len() == CODE_LEN => {
-                entry.phase = Phase::Submitting {
-                    remaining: entry.remaining(),
-                    code: code.clone(),
-                };
-                entry.error = None;
-                Effect::Submit(code)
+        Event::Submit { code } => {
+            let trimmed = code.trim();
+            match entry.phase {
+                Phase::Active { .. } | Phase::Expired if OtpCode::is_valid(trimmed) => {
+                    let code = trimmed.to_owned();
+                    entry.phase = Phase::Submitting {
+                        remaining: entry.remaining(),
+                        code: code.clone(),
+                    };
+                    entry.error = None;
+                    Effect::Submit(code)
+                }
+                _ => Effect::None,
             }
-            _ => Effect::None,
-        },
+        }
         Event::Accepted { gmail_picked } => {
             match std::mem::replace(&mut entry.phase, Phase::Done) {
                 Phase::Submitting { code, .. }
@@ -480,6 +495,7 @@ impl OtpEntry {
         flow: String,
         code: String,
     ) -> Result<bool, CoreError> {
+        let code = code.trim().to_owned();
         if self.apply(Event::Submit { code: code.clone() }) != Effect::Submit(code.clone()) {
             return Ok(false);
         }
@@ -611,7 +627,12 @@ async fn watch(entry: Weak<OtpEntry>, core: Arc<Core>, src: String) {
         if view.remaining == 0 || view.done {
             break;
         }
-        let look = core.pull_otp(&flow, source, view.issued_at, &read);
+        let since = if source == OtpSource::Gmail {
+            view.issued_at.saturating_sub(SINCE_SLACK_S)
+        } else {
+            view.issued_at
+        };
+        let look = core.pull_otp(&flow, source, since, &read);
         let pull_result = core.shared.runtime.timeout(PULL_TIMEOUT_MS, look).await;
         let Some(this) = entry.upgrade() else { return };
         let found = match pull_result {

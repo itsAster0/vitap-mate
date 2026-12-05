@@ -161,6 +161,26 @@ impl fmt::Debug for Response {
     }
 }
 
+/// Whether HTTP `status` indicates VTOP is down or timed out behind a gateway
+/// (`502`, `503`, `504`).
+pub const fn is_vtop_outage_status(status: u16) -> bool {
+    matches!(status, 502..=504)
+}
+
+/// Maps HTTP `502`/`503`/`504` to [`crate::error::VtopError::VtopUnavailable`];
+/// `None` for any other status.
+pub fn vtop_outage_error(status: u16) -> Option<crate::error::VtopError> {
+    match status {
+        504 => Some(crate::error::VtopError::VtopUnavailable(
+            "VTOP took too long to answer".into(),
+        )),
+        502 | 503 => Some(crate::error::VtopError::VtopUnavailable(
+            "VTOP is down right now".into(),
+        )),
+        _ => None,
+    }
+}
+
 /// Percent-encodes everything except `A-Z a-z 0-9 - . _ ~` (as the
 /// `urlencoding` crate did, so request bodies stay byte-identical).
 pub fn url_encode(text: &str) -> String {

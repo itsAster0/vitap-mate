@@ -28,13 +28,14 @@ use vmate_domain::policy::problem::CoreError;
 /// Outings are not per semester; under `pages/` so signing out drops them.
 pub(crate) const GENERAL: &str = spec::GENERAL_OUTING.file;
 pub(crate) const WEEKEND: &str = spec::WEEKEND_OUTING.file;
+pub(crate) const VACATION: &str = spec::VACATION_OUTING.file;
 
 impl Core {
     pub fn cached_general_outing(&self, flow: String) -> Option<GeneralOuting> {
         traced_sync("cached_general_outing", &flow, || {
             Ok(self
                 .read_kept::<GeneralOutingData>(&format!("{PAGES}/{GENERAL}"))
-                .map(|data| logged_general(GeneralOuting::new(data, self.ist_now()))))
+                .map(|data| self.general_view(OutingKind::General, data)))
         })
         .ok()
         .flatten()
@@ -47,9 +48,35 @@ impl Core {
             let data = self
                 .saved(&spec::GENERAL_OUTING, None, &[], Some(path))
                 .await?;
-            Ok(logged_general(GeneralOuting::new(data, self.ist_now())))
+            Ok(self.general_view(OutingKind::General, data))
         })
         .await
+    }
+
+    pub fn cached_vacation_outing(&self, flow: String) -> Option<GeneralOuting> {
+        traced_sync("cached_vacation_outing", &flow, || {
+            Ok(self
+                .read_kept::<GeneralOutingData>(&format!("{PAGES}/{VACATION}"))
+                .map(|data| self.general_view(OutingKind::Vacation, data)))
+        })
+        .ok()
+        .flatten()
+    }
+
+    /// Fetches the vacation request page (form and requests) and caches it.
+    pub async fn fetch_vacation_outing(&self, flow: String) -> Result<GeneralOuting, CoreError> {
+        traced("fetch_vacation_outing", &flow, async {
+            let path = format!("{PAGES}/{VACATION}");
+            let data = self
+                .saved(&spec::VACATION_OUTING, None, &[], Some(path))
+                .await?;
+            Ok(self.general_view(OutingKind::Vacation, data))
+        })
+        .await
+    }
+
+    fn general_view(&self, kind: OutingKind, data: GeneralOutingData) -> GeneralOuting {
+        logged_general(kind, GeneralOuting::new(kind, data, self.ist_now()))
     }
 
     pub fn cached_weekend_outing(&self, flow: String) -> Option<WeekendOuting> {
@@ -82,34 +109,69 @@ impl Core {
         flow: String,
         form: GeneralOutingForm,
     ) -> Result<OutingResult, CoreError> {
-        traced("apply_general_outing", &flow, async {
-            if let Some(saved) = self.read_kept::<GeneralOutingData>(&format!("{PAGES}/{GENERAL}"))
-            {
-                let rules = GeneralOutingRules::from(&saved);
-                general_check(
-                    &rules,
-                    &form.place,
-                    &form.purpose,
-                    form.leaving,
-                    form.returning,
-                    self.ist_now(),
-                )
-                .first()
-                .map_or(Ok(()), refused)?;
-            }
-            let application = GeneralOutingApplication {
-                place: tidy(&form.place),
-                purpose: tidy(&form.purpose),
-                out_date: outing_date(form.leaving.day)?,
-                out_time: outing_time(form.leaving.minute)?,
-                in_date: outing_date(form.returning.day)?,
-                in_time: outing_time(form.returning.minute)?,
-            };
-            let result = signed_in!(self, |client| client.apply_general_outing(&application))?;
-            info!(applied = result.applied, "general outing application sent");
-            Ok(OutingResult::from(result))
-        })
+        traced(
+            "apply_general_outing",
+            &flow,
+            self.apply_leave(OutingKind::General, form),
+        )
         .await
+    }
+
+    /// [`Self::apply_general_outing`] for a vacation.
+    pub async fn apply_vacation_outing(
+        &self,
+        flow: String,
+        form: GeneralOutingForm,
+    ) -> Result<OutingResult, CoreError> {
+        traced(
+            "apply_vacation_outing",
+            &flow,
+            self.apply_leave(OutingKind::Vacation, form),
+        )
+        .await
+    }
+
+    /// A general outing or vacation (`kind`), checked and sent.
+    async fn apply_leave(
+        &self,
+        kind: OutingKind,
+        form: GeneralOutingForm,
+    ) -> Result<OutingResult, CoreError> {
+        let file = if kind == OutingKind::Vacation {
+            VACATION
+        } else {
+            GENERAL
+        };
+        if let Some(saved) = self.read_kept::<GeneralOutingData>(&format!("{PAGES}/{file}")) {
+            let rules = GeneralOutingRules::new(kind, &saved);
+            general_check(
+                &rules,
+                &form.place,
+                &form.purpose,
+                form.leaving,
+                form.returning,
+                self.ist_now(),
+            )
+            .first()
+            .map_or(Ok(()), refused)?;
+        }
+        let application = GeneralOutingApplication {
+            place: tidy(&form.place),
+            purpose: tidy(&form.purpose),
+            out_date: outing_date(form.leaving.day)?,
+            out_time: outing_time(form.leaving.minute)?,
+            in_date: outing_date(form.returning.day)?,
+            in_time: outing_time(form.returning.minute)?,
+        };
+        let result = signed_in!(self, |client| async {
+            if kind == OutingKind::Vacation {
+                client.apply_vacation_outing(&application).await
+            } else {
+                client.apply_general_outing(&application).await
+            }
+        })?;
+        info!(?kind, applied = result.applied, "outing application sent");
+        Ok(OutingResult::from(result))
     }
 
     /// [`Self::apply_general_outing`] for a weekend outing.
@@ -160,6 +222,7 @@ impl Core {
             let result: OutingCancelResult = signed_in!(self, |client| async {
                 match kind {
                     OutingKind::General => client.cancel_general_outing(&id).await,
+                    OutingKind::Vacation => client.cancel_vacation_outing(&id).await,
                     OutingKind::Weekend => client.cancel_weekend_outing(&id).await,
                 }
             })?;
@@ -185,6 +248,7 @@ impl Core {
             let id = OutingPassId::parse(&pass_id)?;
             let vtop_kind = match kind {
                 OutingKind::General => VtopOutingKind::General,
+                OutingKind::Vacation => VtopOutingKind::Vacation,
                 OutingKind::Weekend => VtopOutingKind::Weekend,
             };
             let link = async { signed_in!(self, |client| client.outing_pass_link(vtop_kind, &id)) }
@@ -204,8 +268,9 @@ fn refused(message: String) -> Result<(), CoreError> {
     Err(CoreError::Other { reason: message })
 }
 
-fn logged_general(outing: GeneralOuting) -> GeneralOuting {
+fn logged_general(kind: OutingKind, outing: GeneralOuting) -> GeneralOuting {
     info!(
+        ?kind,
         open = outing.open,
         requests = outing.requests.len(),
         pending = count(&outing.requests, OutingStanding::Pending),

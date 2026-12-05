@@ -1,5 +1,5 @@
 {
-  "comment": "Sample bodies of the edge <-> engine calls (vmate_shared::engine, backend/convex/lib/engineApi.ts), by type. Each is in the form serde writes it, so vmate-shared round-trips them unchanged; the edge checks them against its types. Values are made up.",
+  "comment": "Sample bodies of the backend <-> engine calls (vmate_shared::engine, backend/convex/lib/engineApi.ts), by type. Each is in the form serde writes it, so vmate-shared round-trips them unchanged; backend/convex/lib/vectors.test.ts checks them against the TypeScript types and runtime validators. Values are made up.",
   "SessionCheck": [
     {
       "cookies": "JSESSIONID=abc; SERVERID=s1"
@@ -71,94 +71,71 @@
       "sealedVault": "sealed-vault"
     }
   ],
-  "LoginStart": [
+  "LoginStep": [
     {
       "account": "23ABC4567",
       "sealedVault": "sealed-vault",
-      "requestId": "request-1"
+      "forwarding": true
+    },
+    {
+      "account": "23ABC4567",
+      "sealedVault": "sealed-vault",
+      "forwarding": false
+    },
+    {
+      "account": "23ABC4567",
+      "sealedState": "sealed-state",
+      "otp": "jut94h+J*N"
     }
   ],
-  "LoginDone": [
+  "LoginStepped": [
     {
-      "account": "23ABC4567",
-      "requestId": "request-1",
-      "outcome": {
-        "status": "ok",
-        "cookies": "JSESSIONID=abc",
-        "sealedSession": "sealed-session",
-        "csrfToken": "csrf"
-      }
+      "status": "ok",
+      "cookies": "JSESSIONID=abc",
+      "sealedSession": "sealed-session",
+      "csrfToken": "csrf"
     },
     {
-      "account": "23ABC4567",
-      "requestId": "request-1",
-      "outcome": {
-        "status": "ok",
-        "cookies": "JSESSIONID=abc",
-        "sealedSession": "sealed-session"
-      }
+      "status": "ok",
+      "cookies": "JSESSIONID=abc",
+      "sealedSession": "sealed-session"
     },
     {
-      "account": "23ABC4567",
-      "requestId": "request-1",
-      "outcome": {
-        "status": "invalid_credentials"
-      }
+      "status": "invalid_credentials"
     },
     {
-      "account": "23ABC4567",
-      "requestId": "request-1",
-      "outcome": {
-        "status": "vault_unusable"
-      }
+      "status": "vault_unusable"
     },
     {
-      "account": "23ABC4567",
-      "requestId": "request-1",
-      "outcome": {
-        "status": "forwarding_required"
-      }
+      "status": "forwarding_required"
     },
     {
-      "account": "23ABC4567",
-      "requestId": "request-1",
-      "outcome": {
-        "status": "gmail_revoked",
-        "sealedVault": "sealed-vault"
-      }
+      "status": "gmail_revoked",
+      "sealedVault": "sealed-vault"
     },
     {
-      "account": "23ABC4567",
-      "requestId": "request-1",
-      "outcome": {
-        "status": "failed",
-        "reason": "vtop_unavailable"
-      }
+      "status": "failed",
+      "reason": "vtop_unavailable"
     },
     {
-      "account": "23ABC4567",
-      "requestId": "request-1",
-      "outcome": {
-        "status": "failed",
-        "code": "otp_not_found",
-        "reason": "the OTP mail did not arrive"
-      }
+      "status": "failed",
+      "code": "otp_not_found",
+      "reason": "the OTP mail did not arrive"
+    },
+    {
+      "status": "otp_needed",
+      "sealedState": "sealed-state",
+      "since": 1800000000
     }
   ],
-  "OtpAwait": [
+  "OwnerHashRequest": [
     {
-      "ownerHash": "owner-hash",
-      "publicKey": "E75P6uryBMf9M1j8nAByGIHRdCeBKCJ-xnTzf3_pe20",
-      "since": 1800000000,
-      "waitSecs": 45
+      "registrationNumber": "23ABC4567"
     }
   ],
-  "OtpAwaited": [
+  "OwnerHashResponse": [
     {
-      "sealed": "sealed-box"
-    },
-    {
-      "sealed": null
+      "ownerHash": "943f2cf09a99e88ac7f3a1da32010f9709b1cf3b523708eabe6dc7eeaab5cd62"
     }
   ],
   "McpEvict": [

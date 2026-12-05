@@ -22,8 +22,6 @@ import vitapmate.ui.clock
 import vitapmate.ui.formatDay
 import vitapmate.ui.is24Hour
 
-private const val BACKGROUND_SYNC = "Background sync"
-
 @Composable
 fun SyncHistoryScreen(
     nextRunAt: suspend (Context) -> Long?,
@@ -31,7 +29,7 @@ fun SyncHistoryScreen(
 ) {
     val context = LocalContext.current
     val all = rememberAllRuns(older = true)
-    val runs = remember(all) { all?.filter { it.title == BACKGROUND_SYNC } }
+    val runs = remember(all) { all?.filter { it.isBackgroundSync } }
     val unfolded = remember { mutableStateListOf<String>() }
     val s = Settings.current
     val next by produceState<Long?>(null, s.backgroundSync, s.syncHours) { value = orNull { nextRunAt(context) } }

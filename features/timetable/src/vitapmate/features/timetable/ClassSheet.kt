@@ -31,7 +31,7 @@ import androidx.compose.ui.unit.dp
 import vitapmate.ui.AppSheet
 import vitapmate.ui.rememberAppSheetState
 
-private val WEEKDAYS = listOf("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
+internal val WEEKDAYS = listOf("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable

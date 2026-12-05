@@ -135,8 +135,10 @@ pub(super) struct Standing {
 /// by how much, and never contradict it.
 /// `lab` names the unit in the advice ("Attend 2 labs").
 pub(super) fn standing(attended: i32, total: i32, reported: Option<f64>, lab: bool) -> Standing {
-    let (a, t) = (i64::from(attended.max(0)), i64::from(total.max(0)));
-    let by_counts = t == 0 || 4 * a >= 3 * t;
+    let (a, t) = (i128::from(attended.max(0)), i128::from(total.max(0)));
+    let threshold = i128::from(THRESHOLD);
+    let complement = 100 - threshold;
+    let by_counts = t == 0 || 100 * a >= threshold * t;
     let safe = match reported.filter(|percent| percent.is_finite()) {
         Some(percent) if t > 0 => percent >= f64::from(THRESHOLD),
         _ => by_counts,
@@ -145,11 +147,12 @@ pub(super) fn standing(attended: i32, total: i32, reported: Option<f64>, lab: bo
         let skip = if t == 0 {
             0
         } else {
-            (4 * a - 3 * t).div_euclid(3)
+            (100 * a - threshold * t).div_euclid(threshold)
         };
         (i32::try_from(skip.max(0)).unwrap_or(i32::MAX), 0)
     } else {
-        (0, i32::try_from((3 * t - 4 * a).max(1)).unwrap_or(i32::MAX))
+        let need = (threshold * t - 100 * a + complement - 1).div_euclid(complement);
+        (0, i32::try_from(need.max(1)).unwrap_or(i32::MAX))
     };
     let advice = match () {
         _ if t == 0 => "No classes yet".to_string(),
@@ -277,7 +280,7 @@ pub fn project_attendance(
         let percent = attended as f64 * 100.0 / total as f64;
         (
             percent,
-            attended * 4 >= total * 3,
+            i128::from(attended) * 100 >= i128::from(total) * i128::from(THRESHOLD),
             i32::try_from(attended).unwrap_or(i32::MAX),
             i32::try_from(total).unwrap_or(i32::MAX),
         )
@@ -459,7 +462,8 @@ impl From<AttendanceData> for Attendance {
                 .parse::<i32>()
                 .unwrap_or(0)
                 .max(0);
-            let lab = record.course_type.ends_with("LA") || record.course_type.ends_with("LO");
+            let lab = vtop_proto::classify_course_type(&record.course_type)
+                == vtop_proto::CourseTypeKind::Lab;
             let reported: Option<f64> = record
                 .attendance_percentage
                 .replace('%', "")
@@ -484,7 +488,7 @@ impl From<AttendanceData> for Attendance {
                 text => text.to_string(),
             };
             AttendanceCourse {
-                key: format!("{code}.{}", if lab { "lab" } else { "theory" }),
+                key: super::course_key(&code, &record.course_type),
                 code,
                 name,
                 kind: if lab {

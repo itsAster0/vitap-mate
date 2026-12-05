@@ -71,7 +71,7 @@ pub fn otp(message: &Message, since: u64) -> Option<String> {
         return Some(code);
     }
     let snippet = message.snippet.as_deref()?;
-    extract_otp_code(&decode_html_entities(&decode_quoted_printable(snippet)))
+    extract_otp_code(&crate::parser::html::decode_entities(snippet))
 }
 
 /// The forwarding confirmation in `message` when Google sent it at or after
@@ -142,21 +142,44 @@ fn from_sender(message: &Message, expected: &str) -> bool {
 
 /// The address in a `From` value: inside the last `<...>` when there is
 /// one, else the whole value, trimmed.
-fn address(from: &str) -> &str {
+pub fn address(from: &str) -> &str {
     from.rsplit_once('<')
         .and_then(|(_, rest)| rest.split_once('>'))
         .map_or(from, |(address, _)| address)
         .trim()
 }
 
-/// Every decoded body part, quoted-printable decoded; HTML parts as their text.
+fn is_quoted_printable(part: &Part) -> bool {
+    part.headers
+        .as_deref()
+        .unwrap_or_default()
+        .iter()
+        .any(|header| {
+            header
+                .name
+                .as_deref()
+                .is_some_and(|name| name.eq_ignore_ascii_case("content-transfer-encoding"))
+                && header
+                    .value
+                    .as_deref()
+                    .is_some_and(|value| value.trim().eq_ignore_ascii_case("quoted-printable"))
+        })
+}
+
+/// Every decoded body part (quoted-printable decoded only when declared by
+/// `Content-Transfer-Encoding: quoted-printable`); HTML parts as their text.
 fn payload_text(message: &Message) -> String {
     fn append(part: &Part, out: &mut String) {
         let data = part.body.as_ref().and_then(|body| body.data.as_deref());
         if let Some(data) = data.filter(|data| !data.is_empty())
             && let Some(bytes) = base64_url(data.trim_end_matches('=').as_bytes())
         {
-            let text = decode_quoted_printable(&String::from_utf8_lossy(&bytes));
+            let raw = String::from_utf8_lossy(&bytes);
+            let text = if is_quoted_printable(part) {
+                decode_quoted_printable(&raw)
+            } else {
+                raw.into_owned()
+            };
             let html = part
                 .mime_type
                 .as_deref()
@@ -175,30 +198,15 @@ fn payload_text(message: &Message) -> String {
     text
 }
 
-/// Snippet plus every decoded body part, quoted-printable decoded; HTML
-/// parts as their text.
+/// Snippet plus every decoded body part; HTML parts as their text.
 fn message_text(message: &Message) -> String {
     let mut text = String::new();
     if let Some(snippet) = &message.snippet {
-        text.push_str(&decode_html_entities(&decode_quoted_printable(snippet)));
+        text.push_str(&crate::parser::html::decode_entities(snippet));
         text.push('\n');
     }
     text.push_str(&payload_text(message));
     text
-}
-
-/// Decodes common HTML entities in already tag-stripped text. `&amp;` runs last
-/// so doubly-escaped sequences like `&amp;lt;` become `&lt;`, not `<`.
-fn decode_html_entities(text: &str) -> String {
-    text.replace("&nbsp;", " ")
-        .replace("&lt;", "<")
-        .replace("&gt;", ">")
-        .replace("&quot;", "\"")
-        .replace("&#39;", "'")
-        .replace("&#x27;", "'")
-        .replace("&#X27;", "'")
-        .replace("&apos;", "'")
-        .replace("&amp;", "&")
 }
 
 /// The text of an HTML document: `<style>` and `<script>` contents,
@@ -223,12 +231,12 @@ fn html_text(html: &str) -> String {
             tag.split_once('>').map(|(_, after)| after)
         };
         let Some(after) = after else {
-            return decode_html_entities(&out);
+            return crate::parser::html::decode_entities(&out).into_owned();
         };
         rest = after;
     }
     out.push_str(rest);
-    decode_html_entities(&out)
+    crate::parser::html::decode_entities(&out).into_owned()
 }
 
 /// What follows the first `</name ...>` (any case) in `html`.
@@ -288,32 +296,63 @@ pub fn extract_otp_code(text: &str) -> Option<String> {
 }
 
 fn labeled_otp_code(text: &str) -> Option<String> {
-    const LABEL: &str = "your one-time password";
+    const LABELS: [&str; 5] = [
+        "your one-time password",
+        "one-time password",
+        "one time password",
+        "your otp",
+        "verification code",
+    ];
     let lower = text.to_ascii_lowercase();
-    let mut offset = 0;
-    while let Some(rel) = lower.get(offset..)?.find(LABEL) {
-        let start = offset + rel + LABEL.len();
-        offset = start;
-        let Some(mut rest) = text.get(start..) else {
-            continue;
-        };
-        rest = trim_otp_separator(rest);
-        let mut iter = rest.split_whitespace();
-        let Some(mut token) = iter.next() else {
-            continue;
-        };
-        if token.eq_ignore_ascii_case("is") || token.eq_ignore_ascii_case("is:") {
-            let Some(next) = iter.next() else {
+    for label in LABELS {
+        let mut offset = 0;
+        while let Some(rel) = lower.get(offset..).and_then(|s| s.find(label)) {
+            let start = offset + rel + label.len();
+            offset = start;
+            let Some(mut rest) = text.get(start..) else {
                 continue;
             };
-            token = next.trim_start_matches(':');
-        }
-        // Reject plain lowercase prose like "Your One-Time Password expired."
-        if OtpCode::is_valid(token) && !token.bytes().all(|b| b.is_ascii_lowercase() || b == b'.') {
-            return Some(token.to_owned());
+            rest = trim_otp_separator(rest);
+            let mut iter = rest.split_whitespace();
+            let Some(mut token) = iter.next() else {
+                continue;
+            };
+            if token.eq_ignore_ascii_case("is") || token.eq_ignore_ascii_case("is:") {
+                let Some(next) = iter.next() else {
+                    continue;
+                };
+                token = next.trim_start_matches(':');
+            }
+            // Legacy sentences like "your OTP is 401295. Valid 5 min." end a numeric code with `.`.
+            if let Some(digits) = token.strip_suffix('.')
+                && !digits.is_empty()
+                && digits.bytes().all(|b| b.is_ascii_digit())
+            {
+                token = digits;
+            }
+            if OtpCode::is_valid(token) && !is_plain_prose(token) {
+                return Some(token.to_owned());
+            }
         }
     }
     None
+}
+
+/// Rejects plain English words after a label (e.g. `"Your One-Time Password expired."` or
+/// `"One-Time Password Request"`).
+fn is_plain_prose(token: &str) -> bool {
+    let word = token.trim_end_matches(['.', ',', '!', ';', ':']);
+    if word.is_empty() {
+        return true;
+    }
+    let bytes = word.as_bytes();
+    let all_lower = bytes.iter().all(u8::is_ascii_lowercase);
+    let title_case = bytes.len() >= 2
+        && bytes.first().is_some_and(u8::is_ascii_uppercase)
+        && bytes
+            .get(1..)
+            .is_some_and(|rest| rest.iter().all(u8::is_ascii_lowercase));
+    all_lower || title_case
 }
 
 fn trim_otp_separator(s: &str) -> &str {
@@ -330,7 +369,7 @@ fn digits_after(text: &str, label: &str) -> Option<String> {
 }
 
 /// Extracts an `https://(<subdomain>.)*google.com/mail/vf-<token>` confirmation URL.
-fn confirm_link(text: &str) -> Option<String> {
+pub fn confirm_link(text: &str) -> Option<String> {
     const SCHEME: &str = "https://";
     const PATH_PREFIX: &str = "mail/vf-";
     let lower = text.to_ascii_lowercase();
@@ -471,12 +510,47 @@ mod tests {
         let message = mail(
             VTOP,
             "",
-            serde_json::json!([{"mimeType": "text/html", "body": {"data": encode(body)}}]),
+            serde_json::json!([{
+                "mimeType": "text/html",
+                "headers": [{"name": "Content-Transfer-Encoding", "value": "quoted-printable"}],
+                "body": {"data": encode(body)}
+            }]),
         );
         assert_eq!(otp(&message, SINCE).as_deref(), Some("112233"));
         assert_eq!(decode_quoted_printable("a=3Db=\nc=3d"), "a=bc=");
         // Only two hex digits make an escape; `=+1` is not one.
         assert_eq!(decode_quoted_printable("x=+1=4"), "x=+1=4");
+    }
+
+    #[test]
+    fn non_qp_parts_and_snippets_preserve_equals_hex_and_decode_numeric_entities() {
+        let html = "<p>Your One-Time Password</p><span>a=4Fk9&#43;J&#42;N</span>";
+        let message = mail(
+            VTOP,
+            "",
+            serde_json::json!([{
+                "mimeType": "text/html",
+                "body": {"data": encode(html)}
+            }]),
+        );
+        assert_eq!(otp(&message, SINCE).as_deref(), Some("a=4Fk9+J*N"));
+
+        let snippet_msg = mail(
+            VTOP,
+            "Verification Code: a=4Fk9&#x2b;J*N",
+            serde_json::json!([]),
+        );
+        assert_eq!(otp(&snippet_msg, SINCE).as_deref(), Some("a=4Fk9+J*N"));
+
+        let alt_label = mail(
+            VTOP,
+            "",
+            serde_json::json!([{
+                "mimeType": "text/plain",
+                "body": {"data": encode("One Time Password: jut94h+J*N")}
+            }]),
+        );
+        assert_eq!(otp(&alt_label, SINCE).as_deref(), Some("jut94h+J*N"));
     }
 
     #[test]
@@ -613,7 +687,6 @@ mod tests {
             from: String,
             subject: String,
             content_type: String,
-            #[expect(dead_code, reason = "vector schema field used by MIME builders")]
             quoted_printable: bool,
             body: String,
             expected: Option<String>,
@@ -625,7 +698,6 @@ mod tests {
             from: String,
             subject: String,
             content_type: String,
-            #[expect(dead_code, reason = "vector schema field used by MIME builders")]
             quoted_printable: bool,
             body: String,
             expected: Option<ExpectedConfirm>,
@@ -653,31 +725,47 @@ mod tests {
             );
         }
 
-        let build_message =
-            |from: &str, subject: &str, content_type: &str, body: &str| -> Message {
-                serde_json::from_value(serde_json::json!({
-                    "id": "v1",
-                    "internalDate": "1763700000000",
-                    "snippet": "",
-                    "payload": {
-                        "mimeType": "multipart/alternative",
-                        "headers": [
-                            {"name": "Subject", "value": subject},
-                            {"name": "From", "value": from}
-                        ],
-                        "body": {"size": 0},
-                        "parts": [{
-                            "mimeType": content_type,
-                            "body": {"data": encode(body)}
-                        }]
-                    }
-                }))
-                .unwrap()
+        let build_message = |from: &str,
+                             subject: &str,
+                             content_type: &str,
+                             quoted_printable: bool,
+                             body: &str|
+         -> Message {
+            let part_headers = if quoted_printable {
+                serde_json::json!([{"name": "Content-Transfer-Encoding", "value": "quoted-printable"}])
+            } else {
+                serde_json::json!([])
             };
+            serde_json::from_value(serde_json::json!({
+                "id": "v1",
+                "internalDate": "1763700000000",
+                "snippet": "",
+                "payload": {
+                    "mimeType": "multipart/alternative",
+                    "headers": [
+                        {"name": "Subject", "value": subject},
+                        {"name": "From", "value": from}
+                    ],
+                    "body": {"size": 0},
+                    "parts": [{
+                        "mimeType": content_type,
+                        "headers": part_headers,
+                        "body": {"data": encode(body)}
+                    }]
+                }
+            }))
+            .unwrap()
+        };
 
-        assert_eq!(vectors.otp.len(), 19);
+        assert_eq!(vectors.otp.len(), 22);
         for case in &vectors.otp {
-            let msg = build_message(&case.from, &case.subject, &case.content_type, &case.body);
+            let msg = build_message(
+                &case.from,
+                &case.subject,
+                &case.content_type,
+                case.quoted_printable,
+                &case.body,
+            );
             assert_eq!(otp(&msg, SINCE), case.expected, "{}", case.name);
         }
 
@@ -703,7 +791,13 @@ mod tests {
 
         assert_eq!(vectors.gmail_confirm.len(), 10);
         for case in &vectors.gmail_confirm {
-            let msg = build_message(&case.from, &case.subject, &case.content_type, &case.body);
+            let msg = build_message(
+                &case.from,
+                &case.subject,
+                &case.content_type,
+                case.quoted_printable,
+                &case.body,
+            );
             let expected = case.expected.as_ref().map(|e| GmailConfirm {
                 code: e.code.clone(),
                 link: e.link.clone(),

@@ -26,7 +26,7 @@ pub fn minute_of(at: i64) -> i32 {
     at.rem_euclid(1440) as i32
 }
 
-/// The `h:mm AM` times in `text`, as minutes since midnight.
+/// The `h:mm AM` or `h AM` times in `text`, as minutes since midnight.
 fn clock_times(text: &str) -> Vec<i32> {
     let bytes = text.as_bytes();
     let mut times = Vec::new();
@@ -40,17 +40,18 @@ fn clock_times(text: &str) -> Vec<i32> {
         while bytes.get(j).is_some_and(u8::is_ascii_digit) {
             j += 1;
         }
-        let colon = j - i <= 2
-            && bytes.get(j) == Some(&b':')
-            && bytes.get(j + 1).is_some_and(u8::is_ascii_digit)
-            && bytes.get(j + 2).is_some_and(u8::is_ascii_digit);
-        if colon {
-            let mut k = j + 3;
+        if j - i <= 2 {
+            let has_colon = bytes.get(j) == Some(&b':')
+                && bytes.get(j + 1).is_some_and(u8::is_ascii_digit)
+                && bytes.get(j + 2).is_some_and(u8::is_ascii_digit);
+            let mut k = if has_colon { j + 3 } else { j };
             while bytes.get(k) == Some(&b' ') {
                 k += 1;
             }
             let suffix = text.get(k..k + 2).map(str::to_ascii_uppercase);
-            if matches!(suffix.as_deref(), Some("AM" | "PM"))
+            let boundary = !bytes.get(k + 2).is_some_and(u8::is_ascii_alphabetic);
+            if boundary
+                && matches!(suffix.as_deref(), Some("AM" | "PM"))
                 && let Some(minutes) = text.get(i..k + 2).and_then(records::minutes)
             {
                 times.push(minutes);

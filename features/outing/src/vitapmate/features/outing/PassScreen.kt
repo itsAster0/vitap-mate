@@ -33,7 +33,7 @@ import vitapmate.data.attempt
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun PassScreen(item: String) {
-    val kind = if (item.substringBefore(':') == OutingKind.WEEKEND.key) OutingKind.WEEKEND else OutingKind.GENERAL
+    val kind = item.substringBefore(':').let { key -> OutingKind.entries.firstOrNull { it.key == key } } ?: OutingKind.GENERAL
     val passId = item.substringAfter(':')
     val context = LocalContext.current
     var pages by remember { mutableStateOf<List<Bitmap>?>(null) }

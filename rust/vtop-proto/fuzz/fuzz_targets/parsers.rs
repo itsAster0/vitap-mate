@@ -92,6 +92,8 @@ const PARSERS: &[fn(&[u8])] = &[
             base64(b)
         )))
     },
+    // 25: the vacation request page.
+    |b| keep(hostel::parse_vacation_outing(&text(b), NOW)),
 ];
 
 fuzz_target!(|data: &[u8]| {

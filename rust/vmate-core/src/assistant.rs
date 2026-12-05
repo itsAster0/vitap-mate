@@ -137,12 +137,14 @@ impl Core {
             }),
             AssistantAsk::Outings => {
                 let general = self.cached_general_outing(flow.clone());
-                let weekend = self.cached_weekend_outing(flow);
+                let weekend = self.cached_weekend_outing(flow.clone());
+                let vacation = self.cached_vacation_outing(flow);
                 general
                     .map(|o| o.requests)
                     .unwrap_or_default()
                     .into_iter()
                     .chain(weekend.map(|o| o.requests).unwrap_or_default())
+                    .chain(vacation.map(|o| o.requests).unwrap_or_default())
                     .map(|r| {
                         let times: Vec<String> = r
                             .when
@@ -154,7 +156,8 @@ impl Core {
                             })
                             .collect();
                         json!({
-                            "weekend": r.kind == OutingKind::Weekend, "place": r.place,
+                            "weekend": r.kind == OutingKind::Weekend,
+                            "vacation": r.kind == OutingKind::Vacation, "place": r.place,
                             "purpose": r.purpose,
                             "standing": format!("{:?}", r.standing).to_lowercase(),
                             "status": r.status, "times": times, "upcoming": r.highlight,

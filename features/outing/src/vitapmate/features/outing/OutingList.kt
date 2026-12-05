@@ -50,11 +50,12 @@ private class Summary(val open: Boolean, val notice: String, val facts: List<Out
 internal fun OutingList(kind: OutingKind) {
     var applying by rememberSaveable(kind) { mutableStateOf(false) }
     when (kind) {
-        OutingKind.GENERAL -> {
-            val page = rememberPage<GeneralOuting>(PageId.GeneralOuting, item = kind.key)
+        OutingKind.GENERAL, OutingKind.VACATION -> {
+            val id = if (kind == OutingKind.VACATION) PageId.VacationOuting else PageId.GeneralOuting
+            val page = rememberPage<GeneralOuting>(id, item = kind.key)
             Requests(kind, page, { Summary(it.open, it.notice, it.facts, it.requests) }) { applying = true }
             val form = (page.state as? PageState.Ready)?.data
-            if (applying && form != null) GeneralSheet(form, onDismiss = { applying = false }, onMaybeSent = { AppScope.launch { refreshAfterWrite(page, "apply") } }) { result -> sent(page, result); applying = false }
+            if (applying && form != null) GeneralSheet(kind, form, onDismiss = { applying = false }, onMaybeSent = { AppScope.launch { refreshAfterWrite(page, "apply") } }) { result -> sent(page, result); applying = false }
         }
         OutingKind.WEEKEND -> {
             val page = rememberPage<WeekendOuting>(PageId.WeekendOuting, item = kind.key)
@@ -128,7 +129,7 @@ private fun <T> Requests(kind: OutingKind, page: PageHandle<T>, summary: (T) -> 
             item(key = "header") {
                 SectionHeader("Your requests", Modifier.animateItem()) { Text("${s.requests.size}") }
             }
-            if (s.requests.isEmpty()) item(key = "empty") { EmptyView(Lucide.DoorOpen, "No requests yet", Modifier.animateItem().testTag("outing.empty")) }
+            if (s.requests.isEmpty()) item(key = "empty") { EmptyView(Lucide.DoorOpen, "No requests yet", Modifier.fillMaxWidth().animateItem().testTag("outing.empty")) }
             items(s.requests, key = { it.key }) { r ->
                 RequestCard(
                     r,

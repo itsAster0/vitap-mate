@@ -9,7 +9,7 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { type ActionCtx, type MutationCtx, internalAction, internalMutation, internalQuery } from "./_generated/server";
 import { enginePost } from "./lib/engine";
-import { LOGIN, type LoginOutcome } from "./lib/engineApi";
+import { LOGIN, type LoginOutcome, type LoginStep, type LoginStepped } from "./lib/engineApi";
 import { mailboxOfAccount } from "./lib/identity";
 import { putRequest, requestOf, requestRow } from "./lib/requests";
 import { logError, now } from "./lib/util";
@@ -26,9 +26,6 @@ export type LoginPhase =
   | { kind: "starting"; nextOtp: string | null }
   | { kind: "waiting_otp"; sealedState: string }
   | { kind: "checking_otp"; sealedState: string; nextOtp: string | null };
-
-/** How an engine step ended. */
-type Stepped = LoginOutcome | { status: "otp_needed"; sealedState: string; since: number };
 
 const steppedValidator = v.union(
   v.object({ status: v.literal("ok"), cookies: v.string(), sealedSession: v.string(), csrfToken: v.optional(v.string()) }),
@@ -66,7 +63,7 @@ function normalizeOutcome(outcome: LoginOutcome): LoginOutcome {
 }
 
 /** One engine step; an engine that can't be reached, or answers oddly, is a failed sign-in. */
-async function step(body: { account: string; sealedVault?: string; forwarding?: boolean; sealedState?: string; otp?: string }, flow: string | null): Promise<Stepped> {
+async function step(body: LoginStep, flow: string | null): Promise<LoginStepped> {
   const trace = { flow, regno: body.account };
   try {
     const response = await enginePost(LOGIN, body, trace);

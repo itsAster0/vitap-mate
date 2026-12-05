@@ -132,6 +132,11 @@ impl Core {
                         .map(|o| o.requests)
                         .unwrap_or_default(),
                 )
+                .chain(
+                    self.cached_vacation_outing(flow.clone())
+                        .map(|o| o.requests)
+                        .unwrap_or_default(),
+                )
                 .collect();
             let seen = self.read::<SeenOutings>(OUTINGS_FILE);
             let (updates, now) = outing_updates(seen, requests);

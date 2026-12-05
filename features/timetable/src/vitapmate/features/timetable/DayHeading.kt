@@ -20,7 +20,7 @@ import vitapmate.ui.nums
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun DayHeading(day: Int, isToday: Boolean, slots: List<DayClass>, note: String?, onToday: () -> Unit, h24: Boolean) {
+fun DayHeading(day: Int, isToday: Boolean, slots: List<DayClass>, note: String?, isLabFat: Boolean, onToday: () -> Unit, h24: Boolean) {
     val summary = listOfNotNull(
         formatDay(day, "d MMMM"),
         if (slots.isEmpty()) null else "${clock(slots.minOf { it.slot.start }, h24)} – ${clock(slots.maxOf { it.slot.end }, h24)}",
@@ -36,12 +36,11 @@ fun DayHeading(day: Int, isToday: Boolean, slots: List<DayClass>, note: String?,
                 )
                 if (note != null) {
                     Spacer(Modifier.width(8.dp))
-                    val labFat = note == "Lab FAT"
                     StatusChip(
                         note,
-                        if (labFat) AppTheme.tones.warning else AppTheme.tones.accentTone,
+                        if (isLabFat) AppTheme.tones.warning else AppTheme.tones.accentTone,
                         Modifier.weight(1f, fill = false).testTag("timetable.day.note"),
-                        icon = if (labFat) Lucide.FlaskConical else null,
+                        icon = if (isLabFat) Lucide.FlaskConical else null,
                     )
                 }
             }

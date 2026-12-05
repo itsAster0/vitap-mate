@@ -217,4 +217,21 @@ describe("proxyVtop", () => {
       "SERVERID=s; Path=/",
     ]);
   });
+
+  it("strips RFC 9110 Connection-nominated hop-by-hop headers", async () => {
+    const { seen, fetcher } = capture(new Response("ok"));
+    await proxyVtop(
+      new Request(`${PROXY}/vtop/content`, {
+        headers: {
+          connection: "keep-alive, x-hop-secret",
+          "x-hop-secret": "should-not-forward",
+          "x-keep": "yes",
+        },
+      }),
+      fetcher,
+    );
+    expect(seen[0].headers.get("connection")).toBeNull();
+    expect(seen[0].headers.get("x-hop-secret")).toBeNull();
+    expect(seen[0].headers.get("x-keep")).toBe("yes");
+  });
 });

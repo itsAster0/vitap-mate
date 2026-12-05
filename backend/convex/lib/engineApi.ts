@@ -8,6 +8,8 @@ export const SESSION = "/engine/session";
 export const SEAL = "/engine/seal";
 /** Engine: one step of a sign-in with saved credentials (see `logins.ts`). */
 export const LOGIN = "/engine/login";
+/** Engine: mailbox owner hash of a proved registration number (`{registrationNumber}` → `{ownerHash}`). */
+export const OWNER_HASH = "/engine/owner-hash";
 /** Engine: evicts the MCP server's in-memory session and key caches for the given key hashes. */
 export const MCP_EVICT = "/engine/mcp/evict";
 
@@ -69,6 +71,22 @@ export type SealedVault = {
   sealedVault: string;
 }
 
+export type OwnerHashRequest = {
+  registrationNumber: string;
+}
+
+export type OwnerHashResponse = {
+  ownerHash: string;
+}
+
+export type LoginStep = {
+  account: string;
+  sealedVault?: string;
+  forwarding?: boolean;
+  sealedState?: string;
+  otp?: string;
+}
+
 export type LoginOutcome =
   | { status: "ok"; cookies: string; sealedSession: string; csrfToken?: string }
   /** VTOP rejected the saved username or password. */
@@ -82,5 +100,8 @@ export type LoginOutcome =
   | { status: "gmail_revoked"; sealedVault: string }
   /** Anything else; the credentials may still be good. `code` is optional for older engines. */
   | { status: "failed"; code?: string; reason: string };
+
+/** Wire response of `POST /engine/login`. */
+export type LoginStepped = LoginOutcome | { status: "otp_needed"; sealedState: string; since: number };
 
 

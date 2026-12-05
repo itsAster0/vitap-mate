@@ -58,9 +58,21 @@ data-bookingId="W1">x</button></td><td>Waiting for Approval</td><td></td></tr>"#
 #[derive(Clone, Default)]
 struct MockVtop {
     hits: Arc<Mutex<HashMap<String, usize>>>,
+    /// Each request's path and body, in order.
+    sent: Arc<Mutex<Vec<(String, String)>>>,
 }
 
 impl MockVtop {
+    fn bodies(&self, path: &str) -> Vec<String> {
+        self.sent
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(p, _)| p == path)
+            .map(|(_, body)| body.clone())
+            .collect()
+    }
+
     fn hits(&self, prefix: &str) -> usize {
         self.hits
             .lock()
@@ -87,6 +99,11 @@ impl MockVtop {
                         let request = String::from_utf8_lossy(&buffer[..read]).to_string();
                         let path = request.split_whitespace().nth(1).unwrap_or("/").to_string();
                         *mock.hits.lock().unwrap().entry(path.clone()).or_default() += 1;
+                        let body = request.split_once("\r\n\r\n").map_or("", |(_, b)| b);
+                        mock.sent
+                            .lock()
+                            .unwrap()
+                            .push((path.clone(), body.to_string()));
                         let (status, body) = respond(&path);
                         let kind = if body.starts_with("%PDF") {
                             "application/pdf"
@@ -117,10 +134,17 @@ fn respond(path: &str) -> (&'static str, String) {
             ok,
             general_page(&format!("{}{}", general_row("L7"), general_row("L1"))),
         ),
+        "/vtop/hostel/StudentVacationRequest" => (ok, general_page(&general_row("V1"))),
+        "/vtop/hostel/saveVacationForm" => (
+            ok,
+            general_page(&format!("{}{}", general_row("V7"), general_row("V1"))),
+        ),
+        "/vtop/hostel/deleteVacationInfo" => (ok, general_page("")),
         "/vtop/hostel/StudentWeekendOuting" => (ok, weekend_page(WEEKEND_ROW)),
         "/vtop/hostel/deleteBookingInfo" => (ok, weekend_page("")),
         "/vtop/hostel/deleteGeneralOutingInfo" => ("503 Service Unavailable", String::new()),
         p if p.starts_with("/vtop/hostel/downloadOutingForm/W9") => (ok, "%PDF-1.4 pass".into()),
+        p if p.starts_with("/vtop/hostel/downloadLeavePass/L9") => (ok, "%PDF-1.4 pass".into()),
         _ => (ok, "<html>login</html>".into()),
     }
 }
@@ -203,6 +227,84 @@ async fn a_general_application_is_checked_then_sent_once() {
         .await;
     assert!(failed.is_err());
     assert_eq!(mock.hits("/vtop/hostel/deleteGeneralOutingInfo"), 1);
+    // The general list is opened without `verifyMenu`, which VTOP now refuses.
+    let lists = mock.bodies("/vtop/hostel/StudentGeneralOuting");
+    assert!(!lists.is_empty());
+    for body in lists {
+        assert!(!body.contains("verifyMenu"), "{body}");
+        assert!(
+            body.starts_with("authorizedID=22BCE0001&_csrf=csrf-1&x="),
+            "{body}"
+        );
+    }
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
+async fn a_vacation_is_fetched_applied_cancelled_and_passed() {
+    let mock = MockVtop::default();
+    let (core, dir) = core_on(&mock, "vacation").await;
+    let fetched = core.fetch_vacation_outing("f".into()).await.unwrap();
+    assert_eq!(fetched.rules.kind, OutingKind::Vacation);
+    assert_eq!(fetched.rules.max_days_away, 30);
+    assert_eq!(fetched.requests[0].kind, OutingKind::Vacation);
+    assert_eq!(
+        core.cached_vacation_outing("f".into()).unwrap().requests,
+        fetched.requests
+    );
+    // The general outing's copy is not touched.
+    assert_eq!(core.cached_general_outing("f".into()), None);
+
+    let (today, _) = core.ist_now();
+    let trip = |back: i32| GeneralOutingForm {
+        place: "Home".into(),
+        purpose: "Vacation".into(),
+        leaving: OutingMoment {
+            day: today + 1,
+            minute: 360,
+        },
+        returning: OutingMoment {
+            day: today + 1 + back,
+            minute: 20 * 60,
+        },
+    };
+    // Over 30 days counting both ends is refused before sending.
+    let refused = core.apply_vacation_outing("f".into(), trip(30)).await;
+    assert!(
+        matches!(refused, Err(CoreError::Other { .. })),
+        "{refused:?}"
+    );
+    assert_eq!(mock.hits("/vtop/hostel/saveVacationForm"), 0);
+    let sent = core
+        .apply_vacation_outing("f".into(), trip(29))
+        .await
+        .unwrap();
+    assert!(sent.done, "{}", sent.message);
+    assert_eq!(mock.hits("/vtop/hostel/saveVacationForm"), 1);
+    assert_eq!(mock.hits("/vtop/hostel/saveGeneralOutingForm"), 0);
+
+    let cancelled = core
+        .cancel_outing("f".into(), OutingKind::Vacation, "V1".into())
+        .await
+        .unwrap();
+    assert!(cancelled.done, "{}", cancelled.message);
+    let deletes = mock.bodies("/vtop/hostel/deleteVacationInfo");
+    assert_eq!(deletes.len(), 1);
+    assert!(deletes[0].starts_with("_csrf=csrf-1&LeaveId=V1&authorizedID=22BCE0001&x="));
+
+    for body in mock.bodies("/vtop/hostel/StudentVacationRequest") {
+        assert!(!body.contains("verifyMenu"), "{body}");
+        assert!(
+            body.starts_with("authorizedID=22BCE0001&_csrf=csrf-1&x="),
+            "{body}"
+        );
+    }
+
+    let link = core
+        .outing_pass_link("f".into(), OutingKind::Vacation, "L9".into())
+        .await
+        .unwrap();
+    assert!(link.url.contains("/vtop/hostel/downloadLeavePass/L9?"));
     let _ = fs::remove_dir_all(&dir);
 }
 

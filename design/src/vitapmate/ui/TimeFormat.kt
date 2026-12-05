@@ -6,6 +6,7 @@ import androidx.compose.ui.platform.LocalContext
 import java.text.SimpleDateFormat
 import java.time.Month
 import java.time.format.TextStyle
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
@@ -53,14 +54,44 @@ fun monthName(month: Int): String = Month.of(month.coerceIn(1, 12)).getDisplayNa
 
 fun dayOfMonth(day: Int): Int = formatDay(day, "d").toInt()
 
-fun ago(at: Long): String {
-    val s = System.currentTimeMillis() / 1000 - at
+fun ago(at: Long, nowMs: Long = System.currentTimeMillis(), seconds: Boolean = false): String =
+    agoMs(at * 1000, nowMs, seconds)
+
+fun agoMs(atMs: Long, nowMs: Long = System.currentTimeMillis(), seconds: Boolean = false): String {
+    val s = ((nowMs - atMs) / 1000).coerceAtLeast(0)
     return when {
-        s < 60 -> "just now"
-        s < 3600 -> "${s / 60} min ago"
-        s < 86_400 -> "${s / 3600} h ago"
+        s < 60 -> if (seconds) "$s s ago" else "just now"
+        s < 3_600 -> "${s / 60} min ago"
+        s < 86_400 -> "${s / 3_600} h ago"
         else -> "${s / 86_400} d ago"
     }
+}
+
+fun relativeTime(then: Long, now: Long): String {
+    if (now - then < 12 * 3_600_000L) return agoMs(then, now)
+    fun day(ms: Long) = Calendar.getInstance().apply {
+        timeInMillis = ms
+        set(Calendar.HOUR_OF_DAY, 12) // noon, so DST shifts don't change the day count
+        set(Calendar.MINUTE, 0)
+    }
+    val a = day(then)
+    val b = day(now)
+    val days = Math.round((b.timeInMillis - a.timeInMillis) / 86_400_000.0)
+    fun fmt(pattern: String) = SimpleDateFormat(pattern, Locale.US).format(Date(then))
+    return when {
+        days == 0L -> "today ${fmt("h:mm a")}"
+        days == 1L -> "yesterday ${fmt("h:mm a")}"
+        a.get(Calendar.YEAR) == b.get(Calendar.YEAR) -> fmt("d MMM")
+        else -> fmt("d MMM y")
+    }
+}
+
+/** "46 ms", "8.4 s", "27 s", "2m 5s". */
+fun durationText(ms: Long): String = when {
+    ms < 1_000 -> "${ms.coerceAtLeast(0)} ms"
+    ms < 10_000 -> "%.1f s".format(Locale.US, ms / 1000.0)
+    ms < 60_000 -> "${ms / 1000} s"
+    else -> "${ms / 60_000}m ${ms % 60_000 / 1000}s"
 }
 
 fun dayLabel(day: Int, today: Int): String = when (day - today) {

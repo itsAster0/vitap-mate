@@ -7,7 +7,7 @@ use crate::types::{BiometricData, BiometricRecord};
 pub fn parse_biometric(html: &str, requested_date: &str, now_unix: u64) -> BiometricData {
     let mut records = Vec::new();
     for_each_row_cells(html, |_, cells| {
-        let [serial, punch_date, punch_time, venue] = cells else {
+        let Some([serial, punch_date, punch_time, venue]) = cells.get(0..4) else {
             return;
         };
         let serial = word_text_cow(serial);
@@ -40,6 +40,11 @@ mod tests {
         let data = parse_biometric(html, "18/07/2026", 0);
         assert_eq!(data.records.len(), 1);
         assert_eq!(data.records[0].punch_time, "19:38");
+        assert_eq!(data.records[0].venue, "MH2-IN-6-(349)");
+
+        let extra_col = r#"<table><tr><td>1</td><td>18/07/2026</td><td>19:38</td><td>MH2-IN-6-(349)</td><td>FACE</td></tr></table>"#;
+        let data = parse_biometric(extra_col, "18/07/2026", 0);
+        assert_eq!(data.records.len(), 1);
         assert_eq!(data.records[0].venue, "MH2-IN-6-(349)");
     }
 }

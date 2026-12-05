@@ -59,7 +59,7 @@ fn general_data(records: Vec<GeneralOutingRecord>) -> GeneralOutingData {
 }
 
 fn rules() -> GeneralOutingRules {
-    GeneralOutingRules::from(&general_data(Vec::new()))
+    GeneralOutingRules::new(OutingKind::General, &general_data(Vec::new()))
 }
 
 fn when(lines: &[OutingWhen]) -> Vec<(Option<&str>, &str)> {
@@ -96,17 +96,25 @@ fn general_requests_are_dated_labelled_and_sorted() {
             "",
         ),
     ];
-    let outing = GeneralOuting::new(general_data(records.clone()), now);
+    let outing = GeneralOuting::new(OutingKind::General, general_data(records.clone()), now);
     // A request keeps its key whatever order VTOP lists the rows in; a repeat is told apart.
     let keys = |o: &GeneralOuting| o.requests.iter().map(|r| r.key.clone()).collect::<Vec<_>>();
     let reversed = records.iter().rev().cloned().collect();
     assert_eq!(
         keys(&outing),
-        keys(&GeneralOuting::new(general_data(reversed), now))
+        keys(&GeneralOuting::new(
+            OutingKind::General,
+            general_data(reversed),
+            now
+        ))
     );
     let mut twice = records.clone();
     twice.push(records[0].clone());
-    let twice = keys(&GeneralOuting::new(general_data(twice), now));
+    let twice = keys(&GeneralOuting::new(
+        OutingKind::General,
+        general_data(twice),
+        now,
+    ));
     assert_eq!(
         twice.iter().collect::<std::collections::HashSet<_>>().len(),
         4
@@ -124,6 +132,7 @@ fn general_requests_are_dated_labelled_and_sorted() {
         facts,
         [
             ("Apply", "24 h – 30 days ahead"),
+            ("Stay", "Up to 15 days"),
             ("Leave", "6 AM – 10 PM"),
             ("Back by", "8 PM")
         ]
@@ -170,6 +179,7 @@ fn general_requests_are_dated_labelled_and_sorted() {
 fn trips_under_way_and_odd_dates() {
     let now = (day("2026-11-06"), 600);
     let (_, out) = general_request(
+        OutingKind::General,
         &general_record(
             ("2026-11-05", "09:00 AM"),
             ("2026-11-08", ""),
@@ -181,6 +191,7 @@ fn trips_under_way_and_odd_dates() {
     );
     assert_eq!(out.highlight.as_deref(), Some("OUT NOW"));
     let (at, odd) = general_request(
+        OutingKind::General,
         &general_record(("soon", "x"), ("later", ""), "Something", "", ""),
         now,
     );
@@ -353,6 +364,67 @@ fn general_checks_follow_the_flutter_rules() {
     assert_eq!(texts.place.as_deref(), Some("Add where you're going"));
     assert_eq!(texts.purpose.as_deref(), Some("At most 25 characters"));
     assert_eq!(texts.first().as_deref(), Some("Add where you're going"));
+    assert_eq!(
+        check(m(2, 600), m(18, 600)).returning.as_deref(),
+        Some("You can stay up to 15 days (back by 23 Nov).")
+    );
+    assert_eq!(check(m(2, 600), m(17, 600)).returning, None);
+    assert_eq!(general_return_last_day(rules.clone(), now.0), now.0 + 15);
+}
+
+#[test]
+fn vacations_need_no_notice_and_count_both_ends() {
+    let now = (day("2026-11-06"), 600);
+    let data = GeneralOutingData {
+        max_days_ahead: 0,
+        max_days_away: 30,
+        ..general_data(vec![general_record(
+            ("2026-12-01", "09:00 AM"),
+            ("2026-12-20", "06:00 PM"),
+            "Waiting",
+            "",
+            "V1",
+        )])
+    };
+    let outing = GeneralOuting::new(OutingKind::Vacation, data, now);
+    assert_eq!(outing.rules.kind, OutingKind::Vacation);
+    assert_eq!(outing.requests[0].kind, OutingKind::Vacation);
+    assert!(outing.requests[0].key.starts_with("vacation."));
+    assert_eq!((outing.first_day, outing.last_day), (now.0, now.0 + 365));
+    let facts: Vec<_> = outing
+        .facts
+        .iter()
+        .map(|f| (f.label.as_str(), f.value.as_str()))
+        .collect();
+    assert_eq!(
+        facts,
+        [
+            ("Apply", "From today, no notice"),
+            ("Stay", "Up to 30 days"),
+            ("Leave", "6 AM – 10 PM"),
+            ("Back by", "8 PM")
+        ]
+    );
+    let rules = outing.rules;
+    let m = |offset: i32, minute: i32| OutingMoment {
+        day: now.0 + offset,
+        minute,
+    };
+    let check =
+        |leaving, returning| general_check(&rules, "Home", "Vacation", leaving, returning, now);
+    assert_eq!(check(m(0, 660), m(0, 1200)).first(), None);
+    assert_eq!(check(m(60, 600), m(60, 1200)).first(), None);
+    assert_eq!(
+        check(m(0, 540), m(0, 1200)).leaving.as_deref(),
+        Some("That time has passed: leave after Fri 6 Nov, 10:00 AM")
+    );
+    assert_eq!(check(m(1, 600), m(30, 600)).returning, None);
+    assert_eq!(
+        check(m(1, 600), m(31, 600)).returning.as_deref(),
+        Some("You can stay up to 30 days (back by 6 Dec).")
+    );
+    assert_eq!(general_return_last_day(rules.clone(), now.0), now.0 + 29);
+    assert_eq!(earliest_leaving(&rules, (now.0, 600)), m(0, 630));
 }
 
 #[test]
@@ -391,8 +463,10 @@ fn the_form_starts_just_over_a_day_ahead() {
 fn slots_clocks_and_dates() {
     assert_eq!(time_slot("9:30 AM- 3:30PM"), Some((570, 930)));
     assert_eq!(time_slot("12:30 PM- 6:30PM"), Some((750, 1110)));
-    assert_eq!(time_slot("7 AM - 1PM"), None);
-    assert_eq!(slot_label("7 AM - 1PM"), "7 AM - 1PM");
+    assert_eq!(time_slot("7 AM - 1PM"), Some((420, 780)));
+    assert_eq!(slot_label("7 AM - 1PM"), "7:00 AM – 1:00 PM");
+    assert_eq!(time_slot("Morning"), None);
+    assert_eq!(slot_label("Morning"), "Morning");
     assert_eq!(short_clock(18 * 60), "6 PM");
     assert_eq!(short_clock(390), "6:30 AM");
     assert_eq!(clock(0), "12:00 AM");

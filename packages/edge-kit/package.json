@@ -7,6 +7,7 @@
     "./errors": "./src/errors.ts",
     "./http": "./src/http.ts",
     "./mailbox": "./src/mailbox.ts",
+    "./pairing": "./src/pairing.ts",
     "./vtop": "./src/vtop.ts"
   },
   "scripts": {

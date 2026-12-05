@@ -1,4 +1,4 @@
-//! Hostel outing pages (general and weekend).
+//! Hostel outing pages (general, vacation and weekend).
 //!
 //! Both pages are the request form followed by the student's requests in
 //! `table#BookingRequests`. The form's limits (offered hours, slots, places,
@@ -20,10 +20,38 @@ const DEFAULT_IN_HOURS: std::ops::RangeInclusive<u8> = 6..=20;
 const DEFAULT_TEXT_LENGTH: u32 = 20;
 const DEFAULT_GENERAL_DAYS_AHEAD: u32 = 30;
 const DEFAULT_GENERAL_DAYS_AWAY: u32 = 15;
+const DEFAULT_VACATION_DAYS: u32 = 30;
 const DEFAULT_WEEKEND_DAYS_AHEAD: u32 = 6;
 const DEFAULT_WEEKEND_DAYS: [u8; 2] = [0, 1];
 
 pub fn parse_general_outing(html: &str, now_unix: u64) -> GeneralOutingData {
+    GeneralOutingData {
+        max_days_ahead: datepicker_number(html, "outDate", "maxDate")
+            .unwrap_or(DEFAULT_GENERAL_DAYS_AHEAD),
+        // `maxDate.setDate(maxDate.getDate() + 15)` once a leaving date is set.
+        max_days_away: number_after(html, "getDate() +").unwrap_or(DEFAULT_GENERAL_DAYS_AWAY),
+        ..leave_page(html, now_unix)
+    }
+}
+
+/// The vacation request page: the general outing's form and list, with the
+/// longest stay in `input#maxAllowed` (days, both ends counted) and no
+/// leaving-day limit (`max_days_ahead` stays 0; the rules ignore it).
+pub fn parse_vacation_outing(html: &str, now_unix: u64) -> GeneralOutingData {
+    GeneralOutingData {
+        max_days_ahead: datepicker_number(html, "outDate", "maxDate").unwrap_or(0),
+        max_days_away: input_value(html, "maxAllowed")
+            .parse()
+            .ok()
+            .filter(|days| *days > 0)
+            .unwrap_or(DEFAULT_VACATION_DAYS),
+        ..leave_page(html, now_unix)
+    }
+}
+
+/// What the general and vacation pages share; the date limits are the
+/// caller's.
+fn leave_page(html: &str, now_unix: u64) -> GeneralOutingData {
     let table = booking_table(html);
     let records = table
         .map(request_rows)
@@ -51,10 +79,8 @@ pub fn parse_general_outing(html: &str, now_unix: u64) -> GeneralOutingData {
         in_hours: hours(html, "inTimeHr", DEFAULT_IN_HOURS),
         place_max_length: max_length(html, "placeOfVisit"),
         purpose_max_length: max_length(html, "purposeOfVisit"),
-        max_days_ahead: datepicker_number(html, "outDate", "maxDate")
-            .unwrap_or(DEFAULT_GENERAL_DAYS_AHEAD),
-        // `maxDate.setDate(maxDate.getDate() + 15)` once a leaving date is set.
-        max_days_away: number_after(html, "getDate() +").unwrap_or(DEFAULT_GENERAL_DAYS_AWAY),
+        max_days_ahead: 0,
+        max_days_away: 0,
         update_time: now_unix,
     }
 }
@@ -222,7 +248,10 @@ fn request_rows(table: Element<'_>) -> Vec<RequestRow> {
                     if let Some(url) = attrs
                         .get("data-url")
                         .or_else(|| attrs.get("data-leave-url"))
-                        && let Some(id) = url.rsplit('/').next()
+                        && let Some(id) = url
+                            .split('?')
+                            .next()
+                            .and_then(|path| path.rsplit('/').next())
                     {
                         pass_id = id.to_string();
                     }
@@ -281,7 +310,8 @@ fn student(html: &str) -> Option<OutingStudent> {
 
 /// VTOP's message about the form: the `jsonBom` input it raises as an error
 /// popup (e.g. "You are eligible to fill this form from Tuesday 12:00AM to
-/// Friday 11:59PM"), else a red form-level span.
+/// Friday 11:59PM"), else a red form-level span, else the vacation page's
+/// `.locked-banner` (shown in place of the form while it is shut).
 fn notice(html: &str, booking_range: Option<(usize, usize)>) -> String {
     let popup = input_value(html, "jsonBom");
     if !popup.is_empty() {
@@ -310,6 +340,31 @@ fn notice(html: &str, booking_range: Option<(usize, usize)>) -> String {
             }
         },
     );
+    if found.is_empty()
+        && let Some(banner) = find_first(html, |tag, attrs| {
+            tag.eq_ignore_ascii_case("div")
+                && attrs
+                    .get("class")
+                    .is_some_and(|class| class.split_whitespace().any(|c| c == "locked-banner"))
+        })
+    {
+        let mut parts = Vec::new();
+        for_each_descendant(
+            banner.inner,
+            |tag, _| tag.eq_ignore_ascii_case("h3") || tag.eq_ignore_ascii_case("p"),
+            |el| {
+                let text = word_text(el.inner);
+                if !text.is_empty() {
+                    parts.push(text);
+                }
+            },
+        );
+        found = if parts.is_empty() {
+            word_text(banner.inner)
+        } else {
+            parts.join(" ")
+        };
+    }
     found
 }
 
@@ -403,18 +458,21 @@ fn date_part(value: &str) -> String {
         .to_string()
 }
 
-/// A number set for `key` in the `$("#id").datepicker({...})` call, e.g.
-/// `maxDate : '6'`. The first call wins; later ones are commented out.
+/// A number set for `key` in the `$("#id").datepicker({...})` or `$('#id').datepicker({...})`
+/// call, e.g. `maxDate : '6'`. The first call wins; later ones are commented out.
 fn datepicker_number(html: &str, id: &str, key: &str) -> Option<u32> {
-    let start = html.find(&format!("#{id}\").datepicker("))?;
+    let start = html
+        .find(&format!("#{id}\").datepicker("))
+        .or_else(|| html.find(&format!("#{id}').datepicker(")))?;
     let call = html.get(start..)?.split("})").next()?;
     number_after(call, key)
 }
 
-/// The first unsigned number after `marker`, skipping `:`, quotes and spaces.
+/// The first unsigned number after `marker`, skipping `:`, quotes, `+` and spaces.
 fn number_after(text: &str, marker: &str) -> Option<u32> {
     let (_, rest) = text.split_once(marker)?;
-    let rest = rest.trim_start_matches(|c: char| c.is_whitespace() || c == ':' || c == '\'');
+    let rest =
+        rest.trim_start_matches(|c: char| c.is_whitespace() || matches!(c, ':' | '\'' | '"' | '+'));
     let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
     digits.parse().ok()
 }
@@ -553,6 +611,31 @@ mod tests {
         let data = parse_general_outing(&general_page(false, ""), 0);
         assert!(data.student.is_none());
         assert!(data.notice.starts_with("You are eligible"));
+    }
+
+    #[test]
+    fn reads_the_vacation_page() {
+        let open = general_page(true, &general_row("Home", "red", "Waiting", ""))
+            .replace(", maxDate: 30", "")
+            .replace(
+                "<form id=\"outingForm\">",
+                "<form id=\"outingForm\"><input type=\"hidden\" id=\"maxAllowed\" value=\"21\" />",
+            );
+        let data = parse_vacation_outing(&open, 7);
+        assert!(data.student.is_some());
+        assert_eq!(data.records.len(), 1);
+        assert_eq!((data.max_days_ahead, data.max_days_away), (0, 21));
+        assert_eq!(data.update_time, 7);
+
+        let locked = r#"<div class="card locked-banner"><h3>Vacation requests are closed</h3>
+            <p>You are not eligible right now.</p></div>"#;
+        let data = parse_vacation_outing(locked, 0);
+        assert!(data.student.is_none());
+        assert_eq!(
+            data.notice,
+            "Vacation requests are closed You are not eligible right now."
+        );
+        assert_eq!(data.max_days_away, 30);
     }
 
     #[test]
@@ -701,5 +784,29 @@ mod tests {
         assert!(!kept.cancelled);
         let odd = parse_cancel_response("<html></html>", "L25677109842");
         assert!(!odd.cancelled);
+    }
+
+    #[test]
+    fn datepicker_single_quotes_plus_and_data_url_query_string() {
+        let html = r##"
+            <script>
+              $('#outDate').datepicker({ maxDate: "+14" });
+              maxDate.setDate(maxDate.getDate() + "20");
+            </script>
+            <table id="BookingRequests">
+              <thead><tr><th>S.No</th><th>Place Of Visit</th><th>Purpose Of Visit</th>
+                <th>From Date</th><th>From Time</th><th>To Date</th><th>To Time</th>
+                <th>Status</th><th>Download OutPass</th></tr></thead>
+              <tbody><tr><td>1</td><td>Home</td><td>Break</td>
+                <td>2026-10-17</td><td>10:00 AM</td><td>2026-10-19</td><td>06:00 PM</td>
+                <td>Accepted</td>
+                <td><a data-url="/vtop/hostel/downloadLeavePass/L999_01?csrf=abc">PDF</a></td>
+              </tr></tbody>
+            </table>"##;
+        let data = parse_general_outing(html, 0);
+        assert_eq!(data.max_days_ahead, 14);
+        assert_eq!(data.max_days_away, 20);
+        assert_eq!(data.records.len(), 1);
+        assert_eq!(data.records[0].pass_id, "L999_01");
     }
 }

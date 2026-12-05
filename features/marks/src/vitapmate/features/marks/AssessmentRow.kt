@@ -19,6 +19,7 @@ import vitapmate.ui.StatusChip
 import vitapmate.ui.neutralTone
 import vitapmate.ui.nums
 import vitapmate.ui.Corners
+import vitapmate.ui.tone
 
 @Composable
 internal fun AssessmentRow(assessment: Assessment, latest: Boolean, insights: Boolean = true, modifier: Modifier = Modifier) {

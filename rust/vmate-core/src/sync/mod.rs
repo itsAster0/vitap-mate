@@ -372,6 +372,7 @@ pub(crate) fn page_label(page: &PageId) -> &'static str {
         PageId::Profile => "profile",
         PageId::GeneralOuting => "general outing",
         PageId::WeekendOuting => "weekend outing",
+        PageId::VacationOuting => "vacation request",
         PageId::Biometric => "biometric",
         PageId::CoursePage => "course page",
         PageId::CoursePageCourse { .. } => "course",
@@ -512,9 +513,14 @@ impl SyncSource for CoreSource {
             .0
             .cached_weekend_outing(flow.into())
             .map(|o| o.requests);
+        let vacation = self
+            .0
+            .cached_vacation_outing(flow.into())
+            .map(|o| o.requests);
         general
             .into_iter()
             .chain(weekend)
+            .chain(vacation)
             .flatten()
             .any(|r| r.standing == OutingStanding::Pending && r.highlight.is_some())
     }
@@ -706,6 +712,7 @@ impl Run {
         let (flow, timeout) = (self.flow.clone(), self.page_timeout_ms);
         let label = format!("{} {}", self.label, page.label());
         let everything = self.kind == SyncKind::FetchAll;
+        let fetch_all_status = everything.then(|| format!("Updating {}…", page.label()));
         let opts = RunOpts {
             source: RunSource::Sync,
             user: everything,
@@ -715,6 +722,11 @@ impl Run {
         let timed_out = Arc::new(AtomicBool::new(false));
         let timed_out_run = timed_out.clone();
         let work = async move {
+            if let Some(status) = fetch_all_status {
+                core.events
+                    .shell
+                    .update(|view| view.fetch_all_status = Some(status));
+            }
             core.schedule
                 .activity
                 .track(&label, &flow, async {
@@ -808,6 +820,7 @@ impl Run {
             pages.extend([
                 SyncPage::Page(PageId::GeneralOuting, "general".into()),
                 SyncPage::Page(PageId::WeekendOuting, "weekend".into()),
+                SyncPage::Page(PageId::VacationOuting, "vacation".into()),
             ]);
         }
         // The rest at once; the lanes keep them in this order.
@@ -832,10 +845,10 @@ struct FetchAllEvent<'a>(&'a Core);
 
 impl Drop for FetchAllEvent<'_> {
     fn drop(&mut self) {
-        self.0
-            .events
-            .shell
-            .update(|view| view.fetch_all_running = false);
+        self.0.events.shell.update(|view| {
+            view.fetch_all_running = false;
+            view.fetch_all_status = None;
+        });
     }
 }
 
@@ -868,9 +881,10 @@ impl Core {
                         .fetch_all_counts
                         .lock()
                         .unwrap_or_else(PoisonError::into_inner) = counts.clone();
-                    core.events
-                        .shell
-                        .update(|view| view.fetch_all_running = true);
+                    core.events.shell.update(|view| {
+                        view.fetch_all_running = true;
+                        view.fetch_all_status = Some("Starting…".into());
+                    });
                     let _done = FetchAllEvent(&core);
                     Ok(core
                         .clone()

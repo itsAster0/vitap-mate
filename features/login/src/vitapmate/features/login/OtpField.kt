@@ -21,11 +21,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.X
+import vitapmate.core.otpCodeMaxLen
 import vitapmate.ui.Space
 import vitapmate.ui.rememberSyncedTextFieldState
-
-internal const val OTP_MIN_LEN = 6
-internal const val OTP_MAX_LEN = 16
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -48,18 +46,28 @@ internal fun OtpField(
         focused -> scheme.primary
         else -> Color.Transparent
     }
-    val textStyle = MaterialTheme.typography.headlineSmallEmphasized.copy(
+    val compact = state.text.length > 12
+    val textStyle = (if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineSmallEmphasized).copy(
         color = scheme.onSurface,
         fontFamily = FontFamily.Monospace,
         fontWeight = FontWeight.SemiBold,
-        letterSpacing = 2.5.sp,
+        letterSpacing = if (compact) 1.sp else 2.5.sp,
         textAlign = TextAlign.Center,
     )
+    val maxLen = remember { otpCodeMaxLen().toInt() }
+    val filter = remember(maxLen) {
+        InputTransformation {
+            val clean = asCharSequence().filter { it.code in 0x21..0x7E }.take(maxLen)
+            if (clean.length != length || clean.toString() != asCharSequence().toString()) {
+                replace(0, length, clean)
+            }
+        }
+    }
     BasicTextField(
         state,
         modifier.fillMaxWidth().focusRequester(focus).testTag("otp.code").semantics { contentType = ContentType.SmsOtpCode },
         readOnly = readOnly,
-        inputTransformation = OtpCharsOnly,
+        inputTransformation = filter,
         textStyle = textStyle,
         keyboardOptions = KeyboardOptions(
             keyboardType = KeyboardType.Ascii,
@@ -103,11 +111,4 @@ internal fun OtpField(
             }
         },
     )
-}
-
-private val OtpCharsOnly = InputTransformation {
-    val clean = asCharSequence().filter { it.code in 0x21..0x7E }.take(OTP_MAX_LEN)
-    if (clean.length != length || clean.toString() != asCharSequence().toString()) {
-        replace(0, length, clean)
-    }
 }

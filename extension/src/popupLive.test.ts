@@ -9,7 +9,7 @@ const SAMPLE_KEY_VIEW: KeyView = {
   keyLabel: "Laptop",
   keyCreatedAt: 1000,
   keyLastUsedAt: 2000,
-  settings: { alwaysUseVault: false, phoneWaitSecs: 15, vaultTtlSecs: null },
+  settings: { alwaysUseVault: false, phoneWaitSecs: 20, vaultTtlSecs: null },
   phoneLinked: true,
   phone: { label: "Pixel", notifications: true },
   savedCredentials: true,

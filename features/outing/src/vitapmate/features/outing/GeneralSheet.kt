@@ -21,6 +21,7 @@ import com.composables.icons.lucide.Lucide
 import vitapmate.core.GeneralOuting
 import vitapmate.core.GeneralOutingForm
 import vitapmate.core.OutingAction
+import vitapmate.core.OutingKind
 import vitapmate.core.OutingMoment
 import vitapmate.core.OutingResult
 import vitapmate.core.checkGeneralOuting
@@ -41,7 +42,7 @@ private enum class Picking { LeaveDate, LeaveTime, BackDate, BackTime }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun GeneralSheet(form: GeneralOuting, onDismiss: () -> Unit, onMaybeSent: () -> Unit, onSent: (OutingResult) -> Unit) {
+internal fun GeneralSheet(kind: OutingKind, form: GeneralOuting, onDismiss: () -> Unit, onMaybeSent: () -> Unit, onSent: (OutingResult) -> Unit) {
     val haptics = rememberHaptics()
     val now by rememberNow()
     val start = remember(form.rules) { generalOutingTimes(form.rules, now) }
@@ -58,13 +59,14 @@ internal fun GeneralSheet(form: GeneralOuting, onDismiss: () -> Unit, onMaybeSen
     val returning = OutingMoment(backDay, backMinute)
     val check = remember(form.rules, place, purpose, leaving, returning, now) { checkGeneralOuting(form.rules, place, purpose, leaving, returning, now) }
     val h24 = is24Hour()
+    val vacation = kind == OutingKind.VACATION
     fun moment(m: OutingMoment, pattern: String = "EEE d MMM") = "${formatDay(m.day, pattern)}, ${clock(m.minute, h24)}"
 
     ApplySheet(
-        "General outing",
+        if (vacation) "Vacation request" else "General outing",
         form.hostel,
         phase,
-        "outing.sheet.general",
+        "outing.sheet.${kind.key}",
         onReview = {
             if (listOf(check.place, check.purpose, check.leaving, check.returning).any { it != null }) {
                 showErrors = true
@@ -114,7 +116,7 @@ internal fun GeneralSheet(form: GeneralOuting, onDismiss: () -> Unit, onMaybeSen
     when (val p = picking) {
         Picking.LeaveDate, Picking.BackDate -> {
             val leave = p == Picking.LeaveDate
-            val range = if (leave) form.firstDay..form.lastDay else leaveDay..generalReturnLastDay(leaveDay)
+            val range = if (leave) form.firstDay..form.lastDay else leaveDay..generalReturnLastDay(form.rules, leaveDay)
             DayPicker(
                 if (leave) leaveDay else backDay,
                 range,
@@ -124,10 +126,10 @@ internal fun GeneralSheet(form: GeneralOuting, onDismiss: () -> Unit, onMaybeSen
             ) { day ->
                 picking = null
                 if (leave) {
-                    // Keep the trip's length when the leaving day moves.
+                    // Keep the trip's length when the leaving day moves, within the longest stay.
                     val gap = backDay - leaveDay
                     leaveDay = day
-                    backDay = day + gap
+                    backDay = (day + gap).coerceAtMost(generalReturnLastDay(form.rules, day))
                 } else backDay = day
             }
         }
@@ -149,7 +151,7 @@ internal fun GeneralSheet(form: GeneralOuting, onDismiss: () -> Unit, onMaybeSen
 
     if (phase == ApplyPhase.Confirming) {
         ConfirmDialog(
-            "Apply for general outing?",
+            if (vacation) "Apply for vacation?" else "Apply for general outing?",
             listOfNotNull(
                 "Place" to tidy(place),
                 "Purpose" to tidy(purpose),
@@ -161,8 +163,10 @@ internal fun GeneralSheet(form: GeneralOuting, onDismiss: () -> Unit, onMaybeSen
                 phase = ApplyPhase.Sending
                 val application = GeneralOutingForm(tidy(place), tidy(purpose), leaving, returning)
                 sendApplication(
-                    "general",
-                    { id, core -> core.outingAction(id, OutingAction.ApplyGeneral(application)) },
+                    kind.key,
+                    { id, core ->
+                        core.outingAction(id, if (vacation) OutingAction.ApplyVacation(application) else OutingAction.ApplyGeneral(application))
+                    },
                     onResult = { result -> if (result.done) { haptics.confirm(); phase = ApplyPhase.Sent(result) } else { haptics.reject(); phase = ApplyPhase.Editing(result.message) } },
                     onError = { message ->
                         phase = ApplyPhase.Editing(message)

@@ -29,7 +29,7 @@ use vtop_client::types::{AttendanceData, ExamScheduleData, MarksData, TimetableD
 use crate::pages::exams::EXAMS;
 use crate::pages::grades::GRADES;
 use crate::pages::marks::MARKS;
-use crate::pages::outing::{GENERAL, WEEKEND};
+use crate::pages::outing::{GENERAL, VACATION, WEEKEND};
 use crate::{ATTENDANCE, Core, PAGES, SELECTED, TIMETABLE, traced_sync};
 
 pub(crate) const FILE: &str = "changes.json";
@@ -171,7 +171,7 @@ impl Core {
         let (semester, page) = match rest.split_once('/') {
             Some((semester, page)) => (Some(semester), page),
             // Outings are kept outside a semester; nothing else there is compared.
-            None if rest == GENERAL || rest == WEEKEND => (None, rest),
+            None if [GENERAL, WEEKEND, VACATION].contains(&rest) => (None, rest),
             None => return,
         };
         if !compared(page) {

@@ -113,12 +113,14 @@ pub(crate) fn build_router(
     limits: RouterLimits,
 ) -> Router {
     let mut protected = Router::new()
-        .route(vmate_shared::engine::MAIL_OWNER, post(engine::owner_check))
         .route(vmate_shared::engine::SESSION, post(engine::session))
         .route(vmate_shared::engine::SEAL, post(engine::seal))
         .route(vmate_shared::engine::LOGIN, post(engine::login))
         .route(vmate_shared::engine::MCP_EVICT, post(engine::mcp_evict))
-        .route(engine::OWNER_HASH, post(engine::owner_hash_of))
+        .route(
+            vmate_shared::engine::OWNER_HASH,
+            post(engine::owner_hash_of),
+        )
         .with_state(state);
     if let Some(mcp) = mcp {
         protected = protected.merge(mcp);
@@ -163,7 +165,7 @@ fn payload_too_large() -> Response {
     (
         StatusCode::PAYLOAD_TOO_LARGE,
         Json(serde_json::json!({
-            "code": "payload_too_large",
+            "code": "too_large",
             "error": "request body exceeds size limit"
         })),
     )

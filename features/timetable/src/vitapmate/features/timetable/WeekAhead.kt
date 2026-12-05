@@ -60,7 +60,7 @@ fun WeekAhead(from: Int, days: (Int) -> TimetableDay?, onOpen: (Int) -> (() -> U
             }
             rows += AheadRow(
                 date, null, title,
-                if (mark == CalendarMark.HOLIDAY && title != "Holiday") "Holiday" else null,
+                if (mark == CalendarMark.HOLIDAY && day.named) "Holiday" else null,
                 when (mark) {
                     CalendarMark.HOLIDAY -> tones.success
                     CalendarMark.EXAM -> tones.warning

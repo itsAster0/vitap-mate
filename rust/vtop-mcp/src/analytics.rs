@@ -12,11 +12,11 @@ use vtop_analytics::calendar::{CalendarKind, SemesterCalendar};
 use vtop_analytics::exams::{Exams, ScheduledPaper};
 use vtop_analytics::grades_plan::{
     GradeDetails, GradeHistory, Grades, counts as grade_counts, grade_points, letter_for,
-    plan_courses, semester_summary,
+    pass_fail_counts, plan_courses, semester_summary,
 };
 use vtop_analytics::marks::{Marks, ScoreBand};
 use vtop_analytics::outing::{
-    GeneralOuting, OutingMoment, OutingRequest, OutingStanding, WeekendOuting,
+    GeneralOuting, OutingKind, OutingMoment, OutingRequest, OutingStanding, WeekendOuting,
     general_outing_times, time::outing_date,
 };
 use vtop_analytics::records::{
@@ -110,19 +110,6 @@ fn weekday_name_mon0(mon0: i32) -> &'static str {
         .ok()
         .and_then(Weekday::from_mon0)
         .map_or("Unknown", Weekday::name)
-}
-
-fn pass_fail_counts(counts: &[vtop_analytics::grades_plan::GradeCount]) -> (i32, i32) {
-    let mut passed = 0;
-    let mut failed = 0;
-    for entry in counts {
-        match entry.grade.as_str() {
-            "S" | "A" | "B" | "C" | "D" | "E" | "P" => passed += entry.count,
-            "F" | "N" => failed += entry.count,
-            _ => {}
-        }
-    }
-    (passed, failed)
 }
 
 fn round2(value: f64) -> f64 {
@@ -1289,13 +1276,15 @@ fn request_analytics(request: OutingRequest) -> OutingRequestAnalytics {
     }
 }
 
+/// The general outing (`kind` General) or vacation (Vacation) page, enriched.
 pub fn enrich_general_outing(
+    kind: OutingKind,
     data: GeneralOutingData,
     now_unix: i64,
 ) -> Enriched<GeneralOutingData, GeneralOutingAnalytics> {
     let now_ms = now_unix * 1000;
     let now_ist = ist_at(now_ms);
-    let view = GeneralOuting::new(data.clone(), now_ist);
+    let view = GeneralOuting::new(kind, data.clone(), now_ist);
     let defaults = general_outing_times(view.rules.clone(), now_ms);
     let pending_count = view
         .requests
@@ -2087,7 +2076,11 @@ mod tests {
         };
         // Saturday 2026-11-07 10:00 IST -> general outing on 2026-11-08 is TOMORROW.
         let now_sat = ist_unix("2026-11-07", 10, 0);
-        let gen_json = to_json(&enrich_general_outing(general, now_sat));
+        let gen_json = to_json(&enrich_general_outing(
+            OutingKind::General,
+            general,
+            now_sat,
+        ));
         assert_eq!(gen_json["analytics"]["open"], true);
         assert_eq!(gen_json["analytics"]["hostel"], "MH-2 · Room 911");
         assert_eq!(gen_json["analytics"]["pending_count"], 1);

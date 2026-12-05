@@ -1,5 +1,5 @@
-//! Hostel outings: the general (day leave) and weekend requests with their
-//! status, the forms' rules and checks.
+//! Hostel outings: the general (day leave), vacation and weekend requests
+//! with their status, the forms' rules and checks.
 
 pub mod form;
 pub mod time;
@@ -10,15 +10,17 @@ use vtop_proto::types::{OutingApplyResult, OutingCancelResult};
 use crate::records;
 use form::{default_return, earliest_leaving, general_check, weekend_check};
 
-/// How far after leaving the return date picker goes (VTOP's own longest
-/// trip is shown, not enforced).
-const RETURN_PICKER_DAYS: i32 = 365;
+/// How far the date pickers go when VTOP sets no limit.
+const OPEN_PICKER_DAYS: i32 = 365;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum OutingKind {
     General,
     Weekend,
+    /// VTOP's vacation request: the general outing's form with longer stays
+    /// and no notice.
+    Vacation,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -87,17 +89,21 @@ pub struct OutingRequest {
     pub cancel_id: Option<String>,
 }
 
-/// What the general outing form allows, from VTOP's page.
+/// What the general or vacation form allows, from VTOP's page.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct GeneralOutingRules {
+    /// General or Vacation: which date limits apply.
+    pub kind: OutingKind,
     /// Hours (24 h) offered for leaving and for coming back; the last one
     /// only at :00. Empty: any time.
     pub out_hours: Vec<u8>,
     pub in_hours: Vec<u8>,
     pub place_max_length: u32,
     pub purpose_max_length: u32,
+    /// General only: the leaving day is at most this many days ahead.
     pub max_days_ahead: u32,
+    /// The longest trip in days (0: no limit); a vacation counts both ends.
     pub max_days_away: u32,
 }
 
@@ -262,8 +268,11 @@ pub fn general_outing_times(rules: GeneralOutingRules, at_ms: i64) -> GeneralOut
 
 /// The last day the return date picker offers for a trip leaving on `day`.
 #[cfg_attr(feature = "ffi", boltffi::export)]
-pub fn general_return_last_day(day: i32) -> i32 {
-    day + RETURN_PICKER_DAYS
+pub fn general_return_last_day(rules: GeneralOutingRules, day: i32) -> i32 {
+    rules
+        .shared()
+        .last_return_day(i64::from(day))
+        .map_or(day + OPEN_PICKER_DAYS, |last| last as i32)
 }
 
 impl From<OutingApplyResult> for OutingResult {

@@ -457,7 +457,7 @@ fn field_value(groups: &[ProfileGroup], label: &str) -> Option<String> {
         .map(|f| f.value.trim().to_string())
 }
 
-fn is_secret(label: &str) -> bool {
+pub fn is_secret(label: &str) -> bool {
     let upper = label.to_uppercase();
     upper.contains("AADHAR") || upper.contains("AADHAAR")
 }

@@ -929,7 +929,7 @@ describe("CORS and URL decoding", () => {
     const opened = new TextDecoder().decode((await open(p.sealSecret, box.id, inbox.sealed!))!);
     expect(JSON.parse(opened)).toMatchObject({ kind: "otp", code: "jut94h+J*N" });
 
-    for (const badOtp of ["12345", "bad otp", "12345678901234567"]) {
+    for (const badOtp of ["123", "bad otp", "x".repeat(65)]) {
       const bad = await post(
         t,
         "/internal/mail",

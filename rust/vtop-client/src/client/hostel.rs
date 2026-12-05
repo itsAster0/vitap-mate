@@ -28,6 +28,19 @@ impl VtopClient {
         self.run("apply_general_outing", machine).await
     }
 
+    pub async fn apply_vacation_outing(
+        &self,
+        application: &GeneralOutingApplication,
+    ) -> VtopResult<OutingApplyResult> {
+        let signed = self.signed("apply_vacation_outing").await?;
+        let machine = Apply::new(
+            signed,
+            Application::Vacation(application.clone()),
+            self.clock.now_unix(),
+        );
+        self.run("apply_vacation_outing", machine).await
+    }
+
     pub async fn apply_weekend_outing(
         &self,
         application: &WeekendOutingApplication,
@@ -50,6 +63,20 @@ impl VtopClient {
             self.clock.now_unix(),
         );
         self.run("cancel_general_outing", machine).await
+    }
+
+    pub async fn cancel_vacation_outing(
+        &self,
+        id: &OutingPassId,
+    ) -> VtopResult<OutingCancelResult> {
+        let signed = self.signed("cancel_vacation_outing").await?;
+        let machine = Cancel::new(
+            signed,
+            OutingKind::Vacation,
+            id.clone(),
+            self.clock.now_unix(),
+        );
+        self.run("cancel_vacation_outing", machine).await
     }
 
     pub async fn cancel_weekend_outing(&self, id: &OutingPassId) -> VtopResult<OutingCancelResult> {

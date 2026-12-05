@@ -1,5 +1,9 @@
 // Safe, one-line error formatting and logging shared across Convex and the Workers.
 
+import { ACCESS_KEY_PATTERN, KEY_PREFIX } from "./vtop";
+
+const ACCESS_KEY_SCRUB = new RegExp(ACCESS_KEY_PATTERN.source.replace(/^\^|\$$/g, ""), "gi");
+
 /** `name: message (at …; at …)` of a thrown value, short enough for one log line.
  * Omits `SyntaxError` messages (which quote unparsed payloads) and scrubs `/mcp/<key>`
  * path segments, query-param secrets, `vtm_` access keys and `Bearer` credentials so
@@ -12,7 +16,7 @@ export function describeError(err: unknown): string {
       : err.message
           .replace(/\/mcp\/[^\s/?#"')]+/g, "/mcp/…")
           .replace(/([?&](?:ticket|token|code|key|secret|password|access_token|refresh_token)=)[^&#\s"'()]+/gi, "$1…")
-          .replace(/vtm_[0-9a-f]{64}/gi, "vtm_…")
+          .replace(ACCESS_KEY_SCRUB, `${KEY_PREFIX}…`)
           .replace(/\bBearer\s+[^\s"'()]+/gi, "Bearer …")
           .replace(/\s+/g, " ")
           .slice(0, 200);

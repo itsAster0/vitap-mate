@@ -13,7 +13,9 @@
 pub(crate) mod autofill;
 pub(crate) mod entry;
 
-pub use entry::{OtpEntry, OtpEntryListener, otp_lifetime_secs};
+pub use entry::{
+    OtpEntry, OtpEntryListener, otp_code_is_valid, otp_code_max_len, otp_lifetime_secs,
+};
 
 use std::future::poll_fn;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};

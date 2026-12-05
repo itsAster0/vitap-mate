@@ -37,6 +37,7 @@ import vitapmate.ui.AppTheme
 import vitapmate.ui.Corners
 import vitapmate.ui.StatusChip
 import vitapmate.ui.clock
+import vitapmate.ui.durationText
 import vitapmate.ui.is24Hour
 import vitapmate.ui.neutralTone
 import vitapmate.ui.nums
@@ -55,9 +56,9 @@ internal fun RunDetails(run: Run, now: Long, background: Color) {
     Column(Modifier.padding(top = 12.dp).fillMaxWidth().background(background, Corners.inset).padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 10.dp)) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             StatusChip(triggerText(run.trigger), neutralTone, icon = if (run.kind == RunKind.BACKGROUND) Lucide.Bot else Lucide.Pointer)
-            run.route?.let { StatusChip(it, neutralTone, Modifier.testTag("route.chip"), icon = routeIcon(it)) }
+            run.route?.let { StatusChip(it, neutralTone, Modifier.testTag("route.chip"), icon = routeIcon(run.routeKind)) }
             StatusChip(clock(minuteOf(run.startT), is24Hour()), neutralTone, icon = Lucide.Clock)
-            if (!run.running && !run.waiting) StatusChip(duration(total), neutralTone, icon = Lucide.Timer)
+            if (!run.running && !run.waiting) StatusChip(durationText(total), neutralTone, icon = Lucide.Timer)
         }
         run.fallback?.let {
             val warning = AppTheme.tones.warning
@@ -75,7 +76,7 @@ internal fun RunDetails(run: Run, now: Long, background: Color) {
         Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             val pages = run.steps.sumOf { it.pages.size }
             Text(
-                "$pages page${if (pages == 1) "" else "s"} · ${duration(total)}",
+                "$pages page${if (pages == 1) "" else "s"} · ${durationText(total)}",
                 Modifier.weight(1f),
                 style = MaterialTheme.typography.labelSmall.nums(),
                 color = scheme.onSurfaceVariant,
@@ -104,7 +105,7 @@ private fun StepRow(step: RunStep, now: Long, from: Long, total: Long, maxHit: L
             Text(step.label + if (step.count > 1u) " ×${step.count}" else "", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.width(8.dp))
             Text(
-                if (step.state == StepState.WAITING_OTP && step.endT == null) "…" else duration(step.msOf(now)),
+                if (step.state == StepState.WAITING_OTP && step.endT == null) "…" else durationText(step.msOf(now)),
                 style = MaterialTheme.typography.labelSmall.nums(),
                 color = scheme.onSurfaceVariant,
             )
@@ -147,17 +148,15 @@ private fun whyOf(step: RunStep): String? = when (step.state) {
 }
 
 /** Hits of one page in a row (5 class histories) as one row: how many, and their mean time. */
-private class Hits(val name: String, val status: String, val ms: MutableList<Long>)
-
-private fun ok(status: String) = status.startsWith("2") || status.startsWith("3")
+private class Hits(val name: String, val status: String, val ok: Boolean, val ms: MutableList<Long>)
 
 private fun foldHits(pages: List<PageHit>): List<Hits> {
     val rows = mutableListOf<Hits>()
     for (hit in pages) {
         val last = rows.lastOrNull()
         val ms = listOfNotNull(hit.ms)
-        if (last != null && last.name == hit.name && ok(last.status) && ok(hit.status)) last.ms += ms
-        else rows += Hits(hit.name, hit.status, ms.toMutableList())
+        if (last != null && last.name == hit.name && last.ok && hit.ok) last.ms += ms
+        else rows += Hits(hit.name, hit.status, hit.ok, ms.toMutableList())
     }
     return rows
 }
@@ -166,7 +165,7 @@ private fun foldHits(pages: List<PageHit>): List<Hits> {
 private fun HitRow(hits: Hits, maxHit: Long) {
     val scheme = MaterialTheme.colorScheme
     val danger = AppTheme.tones.danger.base
-    val bad = !ok(hits.status)
+    val bad = !hits.ok
     val n = hits.ms.size
     val avg = if (n == 0) null else hits.ms.sum() / n
     Row(Modifier.padding(start = 15.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -188,7 +187,7 @@ private fun HitRow(hits: Hits, maxHit: Long) {
             Box(Modifier.fillMaxWidth(share).fillMaxHeight().background(fill, CircleShape))
         }
         Text(
-            avg?.let { (if (n > 1) "avg " else "") + duration(it) }.orEmpty(),
+            avg?.let { (if (n > 1) "avg " else "") + durationText(it) }.orEmpty(),
             Modifier.width(64.dp),
             style = MaterialTheme.typography.labelSmall.nums(),
             color = scheme.onSurfaceVariant,

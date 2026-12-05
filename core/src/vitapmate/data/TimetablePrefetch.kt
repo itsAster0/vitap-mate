@@ -21,7 +21,8 @@ data class TimetableExtraData(
  * instead of flashing a skeleton.
  */
 object TimetablePrefetch {
-    private const val WINDOW = 42
+    const val WINDOW = 42
+    const val MIN_DAYS = 14
 
     private class Entry(val from: Int, val deferred: CompletableDeferred<TimetableExtraData?>)
 
@@ -38,7 +39,7 @@ object TimetablePrefetch {
             val result = runCatching {
                 flow("timetable.days") { id ->
                     val days = attempt { core.timetableDays(id, from, WINDOW) }.getOrNull()
-                        ?.takeIf { it.size >= 14 }
+                        ?.takeIf { it.size >= MIN_DAYS }
                         ?: return@flow null
                     val attendance = runCatching { core.cachedAttendance(id)?.courses.orEmpty() }
                         .getOrDefault(emptyList())

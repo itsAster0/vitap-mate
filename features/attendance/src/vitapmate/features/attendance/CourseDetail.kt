@@ -27,6 +27,7 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import vitapmate.core.AttendanceCourse
 import vitapmate.core.AttendanceDetail
+import vitapmate.core.attendanceThreshold
 import vitapmate.data.Settings
 import vitapmate.data.rememberPage
 import vitapmate.observability.Log
@@ -226,11 +227,12 @@ private fun Hero(course: AttendanceCourse, insights: Boolean, over: Boolean) {
                 showThreshold = insights,
             )
             if (insights) {
+                val threshold = remember { attendanceThreshold() }
                 Text(
-                    "75%",
+                    "$threshold%",
                     Modifier.fillMaxWidth().padding(top = 2.dp, bottom = Space.lg).layout { m, c ->
                         val p = m.measure(c.copy(minWidth = 0))
-                        layout(c.maxWidth, p.height) { p.place((c.maxWidth * 0.75f - p.width / 2f).roundToInt(), 0) }
+                        layout(c.maxWidth, p.height) { p.place((c.maxWidth * (threshold / 100f) - p.width / 2f).roundToInt(), 0) }
                     },
                     style = MaterialTheme.typography.labelSmallSemiBold,
                     color = ink.copy(alpha = 0.75f),

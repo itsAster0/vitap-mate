@@ -481,6 +481,21 @@ pub fn otp_lifetime_secs() -> u32 {
 }
 
 #[boltffi::export]
+pub fn otp_code_is_valid(code: String) -> bool {
+    vmate_core::otp_code_is_valid(code)
+}
+
+#[boltffi::export]
+pub fn otp_code_max_len() -> u32 {
+    vmate_core::otp_code_max_len()
+}
+
+#[boltffi::export]
+pub fn attendance_threshold() -> i32 {
+    vtop_analytics::records::THRESHOLD
+}
+
+#[boltffi::export]
 pub fn biometric_backoff_secs() -> u64 {
     vmate_core::biometric_backoff_secs()
 }

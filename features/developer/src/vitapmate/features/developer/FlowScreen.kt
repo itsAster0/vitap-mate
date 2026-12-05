@@ -47,6 +47,7 @@ import vitapmate.ui.Page
 import vitapmate.ui.Radii
 import vitapmate.ui.ToastTone
 import vitapmate.ui.copyText
+import vitapmate.ui.durationText
 import vitapmate.ui.neutralTone
 import vitapmate.ui.nums
 import vitapmate.ui.rememberNow
@@ -137,11 +138,11 @@ private fun SummaryCard(detail: FlowDetail, modifier: Modifier) {
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Text(flowMs(total), style = MaterialTheme.typography.headlineSmall.nums(fontWeight = FontWeight.SemiBold))
+            Text(durationText(total), style = MaterialTheme.typography.headlineSmall.nums(fontWeight = FontWeight.SemiBold))
         }
         FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             val route = s.route
-            if (route != null) FlowPill(route, icon = routeIcon(route)) else FlowPill("No VTOP call")
+            if (route != null) FlowPill(route, icon = routeIcon(s.routeKind)) else FlowPill("No VTOP call")
             s.fallback?.let { FlowPill(it, tones.warning, Lucide.Split) }
             FlowPill("${s.lines} lines")
             if (running) FlowPill("Live", tones.accentTone, lead = { LivePulse(tones.accentTone.base, Modifier.size(6.dp)) })
@@ -151,7 +152,7 @@ private fun SummaryCard(detail: FlowDetail, modifier: Modifier) {
             val axis = MaterialTheme.typography.labelSmall.nums()
             Text("0", style = axis, color = scheme.onSurfaceVariant)
             Spacer(Modifier.weight(1f))
-            Text(flowMs(total), style = axis, color = scheme.onSurfaceVariant)
+            Text(durationText(total), style = axis, color = scheme.onSurfaceVariant)
         }
     }
 }
@@ -161,7 +162,7 @@ private fun SummaryCard(detail: FlowDetail, modifier: Modifier) {
 private fun Timeline(ticks: List<FlowTick>, total: Long, modifier: Modifier) {
     val track = MaterialTheme.colorScheme.surfaceContainerHighest
     val colors = levelColors()
-    val label = "${ticks.size} lines over ${flowMs(total)}"
+    val label = "${ticks.size} lines over ${durationText(total)}"
     Canvas(modifier.fillMaxWidth().height(18.dp).clearAndSetSemantics { contentDescription = label }) {
         val mid = size.height / 2
         drawRoundRect(track, Offset(0f, mid - 2.dp.toPx()), Size(size.width, 4.dp.toPx()), CornerRadius(2.dp.toPx()))
@@ -316,7 +317,7 @@ private fun GapRow(gap: Long) {
             },
         )
         Icon(Lucide.Hourglass, null, Modifier.padding(start = 10.dp).size(12.dp), tint = scheme.onSurfaceVariant)
-        Text("${flowMs(gap)} later", Modifier.padding(start = 5.dp), style = MaterialTheme.typography.labelMedium.nums(), color = scheme.onSurfaceVariant)
+        Text("${durationText(gap)} later", Modifier.padding(start = 5.dp), style = MaterialTheme.typography.labelMedium.nums(), color = scheme.onSurfaceVariant)
     }
 }
 

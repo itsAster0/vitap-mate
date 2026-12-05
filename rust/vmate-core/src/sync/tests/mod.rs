@@ -127,6 +127,12 @@ fn page_keys_match_page_watch_format() {
             .to_string()
     );
     assert_eq!(
+        "outing/vacation/null",
+        SyncPage::Page(PageId::VacationOuting, "vacation".into())
+            .key(&lab.core)
+            .to_string()
+    );
+    assert_eq!(
         "semesters//null",
         SyncPage::Semesters.key(&lab.core).to_string()
     );
@@ -376,7 +382,13 @@ fn fetch_all_adds_the_rest() {
     let result = lab.sync(SyncKind::FetchAll, None, lab.otp(true));
     assert_eq!(SyncOutcome::Done, result.outcome);
     let fetched = lab.fake.fetched();
-    for page in ["profile", "course_page", "general_outing", "weekend_outing"] {
+    for page in [
+        "profile",
+        "course_page",
+        "general_outing",
+        "weekend_outing",
+        "vacation_outing",
+    ] {
         assert!(fetched.contains(&page.to_owned()), "{page}: {fetched:?}");
     }
     assert!(!fetched.contains(&"course_files".to_owned()));

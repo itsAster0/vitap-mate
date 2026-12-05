@@ -5,19 +5,13 @@
 // Only VTOP's own `/vtop/` paths are forwarded, to VTOP and nowhere else.
 
 import { logError } from "@vmate/edge-kit/errors";
-import { hasTraversalSegment, readBodyCapped } from "@vmate/edge-kit/http";
+import { hasTraversalSegment, jsonError, readBodyCapped, stripHopByHopHeaders } from "@vmate/edge-kit/http";
 import { VTOP_ORIGIN } from "@vmate/edge-kit/vtop";
 
 export { VTOP_ORIGIN };
 
-/** An error reply, `{ code, error }`: the phone's proxy route reads a JSON 502-504 as this
- * Worker failing, and VTOP's own errors are HTML. */
-function error(status: number, code: string, message: string): Response {
-  return Response.json({ code, error: message }, { status });
-}
-
 function notFound(): Response {
-  return error(404, "not_found", "Only VTOP's /vtop/ paths go through here.");
+  return jsonError(404, "not_found", "Only VTOP's /vtop/ paths go through here.");
 }
 
 /** How long VTOP gets to start answering. Under the app's own 30 s limit,
@@ -27,31 +21,6 @@ export const VTOP_TIMEOUT_MS = 25_000;
 
 /** Cap proxied request bodies so `/vtop/*` cannot relay giant payloads. */
 export const MAX_BODY_BYTES = 1 << 20;
-
-/** Headers the phone sends that must NOT reach VTOP: hop-by-hop headers, the
- * ones that would describe the proxy instead of the phone, and the client-IP
- * headers Cloudflare adds (anything `cf-*` is stripped too). Everything else
- * is forwarded, so the proxied request matches what the phone sends direct.
- * `origin`/`referer` are forwarded but reoriginated to VTOP. */
-const STRIP = new Set([
-  "host",
-  "content-length",
-  "connection",
-  "proxy-connection",
-  "keep-alive",
-  "transfer-encoding",
-  "upgrade",
-  "te",
-  "trailer",
-  "x-forwarded-for",
-  "x-forwarded-proto",
-  "x-forwarded-host",
-  "x-real-ip",
-  "true-client-ip",
-  "forwarded",
-  "via",
-  "cdn-loop",
-]);
 
 export function isVtopPath(path: string): boolean {
   if (path !== "/vtop" && !path.startsWith("/vtop/")) return false;
@@ -92,23 +61,18 @@ export async function proxyVtop(
 ): Promise<Response> {
   const url = new URL(req.url);
   if (!isVtopPath(url.pathname)) return notFound();
-  if (!ALLOWED_METHODS.has(req.method)) return error(405, "method_not_allowed", "Method not allowed.");
+  if (!ALLOWED_METHODS.has(req.method)) return jsonError(405, "method_not_allowed", "Method not allowed.");
   const proxy = url.origin;
 
   const hasBody = req.method !== "GET" && req.method !== "HEAD";
   const body = hasBody ? await readBodyCapped(req, MAX_BODY_BYTES) : undefined;
-  if (body === null) return error(413, "too_large", "The request is too large.");
+  if (body === null) return jsonError(413, "too_large", "The request is too large.");
 
-  const headers = new Headers();
-  req.headers.forEach((value, name) => {
-    if (STRIP.has(name) || name.startsWith("cf-")) return;
-    headers.set(
-      name,
-      name === "origin" || name === "referer"
-        ? reorigin(value, proxy, VTOP_ORIGIN)
-        : value,
-    );
-  });
+  const headers = stripHopByHopHeaders(req.headers);
+  for (const name of ["origin", "referer"] as const) {
+    const value = headers.get(name);
+    if (value !== null) headers.set(name, reorigin(value, proxy, VTOP_ORIGIN));
+  }
   // Covers VTOP's headers only; once it answers, the body streams through.
   const abort = new AbortController();
   const timer = setTimeout(() => abort.abort(), timeoutMs);
@@ -126,13 +90,13 @@ export async function proxyVtop(
   } catch (e) {
     if (abort.signal.aborted) {
       console.warn("proxy: VTOP timed out");
-      return error(504, "vtop_timeout", "VTOP took too long to answer.");
+      return jsonError(504, "vtop_timeout", "VTOP took too long to answer.");
     }
     // The phone reached us, so this is VTOP being down, not the phone.
     logError("proxy: VTOP unreachable", e);
     // Legacy: 502 here, 503 for the same code elsewhere. The app's proxy
     // route reads a JSON 502-504 as the proxy failing (vmate-core route.rs).
-    return error(502, "vtop_unreachable", "VTOP can't be reached right now.");
+    return jsonError(502, "vtop_unreachable", "VTOP can't be reached right now.");
   } finally {
     clearTimeout(timer);
   }

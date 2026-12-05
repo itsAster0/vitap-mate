@@ -7,7 +7,7 @@
 //! [`OnePost`]: crate::machine::OnePost
 
 use crate::error::{VtopError, VtopResult};
-use crate::http::{Request, Response, form_encode, http_date};
+use crate::http::{Request, Response, form_encode, http_date, vtop_outage_error};
 use crate::inputs::{CourseFilePath, SemesterId};
 use crate::machine::{Signed, is_login_url};
 
@@ -92,11 +92,14 @@ pub fn course_plan(s: &Signed, semester: &SemesterId, class_id: &str, now: u64) 
     )
 }
 
-/// Ids from the course page go back into form posts: letters and digits
-/// only, at most 40.
+/// Ids from the course page go back into form posts: letters, digits and
+/// underscores only, at most 40.
 pub fn plain_id<'a>(value: &'a str, label: &str) -> VtopResult<&'a str> {
     let value = value.trim();
-    if value.is_empty() || value.len() > 40 || !value.chars().all(|c| c.is_ascii_alphanumeric()) {
+    if value.is_empty()
+        || value.len() > 40
+        || !value.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+    {
         return Err(VtopError::ConfigurationError(format!(
             "{label} is not valid"
         )));
@@ -138,19 +141,10 @@ pub fn file_head(response: &Response) -> VtopResult<CourseFileInfo> {
     if is_login_url(&response.url) || response.redirect().is_some_and(is_login_url) {
         return Err(VtopError::SessionExpired);
     }
-    match response.status {
-        200..=299 => {}
-        504 => {
-            return Err(VtopError::VtopUnavailable(
-                "VTOP took too long to answer".into(),
-            ));
-        }
-        502 | 503 => return Err(VtopError::VtopUnavailable("VTOP is down right now".into())),
-        status => {
-            return Err(VtopError::VtopServerError(format!(
-                "VTOP returned HTTP {status}"
-            )));
-        }
+    if !(200..=299).contains(&response.status) {
+        return Err(vtop_outage_error(response.status).unwrap_or_else(|| {
+            VtopError::VtopServerError(format!("VTOP returned HTTP {}", response.status))
+        }));
     }
     let content_type = response.header("content-type").unwrap_or_default();
     if content_type.starts_with("text/html") {
@@ -321,6 +315,10 @@ mod tests {
         assert_eq!(
             plain_id(" AP2026272000046 ", "class id"),
             Ok("AP2026272000046")
+        );
+        assert_eq!(
+            plain_id("AM_CSE4007_00100", "course id"),
+            Ok("AM_CSE4007_00100")
         );
         for bad in ["", "a b", "a&b=1", &"1".repeat(41)] {
             assert!(plain_id(bad, "class id").is_err(), "{bad}");

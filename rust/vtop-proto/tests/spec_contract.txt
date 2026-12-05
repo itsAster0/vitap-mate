@@ -16,3 +16,4 @@ weekend_outing - outing_weekend.json
 course_page_courses - course_page.json
 course_page_classes course_id course_page/classes
 course_page_detail erp_id,class_id course_page/plan
+vacation_outing - outing_vacation.json

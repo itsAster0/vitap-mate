@@ -117,12 +117,13 @@ abstract class AssistantFunctions : AppFunctionService() {
     suspend fun getGrades(): String = read("grades", AssistantAsk.Grades)
 
     /**
-     * The student's general and weekend outing requests on VTOP with their status, as last
-     * fetched, as a JSON array of {weekend (false for a general outing), place, purpose, standing
-     * ("pending", "approved", "rejected" or "other"), status (VTOP's words, like "Waiting for
-     * Mentor's Approval"), times (as VTOP shows them, like "Out: Sat 14 Nov, 9:00 AM"), upcoming
-     * ("OUT NOW", "TODAY", "TOMORROW" or "IN 3 DAYS" for a trip not over and not rejected; else
-     * null)}. Empty when there are none.
+     * The student's general, vacation and weekend outing requests on VTOP with their status, as
+     * last fetched, as a JSON array of {weekend (true for a weekend outing), vacation (true for a
+     * vacation request; both false for a general outing), place, purpose, standing ("pending",
+     * "approved", "rejected" or "other"), status (VTOP's words, like "Waiting for Mentor's
+     * Approval"), times (as VTOP shows them, like "Out: Sat 14 Nov, 9:00 AM"), upcoming ("OUT NOW",
+     * "TODAY", "TOMORROW" or "IN 3 DAYS" for a trip not over and not rejected; else null)}. Empty
+     * when there are none.
      */
     @AppFunctionDeclaration(isDescribedByKDoc = true)
     suspend fun getOutings(): String = read("outings", AssistantAsk.Outings)

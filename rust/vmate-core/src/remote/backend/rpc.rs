@@ -17,10 +17,17 @@ use convex_client::{CallError, ConvexClient, Served};
 use vmate_domain::policy::problem::CoreError;
 use vmate_domain::policy::server_code::ServerCode;
 
-/// How long a call may take; engine calls (`vtop:*`) get [`ENGINE_TIMEOUT`].
+/// How long a call may take; engine-backed calls ([`is_engine_path`]) get [`ENGINE_TIMEOUT`].
 const TIMEOUT: Duration = Duration::from_secs(15);
-/// The engine signs in or fetches from VTOP behind `vtop:*` (it gives up at 32 s).
+/// The engine talks to VTOP behind these Convex actions (Convex gives up at 32 s).
 const ENGINE_TIMEOUT: Duration = Duration::from_secs(35);
+
+fn is_engine_path(path: &str) -> bool {
+    matches!(
+        path,
+        "sessions:answer" | "account:saveCredentials" | "app:login"
+    )
+}
 
 /// `{ code, error }` from what a function threw, in the edge's words.
 pub(super) fn edge_error(path: &str, error: CallError) -> EdgeError {
@@ -154,7 +161,7 @@ impl Core {
         args: Value,
     ) -> Result<Value, CallError> {
         let backend = self.backend().map_err(|_| CallError::Closed)?;
-        let timeout = if path.starts_with("vtop:") {
+        let timeout = if is_engine_path(path) {
             ENGINE_TIMEOUT
         } else {
             TIMEOUT
@@ -242,7 +249,11 @@ impl Core {
             match self.run(flow, kind, path, args).await {
                 Err(CallError::Convex { data, .. })
                     if !retried
-                        && data.get("code").and_then(Value::as_str) == Some("stale_time") =>
+                        && data
+                            .get("code")
+                            .and_then(Value::as_str)
+                            .map(ServerCode::parse)
+                            == Some(ServerCode::StaleTime) =>
                 {
                     let server_time = data.get("serverTime").and_then(Value::as_i64);
                     // The edge answered seconds; a Convex function may answer ms.

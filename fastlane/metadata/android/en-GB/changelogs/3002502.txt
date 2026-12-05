@@ -1,0 +1,1 @@
+Added Vacation outings (apply up to 30 days ahead, cancel, view pass). Fixed submission and email parsing for VTOP's new alphanumeric+symbol OTP codes across manual entry, Gmail (now first and Recommended), and mail forwarding. Redesigned Activity, Changes, Tabs, and Inspector screens. Fixed Fetch all live progress, outing/marks change detection, and VTOP parser edge cases.

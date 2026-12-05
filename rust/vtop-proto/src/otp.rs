@@ -3,7 +3,7 @@
 //! [`ResendOtp`] asks VTOP to mail a new one. Every request is sent once.
 
 use crate::error::{VtopError, VtopResult};
-use crate::http::{Request, Response};
+use crate::http::{Request, Response, vtop_outage_error};
 use crate::inputs::{OtpCode, RegistrationNumber};
 use crate::login::{SignIn, content, read_content};
 use crate::machine::{Machine, Step, is_login_url};
@@ -151,7 +151,9 @@ impl SubmitOtp {
                 {
                     return Err(failed(reply.message, "Invalid OTP. Please try again."));
                 }
-                if status.as_deref() == Some("EXPIRED") {
+                if status.as_deref() == Some("EXPIRED")
+                    || (!reply.is_json() && text.to_lowercase().contains("expired"))
+                {
                     return Err(VtopError::OtpExpired(
                         reply
                             .message
@@ -185,21 +187,12 @@ impl SubmitOtp {
                 if is_login_url(&response.url) || response.redirect().is_some_and(is_login_url) {
                     return self.after_answer();
                 }
-                match response.status {
-                    200..=299 => {}
-                    504 => {
-                        return Err(VtopError::VtopUnavailable(
-                            "VTOP took too long to answer".into(),
-                        ));
-                    }
-                    502 | 503 => {
-                        return Err(VtopError::VtopUnavailable("VTOP is down right now".into()));
-                    }
-                    _ => {
-                        return Err(VtopError::VtopServerError(
+                if !(200..=299).contains(&response.status) {
+                    return Err(vtop_outage_error(response.status).unwrap_or_else(|| {
+                        VtopError::VtopServerError(
                             "VTOP isn't responding right now. Please try again.".into(),
-                        ));
-                    }
+                        )
+                    }));
                 }
                 let (csrf, registration_number) = page::extract_session_fields(&response.text());
                 RegistrationNumber::parse(
@@ -453,6 +446,7 @@ mod tests {
                 r#"{"status":"EXPIRED","message":"Code timed out"}"#,
                 "Code timed out",
             ),
+            ("Your OTP has expired.", "OTP has expired. Please resend."),
         ] {
             let mut machine = submit();
             machine.start();

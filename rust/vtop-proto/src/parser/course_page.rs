@@ -263,9 +263,15 @@ fn header_rows(table_html: &str) -> Vec<HeaderRow<'_>> {
             let mut cells = Vec::new();
             for_each_element(
                 row.inner,
-                |tag, _| tag.eq_ignore_ascii_case("td"),
-                |td| cells.push(td.inner),
+                |tag, _| {
+                    tag.eq_ignore_ascii_case("td")
+                        || (headers.is_none() && tag.eq_ignore_ascii_case("th"))
+                },
+                |cell| cells.push(cell.inner),
             );
+            if cells.is_empty() {
+                return;
+            }
             let Some(ref headers_rc) = headers else {
                 headers = Some(Rc::new(
                     cells
@@ -456,5 +462,18 @@ mod tests {
             "downloadPdf/AP2026272/AP2026272000046/19/17-07-2026"
         );
         assert!(data.lectures[1].materials.is_empty());
+    }
+
+    #[test]
+    fn header_rows_accept_th_headers() {
+        let html = r##"
+            <table>
+              <thead><tr><th>Sl.No.</th><th>Lecture Date</th><th>Lecture Day</th>
+                <th>Lecture Topic</th><th>Reference Material</th></tr></thead>
+              <tbody><tr><td>1</td><td>17-07-2026</td><td>FRI</td><td>Intro</td><td></td></tr></tbody>
+            </table>"##;
+        let data = parse_detail(html, "AP2026272", "70435", 0);
+        assert_eq!(data.lectures.len(), 1);
+        assert_eq!(data.lectures[0].topic, "Intro");
     }
 }

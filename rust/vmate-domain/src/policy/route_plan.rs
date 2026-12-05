@@ -13,6 +13,30 @@ pub enum Route {
     Proxy,
 }
 
+impl Route {
+    /// Student-facing route label: the one owner of `"Direct"` / `"Data saver"`.
+    pub const fn display_name(self) -> &'static str {
+        match self {
+            Self::Direct => "Direct",
+            Self::Proxy => "Data saver",
+        }
+    }
+
+    /// Parses a logged route token (`"Direct"`, `"Proxy"`, `"Data saver"`), ignoring case.
+    pub fn parse_log(raw: &str) -> Option<Self> {
+        let trimmed = raw.trim();
+        if trimmed.eq_ignore_ascii_case("direct") {
+            Some(Self::Direct)
+        } else if trimmed.eq_ignore_ascii_case("proxy")
+            || trimmed.eq_ignore_ascii_case("data saver")
+        {
+            Some(Self::Proxy)
+        } else {
+            None
+        }
+    }
+}
+
 /// A route skipped after it failed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "ffi", boltffi::data)]

@@ -12,6 +12,7 @@ import androidx.compose.ui.geometry.*
 import androidx.compose.ui.unit.*
 import vitapmate.core.MarksCourse
 import vitapmate.core.ScoreBand
+import vitapmate.ui.tone
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable

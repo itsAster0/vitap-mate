@@ -51,6 +51,8 @@ pub struct MarksCourse {
     pub code: String,
     pub name: String,
     pub kind: ClassKind,
+    /// True for project components (`EPJ`, `PJT`, `Embedded Project`, `Project`).
+    pub is_project: bool,
     /// VTOP's "Embedded Theory", "Lab Only", ...
     pub course_type: String,
     pub faculty: String,
@@ -143,17 +145,12 @@ impl Marks {
 
 impl MarksCourse {
     pub fn new(record: MarksRecord, seen: &HashMap<String, i64>) -> Self {
-        let kind_text = record.coursetype.trim().to_lowercase();
+        let course_kind = vtop_proto::classify_course_type(&record.coursetype);
         // A project ("Embedded Project", "Project") is lab work, keyed apart from its course's lab.
-        let project = kind_text.contains("project");
-        let lab = project || kind_text.ends_with("lab") || kind_text.ends_with("lab only");
+        let is_project = course_kind == vtop_proto::CourseTypeKind::Project;
+        let lab = is_project || course_kind == vtop_proto::CourseTypeKind::Lab;
         let code = record.coursecode.trim().to_string();
-        let part = match (project, lab) {
-            (true, _) => "project",
-            (_, true) => "lab",
-            _ => "theory",
-        };
-        let key = format!("{code}.{part}");
+        let key = crate::records::course_key(&code, &record.coursetype);
         let assessments: Vec<Assessment> = record
             .marks
             .iter()
@@ -183,6 +180,7 @@ impl MarksCourse {
             } else {
                 ClassKind::Theory
             },
+            is_project,
             course_type: record.coursetype.trim().to_string(),
             faculty: title_case(&record.faculity),
             slot: record.slot.trim().to_string(),

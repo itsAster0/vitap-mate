@@ -1,6 +1,7 @@
 package vitapmate.features.outing
 
 import com.composables.icons.lucide.CalendarDays
+import com.composables.icons.lucide.Luggage
 import com.composables.icons.lucide.MapPin
 import com.composables.icons.lucide.Lucide
 import androidx.compose.animation.*
@@ -21,7 +22,7 @@ fun OutingScreen() {
     val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxSize()) {
         ConnectedChoice(
-            listOf(OutingKind.GENERAL, OutingKind.WEEKEND),
+            listOf(OutingKind.GENERAL, OutingKind.VACATION, OutingKind.WEEKEND),
             tab,
             onSelect = { kind ->
                 tab = kind
@@ -29,8 +30,20 @@ fun OutingScreen() {
             },
             tag = "outing.tab",
             key = { it.key },
-            label = { if (it == OutingKind.GENERAL) "General" else "Weekend" },
-            icon = { if (it == OutingKind.GENERAL) Lucide.MapPin else Lucide.CalendarDays },
+            label = {
+                when (it) {
+                    OutingKind.GENERAL -> "General"
+                    OutingKind.VACATION -> "Vacation"
+                    OutingKind.WEEKEND -> "Weekend"
+                }
+            },
+            icon = {
+                when (it) {
+                    OutingKind.GENERAL -> Lucide.MapPin
+                    OutingKind.VACATION -> Lucide.Luggage
+                    OutingKind.WEEKEND -> Lucide.CalendarDays
+                }
+            },
             labelOnSelected = true,
             modifier = Modifier.padding(start = Space.sm, top = Space.xs, end = Space.sm, bottom = Space.sm),
         )

@@ -19,10 +19,10 @@ import vitapmate.core.LogView
  * com.vitap_pal.app` writes `files/state.json` (route, settings, every page's state, the last 20
  * flows) and logs `state dumped`. `mise run state` does both and prints it.
  */
-internal object StateDump {
+object StateDump {
     const val ACTION = "vitapmate.DUMP"
 
-    fun register(context: Context, settings: () -> Map<String, Any?>) {
+    internal fun register(context: Context, settings: () -> Map<String, Any?>) {
         if (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE == 0) return
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(c: Context, intent: Intent) {

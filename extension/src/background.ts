@@ -341,7 +341,7 @@ export function createBackground(deps: BackgroundDeps = {}) {
     }
     if (outcome.kind === "error") throw new LoginError("failed", outcome.message);
 
-    throw new LoginError("expired", friendlyLoginError(200, JSON.stringify({ code: "phone_timeout" })));
+    throw new LoginError("expired", friendlyLoginError(410, JSON.stringify({ code: "request_expired" })));
   }
 
   async function install(cookies: CookieEditorCookie[], tabId: number | undefined) {

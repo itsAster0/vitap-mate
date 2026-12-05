@@ -33,6 +33,7 @@ import vitapmate.ui.AppTheme
 import vitapmate.ui.Space
 import vitapmate.ui.Tone
 import vitapmate.ui.ToneBadge
+import vitapmate.ui.agoMs
 import vitapmate.ui.neutralTone
 import vitapmate.ui.labelMediumSemiBold
 import vitapmate.ui.Corners
@@ -56,17 +57,6 @@ private fun kindLabel(doc: Doc) = if (doc.asMessMenu) "Menu" else when (doc.kind
     DocKind.SPREADSHEET -> "Sheet"
     DocKind.TEXT -> "Text"
     DocKind.FILE -> "File"
-}
-
-private fun openedLabel(ms: Long?): String {
-    if (ms == null || ms == 0L) return "never opened"
-    val mins = (System.currentTimeMillis() - ms) / 60_000
-    return when {
-        mins < 1 -> "opened just now"
-        mins < 60 -> "opened ${mins}m ago"
-        mins < 60 * 24 -> "opened ${mins / 60}h ago"
-        else -> "opened ${mins / 60 / 24}d ago"
-    }
 }
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -121,7 +111,8 @@ internal fun DocCard(doc: Doc, index: Int, modifier: Modifier, selected: Boolean
         Column(Modifier.weight(1f).padding(start = 14.dp, top = 10.dp, end = 14.dp, bottom = 14.dp)) {
             Text(doc.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyMediumEmphasized, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(Space.xs))
-            Text(openedLabel(doc.lastOpenedAt), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            val opened = doc.lastOpenedAt?.takeIf { it > 0L }?.let { "opened ${agoMs(it)}" } ?: "never opened"
+            Text(opened, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
         }
     }
 }

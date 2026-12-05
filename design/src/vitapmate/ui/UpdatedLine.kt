@@ -6,12 +6,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.delay
-import java.util.Locale
-import java.util.Date
-import java.util.Calendar
-import java.text.SimpleDateFormat
-import kotlin.time.Duration.Companion.milliseconds
 
 val LocalUpdated = staticCompositionLocalOf<Pair<Long, Boolean>?> { null }
 
@@ -24,13 +18,7 @@ fun UpdatedFooter(modifier: Modifier = Modifier) {
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun UpdatedLine(updatedAt: Long, refreshing: Boolean, modifier: Modifier = Modifier, busy: String = "Updating…") {
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            delay(60_000.milliseconds)
-            now = System.currentTimeMillis()
-        }
-    }
+    val now by rememberNow()
     Row(modifier.testTag("page.updated"), verticalAlignment = Alignment.CenterVertically) {
         if (refreshing) {
             LoadingIndicator(Modifier.size(18.dp))
@@ -45,27 +33,5 @@ fun UpdatedLine(updatedAt: Long, refreshing: Boolean, modifier: Modifier = Modif
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-    }
-}
-
-fun relativeTime(then: Long, now: Long): String {
-    val minutes = (now - then) / 60_000
-    if (minutes < 1) return "just now"
-    if (minutes < 60) return "$minutes min ago"
-    if (minutes < 12 * 60) return "${minutes / 60} hr ago"
-    fun day(ms: Long) = Calendar.getInstance().apply {
-        timeInMillis = ms
-        set(Calendar.HOUR_OF_DAY, 12) // noon, so DST shifts don't change the day count
-        set(Calendar.MINUTE, 0)
-    }
-    val a = day(then)
-    val b = day(now)
-    val days = Math.round((b.timeInMillis - a.timeInMillis) / 86_400_000.0)
-    fun fmt(pattern: String) = SimpleDateFormat(pattern, Locale.US).format(Date(then))
-    return when {
-        days == 0L -> "today ${fmt("h:mm a")}"
-        days == 1L -> "yesterday ${fmt("h:mm a")}"
-        a.get(Calendar.YEAR) == b.get(Calendar.YEAR) -> fmt("d MMM")
-        else -> fmt("d MMM y")
     }
 }

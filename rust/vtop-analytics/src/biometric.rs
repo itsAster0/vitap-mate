@@ -92,9 +92,14 @@ impl From<&BiometricRecord> for Punch {
     fn from(record: &BiometricRecord) -> Self {
         let venue = record.venue.trim().to_string();
         let upper = venue.to_uppercase();
-        let kind = if upper.contains("-OUT-") {
+        let has_token = |want: &str| {
+            upper
+                .split(|c: char| !c.is_ascii_alphanumeric())
+                .any(|token| token == want)
+        };
+        let kind = if has_token("OUT") {
             PunchKind::Exit
-        } else if upper.contains("-IN-") {
+        } else if has_token("IN") {
             PunchKind::Entry
         } else {
             PunchKind::Other
@@ -192,6 +197,21 @@ mod tests {
         assert_eq!(day.punches[3].place, "LIBRARY");
         assert_eq!(day.punches[3].time, "?");
         assert_eq!((day.entries, day.exits), (2, 1));
+    }
+
+    #[test]
+    fn punch_kind_matches_word_and_hyphen_boundaries_without_false_positives() {
+        for (venue, expected) in [
+            ("MH2-IN", PunchKind::Entry),
+            ("GATE OUT", PunchKind::Exit),
+            ("AB1-FACE-IN-2", PunchKind::Entry),
+            ("OUT-GATE", PunchKind::Exit),
+            ("MAIN-GATE", PunchKind::Other),
+            ("ADMIN-BLOCK", PunchKind::Other),
+        ] {
+            let punch = Punch::from(&record("10:00", venue));
+            assert_eq!(punch.kind, expected, "{venue}");
+        }
     }
 
     #[test]

@@ -113,7 +113,7 @@ fn my_class_by_faculty_then_slot() {
 fn labels() {
     assert_eq!(material_label("reference  Material II"), "Material II");
     assert_eq!(material_label("Notes"), "Notes");
-    assert_eq!(type_label("pjt"), "Project");
+    assert_eq!(vtop_proto::course_type_label("pjt"), "Project");
     assert!(is_lab("Embedded Lab") && !is_lab("ETH"));
 }
 

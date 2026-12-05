@@ -244,6 +244,20 @@ pub fn grade_points(grade: &str) -> Option<f64> {
     })
 }
 
+/// Counts passed (`S`..`E`, `P`) and failed (`F`, `N`) courses across `counts`.
+pub fn pass_fail_counts(counts: &[GradeCount]) -> (i32, i32) {
+    let mut passed = 0;
+    let mut failed = 0;
+    for entry in counts {
+        match entry.grade.as_str() {
+            "S" | "A" | "B" | "C" | "D" | "E" | "P" => passed += entry.count,
+            "F" | "N" => failed += entry.count,
+            _ => {}
+        }
+    }
+    (passed, failed)
+}
+
 /// A session's GPA: N and grades without points left out, as are courses
 /// without credits.
 pub fn session_gpa<'a>(records: impl Iterator<Item = &'a GradeHistoryRecord>) -> Option<f64> {
@@ -710,10 +724,10 @@ impl HistoryCourse {
 }
 
 fn component_label(kind: &str) -> String {
-    match kind.trim().to_uppercase().as_str() {
-        "ETH" | "TH" => "Theory component".to_string(),
-        "ELA" | "LO" => "Lab component".to_string(),
-        "EPJ" | "PJT" => "Project component".to_string(),
+    match vtop_proto::course_type_label(kind).as_str() {
+        "Theory" => "Theory component".to_string(),
+        "Lab" => "Lab component".to_string(),
+        "Project" => "Project component".to_string(),
         _ => kind.trim().to_string(),
     }
 }

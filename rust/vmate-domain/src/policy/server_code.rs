@@ -27,6 +27,8 @@ pub enum ServerCode {
     VtopUnreachable,
     /// A proof ticket the verifier hasn't said proved or failed yet.
     ProofPending,
+    /// The phone's clock is too far from the server's; signed RPCs adjust offset and retry once.
+    StaleTime,
     /// The phone's: a failure with no code (or a server that crashed).
     ServerError,
     /// The phone's: proving who the student is failed.
@@ -37,7 +39,7 @@ pub enum ServerCode {
 
 impl ServerCode {
     /// Every code but [`Self::Unknown`], for the contract test.
-    pub const KNOWN: [Self; 18] = [
+    pub const KNOWN: [Self; 19] = [
         Self::Unauthenticated,
         Self::DeviceRemoved,
         Self::RefreshReused,
@@ -54,6 +56,7 @@ impl ServerCode {
         Self::SessionInvalid,
         Self::VtopUnreachable,
         Self::ProofPending,
+        Self::StaleTime,
         Self::ServerError,
         Self::IdentityFailed,
     ];
@@ -76,6 +79,7 @@ impl ServerCode {
             "session_invalid" => Self::SessionInvalid,
             "vtop_unreachable" => Self::VtopUnreachable,
             "proof_pending" => Self::ProofPending,
+            "stale_time" => Self::StaleTime,
             "server_error" => Self::ServerError,
             "identity_failed" => Self::IdentityFailed,
             other => Self::Unknown(other.to_string()),
@@ -100,6 +104,7 @@ impl ServerCode {
             Self::SessionInvalid => "session_invalid",
             Self::VtopUnreachable => "vtop_unreachable",
             Self::ProofPending => "proof_pending",
+            Self::StaleTime => "stale_time",
             Self::ServerError => "server_error",
             Self::IdentityFailed => "identity_failed",
             Self::Unknown(code) => code,
@@ -139,9 +144,11 @@ mod tests {
         for code in ServerCode::KNOWN {
             assert_eq!(ServerCode::parse(code.as_str()), code);
         }
-        let other = ServerCode::parse("stale_time");
-        assert_eq!(other, ServerCode::Unknown("stale_time".into()));
-        assert_eq!(other.as_str(), "stale_time");
+        assert_eq!(ServerCode::parse("stale_time"), ServerCode::StaleTime);
+        assert_eq!(ServerCode::StaleTime.as_str(), "stale_time");
+        let other = ServerCode::parse("future_code");
+        assert_eq!(other, ServerCode::Unknown("future_code".into()));
+        assert_eq!(other.as_str(), "future_code");
     }
 
     #[test]

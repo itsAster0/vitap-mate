@@ -66,7 +66,7 @@ async fn every_route_needs_the_shared_secret() {
         vmate_shared::engine::SEAL,
         vmate_shared::engine::LOGIN,
         vmate_shared::engine::MCP_EVICT,
-        vmate_shared::engine::MAIL_OWNER,
+        vmate_shared::engine::OWNER_HASH,
     ] {
         let (status, _) = post(&app, uri, "wrong", json!({})).await;
         assert_eq!(status, StatusCode::UNAUTHORIZED, "{uri}");
@@ -242,7 +242,13 @@ async fn mcp_evict_route_requires_internal_token_and_drops_cached_sessions() {
 async fn a_proved_regno_gets_the_owner_hash_of_its_sessions() {
     let (app, state) = engine_app(FakeLogin::default());
     let ask = |regno: &str| json!({ "registrationNumber": regno });
-    let (status, body) = post(&app, OWNER_HASH, RELAY, ask(" 23abc4567 ")).await;
+    let (status, body) = post(
+        &app,
+        vmate_shared::engine::OWNER_HASH,
+        RELAY,
+        ask(" 23abc4567 "),
+    )
+    .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(
         body["ownerHash"],
@@ -254,11 +260,20 @@ async fn a_proved_regno_gets_the_owner_hash_of_its_sessions() {
         "943f2cf09a99e88ac7f3a1da32010f9709b1cf3b523708eabe6dc7eeaab5cd62"
     );
     assert_eq!(
-        post(&app, OWNER_HASH, RELAY, ask(" ")).await.0,
+        post(&app, vmate_shared::engine::OWNER_HASH, RELAY, ask(" "))
+            .await
+            .0,
         StatusCode::BAD_REQUEST
     );
     assert_eq!(
-        post(&app, OWNER_HASH, WRONG, ask("23ABC4567")).await.0,
+        post(
+            &app,
+            vmate_shared::engine::OWNER_HASH,
+            WRONG,
+            ask("23ABC4567")
+        )
+        .await
+        .0,
         StatusCode::UNAUTHORIZED
     );
 }
@@ -470,32 +485,6 @@ async fn rejected_and_foreign_credentials() {
     let body =
         json!({"account": "23ABC4567", "sealedState": waiting["sealedState"], "otp": "123456"});
     assert!(done(step(&app, body).await) == LoginOutcome::VaultUnusable);
-}
-
-#[tokio::test]
-async fn owner_check_names_the_owner_by_hash() {
-    let (app, state) = engine_app(FakeLogin::default());
-    let (status, body) = post(
-        &app,
-        vmate_shared::engine::MAIL_OWNER,
-        RELAY,
-        json!({"cookies": "REG=23abc4567"}),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(
-        body["ownerHash"],
-        owner_hash(&state.config.vault_key, "23ABC4567")
-    );
-    assert_eq!(body["registrationNumber"], "23ABC4567");
-    let (status, _) = post(
-        &app,
-        vmate_shared::engine::MAIL_OWNER,
-        RELAY,
-        json!({"cookies": "JSESSIONID=x"}),
-    )
-    .await;
-    assert_eq!(status, StatusCode::UNAUTHORIZED);
 }
 
 #[tokio::test]
@@ -1046,4 +1035,12 @@ async fn body_limit_distinguishes_stream_read_error_from_oversized_body() {
         .unwrap();
     let oversized_resp = app.oneshot(oversized_req).await.unwrap();
     assert_eq!(oversized_resp.status(), StatusCode::PAYLOAD_TOO_LARGE);
+    let oversized_bytes = oversized_resp
+        .into_body()
+        .collect()
+        .await
+        .unwrap()
+        .to_bytes();
+    let oversized_json: Value = serde_json::from_slice(&oversized_bytes).unwrap();
+    assert_eq!(oversized_json["code"], "too_large");
 }

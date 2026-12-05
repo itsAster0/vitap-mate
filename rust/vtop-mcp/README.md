@@ -74,8 +74,10 @@ or storage settings change. When VTOP rejects a session, the server calls
 | `get_course_file` | `path` (from `get_course_detail`) | the file, as an embedded resource (≤ 10 MB) |
 | `get_course_plan` | `semester_id`, `class_id` | the course plan sheet, as an embedded resource |
 | `get_general_outing` | — | general outing form and records + analytics (open status, allowed windows, standing) |
+| `get_vacation_outing` | — | vacation request form and records + analytics (open status, allowed windows, stay limit, standing) |
 | `get_weekend_outing` | — | weekend outing form and records + analytics (open status, offered dates with weekdays, standing) |
 | `apply_general_outing` | `place`, `purpose`, `out_date`, `out_time`, `in_date`, `in_time`, `confirmation?` | preview + confirmation code, or VTOP's answer. Not read-only. |
+| `apply_vacation_outing` | `place`, `purpose`, `out_date`, `out_time`, `in_date`, `in_time`, `confirmation?` | preview + confirmation code, or VTOP's answer. Not read-only. |
 | `apply_weekend_outing` | `place`, `purpose`, `date`, `time_slot`, `contact_number`, `confirmation?` | preview + confirmation code, or VTOP's answer. Not read-only. |
 | `cancel_outing` | `kind`, `cancel_id`, `confirmation?` | the request + confirmation code, or VTOP's answer. Destructive. |
 | `get_outing_pass` | `kind`, `pass_id` | an accepted outing's PDF pass, as an embedded resource |
@@ -101,8 +103,8 @@ agent which tools to use and call nothing themselves.
 
 ## Key permissions (`outings` and `session`)
 
-- **Outing actions (`outings`):** `apply_general_outing`, `apply_weekend_outing`
-  and `cancel_outing` work only when the student enabled outings on the key in
+- **Outing actions (`outings`):** `apply_general_outing`, `apply_vacation_outing`,
+  `apply_weekend_outing` and `cancel_outing` work only when the student enabled outings on the key in
   **VITAP Mate → Settings → Connected apps** (Convex `keys:create` /
   `keys:setOutings`, off by default and always off for OAuth-created keys).
   Without it they return `outings_off` before touching VTOP; reading outings and

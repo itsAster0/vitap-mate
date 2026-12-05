@@ -122,7 +122,7 @@ fun AgendaView(
             ) {
                 item("heading") {
                     Column(Modifier.padding(horizontal = 4.dp)) {
-                        DayHeading(d.day.day, d.isToday, d.slots, d.note, onToday = { goTo(today, "today")?.invoke() }, h24 = h24)
+                        DayHeading(d.day.day, d.isToday, d.slots, d.note, d.noteIsLabFat, onToday = { goTo(today, "today")?.invoke() }, h24 = h24)
                         if (d.slots.isNotEmpty()) {
                             Spacer(Modifier.height(12.dp))
                             DayBar(d.slots.map { it.slot }, minuteNow = if (d.isToday) minuteNow else null)

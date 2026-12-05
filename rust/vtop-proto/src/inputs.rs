@@ -83,17 +83,17 @@ impl std::fmt::Debug for Password {
     }
 }
 
-/// Minimum and maximum lengths of a VTOP security OTP (legacy 6-digit codes and
-/// newer 10-character alphanumeric+symbol codes).
-pub const OTP_MIN_LEN: usize = 6;
-pub const OTP_MAX_LEN: usize = 16;
+/// Minimum and maximum lengths of a VTOP security OTP (legacy 6-digit codes,
+/// newer 10-character alphanumeric+symbol codes, and headroom for future changes).
+pub const OTP_MIN_LEN: usize = 4;
+pub const OTP_MAX_LEN: usize = 64;
 
 /// The security OTP VTOP emails on a new-device login.
 pub struct OtpCode(String);
 
 impl OtpCode {
     /// Whether `raw` (without surrounding whitespace) is a valid VTOP OTP:
-    /// 6–16 printable non-whitespace ASCII characters.
+    /// 4–64 printable non-whitespace ASCII characters.
     pub fn is_valid(raw: &str) -> bool {
         (OTP_MIN_LEN..=OTP_MAX_LEN).contains(&raw.len())
             && raw.bytes().all(|byte| (0x21..=0x7E).contains(&byte))
@@ -154,6 +154,15 @@ impl BiometricDate {
 
     pub fn as_str(&self) -> &str {
         &self.0
+    }
+
+    /// Days since 1970-01-01.
+    pub fn day_number(&self) -> i64 {
+        let mut parts = self.0.split('/');
+        let day: i64 = parts.next().and_then(|d| d.parse().ok()).unwrap_or(1);
+        let month: i64 = parts.next().and_then(|m| m.parse().ok()).unwrap_or(1);
+        let year: i64 = parts.next().and_then(|y| y.parse().ok()).unwrap_or(1970);
+        crate::dates::day_number(day, month, year)
     }
 }
 
@@ -253,7 +262,7 @@ impl ContactNumber {
 }
 
 /// The id of an accepted outing's pass (`L…` or `W…`), which ends up in a
-/// URL path, so only letters and digits are allowed.
+/// URL path, so only letters, digits, `-` and `_` are allowed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OutingPassId(String);
 
@@ -262,7 +271,9 @@ impl OutingPassId {
         let trimmed = raw.trim();
         if trimmed.is_empty()
             || trimmed.len() > 32
-            || !trimmed.chars().all(|c| c.is_ascii_alphanumeric())
+            || !trimmed
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_'))
         {
             return Err(VtopError::ConfigurationError(
                 "outing pass id is not valid".to_string(),
@@ -284,10 +295,11 @@ impl OutingPassId {
 pub struct CourseFilePath(String);
 
 impl CourseFilePath {
-    const PREFIXES: [&'static str; 3] = [
+    const PREFIXES: [&'static str; 4] = [
         "downloadPdf/",
         "courseSyllabusDownload/",
         "academics/common/allCourseMeterialDownload/",
+        "academics/common/allCourseMaterialDownload/",
     ];
 
     pub fn parse(raw: &str) -> VtopResult<Self> {
@@ -342,13 +354,15 @@ mod tests {
 
     #[test]
     fn otp_code_accepts_six_digits_and_alphanumeric_symbol_codes() {
+        assert!(OtpCode::parse("1234").is_ok());
         assert!(OtpCode::parse("123456").is_ok());
         assert!(OtpCode::parse(" 123456 ").is_ok());
         assert!(OtpCode::parse("jut94h+J*N").is_ok());
         assert!(OtpCode::parse(" xK$R4K33fR ").is_ok());
         assert!(OtpCode::parse("aB&c<9D*eF").is_ok());
-        assert!(OtpCode::parse("12345").is_err());
-        assert!(OtpCode::parse("12345678901234567").is_err());
+        assert!(OtpCode::parse(&"A1!".repeat(21)).is_ok());
+        assert!(OtpCode::parse("123").is_err());
+        assert!(OtpCode::parse(&"x".repeat(65)).is_err());
         assert!(OtpCode::parse("jut94 h+J*N").is_err());
         assert!(OtpCode::parse("jut94\n+J*N").is_err());
         assert!(OtpCode::parse("jut94🔥J*N").is_err());
@@ -396,6 +410,7 @@ mod tests {
         assert!(ContactNumber::parse(" 9876543210 ").is_ok());
         assert!(ContactNumber::parse("98765abcde").is_err());
         assert!(OutingPassId::parse("W24859931194").is_ok());
+        assert!(OutingPassId::parse("W-2026_01").is_ok());
         assert!(OutingPassId::parse("../x").is_err());
     }
 
@@ -408,6 +423,12 @@ mod tests {
         assert!(
             CourseFilePath::parse(
                 "academics/common/allCourseMeterialDownload/1/1/AP2026272/AP2026272000046"
+            )
+            .is_ok()
+        );
+        assert!(
+            CourseFilePath::parse(
+                "academics/common/allCourseMaterialDownload/1/1/AP2026272/AP2026272000046"
             )
             .is_ok()
         );

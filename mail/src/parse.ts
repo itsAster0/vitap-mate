@@ -3,12 +3,11 @@
 // authenticated its sender's domain. Everything else is dropped.
 // The mail is parsed in memory and nothing about its content is logged.
 
-import { ADDRESS_PREFIX, ID_ALPHABET, ID_LEN, isId } from "@vmate/edge-kit/mailbox";
-import { VTOP_SENDER, isValidOtp } from "@vmate/edge-kit/vtop";
+import { ADDRESS_PREFIX, type GmailConfirmPayload, ID_ALPHABET, ID_LEN, isId } from "@vmate/edge-kit/mailbox";
+import { GMAIL_FORWARDING_SENDER, VTOP_SENDER, isValidOtp } from "@vmate/edge-kit/vtop";
 import PostalMime, { type Header, type RawEmail } from "postal-mime";
 
-export { ADDRESS_PREFIX, ID_ALPHABET, ID_LEN, isId, VTOP_SENDER };
-export const GMAIL_FORWARDING_SENDER = "forwarding-noreply@google.com";
+export { ADDRESS_PREFIX, GMAIL_FORWARDING_SENDER, ID_ALPHABET, ID_LEN, isId, VTOP_SENDER };
 /** Cloudflare Email Routing's authserv-id in the `Authentication-Results` it adds. */
 export const CLOUDFLARE_AUTHSERV = "mx.cloudflare.net";
 // Gmail sends mail-settings.google.com; Workspace accounts (VIT-AP's) send
@@ -18,7 +17,7 @@ const CONFIRM_LINK = /https:\/\/(?:[a-z0-9-]+\.)*google\.com\/mail\/vf-[A-Za-z0-
 // Addresses are `otp+<id>@<domain>`: one Email Routing rule (`otp@<domain>`) catches
 // every plus address, as a subdomain can have no catch-all.
 
-export type GmailConfirm = { code: string | null; link: string | null; requester: string | null };
+export type GmailConfirm = GmailConfirmPayload;
 
 /** What a mail says, or null to drop it. `sentAt` is in seconds. */
 export type Parsed =
@@ -49,40 +48,63 @@ export function extractOtpCode(text: string): string | null {
   return labeledOtpCode(text) ?? firstSixDigitCode(text);
 }
 
+const OTP_LABELS = [
+  "your one-time password",
+  "one-time password",
+  "one time password",
+  "your otp",
+  "verification code",
+] as const;
+
 function labeledOtpCode(text: string): string | null {
-  const label = "your one-time password";
   const lower = asciiLower(text);
-  let offset = 0;
-  while (true) {
-    const rel = lower.indexOf(label, offset);
-    if (rel < 0) return null;
-    const start = rel + label.length;
-    offset = start;
-    const rest = text.slice(start).replace(/^[\s:\-\u2013\u2014]+/, "");
-    const parts = rest.split(/\s+/);
-    let token = parts[0] ?? "";
-    if (!token) continue;
-    if (asciiLower(token) === "is" || asciiLower(token) === "is:") {
-      token = (parts[1] ?? "").replace(/^:+/, "");
-    }
-    // Reject plain lowercase prose like "Your One-Time Password expired."
-    if (isValidOtp(token) && !/^[a-z.]+$/.test(token)) {
-      return token;
+  for (const label of OTP_LABELS) {
+    let offset = 0;
+    while (true) {
+      const rel = lower.indexOf(label, offset);
+      if (rel < 0) break;
+      const start = rel + label.length;
+      offset = start;
+      const rest = text.slice(start).replace(/^[\s:\-\u2013\u2014]+/, "");
+      const parts = rest.split(/\s+/);
+      let token = parts[0] ?? "";
+      if (!token) continue;
+      if (asciiLower(token) === "is" || asciiLower(token) === "is:") {
+        token = (parts[1] ?? "").replace(/^:+/, "");
+      }
+      // Strip trailing sentence punctuation (e.g. "Your OTP is 401295.").
+      token = token.replace(/\.+$/, "");
+      // Reject plain prose words like "expired" or "Request".
+      if (isValidOtp(token) && !/^[a-z.]+$/.test(token) && !/^[A-Z][a-z]+$/.test(token)) {
+        return token;
+      }
     }
   }
+  return null;
 }
 
+const NAMED_ENTITIES: Record<string, string> = {
+  nbsp: " ",
+  lt: "<",
+  gt: ">",
+  quot: '"',
+  apos: "'",
+  amp: "&",
+};
+
+/** Decodes HTML named and numeric (`&#43;`, `&#x2b;`) character references in one pass
+ * so `&amp;#43;` decodes to `&#43;` rather than double-decoding. */
 function decodeHtmlEntities(text: string): string {
-  return text
-    .replaceAll("&nbsp;", " ")
-    .replaceAll("&lt;", "<")
-    .replaceAll("&gt;", ">")
-    .replaceAll("&quot;", '"')
-    .replaceAll("&#39;", "'")
-    .replaceAll("&#x27;", "'")
-    .replaceAll("&#X27;", "'")
-    .replaceAll("&apos;", "'")
-    .replaceAll("&amp;", "&");
+  return text.replace(/&(?:#[xX]([0-9a-fA-F]{1,6})|#([0-9]{1,7})|([a-zA-Z]+));/g, (match, hex, dec, named) => {
+    if (named !== undefined) {
+      return NAMED_ENTITIES[named.toLowerCase()] ?? match;
+    }
+    const cp = hex !== undefined ? Number.parseInt(hex, 16) : Number.parseInt(dec, 10);
+    if (!Number.isFinite(cp) || cp <= 0 || cp > 0x10ffff || (cp >= 0xd800 && cp <= 0xdfff)) {
+      return match;
+    }
+    return String.fromCodePoint(cp);
+  });
 }
 
 function htmlToText(html: string): string {
@@ -90,11 +112,26 @@ function htmlToText(html: string): string {
   let out = "";
   let i = 0;
   while (i < html.length) {
-    const tag = ["<style", "<script"].find((t) => lower.startsWith(t, i));
+    if (html.startsWith("<!--", i)) {
+      const end = html.indexOf("-->", i + 4);
+      i = end < 0 ? html.length : end + 3;
+      out += " ";
+      continue;
+    }
+    const tag = ["<style", "<script"].find((t) => {
+      if (!lower.startsWith(t, i)) return false;
+      const next = html[i + t.length];
+      return next === undefined || next === ">" || next === "/" || /\s/.test(next);
+    });
     if (tag) {
       const close = `</${tag.slice(1)}`;
-      const end = lower.indexOf(close, i);
-      i = end < 0 ? html.length : end + close.length;
+      const closeAt = lower.indexOf(close, i + tag.length);
+      if (closeAt < 0) {
+        i = html.length;
+      } else {
+        const end = html.indexOf(">", closeAt + close.length);
+        i = end < 0 ? html.length : end + 1;
+      }
       out += " ";
       continue;
     }

@@ -26,6 +26,7 @@ import vitapmate.ui.Space
 import vitapmate.ui.StatusChip
 import vitapmate.ui.nums
 import vitapmate.ui.tappable
+import vitapmate.ui.tone
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable

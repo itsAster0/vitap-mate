@@ -8,6 +8,7 @@ use vtop_proto::types::{
     GeneralOutingData, GeneralOutingRecord, OutingStudent, WeekendOutingData, WeekendOutingRecord,
 };
 
+use super::OPEN_PICKER_DAYS;
 use super::form::{weekend_dates, window};
 use super::time::{
     clock, day_of, format_day, list_days, minute_of, moment, short_clock, short_date, slot_label,
@@ -19,9 +20,11 @@ use super::{
 };
 use crate::records;
 
-impl From<&GeneralOutingData> for GeneralOutingRules {
-    fn from(data: &GeneralOutingData) -> Self {
+impl GeneralOutingRules {
+    /// `data`'s rules read as `kind` (General or Vacation).
+    pub fn new(kind: OutingKind, data: &GeneralOutingData) -> Self {
         Self {
+            kind,
             out_hours: data.out_hours.clone(),
             in_hours: data.in_hours.clone(),
             place_max_length: data.place_max_length,
@@ -43,15 +46,24 @@ impl From<&WeekendOutingData> for WeekendOutingRules {
 }
 
 impl GeneralOuting {
-    pub fn new(data: GeneralOutingData, now: (i32, i32)) -> Self {
-        let rules = GeneralOutingRules::from(&data);
+    /// The general outing (`kind` General) or vacation (Vacation) page.
+    pub fn new(kind: OutingKind, data: GeneralOutingData, now: (i32, i32)) -> Self {
+        let rules = GeneralOutingRules::new(kind, &data);
+        let shared = rules.shared();
         let today = now.0;
         let out = window(&rules.out_hours);
         let back = window(&rules.in_hours);
         let mut facts = vec![fact(
             "Apply",
-            format!("24 h – {} days ahead", rules.max_days_ahead),
+            if shared.notice_minutes() > 0 {
+                format!("24 h – {} days ahead", rules.max_days_ahead)
+            } else {
+                "From today, no notice".to_string()
+            },
         )];
+        if rules.max_days_away > 0 {
+            facts.push(fact("Stay", format!("Up to {} days", rules.max_days_away)));
+        }
         if let Some((earliest, latest)) = out {
             facts.push(fact(
                 "Leave",
@@ -64,7 +76,7 @@ impl GeneralOuting {
         let mut requests: Vec<(i64, OutingRequest)> = data
             .records
             .iter()
-            .map(|record| general_request(record, now))
+            .map(|record| general_request(kind, record, now))
             .collect();
         requests.sort_by_key(|(at, _)| std::cmp::Reverse(*at));
         unique_keys(&mut requests);
@@ -77,7 +89,9 @@ impl GeneralOuting {
             out_window: out.map(|(a, b)| format!("{} – {}", clock(a), clock(b))),
             in_window: back.map(|(a, b)| format!("{} – {}", clock(a), clock(b))),
             first_day: today,
-            last_day: today + rules.max_days_ahead as i32,
+            last_day: shared
+                .last_leaving_day(i64::from(today))
+                .map_or(today + OPEN_PICKER_DAYS, |day| day as i32),
             rules,
             requests: requests.into_iter().map(|(_, r)| r).collect(),
         }
@@ -190,8 +204,12 @@ fn non_empty(raw: &str) -> Option<String> {
 }
 
 /// The request and its start (minutes since 1970 in India; 0 when undated)
-/// to sort by.
-pub fn general_request(record: &GeneralOutingRecord, now: (i32, i32)) -> (i64, OutingRequest) {
+/// to sort by, for a general or vacation (`kind`) record.
+pub fn general_request(
+    kind: OutingKind,
+    record: &GeneralOutingRecord,
+    now: (i32, i32),
+) -> (i64, OutingRequest) {
     let start = moment(&record.from_date, &record.from_time);
     let end = moment(&record.to_date, &record.to_time);
     let has_back_time = records::minutes(&record.to_time).is_some();
@@ -274,7 +292,10 @@ pub fn general_request(record: &GeneralOutingRecord, now: (i32, i32)) -> (i64, O
     };
     let request = OutingRequest {
         key: content_key(
-            "general",
+            match kind {
+                OutingKind::Vacation => "vacation",
+                OutingKind::General | OutingKind::Weekend => "general",
+            },
             &[
                 &record.from_date,
                 &record.from_time,
@@ -284,7 +305,7 @@ pub fn general_request(record: &GeneralOutingRecord, now: (i32, i32)) -> (i64, O
                 &record.purpose,
             ],
         ),
-        kind: OutingKind::General,
+        kind,
         place: record.place.trim().to_string(),
         purpose: record.purpose.trim().to_string(),
         status: record.status.trim().to_string(),

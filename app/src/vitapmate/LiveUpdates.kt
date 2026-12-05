@@ -235,7 +235,11 @@ object LiveUpdates {
             OutingStanding.PENDING -> Notification.SEMANTIC_STYLE_CAUTION
             OutingStanding.OTHER -> Notification.SEMANTIC_STYLE_UNSPECIFIED
         } else null
-        val kind = if (r.kind == vitapmate.core.OutingKind.WEEKEND) "Weekend outing" else "Outing"
+        val kind = when (r.kind) {
+            vitapmate.core.OutingKind.WEEKEND -> "Weekend outing"
+            vitapmate.core.OutingKind.VACATION -> "Vacation"
+            vitapmate.core.OutingKind.GENERAL -> "Outing"
+        }
         val title = SpannableString("$kind $word")
         if (semantic != null && Build.VERSION.SDK_INT >= 37) title.setSpan(Notification.createSemanticStyleAnnotation(semantic), kind.length + 1, title.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         val decided = Notification.ProgressStyle.Segment(1)

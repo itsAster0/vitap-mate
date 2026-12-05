@@ -5,6 +5,7 @@
 // address Convex doesn't know, goes to FALLBACK_FORWARD (rejected without one).
 
 import { logError } from "@vmate/edge-kit/errors";
+import { readStreamCapped } from "@vmate/edge-kit/http";
 import { type Fetch, type MailBody, type MailEnv, mailBody, postMail } from "./convex";
 import { idFromAddress, parseMail } from "./parse";
 
@@ -34,47 +35,16 @@ async function fallback(message: IncomingMail, env: Env): Promise<void> {
   else message.setReject("Unknown address");
 }
 
-async function readRawCapped(message: IncomingMail, limit: number): Promise<ArrayBuffer | null> {
-  if (Number.isFinite(message.rawSize) && message.rawSize > limit) {
-    try {
-      await message.raw.cancel();
-    } catch {
-      // Stream may already be closed or locked; dropping the oversized mail still succeeds.
-    }
-    return null;
-  }
-  const reader = message.raw.getReader();
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  try {
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      size += value.byteLength;
-      if (size > limit) {
-        await reader.cancel();
-        return null;
-      }
-      chunks.push(value);
-    }
-  } finally {
-    reader.releaseLock();
-  }
-  const out = new Uint8Array(size);
-  let at = 0;
-  for (const chunk of chunks) {
-    out.set(chunk, at);
-    at += chunk.byteLength;
-  }
-  return out.buffer;
-}
-
 /** Throwing makes the sending server retry later, so only a failed enqueue throws. */
 export async function handleEmail(message: IncomingMail, env: Env, deps: Deps): Promise<void> {
   const id = idFromAddress(message.to);
   if (id === null) return fallback(message, env);
   const now = deps.now();
-  const raw = await readRawCapped(message, MAX_RAW_MAIL_BYTES);
+  const raw = await readStreamCapped(
+    message.raw as unknown as ReadableStream<Uint8Array>,
+    message.rawSize,
+    MAX_RAW_MAIL_BYTES,
+  );
   if (raw === null) {
     console.log("mail: dropped an oversized mail for a mailbox");
     return;

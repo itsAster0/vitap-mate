@@ -27,7 +27,9 @@ pub struct CourseArgs {
 
 #[derive(Deserialize, schemars::JsonSchema)]
 pub struct OutingArgs {
-    #[schemars(description = "general (a leave) or weekend. Ask the student when left out.")]
+    #[schemars(
+        description = "general (a leave), vacation (a longer leave) or weekend. Ask the student when left out."
+    )]
     pub kind: Option<String>,
 }
 
@@ -61,8 +63,8 @@ classes I must attend to reach 75%, or how many I can still miss and stay at 75%
 3. Exams: anything in get_exam_schedule or marked in get_academic_calendar within the \
 next 14 days, with date, time, venue and seat.
 4. Mentor: messages from get_mentor this week, if any.
-5. Outings: pending or accepted requests from get_general_outing and \
-get_weekend_outing that fall in this week.
+5. Outings: pending or accepted requests from get_general_outing, \
+get_vacation_outing and get_weekend_outing that fall in this week.
 
 Keep it short: a few lines per day, then the rest as bullets. Leave out a section \
 with nothing in it.",
@@ -141,18 +143,21 @@ from get_timetable."
 
     #[prompt(
         name = "apply-outing",
-        description = "Apply for a general or weekend outing, step by step, confirming before anything is sent."
+        description = "Apply for a general outing, vacation or weekend outing, step by step, confirming before anything is sent."
     )]
     async fn apply_outing(&self, Parameters(args): Parameters<OutingArgs>) -> Vec<PromptMessage> {
-        let kind = or(args.kind, "an outing (ask me whether general or weekend)");
+        let kind = or(
+            args.kind,
+            "an outing (ask me whether general, vacation or weekend)",
+        );
         user(format!(
             "I want to apply for {kind}.
 
-1. Load the form with get_general_outing or get_weekend_outing. If VTOP is not taking \
+1. Load the form with get_general_outing, get_vacation_outing or get_weekend_outing. If VTOP is not taking \
 applications, tell me its notice and stop. Mention any request of mine already \
 pending.
 2. Ask me for what is missing, offering only what the form allows: for a general \
-outing, place, purpose, leaving and return dates and times within the allowed hours; \
+outing or a vacation, place, purpose, leaving and return dates and times within the allowed hours; \
 for a weekend outing, a place and time slot from the form's options, the date, \
 purpose and my contact number.
 3. Call the apply tool without confirmation and show me the request it returns, \

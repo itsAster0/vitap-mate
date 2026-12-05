@@ -31,6 +31,7 @@ pub enum OutingAction {
     ApplyGeneral { form: GeneralOutingForm },
     ApplyWeekend { form: WeekendOutingForm },
     Cancel { kind: OutingKind, cancel_id: String },
+    ApplyVacation { form: GeneralOutingForm },
 }
 
 /// Mutations on the change inbox.
@@ -207,6 +208,14 @@ impl Core {
         catch_async_result(self.0.fetch_weekend_outing(flow)).await
     }
 
+    pub fn cached_vacation_outing(&self, flow: String) -> Option<GeneralOuting> {
+        self.0.cached_vacation_outing(flow)
+    }
+
+    pub async fn fetch_vacation_outing(&self, flow: String) -> Result<GeneralOuting, CoreError> {
+        catch_async_result(self.0.fetch_vacation_outing(flow)).await
+    }
+
     pub async fn outing_action(
         &self,
         flow: String,
@@ -222,6 +231,9 @@ impl Core {
                 }
                 OutingAction::Cancel { kind, cancel_id } => {
                     self.0.cancel_outing(flow, kind, cancel_id).await
+                }
+                OutingAction::ApplyVacation { form } => {
+                    self.0.apply_vacation_outing(flow, form).await
                 }
             }
         })

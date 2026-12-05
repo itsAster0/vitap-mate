@@ -4,11 +4,12 @@
 // `fromFields`), and phones, keys and sign-ins live in their own tables. No
 // Convex APIs here, so it is tested on its own.
 
-import { VTOP_DOMAIN } from "@vmate/edge-kit/vtop";
+import { KEY_PREFIX, VTOP_DOMAIN } from "@vmate/edge-kit/vtop";
+import { MAX_LABEL_LEN } from "./checks";
 import { sha256HexSync } from "./sha256";
 
 /** Personal access key for clients (extension, MCP). */
-export const KEY_PREFIX = "vtm_";
+export { KEY_PREFIX };
 
 function errorBody(code: string, message: string): { code: string; error: string } {
   return { code, error: message };
@@ -29,7 +30,6 @@ export const MAX_PHONES = 5;
 export const MAX_KEYS_PER_ACCOUNT = 10;
 /** A key's `lastUsedAt` is written at most this often. */
 export const TOUCH_EVERY_SECS = 60;
-export const MAX_LABEL_CHARS = 60;
 
 export type RequestError = { code: string; message: string };
 
@@ -106,7 +106,7 @@ export function keyId(keyHash: string): string {
 
 export function keyLabel(raw: string | undefined): string {
   const label = raw?.trim() || "Access key";
-  return [...label].slice(0, MAX_LABEL_CHARS).join("");
+  return [...label].slice(0, MAX_LABEL_LEN).join("");
 }
 
 /** A VTOP semester id as the app sends it: plain alphanumerics. */

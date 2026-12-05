@@ -19,6 +19,8 @@ use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+use crate::policy::route_plan::Route;
+
 /// A line's level, lowest first.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 #[cfg_attr(feature = "ffi", boltffi::data)]
@@ -186,6 +188,7 @@ impl Flow {
             lines: self.lines.len() as u32,
             last_warning: warning.map(|line| format!("{}: {}", line.src, line.msg)),
             route: route_of(&self.lines),
+            route_kind: route_kind_of(&self.lines),
             fallback: fallback_of(&self.lines),
             state,
             slow: self.ms.is_some_and(|ms| ms >= SLOW_MS),
@@ -222,6 +225,8 @@ pub struct FlowSummary {
     pub last_warning: Option<String>,
     /// "Direct" or "Data saver": its last route used; None when it never asked VTOP.
     pub route: Option<String>,
+    /// Typed route corresponding to [`Self::route`]; None when unknown or when it never asked VTOP.
+    pub route_kind: Option<Route>,
     /// "Data saver failed — switched to Direct" after a fallback.
     pub fallback: Option<String>,
     pub state: FlowState,
@@ -455,7 +460,16 @@ pub enum RunKind {
 pub struct PageHit {
     pub name: String,
     pub status: String,
+    /// True when the HTTP status is 2xx or 3xx.
+    pub ok: bool,
     pub ms: Option<i64>,
+}
+
+impl PageHit {
+    /// Whether an HTTP status string represents a successful/redirect response (`2xx` or `3xx`).
+    pub fn is_ok_status(status: &str) -> bool {
+        status.starts_with('2') || status.starts_with('3')
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -485,6 +499,8 @@ pub struct Run {
     pub steps: Vec<RunStep>,
     /// How VTOP's answers came: "Direct" or "Data saver"; None before any did.
     pub route: Option<String>,
+    /// Typed route corresponding to [`Self::route`]; None before any did or if unrecognized.
+    pub route_kind: Option<Route>,
     /// "Data saver failed — switched to Direct" when a route failed and the run fell back.
     pub fallback: Option<String>,
     /// A flow of it started in this process and hasn't ended: running even between its calls.
@@ -500,6 +516,8 @@ pub struct Run {
     /// Routine: ended well without asking VTOP anything new (every step cached or skipped, or
     /// a background sync that found nothing new), so Activity can fold it away.
     pub quiet: bool,
+    /// True when this run is a periodic background sync (`"Background sync"`).
+    pub is_background_sync: bool,
     pub kind: RunKind,
 }
 
@@ -529,8 +547,12 @@ impl Run {
                     .steps
                     .last()
                     .is_some_and(|step| step.label == NOTHING_NEW));
+        self.is_background_sync = self.title == BACKGROUND_SYNC;
+        if self.route_kind.is_none() {
+            self.route_kind = self.route.as_deref().and_then(Route::parse_log);
+        }
         // Saved runs from before background pages were `Automatic` still carry `Tapped`.
-        self.kind = if self.trigger == RunTrigger::Automatic || self.title == BACKGROUND_SYNC {
+        self.kind = if self.trigger == RunTrigger::Automatic || self.is_background_sync {
             RunKind::Background
         } else {
             RunKind::User
@@ -616,6 +638,7 @@ struct MRun {
     flows: Vec<String>,
     steps: Vec<MStep>,
     route: Option<String>,
+    route_kind: Option<Route>,
     fallback: Option<String>,
     otp_accepted_at: Option<i64>,
     signed_in_at: Option<i64>,
@@ -632,6 +655,7 @@ impl MRun {
             flows: vec![id.to_string()],
             steps,
             route: None,
+            route_kind: None,
             fallback: None,
             otp_accepted_at: None,
             signed_in_at: None,
@@ -664,6 +688,7 @@ impl MRun {
             start_t: self.start_t,
             steps: folded,
             route: self.route,
+            route_kind: self.route_kind,
             fallback: self.fallback,
             live: self.live,
             running: false,
@@ -671,6 +696,7 @@ impl MRun {
             failed: false,
             end_t: None,
             quiet: false,
+            is_background_sync: false,
             kind: RunKind::User,
         }
         .derive()
@@ -845,6 +871,7 @@ pub fn runs_of(flows: &[Flow], since: i64) -> Vec<Run> {
         }
         if let Some(route) = route_of(&f.lines) {
             run.route = Some(route);
+            run.route_kind = route_kind_of(&f.lines);
         }
         if let Some(fallback) = fallback_of(&f.lines) {
             run.fallback = Some(fallback);
@@ -1145,6 +1172,16 @@ pub fn route_of(lines: &[LogLine]) -> Option<String> {
         .map(route_name)
 }
 
+/// The typed [`Route`] of the lines' last `route used` line.
+pub fn route_kind_of(lines: &[LogLine]) -> Option<Route> {
+    lines
+        .iter()
+        .rev()
+        .find(|line| line.msg == ROUTE_USED)?
+        .field("route")
+        .and_then(Route::parse_log)
+}
+
 /// "Data saver failed — switched to Direct": the last failed route and the one used after it.
 pub fn fallback_of(lines: &[LogLine]) -> Option<String> {
     let at = lines
@@ -1152,16 +1189,14 @@ pub fn fallback_of(lines: &[LogLine]) -> Option<String> {
         .rposition(|line| line.msg.starts_with(ROUTE_FAILED))?;
     let (failed, after) = lines.get(at..)?.split_first()?;
     let failed = route_name(failed.field("route")?);
-    let then = route_of(after).unwrap_or_else(|| "Direct".into());
+    let then = route_of(after).unwrap_or_else(|| Route::Direct.display_name().into());
     Some(format!("{failed} failed — switched to {then}"))
 }
 
 fn route_name(route: &str) -> String {
-    if route.eq_ignore_ascii_case("proxy") {
-        "Data saver".into()
-    } else {
-        capitalized(route)
-    }
+    Route::parse_log(route)
+        .map(|parsed| parsed.display_name().to_owned())
+        .unwrap_or_else(|| capitalized(route))
 }
 
 fn capitalized(text: &str) -> String {
@@ -1183,6 +1218,7 @@ fn hit_of(msg: &str) -> Option<PageHit> {
         .and_then(|ms| ms.parse().ok());
     Some(PageHit {
         name: vtop_page(path),
+        ok: PageHit::is_ok_status(status),
         status: status.into(),
         ms,
     })
@@ -1210,7 +1246,7 @@ fn vtop_page(path: &str) -> String {
 }
 
 // First match wins: "login/error" before "login".
-const VTOP_PAGES: [(&str, &str); 36] = [
+const VTOP_PAGES: [(&str, &str); 39] = [
     ("open/page", "VTOP"),
     ("prelogin/setup", "Sign-in page"),
     ("login/error", "Sign-in error"),
@@ -1238,6 +1274,9 @@ const VTOP_PAGES: [(&str, &str); 36] = [
     ("getStudBioHistory", "Biometric"),
     ("StudentGeneralOuting", "Outings"),
     ("StudentWeekendOuting", "Weekend outings"),
+    ("StudentVacationRequest", "Vacation requests"),
+    ("saveVacationForm", "Vacation form"),
+    ("deleteVacationInfo", "Vacation cancel"),
     ("saveGeneralOutingForm", "Outing form"),
     ("saveOutingForm", "Outing form"),
     ("deleteGeneralOutingInfo", "Outing cancel"),
@@ -1334,6 +1373,7 @@ fn page_label(id: &str) -> String {
         "biometric_range" => "Biometric",
         "general_outing" | "outing" => "Outings",
         "weekend_outing" => "Weekend outing",
+        "vacation_outing" => "Vacation request",
         "semesters" => "Semesters",
         _ => return capitalized(&id.replace('_', " ")),
     };

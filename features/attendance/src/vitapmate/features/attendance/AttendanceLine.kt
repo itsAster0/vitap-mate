@@ -9,6 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.unit.*
+import vitapmate.core.attendanceThreshold
 import vitapmate.ui.AppTheme
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -31,6 +32,7 @@ internal fun AttendanceLine(
         MaterialTheme.motionScheme.slowSpatialSpec(),
     )
     val ink = scheme.onSurface
+    val threshold = remember { attendanceThreshold() / 100f }
     Canvas(modifier.fillMaxWidth().height(thickness + 8.dp)) {
         val h = thickness.toPx()
         val top = (size.height - h) / 2
@@ -42,7 +44,7 @@ internal fun AttendanceLine(
         if (rest < size.width) drawRoundRect(track, Offset(rest, top), Size(size.width - rest, h), radius)
         if (width > 0f) drawRoundRect(color, Offset(0f, top), Size(width.coerceAtLeast(h), h), radius)
         if (showThreshold) {
-            val x = size.width * 0.75f
+            val x = size.width * threshold
             // Round caps reach half the width past the ends: the tick fills the height, its halo 2 dp more.
             val cap = 1.5.dp.toPx()
             drawLine(halo, Offset(x, cap), Offset(x, size.height - cap), 7.dp.toPx(), StrokeCap.Round)

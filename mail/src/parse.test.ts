@@ -127,4 +127,39 @@ describe("parseMail", () => {
       }
     });
   });
+
+  describe("HTML and label edge cases", () => {
+    it("skips HTML comments containing '>' and closing style/script tags with trailing space", async () => {
+      const html =
+        "<!-- if a > b then 111111 --><style>.x { color: #222222; }</style ><script>var x = 333333;</script ><p>Your One-Time Password</p><span>jut94h+J*N</span>";
+      const mail = raw(VTOP_SENDER, "VTOP Login Verification", html, "text/html", dkimPass(VTOP_SENDER), "8bit");
+      expect(await parseMail(mail, NOW)).toMatchObject({ kind: "otp", code: "jut94h+J*N" });
+
+      const commentOnly = "<!-- a > 654321 --><p>Your OTP is 482913</p>";
+      const mail2 = raw(VTOP_SENDER, "VTOP Login OTP", commentOnly, "text/html", dkimPass(VTOP_SENDER), "8bit");
+      expect(await parseMail(mail2, NOW)).toMatchObject({ kind: "otp", code: "482913" });
+    });
+
+    it("decodes decimal and hex numeric HTML entities without double-decoding &amp;", async () => {
+      const html = "<p>Your One-Time Password</p><span>aB&#43;c&#x2b;9D&#X2A;eF</span>";
+      const mail = raw(VTOP_SENDER, "VTOP Login Verification", html, "text/html", dkimPass(VTOP_SENDER), "8bit");
+      expect(await parseMail(mail, NOW)).toMatchObject({ kind: "otp", code: "aB+c+9D*eF" });
+
+      const escaped = "<p>Your One-Time Password</p><span>a&amp;#43;b</span>";
+      const mail2 = raw(VTOP_SENDER, "VTOP Login Verification", escaped, "text/html", dkimPass(VTOP_SENDER), "8bit");
+      expect(await parseMail(mail2, NOW)).toMatchObject({ kind: "otp", code: "a&#43;b" });
+    });
+
+    it("extracts non-digit OTPs after widened labels while rejecting prose words", async () => {
+      for (const [body, expected] of [
+        ["Your OTP is xK$R4K33fR.", "xK$R4K33fR"],
+        ["One Time Password: aB9#cD2!eF", "aB9#cD2!eF"],
+        ["Verification Code - Z9@y8#X7$w", "Z9@y8#X7$w"],
+        ["One-Time Password Request\n\nYour OTP: jut94h+J*N", "jut94h+J*N"],
+      ] as const) {
+        const mail = raw(VTOP_SENDER, "VTOP Login", body, "text/plain", dkimPass(VTOP_SENDER), "8bit");
+        expect(await parseMail(mail, NOW), body).toMatchObject({ kind: "otp", code: expected });
+      }
+    });
+  });
 });

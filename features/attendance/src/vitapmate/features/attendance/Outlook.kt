@@ -17,6 +17,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import vitapmate.core.AttendanceCourse
 import vitapmate.core.AttendancePlan
+import vitapmate.core.attendanceThreshold
 import vitapmate.data.AppCore
 import vitapmate.data.attempt
 import vitapmate.observability.flow
@@ -39,12 +40,13 @@ internal fun rememberOutlook(key: Any?): Map<String, AttendancePlan> {
 @Composable
 internal fun OutlookLine(course: AttendanceCourse, plan: AttendancePlan, showSkip: Boolean, tone: Tone, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
+    val threshold = remember { attendanceThreshold() }
     val left = plan.upcoming + plan.unposted
     val must = plan.mustAttend
     val until = plan.until?.let { "left till $it" } ?: "left"
     val spare = when {
         !showSkip -> null
-        must == null -> null to "short of 75%"
+        must == null -> null to "short of $threshold%"
         !course.safe -> "$must" to "needed"
         else -> "${plan.canMiss}" to "to spare"
     }

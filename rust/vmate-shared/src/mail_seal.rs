@@ -190,6 +190,7 @@ mod tests {
         nonce: String,
         mailbox_id: String,
         plaintext: String,
+        gmail_confirm_plaintext: String,
         public: String,
         #[serde(rename = "box")]
         sealed: String,
@@ -270,6 +271,28 @@ mod tests {
             open(&secret, &v.mailbox_id, &sealed).unwrap(),
             v.plaintext.as_bytes()
         );
+        let otp_json: serde_json::Value = serde_json::from_str(&v.plaintext).unwrap();
+        assert_eq!(otp_json["kind"], "otp");
+        assert!(otp_json["code"].is_string());
+        assert!(otp_json["sentAt"].is_u64());
+
+        let confirm_sealed = seal_with(
+            &v.public,
+            &v.mailbox_id,
+            v.gmail_confirm_plaintext.as_bytes(),
+            v.ephemeral(),
+            v.nonce(),
+        )
+        .unwrap();
+        let confirm_opened = open(&secret, &v.mailbox_id, &confirm_sealed).unwrap();
+        assert_eq!(confirm_opened, v.gmail_confirm_plaintext.as_bytes());
+        let confirm_json: serde_json::Value =
+            serde_json::from_str(&v.gmail_confirm_plaintext).unwrap();
+        assert_eq!(confirm_json["kind"], "gmail_confirm");
+        assert!(confirm_json["code"].is_string() || confirm_json["code"].is_null());
+        assert!(confirm_json["link"].is_string() || confirm_json["link"].is_null());
+        assert!(confirm_json["requester"].is_string() || confirm_json["requester"].is_null());
+        assert!(confirm_json["sentAt"].is_u64());
     }
 
     /// Known answers pinned before the x25519-dalek 3 / hkdf 0.13 / aes-gcm

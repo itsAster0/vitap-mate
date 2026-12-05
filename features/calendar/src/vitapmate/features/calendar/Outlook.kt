@@ -21,7 +21,7 @@ fun Outlook(cal: AcademicCalendar, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
     val tones = AppTheme.tones
     val days = if (cal.daysLeft == 0) "No class days left" else "${cal.daysLeft} class ${if (cal.daysLeft == 1) "day" else "days"} left"
-    val said = days + (cal.nextHoliday?.let { h -> " · Next holiday ${formatDay(h.day, "EEE d MMM")}" + if (h.title != "Holiday") ", ${h.title}" else "" } ?: "")
+    val said = days + (cal.nextHoliday?.let { h -> " · Next holiday ${formatDay(h.day, "EEE d MMM")}" + if (h.named) ", ${h.title}" else "" } ?: "")
     val label = MaterialTheme.typography.labelMediumSemiBold
     val tile = MaterialTheme.shapes.extraSmall
     Row(
@@ -53,7 +53,7 @@ fun Outlook(cal: AcademicCalendar, modifier: Modifier = Modifier) {
                     style = MaterialTheme.typography.titleLargeEmphasized.nums(fontSize = 19.sp, fontWeight = FontWeight.ExtraBold),
                     color = scheme.onSurface,
                 )
-                if (h.title != "Holiday") {
+                if (h.named) {
                     Text(h.title, Modifier.padding(top = 2.dp), style = MaterialTheme.typography.bodyMedium, color = right.onSubtle)
                 }
             }

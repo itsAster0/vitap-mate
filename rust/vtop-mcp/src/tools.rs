@@ -14,10 +14,12 @@ use rmcp::model::{
 use rmcp::{ServerHandler, prompt_handler, schemars, tool, tool_handler, tool_router};
 use serde::{Deserialize, Serialize};
 use vtop_analytics::biometric::{validate_range, vtop_date};
+use vtop_analytics::outing::OutingKind;
+use vtop_analytics::profile::is_secret as is_secret_profile_label;
 use vtop_analytics::records::Semester;
 use vtop_client::client::CourseFile;
 use vtop_client::course_pages::plain_id;
-use vtop_client::dates::day_number;
+use vtop_client::http::cookie_pairs;
 use vtop_client::inputs::{BiometricDate, CourseFilePath, CourseId, CourseType, SemesterId};
 use vtop_client::spec::{self, PageSpec, Query};
 use vtop_client::types::StudentProfile;
@@ -170,12 +172,7 @@ pub fn mark_current(
 /// A session as browser cookies (Playwright and Puppeteer take this shape)
 /// and as a Cookie header.
 pub fn browser_session(cookie_header: &str) -> serde_json::Value {
-    let pairs: Vec<(&str, &str)> = cookie_header
-        .split(';')
-        .filter_map(|part| part.trim().split_once('='))
-        .map(|(name, value)| (name.trim(), value.trim()))
-        .filter(|(name, _)| !name.is_empty())
-        .collect();
+    let pairs = cookie_pairs(cookie_header);
     let cookies: Vec<_> = pairs
         .iter()
         .map(|(name, value)| {
@@ -220,25 +217,12 @@ pub(crate) fn input<T>(parsed: VtopResult<T>) -> Result<T, CallToolResult> {
 /// third bigger, and few agents read more.
 const MAX_FILE_BYTES: usize = 10 * 1024 * 1024;
 
-fn biometric_day(date: &BiometricDate) -> i32 {
-    let mut parts = date
-        .as_str()
-        .split('/')
-        .map(|part| part.parse().unwrap_or(1));
-    let (day, month, year) = (
-        parts.next().unwrap_or(1),
-        parts.next().unwrap_or(1),
-        parts.next().unwrap_or(1970),
-    );
-    day_number(day, month, year) as i32
-}
-
 /// Every day from `from` to `to`, both included; at most
 /// [`vtop_analytics::biometric::MAX_RANGE_DAYS`].
 pub fn biometric_days(from: &str, to: &str) -> VtopResult<Vec<BiometricDate>> {
     let (first, last) = (
-        biometric_day(&BiometricDate::parse(from)?),
-        biometric_day(&BiometricDate::parse(to)?),
+        BiometricDate::parse(from)?.day_number() as i32,
+        BiometricDate::parse(to)?.day_number() as i32,
     );
     validate_range(first, last)?
         .map(|day| BiometricDate::parse(&vtop_date(day)))
@@ -674,8 +658,7 @@ fn for_agent(mut profile: StudentProfile) -> StudentProfile {
         .flat_map(|section| &mut section.groups)
         .flat_map(|group| &mut group.fields)
     {
-        let label = field.label.to_ascii_uppercase();
-        if label.contains("AADHAR") || label.contains("AADHAAR") {
+        if is_secret_profile_label(&field.label) {
             let digits = field.value.chars().filter(char::is_ascii_digit).count();
             if digits > 4 {
                 let tail: String = field
@@ -894,7 +877,26 @@ impl VtopTools {
             client
                 .fetch(&spec::GENERAL_OUTING, &Query::NONE)
                 .await
-                .map(|data| analytics::enrich_general_outing(data, now))
+                .map(|data| analytics::enrich_general_outing(OutingKind::General, data, now))
+        })
+        .await
+    }
+
+    #[tool(
+        description = "Vacation request (a longer leave, applied for any day ahead with no 24 h notice; the stay is capped at max_days_away days counting both ends): raw form state, student info and records, plus the same precomputed analytics as get_general_outing.",
+        annotations(read_only_hint = true)
+    )]
+    async fn get_vacation_outing(
+        &self,
+        Parameters(_): Parameters<NoArgs>,
+        Extension(parts): Extension<Parts>,
+    ) -> CallToolResult {
+        let now = now_unix() as i64;
+        self.fetch(&parts, |client| async move {
+            client
+                .fetch(&spec::VACATION_OUTING, &Query::NONE)
+                .await
+                .map(|data| analytics::enrich_general_outing(OutingKind::Vacation, data, now))
         })
         .await
     }
@@ -978,7 +980,7 @@ Access to one VIT-AP student's VTOP data. Every tool is read-only except get_ses
 which hands over a live login for a browser: use it only for pages the other tools do \
 not cover, act only as the student asked, confirm before submitting anything, and never \
 show the cookies. It needs the student's permission on this access key (whoami shows \
-session); without it it answers session_off, and the student can turn it on in the app; and apply_general_outing, apply_weekend_outing and cancel_outing, \
+session); without it it answers session_off, and the student can turn it on in the app; and apply_general_outing, apply_vacation_outing, apply_weekend_outing and cancel_outing, \
 which change the student's outing requests. Those take two calls: the first only checks \
 the request and returns it with a confirmation code. Show the student that request and \
 send the code back only after they say yes; never confirm on their behalf. They also need \
@@ -1038,11 +1040,12 @@ and mobile, and the messages they sent this week. get_profile has the student's 
 own details, addresses, parents, school before VIT and hostel room; share only what \
 the student asks for, and do not repeat personal details (date of birth, family, \
 religion, caste, income) unless asked.
-- Outings: a general outing is a leave; a weekend outing means going out in the \
-morning and returning by night. There is no fixed limit on outings. Outing dates are \
-DD-Mon-YYYY (11-Oct-2026) and general outing times 24-hour HH:MM. A weekend outing's \
-place and time_slot are option values from get_weekend_outing. Once a request is \
-accepted, its pass_id gives the PDF pass through get_outing_pass.
+- Outings: a general outing is a short leave (up to 15 days, 24 h notice); a vacation request is a \
+longer leave (up to 30 days, no 24 h notice); a weekend outing means going out in the morning and \
+returning by night. There is no fixed limit on outings. Outing dates are DD-Mon-YYYY (11-Oct-2026) \
+and general/vacation times 24-hour HH:MM. A weekend outing's place and time_slot are option values \
+from get_weekend_outing. Once a request is accepted, its pass_id gives the PDF pass through \
+get_outing_pass.
 - Files: get_course_file takes a path from get_course_detail (a lecture's materials, \
 syllabus_path, all_materials_path) and returns the file as an embedded resource; \
 get_course_plan gives the course plan sheet.

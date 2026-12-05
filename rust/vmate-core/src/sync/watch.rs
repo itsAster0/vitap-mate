@@ -77,7 +77,7 @@ macro_rules! row {
 
 /// The page watch, sync and sweep read and fetch each page through here.
 #[rustfmt::skip]
-const ROWS: [PageRow; 13] = [
+const ROWS: [PageRow; 14] = [
     row!(Some((spec::ATTENDANCE.name, "")), Attendance, |c, f, _i|
         c.cached_attendance(f), c.fetch_attendance(f), |v| data(v.updated_at, v.courses.len())),
     row!(None, AttendanceDetail, |c, f, i|
@@ -111,10 +111,13 @@ const ROWS: [PageRow; 13] = [
         |v| data(v.updated_at, v.punches.len())),
     row!(Some((spec::COURSE_PAGE_COURSES.name, "")), CoursePage, |c, f, _i|
         c.cached_course_page(f), c.fetch_course_page(f), |v| data(v.updated_at, v.groups.len())),
+    row!(Some((spec::VACATION_OUTING.name, "vacation")), VacationOuting, |c, f, _i|
+        c.cached_vacation_outing(f), c.fetch_vacation_outing(f),
+        |v| data(v.updated_at, v.requests.len())),
 ];
 
 /// Every [`PageId`] without payload fields (for [`of_spec`] lookup).
-const STATIC_PAGES: [PageId; 13] = [
+const STATIC_PAGES: [PageId; 14] = [
     PageId::Attendance,
     PageId::AttendanceDetail,
     PageId::Timetable,
@@ -128,6 +131,7 @@ const STATIC_PAGES: [PageId; 13] = [
     PageId::WeekendOuting,
     PageId::Biometric,
     PageId::CoursePage,
+    PageId::VacationOuting,
 ];
 
 /// A biometric page's item: its day.
@@ -152,6 +156,7 @@ fn row(page: &PageId) -> Option<&'static PageRow> {
         PageId::WeekendOuting => &ROWS[10],
         PageId::Biometric => &ROWS[11],
         PageId::CoursePage => &ROWS[12],
+        PageId::VacationOuting => &ROWS[13],
         PageId::CoursePageCourse { .. } => return None,
     })
 }

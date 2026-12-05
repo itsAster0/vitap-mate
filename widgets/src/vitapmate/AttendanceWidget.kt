@@ -21,7 +21,9 @@ import vitapmate.data.Settings
 import vitapmate.observability.Log
 
 object AttendanceWidget : GlanceAppWidget() {
-    private class Line(val percent: String, val name: String, val kind: String, val code: String, val advice: String, val safe: Boolean)
+    private class Line(val percent: String, val name: String, val isLab: Boolean, val code: String, val advice: String, val safe: Boolean) {
+        val kind: String get() = if (isLab) "Lab" else "Theory"
+    }
 
     override val sizeMode = SizeMode.Exact
 
@@ -34,9 +36,9 @@ object AttendanceWidget : GlanceAppWidget() {
 
     override suspend fun providePreview(context: Context, widgetCategory: Int) {
         val lines = listOf(
-            Line("71%", "Operating Systems", "Theory", "CSE3003", "Attend 3", false),
-            Line("78%", "Computer Networks", "Lab", "CSE3001", "Don't skip", true),
-            Line("84%", "Data Structures", "Theory", "CSE2001", "Can skip 4", true),
+            Line("71%", "Operating Systems", false, "CSE3003", "Attend 3", false),
+            Line("78%", "Computer Networks", true, "CSE3001", "Don't skip", true),
+            Line("84%", "Data Structures", false, "CSE2001", "Can skip 4", true),
         )
         provideContent { GlanceTheme { Widget(lines) } }
     }
@@ -66,7 +68,7 @@ object AttendanceWidget : GlanceAppWidget() {
                 !it.safe || skips -> it.advice
                 else -> "${it.sessionsAttended}/${it.sessionsHeld}"
             }
-            Line(percent, it.name, if (it.kind == ClassKind.LAB) "Lab" else "Theory", it.code, label, if (insights) it.safe else !it.debarred)
+            Line(percent, it.name, it.kind == ClassKind.LAB, it.code, label, if (insights) it.safe else !it.debarred)
         }
     }
 
@@ -89,7 +91,7 @@ object AttendanceWidget : GlanceAppWidget() {
                 WidgetRow(i, rows.size, edge = false) {
                     Text(l.percent, GlanceModifier.width(44.dp), TextStyle(tone, 12.sp, if (l.safe) FontWeight.Medium else FontWeight.Bold), maxLines = 1)
                     Text(
-                        if (l.kind == "Lab") "${l.name} · Lab" else l.name,
+                        if (l.isLab) "${l.name} · Lab" else l.name,
                         GlanceModifier.defaultWeight(),
                         TextStyle(c.onSurface, 13.5.sp, FontWeight.Medium),
                         maxLines = 1,

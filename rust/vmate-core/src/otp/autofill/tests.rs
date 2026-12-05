@@ -213,7 +213,7 @@ impl Lab {
     }
 
     /// VTOP accepts the next code and confirms the session on `/vtop/content`.
-    fn takes_code(&self) {
+    pub(crate) fn takes_code(&self) {
         self.http.push_vtop(
             200,
             "https://vtop.vitap.ac.in/vtop/validateSecurityOtp",
@@ -253,7 +253,7 @@ impl Lab {
     }
 
     /// The codes sent to VTOP, and how many new codes were asked for.
-    fn sent(&self) -> (Vec<String>, usize) {
+    pub(crate) fn sent(&self) -> (Vec<String>, usize) {
         let seen = self.http.vtop_seen.lock().unwrap();
         let codes = seen
             .iter()

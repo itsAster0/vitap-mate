@@ -103,6 +103,7 @@ pub fn each(visit: &mut impl Visit) {
     visit.page(&COURSE_PAGE_COURSES);
     visit.page(&COURSE_PAGE_CLASSES);
     visit.page(&COURSE_PAGE_DETAIL);
+    visit.page(&VACATION_OUTING);
 }
 
 /// Each spec's name, in [`each`]'s order.
@@ -308,10 +309,9 @@ pub const GENERAL_OUTING: PageSpec<GeneralOutingData> = PageSpec {
     args: &[],
     file: "outing_general.json",
     build: |_| {
-        Ok(one(
-            (),
-            |s, _| outing::list(s, OutingKind::General),
-            |page, _, now| hostel::parse_general_outing(page, now),
+        Ok(outing_list(
+            OutingKind::General,
+            hostel::parse_general_outing,
         ))
     },
 };
@@ -321,10 +321,22 @@ pub const WEEKEND_OUTING: PageSpec<WeekendOutingData> = PageSpec {
     args: &[],
     file: "outing_weekend.json",
     build: |_| {
-        Ok(one(
-            (),
-            |s, _| outing::list(s, OutingKind::Weekend),
-            |page, _, now| hostel::parse_weekend_outing(page, now),
+        Ok(outing_list(
+            OutingKind::Weekend,
+            hostel::parse_weekend_outing,
+        ))
+    },
+};
+
+/// VTOP's "Vacation Request": the general outing's page with longer stays.
+pub const VACATION_OUTING: PageSpec<GeneralOutingData> = PageSpec {
+    name: "vacation_outing",
+    args: &[],
+    file: "outing_vacation.json",
+    build: |_| {
+        Ok(outing_list(
+            OutingKind::Vacation,
+            hostel::parse_vacation_outing,
         ))
     },
 };
@@ -387,6 +399,15 @@ fn one<I: Send + 'static, T: 'static>(
         let request = request(&s, &input);
         Pages::boxed(vec![request], move |found| {
             parse(nth(&found, 0), &input, now)
+        })
+    })
+}
+
+/// An outing list, its request stamped with the time (`x`) as VTOP's page does.
+fn outing_list<T: 'static>(kind: OutingKind, parse: fn(&str, u64) -> T) -> Start<T> {
+    Box::new(move |s, now| {
+        Pages::boxed(vec![outing::list(&s, kind, now)], move |found| {
+            parse(nth(&found, 0), now)
         })
     })
 }

@@ -215,6 +215,33 @@
       "quotedPrintable": false,
       "body": "Your One-Time Password expired. Please request a new one.",
       "expected": null
+    },
+    {
+      "name": "new VTOP HTML with numeric entities inside OTP",
+      "from": "noreply.sdc@vitap.ac.in",
+      "subject": "VTOP Login Verification",
+      "contentType": "text/html",
+      "quotedPrintable": false,
+      "body": "<p>Your One-Time Password</p><span>a=4Fk9&#43;J&#42;N</span><p>Expires in 3 minutes</p>",
+      "expected": "a=4Fk9+J*N"
+    },
+    {
+      "name": "new VTOP HTML comment containing angle bracket and spaced closing style",
+      "from": "noreply.sdc@vitap.ac.in",
+      "subject": "VTOP Login Verification",
+      "contentType": "text/html",
+      "quotedPrintable": false,
+      "body": "<STYLE>.x{color:#112233}</style ><!-- a > Your One-Time Password FAKE123456 --><p>Your One-Time Password</p><span>xK$R4K33fR</span>",
+      "expected": "xK$R4K33fR"
+    },
+    {
+      "name": "alternate Your OTP label with non-digit code",
+      "from": "noreply.sdc@vitap.ac.in",
+      "subject": "VTOP Login Verification",
+      "contentType": "text/plain",
+      "quotedPrintable": false,
+      "body": "Your OTP: jut94h+J*N\r\nExpires in 3 minutes",
+      "expected": "jut94h+J*N"
     }
   ],
   "gmailConfirm": [

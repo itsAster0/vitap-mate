@@ -23,6 +23,10 @@
       "items": [
         "Calendar shows the academic calendar with holidays, exam days and changed working days.",
         "Outing applies for general and weekend outings, cancels them and opens the pass. A request shows as done only after VTOP confirms it.",
+        {
+          "text": "Outing has a Vacation tab for VTOP's vacation requests: apply for any day ahead with no 24 h notice, for up to 30 days away, cancel a pending one and open the pass.",
+          "since": 3002501
+        },
         "Biometric shows when you went in and out on any day.",
         {
           "text": "Mess shows the day's breakfast, lunch, snacks and dinner from your hostel's menu. Share the menu file to the app from any app, check the preview and pick your mess. The app tells you when the month's menu ends.",
@@ -134,8 +138,17 @@
     {
       "version": "3.2.5",
       "code": 3002500,
-      "summary": "3.2.5 redesigns Activity, Changes, Tabs in the bar and Inspector, sharpens change detection for marks and outings, cuts memory use and battery drain, speeds up VTOP loading, and highlights Gmail for OTP auto-fill.",
+      "summary": "3.2.5 adds Vacation outings, redesigns Activity, Changes, Tabs in the bar and Inspector, updates OTP entry and auto-fill for VTOP's new codes, sharpens change detection, cuts memory use and battery drain, and speeds up VTOP loading.",
       "sections": [
+        {
+          "title": "New",
+          "items": [
+            {
+              "text": "Vacation tab in Outing: apply for VTOP's vacation requests up to 30 days ahead with no 24 h notice, cancel pending requests, and open the pass.",
+              "since": 3002501
+            }
+          ]
+        },
         {
           "title": "Improved",
           "items": [
@@ -153,10 +166,12 @@
         {
           "title": "Fixed",
           "items": [
-            "Updated OTP entry, Gmail auto-fill, and mail forwarding for VTOP's new 10-character alphanumeric and symbol OTP emails (while keeping 6-digit codes working).",
-            "Fixed marks and outing change detection cross-matching scores or statuses when VTOP inserts new rows, reorders items, or shifts row numbers.",
+            "Updated OTP entry, submission, Gmail auto-fill, and mail forwarding for VTOP's new alphanumeric and symbol OTP emails (including quoted-printable and HTML entity decoding so codes with =, +, or * stay intact, while keeping 6-digit codes working).",
+            "Fixed marks and outing change detection cross-matching scores or statuses when VTOP inserts new rows, reorders items, or shifts row numbers, and fixed pending warden approvals and declined outings showing the right status.",
+            "Fixed Fetch all live progress showing which page is currently updating.",
             "Eliminated false change alerts from blank VTOP responses, exam schedule rollovers, and spacing differences.",
             "Fixed background sync runs attributing change counts to the wrong run in Activity history.",
+            "Hardened VTOP parsers for timetable, course pages, biometric logs, outing times, and hostel passes, and fixed server sign-in timeout handling.",
             "Restored touch and scroll on screens opened on top of tabs.",
             "Hardened Firebase startup and timer handling."
           ]

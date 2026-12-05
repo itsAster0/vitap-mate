@@ -16,7 +16,7 @@
 //! driver then signs in again and starts a new machine.
 
 use crate::error::{VtopError, VtopResult};
-use crate::http::{Request, Response};
+use crate::http::{Request, Response, vtop_outage_error};
 
 /// What a machine wants next.
 #[derive(Debug)]
@@ -128,25 +128,38 @@ impl<T> Machine for OnePost<T> {
 /// sessions), is [`VtopError::SessionExpired`]. Any other failure status is
 /// [`VtopError::VtopServerError`].
 pub fn signed_page(response: &Response) -> VtopResult<String> {
-    match response.status {
-        504 => {
-            return Err(VtopError::VtopUnavailable(
-                "VTOP took too long to answer".into(),
-            ));
-        }
-        502 | 503 => return Err(VtopError::VtopUnavailable("VTOP is down right now".into())),
-        _ => {}
+    if let Some(error) = vtop_outage_error(response.status) {
+        return Err(error);
     }
     if is_login_url(&response.url) || response.redirect().is_some_and(is_login_url) {
         return Err(VtopError::SessionExpired);
     }
     match response.status {
-        200..=299 => Ok(response.text()),
+        200..=299 => {
+            let html = response.text();
+            if let Some(message) = unavailable_menu_message(&html) {
+                return Err(VtopError::VtopServerError(message));
+            }
+            Ok(html)
+        }
         400..=499 => Err(VtopError::SessionExpired),
         status => Err(VtopError::VtopServerError(format!(
             "VTOP returned HTTP {status}"
         ))),
     }
+}
+
+/// VTOP returns HTTP 200 with a `#msgBox` modal when a menu endpoint moved or
+/// was turned off ("This menu is not available at present!!!"). Failing here
+/// keeps parsers from overwriting cached data with an empty page.
+fn unavailable_menu_message(html: &str) -> Option<String> {
+    if !html.contains("msgBoxInfoText") {
+        return None;
+    }
+    let el =
+        crate::parser::html::find_first(html, |_, attrs| attrs.eq_attr("id", "msgBoxInfoText"))?;
+    let text = crate::parser::word_text(el.inner);
+    (!text.is_empty()).then_some(text)
 }
 
 /// Whether `url` (absolute or a path) is VTOP's login page.
@@ -211,6 +224,25 @@ mod tests {
         assert!(is_login_url("/vtop/login/error"));
         assert!(!is_login_url("https://vtop.example/vtop/content"));
         assert!(!is_login_url("https://login.example/vtop/content"));
+    }
+
+    #[test]
+    fn signed_page_rejects_unavailable_menu_modal() {
+        let response = Response {
+            status: 200,
+            headers: Vec::new(),
+            url: "https://vtop.example/vtop/hostel/StudentGeneralOuting".into(),
+            body: br#"<div class="modal" id="msgBox"><div class="modal-body">
+                <span id="msgBoxInfoText"> This menu is not available at present!!!</span>
+                </div></div>"#
+                .to_vec(),
+        };
+        assert_eq!(
+            signed_page(&response),
+            Err(VtopError::VtopServerError(
+                "This menu is not available at present!!!".into()
+            ))
+        );
     }
 
     #[test]

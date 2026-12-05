@@ -17,7 +17,7 @@ use crate::gmail::GmailAccount;
 /// How long a code stays good, in seconds. Assumed: VTOP's mail and pages don't say.
 pub const OTP_LIFETIME_S: u64 = 180;
 /// Mail from this long before the code was issued counts, for the clocks.
-const SINCE_SLACK_S: u64 = 30;
+pub const SINCE_SLACK_S: u64 = 30;
 /// Between two pulls in the background.
 const PULL_EVERY_MS: u64 = 3_000;
 

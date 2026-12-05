@@ -73,13 +73,10 @@ impl Registration {
             return;
         }
         let code_str = code.trim();
-        let (name_raw, type_raw) = rest.split_once('(').unwrap_or(("", ""));
+        let (name_raw, type_raw) = rest.rsplit_once('(').unwrap_or(("", ""));
         let name_str = name_raw.trim();
         let type_str = type_raw.trim().trim_end_matches(')').trim();
-        let is_lab = type_str
-            .as_bytes()
-            .windows(3)
-            .any(|w| w.eq_ignore_ascii_case(b"lab"));
+        let is_lab = crate::classify_course_type(type_str) == crate::CourseTypeKind::Lab;
         let credits = last_word(credits);
 
         if let Some(entry) = self.by_code.iter_mut().find(|e| e.code == code_str) {
@@ -677,5 +674,14 @@ mod tests {
         assert_eq!(timetable.courses.len(), 2);
         assert_eq!(timetable.courses[0].credits, "3.0");
         assert_eq!(timetable.courses[1].credits, "1.0");
+    }
+
+    #[test]
+    fn timetable_preserves_parentheses_in_course_titles() {
+        let html = "<table><tbody><tr><td>1</td><td>General</td><td>CSE1001 - Programming (Python) (Embedded Theory)</td><td>3 0 0 0 3.0</td><td>-</td><td>Regular</td><td>1</td><td>A1</td><td>Faculty</td><td>Active</td></tr></tbody></table><table><tbody></tbody></table>";
+        let timetable = parse_timetable(html, "AP2026", 0);
+        assert_eq!(timetable.courses.len(), 1);
+        assert_eq!(timetable.courses[0].name, "Programming (Python)");
+        assert_eq!(timetable.courses[0].course_type, "Embedded Theory");
     }
 }

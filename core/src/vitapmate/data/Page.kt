@@ -221,6 +221,7 @@ internal fun PageContent.payload(): Any = when (this) {
     is PageContent.GradeHistory -> data
     is PageContent.Profile -> data
     is PageContent.GeneralOuting -> data
+    is PageContent.VacationOuting -> data
     is PageContent.WeekendOuting -> data
     is PageContent.Biometric -> data
     is PageContent.CoursePage -> data

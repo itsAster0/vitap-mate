@@ -4,7 +4,7 @@
 //! prelogin page without a CAPTCHA, a rejected CAPTCHA answer).
 
 use crate::error::{VtopError, VtopResult};
-use crate::http::{Request, Response, url_encode};
+use crate::http::{Request, Response, url_encode, vtop_outage_error};
 use crate::inputs::RegistrationNumber;
 use crate::machine::{Machine, Step, is_login_url};
 use crate::parser::page;
@@ -217,14 +217,13 @@ impl Machine for Login {
 /// VTOP being down or slow as [`VtopError::VtopUnavailable`], any other
 /// failure status as [`VtopError::VtopServerError`] with `detail`.
 fn check_status(response: &Response, detail: &str) -> VtopResult<()> {
-    match response.status {
-        200..=299 => Ok(()),
-        504 => Err(VtopError::VtopUnavailable(
-            "VTOP took too long to answer".into(),
-        )),
-        502 | 503 => Err(VtopError::VtopUnavailable("VTOP is down right now".into())),
-        _ => Err(VtopError::VtopServerError(detail.to_string())),
+    if (200..=299).contains(&response.status) {
+        return Ok(());
     }
+    if let Some(error) = vtop_outage_error(response.status) {
+        return Err(error);
+    }
+    Err(VtopError::VtopServerError(detail.to_string()))
 }
 
 /// The session check: `/vtop/content`, with `cookie` (a whole `Cookie`

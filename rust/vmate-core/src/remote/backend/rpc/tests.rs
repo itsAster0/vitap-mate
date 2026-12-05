@@ -78,3 +78,13 @@ async fn refresh_refused_with_device_removed_reaches_caller_as_device_removed() 
     assert_eq!(later.server_code(), Some(&ServerCode::Unauthenticated));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn engine_backed_convex_paths_get_engine_timeout() {
+    for path in ["sessions:answer", "account:saveCredentials", "app:login"] {
+        assert!(is_engine_path(path), "{path}");
+    }
+    for path in ["mail:inbox", "keys:list", "vtop:attendance"] {
+        assert!(!is_engine_path(path), "{path}");
+    }
+}

@@ -19,7 +19,7 @@ import androidx.compose.ui.unit.*
 import com.composables.icons.lucide.Check
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.ZoomIn
-import vitapmate.core.displaySizes
+import vitapmate.core.displaySizeChoices
 import vitapmate.ui.ConnectedChoice
 import com.composables.icons.lucide.Moon
 import com.composables.icons.lucide.Smile
@@ -124,16 +124,17 @@ fun AppearanceGroup() {
         )
         GroupSegment(Modifier.testTag("settings.display_size.row")) {
             Label("Display size", Lucide.ZoomIn)
+            val choices = remember { displaySizeChoices() }
             ConnectedChoice(
-                displaySizes().toList(),
-                s.displaySize,
-                onSelect = { size ->
-                    Settings.set(SettingChange.DisplaySize(size))
-                    Log.info("ui.settings", "display size $size")
+                choices,
+                choices.firstOrNull { it.percent == s.displaySize } ?: choices.first(),
+                onSelect = { choice ->
+                    Settings.set(SettingChange.DisplaySize(choice.percent))
+                    Log.info("ui.settings", "display size ${choice.percent}")
                 },
                 tag = "settings.display_size",
-                key = { "$it" },
-                label = { when (it) { 0 -> "System"; 90 -> "Small"; 100 -> "Medium"; else -> "Large" } },
+                key = { "${it.percent}" },
+                label = { it.label },
             )
         }
         GroupSegment {

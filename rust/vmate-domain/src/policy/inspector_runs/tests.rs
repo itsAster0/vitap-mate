@@ -80,9 +80,14 @@ fn route_fallback_from_proxy_to_direct() {
     );
     let [run] = &list[..] else { panic!("{list:?}") };
     assert_eq!(
-        (run.route.as_deref(), run.fallback.as_deref()),
+        (
+            run.route.as_deref(),
+            run.route_kind,
+            run.fallback.as_deref()
+        ),
         (
             Some("Direct"),
+            Some(Route::Direct),
             Some("Data saver failed — switched to Direct")
         )
     );
@@ -93,6 +98,7 @@ fn route_fallback_from_proxy_to_direct() {
         [PageHit {
             name: "Timetable".into(),
             status: "200".into(),
+            ok: true,
             ms: Some(120)
         }]
     );

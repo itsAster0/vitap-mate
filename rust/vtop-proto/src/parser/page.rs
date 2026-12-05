@@ -7,19 +7,48 @@ use super::word_text;
 const CAPTCHA_CLASSES: [&str; 4] = ["form-control", "img-fluid", "bg-light", "border-0"];
 const ALERT_CLASSES: [&str; 2] = ["text-danger", "text-center"];
 
-/// Reads `var <name> = "<value>"` (either quote style) out of inline script.
+/// Reads `var`/`let`/`const <name> = "<value>"` (either quote style) out of inline script,
+/// requiring exact identifier boundaries so `id` never matches `identity`.
 pub fn extract_javascript_var(page: &str, name: &str) -> Option<String> {
-    let marker = format!("var {name}");
-    let after_marker = page.split(&marker).nth(1)?;
-    let after_equals = after_marker.split_once('=')?.1.trim_start();
-    let quote = after_equals.chars().next()?;
-    if quote != '"' && quote != '\'' {
-        return None;
+    let is_ident = |b: u8| b.is_ascii_alphanumeric() || b == b'_' || b == b'$';
+    let bytes = page.as_bytes();
+    for keyword in ["var", "let", "const"] {
+        let mut offset = 0;
+        while let Some(rel) = page.get(offset..).and_then(|s| s.find(keyword)) {
+            let kw_start = offset + rel;
+            let kw_end = kw_start + keyword.len();
+            offset = kw_end;
+            if kw_start > 0 && bytes.get(kw_start - 1).copied().is_some_and(is_ident) {
+                continue;
+            }
+            let Some(after_kw) = page.get(kw_end..) else {
+                break;
+            };
+            if !after_kw.starts_with(char::is_whitespace) {
+                continue;
+            }
+            let Some(after_name) = after_kw.trim_start().strip_prefix(name) else {
+                continue;
+            };
+            if after_name.as_bytes().first().copied().is_some_and(is_ident) {
+                continue;
+            }
+            let Some(after_eq) = after_name.trim_start().strip_prefix('=') else {
+                continue;
+            };
+            let after_eq = after_eq.trim_start();
+            let Some(quote) = after_eq.chars().next() else {
+                continue;
+            };
+            if quote != '"' && quote != '\'' {
+                continue;
+            }
+            if let Some((value, _)) = after_eq.get(quote.len_utf8()..)?.split_once(quote) {
+                return Some(value.to_string());
+            }
+        }
     }
-    after_equals
-        .get(quote.len_utf8()..)?
-        .split_once(quote)
-        .map(|(value, _)| value.to_string())
+    None
 }
 
 pub fn extract_csrf_token(page: &str) -> Option<String> {
@@ -85,19 +114,25 @@ pub fn extract_session_fields(page: &str) -> (Option<String>, Option<String>) {
 }
 
 /// The `data:image/...;base64,...` CAPTCHA source on the prelogin page.
+/// Prefers the Bootstrap CAPTCHA classes and falls back to any inline `data:image/` base64 `<img>`.
 pub fn extract_captcha_data(page: &str) -> Option<String> {
+    let mut fallback = None;
     for tok in Tags::new(page) {
         if let Tag::Start { name, attrs, .. } = tok
             && name.eq_ignore_ascii_case("img")
-            && attrs.has_all_classes(&CAPTCHA_CLASSES)
+            && let Some(src) = attrs.get("src")
+            && src.starts_with("data:image/")
+            && src.contains("base64,")
         {
-            return attrs
-                .get("src")
-                .filter(|src| src.contains("base64,"))
-                .map(|src| src.into_owned());
+            if attrs.has_all_classes(&CAPTCHA_CLASSES) {
+                return Some(src.into_owned());
+            }
+            if fallback.is_none() {
+                fallback = Some(src.into_owned());
+            }
         }
     }
-    None
+    fallback
 }
 
 /// Text of the red alert banner on the login page, whitespace-collapsed.
@@ -128,7 +163,7 @@ pub fn is_invalid_credentials_response(page: &str) -> bool {
 
 pub fn is_security_otp_required_response(page: &str) -> bool {
     page.to_lowercase()
-        .contains("otp sent to your registered email.")
+        .contains("otp sent to your registered email")
 }
 
 #[cfg(test)]
@@ -161,6 +196,14 @@ mod tests {
             extract_registration_number(r#"<script>var id = "22BCE0002";</script>"#).as_deref(),
             Some("22BCE0002")
         );
+        assert_eq!(
+            extract_javascript_var(
+                r#"<script>let identity = "wrong"; const id = '22BCE0003';</script>"#,
+                "id"
+            )
+            .as_deref(),
+            Some("22BCE0003")
+        );
     }
 
     #[test]
@@ -181,6 +224,11 @@ mod tests {
         );
         let remote = r#"<img class="form-control img-fluid bg-light border-0" src="/captcha.jpg">"#;
         assert_eq!(extract_captcha_data(remote), None);
+        let fallback = r#"<form><img class="captcha" src="data:image/png;base64,BBBB"></form>"#;
+        assert_eq!(
+            extract_captcha_data(fallback).as_deref(),
+            Some("data:image/png;base64,BBBB")
+        );
     }
 
     #[test]
@@ -192,6 +240,9 @@ mod tests {
         assert!(!is_invalid_credentials_response("<p></p>"));
         assert!(is_security_otp_required_response(
             "<p>OTP sent to your registered email.</p>"
+        ));
+        assert!(is_security_otp_required_response(
+            "<p>OTP sent to your registered email</p>"
         ));
         assert_eq!(
             login_page_error("<p></p>"),

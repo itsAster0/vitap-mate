@@ -45,7 +45,7 @@ fun FreeDayCard(
         else -> "Free day"
     }
     val eyebrow = when (mark) {
-        CalendarMark.HOLIDAY -> if (title == "Holiday") null else "Holiday"
+        CalendarMark.HOLIDAY -> if (d.day.named) "Holiday" else null
         CalendarMark.EXAM -> if (exam != null) listOfNotNull(exam.name, exam.start?.let { clock(it, h24) }).joinToString(" · ") else "Exam · no classes"
         null -> null
         else -> "No classes"

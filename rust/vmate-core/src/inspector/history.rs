@@ -121,6 +121,7 @@ impl From<StoredRun> for Run {
                         .into_iter()
                         .map(|hit| PageHit {
                             name: hit.name,
+                            ok: PageHit::is_ok_status(&hit.status),
                             status: hit.status,
                             ms: hit.ms,
                         })
@@ -129,6 +130,7 @@ impl From<StoredRun> for Run {
                 })
                 .collect(),
             route: stored.route,
+            route_kind: None,
             fallback: stored.fallback,
             live: false,
             running: false,
@@ -136,6 +138,7 @@ impl From<StoredRun> for Run {
             failed: false,
             end_t: None,
             quiet: false,
+            is_background_sync: false,
             kind: RunKind::User,
         }
         .derive()

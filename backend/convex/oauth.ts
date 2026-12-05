@@ -9,10 +9,10 @@ import type { Doc } from "./_generated/dataModel";
 import { type QueryCtx, internalMutation, internalQuery } from "./_generated/server";
 import { toBase64Url } from "./lib/base64";
 import { hashesEqual, sha256 } from "./lib/crypto";
+import { REQUEST_TTL_SECS } from "./lib/oauthPage";
 import { now } from "./lib/util";
 
-/** How long the authorize page waits for the app. */
-export const REQUEST_TTL_SECS = 600;
+export { REQUEST_TTL_SECS };
 /** How long a code from `/authorize` may be swapped at `/token`. */
 export const GRANT_TTL_SECS = 60;
 export const MAX_CLIENTS = 2000;

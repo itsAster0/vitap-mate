@@ -90,7 +90,7 @@ if (mentor) {
   mentor.messages = [];
 }
 
-for (const name of ["general_outing", "weekend_outing"]) {
+for (const name of ["general_outing", "vacation_outing", "weekend_outing"]) {
   const student = (pages[name] as Obj | undefined)?.student as Obj | null | undefined;
   if (!student) continue;
   keep(student.application_no);
@@ -103,7 +103,7 @@ for (const name of ["general_outing", "weekend_outing"]) {
 
 // Why the student went out says too much (a doctor's visit): ordinary reasons instead.
 const PURPOSES = ["Shopping", "Movie", "Visiting family", "Going home"];
-for (const name of ["general_outing", "weekend_outing"]) {
+for (const name of ["general_outing", "vacation_outing", "weekend_outing"]) {
   const records = (pages[name] as Obj | undefined)?.records as Obj[] | undefined;
   records?.forEach((r, i) => (r.purpose = PURPOSES[i % PURPOSES.length]));
 }

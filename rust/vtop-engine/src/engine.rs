@@ -8,10 +8,8 @@
 //! Convex sends it back with the code when the mail comes.
 //!
 //! Routes (`Authorization: Bearer $INTERNAL_TOKEN`):
-//! `POST /engine/session`, `/engine/seal`, `/engine/login`, `/engine/fetch`
-//! and `/engine/fetch-batch` (in `fetch`),
-//! [`MAIL_OWNER`](vmate_shared::engine::MAIL_OWNER) (whose a session is, as
-//! an owner hash) and [`OWNER_HASH`] (a proved regno's owner hash).
+//! `POST /engine/session`, `/engine/seal`, `/engine/login`, `/engine/mcp/evict`
+//! and [`OWNER_HASH`](vmate_shared::engine::OWNER_HASH) (a proved regno's owner hash).
 
 use std::sync::Arc;
 
@@ -24,8 +22,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use vmate_shared::account::account_id;
 use vmate_shared::engine::{
-    GmailGrant, LoginOutcome, McpEvict, OtpMethod, SealVault, SealedVault, SessionCheck,
-    SessionChecked, SessionStatus,
+    GmailGrant, LoginOutcome, LoginStep, LoginStepped, McpEvict, OtpMethod, OwnerHashRequest,
+    OwnerHashResponse, SealVault, SealedVault, SessionCheck, SessionChecked, SessionStatus,
 };
 use vmate_shared::mailbox::owner_hash;
 use vmate_shared::tokens;
@@ -200,23 +198,6 @@ pub async fn seal(
     Ok(Json(SealedVault { sealed_vault }).into_response())
 }
 
-/// One step of a sign-in with saved credentials: the first (`sealed_vault`,
-/// and whether the student has a forwarding address), or the next with the
-/// mailed `otp` (`sealed_state` from [`LoginStepped::OtpNeeded`]). No `Debug`.
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct LoginStep {
-    account: String,
-    #[serde(default)]
-    sealed_vault: Option<String>,
-    #[serde(default)]
-    forwarding: bool,
-    #[serde(default)]
-    sealed_state: Option<String>,
-    #[serde(default)]
-    otp: Option<String>,
-}
-
 /// Parsed [`LoginStep`]: either the first step with a sealed vault, or a resumed step with a
 /// mailed OTP and sealed pending state. No `Debug`.
 enum LoginCommand {
@@ -249,66 +230,11 @@ impl TryFrom<LoginStep> for LoginCommand {
             (None, None, Some(sealed_vault)) => Ok(Self::Start {
                 account,
                 sealed_vault,
-                forwarding: step.forwarding,
+                forwarding: step.forwarding.unwrap_or(false),
             }),
             _ => Err(bad_request(
                 "sealedVault, or sealedState and otp, are required.",
             )),
-        }
-    }
-}
-
-/// Wire format of `POST /engine/login` (matches `backend/convex/logins.ts`'s `steppedValidator`).
-/// Internally tagged by `status` — never `#[serde(untagged)]`. No `Debug`: `Ok` holds cookies.
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "status", rename_all = "snake_case")]
-pub enum LoginStepped {
-    #[serde(rename_all = "camelCase")]
-    Ok {
-        cookies: String,
-        sealed_session: String,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        csrf_token: Option<String>,
-    },
-    InvalidCredentials,
-    VaultUnusable,
-    ForwardingRequired,
-    #[serde(rename_all = "camelCase")]
-    GmailRevoked {
-        sealed_vault: String,
-    },
-    #[serde(rename_all = "camelCase")]
-    Failed {
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        code: Option<String>,
-        reason: String,
-    },
-    #[serde(rename_all = "camelCase")]
-    OtpNeeded {
-        /// [`Pending`], sealed to the account.
-        sealed_state: String,
-        /// Only mail sent from then on (unix seconds) can hold the code.
-        since: u64,
-    },
-}
-
-impl From<LoginOutcome> for LoginStepped {
-    fn from(outcome: LoginOutcome) -> Self {
-        match outcome {
-            LoginOutcome::Ok {
-                cookies,
-                sealed_session,
-                csrf_token,
-            } => Self::Ok {
-                cookies,
-                sealed_session,
-                csrf_token,
-            },
-            LoginOutcome::InvalidCredentials => Self::InvalidCredentials,
-            LoginOutcome::VaultUnusable => Self::VaultUnusable,
-            LoginOutcome::ForwardingRequired => Self::ForwardingRequired,
-            LoginOutcome::GmailRevoked { sealed_vault } => Self::GmailRevoked { sealed_vault },
-            LoginOutcome::Failed { code, reason } => Self::Failed { code, reason },
         }
     }
 }
@@ -531,21 +457,13 @@ pub async fn mcp_evict(
     Ok(Json(json!({ "evicted": evicted })).into_response())
 }
 
-/// Convex: the owner hash of a regno the verifier (`vtop-verifier`) proved, `{registrationNumber}`
-/// → `{ownerHash}`. Convex never holds `VAULT_KEY`, which keys the hash and seals the vaults.
-pub const OWNER_HASH: &str = "/engine/owner-hash";
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct OwnerHashBody {
-    registration_number: String,
-}
-
-/// `POST` [`OWNER_HASH`].
+/// `POST` [`OWNER_HASH`](vmate_shared::engine::OWNER_HASH): the owner hash of a regno the
+/// verifier (`vtop-verifier`) proved, `{registrationNumber}` → `{ownerHash}`. Convex never
+/// holds `VAULT_KEY`, which keys the hash and seals the vaults.
 pub async fn owner_hash_of(
     State(state): State<Arc<AppState>>,
     headers: HeaderMap,
-    body: Result<Json<OwnerHashBody>, JsonRejection>,
+    body: Result<Json<OwnerHashRequest>, JsonRejection>,
 ) -> Result<Response, ApiError> {
     require_secret(&state, &headers)?;
     let Json(body) = body.map_err(|_| bad_request("Invalid JSON body."))?;
@@ -553,55 +471,10 @@ pub async fn owner_hash_of(
     if account.is_empty() || account.len() > 20 {
         return Err(bad_request("registrationNumber is required."));
     }
-    Ok(Json(json!({ "ownerHash": owner_hash(&state.config.vault_key, &account) })).into_response())
-}
-
-#[derive(Deserialize)]
-pub struct SessionBody {
-    #[serde(default)]
-    cookies: String,
-}
-
-/// Whose a live session is, as the owner hash the edge files forwarding
-/// addresses under, and the registration number (the edge's account tokens
-/// name it). The session is used for this check only.
-pub async fn owner_check(
-    State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
-    body: Result<Json<SessionBody>, JsonRejection>,
-) -> Result<Response, ApiError> {
-    require_secret(&state, &headers)?;
-    let Json(body) = body.map_err(|_| bad_request("Invalid JSON body."))?;
-    if body.cookies.trim().is_empty() {
-        return Err(bad_request("session.cookies is required."));
-    }
-    match state
-        .verifier
-        .registration_number(&cookies_only(&body.cookies))
-        .await
-    {
-        Ok(account) => {
-            let account = account_id(&account);
-            Ok(Json(json!({
-                "ownerHash": owner_hash(&state.config.vault_key, &account),
-                "registrationNumber": account,
-            }))
-            .into_response())
-        }
-        Err(VerifyError::Expired) => Err(ApiError::new(
-            StatusCode::UNAUTHORIZED,
-            "session_invalid",
-            "VTOP does not accept this session; sign in again.",
-        )),
-        Err(VerifyError::Unavailable(reason)) => {
-            tracing::info!("engine: owner check: {reason}");
-            Err(ApiError::new(
-                StatusCode::SERVICE_UNAVAILABLE,
-                "vtop_unreachable",
-                "VTOP is unreachable; try again.",
-            ))
-        }
-    }
+    Ok(Json(OwnerHashResponse {
+        owner_hash: owner_hash(&state.config.vault_key, &account),
+    })
+    .into_response())
 }
 
 #[cfg(test)]

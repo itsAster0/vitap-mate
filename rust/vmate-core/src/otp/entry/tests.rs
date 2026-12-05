@@ -304,3 +304,20 @@ fn concurrent_and_reentrant_apply_delivers_views_in_strict_transition_order() {
         vec![(LIFETIME_S - 1, false), (0, true)]
     );
 }
+
+#[tokio::test]
+async fn submit_accepts_ten_char_symbol_otp() {
+    let lab = Lab::new("sheet-symbol-otp").await;
+    lab.takes_code();
+    let (entry, _steps, _every) = sheet(&lab);
+    let accepted = entry
+        .submit(lab.core.clone(), "test.submit".into(), "jut94h+J*N".into())
+        .await
+        .unwrap();
+    assert!(accepted);
+    assert!(entry.view().done);
+    assert_eq!(lab.sent(), (vec!["jut94h+J*N".to_owned()], 0));
+    assert!(otp_code_is_valid(" jut94h+J*N ".into()));
+    assert!(!otp_code_is_valid("123".into()));
+    assert_eq!(otp_code_max_len(), 64);
+}

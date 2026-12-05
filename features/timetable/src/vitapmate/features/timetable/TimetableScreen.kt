@@ -12,7 +12,6 @@ import com.composables.icons.lucide.Lucide
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import vitapmate.core.AttendanceCourse
 import vitapmate.core.ClassDay
 import vitapmate.core.DayClass
 import vitapmate.core.PageId
@@ -22,6 +21,7 @@ import vitapmate.data.Histories
 import vitapmate.data.AppCore
 import vitapmate.data.SemesterChoice
 import vitapmate.data.Settings
+import vitapmate.data.TimetableExtraData
 import vitapmate.data.TimetablePrefetch
 import vitapmate.core.TimetableViewMode
 import vitapmate.data.clockShiftMin
@@ -41,10 +41,6 @@ import vitapmate.ui.mondayOf
 import vitapmate.ui.rememberNow
 import vitapmate.data.attempt
 import vitapmate.data.orNull
-
-private const val WINDOW = 42
-
-private class Extra(val days: List<TimetableDay>, val attendance: List<AttendanceCourse>)
 
 @Composable
 fun TimetableScreen() {
@@ -96,10 +92,10 @@ private fun TimetableContent(tt: Timetable) {
     var histories by remember { mutableIntStateOf(0) }
     LaunchedEffect(tt.semesterId, tt.slots, semester, today, calendars, insights, freshnessChecked) {
         if (!freshnessChecked) return@LaunchedEffect
-        if (insights && Settings.current.autoRefresh && Histories.sync("timetable", tt.semesterId) { c, id -> c.staleAttendanceDetails(id, mondayOf(today), WINDOW) } > 0) histories++
+        if (insights && Settings.current.autoRefresh && Histories.sync("timetable", tt.semesterId) { c, id -> c.staleAttendanceDetails(id, mondayOf(today), TimetablePrefetch.WINDOW) } > 0) histories++
     }
     val initialExtra = remember {
-        if (insights) TimetablePrefetch.takeIfReady(mondayOf(today))?.let { Extra(it.days, it.attendance) }
+        if (insights) TimetablePrefetch.takeIfReady(mondayOf(today))
         else {
             TimetablePrefetch.clear()
             null
@@ -117,11 +113,7 @@ private fun TimetableContent(tt: Timetable) {
             return@LaunchedEffect
         }
         val prefetched = if (insights) TimetablePrefetch.consume(mondayOf(today)) else null
-        extra = if (prefetched != null) {
-            Extra(prefetched.days, prefetched.attendance)
-        } else {
-            flow("timetable.days") { id -> withContext(Dispatchers.IO) { loadExtra(id, tt, today, insights) } }
-        }
+        extra = prefetched ?: flow("timetable.days") { id -> withContext(Dispatchers.IO) { loadExtra(id, tt, today, insights) } }
     }
     val h24 = is24Hour()
     val mode = timetableViewMode()
@@ -211,16 +203,16 @@ private fun TimetableContent(tt: Timetable) {
     }
 }
 
-private suspend fun loadExtra(flow: String, tt: Timetable, today: Int, insights: Boolean): Extra {
+private suspend fun loadExtra(flow: String, tt: Timetable, today: Int, insights: Boolean): TimetableExtraData {
     val from = mondayOf(today)
-    fun bareDays() = (0 until WINDOW).map { i ->
+    fun bareDays() = (0 until TimetablePrefetch.WINDOW).map { i ->
         val d = from + i
-        TimetableDay(d, tt.slots.filter { it.day + 1 == isoWeekday(d) }.map { DayClass(it, ClassDay.HELD, false, null) }, null, null, true, false, emptyList(), 0, null)
+        TimetableDay(d, tt.slots.filter { it.day + 1 == isoWeekday(d) }.map { DayClass(it, ClassDay.HELD, false, null) }, null, null, false, false, true, false, emptyList(), 0, null)
     }
-    if (!insights) return Extra(bareDays(), emptyList())
-    val core = orNull { AppCore.await() } ?: return Extra(bareDays(), emptyList())
+    if (!insights) return TimetableExtraData(bareDays(), emptyList())
+    val core = orNull { AppCore.await() } ?: return TimetableExtraData(bareDays(), emptyList())
     val days = attempt {
-        core.timetableDays(flow, from, WINDOW).takeIf { it.size >= 14 } ?: error("only some days")
+        core.timetableDays(flow, from, TimetablePrefetch.WINDOW).takeIf { it.size >= TimetablePrefetch.MIN_DAYS } ?: error("only some days")
     }.getOrElse { e ->
         Log.warn("ui.timetable", "agenda days unavailable, timetable only", flow, mapOf("error" to e.toString().take(200)))
         bareDays()
@@ -244,5 +236,5 @@ private suspend fun loadExtra(flow: String, tt: Timetable, today: Int, insights:
             "clock_shift_min" to "$clockShiftMin",
         ),
     )
-    return Extra(days, attendance)
+    return TimetableExtraData(days, attendance)
 }

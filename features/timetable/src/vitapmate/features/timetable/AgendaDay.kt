@@ -58,9 +58,11 @@ class AgendaDay(val day: TimetableDay, today: Int, val minuteNow: Int) {
         dayOff != null -> dayOff.title
         day.mark == null || day.mark == CalendarMark.CLASSES ||
             (day.mark == CalendarMark.LAB_FAT && labFats.isEmpty()) ||
-            day.title in setOf("Holiday", "No instructional day") -> null
+            !day.named -> null
         else -> day.title
     }
+
+    val noteIsLabFat: Boolean = day.isLabFat && note != null && note == day.title
 
     private val gaps = schedule.zipWithNext { a, b -> b.slot.start - a.slot.end }
 

@@ -10,8 +10,6 @@ import vitapmate.data.PdfTable
 import vitapmate.data.SemesterChoice
 import vitapmate.ui.clock
 
-private val DAYS = listOf("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
-
 internal suspend fun timetablePdf(context: Context, flow: String): File? {
     val tt = AppCore.await().cachedTimetable(flow)?.takeIf { it.slots.isNotEmpty() } ?: return null
     val h24 = DateFormat.is24HourFormat(context)
@@ -22,7 +20,7 @@ internal suspend fun timetablePdf(context: Context, flow: String): File? {
         listOfNotNull(SemesterChoice.semesters?.items?.firstOrNull { it.id == tt.semesterId }?.name, "Times are India time (IST)"),
         tt.slots.groupBy { it.day }.toSortedMap().map { (day, slots) ->
             PdfTable(
-                DAYS.getOrElse(day) { "Day ${day + 1}" },
+                WEEKDAYS.getOrElse(day) { "Day ${day + 1}" },
                 listOf("TIME", "COURSE", "CODE", "SLOT", "ROOM", "FACULTY"),
                 listOf(2.7f, 3.8f, 1.2f, 1.1f, 1.5f, 2.4f),
                 slots.sortedBy { it.start }.map { s ->

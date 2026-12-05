@@ -1,27 +1,30 @@
 package vitapmate
 
-import androidx.compose.animation.core.*
-import androidx.compose.foundation.border
-import androidx.compose.foundation.gestures.*
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.BasicText
-import androidx.compose.material3.*
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.runtime.*
-import androidx.compose.ui.*
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.*
-import androidx.compose.ui.graphics.*
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.input.nestedscroll.*
-import androidx.compose.ui.input.pointer.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.*
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.*
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Velocity
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
@@ -29,10 +32,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import vitapmate.ui.Feature
+import vitapmate.ui.FloatingNavBar
+import vitapmate.ui.FloatingNavBarPad
 import vitapmate.ui.rememberHaptics
-
-private val BarHeight = 62.dp
-private val BarPad = 5.dp
 
 @Stable
 class NavBarScrollState(private val scope: CoroutineScope) {
@@ -89,8 +91,6 @@ fun NavBar(
     modifier: Modifier = Modifier,
 ) {
     if (tabs.isEmpty()) return
-    val scheme = MaterialTheme.colorScheme
-    val dark = scheme.surface.luminance() < 0.5f
     val haptics = rememberHaptics()
     val scope = rememberCoroutineScope()
 
@@ -113,294 +113,133 @@ fun NavBar(
         label = "nav.dragLift",
     )
 
-    val maxWidth = (tabs.size * 94).dp.coerceIn(216.dp, 388.dp)
-
-    val barBg = scheme.surfaceContainerHigh.copy(alpha = if (dark) 0.96f else 0.97f)
-    val barRim = scheme.outlineVariant.copy(alpha = if (dark) 0.55f else 0.65f)
-    val restPillFill = if (dark) scheme.onSurface.copy(alpha = 0.13f) else scheme.primaryContainer.copy(alpha = 0.72f)
-    val restPillRim = if (dark) scheme.onSurface.copy(alpha = 0.10f) else scheme.primary.copy(alpha = 0.16f)
-    val glassRim = if (dark) scheme.onSurface.copy(alpha = 0.42f) else scheme.primary.copy(alpha = 0.52f)
-    val activeTint = if (dark) scheme.onSurface else scheme.onPrimaryContainer
-    val inactiveTint = scheme.onSurfaceVariant
-
-    Surface(
+    FloatingNavBar(
+        tabs = tabs,
+        position = position,
         modifier = modifier
-            .padding(horizontal = 12.dp)
-            .widthIn(max = maxWidth)
-            .fillMaxWidth()
-            .height(BarHeight)
             .graphicsLayer { translationY = scroll.offset }
             .testTag("nav.bar"),
-        shape = CircleShape,
-        color = barBg,
-        shadowElevation = 10.dp,
-        tonalElevation = 2.dp,
-    ) {
-        Box(
-            Modifier
-                .fillMaxSize()
-                .border(1.dp, barRim, CircleShape)
-                .onSizeChanged { trackWidthPx = it.width }
-                .pointerInput(tabs.size) {
-                    val count = tabs.size
-                    val last = count - 1
-                    val slop = viewConfiguration.touchSlop * 0.65f
-                    val longPressMs = viewConfiguration.longPressTimeoutMillis
+        trackModifier = Modifier
+            .onSizeChanged { trackWidthPx = it.width }
+            .pointerInput(tabs.size) {
+                val count = tabs.size
+                val last = count - 1
+                val slop = viewConfiguration.touchSlop * 0.65f
+                val longPressMs = viewConfiguration.longPressTimeoutMillis
 
-                    awaitEachGesture {
-                        val down = awaitFirstDown(requireUnconsumed = false)
-                        val padPx = BarPad.toPx()
-                        val trackW = (trackWidthPx - padPx * 2f).coerceAtLeast(1f)
-                        val slotWidth = trackW / count
-                        fun xToPos(x: Float): Float = ((x - padPx - slotWidth * 0.5f) / slotWidth).coerceIn(0f, last.toFloat())
-                        val downIndex = ((down.position.x - padPx) / slotWidth).toInt().coerceIn(0, last)
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val padPx = FloatingNavBarPad.toPx()
+                    val trackW = (trackWidthPx - padPx * 2f).coerceAtLeast(1f)
+                    val slotWidth = trackW / count
+                    fun xToPos(x: Float): Float = ((x - padPx - slotWidth * 0.5f) / slotWidth).coerceIn(0f, last.toFloat())
+                    val downIndex = ((down.position.x - padPx) / slotWidth).toInt().coerceIn(0, last)
 
-                        var isDragging = false
-                        var longPressed = false
-                        var cancelled = false
-                        var anchorOffset = 0f
-                        var currentDragPos = latestPosition().coerceIn(0f, last.toFloat())
-                        var lastTickIndex = currentDragPos.roundToInt()
-                        val tracker = VelocityTracker().apply { addPosition(down.uptimeMillis, down.position) }
+                    var isDragging = false
+                    var longPressed = false
+                    var cancelled = false
+                    var anchorOffset = 0f
+                    var currentDragPos = latestPosition().coerceIn(0f, last.toFloat())
+                    var lastTickIndex = currentDragPos.roundToInt()
+                    val tracker = VelocityTracker().apply { addPosition(down.uptimeMillis, down.position) }
 
-                        val longPressJob = scope.launch {
-                            delay(longPressMs)
-                            if (!isDragging) {
-                                longPressed = true
-                                haptics.longPress()
-                                latestEdit()
-                            }
-                        }
-
-                        var finished = false
-                        try {
-                            while (true) {
-                                val event = awaitPointerEvent(PointerEventPass.Main)
-                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                                if (change.changedToUpIgnoreConsumed()) {
-                                    tracker.addPosition(change.uptimeMillis, change.position)
-                                    if (isDragging || longPressed) change.consume()
-                                    break
-                                }
-                                if (longPressed) continue
-
-                                val dx = change.position.x - down.position.x
-                                val dy = change.position.y - down.position.y
-                                if (!isDragging) {
-                                    if (abs(dx) > slop && abs(dx) >= abs(dy)) {
-                                        longPressJob.cancel()
-                                        isDragging = true
-                                        dragging = true
-                                        val startPos = latestPosition().coerceIn(0f, last.toFloat())
-                                        // Grab smoothly without a harsh snap if touched slightly off-center.
-                                        anchorOffset = (startPos - xToPos(down.position.x)).coerceIn(-0.45f, 0.45f)
-                                        currentDragPos = (xToPos(change.position.x) + anchorOffset).coerceIn(0f, last.toFloat())
-                                        lastTickIndex = currentDragPos.roundToInt()
-                                        latestScrubStart()
-                                        latestScrub(currentDragPos)
-                                        change.consume()
-                                    } else if (abs(dy) > slop && abs(dy) > abs(dx)) {
-                                        longPressJob.cancel()
-                                        cancelled = true
-                                        break
-                                    }
-                                } else {
-                                    tracker.addPosition(change.uptimeMillis, change.position)
-                                    val nextPos = (xToPos(change.position.x) + anchorOffset).coerceIn(0f, last.toFloat())
-                                    dragVelocity = nextPos - currentDragPos
-                                    currentDragPos = nextPos
-                                    val slot = nextPos.roundToInt()
-                                    if (slot != lastTickIndex) {
-                                        lastTickIndex = slot
-                                        haptics.tick()
-                                    }
-                                    latestScrub(nextPos)
-                                    change.consume()
-                                }
-                            }
-                            finished = true
-                        } finally {
-                            longPressJob.cancel()
-                            dragging = false
-                            dragVelocity = 0f
-                            // Ends the scrub even when the bar leaves mid-drag (a screen pushed, the tabs
-                            // edited), else the shell keeps scrubbing; then it glides back to the open tab.
-                            if (isDragging) {
-                                val vxSlots = tracker.calculateVelocity().x / slotWidth
-                                val projected = (currentDragPos + vxSlots * 0.14f).roundToInt().coerceIn(0, last)
-                                if (finished && projected != lastTickIndex) haptics.tick()
-                                latestScrubEnd(if (finished) projected else latestSelected)
-                            }
-                        }
-
-                        if (!isDragging && !longPressed && !cancelled) {
-                            haptics.tick()
-                            if (downIndex in latestTabs.indices) latestSelect(downIndex)
+                    val longPressJob = scope.launch {
+                        delay(longPressMs)
+                        if (!isDragging) {
+                            longPressed = true
+                            haptics.longPress()
+                            latestEdit()
                         }
                     }
-                },
-        ) {
-            val sheenColor = scheme.onSurface
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .drawBehind {
-                        val count = tabs.size
-                        if (count <= 0) return@drawBehind
-                        val pad = BarPad.toPx()
-                        val trackW = (size.width - pad * 2f).coerceAtLeast(1f)
-                        val trackH = (size.height - pad * 2f).coerceAtLeast(1f)
-                        val pos = position().coerceIn(0f, (count - 1).toFloat())
-                        val slotW = trackW / count
 
-                        val lift = dragLift.value
-                        val frac = abs(pos - pos.roundToInt()) * 2f
-                        val speedStretch = (abs(dragVelocity) * 2.8f).coerceIn(0f, 1f)
-                        val stretch = maxOf(frac * 0.15f, speedStretch * 0.18f) + lift * 0.06f
+                    var finished = false
+                    try {
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Main)
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            if (change.changedToUpIgnoreConsumed()) {
+                                tracker.addPosition(change.uptimeMillis, change.position)
+                                if (isDragging || longPressed) change.consume()
+                                break
+                            }
+                            if (longPressed) continue
 
-                        val pillW = (slotW * (1f + stretch)).coerceAtMost(trackW)
-                        val extraH = pad * 1.1f * lift
-                        val pillH = trackH + extraH
-                        val centerX = pad + (pos + 0.5f) * slotW
-                        val minLeft = pad - (pad * 0.5f * lift)
-                        val maxLeft = (size.width - minLeft - pillW).coerceAtLeast(minLeft)
-                        val left = (centerX - pillW * 0.5f).coerceIn(minLeft, maxLeft)
-                        val top = (size.height - pillH) * 0.5f
-                        val radius = CornerRadius(pillH * 0.5f, pillH * 0.5f)
-
-                        val activeMotion = maxOf(lift, frac * 0.7f)
-                        val fillAlpha = restPillFill.alpha * (1f - lift * 0.35f)
-                        drawRoundRect(
-                            color = restPillFill.copy(alpha = fillAlpha),
-                            topLeft = Offset(left, top),
-                            size = Size(pillW, pillH),
-                            cornerRadius = radius,
-                        )
-
-                        val sheenAlpha = (lift * 0.12f + frac * 0.06f).coerceIn(0f, 0.16f)
-                        if (sheenAlpha > 0.004f) {
-                            drawRoundRect(
-                                brush = Brush.verticalGradient(
-                                    colors = listOf(sheenColor.copy(alpha = sheenAlpha), Color.Transparent),
-                                    startY = top,
-                                    endY = top + pillH * 0.75f,
-                                ),
-                                topLeft = Offset(left, top),
-                                size = Size(pillW, pillH),
-                                cornerRadius = radius,
-                            )
+                            val dx = change.position.x - down.position.x
+                            val dy = change.position.y - down.position.y
+                            if (!isDragging) {
+                                if (abs(dx) > slop && abs(dx) >= abs(dy)) {
+                                    longPressJob.cancel()
+                                    isDragging = true
+                                    dragging = true
+                                    val startPos = latestPosition().coerceIn(0f, last.toFloat())
+                                    // Grab smoothly without a harsh snap if touched slightly off-center.
+                                    anchorOffset = (startPos - xToPos(down.position.x)).coerceIn(-0.45f, 0.45f)
+                                    currentDragPos = (xToPos(change.position.x) + anchorOffset).coerceIn(0f, last.toFloat())
+                                    lastTickIndex = currentDragPos.roundToInt()
+                                    latestScrubStart()
+                                    latestScrub(currentDragPos)
+                                    change.consume()
+                                } else if (abs(dy) > slop && abs(dy) > abs(dx)) {
+                                    longPressJob.cancel()
+                                    cancelled = true
+                                    break
+                                }
+                            } else {
+                                tracker.addPosition(change.uptimeMillis, change.position)
+                                val nextPos = (xToPos(change.position.x) + anchorOffset).coerceIn(0f, last.toFloat())
+                                dragVelocity = nextPos - currentDragPos
+                                currentDragPos = nextPos
+                                val slot = nextPos.roundToInt()
+                                if (slot != lastTickIndex) {
+                                    lastTickIndex = slot
+                                    haptics.tick()
+                                }
+                                latestScrub(nextPos)
+                                change.consume()
+                            }
                         }
+                        finished = true
+                    } finally {
+                        longPressJob.cancel()
+                        dragging = false
+                        dragVelocity = 0f
+                        // Ends the scrub even when the bar leaves mid-drag (a screen pushed, the tabs
+                        // edited), else the shell keeps scrubbing; then it glides back to the open tab.
+                        if (isDragging) {
+                            val vxSlots = tracker.calculateVelocity().x / slotWidth
+                            val projected = (currentDragPos + vxSlots * 0.14f).roundToInt().coerceIn(0, last)
+                            if (finished && projected != lastTickIndex) haptics.tick()
+                            latestScrubEnd(if (finished) projected else latestSelected)
+                        }
+                    }
 
-                        val rimColor = lerp(restPillRim, glassRim, activeMotion)
-                        drawRoundRect(
-                            color = rimColor,
-                            topLeft = Offset(left, top),
-                            size = Size(pillW, pillH),
-                            cornerRadius = radius,
-                            style = Stroke(width = (1.dp + (activeMotion * 0.35f).dp).toPx()),
-                        )
-                    },
-            )
-
-            Row(
-                Modifier.fillMaxSize().padding(BarPad),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                tabs.forEachIndexed { index, feature ->
-                    NavItem(
-                        feature = feature,
-                        index = index,
-                        selected = index == latestSelected,
-                        position = position,
-                        activeTint = activeTint,
-                        inactiveTint = inactiveTint,
-                        onClick = {
-                            haptics.tick()
-                            onSelect(index)
-                        },
-                        onLongClick = {
-                            haptics.longPress()
-                            onEdit()
-                        },
-                        modifier = Modifier.weight(1f).fillMaxHeight(),
-                    )
+                    if (!isDragging && !longPressed && !cancelled) {
+                        haptics.tick()
+                        if (downIndex in latestTabs.indices) latestSelect(downIndex)
+                    }
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun NavItem(
-    feature: Feature,
-    index: Int,
-    selected: Boolean,
-    position: () -> Float,
-    activeTint: Color,
-    inactiveTint: Color,
-    onClick: () -> Unit,
-    onLongClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val filled = remember(feature.id, feature.icon) { navFilledIcon(feature.id, feature.icon) }
-    val latestPosition by rememberUpdatedState(position)
-    val emphasized by remember(index) { derivedStateOf { abs(latestPosition() - index) < 0.5f } }
-    val labelStyle = MaterialTheme.typography.labelSmall.copy(
-        fontSize = 10.5.sp,
-        lineHeight = 12.sp,
-        letterSpacing = 0.sp,
-        fontWeight = if (emphasized) FontWeight.SemiBold else FontWeight.Medium,
-    )
-
-    Column(
-        modifier
-            .testTag("tab.${feature.id}")
-            .semantics(mergeDescendants = true) {
-                role = Role.Tab
-                this.selected = selected
-                contentDescription = feature.label
-                onClick(label = feature.label) { onClick(); true }
-                onLongClick(label = "Edit tabs") { onLongClick(); true }
-            }
-            .padding(horizontal = 2.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
-    ) {
-        Box(
+            },
+        lift = { dragLift.value },
+        dragVelocity = { dragVelocity },
+        filledIcon = { navFilledIcon(it.id, it.icon) },
+        itemModifier = { index, feature ->
             Modifier
-                .size(21.dp)
-                .graphicsLayer {
-                    val p = (1f - abs(latestPosition() - index)).coerceIn(0f, 1f)
-                    val s = 1f + 0.07f * p
-                    scaleX = s
-                    scaleY = s
-                },
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                feature.icon,
-                contentDescription = null,
-                modifier = Modifier.fillMaxSize().graphicsLayer {
-                    alpha = 1f - (1f - abs(latestPosition() - index)).coerceIn(0f, 1f)
-                },
-                tint = inactiveTint,
-            )
-            Icon(
-                filled,
-                contentDescription = null,
-                modifier = Modifier.fillMaxSize().graphicsLayer {
-                    alpha = (1f - abs(latestPosition() - index)).coerceIn(0f, 1f)
-                },
-                tint = activeTint,
-            )
-        }
-        BasicText(
-            feature.label,
-            style = labelStyle,
-            color = { lerp(inactiveTint, activeTint, (1f - abs(latestPosition() - index)).coerceIn(0f, 1f)) },
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
+                .testTag("tab.${feature.id}")
+                .semantics(mergeDescendants = true) {
+                    role = Role.Tab
+                    selected = index == latestSelected
+                    contentDescription = feature.label
+                    onClick(label = feature.label) {
+                        haptics.tick()
+                        onSelect(index)
+                        true
+                    }
+                    onLongClick(label = "Edit tabs") {
+                        haptics.longPress()
+                        onEdit()
+                        true
+                    }
+                }
+        },
+    )
 }

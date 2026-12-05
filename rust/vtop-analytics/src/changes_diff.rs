@@ -20,7 +20,9 @@ use vtop_proto::types::{
 
 use crate::grades_plan::grade_points;
 use crate::outing::time::format_day;
-use crate::records::{Attendance, AttendanceCourse, ClassKind, THRESHOLD, epoch_day, history_day};
+use crate::records::{
+    Attendance, AttendanceCourse, ClassKind, THRESHOLD, course_key, epoch_day, history_day,
+};
 
 const ATTENDANCE: &str = spec::ATTENDANCE.file;
 const ATTENDANCE_DETAIL: &str = spec::FULL_ATTENDANCE.file;
@@ -31,6 +33,7 @@ const GRADES: &str = spec::GRADES.file;
 const CALENDAR: &str = spec::ACADEMIC_CALENDAR.file;
 const GENERAL: &str = spec::GENERAL_OUTING.file;
 const WEEKEND: &str = spec::WEEKEND_OUTING.file;
+const VACATION: &str = spec::VACATION_OUTING.file;
 /// A course's lecture plans (`<class>.json`), where its files are listed.
 const PLANS: &str = spec::COURSE_PAGE_DETAIL.file;
 
@@ -294,7 +297,7 @@ impl ChangeStore {
 pub fn compared(page: &str) -> bool {
     matches!(
         page,
-        ATTENDANCE | MARKS | TIMETABLE | EXAMS | GRADES | CALENDAR | GENERAL | WEEKEND
+        ATTENDANCE | MARKS | TIMETABLE | EXAMS | GRADES | CALENDAR | GENERAL | WEEKEND | VACATION
     ) || page.starts_with(&format!("{ATTENDANCE_DETAIL}/"))
         || page.starts_with(&format!("{PLANS}/"))
 }
@@ -484,7 +487,8 @@ pub fn detect(
         EXAMS => both(old, new).map(|(o, n)| exams(&o, &n, context)),
         GRADES => both(old, new).map(|(o, n)| grades(&o, &n, context)),
         CALENDAR => both(old, new).map(|(o, n)| calendar(&o, &n, context.today)),
-        GENERAL => both(old, new).map(|(o, n)| general_outing(&o, &n)),
+        GENERAL => both(old, new).map(|(o, n)| general_outing("General outing", &o, &n)),
+        VACATION => both(old, new).map(|(o, n)| general_outing("Vacation request", &o, &n)),
         WEEKEND => both(old, new).map(|(o, n)| weekend_outing(&o, &n)),
         _ if page.starts_with(&format!("{PLANS}/")) => {
             both(old, new).map(|(o, n)| files(&o, &n, context))
@@ -742,9 +746,7 @@ fn history(
 
 /// The attendance key a marks or exam row's course would have.
 fn key_of(code: &str, course_type: &str) -> String {
-    let lab =
-        course_type.ends_with("LA") || course_type.ends_with("LO") || course_type.contains("Lab");
-    format!("{}.{}", code.trim(), if lab { "lab" } else { "theory" })
+    course_key(code, course_type)
 }
 
 /// The same score written two ways ("13" and "13.0") is no change.
@@ -1369,14 +1371,14 @@ fn outing_status(subject: &str, old: &[OutingRow], now: &[OutingRow]) -> Vec<Dra
             continue;
         }
         let status = squash(&nr.status);
-        let lower = status.to_lowercase();
-        let bad = lower.contains("reject") || lower.contains("cancel");
-        let tone = if bad {
-            ChangeTone::Danger
-        } else if lower.contains("approv") || lower.contains("accept") {
-            ChangeTone::Positive
-        } else {
-            ChangeTone::Neutral
+        let standing = crate::outing::view::standing(&status);
+        let bad = standing == crate::outing::OutingStanding::Rejected;
+        let tone = match standing {
+            crate::outing::OutingStanding::Approved => ChangeTone::Positive,
+            crate::outing::OutingStanding::Rejected => ChangeTone::Danger,
+            crate::outing::OutingStanding::Pending | crate::outing::OutingStanding::Other => {
+                ChangeTone::Neutral
+            }
         };
         let before = posted(was).then(|| squash(was));
         out.push(
@@ -1388,7 +1390,8 @@ fn outing_status(subject: &str, old: &[OutingRow], now: &[OutingRow]) -> Vec<Dra
     out
 }
 
-fn general_outing(old: &GeneralOutingData, new: &GeneralOutingData) -> Vec<Draft> {
+/// A general outing's or a vacation's (`title`) requests that moved on.
+fn general_outing(title: &str, old: &GeneralOutingData, new: &GeneralOutingData) -> Vec<Draft> {
     let rows = |data: &GeneralOutingData| -> Vec<OutingRow> {
         data.records
             .iter()
@@ -1408,7 +1411,7 @@ fn general_outing(old: &GeneralOutingData, new: &GeneralOutingData) -> Vec<Draft
             })
             .collect()
     };
-    outing_status("General outing", &rows(old), &rows(new))
+    outing_status(title, &rows(old), &rows(new))
 }
 
 fn weekend_outing(old: &WeekendOutingData, new: &WeekendOutingData) -> Vec<Draft> {

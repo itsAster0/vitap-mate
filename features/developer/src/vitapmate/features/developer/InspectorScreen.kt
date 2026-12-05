@@ -35,6 +35,7 @@ import vitapmate.ui.INSPECTOR
 import vitapmate.ui.LocalNav
 import vitapmate.ui.Page
 import vitapmate.ui.Route
+import vitapmate.ui.durationText
 import vitapmate.ui.formatDay
 import vitapmate.ui.nums
 import vitapmate.ui.rememberNow
@@ -67,7 +68,7 @@ fun InspectorScreen() {
                         val counts = list
                         OUTCOMES.forEach { (f, label) ->
                             val count = counts?.let { c -> if (f == FlowFilter.FAILED) c.failed else if (f == FlowFilter.RUNNING) c.running else c.slow }
-                            val text = if (f == FlowFilter.SLOW && counts != null) "$label ≥ ${flowMs(counts.slowMs)}" else label
+                            val text = if (f == FlowFilter.SLOW && counts != null) "$label ≥ ${durationText(counts.slowMs)}" else label
                             // A second tap on the picked chip goes back to every outcome.
                             PickChip(filter == f, text, "inspector.filter.${f.name.lowercase()}", count, if (f == FlowFilter.FAILED) AppTheme.tones.danger else null) {
                                 filter = if (filter == f) FlowFilter.ANY else f
@@ -180,7 +181,7 @@ private fun FlowCard(f: FlowSummary, shape: Shape) {
                 }
                 if (f.route != null || f.fallback != null || outcome != null || quiet != null) {
                     FlowRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        f.route?.let { FlowPill(it, icon = routeIcon(it)) }
+                        f.route?.let { FlowPill(it, icon = routeIcon(f.routeKind)) }
                         if (f.fallback != null) FlowPill("Fallback", tones.warning, Lucide.Split)
                         outcome?.let { FlowPill(it, tones.danger) }
                         quiet?.let { FlowPill(it) }
@@ -201,8 +202,8 @@ private fun FlowCard(f: FlowSummary, shape: Shape) {
                 val style = MaterialTheme.typography.labelLarge.nums(fontWeight = FontWeight.SemiBold)
                 val ms = f.ms
                 when {
-                    ms != null -> Text(flowMs(ms), style = style, maxLines = 1)
-                    running -> Text(flowMs(rememberNow(1_000).value - f.startT), style = style, maxLines = 1)
+                    ms != null -> Text(durationText(ms), style = style, maxLines = 1)
+                    running -> Text(durationText(rememberNow(1_000).value - f.startT), style = style, maxLines = 1)
                 }
                 DurationBar(f, Modifier.padding(top = 6.dp))
             }

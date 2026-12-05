@@ -42,14 +42,6 @@ import vitapmate.ui.rememberSyncedTextFieldState
 
 fun clock(t: Long): String = SimpleDateFormat("HH:mm:ss", Locale.ROOT).format(Date(t))
 
-/** "46 ms", "8.4 s", "27 s", "2m 5s". */
-internal fun flowMs(ms: Long): String = when {
-    ms < 1_000 -> "${ms.coerceAtLeast(0)} ms"
-    ms < 10_000 -> "%.1f s".format(ms / 1000.0)
-    ms < 60_000 -> "${ms / 1000} s"
-    else -> "${ms / 60_000}m ${ms % 60_000 / 1000}s"
-}
-
 /** A line's offset in its flow: "0", "+142ms", "+4.26s", "+12.4s". */
 internal fun offsetText(ms: Long): String = when {
     ms <= 0 -> "0"

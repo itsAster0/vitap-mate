@@ -184,8 +184,7 @@ fn opens(groups: &[ExamGroup], now: (i32, i32)) -> i32 {
 impl From<&ExamScheduleRecord> for ScheduledPaper {
     fn from(record: &ExamScheduleRecord) -> Self {
         let course_type = record.course_type.trim().to_string();
-        let lower = course_type.to_lowercase();
-        let lab = matches!(lower.as_str(), "ela" | "lo") || lower.contains("lab");
+        let lab = vtop_proto::classify_course_type(&course_type) == vtop_proto::CourseTypeKind::Lab;
         let code = record.course_code.trim().to_string();
         let (start, end) = record
             .exam_time
@@ -194,7 +193,7 @@ impl From<&ExamScheduleRecord> for ScheduledPaper {
                 (records::minutes(start), records::minutes(end))
             });
         Self {
-            key: format!("{code}.{}", if lab { "lab" } else { "theory" }),
+            key: records::course_key(&code, &course_type),
             name: record.course_name.trim().to_string(),
             kind: if lab {
                 ClassKind::Lab
@@ -453,6 +452,8 @@ mod tests {
                 classes: Vec::new(),
                 mark: None,
                 title: None,
+                named: false,
+                is_lab_fat: false,
                 holds_theory: true,
                 last_class_day: false,
                 papers: Vec::new(),

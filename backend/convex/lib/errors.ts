@@ -2,6 +2,7 @@
 // functions, and as a JSON body with a status from HTTP actions. `code` is
 // snake_case and stable; clients match on it.
 
+import { jsonError } from "@vmate/edge-kit/http";
 import { ConvexError, type Value } from "convex/values";
 
 export type ErrorData = { code: string; error: string } & Record<string, Value>;
@@ -13,9 +14,7 @@ export function fail(code: string, message: string, extra: Record<string, Value>
 export const badRequest = (message: string): never => fail("bad_request", message);
 
 /** An error reply for an HTTP action. */
-export function error(status: number, code: string, message: string, init: { fields?: Record<string, unknown>; headers?: HeadersInit } = {}): Response {
-  return Response.json({ code, error: message, ...init.fields }, { status, headers: init.headers });
-}
+export { jsonError as error };
 
 export function empty(status = 204): Response {
   return new Response(null, { status });

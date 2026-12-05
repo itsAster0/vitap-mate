@@ -25,15 +25,16 @@ import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Mail
 import com.composables.icons.lucide.X
 import com.composables.icons.lucide.Zap
+import vitapmate.core.Route as VtopRoute
 import vitapmate.core.Run
 import vitapmate.core.RunStep
 import vitapmate.core.RunTrigger
 import vitapmate.core.StepState
 import vitapmate.data.minuteOf
 import vitapmate.ui.AppTheme
-import vitapmate.ui.StatusChip
 import vitapmate.ui.Tone
 import vitapmate.ui.clock
+import vitapmate.ui.durationText
 import vitapmate.ui.is24Hour
 import vitapmate.ui.neutralTone
 import vitapmate.ui.nums
@@ -64,7 +65,7 @@ internal fun RunCard(run: Run, container: Color, shape: Shape, modifier: Modifie
                         MiniTrack(run, now)
                         val (text, color) = summaryOf(run, now)
                         Text(text, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall.nums(), color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        RouteGlyph(run.route, run.fallback, container)
+                        RouteGlyph(run.route, run.routeKind, run.fallback, container)
                     }
                 }
             }
@@ -129,28 +130,18 @@ private fun MiniTrack(run: Run, now: Long) {
 
 /** Zap for Direct, leaf for Data saver; a warning dot after the run fell back. */
 @Composable
-private fun RouteGlyph(route: String?, fallback: String?, ring: Color) {
+private fun RouteGlyph(route: String?, routeKind: VtopRoute?, fallback: String?, ring: Color) {
     if (route == null && fallback == null) return
     val label = listOfNotNull(route, fallback).joinToString(". ")
     Box(Modifier.size(20.dp).testTag("route.chip"), Alignment.Center) {
-        Icon(routeIcon(route), label, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Icon(routeIcon(routeKind), label, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         if (fallback != null) {
             Box(Modifier.align(Alignment.TopEnd).size(8.dp).background(ring, CircleShape).padding(1.dp).background(AppTheme.tones.warning.base, CircleShape))
         }
     }
 }
 
-internal fun routeIcon(route: String?): ImageVector = if (route == "Data saver") Lucide.Leaf else Lucide.Zap
-
-/** The Inspector's flow page: the route as a chip and the fallback beside it. */
-@Composable
-internal fun RouteLine(route: String?, fallback: String?, modifier: Modifier = Modifier) {
-    if (route == null && fallback == null) return
-    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        route?.let { StatusChip(it, neutralTone, Modifier.testTag("route.chip"), icon = routeIcon(it)) }
-        fallback?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = AppTheme.tones.warning.base, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-    }
-}
+internal fun routeIcon(route: VtopRoute?): ImageVector = if (route == VtopRoute.PROXY) Lucide.Leaf else Lucide.Zap
 
 /** What came of a run in a few words, and its colour: danger on failure, success on news. */
 @Composable
@@ -169,7 +160,7 @@ private fun summaryOf(run: Run, now: Long): Pair<String, Color> {
         run.quiet -> last.label to muted
         else -> {
             val n = run.realSteps().size
-            "$n step${if (n == 1) "" else "s"} · ${duration(run.spanOf(now).second)}" to muted
+            "$n step${if (n == 1) "" else "s"} · ${durationText(run.spanOf(now).second)}" to muted
         }
     }
 }
@@ -259,13 +250,6 @@ private fun whenText(t: Long, now: Long): String {
         ms < 3_600_000 -> "${ms / 60_000} min"
         else -> clock(minuteOf(t), is24Hour())
     }
-}
-
-internal fun duration(ms: Long): String = when {
-    ms < 0 -> "0 ms"
-    ms < 1_000 -> "$ms ms"
-    ms < 60_000 -> "%.1f s".format(ms / 1000.0)
-    else -> "${ms / 60_000}m ${ms % 60_000 / 1000}s"
 }
 
 /** A live clock: "0:42", "12:05". */

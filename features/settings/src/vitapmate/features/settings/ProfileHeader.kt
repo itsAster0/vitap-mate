@@ -34,13 +34,15 @@ fun ProfileHeader(user: String?, name: String?, vtopPhoto: String?, regno: Strin
     val tones = AppTheme.tones
     val semester = SemesterChoice.semesters?.let { list -> list.items.firstOrNull { it.id == list.selected } }
     val offline = Activity.offline
+    val rejected = AppStore.view.account.rejected
     val number = regno?.takeIf { it.isNotBlank() && !it.equals(user, ignoreCase = true) }
     val otp by OtpPrompt.challenge.collectAsState()
+    val showOffline = user != null && !rejected && otp == null && offline
     val (state, tone) = when {
         user == null -> "Not signed in" to tones.warning
-        AppStore.view.account.rejected -> "Needs attention" to tones.warning
+        rejected -> "Needs attention" to tones.warning
         otp != null -> "OTP waiting" to tones.danger
-        offline -> "Offline" to tones.warning
+        showOffline -> "Offline" to tones.warning
         else -> "Signed in" to tones.success
     }
     Box(
@@ -71,7 +73,7 @@ fun ProfileHeader(user: String?, name: String?, vtopPhoto: String?, regno: Strin
                 listOfNotNull(number, semester?.let(::shortSemesterName)).takeIf { it.isNotEmpty() }?.let {
                     Text(it.joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = tones.accentTone.onSubtle, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                if (state == "Offline") {
+                if (showOffline) {
                     Box(Modifier.padding(top = 6.dp).background(tone.subtle, MaterialTheme.shapes.small).padding(horizontal = 8.dp, vertical = 3.dp).testTag("settings.offline")) {
                         Icon(Lucide.CloudOff, null, Modifier.size(16.dp), tint = tone.base)
                     }

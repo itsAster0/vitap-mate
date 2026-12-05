@@ -3,7 +3,6 @@ package vitapmate.features.grades
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import java.util.Locale
-import vitapmate.core.ScoreBand
 import vitapmate.ui.AppTheme
 import vitapmate.ui.Tone
 
@@ -16,17 +15,6 @@ internal fun gradeTone(grade: String): Tone = AppTheme.tones.let {
         "C", "D" -> it.warning
         "E", "F", "N" -> it.danger
         else -> MaterialTheme.colorScheme.run { Tone(outline, surfaceContainerHigh, onSurfaceVariant) }
-    }
-}
-
-@Composable
-internal fun ScoreBand.tone(): Tone = AppTheme.tones.let {
-    when (this) {
-        ScoreBand.STRONG -> it.success
-        ScoreBand.FAIR -> it.accentTone
-        ScoreBand.LOW -> it.warning
-        ScoreBand.ABSENT -> it.danger
-        ScoreBand.NOT_POSTED -> MaterialTheme.colorScheme.run { Tone(outline, surfaceContainerHigh, onSurfaceVariant) }
     }
 }
 

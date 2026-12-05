@@ -10,6 +10,7 @@ import vitapmate.core.Core
 import vitapmate.core.OtpEntry
 import vitapmate.core.OtpEntryListener
 import vitapmate.core.OtpEntryView
+import vitapmate.core.otpCodeIsValid
 import vitapmate.observability.Log
 import vitapmate.observability.flow
 
@@ -64,7 +65,7 @@ class OtpChallenge(vtopMessage: String, issuedAt: Long, val prefix: String, priv
     val submitting: Boolean get() = view.submitting
     val resending: Boolean get() = view.resending
     val canResend: Boolean get() = view.canResend
-    val canSubmit: Boolean get() = view.takesCode && code.length in OTP_MIN_LEN..OTP_MAX_LEN
+    val canSubmit: Boolean get() = view.takesCode && otpCodeIsValid(code)
 
     fun reissued(issuedAt: Long) = entry.reissued(issuedAt.toULong())
 

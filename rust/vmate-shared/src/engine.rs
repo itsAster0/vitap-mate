@@ -8,20 +8,15 @@ use serde::{Deserialize, Serialize};
 pub const SESSION: &str = "/engine/session";
 /// Engine: seals saved credentials for an account.
 pub const SEAL: &str = "/engine/seal";
-/// Engine: signs in with saved credentials; answers at once and reports
-/// to the edge's [`LOGIN_DONE`] when finished.
+/// Engine: one step of a sign-in with saved credentials (first step with a
+/// sealed vault, or resumed with a mailed OTP and sealed pending state).
 pub const LOGIN: &str = "/engine/login";
-/// Engine: the mailbox owner hash of a live session, for the edge's
-/// mail-otp routes: `{cookies}` answers `{ownerHash, registrationNumber}`,
-/// `401` when VTOP refuses it.
-pub const MAIL_OWNER: &str = "/internal/mail-otp/owner";
+/// Engine: the mailbox owner hash of a proved registration number, keyed by
+/// `VAULT_KEY`: `{registrationNumber}` -> `{ownerHash}`.
+pub const OWNER_HASH: &str = "/engine/owner-hash";
 /// Engine: evicts the MCP server's in-memory session and key caches for the
 /// given SHA-256 hex key hashes.
 pub const MCP_EVICT: &str = "/engine/mcp/evict";
-/// Edge: the outcome of a [`LOGIN`].
-pub const LOGIN_DONE: &str = "/internal/accounts/login-done";
-/// Edge: waits for the next forwarded OTP of a student, sealed to a key.
-pub const OTP_AWAIT: &str = "/internal/mail-otp/await";
 
 /// Either fresh cookies from a client, or an account's cached session.
 ///
@@ -171,12 +166,37 @@ pub struct SealedVault {
     pub sealed_vault: String,
 }
 
+/// Request body of [`OWNER_HASH`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct LoginStart {
+pub struct OwnerHashRequest {
+    pub registration_number: String,
+}
+
+/// Response body of [`OWNER_HASH`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OwnerHashResponse {
+    pub owner_hash: String,
+}
+
+/// One step of a sign-in with saved credentials (`POST /engine/login`): the
+/// first (`sealed_vault`, and whether the student has a forwarding address),
+/// or the next with the mailed `otp` (`sealed_state` from
+/// [`LoginStepped::OtpNeeded`]). No `Debug`: it holds a sealed vault/state
+/// and OTP.
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LoginStep {
     pub account: String,
-    pub sealed_vault: String,
-    pub request_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sealed_vault: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub forwarding: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sealed_state: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub otp: Option<String>,
 }
 
 /// No `Debug`: `Ok` holds cookies.
@@ -212,30 +232,60 @@ pub enum LoginOutcome {
     },
 }
 
+/// Wire response of `POST /engine/login` (matches `backend/convex/logins.ts`'s
+/// `steppedValidator`). Internally tagged by `status` — never `#[serde(untagged)]`.
+/// No `Debug`: `Ok` holds cookies.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct LoginDone {
-    pub account: String,
-    pub request_id: String,
-    pub outcome: LoginOutcome,
+#[serde(tag = "status", rename_all = "snake_case")]
+pub enum LoginStepped {
+    #[serde(rename_all = "camelCase")]
+    Ok {
+        cookies: String,
+        sealed_session: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        csrf_token: Option<String>,
+    },
+    InvalidCredentials,
+    VaultUnusable,
+    ForwardingRequired,
+    #[serde(rename_all = "camelCase")]
+    GmailRevoked {
+        sealed_vault: String,
+    },
+    #[serde(rename_all = "camelCase")]
+    Failed {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        code: Option<String>,
+        reason: String,
+    },
+    #[serde(rename_all = "camelCase")]
+    OtpNeeded {
+        /// Pending sign-in state, sealed to the account.
+        sealed_state: String,
+        /// Only mail sent from then on (unix seconds) can hold the code.
+        since: u64,
+    },
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct OtpAwait {
-    pub owner_hash: String,
-    /// An X25519 public key made for this one sign-in.
-    pub public_key: String,
-    /// Only mail sent at or after this (unix seconds) counts.
-    pub since: u64,
-    pub wait_secs: u64,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct OtpAwaited {
-    /// The mail payload sealed to `public_key`; `None` when nothing came.
-    pub sealed: Option<String>,
+impl From<LoginOutcome> for LoginStepped {
+    fn from(outcome: LoginOutcome) -> Self {
+        match outcome {
+            LoginOutcome::Ok {
+                cookies,
+                sealed_session,
+                csrf_token,
+            } => Self::Ok {
+                cookies,
+                sealed_session,
+                csrf_token,
+            },
+            LoginOutcome::InvalidCredentials => Self::InvalidCredentials,
+            LoginOutcome::VaultUnusable => Self::VaultUnusable,
+            LoginOutcome::ForwardingRequired => Self::ForwardingRequired,
+            LoginOutcome::GmailRevoked { sealed_vault } => Self::GmailRevoked { sealed_vault },
+            LoginOutcome::Failed { code, reason } => Self::Failed { code, reason },
+        }
+    }
 }
 
 #[cfg(test)]
@@ -321,8 +371,8 @@ mod tests {
     }
 
     /// Every sample of `name` in `vectors/engine.json` reads as `T` and
-    /// writes back unchanged. The edge checks the same samples against its
-    /// types (`engine-api.test.ts`).
+    /// writes back unchanged. The backend checks the same samples against its
+    /// types (`backend/convex/lib/vectors.test.ts`).
     fn round_trips<T: serde::de::DeserializeOwned + Serialize>(
         samples: &serde_json::Value,
         name: &str,
@@ -343,10 +393,10 @@ mod tests {
         round_trips::<SessionChecked>(&samples, "SessionChecked");
         round_trips::<SealVault>(&samples, "SealVault");
         round_trips::<SealedVault>(&samples, "SealedVault");
-        round_trips::<LoginStart>(&samples, "LoginStart");
-        round_trips::<LoginDone>(&samples, "LoginDone");
-        round_trips::<OtpAwait>(&samples, "OtpAwait");
-        round_trips::<OtpAwaited>(&samples, "OtpAwaited");
+        round_trips::<LoginStep>(&samples, "LoginStep");
+        round_trips::<LoginStepped>(&samples, "LoginStepped");
+        round_trips::<OwnerHashRequest>(&samples, "OwnerHashRequest");
+        round_trips::<OwnerHashResponse>(&samples, "OwnerHashResponse");
         round_trips::<McpEvict>(&samples, "McpEvict");
         let names = samples
             .as_object()

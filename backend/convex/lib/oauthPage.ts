@@ -4,7 +4,8 @@
 import { randomHex } from "./crypto";
 import { qrSvg } from "./qr";
 
-const REQUEST_TTL_SECS = 600;
+/** How long the authorize page waits for the app. */
+export const REQUEST_TTL_SECS = 600;
 
 function escapeHtml(text: string): string {
   return text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);

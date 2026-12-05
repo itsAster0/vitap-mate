@@ -44,6 +44,7 @@ import vitapmate.data.accountVersion
 import vitapmate.data.attempt
 import vitapmate.data.coreFlow
 import vitapmate.observability.Log
+import vitapmate.observability.StateDump
 import vitapmate.observability.flow
 import vitapmate.ui.AppTheme
 import vitapmate.ui.DEVELOPER
@@ -93,7 +94,7 @@ fun DeveloperScreen(host: DeveloperHost) {
     val rows = host.rows
     val onSwitch = host.onSwitch
 
-    fun act(name: String, done: (String) -> Pair<String, String>?, work: suspend (Core, String) -> String) = scope.launch {
+    fun <T : Any> act(name: String, done: (T) -> Pair<String, String>?, work: suspend (Core, String) -> T) = scope.launch {
         dev(name, work)?.let { result -> done(result)?.let { (title, text) -> showToast(title, text) } }
             ?: showToast("Action failed", "See flow $name in the Inspector.", tone = ToastTone.Error)
     }
@@ -107,7 +108,7 @@ fun DeveloperScreen(host: DeveloperHost) {
     val onAction: (SettingAction) -> Unit = { action ->
         when (action) {
             SettingAction.STATE_DUMP -> {
-                context.sendBroadcast(Intent("vitapmate.DUMP").setPackage(context.packageName))
+                context.sendBroadcast(Intent(StateDump.ACTION).setPackage(context.packageName))
                 showToast("State dumped", "files/state.json")
             }
             SettingAction.SET_ACCOUNT -> setAccount = true
@@ -151,16 +152,16 @@ fun DeveloperScreen(host: DeveloperHost) {
                 } ?: showToast("Action failed", "See flow dev.reset_semester in the Inspector.", tone = ToastTone.Error)
             }
             SettingAction.DROP_HISTORY ->
-                act("dev.drop_history", { "History trimmed" to "Dropped the latest entry from $it courses." }) { c, f ->
-                    "${(c.devAction(f, DevAction.DropLatestHistory) as? DevOutcome.Count)?.value ?: 0u}"
+                act("dev.drop_history", { n -> "History trimmed" to "Dropped the latest entry from $n courses." }) { c, f ->
+                    (c.devAction(f, DevAction.DropLatestHistory) as? DevOutcome.Count)?.value ?: 0u
                 }
             SettingAction.CLEAR_ATTENDANCE ->
-                act("dev.clear_attendance", { if (it == "true") "Attendance cleared" to "Refresh to bring it back." else "No attendance saved" to "Nothing to clear." }) { c, f ->
-                    "${(c.devAction(f, DevAction.ClearAttendance) as? DevOutcome.Flag)?.value == true}"
+                act("dev.clear_attendance", { cleared -> if (cleared) "Attendance cleared" to "Refresh to bring it back." else "No attendance saved" to "Nothing to clear." }) { c, f ->
+                    (c.devAction(f, DevAction.ClearAttendance) as? DevOutcome.Flag)?.value == true
                 }
             SettingAction.SIMULATE_CHANGES ->
                 act("dev.simulate_changes", { n -> "Rolled back $n pages" to "Refresh all (More) or a background run now records them in Changes." }) { c, f ->
-                    "${(c.devAction(f, DevAction.SimulateChanges) as? DevOutcome.Count)?.value ?: 0u}"
+                    (c.devAction(f, DevAction.SimulateChanges) as? DevOutcome.Count)?.value ?: 0u
                 }
         }
     }
@@ -216,9 +217,9 @@ fun DeveloperScreen(host: DeveloperHost) {
             number = false,
             check = { it.trim().startsWith("http://") || it.trim().startsWith("https://") },
             onDismiss = { editServer = false },
-            onDefault = { act("dev.server", { serverRead++; "Default server" to "New setups use the default." }) { c, f -> c.devAction(f, DevAction.SetForwardingServer(null)).let { "" } } },
+            onDefault = { act("dev.server", { serverRead++; "Default server" to "New setups use the default." }) { c, f -> c.devAction(f, DevAction.SetForwardingServer(null)) } },
         ) { url ->
-            act("dev.server", { serverRead++; "Server set" to url.trim() }) { c, f -> c.devAction(f, DevAction.SetForwardingServer(url)).let { "" } }
+            act("dev.server", { serverRead++; "Server set" to url.trim() }) { c, f -> c.devAction(f, DevAction.SetForwardingServer(url)) }
         }
     }
 }

@@ -2,14 +2,33 @@
 //! form's times start.
 
 use vtop_proto::outing::{
-    self, DayProblem, GeneralRules, LeavingProblem, NOTICE_MINUTES as NOTICE, ReturningProblem,
-    TextProblem, WeekendRules, check_general, check_weekend,
+    self, DayProblem, GeneralRules, LeavingProblem, ReturningProblem, TextProblem, WeekendRules,
+    check_general, check_weekend,
 };
 
 use super::time::{at, clock, day_of, format_day, minute_of};
 use super::{
-    GeneralOutingCheck, GeneralOutingRules, OutingMoment, WeekendOutingCheck, WeekendOutingRules,
+    GeneralOutingCheck, GeneralOutingRules, OutingKind, OutingMoment, WeekendOutingCheck,
+    WeekendOutingRules,
 };
+
+impl GeneralOutingRules {
+    /// The rules as `vtop-proto` checks them.
+    pub fn shared(&self) -> GeneralRules<'_> {
+        GeneralRules {
+            kind: match self.kind {
+                OutingKind::Vacation => outing::OutingKind::Vacation,
+                OutingKind::General | OutingKind::Weekend => outing::OutingKind::General,
+            },
+            out_hours: &self.out_hours,
+            in_hours: &self.in_hours,
+            place_max_length: self.place_max_length,
+            purpose_max_length: self.purpose_max_length,
+            max_days_ahead: self.max_days_ahead,
+            max_days_away: self.max_days_away,
+        }
+    }
+}
 
 /// The earliest and latest times a general outing form offers for `hours`.
 pub fn window(hours: &[u8]) -> Option<(i32, i32)> {
@@ -55,13 +74,7 @@ pub fn general_check(
     now: (i32, i32),
 ) -> GeneralOutingCheck {
     let problems = check_general(
-        &GeneralRules {
-            out_hours: &rules.out_hours,
-            in_hours: &rules.in_hours,
-            place_max_length: rules.place_max_length,
-            purpose_max_length: rules.purpose_max_length,
-            max_days_ahead: rules.max_days_ahead,
-        },
+        &rules.shared(),
         place,
         purpose,
         at(leaving),
@@ -77,7 +90,12 @@ pub fn general_check(
         LeavingProblem::OutsideHours => window(&rules.out_hours)
             .map(|(a, b)| format!("Leave between {} and {}", clock(a), clock(b))),
         LeavingProblem::TooSoon { earliest } => Some(format!(
-            "Needs 24 h notice: leave after {}, {}",
+            "{}: leave after {}, {}",
+            if rules.shared().notice_minutes() > 0 {
+                "Needs 24 h notice"
+            } else {
+                "That time has passed"
+            },
             format_day(day_of(earliest), "EEE d MMM"),
             clock(minute_of(earliest))
         )),
@@ -88,6 +106,11 @@ pub fn general_check(
         ReturningProblem::NotAfterLeaving => {
             Some("Return time must be after your leaving time.".into())
         }
+        ReturningProblem::TooLong { last_day } => Some(format!(
+            "You can stay up to {} days (back by {}).",
+            rules.max_days_away,
+            format_day(last_day as i32, "d MMM")
+        )),
     });
     let away = (leaving_error.is_none() && returning_error.is_none())
         .then(|| trip_length(at(returning) - at(leaving)))
@@ -119,11 +142,11 @@ pub fn trip_length(span: i64) -> String {
     .join(" ")
 }
 
-/// A leaving time VTOP will accept: just over 24 hours from now (ten
+/// A leaving time VTOP will accept: just over the notice from now (ten
 /// minutes of slack while the form is filled in), on the next half hour,
 /// moved into the offered hours.
 pub fn earliest_leaving(rules: &GeneralOutingRules, (today, minute): (i32, i32)) -> OutingMoment {
-    let notice = i64::from(today) * 1440 + i64::from(minute) + NOTICE + 10;
+    let notice = i64::from(today) * 1440 + i64::from(minute) + rules.shared().notice_minutes() + 10;
     let half_hours = (notice % 60 + 29) / 30;
     let candidate = notice - notice % 60 + half_hours * 30;
     let (day, minute) = (day_of(candidate), minute_of(candidate));

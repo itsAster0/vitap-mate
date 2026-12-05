@@ -5,15 +5,25 @@ import androidx.compose.runtime.Composable
 import kotlin.math.roundToInt
 import vitapmate.core.AttendanceCourse
 import vitapmate.core.ClassKind
+import vitapmate.core.attendanceThreshold
 import vitapmate.ui.AppTheme
 import vitapmate.ui.Tone
 
-internal enum class Standing(val label: String) {
-    NoClasses("No classes yet"),
-    Debarred("Debarred"),
-    Below("Below 75%"),
-    Edge("On the line"),
-    Safe("Safe"),
+internal enum class Standing {
+    NoClasses,
+    Debarred,
+    Below,
+    Edge,
+    Safe;
+
+    val label: String
+        get() = when (this) {
+            NoClasses -> "No classes yet"
+            Debarred -> "Debarred"
+            Below -> "Below ${attendanceThreshold()}%"
+            Edge -> "On the line"
+            Safe -> "Safe"
+        }
 }
 
 internal val AttendanceCourse.standing: Standing

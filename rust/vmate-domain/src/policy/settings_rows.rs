@@ -575,6 +575,32 @@ pub fn display_sizes() -> Vec<i32> {
     DISPLAY_SIZES.to_vec()
 }
 
+/// One Display size choice with its student-facing label.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "ffi", boltffi::data)]
+pub struct DisplaySizeChoice {
+    pub percent: i32,
+    pub label: String,
+}
+
+/// Settings → Appearance → Display size's choices with their labels.
+#[cfg_attr(feature = "ffi", boltffi::export)]
+pub fn display_size_choices() -> Vec<DisplaySizeChoice> {
+    DISPLAY_SIZES
+        .iter()
+        .map(|&percent| DisplaySizeChoice {
+            percent,
+            label: match percent {
+                0 => "System",
+                90 => "Small",
+                100 => "Medium",
+                _ => "Large",
+            }
+            .into(),
+        })
+        .collect()
+}
+
 /// One of "How often" checks for changes run.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "ffi", boltffi::data)]

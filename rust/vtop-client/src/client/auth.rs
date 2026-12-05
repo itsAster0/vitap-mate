@@ -255,11 +255,10 @@ impl VtopClient {
             .send_single_hop(request)
             .await
             .map_err(|error| send_error("logout.send", error))?;
+        if let Some(error) = vtop_proto::http::vtop_outage_error(response.status) {
+            return Err(error);
+        }
         match response.status {
-            504 => Err(VtopError::VtopUnavailable(
-                "VTOP took too long to answer".into(),
-            )),
-            502 | 503 => Err(VtopError::VtopUnavailable("VTOP is down right now".into())),
             200..=399 => {
                 self.state().session.set_authenticated(false);
                 Ok(())
@@ -277,11 +276,10 @@ impl VtopClient {
             .send_single_hop(request)
             .await
             .map_err(|error| send_error("logout.csrf.send", error))?;
+        if let Some(error) = vtop_proto::http::vtop_outage_error(response.status) {
+            return Err(error);
+        }
         match response.status {
-            504 => Err(VtopError::VtopUnavailable(
-                "VTOP took too long to answer".into(),
-            )),
-            502 | 503 => Err(VtopError::VtopUnavailable("VTOP is down right now".into())),
             500..=599 => Err(VtopError::VtopServerError(format!(
                 "VTOP returned HTTP {} loading logout CSRF",
                 response.status
@@ -331,11 +329,10 @@ impl VtopClient {
             .send_single_hop(request)
             .await
             .map_err(|error| send_error("confirm_logged_out.send", error))?;
+        if let Some(error) = vtop_proto::http::vtop_outage_error(response.status) {
+            return Err(error);
+        }
         match response.status {
-            504 => Err(VtopError::VtopUnavailable(
-                "VTOP took too long to answer".into(),
-            )),
-            502 | 503 => Err(VtopError::VtopUnavailable("VTOP is down right now".into())),
             500..=599 => Err(VtopError::VtopServerError(format!(
                 "VTOP returned HTTP {} checking logout",
                 response.status

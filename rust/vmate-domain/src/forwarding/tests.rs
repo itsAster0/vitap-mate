@@ -166,7 +166,7 @@ fn otps_are_valid_and_recent() {
         Some("xK$R4K33fR")
     );
     assert_eq!(
-        otp(r#"{"kind":"otp","code":"12345","sentAt":1000}"#).otp_since(0, 0),
+        otp(r#"{"kind":"otp","code":"123","sentAt":1000}"#).otp_since(0, 0),
         None
     );
     assert_eq!(

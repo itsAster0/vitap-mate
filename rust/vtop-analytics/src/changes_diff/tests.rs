@@ -410,6 +410,8 @@ fn outings_decided() {
     assert!(!out[0].urgent);
     assert!(dt(GENERAL, &general("Pending"), &general("Rejected"))[0].urgent);
     assert!(dt(GENERAL, &general("Pending"), &general("pending")).is_empty());
+    let vacation = dt(VACATION, &general("Pending"), &general("Accepted"));
+    assert_eq!(vacation[0].title, "Vacation request");
 }
 
 fn plan(paths: &[&str]) -> Vec<u8> {
@@ -1235,4 +1237,41 @@ fn outings_ignore_row_serial_shifts_when_new_request_prepended() {
     let out = dt(GENERAL, &prepended, &approved);
     assert_eq!(out.len(), 1);
     assert_eq!(out[0].body, "Leave Request Accepted · Guntur, Sun 22 Nov");
+}
+
+#[test]
+fn outing_mentor_to_warden_transition_is_neutral_and_declined_is_danger() {
+    let warden = dt(
+        GENERAL,
+        &general("Waiting for Mentor's Approval"),
+        &general("Waiting for Warden's Approval"),
+    );
+    assert_eq!(warden.len(), 1);
+    assert_eq!(
+        warden[0].delta.as_ref().unwrap().tone,
+        ChangeTone::Neutral,
+        "Waiting for Warden's Approval is still pending, not approved"
+    );
+    assert!(!warden[0].urgent);
+
+    let declined = dt(
+        GENERAL,
+        &general("Waiting for Warden's Approval"),
+        &general("Leave Request Declined"),
+    );
+    assert_eq!(declined.len(), 1);
+    assert_eq!(declined[0].delta.as_ref().unwrap().tone, ChangeTone::Danger);
+    assert!(declined[0].urgent);
+
+    let approved = dt(
+        GENERAL,
+        &general("Waiting for Warden's Approval"),
+        &general("Approved by Warden"),
+    );
+    assert_eq!(approved.len(), 1);
+    assert_eq!(
+        approved[0].delta.as_ref().unwrap().tone,
+        ChangeTone::Positive
+    );
+    assert!(!approved[0].urgent);
 }
