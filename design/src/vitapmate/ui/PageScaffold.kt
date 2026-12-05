@@ -88,7 +88,7 @@ fun <T> PageScaffold(
                         val p = (activity as? PageActivity.Stale)?.problem ?: return@LaunchedEffect
                         val action = when {
                             p.kind == ProblemKind.SIGN_IN_NEEDED && signIn != null -> (if (AppStore.view.account.rejected) "Update password" else "Sign in") to signIn
-                            p.retryable -> "Retry" to refresh
+                            p.retryable -> "Try again" to refresh
                             else -> null
                         }
                         showToast(p, action)

@@ -214,7 +214,7 @@ internal fun VtopScreen() {
                             withContext(Dispatchers.IO) { assets.clear() }
                             Log.info(SRC, "saved files cleared", id)
                         }
-                        showToast("Saved files cleared", "VTOP's files download again as the page reloads.")
+                        showToast("Reloading VTOP", "VTOP's site files will reload fresh.")
                         reload("clear_saved")
                     }
                 },
@@ -313,13 +313,13 @@ internal fun VtopScreen() {
     if (phase is VtopWebPhase.Active && phase.recovery == VtopRecovery.PromptRelogin) {
         AppDialog(
             { dispatch(VtopWebEvent.DismissReloginPrompt) },
-            "Login expired",
-            "Try again",
+            "Signed out of VTOP",
+            "Sign in",
             { dispatch(VtopWebEvent.ConfirmRelogin) },
             Modifier.testTag("vtop.relogin.dialog"),
             icon = Lucide.LogIn,
             confirmTag = "vtop.relogin.confirm",
-        ) { Text("VTOP could not restore your session. Try signing in again?") }
+        ) { Text("VTOP signed you out. Sign in again?") }
     }
 }
 

@@ -68,7 +68,7 @@ internal fun SkipDaySheet(courses: List<AttendanceCourse>, outlook: Map<String, 
                 ) { Text("Clear") }
             }
             Text(
-                "Mark the days you'll skip or attend: where each course would stand after them",
+                "Tap days you plan to skip or attend to see how each course is affected.",
                 Modifier.padding(start = Space.lg, end = Space.lg, top = Space.xs, bottom = Space.md),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -237,8 +237,8 @@ private fun PlanRow(row: PlannedCourse, unposted: Int, modifier: Modifier = Modi
             Text(
                 listOfNotNull(
                     if (course.isLab) "Lab" else "Theory",
-                    "attends $attend${unit(attend)}".takeIf { attend > 0 },
-                    "misses $skip${unit(skip)}".takeIf { skip > 0 },
+                    "attend $attend${unit(attend)}".takeIf { attend > 0 },
+                    "miss $skip${unit(skip)}".takeIf { skip > 0 },
                     "$unposted not posted".takeIf { unposted > 0 },
                 ).joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall,

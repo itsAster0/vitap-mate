@@ -37,16 +37,16 @@ object FetchAll {
             // The page being fetched, from the activity entries the sync adds, or the OTP its sign-in waits for.
             val follow = launch {
                 AppStore.flow.map { view -> view.activity.lastOrNull { it.isRunning && it.label.startsWith(LABEL) }?.label }.distinctUntilChanged().combine(OtpPrompt.challenge) { label, otp ->
-                    if (otp != null) "Waiting for the OTP…" else label?.let { "Fetching ${it.substringAfter(": ").replace('_', ' ')}…" }
+                    if (otp != null) "Waiting for your OTP…" else label?.let { "Updating ${it.substringAfter(": ").replace('_', ' ')}…" }
                 }.collect { text -> text?.let { status = it } }
             }
             val result = attempt { flow("sync.all") { f -> AppCore.await().sync(f, SyncKind.FETCH_ALL, null) } }.getOrNull()
             follow.cancel()
             status = when (result?.outcome) {
-                SyncOutcome.DONE -> if (result.failed == 0u) "Fetched ${result.fetched} pages" else "Fetched ${result.fetched} pages, ${result.failed} failed"
-                SyncOutcome.STOPPED_AT_OTP -> "Stopped: the OTP wasn't entered"
-                SyncOutcome.REJECTED -> "Stopped: VTOP turned down your password"
-                SyncOutcome.FAILED, null -> "Couldn't start: try again"
+                SyncOutcome.DONE -> if (result.failed == 0u) "Updated ${result.fetched} pages" else "Updated ${result.fetched} pages (${result.failed} couldn't load)"
+                SyncOutcome.STOPPED_AT_OTP -> "Stopped because the OTP wasn't entered"
+                SyncOutcome.REJECTED -> "Stopped — VTOP didn't accept your password"
+                SyncOutcome.FAILED, null -> "Couldn't refresh right now. Try again."
                 // Signed out meanwhile: nothing to say.
                 SyncOutcome.CANCELLED -> null
             }

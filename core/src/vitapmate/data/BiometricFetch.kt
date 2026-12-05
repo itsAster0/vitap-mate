@@ -111,7 +111,7 @@ class BiometricFetchWorker(context: Context, params: WorkerParameters) : Corouti
                     Result.retry()
                 }
                 BiometricRun.SignIn -> {
-                    post(END_ID, notification("Open vitapmate to sign in and continue").setAutoCancel(true).build())
+                    post(END_ID, notification("Open Vitap Mate to sign in and continue").setAutoCancel(true).build())
                     Result.failure()
                 }
                 BiometricRun.GiveUp -> {
@@ -143,7 +143,7 @@ class BiometricFetchWorker(context: Context, params: WorkerParameters) : Corouti
     private fun show(done: Int, total: Int, semester: String?, waiting: Boolean = false) {
         // Stopped mid-batch: the receiver or the finally clears it; don't post it again.
         if (isStopped) return
-        val n = notification("Fetching campus times · $done of $total days")
+        val n = notification("Loading campus times · $done of $total days")
             .setOngoing(!waiting)
             .setOnlyAlertOnce(true)
             .setProgress(total, done, false)

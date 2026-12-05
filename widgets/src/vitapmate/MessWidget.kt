@@ -62,7 +62,7 @@ object MessWidget : GlanceAppWidget() {
         val set = messToday(c, f, clockMs()) as? MessToday.Set ?: return@cached null
         val table = set.source as? MessSource.Table ?: return@cached Result.failure(IllegalStateException("Tap to see your mess menu"))
         when (val phase = set.phase) {
-            is MessPhase.Ended -> return@cached Result.failure(IllegalStateException("${monthName(phase.menuMonth % 12 + 1)} menu missing · Tap to add"))
+            is MessPhase.Ended -> return@cached Result.failure(IllegalStateException("${monthName(phase.menuMonth % 12 + 1)} menu not added · Tap to add"))
             is MessPhase.NotStarted -> return@cached Result.failure(IllegalStateException("Mess menu starts on ${formatDay(phase.startsDay, "d MMMM")}"))
             else -> Unit
         }
@@ -82,7 +82,7 @@ object MessWidget : GlanceAppWidget() {
     private fun Widget(result: Result<Menu>?, h24: Boolean) {
         val menu = result?.getOrNull()
         if (menu == null) {
-            val text = result?.exceptionOrNull()?.message ?: "Add your mess menu · Tap to add"
+            val text = result?.exceptionOrNull()?.message ?: "No mess menu yet · Tap to add"
             WidgetMessage("mess", "widget_utensils", text)
             return
         }

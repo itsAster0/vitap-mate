@@ -68,7 +68,7 @@ private fun Choice(icon: ImageVector, label: String, tag: String, primary: Boole
     }
 }
 
-private fun choose(tree: Uri?) = Downloads.choose(tree) { failed -> showToast("Some files didn't move", "$failed saved file${if (failed == 1) "" else "s"} stayed in the old folder.") }
+private fun choose(tree: Uri?) = Downloads.choose(tree) { failed -> showToast("Some files didn't move", "$failed file${if (failed == 1) "" else "s"} stayed in your previous folder.") }
 
 /** At the app's root: the first save waits here for the folder choice ([Downloads.prompt]). */
 @Composable

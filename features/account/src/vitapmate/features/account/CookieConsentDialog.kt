@@ -46,7 +46,7 @@ fun CookieConsentDialog() {
     }
     AppDialog(
         { answer(false) },
-        "Send your VTOP cookie?",
+        "Share your VTOP sign-in?",
         "Send",
         { answer(true) },
         icon = Lucide.Cookie,
@@ -59,12 +59,12 @@ fun CookieConsentDialog() {
         Text(
             buildAnnotatedString {
                 withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(request.action) }
-                append(" needs your VTOP sign-in cookie$password.")
+                append(" needs your active VTOP sign-in$password to continue.")
             },
         )
         DialogRows(
             listOf(
-                "Goes to" to "${request.server} and our engine, which uses it to reach VTOP for you",
+                "Sent to" to "Vitap Mate (${request.server}), only to connect to VTOP for you",
                 "Used for" to request.kind.line,
             ),
             Modifier.padding(top = Space.md),
@@ -112,7 +112,7 @@ fun CookieAskSetting(kind: CookieKind, title: String, tag: String) {
         title,
         tag,
         Lucide.Cookie,
-        if (asks) "Each time, saying where it goes" else "Sent without asking for ${kind.label}",
+        if (asks) "Confirm every time before sharing" else "Shared automatically for ${kind.label}",
         onClick = { set(!asks) },
         trailing = { ItemSwitch(asks, { set(it) }) },
         on = asks,
@@ -120,12 +120,11 @@ fun CookieAskSetting(kind: CookieKind, title: String, tag: String) {
 }
 
 private val CookieKind.label get() = when (this) {
-    CookieKind.ACCOUNT -> "your server account"
+    CookieKind.ACCOUNT -> "your Vitap Mate account"
     CookieKind.HANDOVER -> "connected apps"
 }
 
 private val CookieKind.line get() = when (this) {
-    // The account proof (TLSNotary) sends no cookie; this kind now only covers the saved password.
-    CookieKind.ACCOUNT -> "Your password goes to the server to keep sealed, so it can sign in for you."
-    CookieKind.HANDOVER -> "A connected app (browser extension or AI app) gets a live VTOP session."
+    CookieKind.ACCOUNT -> "Saves your VTOP password encrypted so connected apps can sign in when your phone is offline."
+    CookieKind.HANDOVER -> "Lets your browser extension or AI app sign in to VTOP as you."
 }

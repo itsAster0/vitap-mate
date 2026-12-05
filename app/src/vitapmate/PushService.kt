@@ -126,7 +126,7 @@ object Push {
             // On screen, say so: the app waiting on it only times out.
             result.exceptionOrNull()?.let { e ->
                 val problem = problemOf(e, f)
-                if (Foreground.shown && problem.toasts) showToast("Couldn't answer a connected app", problem.message)
+                if (Foreground.shown && problem.toasts) showToast("Couldn't sign in connected app", problem.message)
             }
         }
 
@@ -192,7 +192,7 @@ object Push {
         val n = NotificationCompat.Builder(context, REJECTED)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle("VTOP rejected your saved password")
-            .setContentText("Update it in Settings, under Your account")
+            .setContentText("Tap to update it in Settings → Account")
             .setContentIntent(open)
             .setAutoCancel(true)
             .build()
@@ -236,13 +236,13 @@ object Push {
             .setOnlyAlertOnce(true)
         when (status) {
             is HandoverStatus.Fetching -> n.setContentTitle("Signing in $who")
-                .setContentText("Getting your VTOP session and sending it")
+                .setContentText("Finishing sign-in on VTOP…")
                 .setOngoing(true)
                 .setSilent(true)
                 .setProgress(0, 0, true)
                 .setTimeoutAfter(ASKED_TIMEOUT_MS * 2)
             is HandoverStatus.Sent -> n.setContentTitle("$who is signed in")
-                .setContentText("Your phone sent it a VTOP session")
+                .setContentText("Approved from this phone")
                 .setSilent(true)
                 .setAutoCancel(true)
                 .setTimeoutAfter(SENT_TIMEOUT_MS)
@@ -257,7 +257,7 @@ object Push {
 
     /** A session request while the app is away: tapping opens the app, which asks ([HandoverEvent.Tapped]). */
     private fun connectedAppsChannel(context: Context) = context.getSystemService(NotificationManager::class.java)
-        .createNotificationChannel(NotificationChannel(ASKED, "Connected apps", NotificationManager.IMPORTANCE_HIGH).apply { description = "When a browser extension or AI app asks for your VTOP session" })
+        .createNotificationChannel(NotificationChannel(ASKED, "Connected apps", NotificationManager.IMPORTANCE_HIGH).apply { description = "When a browser extension or AI app asks to sign in to VTOP" })
 
     private fun asked(context: Context, requestId: String, notificationId: Int, expiresAtMs: Long, timeoutMs: Long, asker: HandoverAsker?) {
         if (!canNotify(context)) return
@@ -272,11 +272,11 @@ object Push {
         )
         val n = NotificationCompat.Builder(context, ASKED)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(asker?.let { "${it.keyLabel} wants to sign in" } ?: "An app wants your VTOP data")
+            .setContentTitle(asker?.let { "${it.keyLabel} wants to sign in" } ?: "An app wants to sign in to VTOP")
             .setContentText(
                 when {
-                    asker?.ip != null -> "From ${asker.ip!!.address}${if (asker.ip!!.seen) "" else " (new IP)"} · tap to review"
-                    asker?.via == KeyKind.MCP -> "An AI app · tap to review"
+                    asker?.ip != null -> "From ${asker.ip!!.address}${if (asker.ip!!.seen) "" else " (new network)"} · Tap to review"
+                    asker?.via == KeyKind.MCP -> "An AI app · Tap to review"
                     else -> "Tap to review"
                 },
             )

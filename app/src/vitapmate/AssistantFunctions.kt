@@ -170,7 +170,7 @@ abstract class AssistantFunctions : AppFunctionService() {
         Settings.load(applicationContext)
         if (!Settings.current.assistant) {
             Log.info("assistant", "refused: off", f)
-            throw AppFunctionPermissionRequiredException("The student has not turned on Assistant in vitapmate's settings")
+            throw AppFunctionPermissionRequiredException("Turn on Assistant in Vitap Mate settings first.")
         }
         AppCore.start(applicationContext)
         withContext(Dispatchers.IO) { ask()?.let { AppCore.await().assistant(f, it) } ?: "null" }.also { Log.info("assistant", name, f) }
@@ -189,7 +189,7 @@ fun AssistantSetting() {
         haptics.toggle(on)
         scope.logAction("settings.assistant", "ui.settings", "assistant ${if (on) "on" else "off"}")
     }
-    ListGroup("Assistant", footer = "Read only, from what the app has saved. Works with assistants that support Android's app functions.") {
+    ListGroup("Assistant", footer = "Uses only data saved on your phone and can't change anything on VTOP. Works with supported assistants like Gemini.") {
         GroupItem(
             "Answer from my timetable",
             "settings.assistant",

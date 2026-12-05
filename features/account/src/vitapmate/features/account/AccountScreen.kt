@@ -236,7 +236,7 @@ fun AccountScreen() {
             }
             accountServer(server)
             item {
-                ListGroup("Sign out", footer = "Signing out removes the saved account and cached pages from this phone.") {
+                ListGroup("Sign out", footer = "Signing out removes your saved login and offline data from this phone.") {
                     GroupItem("Sign out on this phone", "account.sign_out", Lucide.LogOut, onClick = { signingOut = false })
                     if (server.linked) GroupItem(
                         "Sign out everywhere",
@@ -266,8 +266,8 @@ fun AccountScreen() {
             confirmTag = "account.sign_out.confirm",
         ) {
             Text(
-                if (everywhere) "Every phone on your server account is signed out of the server and stops getting session requests and forwarded OTPs. The saved account and cached pages are removed from this phone; the other phones keep theirs."
-                else "The saved account and cached pages are removed from this phone.",
+                if (everywhere) "Unlinks all your devices from Vitap Mate and stops sign-in requests and OTP auto-fill on them. Your login and offline data are also cleared from this phone (your other phones keep their local data)."
+                else "Your saved login and offline data will be removed from this phone.",
             )
         }
     }
@@ -290,7 +290,7 @@ private fun AccountHeader(username: String, rejected: Boolean, server: (@Composa
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(username, style = MaterialTheme.typography.titleLargeEmphasized, color = scheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text("The account this phone signs in to VTOP with", style = MaterialTheme.typography.bodyMedium, color = tones.accentTone.onSubtle)
+            Text("Used to sign in to VTOP on this phone", style = MaterialTheme.typography.bodyMedium, color = tones.accentTone.onSubtle)
             Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (rejected) StatusChip("Needs attention", tones.warning)
                 else StatusChip("Signed in", tones.success)

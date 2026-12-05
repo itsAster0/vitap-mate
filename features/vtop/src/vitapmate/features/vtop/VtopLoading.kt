@@ -33,7 +33,7 @@ internal fun VtopLoading(reconnecting: Boolean) {
                 modifier = Modifier.padding(top = Space.md),
             )
             Text(
-                if (slow) "VTOP is taking longer than usual. Please keep waiting." else "Preparing your login session securely.",
+                if (slow) "VTOP is taking longer than usual. Please keep waiting." else "Signing you in to VTOP…",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,

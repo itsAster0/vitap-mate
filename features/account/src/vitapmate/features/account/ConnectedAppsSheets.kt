@@ -131,7 +131,7 @@ internal fun PairSheet(onDone: () -> Unit, onDismiss: () -> Unit) {
     fun connect(pairing: Pairing) {
         val app = pairing.app
         val code = pairing.code
-        deviceAuth.confirm(app?.let { "Connect ${it.name} (${it.host})" } ?: "Pair a browser") {
+        deviceAuth.confirm(app?.let { "Connect ${it.name} (${it.host})" } ?: "Pair an app") {
             scope.launch {
                 busy = true
                 appsCall("pair") { c, f -> c.createKey(f, false, code, name.ifBlank { null }) }
@@ -169,7 +169,7 @@ internal fun PairSheet(onDone: () -> Unit, onDismiss: () -> Unit) {
     naming?.let { pairing ->
         Sheet("connected_apps.pair_name_sheet", onDismiss) {
             Text(pairing.app?.let { "Name ${it.name}" } ?: "Name this browser", style = MaterialTheme.typography.titleLarge)
-            Note("It shows by this name in Connected apps and when it asks your phone for a session. You can rename it later.")
+            Note("Shown in Connected apps and whenever it asks to sign in. You can rename it anytime.")
             KeyNameField(name, { name = it }, "connected_apps.pair_name", enabled = !busy) { if (!busy) connect(pairing) }
             Button(if (busy) null else { { connect(pairing) } }, Modifier.fillMaxWidth().testTag("connected_apps.pair_connect")) {
                 if (busy) LoadingIndicator() else Text(if (pairing.app == null) "Pair" else "Connect")
@@ -180,8 +180,8 @@ internal fun PairSheet(onDone: () -> Unit, onDismiss: () -> Unit) {
     }
 
     Sheet("connected_apps.pair_sheet", onDismiss) {
-        Text("Pair a browser", style = MaterialTheme.typography.titleLarge)
-        Note("Open the vitapmate extension in Chrome or Firefox, or connect an AI app such as Claude to ${rememberServer()}/mcp. It shows a QR code and a 10-character code.")
+        Text("Pair an app", style = MaterialTheme.typography.titleLarge)
+        Note("Open the Vitap Mate extension in Chrome or Firefox, or add ${rememberServer()}/mcp in an AI app like Claude. Scan the QR code or enter the 10-character code shown there.")
         Button(if (busy) null else scan, Modifier.fillMaxWidth().height(60.dp).testTag("connected_apps.scan"), prefix = Lucide.Scan) { Text("Scan QR code") }
         OutlinedTextField(
             vitapmate.ui.rememberSyncedTextFieldState(text) { text = it },
@@ -201,7 +201,7 @@ internal fun PairSheet(onDone: () -> Unit, onDismiss: () -> Unit) {
             if (busy) LoadingIndicator() else Text("Pair")
         }
         if (busy) Note(proofStage())
-        Note("It gets its own key, which can't apply for outings unless you turn them on. You can revoke it here any time.")
+        Note("Outing applications stay off by default. You can remove access here anytime.")
     }
 }
 
@@ -219,10 +219,10 @@ internal fun NewMcpSheet(onDone: () -> Unit, onDismiss: () -> Unit) {
     var made by remember { mutableStateOf<NewKey?>(null) }
 
     Sheet("connected_apps.mcp_sheet", onDismiss) {
-        Text("New MCP key", style = MaterialTheme.typography.titleLarge)
+        Text("New AI app key", style = MaterialTheme.typography.titleLarge)
         val key = made
         if (key == null) {
-            Note("Add vitapmate to Claude or another AI app that speaks MCP. It can read your attendance, marks, timetable and other VTOP pages.")
+            Note("Connect Vitap Mate to Claude or another MCP-compatible AI app so it can read your timetable, attendance, marks and more.")
             KeyNameField(name, { name = it }, "connected_apps.mcp_name", enabled = !busy)
             GroupItem(
                 "Outings",
@@ -236,7 +236,7 @@ internal fun NewMcpSheet(onDone: () -> Unit, onDismiss: () -> Unit) {
             Button(
                 if (busy) null else {
                     {
-                        deviceAuth.confirm("New MCP key") {
+                        deviceAuth.confirm("New AI app key") {
                             scope.launch {
                                 busy = true
                                 appsCall("new_mcp") { c, f -> c.createKey(f, outings, null, name.ifBlank { null }) }
@@ -346,7 +346,7 @@ internal fun KeySheet(key: AccessKey, onChanged: () -> Unit, onDismiss: () -> Un
             if (key.uses.isEmpty()) Note("Not used yet.")
             else Column(Modifier.padding(top = 8.dp).clip(MaterialTheme.shapes.largeIncreased).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(vertical = 4.dp)) {
                 key.uses.forEachIndexed { i, use ->
-                    TimelineItem(if (use.via == KeyKind.BROWSER) "Browser extension" else "AI app (MCP)", "connected_apps.use.$i", ago(use.at))
+                    TimelineItem(if (use.via == KeyKind.BROWSER) "Browser extension" else "AI app", "connected_apps.use.$i", ago(use.at))
                 }
             }
         }
@@ -469,7 +469,7 @@ internal fun SignInsSheet(onDismiss: () -> Unit) {
                             showToast("Sign-ins", "The history is cleared.")
                             load()
                         } else {
-                            showToast("Sign-ins", "The server doesn't offer this yet.")
+                            showToast("Sign-ins", "This isn't available yet. Try updating the app.")
                         }
                     }.onFailure { haptics.reject() }
                     busy = false

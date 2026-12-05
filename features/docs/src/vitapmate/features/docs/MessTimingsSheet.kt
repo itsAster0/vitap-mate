@@ -44,7 +44,7 @@ fun MessTimingsSheet(onDismiss: () -> Unit) {
     AppSheet(onDismiss, "settings.mess_timings.sheet", containerColor = MaterialTheme.colorScheme.surface) {
         CompositionLocalProvider(LocalContentPadding provides PaddingValues()) {
             Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = Space.xl).padding(bottom = Space.md)) {
-                Text("Mess Timings", Modifier.padding(bottom = Space.lg), style = MaterialTheme.typography.headlineSmallEmphasized)
+                Text("Mess timings", Modifier.padding(bottom = Space.lg), style = MaterialTheme.typography.headlineSmallEmphasized)
                 // One joined block: each meal with its icon and its start – end as a joined pair.
                 Column(Modifier.clip(MaterialTheme.shapes.extraLarge), verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
                     Meal.entries.forEach { meal ->

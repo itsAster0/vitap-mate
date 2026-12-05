@@ -77,7 +77,7 @@ fun MoreScreen() {
                     }
                     Column(Modifier.weight(1f)) {
                         Text(if (unseen == 1) "1 new change" else "$unseen new changes", style = MaterialTheme.typography.titleMediumEmphasized, color = MaterialTheme.colorScheme.onSurface)
-                        Text("since you last looked", style = MaterialTheme.typography.bodyMedium, color = tones.accentTone.onSubtle)
+                        Text("Since you last checked", style = MaterialTheme.typography.bodyMedium, color = tones.accentTone.onSubtle)
                     }
                     Box(Modifier.size(24.dp).background(MaterialTheme.colorScheme.error, CircleShape), Alignment.Center) {
                         Text(if (unseen > 9) "9+" else "$unseen", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onError)
@@ -114,10 +114,10 @@ fun MoreScreen() {
                 ListGroup("App") {
                     InboxRow(unseen)
                     GroupItem(
-                        "Fetch all",
+                        "Refresh all",
                         "more.fetch_all",
                         Lucide.CloudDownload,
-                        FetchAll.status ?: "Refresh every VTOP page now",
+                        FetchAll.status ?: "Update all your VTOP pages now",
                         onClick = { FetchAll.start() },
                         trailing = { if (FetchAll.running) LoadingIndicator(Modifier.size(30.dp)) },
                         on = FetchAll.running,
@@ -129,7 +129,7 @@ fun MoreScreen() {
                     builtIns.filter { it.id != MORE && it.id != INSPECTOR && it.id !in tabs }.forEach { f ->
                         GroupItem(f.label, "more.${f.id}", f.icon, onClick = { nav.push(Route.Screen(f.id)) }, trailing = { Chevron() })
                     }
-                    GroupItem("About", "more.about", Lucide.Info, version?.let { "vitapmate $it · what's new and credits" } ?: "What's new and credits", onClick = { nav.push(Route.Screen(UPDATES)) }, trailing = { Chevron() })
+                    GroupItem("About", "more.about", Lucide.Info, version?.let { "Version $it · What's new and credits" } ?: "What's new and credits", onClick = { nav.push(Route.Screen(UPDATES)) }, trailing = { Chevron() })
                 }
             }
         }
@@ -209,11 +209,11 @@ fun rememberDeveloperTaps(): () -> Unit {
                 taps[0] = 0
                 haptics.confirm()
                 if (Settings.current.developerEnabled) {
-                    showToast("Developer is already on", "")
+                    showToast("Developer options are already on", "")
                 } else {
                     Settings.set(SettingChange.DeveloperEnabled(true))
                     Log.info("ui.settings", "developer on")
-                    showToast("Developer is on", "Under Diagnostics in Settings.")
+                    showToast("Developer options enabled", "Find them under Diagnostics in Settings.")
                 }
             }
             // No countdown toast: it would sit over the row being tapped.

@@ -100,7 +100,7 @@ class ServerActions(private val calls: ServerCalls, private val scope: Coroutine
             busy = true
             calls(name, call).onSuccess { worked ->
                 if (!worked) {
-                    showToast(calls.title, "The server doesn't offer this yet.")
+                    showToast(calls.title, "This feature isn't available yet. Try updating the app.")
                     return@onSuccess
                 }
                 haptics.confirm()

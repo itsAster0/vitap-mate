@@ -99,7 +99,7 @@ internal fun ForwardingPhones() {
         }
         when (p) {
             PhonesPhase.Loading -> LoadingIndicator(Modifier.size(28.dp))
-            PhonesPhase.Unavailable -> Text("Couldn't load them; check your connection.", style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
+            PhonesPhase.Unavailable -> Text("Couldn't load devices. Check your internet connection.", style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
             is PhonesPhase.Ready -> {
                 Pips(p.phones.size, MAX_PHONES)
                 p.phones.forEach { phone ->
@@ -145,7 +145,7 @@ internal fun ForwardingPhones() {
             val label = ready?.firstOrNull { it.id == c.id }?.label ?: "this phone"
             AppDialog(
                 { confirm = null },
-                "Take $label off the address?",
+                "Remove $label?",
                 "Remove",
                 {
                     confirm = null
@@ -171,7 +171,7 @@ internal fun ForwardingPhones() {
                 danger = true,
                 confirmTag = "forwarding.phones.confirm",
             ) {
-                Text("It stops getting forwarded OTPs. The address keeps working on the other phones.")
+                Text("It will stop getting automatic OTPs. Your other devices won't be affected.")
             }
         }
         PhonesConfirm.Delete -> {
@@ -179,8 +179,8 @@ internal fun ForwardingPhones() {
             ForwardingConfirmSheet(
                 onDismiss = { confirm = null },
                 icon = Lucide.Trash2,
-                title = "Delete the address everywhere?",
-                body = "The address is deleted for ${count?.let { if (it == 1) "this phone" else "all $it phones" } ?: "every phone on it"}, and mail Gmail forwards to it is rejected.",
+                title = "Delete this address everywhere?",
+                body = "Removes this OTP address for ${count?.let { if (it == 1) "this phone" else "all $it devices" } ?: "all devices"}. Remember to remove the filter in Gmail too.",
                 confirmLabel = "Delete",
                 confirmTag = "forwarding.phones.confirm",
                 dismissTag = "forwarding.phones.cancel",

@@ -70,7 +70,7 @@ fun RegnoSheet() {
                 textAlign = TextAlign.Center,
             )
             Text(
-                "It links you to the vitapmate server for connected apps, OTP auto-fill, notifications and server routes. Nothing else is sent.",
+                "Needed to set up connected apps, OTP auto-fill and notifications with Vitap Mate. Nothing else is shared.",
                 Modifier.padding(top = 12.dp),
                 style = MaterialTheme.typography.bodyMedium,
                 color = scheme.onSurfaceVariant,
@@ -113,7 +113,7 @@ fun RegnoSharingSetting(sharing: RegnoSharing, onChanged: () -> Unit) {
                 AppCore.keepForwarding()
                 AppCore.proveInBackground()
             } else {
-                showToast("Not shared", "Server features stop on this phone until you share it again.")
+                showToast("Not shared", "Connected apps and OTP auto-fill pause on this phone until you turn this back on.")
             }
         }
         Unit
@@ -123,8 +123,8 @@ fun RegnoSharingSetting(sharing: RegnoSharing, onChanged: () -> Unit) {
         "account.regno",
         Lucide.Contact,
         when (sharing) {
-            RegnoSharing.SHARED -> "The server knows who you are, for its features"
-            RegnoSharing.DECLINED -> "Not shared: server features are off"
+            RegnoSharing.SHARED -> "Enabled for connected apps and OTP auto-fill"
+            RegnoSharing.DECLINED -> "Off — connected apps and OTP auto-fill are disabled"
             RegnoSharing.UNASKED -> "Not shared yet"
         },
         onClick = { set(!on) },

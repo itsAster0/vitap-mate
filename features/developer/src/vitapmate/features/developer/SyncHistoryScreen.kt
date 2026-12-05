@@ -48,7 +48,7 @@ fun SyncHistoryScreen(
             item("setting") {
                 setting { on ->
                     Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        SyncStat("Last check", "sync.last", last?.let { atText(it.startT, h24) } ?: "None yet", last?.steps?.lastOrNull()?.let { s -> if (s.state == StepState.SKIPPED) "skipped: ${s.reason}" else s.label })
+                        SyncStat("Last check", "sync.last", last?.let { atText(it.startT, h24) } ?: "None yet", last?.steps?.lastOrNull()?.let { s -> if (s.state == StepState.SKIPPED) "Skipped: ${s.reason}" else s.label })
                         if (on) SyncStat("Next check", "sync.next", next?.let { atText(it, h24) } ?: "Once the phone is online", null)
                     }
                     // How far along the wait from the last run to the next is.

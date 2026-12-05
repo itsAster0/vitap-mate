@@ -80,7 +80,7 @@ private val steps = listOf(
 private val troubleshooting = listOf(
     "Error 403: access_denied" to "Your college email isn't a test user (step 4), or you picked the wrong Google account.",
     "\"Use your @vitapstudent.ac.in Google account\"" to "You chose a personal account in Google's picker. Try again and choose your college account.",
-    "\"Create a Desktop app OAuth client\"" to "The JSON is from a Web or Android client. Redo step 5 and choose Desktop app.",
+    "\"Create a 'Desktop app' credential…\"" to "The JSON is from a Web or Android client. Redo step 5 and choose Desktop app.",
     "\"Gmail didn't let the app in\"" to "The Gmail API isn't on in this project (step 2). It can take a minute to apply.",
     "Worked, then stopped after a week" to "The project is still in Testing. Do step 6, then connect again.",
     "Error 403: org_internal" to "The audience is Internal. Open Audience and switch it to External (step 3).",
@@ -116,7 +116,7 @@ internal fun GmailContent() {
             icon = Lucide.Unplug,
             danger = true,
             confirmTag = "gmail.off.confirm",
-        ) { Text("OTPs are no longer read from your Gmail, and the app's access to it is revoked.") }
+        ) { Text("Vitap Mate will stop reading OTPs from Gmail and remove its access.") }
     }
 }
 
@@ -189,9 +189,9 @@ private fun Connected(account: Gmail.Account, connecting: Connecting, onOff: () 
     val tones = AppTheme.tones
     val days = account.daysLeft
     when {
-        account.needsReconnect -> Callout(Lucide.TriangleAlert, tones.warning, "Google ended the connection for ${account.email}, as it does every 7 days while the Google project is in Testing. Reconnect: same JSON, one sign-in.")
+        account.needsReconnect -> Callout(Lucide.TriangleAlert, tones.warning, "Google expired this connection for ${account.email} (happens every 7 days while your Google Cloud project is in Testing). Tap Reconnect — no need to re-import the file.")
         else -> Callout(Lucide.MailCheck, tones.success, "VTOP's OTP fills in from ${account.email}.") {
-            Text("Client ${account.client.shortId} · ${account.client.project}", style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
+            Text("Project: ${account.client.project}", style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
         }
     }
     if (account.needsReconnect || (days != null && days <= 2)) {
@@ -201,7 +201,7 @@ private fun Connected(account: Gmail.Account, connecting: Connecting, onOff: () 
     if (connecting.job != null) WaitingHint()
     if (days != null && !account.needsReconnect) {
         Text(
-            "Google ends this connection in ${if (days == 0L) "less than a day" else "$days d"}: the project is in Testing. Publish it (step 6 in the setup) and reconnect to stop the weekly sign-in.",
+            "Connection expires in ${if (days == 0L) "less than a day" else "$days ${if (days == 1L) "day" else "days"}"} because the project is in Testing. Publish it (step 6) and reconnect to avoid weekly sign-ins.",
             Modifier.testTag("gmail.grant"),
             style = MaterialTheme.typography.bodySmall,
             color = scheme.onSurfaceVariant,
@@ -210,7 +210,7 @@ private fun Connected(account: Gmail.Account, connecting: Connecting, onOff: () 
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text("Delete the OTP mail after reading", style = MaterialTheme.typography.bodyLarge)
-            Text("Off: it's only marked read", style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
+            Text("When off, OTP emails are just marked as read", style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
         }
         Switch(account.deleteAfterReading, Gmail::setDeleteAfterReading, Modifier.testTag("gmail.delete_after"))
     }

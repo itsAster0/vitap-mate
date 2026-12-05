@@ -31,7 +31,7 @@ fun OtpAutofillSetting() {
     val warning = otpWarning()
     val hint = warning ?: when (picked) {
         OtpSource.FORWARDING -> when (forwarding) {
-            is Forwarding.Off -> "Mail forwarding · not set up yet, so OTPs are typed by hand"
+            is Forwarding.Off -> "Mail forwarding · Not set up yet"
             is Forwarding.Waiting -> "Mail forwarding · finish setting up in Gmail"
             is Forwarding.On -> "Mail forwarding" + (forwarding.lastOtpAt?.let { " · last OTP ${ago(it)}" } ?: "")
         }
@@ -56,7 +56,7 @@ fun OtpAutofillSetting() {
 fun otpWarning(): String? = when (OtpAutofill.state.selected()) {
     OtpSource.FORWARDING -> (MailForwarding.status as? Forwarding.On)?.let { on ->
         when (on.hint) {
-            is ForwardingHint.TypedOtp -> "Mail forwarding · OTP typed by hand, check your filter"
+            is ForwardingHint.TypedOtp -> "Mail forwarding · Last OTP wasn't auto-filled — check your Gmail filter"
             null -> if (on.confirmation != null) "Mail forwarding · new confirmation in Gmail" else null
         }
     }
@@ -65,7 +65,7 @@ fun otpWarning(): String? = when (OtpAutofill.state.selected()) {
         val days = account.daysLeft
         when {
             account.needsReconnect -> "Gmail · reconnect needed"
-            days != null && days <= 2 -> "Gmail · reconnect in ${if (days == 0L) "<1" else "$days"} d"
+            days != null && days <= 2 -> "Gmail · Reconnect in ${if (days == 0L) "<1 day" else "$days ${if (days == 1L) "day" else "days"}"}"
             else -> null
         }
     }

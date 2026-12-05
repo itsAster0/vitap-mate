@@ -291,7 +291,7 @@ internal class VtopBrowser(
 
     private fun menuFailed() {
         menuRequest = null
-        error = "This VTOP menu is unavailable. Try opening Home."
+        error = "Couldn't open that VTOP page. Try going back to Home."
     }
 
     /**
@@ -493,14 +493,14 @@ internal class VtopBrowser(
             if (request.isForMainFrame) {
                 pageLoading = false
                 reloading = false
-                this@VtopBrowser.error = "VTOP could not load. Check your connection and try Home."
+                this@VtopBrowser.error = "Couldn't load VTOP. Check your internet connection and try again."
             }
         }
 
         override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
             if (this@VtopBrowser.view !== view) return
             Log.warn(SRC, "http error", flow, mapOf("path" to pathOf(request.url), "status" to response.statusCode.toString(), "main" to request.isForMainFrame.toString()))
-            if (request.isForMainFrame) error = "VTOP returned an error. Try Home again."
+            if (request.isForMainFrame) error = "VTOP had a problem loading this page. Try going back to Home."
         }
 
         // Handling this keeps Android from killing the whole app with the page's process.

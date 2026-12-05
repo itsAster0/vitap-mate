@@ -87,7 +87,7 @@ internal fun ForwardingSetup(status: Forwarding, onCheck: () -> Unit, onDone: ()
         Callout(
             Lucide.RefreshCw,
             neutralTone,
-            "Reconnecting: this phone rejoins your address the next time you're signed in to VTOP. The steps show again if anything is left to do in Gmail.",
+            "This phone will reconnect to your OTP address the next time you sign in to VTOP.",
         )
         ForwardingFeedbackNote()
         CheckAndOff(onCheck, onOff)
@@ -154,11 +154,11 @@ internal fun ForwardingSetup(status: Forwarding, onCheck: () -> Unit, onDone: ()
             ) { Text("I've created it") }
         }
     }) {
-        "Reload Gmail first. Then a new filter with From $sender, tick Forward it to and pick your address."
+        "Refresh Gmail first, then create a new filter with From set to $sender, tick \"Forward it to\", and pick your address."
     }
     if (status is Forwarding.Waiting && status.step != SetupStep.REJOINING) {
         Text(
-            "That's it after step 3: forwarding is on. Nothing waits for VTOP to send an OTP; when one comes through, you'll see it here.",
+            "Once step 3 is done, you're all set! The next time VTOP emails an OTP, it will fill in automatically.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -403,9 +403,9 @@ private fun TypedOtpHint(hint: ForwardingHint, sender: String, collegeMail: Stri
             }
         }
         val checks = listOf(
-            HintCheck("The filter's From is exactly", sender, GmailPage.Filters, "sender", copyText = sender),
+            HintCheck("Filter \"From\" matches exactly", sender, GmailPage.Filters, "sender", copyText = sender),
             HintCheck("It forwards to your address", "Forward it to → your address", GmailPage.Filters, "forward_to"),
-            HintCheck("It's in your college Gmail", collegeMail ?: "The Gmail VTOP mails", GmailPage.Forwarding, "account"),
+            HintCheck("It's in your college Gmail", collegeMail ?: "Your college Gmail where VTOP sends OTPs", GmailPage.Forwarding, "account"),
             HintCheck("Forwarding is still verified", "Gmail drops it if the address changed", GmailPage.Forwarding, "verified"),
         )
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {

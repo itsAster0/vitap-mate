@@ -102,8 +102,8 @@ fun SettingsScreen() {
         if (AppStore.view.account.rejected) add(Need("Your account", "VTOP rejected the saved password", "account") { nav.push(Route.Screen(ACCOUNT)) })
         syncPaused(env.syncAvailable())?.let { add(Need("Check for changes", "Paused: $it", "sync") { nav.push(Route.Settings(SettingsPage.NOTIFICATIONS)) }) }
         if (!AppStore.view.account.demo) otpWarning()?.let { add(Need("OTP auto-fill", it, "otp") { otpSheet = true }) }
-        if (env.classModeSupported() && s.classMode && !dndAccess) add(Need("Allow Do Not Disturb access", "Nothing is silenced until you allow vitapmate", "class_mode") { env.allowClassMode(context) })
-        if (env.liveUpdatesSupported() && s.liveUpdates && !promotable) add(Need("Allow Live updates", "Android shows them as plain notifications until you allow it", "live_updates") { allowLiveUpdates(context) })
+        if (env.classModeSupported() && s.classMode && !dndAccess) add(Need("Allow Do Not Disturb access", "Allow Vitap Mate so it can silence your phone during classes", "class_mode") { env.allowClassMode(context) })
+        if (env.liveUpdatesSupported() && s.liveUpdates && !promotable) add(Need("Allow Live updates", "Allow Live updates in Android settings so they appear on your lock screen and status bar", "live_updates") { allowLiveUpdates(context) })
     }
     val rows = rememberSettingsRows(SettingsPage.MAIN)
     val groups = remember(rows) { rows.groups() }
@@ -188,7 +188,7 @@ private fun ConnectionRow() {
         "How the app reaches VTOP",
         "settings.connection",
         Lucide.Network,
-        "Choose a faster or lighter way when your network is slow",
+        "Use Data saver to shrink VTOP pages on slow or limited networks",
         onClick = { nav.push(Route.Screen(CONNECTION)) },
         trailing = { Chevron() },
         below = route?.let { { StatusChip(it.title(), neutralTone, Modifier.padding(top = 6.dp)) } },
@@ -206,7 +206,7 @@ private fun NeedsYou(needs: List<Need>) {
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).clip(MaterialTheme.shapes.extraLarge).background(warning.subtle)
             .padding(top = 14.dp, bottom = 6.dp).testTag("settings.needs_you"),
     ) {
-        Text("Needs you · ${needs.size}", Modifier.padding(horizontal = 18.dp), style = MaterialTheme.typography.labelLarge, color = warning.base)
+        Text("Needs attention · ${needs.size}", Modifier.padding(horizontal = 18.dp), style = MaterialTheme.typography.labelLarge, color = warning.base)
         needs.forEach { need ->
             Row(
                 Modifier.fillMaxWidth().clickable(onClick = need.onClick).testTag("settings.needs_you.${need.tag}").padding(horizontal = 18.dp, vertical = 10.dp),
@@ -252,7 +252,7 @@ private fun SignOutButton() {
             icon = Lucide.LogOut,
             danger = true,
             confirmTag = "settings.sign_out.confirm",
-        ) { Text("The saved account and cached pages are removed from this phone.") }
+        ) { Text("Your saved login and offline data will be removed from this phone.") }
     }
 }
 

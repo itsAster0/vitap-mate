@@ -50,8 +50,8 @@ private var lastRouteStatus: RouteStatus? = null
 private class RouteChoice(val route: VtopRoute, val title: String, val icon: ImageVector, val summary: String)
 
 private val CHOICES = listOf(
-    RouteChoice(VtopRoute.DIRECT, "Direct", Lucide.Smartphone, "The phone signs in and gets your pages from VTOP itself"),
-    RouteChoice(VtopRoute.PROXY, "Data saver", Lucide.Minimize2, "The same requests through vitapmate, about 6× smaller"),
+    RouteChoice(VtopRoute.DIRECT, "Direct", Lucide.Smartphone, "Connects straight to VTOP from your phone"),
+    RouteChoice(VtopRoute.PROXY, "Data saver", Lucide.Minimize2, "Compresses VTOP pages through Vitap Mate — uses about 6× less mobile data"),
 )
 
 /**
@@ -93,7 +93,7 @@ fun ConnectionScreen() {
             status?.let { current -> item(key = "hero") { RouteHero(current, Modifier.animateItem()) } }
             item(key = "choices") {
                 ListGroup(
-                    "Choose one",
+                    "Connection mode",
                     Modifier.animateItem(),
                     footer = "If Data saver fails, the app skips it for 5 minutes and goes straight to VTOP, so you still get your data.",
                 ) {
@@ -133,12 +133,12 @@ private fun RouteHero(status: RouteStatus, modifier: Modifier = Modifier) {
         modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).clip(MaterialTheme.shapes.extraLarge)
             .background(tones.accentTone.subtle).heroCookie().padding(18.dp).testTag("connection.hero"),
     ) {
-        Text("Chosen route", style = MaterialTheme.typography.labelLarge, color = tones.accentTone.onSubtle)
+        Text("Current mode", style = MaterialTheme.typography.labelLarge, color = tones.accentTone.onSubtle)
         Text(route.title(), style = MaterialTheme.typography.headlineSmallEmphasized, color = scheme.onSurface)
         Row(Modifier.fillMaxWidth().padding(vertical = 16.dp)) {
             PathNode(Lucide.Smartphone, "This phone", CircleShape)
             PathLink(first)
-            PathNode(Lucide.Server, "vitapmate", MaterialShapes.Cookie7Sided.toShape(), dim = route == VtopRoute.DIRECT)
+            PathNode(Lucide.Server, "Vitap Mate", MaterialShapes.Cookie7Sided.toShape(), dim = route == VtopRoute.DIRECT)
             PathLink(null)
             PathNode(Lucide.School, "VTOP", CircleShape)
         }
@@ -153,7 +153,7 @@ private fun RouteHero(status: RouteStatus, modifier: Modifier = Modifier) {
         ) {
             Dot(size = 8.dp, color = if (last != null) tones.success.base else scheme.outlineVariant)
             Text(
-                if (last != null && ago != null) "Last refresh: ${last.route.title()}, $ago" else "Nothing loaded since the app opened",
+                if (last != null && ago != null) "Last refresh: ${last.route.title()}, $ago" else "No refreshes yet since opening the app",
                 style = MaterialTheme.typography.bodyMedium,
                 color = scheme.onSurface,
             )

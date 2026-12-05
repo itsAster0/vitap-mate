@@ -83,7 +83,7 @@ internal fun PassScreen(item: String) {
                 Lucide.FileX,
                 "Couldn't get the pass",
                 message = failure,
-                action = { Button({ attempt++ }, variant = ButtonVariant.Outline) { Text("Retry") } },
+                action = { Button({ attempt++ }, variant = ButtonVariant.Outline) { Text("Try again") } },
             )
             else -> Box(Modifier.fillMaxSize(), Alignment.Center) { LoadingIndicator(Modifier.testTag("outing.pass.loading")) }
         }

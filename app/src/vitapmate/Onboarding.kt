@@ -47,7 +47,7 @@ fun Onboarding(onDone: () -> Unit) {
                 Text("Make it yours", Modifier.padding(horizontal = Space.xl), style = MaterialTheme.typography.displaySmallEmphasized)
                 Spacer(Modifier.height(Space.sm))
                 Text(
-                    "${semester?.let(::shortSemesterName) ?: "Your semester"} is set. Turn on what helps; all of it stays in Settings.",
+                    "${semester?.let(::shortSemesterName) ?: "Your semester"} is ready. Turn on what you'd like — you can change any of these later in Settings.",
                     Modifier.padding(horizontal = Space.xl),
                     style = MaterialTheme.typography.bodyLarge,
                     color = scheme.onSurfaceVariant,
@@ -58,7 +58,7 @@ fun Onboarding(onDone: () -> Unit) {
                 LiveUpdatesSetting()
                 // Check for changes signs in while the app is closed, so OTP auto-fill comes first.
                 if (!AppStore.view.account.demo) {
-                    ListGroup("OTP auto-fill", footer = "Fills in VTOP's code for you, so the app can check for changes while it's closed.") { OtpAutofillSetting() }
+                    ListGroup("OTP auto-fill", footer = "Fills in VTOP's login OTP for you, so the app can check for changes while it's closed.") { OtpAutofillSetting() }
                 }
                 BackgroundSyncSetting {}
                 if (Settings.current.backgroundSync) SyncOptions()

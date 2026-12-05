@@ -27,7 +27,7 @@ fun UpdateRequired() {
         Box(Modifier.padding(top = 22.dp, bottom = 24.dp).size(132.dp).background(scheme.primary, MaterialShapes.Cookie9Sided.toShape()), Alignment.Center) {
             Icon(Lucide.ArrowUp, null, Modifier.size(58.dp), tint = scheme.onPrimary)
         }
-        Text("Update to keep using vitapmate", style = MaterialTheme.typography.displaySmallEmphasized.copy(lineHeight = 1.04.em))
+        Text("Update to keep using Vitap Mate", style = MaterialTheme.typography.displaySmallEmphasized.copy(lineHeight = 1.04.em))
         Text(
             "This version is no longer supported. Updating takes about a minute and keeps everything you have saved.",
             Modifier.padding(top = 12.dp),

@@ -107,7 +107,12 @@ internal fun DocsScreen() {
 
     if (all.isEmpty()) {
         return Box(Modifier.fillMaxSize().padding(LocalContentPadding.current), Alignment.Center) {
-            EmptyView(Lucide.Files, "Your personal board", Modifier.testTag("docs.empty"), action = {
+            EmptyView(
+                Lucide.Files,
+                "Your documents",
+                Modifier.testTag("docs.empty"),
+                message = "Downloaded course files, outing passes, PDFs and your mess menu live here.",
+                action = {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Button({ import() }, Modifier.testTag("docs.import")) {
                         Icon(Lucide.FilePlus, null, Modifier.size(16.dp))
@@ -209,6 +214,11 @@ internal fun DocsScreen() {
             icon = Lucide.Trash2,
             danger = true,
             confirmTag = "docs.delete.confirm",
-        ) { Text("Their files are removed from the download folder too.") }
+        ) {
+            Text(
+                if (gone.size == 1) "This file will also be removed from your download folder."
+                else "These files will also be removed from your download folder.",
+            )
+        }
     }
 }

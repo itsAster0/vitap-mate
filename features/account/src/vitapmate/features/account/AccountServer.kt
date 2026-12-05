@@ -39,10 +39,8 @@ import vitapmate.ui.ServerLoad
 import vitapmate.ui.StatusChip
 import vitapmate.ui.after
 import vitapmate.ui.ago
-import vitapmate.ui.host
 import vitapmate.ui.neutralTone
 import vitapmate.ui.ready
-import vitapmate.ui.rememberServer
 import vitapmate.ui.rememberServerActions
 
 /** Account's server calls, as flows `account.<name>`. */
@@ -92,10 +90,9 @@ internal class AccountServer(private val scope: CoroutineScope, val actions: Ser
     @Composable
     fun chip(): (@Composable () -> Unit)? {
         val account = phase.ready?.takeIf { shared } ?: return null
-        val host = rememberServer().host
         return {
             when (account.link) {
-                is ServerLink.Linked -> StatusChip("Linked · $host", AppTheme.tones.success, Modifier.testTag("account.server_chip"))
+                is ServerLink.Linked -> StatusChip("Linked", AppTheme.tones.success, Modifier.testTag("account.server_chip"))
                 ServerLink.Unlinked -> StatusChip("Not linked", neutralTone, Modifier.testTag("account.server_chip"))
             }
         }
@@ -121,13 +118,13 @@ internal fun LazyListScope.accountServer(server: AccountServer) {
     val sharing = server.sharing ?: return
     if (!server.shown) return
     item {
-        ListGroup("Server", footer = "The vitapmate server runs connected apps, OTP auto-fill, notifications and the server routes.") {
+        ListGroup("Vitap Mate account", footer = "Syncs your connected apps, OTP auto-fill and notifications across devices.") {
             RegnoSharingSetting(sharing) { server.readSharing() }
             if (server.shared) when (val phase = server.phase) {
                 ServerLoad.Loading -> GroupSegment(Modifier.testTag("account.server.loading")) {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                         LoadingIndicator(Modifier.size(32.dp))
-                        Text("Loading your server account…", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Loading account details…", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
                 is ServerLoad.Failed -> GroupSegment { ProblemView(phase.problem, onRetry = server::retry, Modifier.fillMaxWidth()) }
@@ -138,28 +135,28 @@ internal fun LazyListScope.accountServer(server: AccountServer) {
     val account = server.phase.ready?.takeIf { server.shared } ?: return
     val link = account.link
     if (link is ServerLink.Linked && link.phones.isNotEmpty()) item {
-        ListGroup("Linked phones", footer = "Linked phones are asked for VTOP sessions. A removed phone links again the next time it proves who you are.") {
+        ListGroup("Linked devices", footer = "Linked devices can approve sign-ins for connected apps. Removing a device unlinks it until you verify it again.") {
             link.phones.forEach { phone -> PhoneRow(phone, server.actions) }
         }
     }
     item {
         ListGroup(null) {
             GroupItem(
-                "Delete server account",
+                "Delete synced data",
                 "account.server.delete",
                 Lucide.Trash2,
-                "Keys, phones, session, password, history and the forwarding address",
+                "Removes connected apps, linked devices, saved sign-ins, history and your OTP address",
                 enabled = !server.actions.busy,
                 tone = AppTheme.tones.danger,
                 onClick = {
                     server.actions.ask(
                         ServerConfirm(
-                            "Delete your server account?",
-                            "The server deletes your account: every access key stops working, every phone is unlinked, and the saved session, password, options, sign-in history and forwarding address go. Gmail's forwarding to it stops working. " +
-                                "Sharing your registration number turns off, so no new account is made until you turn it on again. Your data on this phone stays.",
+                            "Delete your synced account?",
+                            "This permanently deletes your cloud data: connected apps stop working, linked devices are removed, and any saved VTOP password, sign-in history and OTP address are erased. " +
+                                "Sharing your registration number will also turn off. Your offline data on this phone stays.",
                             "Delete",
                             "delete",
-                            "The server keeps no account for you now.",
+                            "Your synced account has been deleted.",
                         ) { c, f -> c.serverAction(f, ServerAction.DeleteAccount); true },
                     )
                 },
@@ -171,19 +168,18 @@ internal fun LazyListScope.accountServer(server: AccountServer) {
 /** Linked or not, since when, and a password VTOP rejected on the server. */
 @Composable
 private fun ServerLinkRow(account: ServerAccount) {
-    val host = rememberServer().host
     val since = account.createdAt?.let { " since ${ago(it)}" }.orEmpty()
     when (account.link) {
-        is ServerLink.Linked -> GroupItem("Linked to $host", "account.server.link", Lucide.Link, "${account.registrationNumber}$since")
+        is ServerLink.Linked -> GroupItem("Linked", "account.server.link", Lucide.Link, "${account.registrationNumber}$since")
         ServerLink.Unlinked -> GroupItem(
             "This phone isn't linked",
             "account.server.link",
             Lucide.Unlink,
-            "It links again the next time it proves who you are, such as when you open Connected apps",
+            "This phone will link automatically when you use Connected apps or OTP auto-fill",
         )
     }
     account.credentialsRejectedAt?.let {
-        GroupItem("VTOP rejected the password saved on the server", "account.server.rejected", Lucide.TriangleAlert, ago(it), tone = AppTheme.tones.warning)
+        GroupItem("VTOP didn't accept your saved offline password", "account.server.rejected", Lucide.TriangleAlert, ago(it), tone = AppTheme.tones.warning)
     }
 }
 
@@ -210,7 +206,7 @@ private fun PhoneRow(phone: LinkedPhone, actions: ServerActions) {
                         actions.ask(
                             ServerConfirm(
                                 "Remove ${phone.label ?: "this phone"}?",
-                                "It is unlinked from your account, no longer asked for VTOP sessions, and stops getting your forwarded OTPs. Keys it made stop getting sessions from it.",
+                                "This device will be unlinked and will stop receiving sign-in requests and OTPs. Connected apps set up on it will need to be moved to another phone.",
                                 "Remove",
                                 "remove_phone",
                                 "It is no longer linked.",

@@ -67,7 +67,7 @@ internal fun VtopToolbar(
                 // A popup window: its tags need their own resource-id switch.
                 DropdownMenu(menu, { menu = false }, Modifier.semantics { testTagsAsResourceId = true }, shape = MaterialTheme.shapes.large) {
                     DropdownMenuItem(
-                        { Text("Clear saved files") },
+                        { Text("Reload VTOP from scratch") },
                         { menu = false; onClearSaved() },
                         leadingIcon = { Icon(Lucide.Trash2, null, Modifier.size(20.dp)) },
                         trailingIcon = saved?.let { { Text(it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) } },

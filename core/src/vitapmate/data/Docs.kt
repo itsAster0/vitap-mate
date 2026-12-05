@@ -354,7 +354,7 @@ object Docs {
                     DownloadManager.STATUS_SUCCESSFUL -> return row.third
                     DownloadManager.STATUS_FAILED, null -> {
                         manager.remove(downloadId)
-                        error("The download failed (${row?.second ?: "cancelled"}).")
+                        error(if (row?.first == DownloadManager.STATUS_FAILED) "Download failed" else "Download was cancelled")
                     }
                     else -> withTimeoutOrNull(DOWNLOAD_RECHECK_MS) { next.await() }
                 }

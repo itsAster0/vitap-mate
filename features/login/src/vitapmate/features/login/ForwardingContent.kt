@@ -80,7 +80,7 @@ internal fun ForwardingContent() {
             onDismiss = { confirmOff = false },
             icon = Lucide.Forward,
             title = "Turn off forwarding?",
-            body = "This phone stops getting forwarded OTPs. If no other phone uses the address, it's deleted and mail sent to it is rejected.",
+            body = "This phone will stop receiving OTPs automatically. If no other device uses this address, it will be deleted.",
             confirmLabel = "Turn off",
             confirmTag = "forwarding.off.confirm",
             dismissTag = "forwarding.off.cancel",

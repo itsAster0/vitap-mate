@@ -53,12 +53,13 @@ object Live {
                     override fun onError(error: LiveError) {
                         // Rust's log has the server's code; Transient is a refused JWT renewed in
                         // Rust (the next change follows) or our own fault the student can't act on.
-                        Log.warn("data.live", "$name failed: ${error::class.simpleName}", id)
+                        val detail = (error as? LiveError.Stopped)?.message
+                        Log.warn("data.live", "$name failed: ${error::class.simpleName}", id, if (detail != null) mapOf("detail" to detail) else emptyMap())
                         when (error) {
                             LiveError.Transient -> {}
                             is LiveError.NoIdentity -> close()
                             is LiveError.Stopped -> failing.update {
-                                it + (topic to Problem(ProblemKind.UNEXPECTED, "Live updates stopped", error.message, id, retryable = true, userInitiated = false))
+                                it + (topic to Problem(ProblemKind.UNEXPECTED, "Connection lost", "Live sync paused. Pull down or tap Try again to reconnect.", id, retryable = true, userInitiated = false))
                             }
                         }
                     }

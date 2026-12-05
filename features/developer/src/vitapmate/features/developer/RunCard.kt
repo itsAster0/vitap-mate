@@ -101,7 +101,7 @@ private fun RunGlyph(run: Run) {
     }
 }
 
-/** How VTOP's answers came ("Proxy") as a chip, and "Server failed → Direct" after a fallback. */
+/** How VTOP's answers came ("Data saver") as a chip, and any fallback notice. */
 @Composable
 internal fun RouteLine(route: String?, fallback: String?, modifier: Modifier = Modifier) {
     if (route == null && fallback == null) return
@@ -173,7 +173,7 @@ private fun dotColor(state: StepState): Color {
 private fun noteOf(s: RunStep): String? = when (s.state) {
     StepState.FAILED, StepState.SKIPPED -> s.reason?.lowercase()
     StepState.WAITING_OTP -> s.reason?.lowercase() ?: "waiting"
-    StepState.CACHED -> "saved copy"
+    StepState.CACHED -> "Loaded from phone"
     // Waiting for a lane.
     StepState.RUNNING -> s.reason?.let { "waiting" }
     StepState.DONE -> null
@@ -224,7 +224,7 @@ private fun StepDetails(run: Run, now: Long) {
         ) {
             Icon(Lucide.SquareActivity, null, Modifier.size(15.dp))
             Spacer(Modifier.width(7.dp))
-            Text("Log", style = MaterialTheme.typography.labelLarge)
+            Text("Details", style = MaterialTheme.typography.labelLarge)
         }
     }
 }
@@ -246,7 +246,7 @@ private fun lookOf(state: StepState): Look {
 }
 
 private fun stateText(state: StepState): String? = when (state) {
-    StepState.CACHED -> "Served the saved copy"
+    StepState.CACHED -> "Shown from saved data on your phone"
     StepState.WAITING_OTP -> "Waiting for the OTP"
     else -> null
 }

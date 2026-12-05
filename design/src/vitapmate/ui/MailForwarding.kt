@@ -228,13 +228,13 @@ object MailForwarding {
 
     private fun problem(e: Throwable): Pair<String, String> = when (e) {
         is CoreError.Offline -> "Couldn't reach the server" to "Check your connection and try again."
-        is CoreError.OtpRequired -> "Verify your sign-in" to "VTOP wants the OTP first; enter it, then try again."
+        is CoreError.OtpRequired -> "Enter your VTOP OTP" to "Complete VTOP's OTP check first, then try again."
         is CoreError.NotSignedIn -> "Sign-in needed" to "Sign in to VTOP, then try again."
-        is CoreError.ConsentDenied -> "Not set up yet" to "The server doesn't know this phone yet. Try again while signed in to VTOP."
-        is CoreError.RegnoNotShared -> "Not shared" to "Mail forwarding needs your registration number on the vitapmate server."
+        is CoreError.ConsentDenied -> "Phone not linked yet" to "Sign in to VTOP first so we can verify this phone, then try again."
+        is CoreError.RegnoNotShared -> "Registration number needed" to "Allow sharing your registration number so Vitap Mate can set up your OTP address."
         is CoreError.VtopUnavailable -> "VTOP is down" to "Try again in a few minutes."
         is CoreError.ForwardingOff -> "Mail forwarding is off" to e.reason
         is CoreError.Other -> "Mail forwarding" to e.reason
-        else -> "Something went wrong" to "Try again; if it keeps happening, share the log from the Inspector."
+        else -> "Something went wrong" to "Please try again in a moment."
     }
 }

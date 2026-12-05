@@ -517,7 +517,7 @@ private fun ShareSheet(
             Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 Preview(slide, contextOf(privacy, wallpaper), wallpaper, 116.dp)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(false to ("Story" to "With the vitapmate link"), true to ("Wallpaper" to "Just the slide")).forEach { (wall, text) ->
+                    listOf(false to ("Story" to "With the Vitap Mate link"), true to ("Wallpaper" to "Just the slide")).forEach { (wall, text) ->
                         val on = wallpaper == wall
                         // A border and a check as well as the colour: dynamic colours can make the
                         // two containers look alike.

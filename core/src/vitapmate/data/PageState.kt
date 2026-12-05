@@ -99,4 +99,4 @@ fun problemOf(e: Throwable, flow: String, server: Boolean = false): Problem =
     (e as? CoreError)?.let { rustProblemOf(it, flow, server) }
         ?: Problem(ProblemKind.UNEXPECTED, "Something went wrong", UNEXPECTED, flow, retryable = true, userInitiated = true)
 
-private const val UNEXPECTED = "Something went wrong. Try again; if it keeps happening, open Details and share the log."
+private const val UNEXPECTED = "Please try again. If this keeps happening, tap Details to report it."

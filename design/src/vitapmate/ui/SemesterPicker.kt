@@ -54,7 +54,7 @@ fun SemesterPicker(selected: String, feature: String, onSelect: (String) -> Unit
         Column(Modifier.padding(horizontal = 24.dp)) {
             Text("Show semester", style = MaterialTheme.typography.titleLarge)
             Text(
-                "Only on this screen. The app stays on ${picked?.let(::shortSemesterName) ?: "its semester"}.",
+                "Only changes this screen. Other screens stay on ${picked?.let(::shortSemesterName) ?: "your current semester"}.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

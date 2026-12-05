@@ -105,7 +105,7 @@ private fun Status(latest: Punch, isToday: Boolean, h24: Boolean, entries: Int, 
             PunchKind.OTHER -> "Last seen at ${latest.place}" to at
         }
     } else {
-        "Last punch that day" to "${if (latest.kind == PunchKind.EXIT) "Exit" else "Entry"} at ${latest.place}, $at"
+        "Last punch" to "${if (latest.kind == PunchKind.EXIT) "Exit" else "Entry"} at ${latest.place}, $at"
     }
     Column(modifier.fillMaxWidth().clip(MaterialTheme.shapes.extraLarge).background(tone.subtle).testTag("biometric.status").padding(Space.lg)) {
         Row(verticalAlignment = Alignment.CenterVertically) {

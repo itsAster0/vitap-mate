@@ -101,7 +101,7 @@ fun DeveloperScreen(host: DeveloperHost) {
     /** Runs [work] in flow [name]; [done] is the toast. A failure is logged and toasted. */
     fun act(name: String, done: (String) -> Pair<String, String>?, work: suspend (Core, String) -> String) = scope.launch {
         dev(name, work)?.let { result -> done(result)?.let { (title, text) -> showToast(title, text) } }
-            ?: showToast("Didn't work", "See flow $name in the Inspector.", tone = ToastTone.Error)
+            ?: showToast("Action failed", "See flow $name in the Inspector.", tone = ToastTone.Error)
     }
 
     fun turnOff() {
@@ -120,7 +120,7 @@ fun DeveloperScreen(host: DeveloperHost) {
             SettingAction.COPY_COOKIES -> scope.launch {
                 val json = dev("dev.copy_cookies") { c, f -> (c.devAction(f, DevAction.CookieEditorJson) as? DevOutcome.Text)?.value.orEmpty() }
                 when {
-                    json == null -> showToast("Didn't work", "See flow dev.copy_cookies in the Inspector.", tone = ToastTone.Error)
+                    json == null -> showToast("Action failed", "See flow dev.copy_cookies in the Inspector.", tone = ToastTone.Error)
                     json.isEmpty() -> showToast("No saved cookies", "Refresh a page once and try again.")
                     else -> {
                         if (context.copyText("VTOP cookies", json)) showToast("Copied", "Cookie-Editor JSON is on the clipboard.")
@@ -138,7 +138,7 @@ fun DeveloperScreen(host: DeveloperHost) {
                         }
                     }
                     showToast("Session cleared", "The next fetch signs in again.")
-                } ?: showToast("Didn't work", "See flow dev.clear_session in the Inspector.", tone = ToastTone.Error)
+                } ?: showToast("Action failed", "See flow dev.clear_session in the Inspector.", tone = ToastTone.Error)
             }
             SettingAction.SYNC_NOW -> {
                 host.onSyncNow()
@@ -152,14 +152,14 @@ fun DeveloperScreen(host: DeveloperHost) {
                     tunables().forEach { Settings.apply(SettingChange.Tunable(it.key, null)) }
                 }
                 Log.info("ui.dev", "tunables reset")
-                showToast("Defaults back", "Timeout and session reuse apply from the next launch.")
+                showToast("Defaults restored", "Timeout and session settings apply on next launch.")
             }
             SettingAction.CLEAR_SEMESTER -> scope.launch { clearCache(CacheScope.SEMESTER, "This semester's pages fetch again.") }
             SettingAction.CLEAR_ALL -> scope.launch { clearCache(CacheScope.ALL, "Pages fetch again when they open.") }
             SettingAction.RESET_SEMESTER -> scope.launch {
                 dev("dev.reset_semester") { c, f -> c.devAction(f, DevAction.ResetSemester).also { SemesterChoice.readCache(f) } }?.let {
                     showToast("Semester reset", "Choose the semester to show.")
-                } ?: showToast("Didn't work", "See flow dev.reset_semester in the Inspector.", tone = ToastTone.Error)
+                } ?: showToast("Action failed", "See flow dev.reset_semester in the Inspector.", tone = ToastTone.Error)
             }
             SettingAction.DROP_HISTORY ->
                 act("dev.drop_history", { "History trimmed" to "Dropped the latest entry from $it courses." }) { c, f ->
@@ -170,7 +170,7 @@ fun DeveloperScreen(host: DeveloperHost) {
                     "${(c.devAction(f, DevAction.ClearAttendance) as? DevOutcome.Flag)?.value == true}"
                 }
             SettingAction.SIMULATE_CHANGES ->
-                act("dev.simulate_changes", { n -> "Rolled back $n pages" to "Fetch all (More) or a background run now records them in Changes." }) { c, f ->
+                act("dev.simulate_changes", { n -> "Rolled back $n pages" to "Refresh all (More) or a background run now records them in Changes." }) { c, f ->
                     "${(c.devAction(f, DevAction.SimulateChanges) as? DevOutcome.Count)?.value ?: 0u}"
                 }
         }
@@ -218,7 +218,7 @@ fun DeveloperScreen(host: DeveloperHost) {
                 accountVersion++
                 haptics.confirm()
                 showToast("Credentials set", "Not checked with VTOP.")
-            } ?: showToast("Didn't work", "See flow dev.set_account in the Inspector.", tone = ToastTone.Error)
+            } ?: showToast("Action failed", "See flow dev.set_account in the Inspector.", tone = ToastTone.Error)
         }
     }
     if (editServer) {
@@ -241,7 +241,7 @@ private suspend fun clearCache(scope: CacheScope, done: String) {
     AppScope.launch { attempt { coreFlow("fetch.cancel") { core, f -> core.cancelFetches(f) } } }
     dev("dev.clear_cache") { c, f -> c.devAction(f, DevAction.ClearCache(scope)).also { Log.info("ui.dev", "cache cleared", f, mapOf("scope" to scope.name)) } }
         ?.let { showToast("Cache cleared", done) }
-        ?: showToast("Didn't work", "See flow dev.clear_cache in the Inspector.", tone = ToastTone.Error)
+        ?: showToast("Action failed", "See flow dev.clear_cache in the Inspector.", tone = ToastTone.Error)
 }
 
 /** [work] on the core in flow [name], off the main thread; null when it failed (logged, never its data). */

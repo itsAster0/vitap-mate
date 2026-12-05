@@ -114,19 +114,19 @@ fun ConnectedAppsScreen() {
         LazyColumn(contentPadding = padding) {
             if (phase is ServerLoad.Ready) item { LiveProblemBanner(LiveTopic.ACCOUNT, ::load) }
             item {
-                ListGroup("Add", footer = "The browser extension signs you in to VTOP in Chrome or Firefox; AI apps such as Claude read your VTOP data over MCP. Neither sees your password.") {
+                ListGroup("Add", footer = "Use the browser extension for one-click VTOP sign-in in Chrome or Firefox, or connect AI apps like Claude to check your classes and marks. Neither sees your password.") {
                     Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
-                        Tile("Pair a browser", "connected_apps.pair", Lucide.Scan, MaterialShapes.Cookie9Sided.toShape(), "Scan the code the extension or an AI app's sign-in page shows", true, Modifier.weight(1f), onClick = { pairing = true })
-                        Tile("Copy MCP link", "connected_apps.copy_mcp", Lucide.Copy, MaterialShapes.Sunny.toShape(), "Add it to Claude or another AI app, then pair the code it shows", false, Modifier.weight(1f), onClick = { copy(context, "MCP link", mcpUrl) })
+                        Tile("Pair an app", "connected_apps.pair", Lucide.Scan, MaterialShapes.Cookie9Sided.toShape(), "Scan the QR code from the browser extension or an AI app", true, Modifier.weight(1f), onClick = { pairing = true })
+                        Tile("Copy AI app link", "connected_apps.copy_mcp", Lucide.Copy, MaterialShapes.Sunny.toShape(), "Paste into Claude or another MCP-compatible AI app, then scan the code it shows", false, Modifier.weight(1f), onClick = { copy(context, "AI app link", mcpUrl) })
                     }
-                    GroupItem("Make a key by hand", "connected_apps.new_mcp", Lucide.KeyRound, "For AI apps that take a key instead of signing in", onClick = { newMcp = true }, trailing = { Chevron() })
-                    GroupItem("Get the extension", "connected_apps.get_extension", Lucide.Download, "Chrome zip and Firefox add-on, from GitHub", onClick = { uri.openUri(EXTENSION_URL) }, trailing = { Icon(Lucide.ExternalLink, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) })
+                    GroupItem("Create an access key", "connected_apps.new_mcp", Lucide.KeyRound, "For AI apps that ask for an API key instead of QR pairing", onClick = { newMcp = true }, trailing = { Chevron() })
+                    GroupItem("Get the extension", "connected_apps.get_extension", Lucide.Download, "Download for Chrome or Firefox from GitHub", onClick = { uri.openUri(EXTENSION_URL) }, trailing = { Icon(Lucide.ExternalLink, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) })
                 }
             }
             when (val p = phase) {
                 is ServerLoad.Ready -> item {
                     val current = p.value
-                    ListGroup("Keys", footer = "Up to 10 keys. Revoke one you no longer use; it stops working at once.", titleEnd = if (current.linked) "${current.keys.size} of 10" else null, belowTitle = if (current.linked) ({ Pips(current.keys.size, 10) }) else null) {
+                    ListGroup("Connected", footer = "Up to 10 connections. Remove any you no longer use to cut off access immediately.", titleEnd = if (current.linked) "${current.keys.size} of 10" else null, belowTitle = if (current.linked) ({ Pips(current.keys.size, 10) }) else null) {
                         // After a reinstall: the server lists the account's keys only to a linked phone.
                         if (!current.linked) GroupItem(
                             "Link this phone",
@@ -142,7 +142,7 @@ fun ConnectedAppsScreen() {
                             GroupItem(key.label, "connected_apps.key.${key.id}", key.kind.icon, onClick = { opened = key }, trailing = { Chevron() }, iconShape = key.kind.shape, below = { KeyTags(key) })
                         }
                     }
-                    if (current.elsewhere.isNotEmpty()) ListGroup("On another phone", footer = "A key asks the phone that made it for your VTOP session. After a reinstall, move its keys here.") {
+                    if (current.elsewhere.isNotEmpty()) ListGroup("On another device", footer = "Connected apps ask the phone that paired them to approve sign-ins. Reinstalled the app? Move them to this phone.") {
                         current.elsewhere.forEachIndexed { i, phone ->
                             val accent = AppTheme.tones.accentTone
                             Column(Modifier.fillMaxWidth().clip(ListItemDefaults.segmentedShapes(1, 3).shape).background(accent.subtle).padding(16.dp)) {
@@ -224,15 +224,15 @@ private fun PushWarning(push: ServerPush) {
             "Allow notifications",
             "connected_apps.push_warning",
             Lucide.BellOff,
-            "Your apps' session requests reach this phone only as a notification while the app is closed",
+            "Turn on notifications so you can approve sign-in requests when Vitap Mate is closed",
             onClick = { ask.launch(Manifest.permission.POST_NOTIFICATIONS) },
             tone = AppTheme.tones.warning,
         )
         push == ServerPush.NO_TOKEN -> GroupItem(
-            "The server can't wake this phone",
+            "Background notifications unavailable",
             "connected_apps.push_warning",
             Lucide.BellOff,
-            "It has no push token for it (Google Play services may be missing). Keep the app open when an app needs your session.",
+            "This phone can't receive sign-in alerts while the app is closed (Google Play Services may be missing). Keep Vitap Mate open when connecting.",
             tone = AppTheme.tones.warning,
         )
     }
@@ -241,7 +241,7 @@ private fun PushWarning(push: ServerPush) {
 private fun keys(phone: KeyPhone) = if (phone.keys == 1u) "1 key" else "${phone.keys} keys"
 
 internal val KeyKind.icon get() = if (this == KeyKind.BROWSER) Lucide.Globe else Lucide.Sparkles
-internal val KeyKind.label get() = if (this == KeyKind.BROWSER) "Browser" else "MCP"
+internal val KeyKind.label get() = if (this == KeyKind.BROWSER) "Browser" else "AI app"
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 internal val KeyKind.shape: Shape @Composable get() = if (this == KeyKind.BROWSER) CircleShape else MaterialShapes.Cookie7Sided.toShape()

@@ -20,7 +20,7 @@ fun proofStage(): String {
         delay(PROVING_AFTER_MS)
         proving = true
     }
-    return if (proving) "Proving your account to the server… (takes a few seconds)" else "Checking your VTOP sign-in…"
+    return if (proving) "Verifying your account…" else "Checking your VTOP sign-in…"
 }
 
 /** A loading indicator over [proofStage]'s text, for a page waiting on the server. */

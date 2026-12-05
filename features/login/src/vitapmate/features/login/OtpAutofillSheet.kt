@@ -51,7 +51,7 @@ fun OtpAutofillSheet(onDismiss: () -> Unit) {
                 icon = { if (it == OtpSource.FORWARDING) Lucide.Forward else Lucide.Mail },
             )
             Text(
-                "Only the one picked here fills in VTOP's OTP. The other keeps its setup, so switching back needs nothing redone.",
+                "Only the selected option fills in VTOP OTPs. Your other setup stays saved if you switch back.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

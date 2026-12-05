@@ -49,7 +49,7 @@ fun AttendanceGuide() {
             ) {
                 Icon(Lucide.TriangleAlert, null, Modifier.size(22.dp), tint = tones.warning.onSubtle)
                 Column(verticalArrangement = Arrangement.spacedBy(Space.xs)) {
-                    Text("Best effort, not official", style = MaterialTheme.typography.titleMedium, color = tones.warning.onSubtle)
+                    Text("Estimates only, not official", style = MaterialTheme.typography.titleMedium, color = tones.warning.onSubtle)
                     Text(
                         "The app works these numbers out from VTOP's attendance, your timetable and the academic " +
                             "calendar. They can be wrong. Check VTOP before you skip a class. The app isn't " +
@@ -103,7 +103,7 @@ fun AttendanceGuide() {
                     OffReason(Lucide.CalendarClock, "The college counting attendance only up to a cut-off date before an exam, not every class.")
                     OffReason(Lucide.Ban, "Cancelled, extra or rescheduled classes.")
                     OffReason(Lucide.Clock, "Attendance posted late, or corrected by the faculty afterwards.")
-                    OffReason(Lucide.RefreshCw, "Data on your phone older than VTOP. Check Updated at the bottom of the page and refresh.")
+                    OffReason(Lucide.RefreshCw, "Saved data is older than VTOP. Pull down to refresh for the latest numbers.")
                 }
             }
         }

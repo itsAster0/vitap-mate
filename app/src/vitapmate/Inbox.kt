@@ -83,7 +83,7 @@ fun InboxRow(count: Int) {
         "Changes",
         "more.inbox",
         Lucide.Bell,
-        if (count > 0) "$count new since you last looked" else "What changed on VTOP",
+        if (count > 0) "$count new since you last checked" else "What changed on VTOP",
         onClick = { nav.push(Route.Screen(INBOX)) },
         highlight = count > 0,
         trailing = {
@@ -141,7 +141,7 @@ fun InboxScreen() {
         ) {
             item("summary") {
                 Text(
-                    if (newIds.isEmpty()) "${list.size} in all, none new" else "${newIds.size} new · ${list.size} in all",
+                    if (newIds.isEmpty()) "${list.size} total · all caught up" else "${newIds.size} new · ${list.size} total",
                     Modifier.padding(top = 4.dp).background(MaterialTheme.colorScheme.surfaceContainerHighest, CircleShape).padding(horizontal = 12.dp, vertical = 4.dp)
                         .testTag("inbox.summary"),
                     style = MaterialTheme.typography.labelLarge,

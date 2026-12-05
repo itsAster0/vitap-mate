@@ -94,8 +94,8 @@ private fun Hero(version: String?) {
         Box(Modifier.size(96.dp).background(scheme.primary, MaterialShapes.Cookie12Sided.toShape()), Alignment.Center) {
             Icon(painterResource(R.drawable.ic_notification), null, Modifier.size(48.dp), tint = scheme.onPrimary)
         }
-        Text("vitapmate", Modifier.padding(top = 14.dp), style = MaterialTheme.typography.headlineLargeEmphasized, color = scheme.onSurface)
-        Text("Unofficial client for VIT-AP's VTOP.", style = MaterialTheme.typography.bodyMedium, color = tones.accentTone.onSubtle, textAlign = TextAlign.Center)
+        Text("Vitap Mate", Modifier.padding(top = 14.dp), style = MaterialTheme.typography.headlineLargeEmphasized, color = scheme.onSurface)
+        Text("Unofficial VTOP companion app for VIT-AP.", style = MaterialTheme.typography.bodyMedium, color = tones.accentTone.onSubtle, textAlign = TextAlign.Center)
         Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             StatusChip(
                 version?.let { "Version $it" } ?: "Version",
@@ -149,7 +149,7 @@ private fun LatestRelease(release: GuideRelease) {
                     overflow = TextOverflow.Ellipsis,
                     onTextLayout = { if (!expanded) clipped = it.hasVisualOverflow },
                 )
-                if (clipped || expanded) MoreButton(if (expanded) "Show less" else "Read all", expanded, "updates.summary") { expanded = !expanded }
+                if (clipped || expanded) MoreButton(if (expanded) "Show less" else "Read more", expanded, "updates.summary") { expanded = !expanded }
             }
         }
         ConnectedChoice(

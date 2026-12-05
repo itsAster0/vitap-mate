@@ -137,8 +137,11 @@ object BackgroundSync {
         if (Build.VERSION.SDK_INT >= 26) {
             manager.deleteNotificationChannel(OLD_CHANNEL)
             for (kind in ChangeKind.entries) {
-                val name = kind.name.lowercase().replaceFirstChar { it.uppercase() }
-                manager.createNotificationChannel(NotificationChannel(channelOf(kind), name, NotificationManager.IMPORTANCE_DEFAULT).apply { description = "$name changes on VTOP" })
+                manager.createNotificationChannel(
+                    NotificationChannel(channelOf(kind), channelNameOf(kind), NotificationManager.IMPORTANCE_DEFAULT).apply {
+                        description = "${pluralLabelOf(kind).replaceFirstChar { it.uppercase() }} on VTOP"
+                    },
+                )
             }
         }
         fun openPage(id: String, request: Int) = PendingIntent.getActivity(
@@ -149,7 +152,7 @@ object BackgroundSync {
         val open = openPage(MainActivity.OPEN_INBOX, 0)
         val seen = PendingIntent.getBroadcast(context, 0, Intent(context, SeenReceiver::class.java), PendingIntent.FLAG_IMMUTABLE)
         for ((kind, list) in changes.groupBy { it.kind }) {
-            val title = if (list.size == 1) list[0].title else "${list.size} ${kind.name.lowercase()} changes"
+            val title = if (list.size == 1) list[0].title else "${list.size} ${pluralLabelOf(kind)}"
             // One change: its text in full; several: a line each.
             val style = if (list.size == 1) NotificationCompat.BigTextStyle().bigText(list[0].body)
             else NotificationCompat.InboxStyle().also { s -> list.take(6).forEach { s.addLine("${it.title} · ${it.body}") } }
@@ -171,6 +174,22 @@ object BackgroundSync {
 }
 
 private fun channelOf(kind: ChangeKind) = "changes.${kind.name.lowercase()}"
+
+private fun channelNameOf(kind: ChangeKind) = when (kind) {
+    ChangeKind.FILES -> "Course files"
+    else -> kind.name.lowercase().replaceFirstChar { it.uppercase() }
+}
+
+private fun pluralLabelOf(kind: ChangeKind) = when (kind) {
+    ChangeKind.ATTENDANCE -> "attendance updates"
+    ChangeKind.MARKS -> "marks updates"
+    ChangeKind.TIMETABLE -> "timetable updates"
+    ChangeKind.EXAMS -> "exam updates"
+    ChangeKind.GRADES -> "grade updates"
+    ChangeKind.OUTING -> "outing updates"
+    ChangeKind.FILES -> "new course files"
+    ChangeKind.CALENDAR -> "calendar updates"
+}
 
 /** A change notification's "Mark as seen": every change counts as seen, and the notifications go. */
 class SeenReceiver : android.content.BroadcastReceiver() {

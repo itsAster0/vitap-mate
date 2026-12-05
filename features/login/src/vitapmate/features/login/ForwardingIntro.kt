@@ -42,9 +42,9 @@ internal fun ForwardingIntro(onSetUp: () -> Unit) {
         Point(Lucide.Funnel, "A Gmail filter forwards only VTOP's OTP mail")
         Point(Lucide.Smartphone, "The code fills in while the OTP prompt is open")
     }
-    Callout(Lucide.Lock, AppTheme.tones.success, "Only VTOP's OTP mail is relayed. The server locks each code to this phone's key as it arrives and keeps nothing it can read.")
+    Callout(Lucide.Lock, AppTheme.tones.success, "Only VTOP's OTP emails are forwarded. Each code is encrypted specifically for this phone as it arrives, so our servers can never read it.")
     Text(
-        "Already set up in the other vitapmate app? This phone joins that address and Gmail needs no changes.",
+        "Already set this up on another phone? This phone will reuse the same address — no Gmail changes needed.",
         style = MaterialTheme.typography.bodySmall,
         color = scheme.onSurfaceVariant,
     )

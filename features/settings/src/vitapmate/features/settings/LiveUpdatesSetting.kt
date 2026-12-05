@@ -27,7 +27,7 @@ fun AllowLiveUpdates() {
         "Allow Live updates",
         "settings.live_updates.allow",
         Lucide.ExternalLink,
-        "Android shows them as plain notifications until you allow it",
+        "Allow Live updates in Android settings so they appear on your lock screen and status bar",
         onClick = { allowLiveUpdates(context) },
         tone = AppTheme.tones.warning,
     )

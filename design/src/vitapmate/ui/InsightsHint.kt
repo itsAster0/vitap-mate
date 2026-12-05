@@ -35,7 +35,7 @@ fun InsightsHint(modifier: Modifier = Modifier) {
             Row(Modifier.padding(start = Space.md, top = Space.sm, end = Space.sm, bottom = Space.sm), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Lucide.Sparkles, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.width(Space.sm))
-                Text("Turn on insights in Settings for more", style = MaterialTheme.typography.labelLarge)
+                Text("Turn on Insights in Settings for tips & calculators", style = MaterialTheme.typography.labelLarge)
                 if (open != null) Icon(Lucide.ChevronRight, null, Modifier.padding(start = Space.xs).size(16.dp))
             }
         }

@@ -263,7 +263,7 @@ private fun Preview(preview: MessPreview, onCancel: () -> Unit, onSave: (sheet: 
     Row(Modifier.fillMaxWidth().padding(top = Space.md), verticalAlignment = Alignment.CenterVertically) {
         Icon(Lucide.Clock, null, Modifier.size(18.dp), tint = scheme.onSurfaceVariant)
         Column(Modifier.weight(1f).padding(start = Space.md)) {
-            Text("Meal timings", style = MaterialTheme.typography.bodyLarge)
+            Text("Mess timings", style = MaterialTheme.typography.bodyLarge)
             Text(messTimingsSummary(), style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
         }
         TextButton({ timings = true }, Modifier.testTag("mess.import.timings")) { Text("Edit") }
@@ -294,7 +294,7 @@ private fun Problem(issue: MessIssue, isPhoto: Boolean, onAnother: () -> Unit, o
     val (title, body) = when (issue) {
         MessIssue.Document -> "We can't read meals from ${if (isPhoto) "a photo" else "a PDF"}" to "Show it as your menu anyway, or ask for the Excel file."
         MessIssue.NotXlsx -> "Can't read this kind of file" to
-            "Ask whoever shared it, like your hostel group, for the .xlsx file, or open it in Sheets and download it as Excel."
+            "Ask whoever shared it, like your hostel group, for the Excel (.xlsx) file, or open it in Google Sheets and download it as Excel (.xlsx)."
         else -> "This doesn't look like a mess menu" to "Check it's the monthly menu from your hostel."
     }
     Column(Modifier.fillMaxWidth().padding(top = Space.sm).testTag("mess.import.problem"), horizontalAlignment = Alignment.CenterHorizontally) {

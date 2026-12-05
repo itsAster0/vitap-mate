@@ -120,7 +120,7 @@ object LiveUpdates {
     private fun channel(manager: NotificationManager) {
         manager.createNotificationChannel(
             NotificationChannel(CHANNEL, "Live updates", NotificationManager.IMPORTANCE_DEFAULT).apply {
-                description = "The class on now, exam papers and outing requests"
+                description = "Current and upcoming classes, exams and outing updates"
                 setSound(null, null)
                 enableVibration(false)
             },
@@ -159,7 +159,7 @@ object LiveUpdates {
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(if (c.onNow) slot.name else "Next: ${slot.name}")
             .setContentText(text)
-            .setSubText(if (c.onNow) "Class on now" else "Next class")
+            .setSubText(if (c.onNow) "In class now" else "Next class")
             .setStyle(style)
             .setShortCriticalText(place(slot) ?: clock(slot.start, h24))
             .setWhen(wall(c.toMs, at))
@@ -215,7 +215,7 @@ object LiveUpdates {
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title)
             .setContentText(text)
-            .setSubText(if (started) "Exam on now" else "Exam soon")
+            .setSubText(if (started) "Exam in progress" else "Exam soon")
             .setStyle(style)
             .setShortCriticalText(p.paper.venue ?: clock(start, h24))
             .setWhen(wall(if (started) endMs else startMs, at))
@@ -264,7 +264,7 @@ object LiveUpdates {
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title)
             .setContentText(listOfNotNull(r.place.ifEmpty { null }, r.`when`.firstOrNull()?.text).joinToString(" · "))
-            .setSubText(if (pending) r.status else "VTOP: ${r.status}")
+            .setSubText(r.status)
             .setStyle(style)
             .setShortCriticalText(word.replaceFirstChar { it.uppercase() })
             .setOngoing(true)

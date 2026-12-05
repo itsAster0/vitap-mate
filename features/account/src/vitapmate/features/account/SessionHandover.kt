@@ -58,20 +58,20 @@ internal fun SessionHandover(apps: ConnectedApps, actions: ServerActions, reload
         actions.ask(
             if (enabled) {
                 ServerConfirm(
-                    "Store your session on the server?",
-                    "When this phone hands a VTOP session to a connected app, the server keeps it sealed for up to a week, so the app keeps working while your phone is off or offline. Only the server's sign-in engine can open it. Turn this off any time to delete it.",
+                    "Keep connected apps signed in offline?",
+                    "Saves an encrypted copy of your VTOP sign-in for up to a week so connected apps still work when your phone is off or offline. Turn this off anytime to delete it.",
                     "Turn on",
                     "storage_on",
-                    "The server keeps sessions for your connected apps.",
+                    "Offline sign-in turned on.",
                     danger = false,
                 ) { c, f -> c.serverAction(f, ServerAction.SetStorage(true)); true }
             } else {
                 ServerConfirm(
-                    "Stop storing on the server?",
-                    "The server deletes the session it keeps${if (vault != null) " and your saved password" else ""}. Connected apps then get a session only while this phone answers.",
+                    "Turn off offline access?",
+                    "Deletes your saved VTOP sign-in${if (vault != null) " and password" else ""}. Connected apps will only work when your phone can approve them.",
                     "Turn off",
                     "storage_off",
-                    "The server keeps nothing of your VTOP now.",
+                    "Offline sign-in data deleted.",
                 ) { c, f -> c.serverAction(f, ServerAction.SetStorage(false)); true }
             },
         )
@@ -81,36 +81,36 @@ internal fun SessionHandover(apps: ConnectedApps, actions: ServerActions, reload
             if (save) {
                 val gmail = OtpAutofill.serverGrant()
                 ServerConfirm(
-                    "Save your password on the server?",
-                    "The server keeps your VTOP password sealed, so connected apps get a session while your phone is off. It reads the sign-in code from your " +
-                        (if (gmail != null) "Gmail" else "forwarding address") + ". Only its sign-in engine can open the password, and you can forget it here any time.",
+                    "Save password for offline sign-in?",
+                    "Saves an encrypted copy of your VTOP password so connected apps can sign in even when your phone is off, using OTPs from your " +
+                        (if (gmail != null) "Gmail" else "OTP address") + ". You can remove it anytime.",
                     "Save",
                     "save_password",
-                    "The server keeps your password.",
+                    "Password saved for offline sign-in.",
                     danger = false,
                 ) { c, f -> c.serverAction(f, ServerAction.SavePassword(gmail)); true }
             } else {
                 ServerConfirm(
-                    "Forget the saved password?",
-                    "The server drops your sealed VTOP password${if (vault?.vault?.gmail == true) " and Gmail access" else ""}. It can then no longer sign in by itself: connected apps work only while a phone answers or the stored session lasts.",
-                    "Forget",
+                    "Remove saved password?",
+                    "Deletes your encrypted VTOP password${if (vault?.vault?.gmail == true) " and Gmail access" else ""} from Vitap Mate. Connected apps will only work while your phone can approve them or your current sign-in lasts.",
+                    "Remove",
                     "forget_password",
-                    "The server no longer keeps your password.",
+                    "Saved password removed.",
                 ) { c, f -> c.serverAction(f, ServerAction.ForgetPassword); true }
             },
         )
     }
 
     ListGroup(
-        "Session handover",
-        footer = "A connected app that needs your VTOP session asks this phone. Stored sessions and passwords are sealed; only the server's sign-in engine can open them.",
+        "Sign-in & offline access",
+        footer = "Connected apps ask this phone whenever they need to sign in to VTOP. Anything stored for offline use is encrypted and used only to sign in for you.",
     ) {
-        CookieAskSetting(CookieKind.HANDOVER, "Ask before handing over your VTOP cookie", "connected_apps.ask_cookie")
+        CookieAskSetting(CookieKind.HANDOVER, "Ask before signing in connected apps", "connected_apps.ask_cookie")
         GroupItem(
-            "Store on server for offline use",
+            "Keep signed in for offline use",
             "connected_apps.storage",
             Lucide.Database,
-            if (on) "Connected apps work while your phone is off" else "Off: nothing of your VTOP is kept",
+            if (on) "Connected apps work while your phone is off" else "Off — nothing is saved on our servers",
             enabled = !actions.busy,
             onClick = { setStorage(!on) },
             trailing = { ItemSwitch(on, { setStorage(it) }, enabled = !actions.busy) },
@@ -126,7 +126,7 @@ internal fun SessionHandover(apps: ConnectedApps, actions: ServerActions, reload
         )
         if (on) {
             GroupItem(
-                "Stored session",
+                "Saved sign-in",
                 "connected_apps.session",
                 Lucide.Cookie,
                 sessionText(session),
@@ -135,11 +135,11 @@ internal fun SessionHandover(apps: ConnectedApps, actions: ServerActions, reload
                         {
                             actions.ask(
                                 ServerConfirm(
-                                    "Clear the stored session?",
-                                    "The server drops the VTOP session it keeps. Connected apps get a fresh one on their next request.",
+                                    "Clear saved sign-in?",
+                                    "Connected apps will sign in fresh the next time they connect.",
                                     "Clear",
                                     "clear_session",
-                                    "The stored session is cleared.",
+                                    "Saved sign-in cleared.",
                                 ) { c, f -> c.serverAction(f, ServerAction.ClearSession); true },
                             )
                         },
@@ -163,10 +163,10 @@ internal fun SessionHandover(apps: ConnectedApps, actions: ServerActions, reload
             val o = vault.options
             val set = { options: VaultOptions -> actions.run("options", null, { c, f -> c.serverAction(f, ServerAction.SetVaultOptions(options)); true }, reload) }
             GroupItem(
-                "Always sign in with the saved password",
+                "Sign in automatically",
                 "connected_apps.always_vault",
                 Lucide.Zap,
-                if (o.alwaysUseVault) "Without asking a phone first" else "Asks a phone first",
+                if (o.alwaysUseVault) "Use your saved password without pinging your phone first" else "Ask this phone first before using your saved password",
                 enabled = !actions.busy,
                 onClick = { set(o.copy(alwaysUseVault = !o.alwaysUseVault)) },
                 trailing = { ItemSwitch(o.alwaysUseVault, { set(o.copy(alwaysUseVault = it)) }, enabled = !actions.busy) },
@@ -178,7 +178,7 @@ internal fun SessionHandover(apps: ConnectedApps, actions: ServerActions, reload
                         Label("Wait for the phone before signing in")
                         ConnectedChoice(PHONE_WAITS, o.phoneWaitSecs, { if (!actions.busy) set(o.copy(phoneWaitSecs = it)) }, tag = "connected_apps.phone_wait", key = { "$it" }, label = { "$it s" })
                     }
-                    Label("Keep the saved password")
+                    Label("Keep saved password for")
                     ConnectedChoice(VAULT_TTLS, o.vaultTtlSecs, { if (!actions.busy) set(o.copy(vaultTtlSecs = it)) }, tag = "connected_apps.vault_ttl", key = { "${it ?: "rejected"}" }, label = { ttlText(it) })
                 }
             }
@@ -205,7 +205,7 @@ internal fun HandoverDetails(apps: ConnectedApps, onSignIns: () -> Unit) {
 private fun Label(text: String) = Text(text, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
 private fun ttlText(secs: Long?) = when (secs) {
-    null -> "Until rejected"
+    null -> "Until password changes"
     86_400L -> "1 day"
     else -> "${secs / 86_400} days"
 }
@@ -220,6 +220,6 @@ private fun sessionText(session: ServerSession) = when (session) {
 
 private fun passwordText(storage: ServerStorage.OfflineSignIn): String {
     val vault = storage.vault
-    val expires = vault.expiresAt?.let { "expires in ${((it - System.currentTimeMillis() / 1000) / 3600).coerceAtLeast(0)} h" } ?: "kept until VTOP rejects it"
+    val expires = vault.expiresAt?.let { "expires in ${((it - System.currentTimeMillis() / 1000) / 3600).coerceAtLeast(0)} h" } ?: "kept until your password changes"
     return listOfNotNull("Saved ${ago(vault.at)}", "with Gmail access".takeIf { vault.gmail }, expires).joinToString(" · ")
 }

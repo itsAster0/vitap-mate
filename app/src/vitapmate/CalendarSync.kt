@@ -186,7 +186,7 @@ object CalendarSync {
             if (ok) turn(true)
         }
         val set = { on: Boolean -> if (on && !granted(context)) ask.launch(PERMISSIONS) else turn(on) }
-        ListGroup("Calendar", footer = "Into a \"Vitap Mate\" calendar on this phone, from what the app has saved. Turning it off deletes that calendar.") {
+        ListGroup("Calendar", footer = "Adds a \"Vitap Mate\" calendar on this phone using your saved schedule. Turning this off deletes that calendar.") {
             GroupItem(
                 "Add to my calendar",
                 "settings.calendar_sync",
@@ -200,7 +200,7 @@ object CalendarSync {
                 "Allow calendar access",
                 "settings.calendar_sync.allow",
                 Lucide.ExternalLink,
-                "In Permissions, allow Calendar, then turn this on",
+                "Open Permissions, allow Calendar, then come back and turn this on",
                 onClick = { context.startSafely(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)), "calendar") },
                 tone = AppTheme.tones.warning,
             )

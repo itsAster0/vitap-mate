@@ -134,11 +134,11 @@ private fun title(shown: ConsentAsk.Handover) = when (shown.phase) {
 
 private fun subtitle(shown: ConsentAsk.Handover) = when (val phase = shown.phase) {
     HandoverSheetPhase.Asking -> if (shown.ask.byAiApp) {
-        "An AI app wants a live VTOP session for a page its tools don't cover."
+        "This AI app wants to sign in to VTOP directly to view a page it can't read otherwise."
     } else {
-        "It wants a live VTOP session for this browser."
+        "Wants to sign you in to VTOP in this browser."
     }
-    HandoverSheetPhase.Sending -> "Getting your VTOP session and sending it."
+    HandoverSheetPhase.Sending -> "Signing in to VTOP…"
     HandoverSheetPhase.Sent -> "VTOP is opening there. This closes in a moment."
     is HandoverSheetPhase.Failed -> phase.reason
     HandoverSheetPhase.Expired -> "It waited too long. Ask again from ${shown.ask.who}."
@@ -153,7 +153,7 @@ private fun Details(ask: HandoverAsk, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth().clip(MaterialTheme.shapes.largeIncreased), verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
         DetailRow(
             Lucide.KeyRound,
-            "Key",
+            "App",
             ask.who,
             tag = "handover.key",
             chip = DetailChip(if (ask.byAiApp) "AI app" else "Extension", tones.accentTone.subtle, tones.accentTone.onSubtle),
@@ -166,7 +166,7 @@ private fun Details(ask: HandoverAsk, modifier: Modifier = Modifier) {
                 tag = "handover.ip",
                 mono = true,
                 note = ask.askedAt?.let { agoText(now - it) },
-                chip = if (ip.seen) DetailChip("Seen before", tones.success.subtle, tones.success.onSubtle) else DetailChip("New IP", tones.warning.subtle, tones.warning.onSubtle),
+                chip = if (ip.seen) DetailChip("Seen before", tones.success.subtle, tones.success.onSubtle) else DetailChip("New network", tones.warning.subtle, tones.warning.onSubtle),
                 warn = !ip.seen,
             )
         }
@@ -270,7 +270,7 @@ private fun ServerFooter(server: String, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
     Row(modifier.testTag("handover.server"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Box(Modifier.size(14.dp).background(scheme.onSurfaceVariant, MaterialShapes.Flower.toShape()))
-        Text("Sent through ", style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
+        Text("Via ", style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
         Text(server, Modifier.padding(start = 0.dp), style = MaterialTheme.typography.labelMedium, color = scheme.onSurface)
     }
 }
