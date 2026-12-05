@@ -46,7 +46,7 @@ fun ChooseSemester() {
             Text("Choose your semester", style = MaterialTheme.typography.headlineMediumEmphasized, textAlign = TextAlign.Center)
             Spacer(Modifier.height(Space.sm))
             Text(
-                "The app shows this semester's timetable, attendance and marks. You can change it later in Settings → Account & semester.",
+                "The app shows this semester's timetable, attendance and marks. You can change it later in Settings.",
                 style = MaterialTheme.typography.bodyLarge,
                 color = scheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,

@@ -340,7 +340,7 @@ impl Core {
 }
 
 impl Core {
-    /// The signed-in student's answer (Settings → Account & semester → Your account); Unasked signed out.
+    /// The signed-in student's answer (Settings → Your account); Unasked signed out.
     pub async fn regno_sharing(&self, flow: String) -> RegnoSharing {
         let sharing = traced("regno_sharing", &flow, async {
             Ok(self.regno_sharing_now().await)

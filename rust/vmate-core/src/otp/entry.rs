@@ -26,7 +26,7 @@ pub use vmate_domain::shell::{AutofillStep, OtpEntryView};
 
 #[expect(clippy::cast_possible_truncation, reason = "three minutes fit a u32")]
 const LIFETIME_S: u32 = OTP_LIFETIME_S as u32;
-const RECONNECT_GMAIL: &str = "Reconnect Gmail in Settings → Account & semester → OTP auto-fill";
+const RECONNECT_GMAIL: &str = "Reconnect Gmail in Settings → OTP auto-fill";
 /// One look at the mail may take this long.
 const PULL_TIMEOUT_MS: u64 = 8_000;
 const DEFAULT_MESSAGE: &str = "VTOP sent a 6-digit code to your registered email.";

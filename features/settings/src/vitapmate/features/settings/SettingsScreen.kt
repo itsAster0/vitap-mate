@@ -101,12 +101,13 @@ fun SettingsScreen() {
     }
     val rows = rememberSettingsRows(SettingsPage.MAIN)
     val groups = remember(rows) { rows.groups() }
+    val onSwitch = rememberSwitchEffects()
 
     Page("Settings", SETTINGS) { padding ->
         LazyColumn(contentPadding = padding) {
             item { ProfileHeader(user ?: LocalUser.current, profile?.first, profile?.second, profile?.third) }
             if (needs.isNotEmpty()) item { NeedsYou(needs) }
-            items(groups) { SettingsGroup(it, { id -> SettingsCustomRow(id) }) }
+            items(groups) { SettingsGroup(it, { id -> SettingsCustomRow(id) }, onSwitch) }
         }
     }
 

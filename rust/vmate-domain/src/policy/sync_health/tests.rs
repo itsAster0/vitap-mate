@@ -104,7 +104,7 @@ fn pause_reason_stored_roundtrip() {
 #[test]
 fn texts_name_the_reason() {
     assert_eq!(
-        "Gmail blocked access. Reconnect Gmail in Settings → Account & semester → OTP auto-fill.",
+        "Gmail blocked access. Reconnect Gmail in Settings → OTP auto-fill.",
         refused("invalid_grant").text()
     );
     assert!(!refused("invalid_grant").text().contains("invalid_grant"));

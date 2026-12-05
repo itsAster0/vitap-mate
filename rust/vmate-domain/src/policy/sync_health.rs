@@ -53,8 +53,7 @@ impl PauseReason {
             Self::GmailReconnect => "Gmail needs reconnecting".into(),
             Self::GmailRefused { code } => match Self::clean(code.as_deref()) {
                 Some(_) => {
-                    "Gmail blocked access. Reconnect Gmail in Settings → Account & semester → OTP auto-fill."
-                        .into()
+                    "Gmail blocked access. Reconnect Gmail in Settings → OTP auto-fill.".into()
                 }
                 None => "Gmail blocked access. Reconnect Gmail to resume.".into(),
             },

@@ -13,9 +13,9 @@ use crate::policy::sync_health::SyncHealth;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum SettingsPage {
-    /// The hub: a row for each page below, with a summary of it.
+    /// The hub: unpacked account/semester rows at the top, a row for each nested page below,
+    /// and Sign out at the bottom.
     Main,
-    Account,
     Notifications,
     Appearance,
     /// Numbers & insights; onboarding shows it too (where its guide row draws nothing).
@@ -267,14 +267,8 @@ const REFRESH_TIMES: [TunableKey; 20] = [
     TunableKey::QueueAgeWeight,
 ];
 
-/// The hub's rows, in order: the page, its row's tag, icon and title.
-const GROUPS: [(SettingsPage, &str, SettingIcon, &str); 7] = [
-    (
-        SettingsPage::Account,
-        "settings.group.account",
-        SettingIcon::CircleUser,
-        "Account & semester",
-    ),
+/// The hub's nested pages, in order: the page, its row's tag, icon and title.
+const GROUPS: [(SettingsPage, &str, SettingIcon, &str); 6] = [
     (
         SettingsPage::Notifications,
         "settings.group.notifications",
@@ -328,7 +322,6 @@ pub fn settings_rows(
 fn page_rows(page: SettingsPage, rows: &mut Vec<SettingRow>, s: &Settings, host: &SettingsHost) {
     match page {
         SettingsPage::Main => main_page(rows, s, host),
-        SettingsPage::Account => account(rows, s, host),
         SettingsPage::Notifications => notifications(rows, s, host),
         SettingsPage::Appearance => rows.push(block(CustomRow::Appearance)),
         SettingsPage::Insights => insights(rows, s),
@@ -344,8 +337,10 @@ fn page_rows(page: SettingsPage, rows: &mut Vec<SettingRow>, s: &Settings, host:
     }
 }
 
-/// The hub: a row per page, its detail the page's first warning, else its summary.
+/// The hub: account & semester rows unpacked at top, then a row per nested page (its detail
+/// the page's first warning, else its summary), and Sign out at the bottom.
 fn main_page(rows: &mut Vec<SettingRow>, s: &Settings, host: &SettingsHost) {
+    account(rows, s, host);
     rows.push(group());
     for (page, tag, icon, title) in GROUPS {
         let warn = if page == SettingsPage::Advanced {
@@ -368,6 +363,7 @@ fn main_page(rows: &mut Vec<SettingRow>, s: &Settings, host: &SettingsHost) {
         };
         rows.push(SettingRow::Page { item, page });
     }
+    rows.push(block(CustomRow::SignOut));
 }
 
 /// A row's warning, also for the rows the platform draws (from what `host` says of them).
@@ -401,14 +397,6 @@ fn warning(row: &SettingRow, s: &Settings, host: &SettingsHost) -> Option<String
 fn summary(page: SettingsPage, s: &Settings, host: &SettingsHost) -> String {
     let on_off = |on: bool, yes: &str, no: &str| Some(if on { yes } else { no }.to_owned());
     let parts: Vec<Option<String>> = match page {
-        SettingsPage::Account => vec![
-            Some(
-                host.semester
-                    .clone()
-                    .unwrap_or_else(|| "Semester not chosen".into()),
-            ),
-            on_off(host.otp_ready, "OTP auto-fill on", "OTP auto-fill off").filter(|_| !host.demo),
-        ],
         SettingsPage::Notifications => vec![
             if s.background_sync && host.otp_ready {
                 Some(every(s.sync_hours))
@@ -503,7 +491,6 @@ fn account(rows: &mut Vec<SettingRow>, s: &Settings, host: &SettingsHost) {
     if !host.demo {
         rows.push(custom(CustomRow::OtpAutofill));
     }
-    rows.push(block(CustomRow::SignOut));
 }
 
 fn notifications(rows: &mut Vec<SettingRow>, s: &Settings, host: &SettingsHost) {

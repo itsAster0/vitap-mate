@@ -20169,24 +20169,24 @@ sealed class SettingRow {
  */
 enum class SettingsPage(val value: Int) {
     /**
-     * The hub: a row for each page below, with a summary of it.
+     * The hub: unpacked account/semester rows at the top, a row for each nested page below,
+     * and Sign out at the bottom.
      */
     MAIN(0),
-    ACCOUNT(1),
-    NOTIFICATIONS(2),
-    APPEARANCE(3),
+    NOTIFICATIONS(1),
+    APPEARANCE(2),
     /**
      * Numbers & insights; onboarding shows it too (where its guide row draws nothing).
      */
-    INSIGHTS(4),
-    CALENDAR_APPS(5),
-    MESS_DOWNLOADS(6),
-    ADVANCED(7),
+    INSIGHTS(3),
+    CALENDAR_APPS(4),
+    MESS_DOWNLOADS(5),
+    ADVANCED(6),
     /**
      * The Live updates group alone, as onboarding shows it.
      */
-    LIVE_UPDATES(8),
-    DEVELOPER(9);
+    LIVE_UPDATES(7),
+    DEVELOPER(8);
 
     companion object {
         fun fromValue(value: Int): SettingsPage =

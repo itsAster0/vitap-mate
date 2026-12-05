@@ -148,7 +148,7 @@ impl GmailError {
 
     pub fn ended() -> Self {
         Self::Ended {
-            reason: "Google disconnected Gmail (unverified Google projects expire every 7 days). Reconnect in Settings → Account & semester → OTP auto-fill.".into(),
+            reason: "Google disconnected Gmail (unverified Google projects expire every 7 days). Reconnect in Settings → OTP auto-fill.".into(),
         }
     }
 
@@ -237,7 +237,7 @@ mod tests {
         assert_eq!(ended.id(), "ended");
         assert_eq!(
             ended.to_string(),
-            "Google disconnected Gmail (unverified Google projects expire every 7 days). Reconnect in Settings → Account & semester → OTP auto-fill."
+            "Google disconnected Gmail (unverified Google projects expire every 7 days). Reconnect in Settings → OTP auto-fill."
         );
 
         let denied = GmailError::sign_in_refused("access_denied");

@@ -58,9 +58,9 @@ fn every_option_is_on_one_hub_page() {
     };
     let pages: Vec<_> = hub(&s, &host).into_iter().map(|(page, ..)| page).collect();
     assert_eq!(pages, GROUPS.map(|(page, ..)| page));
-    let reach: Vec<(SettingsPage, Reach)> = pages
-        .iter()
-        .flat_map(|&page| {
+    let reach: Vec<(SettingsPage, Reach)> = std::iter::once(SettingsPage::Main)
+        .chain(pages.iter().copied())
+        .flat_map(|page| {
             settings_rows(page, s.clone(), host.clone())
                 .into_iter()
                 .filter_map(move |row| match row {
@@ -75,11 +75,11 @@ fn every_option_is_on_one_hub_page() {
         .collect();
     use SettingsPage as P;
     let want = [
-        (P::Account, Reach::Link("account".into())),
-        (P::Account, Reach::Custom(CustomRow::Semester)),
-        (P::Account, Reach::Switch(SwitchKey::SemesterPicker)),
-        (P::Account, Reach::Custom(CustomRow::OtpAutofill)),
-        (P::Account, Reach::Custom(CustomRow::SignOut)),
+        (P::Main, Reach::Link("account".into())),
+        (P::Main, Reach::Custom(CustomRow::Semester)),
+        (P::Main, Reach::Switch(SwitchKey::SemesterPicker)),
+        (P::Main, Reach::Custom(CustomRow::OtpAutofill)),
+        (P::Main, Reach::Custom(CustomRow::SignOut)),
         (P::Notifications, Reach::Custom(CustomRow::BackgroundSync)),
         (P::Notifications, Reach::Switch(SwitchKey::AutoRefresh)),
         (P::Notifications, Reach::Link("sync_history".into())),
@@ -105,7 +105,7 @@ fn every_option_is_on_one_hub_page() {
             "{what:?} not on {page:?}"
         );
     }
-    // Sign out is only on Account & semester.
+    // Sign out is only on the main Settings page.
     assert_eq!(
         reach
             .iter()
@@ -118,7 +118,7 @@ fn every_option_is_on_one_hub_page() {
         demo: true,
         ..SettingsHost::default()
     };
-    for (page, ..) in GROUPS {
+    for page in std::iter::once(SettingsPage::Main).chain(GROUPS.map(|(page, ..)| page)) {
         let rows = settings_rows(page, Settings::default(), demo.clone());
         for gone in [CustomRow::OtpAutofill, CustomRow::Connection] {
             assert!(!rows.contains(&SettingRow::Custom { id: gone }));
@@ -163,21 +163,15 @@ fn hub_rows_sum_up_their_page_and_show_its_warning() {
         ..Settings::default()
     };
     use SettingsPage as P;
+    let rejected_main = settings_rows(P::Main, Settings::default(), rejected);
+    assert!(rejected_main.iter().any(|row| matches!(
+        row,
+        SettingRow::Link { item, to }
+            if to == "account"
+                && item.tone == Some(RowTone::Warning)
+                && item.detail == "VTOP rejected the saved password"
+    )));
     let cases = [
-        (
-            P::Account,
-            Settings::default(),
-            phone(),
-            "Fall 2026-27 · OTP auto-fill on",
-            false,
-        ),
-        (
-            P::Account,
-            Settings::default(),
-            rejected,
-            "VTOP rejected the saved password",
-            true,
-        ),
         (
             P::Notifications,
             Settings::default(),

@@ -225,15 +225,11 @@ impl Problem {
                 ),
             ),
             // VTOP's reason ("Gateway timeout", "VTOP returned 502") is for the log, not the student.
-            CoreError::VtopUnavailable { .. } => p(
-                K::VtopDown,
-                "VTOP isn't responding",
-                VTOP_DOWN,
-            ),
+            CoreError::VtopUnavailable { .. } => p(K::VtopDown, "VTOP isn't responding", VTOP_DOWN),
             CoreError::InvalidCredentials => p(
                 K::SignInNeeded,
                 "VTOP sign-in failed",
-                "VTOP didn't accept your saved password. Update it in Settings → Account & semester → Your account.",
+                "VTOP didn't accept your saved password. Update it in Settings → Your account.",
             )
             .not_retryable(),
             CoreError::NotSignedIn => p(
@@ -263,7 +259,7 @@ impl Problem {
             CoreError::SemesterNeeded => p(
                 K::SemesterNeeded,
                 "Choose your semester",
-                "Pick the semester to show in Settings → Account & semester.",
+                "Pick the semester to show in Settings.",
             )
             .not_retryable(),
             CoreError::ConsentDenied => p(
@@ -275,11 +271,13 @@ impl Problem {
             CoreError::RegnoNotShared => p(
                 K::ConsentDenied,
                 "Not shared",
-                "Share your registration number with Vitap Mate to use this feature. Turn it on in Settings → Account & semester → Your account.",
+                "Share your registration number with Vitap Mate to use this feature. Turn it on in Settings → Your account.",
             ),
-            CoreError::Other { reason } if server => {
-                p(K::Unexpected, "Something went wrong", &or(reason, UNEXPECTED))
-            }
+            CoreError::Other { reason } if server => p(
+                K::Unexpected,
+                "Something went wrong",
+                &or(reason, UNEXPECTED),
+            ),
             CoreError::Other { .. } => p(K::Unexpected, "Something went wrong", UNEXPECTED),
             CoreError::ForwardingOff { .. } => p(K::Unexpected, "Something went wrong", UNEXPECTED),
         }
