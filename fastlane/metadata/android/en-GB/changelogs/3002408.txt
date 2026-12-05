@@ -1,0 +1,1 @@
+Account verification is faster and uses less battery, making OTP auto-fill and connected apps easier to set up. Account, semester, and OTP auto-fill controls now sit right at the top of Settings without an extra tap. Clearer wording across screens, smaller app size, and stability fixes throughout.
