@@ -321,9 +321,10 @@ fun Shell(nav: Nav) {
                 }
             },
         )
+        // Starts hidden, so the bar rises into place when the shell first appears (after the splash).
         AnimatedVisibility(
-            nav.stack.size == 1,
-            Modifier.align(Alignment.BottomCenter),
+            visibleState = remember { MutableTransitionState(false) }.apply { targetState = nav.stack.size == 1 },
+            modifier = Modifier.align(Alignment.BottomCenter),
             enter = slideInVertically(NavBarSpatial) { it } + fadeIn(tween(180, easing = LinearOutSlowInEasing)),
             exit = slideOutVertically(NavBarSpatial) { it } + fadeOut(tween(150, easing = FastOutSlowInEasing)),
         ) {

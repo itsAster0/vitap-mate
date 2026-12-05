@@ -5,6 +5,9 @@ import android.os.Build
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.os.SystemClock
+import android.view.View
+import android.view.ViewTreeObserver
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -17,8 +20,10 @@ import androidx.core.content.IntentCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.withStarted
 import kotlinx.coroutines.launch
+import vitapmate.core.AppPhase
 import vitapmate.core.HandoverEvent
 import vitapmate.data.AppCore
+import vitapmate.data.AppStore
 import vitapmate.data.AppScope
 import vitapmate.data.attempt
 import vitapmate.data.coreFlow
@@ -41,6 +46,7 @@ class MainActivity : ComponentActivity() {
     private val openRequest = OpenRequest()
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        val startMs = SystemClock.uptimeMillis()
         AppCore.onPlatformCleanup = { kind ->
             when (kind) {
                 PlatformCleanup.RESCHEDULE_BACKGROUND_SYNC -> BackgroundSync.apply(applicationContext)
@@ -74,14 +80,6 @@ class MainActivity : ComponentActivity() {
                 PlayUpdate.check(this)
                 // An icon picked before the splash followed it.
                 AppScope.launch { AppIcon.syncSplash(this@MainActivity, splashStyleOf(AppIcon.current(this@MainActivity))) }
-            }
-        }
-        // The splash leaves as soon as the first frame is drawn (nothing holds it): a quick fade
-        // with the icon growing a little, even mid-animation.
-        if (Build.VERSION.SDK_INT >= 31) {
-            splashScreen.setOnExitAnimationListener { view ->
-                view.iconView?.animate()?.scaleX(1.15f)?.scaleY(1.15f)?.setDuration(180)?.start()
-                view.animate().alpha(0f).setDuration(180).withEndAction(view::remove).start()
             }
         }
         // Before the first frame (Android 15 is edge-to-edge anyway); the bars' icons follow the theme below.
@@ -118,6 +116,21 @@ class MainActivity : ComponentActivity() {
                     HandoverSheet()
                 }
             }
+        }
+        if (Build.VERSION.SDK_INT >= 31) {
+            // The splash stays until the first screen is ready, so it never gives way to an empty
+            // window; past a second, the app's own loading state takes over.
+            val content = findViewById<View>(android.R.id.content)
+            content.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
+                override fun onPreDraw(): Boolean {
+                    val phase = AppStore.view.phase
+                    val loading = phase is AppPhase.Booting || phase is AppPhase.LoadingAccount
+                    if (loading && SystemClock.uptimeMillis() - startMs < SPLASH_HOLD_MS) return false
+                    content.viewTreeObserver.removeOnPreDrawListener(this)
+                    return true
+                }
+            })
+            splashScreen.setOnExitAnimationListener(::openSplash)
         }
     }
 
@@ -162,6 +175,7 @@ class MainActivity : ComponentActivity() {
         const val OPEN_SESSION_REQUEST = "session_request"
         const val ITEM = "item"
         const val EXPIRES_AT = "expires_at"
+        private const val SPLASH_HOLD_MS = 1000L
     }
 
     override fun onStart() {
