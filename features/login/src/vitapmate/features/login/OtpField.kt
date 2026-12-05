@@ -9,18 +9,23 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.autofill.ContentType
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.*
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.delay
+import androidx.compose.ui.unit.sp
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.X
 import vitapmate.ui.Space
-import vitapmate.ui.nums
 import vitapmate.ui.rememberSyncedTextFieldState
+
+internal const val OTP_MIN_LEN = 6
+internal const val OTP_MAX_LEN = 16
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -33,65 +38,76 @@ internal fun OtpField(
     modifier: Modifier = Modifier,
     readOnly: Boolean = false,
 ) {
+    val scheme = MaterialTheme.colorScheme
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     val state = rememberSyncedTextFieldState(code, onChange)
-    LaunchedEffect(state) {
-        snapshotFlow { state.selection }.collect { if (it != TextRange(state.text.length)) state.edit { placeCursorAtEnd() } }
+    val shape = MaterialTheme.shapes.large
+    val border = when {
+        isError -> scheme.error
+        focused -> scheme.primary
+        else -> Color.Transparent
     }
+    val textStyle = MaterialTheme.typography.headlineSmallEmphasized.copy(
+        color = scheme.onSurface,
+        fontFamily = FontFamily.Monospace,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = 2.5.sp,
+        textAlign = TextAlign.Center,
+    )
     BasicTextField(
         state,
-        modifier.focusRequester(focus).testTag("otp.code").semantics { contentType = ContentType.SmsOtpCode },
+        modifier.fillMaxWidth().focusRequester(focus).testTag("otp.code").semantics { contentType = ContentType.SmsOtpCode },
         readOnly = readOnly,
-        inputTransformation = DigitsOnly,
-        textStyle = MaterialTheme.typography.bodyLarge.copy(color = Color.Transparent),
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Done),
+        inputTransformation = OtpCharsOnly,
+        textStyle = textStyle,
+        keyboardOptions = KeyboardOptions(
+            keyboardType = KeyboardType.Ascii,
+            autoCorrectEnabled = false,
+            imeAction = ImeAction.Done,
+        ),
         onKeyboardAction = { onDone() },
         lineLimits = TextFieldLineLimits.SingleLine,
         interactionSource = interaction,
-        cursorBrush = SolidColor(Color.Transparent),
+        cursorBrush = SolidColor(scheme.primary),
         decorator = TextFieldDecorator { input ->
-            Box {
-                Box(Modifier.matchParentSize().alpha(0f)) { input() }
-                Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
-                    val text = state.text
-                    val current = if (focused && !readOnly) text.length.coerceAtMost(5) else -1
-                    for (i in 0 until 6) Cell(text.getOrNull(i), focused = i == current, isError = isError)
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 60.dp)
+                    .background(scheme.surfaceContainerHigh, shape)
+                    .border(2.dp, border, shape)
+                    .padding(horizontal = Space.md),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(Modifier.fillMaxWidth().padding(horizontal = 32.dp), contentAlignment = Alignment.Center) {
+                    if (state.text.isEmpty()) {
+                        Text(
+                            "Enter code",
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                color = scheme.onSurfaceVariant.copy(alpha = 0.6f),
+                                textAlign = TextAlign.Center,
+                            ),
+                        )
+                    }
+                    input()
+                }
+                if (state.text.isNotEmpty() && !readOnly) {
+                    IconButton(
+                        { state.clearText() },
+                        Modifier.align(Alignment.CenterEnd).size(36.dp).testTag("otp.clear"),
+                    ) {
+                        Icon(Lucide.X, "Clear code", Modifier.size(18.dp), tint = scheme.onSurfaceVariant)
+                    }
                 }
             }
         },
     )
 }
 
-private val DigitsOnly = InputTransformation {
-    val digits = asCharSequence().filter(Char::isDigit).take(6)
-    if (digits.length != length) replace(0, length, digits)
-    placeCursorAtEnd()
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun Cell(char: Char?, focused: Boolean, isError: Boolean) {
-    val scheme = MaterialTheme.colorScheme
-    val shape = MaterialTheme.shapes.medium
-    val border = when {
-        isError -> scheme.error
-        focused -> scheme.primary
-        else -> Color.Transparent
+private val OtpCharsOnly = InputTransformation {
+    val clean = asCharSequence().filter { it.code in 0x21..0x7E }.take(OTP_MAX_LEN)
+    if (clean.length != length || clean.toString() != asCharSequence().toString()) {
+        replace(0, length, clean)
     }
-    Box(
-        Modifier.size(width = 46.dp, height = 56.dp).background(scheme.surfaceContainerHigh, shape).border(2.dp, border, shape),
-        Alignment.Center,
-    ) {
-        when {
-            char != null -> Text(char.toString(), style = MaterialTheme.typography.headlineSmallEmphasized.nums())
-            focused -> Caret()
-        }
-    }
-}
-
-@Composable
-private fun Caret() {
-    val on by produceState(true) { while (true) { delay(500); value = !value } }
-    Box(Modifier.size(2.dp, 24.dp).alpha(if (on) 1f else 0f).background(MaterialTheme.colorScheme.primary))
 }

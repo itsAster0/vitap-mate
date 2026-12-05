@@ -9,6 +9,7 @@ import {
   bearerToken,
   describeError,
   isId,
+  isValidOtp,
   logError,
   readBodyCapped,
 } from "../src/index";
@@ -249,5 +250,16 @@ describe("vtop", () => {
     expect(VTOP_DOMAIN).toBe("vtop.vitap.ac.in");
     expect(VTOP_ORIGIN).toBe("https://vtop.vitap.ac.in");
     expect(VTOP_SENDER).toBe("noreply.sdc@vitap.ac.in");
+  });
+
+  it("validates both legacy 6-digit and newer alphanumeric+symbol OTP codes", () => {
+    expect(isValidOtp("401295")).toBe(true);
+    expect(isValidOtp("jut94h+J*N")).toBe(true);
+    expect(isValidOtp("xK$R4K33fR")).toBe(true);
+    expect(isValidOtp("aB&c<9D*eF")).toBe(true);
+    expect(isValidOtp("12345")).toBe(false);
+    expect(isValidOtp("12345678901234567")).toBe(false);
+    expect(isValidOtp("bad otp")).toBe(false);
+    expect(isValidOtp("jut94\n+J*N")).toBe(false);
   });
 });

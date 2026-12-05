@@ -10,6 +10,7 @@ import java.io.File
 import kotlin.concurrent.thread
 import org.json.JSONArray
 import org.json.JSONObject
+import vitapmate.core.FlowFilter
 import vitapmate.core.LogLevel
 import vitapmate.core.LogView
 
@@ -44,7 +45,7 @@ internal object StateDump {
 
     private fun write(file: File, settings: Map<String, Any?>) {
         val registry = StateRegistry.snapshot()
-        val flows = LogView(Inspector.cacheDir, 2000u).use { it.poll(); it.flows(LogLevel.TRACE, "") }.take(20)
+        val flows = LogView(Inspector.cacheDir, 2000u).use { it.poll(); it.flows(LogLevel.TRACE, "", FlowFilter.ANY, Inspector.startedAt).flows }.take(20)
         val json = JSONObject()
             .put("t", System.currentTimeMillis())
             .put("route", registry["route"]?.let { JSONObject(it) } ?: JSONObject.NULL)

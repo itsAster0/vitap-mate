@@ -4,7 +4,7 @@
 // The mail is parsed in memory and nothing about its content is logged.
 
 import { ADDRESS_PREFIX, ID_ALPHABET, ID_LEN, isId } from "@vmate/edge-kit/mailbox";
-import { VTOP_SENDER } from "@vmate/edge-kit/vtop";
+import { VTOP_SENDER, isValidOtp } from "@vmate/edge-kit/vtop";
 import PostalMime, { type Header, type RawEmail } from "postal-mime";
 
 export { ADDRESS_PREFIX, ID_ALPHABET, ID_LEN, isId, VTOP_SENDER };
@@ -43,6 +43,48 @@ export function firstSixDigitCode(text: string): string | null {
   return text.split(/[^0-9]/).find((run) => run.length === 6) ?? null;
 }
 
+/** Extracts the OTP token following `"Your One-Time Password"` (VTOP's newer
+ * alphanumeric+symbol template), or falls back to the legacy 6-digit code. */
+export function extractOtpCode(text: string): string | null {
+  return labeledOtpCode(text) ?? firstSixDigitCode(text);
+}
+
+function labeledOtpCode(text: string): string | null {
+  const label = "your one-time password";
+  const lower = asciiLower(text);
+  let offset = 0;
+  while (true) {
+    const rel = lower.indexOf(label, offset);
+    if (rel < 0) return null;
+    const start = rel + label.length;
+    offset = start;
+    const rest = text.slice(start).replace(/^[\s:\-\u2013\u2014]+/, "");
+    const parts = rest.split(/\s+/);
+    let token = parts[0] ?? "";
+    if (!token) continue;
+    if (asciiLower(token) === "is" || asciiLower(token) === "is:") {
+      token = (parts[1] ?? "").replace(/^:+/, "");
+    }
+    // Reject plain lowercase prose like "Your One-Time Password expired."
+    if (isValidOtp(token) && !/^[a-z.]+$/.test(token)) {
+      return token;
+    }
+  }
+}
+
+function decodeHtmlEntities(text: string): string {
+  return text
+    .replaceAll("&nbsp;", " ")
+    .replaceAll("&lt;", "<")
+    .replaceAll("&gt;", ">")
+    .replaceAll("&quot;", '"')
+    .replaceAll("&#39;", "'")
+    .replaceAll("&#x27;", "'")
+    .replaceAll("&#X27;", "'")
+    .replaceAll("&apos;", "'")
+    .replaceAll("&amp;", "&");
+}
+
 function htmlToText(html: string): string {
   const lower = asciiLower(html);
   let out = "";
@@ -65,7 +107,7 @@ function htmlToText(html: string): string {
     out += html[i];
     i += 1;
   }
-  return out.replaceAll("&nbsp;", " ").replaceAll("&amp;", "&");
+  return decodeHtmlEntities(out);
 }
 
 /** Digits following `label` (case-insensitive), after optional spaces. */
@@ -138,7 +180,7 @@ export async function parseMail(raw: RawEmail, now: number): Promise<Parsed | nu
   switch (from) {
     case VTOP_SENDER: {
       if (!authenticated(message.headers, "vitap.ac.in")) return null;
-      const code = firstSixDigitCode(text);
+      const code = extractOtpCode(text);
       return code === null ? null : { kind: "otp", code, sentAt };
     }
     case GMAIL_FORWARDING_SENDER: {

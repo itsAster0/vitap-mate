@@ -161,6 +161,60 @@
       "quotedPrintable": false,
       "body": "Your OTP is 401295",
       "expected": null
+    },
+    {
+      "name": "new VTOP HTML SES template with 10-char symbol OTP",
+      "from": "noreply.sdc@vitap.ac.in",
+      "subject": "VTOP Login Verification",
+      "contentType": "text/html",
+      "quotedPrintable": true,
+      "body": "<html><head><meta charset=3D'UTF-8'></head><body><h1>=F0=9F=94=90 VTOP Lo=\r\ngin Verification</h1><p>One-Time Password Request</p><p>Dear VITian,</p><p>Use the OTP below to complete your login.</p><div><p>Your One-Time Password</p><div><span style=3D'font-size:36px; color:#1a73e8;'>jut94h+J*N</span></div><p>=E2=8F=B1 Expires in 3 minutes</p></div></body></html>",
+      "expected": "jut94h+J*N"
+    },
+    {
+      "name": "new VTOP plain text template with dollar symbol OTP",
+      "from": "noreply.sdc@vitap.ac.in",
+      "subject": "VTOP Login Verification",
+      "contentType": "text/plain",
+      "quotedPrintable": false,
+      "body": "VTOP Login Verification\r\nOne-Time Password Request\r\n\r\nDear VITian,\r\n\r\nYour One-Time Password\r\n\r\nxK$R4K33fR\r\nExpires in 3 minutes\r\n",
+      "expected": "xK$R4K33fR"
+    },
+    {
+      "name": "new VTOP HTML template with HTML-escaped entities inside OTP",
+      "from": "noreply.sdc@vitap.ac.in",
+      "subject": "VTOP Login Verification",
+      "contentType": "text/html",
+      "quotedPrintable": false,
+      "body": "<p>Your One-Time Password</p><span>aB&amp;c&lt;9D*eF</span><p>Expires in 3 minutes</p>",
+      "expected": "aB&c<9D*eF"
+    },
+    {
+      "name": "new VTOP quoted-printable HTML with soft line break inside 10-char OTP",
+      "from": "VTOP <noreply.sdc@vitap.ac.in>",
+      "subject": "VTOP Login Verification",
+      "contentType": "text/html",
+      "quotedPrintable": true,
+      "body": "<p>Your One-Time Password</p><span>jut94=\r\nh+J*N</span><p>Expires in 3 minutes</p>",
+      "expected": "jut94h+J*N"
+    },
+    {
+      "name": "new VTOP template with mixed letters and symbols and no digits",
+      "from": "noreply.sdc@vitap.ac.in",
+      "subject": "VTOP Login Verification",
+      "contentType": "text/plain",
+      "quotedPrintable": false,
+      "body": "Your One-Time Password\n\naBc$DeF*Gh\nExpires in 3 minutes",
+      "expected": "aBc$DeF*Gh"
+    },
+    {
+      "name": "non-OTP sentence after Your One-Time Password is ignored",
+      "from": "noreply.sdc@vitap.ac.in",
+      "subject": "VTOP Login Verification",
+      "contentType": "text/plain",
+      "quotedPrintable": false,
+      "body": "Your One-Time Password expired. Please request a new one.",
+      "expected": null
     }
   ],
   "gmailConfirm": [

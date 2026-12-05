@@ -119,7 +119,7 @@ object BackgroundSync {
     fun notifyTest(context: Context) {
         notify(
             context,
-            listOf(Change("test", ChangeKind.ATTENDANCE, System.currentTimeMillis(), "Sample course (Theory)", "Attendance posted · 1 class present, now 92%", null, null, false)),
+            listOf(Change("test", ChangeKind.ATTENDANCE, System.currentTimeMillis(), "Sample course (Theory)", "Attendance posted · 1 class present, now 92%", null, null, false, null)),
         )
     }
 

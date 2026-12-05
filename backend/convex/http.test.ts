@@ -911,6 +911,35 @@ describe("CORS and URL decoding", () => {
     expect(badInbox.sealed).toBeNull();
   });
 
+  it("relays VTOP's newer alphanumeric+symbol OTP codes and rejects invalid ones on /internal/mail", async () => {
+    const t = await setup();
+    const p = await phone(1);
+    const { as } = await prove(t, p);
+    const box = await as.mutation(api.mail.register, { flow: "f" });
+
+    const ok = await post(
+      t,
+      "/internal/mail",
+      { addressId: box.id, receivedAt: Date.now(), otp: "jut94h+J*N" },
+      { authorization: `Bearer ${TOKENS.MAIL_TOKEN}` },
+    );
+    expect(ok.status).toBe(200);
+    const inbox = await as.query(api.mail.inbox, { id: box.id });
+    expect(inbox.sealed).toBeTruthy();
+    const opened = new TextDecoder().decode((await open(p.sealSecret, box.id, inbox.sealed!))!);
+    expect(JSON.parse(opened)).toMatchObject({ kind: "otp", code: "jut94h+J*N" });
+
+    for (const badOtp of ["12345", "bad otp", "12345678901234567"]) {
+      const bad = await post(
+        t,
+        "/internal/mail",
+        { addressId: box.id, receivedAt: Date.now(), otp: badOtp },
+        { authorization: `Bearer ${TOKENS.MAIL_TOKEN}` },
+      );
+      expect(bad.status).toBe(400);
+    }
+  });
+
   it("bounds cookies count and error length in sessions:answer", async () => {
     const t = await setup();
     const p = await phone(1);

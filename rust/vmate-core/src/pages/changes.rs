@@ -5,8 +5,9 @@
 //! [`Core::write`] calls [`Core::record_changes`] before a page is overwritten.
 //!
 //! A change's title is what it is about (the course by name, never its code when the name is
-//! known; "General outing"; "Academic calendar") and its body says what happened ("Attendance
-//! posted · 2 classes present, now 84%").
+//! known; "General outing"; "Academic calendar"), its body says what happened ("Attendance
+//! posted · 2 classes present, now 84%"), and its delta the values it moved between
+//! ("84%" → "82%"), for the inbox to draw without reading the body.
 //!
 //! Nothing is recorded for a page's first copy, nor for the first write of each page after the
 //! semester pick changes (that copy may be months old). Opening a page counts its kind as seen
@@ -23,9 +24,11 @@ use vtop_analytics::changes_diff::{
     kind_name, prime, trim, upgraded,
 };
 use vtop_analytics::records::Attendance;
-use vtop_client::types::{AttendanceData, TimetableData};
+use vtop_client::types::{AttendanceData, ExamScheduleData, MarksData, TimetableData};
 
+use crate::pages::exams::EXAMS;
 use crate::pages::grades::GRADES;
+use crate::pages::marks::MARKS;
 use crate::pages::outing::{GENERAL, WEEKEND};
 use crate::{ATTENDANCE, Core, PAGES, SELECTED, TIMETABLE, traced_sync};
 
@@ -211,30 +214,41 @@ impl Core {
         });
     }
 
-    /// Course code → name, from `semester`'s saved attendance, then its timetable.
+    /// Course code → name, from `semester`'s saved attendance, then its timetable, marks and
+    /// exam schedule (whichever names a course first), so a page that gives only the code
+    /// still reads by name.
     fn course_names(&self, semester: Option<&str>) -> BTreeMap<String, String> {
         let mut names = BTreeMap::new();
         let Some(semester) = semester else {
             return names;
         };
-        if let Some(data) =
-            self.read_kept::<AttendanceData>(&format!("{PAGES}/{semester}/{ATTENDANCE}"))
-        {
+        let mut name = |code: &str, name: &str| {
+            let (code, name) = (code.trim(), name.trim());
+            if !name.is_empty() && !name.eq_ignore_ascii_case(code) {
+                names
+                    .entry(code.to_string())
+                    .or_insert_with(|| name.to_string());
+            }
+        };
+        let page = |file: &str| format!("{PAGES}/{semester}/{file}");
+        if let Some(data) = self.read_kept::<AttendanceData>(&page(ATTENDANCE)) {
             for course in Attendance::from(data).courses {
-                if !course.name.trim().is_empty() {
-                    names.insert(course.code, course.name);
-                }
+                name(&course.code, &course.name);
             }
         }
-        if let Some(data) =
-            self.read_kept_arc::<TimetableData>(&format!("{PAGES}/{semester}/{TIMETABLE}"))
-        {
+        if let Some(data) = self.read_kept_arc::<TimetableData>(&page(TIMETABLE)) {
             for slot in &data.slots {
-                if !slot.name.trim().is_empty() {
-                    names
-                        .entry(slot.course_code.trim().to_string())
-                        .or_insert_with(|| slot.name.trim().to_string());
-                }
+                name(&slot.course_code, &slot.name);
+            }
+        }
+        if let Some(data) = self.read_kept_arc::<MarksData>(&page(MARKS)) {
+            for course in &data.records {
+                name(&course.coursecode, &course.coursetitle);
+            }
+        }
+        if let Some(data) = self.read_kept_arc::<ExamScheduleData>(&page(EXAMS)) {
+            for paper in data.exams.iter().flat_map(|group| &group.records) {
+                name(&paper.course_code, &paper.course_name);
             }
         }
         names

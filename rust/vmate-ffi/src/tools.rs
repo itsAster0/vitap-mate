@@ -12,6 +12,7 @@ use vmate_domain::gmail::{GmailAccount, GmailClient, GmailError};
 use vmate_domain::guides::{GuideError, GuidePage, UpdatesGuide};
 use vmate_domain::now::{AssistantAsk, Now, NowTab, OutingUpdate};
 use vmate_domain::pages::mess_menu::{MessPreview, MessTable, MessToday};
+use vmate_domain::policy::inspector_runs::KOTLIN_MARK;
 use vmate_domain::policy::problem::CoreError;
 use vmate_domain::policy::sync_health::{PauseReason, SyncHealth};
 
@@ -455,9 +456,12 @@ pub fn log_event(
     src: String,
     flow: Option<String>,
     msg: String,
-    fields: HashMap<String, String>,
+    mut fields: HashMap<String, String>,
 ) {
     android_log::ensure_sink();
+    // The one door Kotlin's lines come through: Rust's own `log_event` calls stay unmarked.
+    let (key, value) = KOTLIN_MARK;
+    fields.insert(key.into(), value.into());
     vmate_core::log_event(level, src, flow, msg, fields);
 }
 

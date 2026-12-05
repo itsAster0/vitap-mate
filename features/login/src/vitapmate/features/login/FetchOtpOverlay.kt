@@ -24,6 +24,7 @@ fun FetchOtpOverlay() {
     val challenge = remember(open.id) { OtpChallenge(open.message, open.issuedAt.toLong(), "fetch_otp", "ui.otp") }
     // A fresh sign-in under the same prompt mails a new code.
     LaunchedEffect(challenge, open.issuedAt) { challenge.reissued(open.issuedAt.toLong()) }
+    LaunchedEffect(challenge) { OtpPrompt.reopened.collect { challenge.minimized = false } }
     OtpSheet(
         challenge,
         onSubmit = {

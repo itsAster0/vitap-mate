@@ -64,7 +64,7 @@ class OtpChallenge(vtopMessage: String, issuedAt: Long, val prefix: String, priv
     val submitting: Boolean get() = view.submitting
     val resending: Boolean get() = view.resending
     val canResend: Boolean get() = view.canResend
-    val canSubmit: Boolean get() = view.takesCode && code.length == 6
+    val canSubmit: Boolean get() = view.takesCode && code.length in OTP_MIN_LEN..OTP_MAX_LEN
 
     fun reissued(issuedAt: Long) = entry.reissued(issuedAt.toULong())
 

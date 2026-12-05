@@ -15,8 +15,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::SystemTime;
 
 use vmate_domain::policy::inspector_runs::{
-    Flow, FlowDetail, FlowSummary, LogLevel, LogLine, Run, fallback_of, group_flows, route_of,
-    runs_of, settle_otp,
+    FlowDetail, FlowFilter, FlowList, LineSource, LogLevel, LogLine, Run, flow_detail, group_flows,
+    list_flows, runs_of, settle_otp,
 };
 
 fn locked<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -145,42 +145,35 @@ impl LogView {
         changed
     }
 
-    /// Whether any line belongs to a flow.
-    pub fn has_flows(&self) -> bool {
-        locked(&self.tail)
-            .lines
-            .iter()
-            .any(|line| line.flow.is_some())
+    /// Flows with a line at `min` or above holding `text` (any case), then `filter`, newest
+    /// first. `since` is when this process started: older flows without an end were cut off.
+    pub fn flows(&self, min: LogLevel, text: String, filter: FlowFilter, since: i64) -> FlowList {
+        list_flows(
+            &group_flows(&self.lines()),
+            min,
+            &text.to_lowercase(),
+            filter,
+            since,
+        )
     }
 
-    /// Flows with a line at `min` or above holding `text` (any case), newest first.
-    pub fn flows(&self, min: LogLevel, text: String) -> Vec<FlowSummary> {
-        let text = text.to_lowercase();
-        group_flows(&self.lines())
-            .iter()
-            .filter(|flow| flow.lines.iter().any(|line| line.matches(min, &text)))
-            .map(Flow::summary)
-            .collect()
-    }
-
-    /// Flow `id` with its lines at `min` or above; None when the lines hold none of it.
-    pub fn flow(&self, id: String, min: LogLevel) -> Option<FlowDetail> {
+    /// Flow `id` with its lines at `min` or above holding `text` (any case) from `source`; None
+    /// when the lines hold none of it.
+    pub fn flow(
+        &self,
+        id: String,
+        min: LogLevel,
+        text: String,
+        source: LineSource,
+        since: i64,
+    ) -> Option<FlowDetail> {
         let lines: Vec<LogLine> = self
             .lines()
             .into_iter()
             .filter(|line| line.flow.as_deref() == Some(id.as_str()))
             .collect();
         let flow = group_flows(&lines).pop()?;
-        Some(FlowDetail {
-            summary: flow.summary(),
-            route: route_of(&flow.lines),
-            fallback: fallback_of(&flow.lines),
-            lines: flow
-                .lines
-                .into_iter()
-                .filter(|line| line.matches(min, ""))
-                .collect(),
-        })
+        Some(flow_detail(flow, min, &text.to_lowercase(), source, since))
     }
 
     /// The runs, newest first. `since` is when this process started: older flows without an end

@@ -129,6 +129,7 @@ fn expired_session_signs_in_waits_for_the_otp_then_fetches() {
         chain(run),
         "Timetable (Not signed in) Skipped → Sign in (2 tries) Done → OTP Done → Timetable Done"
     );
+    assert_eq!((run.kind, run.quiet), (RunKind::User, false));
 }
 
 #[test]
@@ -197,6 +198,8 @@ fn sweep_failures_local_calls_and_cut_off_flows() {
     );
     assert_eq!(chain(sweep), "Attendance Done → Marks (No internet) Failed");
     assert!(sweep.failed);
+    assert_eq!((sweep.kind, sweep.quiet), (RunKind::Background, false));
+    assert!(cut.quiet);
 }
 
 #[test]
@@ -213,6 +216,13 @@ fn background_sync_skipped_or_notified() {
         {"ev":"done","flow":"p2","ms":"110","msg":"sync.background.pages done","outcome":"ok","src":"flow","step":"sync.background.pages","t":2110}
         {"flow":"s2","msg":"background done","notified":"2","src":"sync","t":2200}
         {"ev":"done","flow":"s2","ms":"201","msg":"sync.background done","outcome":"ok","src":"flow","step":"sync.background","t":2201}
+        {"ev":"start","flow":"s3","msg":"sync.background start","src":"flow","step":"sync.background","t":3000}
+        {"ev":"start","flow":"p3","msg":"sync.background.pages start","src":"flow","step":"sync.background.pages","t":3001}
+        {"flow":"p3","msg":"response vtop.vitap.ac.in/vtop/processViewStudentAttendance 200 90ms","src":"rust.network","t":3100}
+        {"flow":"p3","ms":100,"msg":"done","outcome":"ok","src":"core.fetch_attendance","t":3105}
+        {"ev":"done","flow":"p3","ms":"110","msg":"sync.background.pages done","outcome":"ok","src":"flow","step":"sync.background.pages","t":3110}
+        {"flow":"s3","msg":"background done","notified":"0","src":"sync","t":3200}
+        {"ev":"done","flow":"s3","ms":"201","msg":"sync.background done","outcome":"ok","src":"flow","step":"sync.background","t":3201}
         "#,
         0,
     );
@@ -220,8 +230,22 @@ fn background_sync_skipped_or_notified() {
     assert_eq!(
         chains,
         [
+            "Attendance Done → Nothing new Done",
             "Attendance Done → 2 changes notified Done",
             "Background sync (OTP auto-fill isn't set up) Skipped"
+        ]
+    );
+    // Quiet: found nothing new, or never asked VTOP; a notified change is news.
+    let looks: Vec<(RunTrigger, RunKind, bool)> = list
+        .iter()
+        .map(|run| (run.trigger, run.kind, run.quiet))
+        .collect();
+    assert_eq!(
+        looks,
+        [
+            (RunTrigger::Automatic, RunKind::Background, true),
+            (RunTrigger::Automatic, RunKind::Background, false),
+            (RunTrigger::Automatic, RunKind::Background, true),
         ]
     );
 }
@@ -244,7 +268,10 @@ fn a_queued_page_waits_until_its_lane_starts() {
 #[test]
 fn groups_flows_newest_first() {
     let lines = parse(SAMPLE);
-    let flows: Vec<FlowSummary> = group_flows(&lines).iter().map(Flow::summary).collect();
+    let flows: Vec<FlowSummary> = group_flows(&lines)
+        .iter()
+        .map(|flow| flow.summary(0))
+        .collect();
     let ids: Vec<&str> = flows.iter().map(|flow| flow.id.as_str()).collect();
     assert_eq!(ids, ["bb", "aa", "e6995947"]);
     let [running, failed, init] = &flows[..] else {
@@ -279,5 +306,156 @@ fn groups_flows_newest_first() {
             init.start_t
         ),
         ("core_init", Some(10), Some("ok"), 1793868775720)
+    );
+}
+
+#[test]
+fn marks_kotlin_lines_and_route_lines() {
+    let lines = parse(
+        r#"
+        {"flow":"k","msg":"refreshing","origin":"kotlin","src":"ui.marks","t":1,"trigger":"pull"}
+        {"flow":"k","msg":"refreshing","src":"ui.marks","t":2}
+        {"flow":"k","msg":"route used","route":"proxy","src":"rust.route","t":3}
+        {"flow":"k","msg":"route failed: proxy","route":"proxy","src":"rust.route","t":4}
+        "#,
+    );
+    let seen: Vec<(LogOrigin, bool, usize)> = lines
+        .iter()
+        .map(|line| (line.origin, line.route, line.fields.len()))
+        .collect();
+    // The mark is read off, not kept as a field.
+    assert_eq!(
+        seen,
+        [
+            (LogOrigin::Kotlin, false, 1),
+            (LogOrigin::Rust, false, 0),
+            (LogOrigin::Rust, true, 1),
+            (LogOrigin::Rust, true, 1),
+        ]
+    );
+}
+
+// A slow fetch that fell back, a quick cached open, a failure, one cut off and one running.
+const FLOWS: &str = r#"
+    {"ev":"start","flow":"slow","msg":"marks.refresh start","origin":"kotlin","src":"flow","step":"marks.refresh","t":1000}
+    {"flow":"slow","msg":"route failed: proxy","route":"proxy","src":"rust.route","t":1100,"l":"warn"}
+    {"flow":"slow","msg":"route used","route":"direct","src":"rust.route","t":3900}
+    {"ev":"done","flow":"slow","ms":"3000","msg":"marks.refresh done","origin":"kotlin","outcome":"ok","src":"flow","step":"marks.refresh","t":4000}
+    {"ev":"start","flow":"quick","msg":"inbox.open start","origin":"kotlin","src":"flow","step":"inbox.open","t":5000}
+    {"ev":"done","flow":"quick","ms":"40","msg":"inbox.open done","origin":"kotlin","outcome":"ok","src":"flow","step":"inbox.open","t":5040}
+    {"ev":"start","flow":"bad","msg":"exams.refresh start","origin":"kotlin","src":"flow","step":"exams.refresh","t":6000}
+    {"flow":"bad","msg":"route used","route":"direct","src":"rust.route","t":6100}
+    {"ev":"failed","flow":"bad","l":"warn","ms":"2500","msg":"exams.refresh failed: VtopDown","origin":"kotlin","outcome":"VtopDown","src":"flow","step":"exams.refresh","t":8500}
+    {"ev":"start","flow":"gone","msg":"grades.refresh start","origin":"kotlin","src":"flow","step":"grades.refresh","t":500}
+    {"ev":"start","flow":"live","msg":"grades.refresh start","origin":"kotlin","src":"flow","step":"grades.refresh","t":9000}
+    {"ev":"cancel","flow":"live","msg":"waiting","src":"core.fetch_grades","t":9100}
+"#;
+
+#[test]
+fn summaries_carry_route_state_and_slow() {
+    let flows = group_flows(&parse(FLOWS));
+    let seen: Vec<_> = flows
+        .iter()
+        .map(|flow| {
+            let s = flow.summary(800);
+            (flow.id.as_str(), s.route, s.fallback, s.state, s.slow)
+        })
+        .collect();
+    let direct = || Some("Direct".to_string());
+    assert_eq!(
+        seen,
+        [
+            ("live", None, None, FlowState::Running, false),
+            ("gone", None, None, FlowState::CutOff, false),
+            ("bad", direct(), None, FlowState::Failed, true),
+            ("quick", None, None, FlowState::Done, false),
+            (
+                "slow",
+                direct(),
+                Some("Data saver failed — switched to Direct".into()),
+                FlowState::Done,
+                true
+            ),
+        ]
+    );
+}
+
+#[test]
+fn lists_flows_by_filter_with_counts() {
+    let flows = group_flows(&parse(FLOWS));
+    let ids = |list: &FlowList| list.flows.iter().map(|f| f.id.clone()).collect::<Vec<_>>();
+    let cases: [(FlowFilter, LogLevel, &str, &[&str]); 6] = [
+        (
+            FlowFilter::Any,
+            LogLevel::Trace,
+            "",
+            &["live", "gone", "bad", "quick", "slow"],
+        ),
+        (FlowFilter::Failed, LogLevel::Trace, "", &["bad"]),
+        (FlowFilter::Running, LogLevel::Trace, "", &["live"]),
+        (FlowFilter::Slow, LogLevel::Trace, "", &["bad", "slow"]),
+        (FlowFilter::Any, LogLevel::Warn, "", &["bad", "slow"]),
+        (FlowFilter::Slow, LogLevel::Trace, "inbox", &[]),
+    ];
+    for (filter, min, text, want) in cases {
+        assert_eq!(
+            ids(&list_flows(&flows, min, text, filter, 800)),
+            want,
+            "{filter:?} {min:?} {text:?}"
+        );
+    }
+    // Counts follow the level and text, never the filter picked.
+    let list = list_flows(&flows, LogLevel::Warn, "", FlowFilter::Running, 800);
+    assert_eq!(
+        (
+            list.total,
+            list.failed,
+            list.running,
+            list.slow,
+            list.slow_ms
+        ),
+        (5, 1, 0, 2, SLOW_MS)
+    );
+    assert!(list.flows.is_empty());
+}
+
+#[test]
+fn flow_detail_filters_lines_but_ticks_every_line() {
+    let flow = group_flows(&parse(FLOWS))
+        .into_iter()
+        .find(|flow| flow.id == "slow")
+        .unwrap();
+    let srcs = |detail: &FlowDetail| detail.lines.iter().map(|l| l.t).collect::<Vec<_>>();
+    let cases: [(LineSource, LogLevel, &str, &[i64]); 5] = [
+        (
+            LineSource::Both,
+            LogLevel::Trace,
+            "",
+            &[1000, 1100, 3900, 4000],
+        ),
+        (LineSource::Kotlin, LogLevel::Trace, "", &[1000, 4000]),
+        (LineSource::Rust, LogLevel::Trace, "", &[1100, 3900]),
+        (LineSource::Rust, LogLevel::Warn, "", &[1100]),
+        (LineSource::Both, LogLevel::Trace, "direct", &[3900]),
+    ];
+    for (source, min, text, want) in cases {
+        let detail = flow_detail(flow.clone(), min, text, source, 0);
+        assert_eq!(srcs(&detail), want, "{source:?} {min:?} {text:?}");
+        assert_eq!(detail.ticks.len(), 4);
+    }
+    let detail = flow_detail(flow, LogLevel::Error, "", LineSource::Both, 0);
+    let ticks: Vec<(i64, LogLevel, bool)> = detail
+        .ticks
+        .iter()
+        .map(|tick| (tick.offset_ms, tick.level, tick.route))
+        .collect();
+    assert_eq!(
+        ticks,
+        [
+            (0, LogLevel::Info, false),
+            (100, LogLevel::Warn, true),
+            (2900, LogLevel::Info, true),
+            (3000, LogLevel::Info, false),
+        ]
     );
 }

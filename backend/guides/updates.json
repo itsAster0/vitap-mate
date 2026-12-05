@@ -47,6 +47,10 @@
           "text": "The bell also tells you when an outing is decided, a course gets new files or the academic calendar changes.",
           "since": 3001010
         },
+        {
+          "text": "Changes highlights urgent alerts at the top, lets you filter by kind, and shows before-and-after pills for attendance, marks, grades, exams and outings.",
+          "since": 3002501
+        },
         "OTP auto-fill reads VTOP's code from your Gmail with your own Google key, or from a forwarding address.",
         {
           "text": "Mail forwarding walks you through Gmail in three steps with Gmail's own screens, opens the right Gmail in Chrome and warns you if you confirm it from a Gmail that isn't your college one.",
@@ -130,20 +134,29 @@
     {
       "version": "3.2.5",
       "code": 3002500,
-      "summary": "3.2.5 cuts memory use and battery drain across the app, speeds up VTOP loading and scrolling, puts account and semester controls right on Settings, and fixes touch and scroll on pushed screens.",
+      "summary": "3.2.5 redesigns Activity, Changes, Tabs in the bar and Inspector, sharpens change detection for marks and outings, cuts memory use and battery drain, speeds up VTOP loading, and highlights Gmail for OTP auto-fill.",
       "sections": [
         {
           "title": "Improved",
           "items": [
+            "Redesigned Activity screen and sheet with a pinned live card, inline Enter code action while waiting for an OTP, filter chips, folded quiet runs, and a step-by-step waterfall.",
+            "Redesigned Changes screen with a Needs a look spotlight for urgent alerts, category filter chips, structured before-and-after delta pills, and confirmation before clearing.",
+            "Redesigned Tabs in the bar with a live floating navigation bar preview, drag-to-reorder, smart Mess or exams highlight, and Undo on remove or reset.",
+            "Redesigned Inspector and Flow Log with outcome and Kotlin/Rust source filters, duration bars, event timelines, and tap-to-copy log lines.",
+            "OTP auto-fill now lists Gmail first with a Recommended badge.",
             "Lower RAM usage across the app: VTOP cookies, background sync, and push services initialize only when needed, and caches trim in the background.",
             "Faster VTOP page parsing and loading, with Timetable opening straight to your classes instead of flashing a loading screen.",
             "Smoother tab switching and navigation bar scrubbing, while letting LTPO screens step down refresh rate at rest to save battery.",
-            "Account, semester, and OTP auto-fill controls now sit directly on the main Settings page, with faster account verification and clearer wording across screens."
+            "Account, semester, and OTP controls now sit directly on the main Settings page, with faster account verification and clearer wording across screens."
           ]
         },
         {
           "title": "Fixed",
           "items": [
+            "Updated OTP entry, Gmail auto-fill, and mail forwarding for VTOP's new 10-character alphanumeric and symbol OTP emails (while keeping 6-digit codes working).",
+            "Fixed marks and outing change detection cross-matching scores or statuses when VTOP inserts new rows, reorders items, or shifts row numbers.",
+            "Eliminated false change alerts from blank VTOP responses, exam schedule rollovers, and spacing differences.",
+            "Fixed background sync runs attributing change counts to the wrong run in Activity history.",
             "Restored touch and scroll on screens opened on top of tabs.",
             "Hardened Firebase startup and timer handling."
           ]

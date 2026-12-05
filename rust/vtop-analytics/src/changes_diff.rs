@@ -1,6 +1,11 @@
 //! Comparing two copies of a page: one [`Draft`] per thing that changed, plus the
-//! pure change inbox types (`Change`, `ChangeKind`, `NotificationBatch`, `ChangeStore`)
-//! and pure migration, priming, deduplication and trimming logic.
+//! pure change inbox types (`Change`, `ChangeKind`, `ChangeDelta`, `NotificationBatch`,
+//! `ChangeStore`) and pure migration, priming, deduplication and trimming logic.
+//!
+//! Each diff ignores what VTOP jitters on (spacing, letter case, "15" vs "15.0", "-" for
+//! blank) and a table that comes back empty (VTOP failing or between semesters), so the inbox
+//! only says what really changed. Where it knows both sides it fills [`ChangeDelta`], so the
+//! app draws "78% → 73%" without reading the body.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -13,8 +18,9 @@ use vtop_proto::types::{
     TimetableData, TimetableSlot, WeekendOutingData,
 };
 
+use crate::grades_plan::grade_points;
 use crate::outing::time::format_day;
-use crate::records::{Attendance, AttendanceCourse, ClassKind, epoch_day};
+use crate::records::{Attendance, AttendanceCourse, ClassKind, THRESHOLD, epoch_day, history_day};
 
 const ATTENDANCE: &str = spec::ATTENDANCE.file;
 const ATTENDANCE_DETAIL: &str = spec::FULL_ATTENDANCE.file;
@@ -38,6 +44,8 @@ pub const KEEP: usize = 1000;
 pub const FIRST_NOTIFY_WINDOW_MS: i64 = 86_400_000;
 /// The title-is-the-subject format of [`Change`].
 pub const FORMAT: u8 = 1;
+/// An exam moved or dropped this many days ahead (or fewer) is urgent.
+pub const EXAM_SOON_DAYS: i32 = 7;
 
 /// What a change is about, for the inbox and the per-kind notification switches.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -66,6 +74,34 @@ pub fn kind_name(kind: ChangeKind) -> &'static str {
     }
 }
 
+/// How a [`ChangeDelta`] reads to the student.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ffi", boltffi::data)]
+pub enum ChangeTone {
+    Neutral,
+    /// Good news: attendance up, a mark posted, an outing approved.
+    Positive,
+    /// Worth a look: attendance down but safe, a room or exam moved.
+    Warning,
+    /// Bad news: below 75%, a failing grade, an outing rejected.
+    Danger,
+}
+
+/// The values a change moved between ("78%" → "73%"), so the inbox draws them without
+/// reading [`Change::body`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ffi", boltffi::data)]
+pub struct ChangeDelta {
+    /// What it was; none when the value is new (a mark posted, an exam scheduled).
+    #[serde(default)]
+    pub before: Option<String>,
+    pub after: String,
+    /// Which value it is or what the move means: "CAT-2", "FAT", "Below 75%".
+    #[serde(default)]
+    pub label: Option<String>,
+    pub tone: ChangeTone,
+}
+
 /// One change, for the inbox and notifications.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ffi", boltffi::data)]
@@ -86,6 +122,9 @@ pub struct Change {
     /// Bad news the student should act on (below 75%, an outing rejected).
     #[serde(default)]
     pub urgent: bool,
+    /// The values it moved between; none for changes recorded before deltas, or without one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub delta: Option<ChangeDelta>,
 }
 
 /// How [`Change::semester`] is kept: older apps read a string, [`NO_SEMESTER`] for none.
@@ -123,6 +162,30 @@ pub struct Draft {
     pub body: String,
     pub course_key: Option<String>,
     pub urgent: bool,
+    pub delta: Option<ChangeDelta>,
+}
+
+impl Draft {
+    fn delta(
+        mut self,
+        before: Option<String>,
+        after: impl Into<String>,
+        label: Option<String>,
+        tone: ChangeTone,
+    ) -> Self {
+        self.delta = Some(ChangeDelta {
+            before,
+            after: after.into(),
+            label,
+            tone,
+        });
+        self
+    }
+
+    fn urgent_if(mut self, urgent: bool) -> Self {
+        self.urgent = urgent;
+        self
+    }
 }
 
 /// `subject` as the title; `what` and `detail` joined as the body.
@@ -144,28 +207,31 @@ pub fn draft(
         body,
         course_key,
         urgent: false,
+        delta: None,
     }
 }
 
 /// What [`detect`] needs besides the two copies.
 #[derive(Debug, Default)]
 pub struct Context {
-    /// Course code → name, from the semester's attendance and timetable.
+    /// Course code → name, from the semester's attendance, timetable, marks and exams.
     pub names: BTreeMap<String, String>,
     /// Today in India, days since 1970-01-01.
     pub today: i32,
 }
 
 impl Context {
-    /// `name` when VTOP gave one, else the course's name from another page, else `code`.
+    /// `name` when VTOP gave one (not just the code again), else the course's name from
+    /// another page, else `code`.
     fn name(&self, name: &str, code: &str) -> String {
-        let (name, code) = (name.trim(), code.trim());
-        if !name.is_empty() {
-            return name.to_string();
+        let (name, code) = (squash(name), code.trim());
+        if !name.is_empty() && !name.eq_ignore_ascii_case(code) {
+            return name;
         }
         self.names
             .get(code)
-            .cloned()
+            .or_else(|| self.names.get(&code.to_uppercase()))
+            .map(|n| squash(n))
             .unwrap_or_else(|| code.to_string())
     }
 }
@@ -324,43 +390,51 @@ pub fn prime(
     !store.primed.insert(format!("{semester}/{page}"))
 }
 
-/// Adds `drafts` newest first (skipping one seen within [`DEDUPE_MS`]); how many were added.
+/// Adds `drafts` newest first; how many were added. A draft that repeats one found within
+/// [`DEDUPE_MS`], or earlier in the same batch, is skipped, spacing aside. A change that moves
+/// on from one moments ago (78% → 76%, then 76% → 73%) stays its own: each body says what that
+/// sync brought, which one merged change would lose.
 pub fn add(
     store: &mut ChangeStore,
     drafts: Vec<Draft>,
     semester: Option<&str>,
     at_ms: i64,
 ) -> usize {
-    let mut fresh = Vec::new();
+    let recent = |c: &&Change| at_ms >= c.at_ms && at_ms.saturating_sub(c.at_ms) < DEDUPE_MS;
+    let mut fresh: Vec<Change> = Vec::new();
     for (n, d) in drafts.into_iter().enumerate() {
-        let repeat = store
-            .changes
+        let repeat = fresh
             .iter()
-            .take_while(|c| at_ms >= c.at_ms && at_ms.saturating_sub(c.at_ms) < DEDUPE_MS)
-            .any(|c| {
-                c.kind == d.kind
-                    && c.title == d.title
-                    && c.body == d.body
-                    && c.course_key == d.course_key
-            });
-        if !repeat {
-            fresh.push(Change {
-                id: format!("{at_ms}-{n}"),
-                kind: d.kind,
-                at_ms,
-                title: d.title,
-                body: d.body,
-                course_key: d.course_key,
-                semester: semester.map(str::to_string),
-                urgent: d.urgent,
-            });
+            .chain(store.changes.iter().take_while(recent))
+            .any(|c| repeats(c, &d));
+        if repeat {
+            continue;
         }
+        fresh.push(Change {
+            id: format!("{at_ms}-{n}"),
+            kind: d.kind,
+            at_ms,
+            title: d.title,
+            body: d.body,
+            course_key: d.course_key,
+            semester: semester.map(str::to_string),
+            urgent: d.urgent,
+            delta: d.delta,
+        });
     }
     let added = fresh.len();
     fresh.append(&mut store.changes);
     fresh.truncate(KEEP);
     store.changes = fresh;
     added
+}
+
+/// The same change, spacing aside.
+fn repeats(c: &Change, d: &Draft) -> bool {
+    c.kind == d.kind
+        && c.course_key == d.course_key
+        && squash(&c.title) == squash(&d.title)
+        && squash(&c.body) == squash(&d.body)
 }
 
 /// Drops the oldest changes until the store's JSON fits `max_bytes`.
@@ -404,7 +478,7 @@ pub fn detect(
         Some((old.decode()?, new.decode()?))
     }
     match page {
-        ATTENDANCE => both(old, new).map(|(o, n)| attendance(o, n)),
+        ATTENDANCE => both(old, new).map(|(o, n)| attendance(o, n, context)),
         MARKS => both(old, new).map(|(o, n)| marks(&o, &n, context)),
         TIMETABLE => both(old, new).map(|(o, n)| timetable(&o, &n, context)),
         EXAMS => both(old, new).map(|(o, n)| exams(&o, &n, context)),
@@ -423,8 +497,46 @@ pub fn detect(
     .unwrap_or_default()
 }
 
+/// Runs of spaces as one, ends trimmed: what VTOP's spacing jitter can't change.
+fn squash(s: &str) -> String {
+    s.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// [`squash`]ed and upper case, so "CB  512" and "cb 512" are one room.
+fn tidy(s: &str) -> String {
+    squash(s).to_uppercase()
+}
+
+/// VTOP filled it in: not blank, not "-".
+fn posted(s: &str) -> bool {
+    !matches!(s.trim(), "" | "-")
+}
+
+/// [`tidy`], with "-" as blank: the form two copies of a field are compared in.
+fn same_field(a: &str, b: &str) -> bool {
+    let norm = |s: &str| if posted(s) { tidy(s) } else { String::new() };
+    norm(a) == norm(b)
+}
+
+/// "13.50" as "13.5" and "15.0" as "15"; text that is no number as VTOP gave it.
+fn short_num(raw: &str) -> String {
+    let raw = raw.trim();
+    match raw.parse::<f64>() {
+        Ok(n) if n.is_finite() => {
+            let fixed = format!("{n:.2}");
+            let short = fixed.trim_end_matches('0').trim_end_matches('.');
+            if short == "-0" { "0" } else { short }.to_string()
+        }
+        _ => raw.to_string(),
+    }
+}
+
 fn classes(n: i32) -> String {
     format!("{n} {}", if n == 1 { "class" } else { "classes" })
+}
+
+fn percent_text(percent: f64) -> String {
+    format!("{}%", percent.round())
 }
 
 /// "Digital Image Processing (Lab)": attendance is per course and type.
@@ -432,115 +544,200 @@ pub fn labelled(name: &str, lab: bool) -> String {
     format!("{name} ({})", if lab { "Lab" } else { "Theory" })
 }
 
-fn label(course: &AttendanceCourse) -> String {
-    let name = if course.name.trim().is_empty() {
-        &course.code
-    } else {
-        &course.name
-    };
-    labelled(name.trim(), course.kind == ClassKind::Lab)
+fn label(course: &AttendanceCourse, context: &Context) -> String {
+    labelled(
+        &context.name(&course.name, &course.code),
+        course.kind == ClassKind::Lab,
+    )
 }
 
-/// Per course: raw classes posted (more held) and VTOP debarment status changes, from the summary.
-fn attendance(old: AttendanceData, new: AttendanceData) -> Vec<Draft> {
+/// Per course: raw classes posted (more held) and VTOP debarment status changes, from the
+/// summary. Attendance falling below 75% (or further below) is urgent.
+fn attendance(old: AttendanceData, new: AttendanceData, context: &Context) -> Vec<Draft> {
     let before: BTreeMap<String, AttendanceCourse> = Attendance::from(old)
         .courses
         .into_iter()
         .map(|c| (c.key.clone(), c))
         .collect();
+    let line = f64::from(THRESHOLD);
+    let below = format!("Below {THRESHOLD}%");
     let mut out = Vec::new();
     for course in Attendance::from(new).courses {
         let Some(was) = before.get(&course.key) else {
             continue; // A course new to the list: nothing to compare.
         };
-        let held = course.total - was.total;
-        let present = (course.attended - was.attended).max(0);
+        let subject = label(&course, context);
         if course.debarred != was.debarred {
             let what = if course.debarred {
                 "Debarred"
             } else {
                 "No longer debarred"
             };
-            let mut d = draft(
-                ChangeKind::Attendance,
-                &label(&course),
-                what,
-                &course.raw_debar_status,
-                Some(course.key.clone()),
+            out.push(
+                draft(
+                    ChangeKind::Attendance,
+                    &subject,
+                    what,
+                    &course.raw_debar_status,
+                    Some(course.key.clone()),
+                )
+                .urgent_if(course.debarred),
             );
-            d.urgent = course.debarred;
-            out.push(d);
         }
+        let held = course.total - was.total;
         if held <= 0 {
             continue;
         }
+        // More present than held means an earlier class was corrected too; its history page
+        // records that, so only the new classes are counted here.
+        let present = (course.attended - was.attended).clamp(0, held);
+        let absent = held - present;
         let mut parts = Vec::new();
-        let absent = (held - present).max(0);
         if present > 0 {
             parts.push(format!("{} present", classes(present)));
         }
         if absent > 0 {
             parts.push(format!("{} absent", classes(absent)));
         }
-        if parts.is_empty() {
-            parts.push(format!("{} posted", classes(held)));
-        }
         if let Some(percent) = course.reported_percent {
-            parts.push(format!("now {}%", percent.round()));
+            parts.push(format!("now {}", percent_text(percent)));
         }
-        out.push(draft(
-            ChangeKind::Attendance,
-            &label(&course),
-            "Attendance posted",
-            &parts.join(", "),
-            Some(course.key),
-        ));
+        // A course with no classes before has no figure to compare with.
+        let from = (was.total > 0).then_some(was.percent);
+        let to = course.percent;
+        let (what, tone, flag, urgent) = match from {
+            Some(f) if to < line && f >= line => (
+                format!("Attendance below {THRESHOLD}%"),
+                ChangeTone::Danger,
+                Some(below.clone()),
+                true,
+            ),
+            Some(f) if to < line && to < f => (
+                "Attendance posted".into(),
+                ChangeTone::Danger,
+                Some(below.clone()),
+                true,
+            ),
+            _ if to < line => (
+                "Attendance posted".into(),
+                ChangeTone::Warning,
+                Some(below.clone()),
+                false,
+            ),
+            Some(f) if f < line => (
+                format!("Attendance back at {THRESHOLD}%"),
+                ChangeTone::Positive,
+                Some(format!("Back at {THRESHOLD}%")),
+                false,
+            ),
+            Some(f) if to < f => ("Attendance posted".into(), ChangeTone::Warning, None, false),
+            Some(f) if to == f => ("Attendance posted".into(), ChangeTone::Neutral, None, false),
+            _ => (
+                "Attendance posted".into(),
+                ChangeTone::Positive,
+                None,
+                false,
+            ),
+        };
+        out.push(
+            draft(
+                ChangeKind::Attendance,
+                &subject,
+                &what,
+                &parts.join(", "),
+                Some(course.key),
+            )
+            .delta(from.map(percent_text), percent_text(to), flag, tone)
+            .urgent_if(urgent),
+        );
     }
     out
 }
 
+/// Removes and returns the first remaining item in `pool` matching `pred`.
+fn take_first<T>(pool: &mut [Option<T>], mut pred: impl FnMut(&T) -> bool) -> Option<T> {
+    pool.iter_mut().find_map(|slot| slot.take_if(|v| pred(v)))
+}
+
 /// A posted class whose status changed (an absence turned on duty, say); new classes are
-/// counted by the summary instead.
+/// counted by the summary instead. Rows are matched per `(date, slot)` with unchanged copies
+/// cancelled first, so duplicate slots on the same day never overwrite each other.
 fn history(
     key: &str,
     old: &FullAttendanceData,
     new: &FullAttendanceData,
     context: &Context,
 ) -> Vec<Draft> {
-    let posted = |status: &str| {
-        let s = status.trim();
-        !s.is_empty() && s != "-"
-    };
-    let before: BTreeMap<(String, String), &str> = old
-        .records
-        .iter()
-        .map(|r| ((r.date.clone(), r.slot.clone()), r.status.as_str()))
-        .collect();
+    let at = |date: &str, slot: &str| (squash(date), tidy(slot));
+    let mut old_by_slot: BTreeMap<(String, String), Vec<&str>> = BTreeMap::new();
+    for r in &old.records {
+        old_by_slot
+            .entry(at(&r.date, &r.slot))
+            .or_default()
+            .push(r.status.as_str());
+    }
+    let mut new_by_slot: BTreeMap<(String, String), Vec<(&str, &str)>> = BTreeMap::new();
+    let mut order: Vec<(String, String)> = Vec::new();
+    for r in &new.records {
+        let slot_key = at(&r.date, &r.slot);
+        if !new_by_slot.contains_key(&slot_key) {
+            order.push(slot_key.clone());
+        }
+        new_by_slot
+            .entry(slot_key)
+            .or_default()
+            .push((r.date.as_str(), r.status.as_str()));
+    }
+    let absent = |status: &str| tidy(status) == "ABSENT";
     let (code, kind) = key.split_once('.').unwrap_or((key, "theory"));
     let subject = labelled(&context.name("", code), kind == "lab");
-    new.records
-        .iter()
-        .filter_map(|r| {
-            let was = *before.get(&(r.date.clone(), r.slot.clone()))?;
-            (posted(was) && posted(&r.status) && !was.trim().eq_ignore_ascii_case(r.status.trim()))
-                .then(|| {
-                    let mut d = draft(
-                        ChangeKind::Attendance,
-                        &subject,
-                        "Attendance corrected",
-                        &format!(
-                            "{}: {} → {}",
-                            r.date.trim(),
-                            was.trim().to_lowercase(),
-                            r.status.trim().to_lowercase()
-                        ),
-                        Some(key.to_string()),
-                    );
-                    d.urgent = r.status.trim().eq_ignore_ascii_case("absent");
-                    d
-                })
-        })
-        .collect()
+    let mut out = Vec::new();
+    for slot_key in order {
+        let Some(old_list) = old_by_slot.get(&slot_key) else {
+            continue;
+        };
+        let Some(new_list) = new_by_slot.get(&slot_key) else {
+            continue;
+        };
+        let mut old_pool: Vec<Option<&str>> = old_list.iter().copied().map(Some).collect();
+        let mut remaining: Vec<(&str, &str)> = Vec::new();
+        for &(date, status) in new_list {
+            if take_first(&mut old_pool, |was| same_field(was, status)).is_none() {
+                remaining.push((date, status));
+            }
+        }
+        for (date, status) in remaining {
+            if !posted(status) {
+                continue;
+            }
+            let Some(was) = take_first(&mut old_pool, |was| posted(was)) else {
+                continue;
+            };
+            let (was, now) = (squash(was), squash(status));
+            let tone = match (absent(&was), absent(&now)) {
+                (false, true) => ChangeTone::Danger,
+                (true, false) => ChangeTone::Positive,
+                _ => ChangeTone::Neutral,
+            };
+            out.push(
+                draft(
+                    ChangeKind::Attendance,
+                    &subject,
+                    "Attendance corrected",
+                    &format!(
+                        "{}: {} → {}",
+                        date.trim(),
+                        was.to_lowercase(),
+                        now.to_lowercase()
+                    ),
+                    Some(key.to_string()),
+                )
+                .delta(Some(was), now.clone(), None, tone)
+                .urgent_if(absent(&now)),
+            );
+        }
+    }
+    out
 }
 
 /// The attendance key a marks or exam row's course would have.
@@ -553,70 +750,183 @@ fn key_of(code: &str, course_type: &str) -> String {
 /// The same score written two ways ("13" and "13.0") is no change.
 fn same_score(a: &str, b: &str) -> bool {
     let (a, b) = (a.trim(), b.trim());
-    a == b || matches!((a.parse::<f64>(), b.parse::<f64>()), (Ok(x), Ok(y)) if (x - y).abs() < 1e-9)
+    a.eq_ignore_ascii_case(b)
+        || matches!((a.parse::<f64>(), b.parse::<f64>()), (Ok(x), Ok(y)) if (x - y).abs() < 1e-9)
+}
+
+/// A score that says the student got nothing: zero, or marked absent.
+fn nothing_scored(score: &str) -> bool {
+    match score.trim().parse::<f64>() {
+        Ok(n) => n.abs() < 1e-9,
+        Err(_) => matches!(tidy(score).as_str(), "A" | "AB" | "ABSENT"),
+    }
+}
+
+fn same_mark_spec(a: &MarksRecordEach, b: &MarksRecordEach) -> bool {
+    same_score(&a.maxmarks, &b.maxmarks) && same_score(&a.weightage, &b.weightage)
+}
+
+fn same_mark_row(a: &MarksRecordEach, b: &MarksRecordEach) -> bool {
+    let (pa, pb) = (posted(&a.scoredmark), posted(&b.scoredmark));
+    pa == pb && (!pa || same_score(&a.scoredmark, &b.scoredmark)) && same_mark_spec(a, b)
+}
+
+/// Pairs one course's old and new marks by normalized title (never by VTOP's row `serial`),
+/// cancelling unchanged rows first so inserting or reordering items (including duplicate titles
+/// like two "Quiz" rows) never confuses one assessment's score with another's.
+fn pair_course_marks<'a>(
+    old_marks: &'a [MarksRecordEach],
+    new_marks: &'a [MarksRecordEach],
+) -> Vec<(Option<&'a MarksRecordEach>, &'a MarksRecordEach)> {
+    let mut old_by_title: BTreeMap<String, Vec<&MarksRecordEach>> = BTreeMap::new();
+    for m in old_marks {
+        old_by_title.entry(tidy(&m.markstitle)).or_default().push(m);
+    }
+    let mut new_by_title: BTreeMap<String, Vec<&MarksRecordEach>> = BTreeMap::new();
+    let mut order: Vec<String> = Vec::new();
+    for m in new_marks {
+        let title = tidy(&m.markstitle);
+        if !new_by_title.contains_key(&title) {
+            order.push(title.clone());
+        }
+        new_by_title.entry(title).or_default().push(m);
+    }
+    let mut pairs = Vec::new();
+    for title in order {
+        let Some(new_list) = new_by_title.get(&title) else {
+            continue;
+        };
+        let mut old_pool: Vec<Option<&MarksRecordEach>> = old_by_title
+            .get(&title)
+            .into_iter()
+            .flatten()
+            .copied()
+            .map(Some)
+            .collect();
+
+        // Pass 1: cancel identical rows so untouched assessments never fire.
+        let mut pending: Vec<&MarksRecordEach> = Vec::new();
+        for &nm in new_list {
+            if take_first(&mut old_pool, |om| same_mark_row(om, nm)).is_none()
+                && posted(&nm.scoredmark)
+            {
+                pending.push(nm);
+            }
+        }
+
+        // Pass 2: match remaining posted rows against unused old rows with the same max/weightage.
+        let mut matched: Vec<(&MarksRecordEach, Option<&MarksRecordEach>)> = pending
+            .into_iter()
+            .map(|nm| {
+                let prev = take_first(&mut old_pool, |om| same_mark_spec(om, nm));
+                (nm, prev)
+            })
+            .collect();
+
+        // Pass 3: pair any leftover posted rows against leftover old rows of the same title.
+        for (nm, prev) in &mut matched {
+            if prev.is_none() {
+                *prev = take_first(&mut old_pool, |_| true);
+            }
+            pairs.push((*prev, *nm));
+        }
+    }
+    pairs
 }
 
 /// A mark published (a new row, or a score where there was none) or changed.
 fn marks(old: &MarksData, new: &MarksData, context: &Context) -> Vec<Draft> {
-    let entry = |m: &MarksRecordEach| {
-        if m.serial.trim().is_empty() {
-            m.markstitle.clone()
-        } else {
-            m.serial.clone()
-        }
-    };
-    let before: BTreeMap<String, BTreeMap<String, &MarksRecordEach>> = old
+    let course = |code: &str, kind: &str| format!("{}|{}", tidy(code), tidy(kind));
+    let before: BTreeMap<String, &[MarksRecordEach]> = old
         .records
         .iter()
-        .map(|c| {
-            (
-                format!("{}|{}", c.coursecode, c.coursetype),
-                c.marks.iter().map(|m| (entry(m), m)).collect(),
-            )
-        })
+        .map(|c| (course(&c.coursecode, &c.coursetype), c.marks.as_slice()))
         .collect();
     let mut out = Vec::new();
-    for course in &new.records {
-        let Some(was) = before.get(&format!("{}|{}", course.coursecode, course.coursetype)) else {
+    for c in &new.records {
+        let Some(&was) = before.get(&course(&c.coursecode, &c.coursetype)) else {
             continue;
         };
-        let name = context.name(&course.coursetitle, &course.coursecode);
-        let key = Some(key_of(&course.coursecode, &course.coursetype));
-        for mark in &course.marks {
-            let score = mark.scoredmark.trim();
-            if score.is_empty() {
-                continue;
-            }
-            let (title, max) = (mark.markstitle.trim(), mark.maxmarks.trim());
-            match was.get(&entry(mark)).map(|prev| prev.scoredmark.trim()) {
-                None | Some("") => out.push(draft(
-                    ChangeKind::Marks,
-                    &name,
-                    "New marks",
-                    &format!("{title} {score}/{max}"),
-                    key.clone(),
-                )),
-                Some(prev) if !same_score(prev, score) => out.push(draft(
-                    ChangeKind::Marks,
-                    &name,
-                    "Marks updated",
-                    &format!("{title} {prev} → {score}/{max}"),
-                    key.clone(),
-                )),
-                Some(_) => {
-                    // The same score now counting for more or less of the course.
-                    let Some(prev) = was.get(&entry(mark)) else {
-                        continue;
+        let name = context.name(&c.coursetitle, &c.coursecode);
+        let key = Some(key_of(&c.coursecode, &c.coursetype));
+        for (prev, mark) in pair_course_marks(was, &c.marks) {
+            let title = squash(&mark.markstitle);
+            let (score, max) = (short_num(&mark.scoredmark), short_num(&mark.maxmarks));
+            let out_of = |s: &str, m: &str| {
+                if m.is_empty() {
+                    s.to_string()
+                } else {
+                    format!("{s}/{m}")
+                }
+            };
+            match prev.filter(|p| posted(&p.scoredmark)) {
+                None => {
+                    let tone = if nothing_scored(&score) {
+                        ChangeTone::Danger
+                    } else {
+                        ChangeTone::Positive
                     };
-                    let (from, to) = (prev.weightage.trim(), mark.weightage.trim());
-                    if !from.is_empty() && !to.is_empty() && !same_score(from, to) {
-                        out.push(draft(
+                    out.push(
+                        draft(
                             ChangeKind::Marks,
                             &name,
-                            "Weightage changed",
-                            &format!("{title} {from} → {to}"),
+                            "New marks",
+                            &format!("{title} {}", out_of(&score, &max)),
                             key.clone(),
-                        ));
+                        )
+                        .delta(
+                            None,
+                            out_of(&score, &max),
+                            Some(title),
+                            tone,
+                        ),
+                    );
+                }
+                Some(p) if !same_score(&p.scoredmark, &mark.scoredmark) => {
+                    let prev_score = short_num(&p.scoredmark);
+                    let prev_max = short_num(&p.maxmarks);
+                    let tone = match (prev_score.parse::<f64>(), score.parse::<f64>()) {
+                        _ if nothing_scored(&score) => ChangeTone::Danger,
+                        (Ok(a), Ok(b)) if b > a => ChangeTone::Positive,
+                        (Ok(_), Ok(_)) => ChangeTone::Warning,
+                        _ => ChangeTone::Neutral,
+                    };
+                    out.push(
+                        draft(
+                            ChangeKind::Marks,
+                            &name,
+                            "Marks updated",
+                            &format!("{title} {prev_score} → {}", out_of(&score, &max)),
+                            key.clone(),
+                        )
+                        .delta(
+                            Some(out_of(&prev_score, &prev_max)),
+                            out_of(&score, &max),
+                            Some(title),
+                            tone,
+                        ),
+                    );
+                }
+                Some(p) => {
+                    // The same score now counting for more or less of the course.
+                    let (from, to) = (p.weightage.trim(), mark.weightage.trim());
+                    if !from.is_empty() && !to.is_empty() && !same_score(from, to) {
+                        let (from, to) = (short_num(from), short_num(to));
+                        out.push(
+                            draft(
+                                ChangeKind::Marks,
+                                &name,
+                                "Weightage changed",
+                                &format!("{title} {from} → {to}"),
+                                key.clone(),
+                            )
+                            .delta(
+                                Some(from),
+                                to,
+                                Some(title),
+                                ChangeTone::Neutral,
+                            ),
+                        );
                     }
                 }
             }
@@ -625,16 +935,94 @@ fn marks(old: &MarksData, new: &MarksData, context: &Context) -> Vec<Draft> {
     out
 }
 
-/// Spaces collapsed and upper case, so "CB  512" and "cb 512" are one room.
-fn tidy(s: &str) -> String {
-    s.split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
-        .to_uppercase()
+/// What changed in one course's timetable.
+#[derive(Default)]
+struct CourseSlots {
+    name: String,
+    kind: String,
+    /// "TUE 09:00", with the room when known.
+    added: Vec<(String, String)>,
+    removed: Vec<String>,
+    /// (room before, room after) → when; a lab's two slots moving together are one line.
+    moved: BTreeMap<(String, String), Vec<String>>,
+    faculty: Option<(String, String)>,
 }
 
-/// Per course: the slots added and removed, and a room change in place as one line.
+impl CourseSlots {
+    fn into_draft(self, code: &str) -> Draft {
+        let mut lines = Vec::new();
+        for (when, room) in &self.added {
+            lines.push(if room.is_empty() {
+                format!("+ {when}")
+            } else {
+                format!("+ {when} · {room}")
+            });
+        }
+        for ((from, to), whens) in &self.moved {
+            lines.push(format!("{} room {from} → {to}", whens.join(", ")));
+        }
+        if let Some((from, to)) = &self.faculty {
+            lines.push(format!("faculty {from} → {to}"));
+        }
+        for when in &self.removed {
+            lines.push(format!("− {when}"));
+        }
+        let d = draft(
+            ChangeKind::Timetable,
+            &self.name,
+            "Timetable changed",
+            &lines.join(", "),
+            Some(key_of(code, &self.kind)),
+        );
+        let only_moved = self.added.is_empty() && self.removed.is_empty();
+        match (
+            self.added.as_slice(),
+            self.removed.as_slice(),
+            self.moved.len(),
+            &self.faculty,
+        ) {
+            (_, _, 1, None) if only_moved => {
+                let ((from, to), whens) = self.moved.into_iter().next().unwrap_or_default();
+                d.delta(Some(from), to, Some(whens.join(", ")), ChangeTone::Warning)
+            }
+            ([], [], 0, Some((from, to))) => d.delta(
+                Some(from.clone()),
+                to.clone(),
+                Some("Faculty".into()),
+                ChangeTone::Warning,
+            ),
+            ([(when, _)], [], 0, None) => d.delta(
+                None,
+                when.clone(),
+                Some("Class added".into()),
+                ChangeTone::Neutral,
+            ),
+            ([], [when], 0, None) => d.delta(
+                None,
+                when.clone(),
+                Some("Class removed".into()),
+                ChangeTone::Warning,
+            ),
+            ([(to, _)], [from], 0, None) => d.delta(
+                Some(from.clone()),
+                to.clone(),
+                Some("Moved".into()),
+                ChangeTone::Warning,
+            ),
+            _ => {
+                let n = lines.len();
+                d.delta(None, format!("{n} changes"), None, ChangeTone::Warning)
+            }
+        }
+    }
+}
+
+/// Per course: the slots added and removed, a room change in place, and a new faculty, as one
+/// change. A blank table on either side (VTOP failing, or before registration) is no news.
 fn timetable(old: &TimetableData, new: &TimetableData, context: &Context) -> Vec<Draft> {
+    if old.slots.is_empty() || new.slots.is_empty() {
+        return Vec::new();
+    }
     // Where and when, then the room.
     let place = |s: &TimetableSlot| {
         format!(
@@ -651,60 +1039,74 @@ fn timetable(old: &TimetableData, new: &TimetableData, context: &Context) -> Vec
         old.slots.iter().map(|s| (place(s), s)).collect();
     let after: BTreeMap<String, &TimetableSlot> = new.slots.iter().map(|s| (place(s), s)).collect();
     let when = |s: &TimetableSlot| format!("{} {}", s.day.trim(), s.start_time.trim());
-    // Course code → (name, type, lines).
-    let mut courses: BTreeMap<String, (String, String, Vec<String>)> = BTreeMap::new();
-    let mut note = |s: &TimetableSlot, line: String| {
+    let mut courses: BTreeMap<String, CourseSlots> = BTreeMap::new();
+    fn entry<'a>(
+        courses: &'a mut BTreeMap<String, CourseSlots>,
+        s: &TimetableSlot,
+        context: &Context,
+    ) -> &'a mut CourseSlots {
         courses
-            .entry(s.course_code.trim().to_string())
-            .or_insert_with(|| {
-                (
-                    context.name(&s.name, &s.course_code),
-                    s.course_type.clone(),
-                    Vec::new(),
-                )
+            .entry(tidy(&s.course_code))
+            .or_insert_with(|| CourseSlots {
+                name: context.name(&s.name, &s.course_code),
+                kind: s.course_type.clone(),
+                ..CourseSlots::default()
             })
-            .2
-            .push(line);
-    };
+    }
     for (at, s) in &after {
         match before.get(at) {
-            None => {
-                let room = room(s);
-                note(
-                    s,
-                    if room.is_empty() {
-                        format!("+ {}", when(s))
-                    } else {
-                        format!("+ {} · {room}", when(s))
-                    },
-                );
+            None => entry(&mut courses, s, context)
+                .added
+                .push((when(s), room(s))),
+            Some(was) => {
+                if room(was) != room(s) {
+                    entry(&mut courses, s, context)
+                        .moved
+                        .entry((room(was), room(s)))
+                        .or_default()
+                        .push(when(s));
+                }
+                if posted(&was.faculty)
+                    && posted(&s.faculty)
+                    && !same_field(&was.faculty, &s.faculty)
+                {
+                    entry(&mut courses, s, context)
+                        .faculty
+                        .get_or_insert_with(|| (squash(&was.faculty), squash(&s.faculty)));
+                }
             }
-            Some(was) if room(was) != room(s) => {
-                note(s, format!("{} room {} → {}", when(s), room(was), room(s)));
-            }
-            Some(_) => {}
         }
     }
     for (at, s) in &before {
         if !after.contains_key(at) {
-            note(s, format!("− {}", when(s)));
+            entry(&mut courses, s, context).removed.push(when(s));
         }
     }
     courses
         .into_iter()
-        .map(|(code, (name, kind, lines))| {
-            draft(
-                ChangeKind::Timetable,
-                &name,
-                "Timetable changed",
-                &lines.join(", "),
-                Some(key_of(&code, &kind)),
-            )
-        })
+        .map(|(code, slots)| slots.into_draft(&code))
         .collect()
 }
 
-/// A paper scheduled, removed, or with a new date, time, venue or seat.
+/// A paper's date ("16 Nov", else as VTOP wrote it) and time, as far as VTOP posted them.
+fn exam_when(r: &ExamScheduleRecord) -> String {
+    let date = history_day(&r.exam_date).map_or_else(
+        || r.exam_date.trim().to_string(),
+        |day| format_day(day, "d MMM"),
+    );
+    let parts: Vec<String> = [date, r.exam_time.trim().to_string()]
+        .into_iter()
+        .filter(|s| posted(s))
+        .collect();
+    if parts.is_empty() {
+        "Date not posted".into()
+    } else {
+        parts.join(" · ")
+    }
+}
+
+/// A paper scheduled, removed, or with a new date, time, venue or seat. Moving or dropping a
+/// paper within [`EXAM_SOON_DAYS`] is urgent.
 fn exams(old: &ExamScheduleData, new: &ExamScheduleData, context: &Context) -> Vec<Draft> {
     type Paper<'a> = (&'a str, &'a ExamScheduleRecord);
     let papers = |data: &'_ ExamScheduleData| -> BTreeMap<String, (String, ExamScheduleRecord)> {
@@ -718,123 +1120,190 @@ fn exams(old: &ExamScheduleData, new: &ExamScheduleData, context: &Context) -> V
             })
             .map(|(exam, r): Paper<'_>| {
                 (
-                    format!("{}|{exam}", r.course_id),
-                    (exam.to_string(), r.clone()),
+                    format!("{}|{}", tidy(&r.course_id), tidy(exam)),
+                    (squash(exam), r.clone()),
                 )
             })
             .collect()
     };
     let (before, after) = (papers(old), papers(new));
+    let today = context.today;
+    let soon = |r: &ExamScheduleRecord| {
+        history_day(&r.exam_date).is_some_and(|day| (today..=today + EXAM_SOON_DAYS).contains(&day))
+    };
     let mut out = Vec::new();
     let name = |r: &ExamScheduleRecord| context.name(&r.course_name, &r.course_code);
     for (id, (exam, r)) in &after {
         let key = Some(key_of(&r.course_code, &r.course_type));
-        let exam = exam.trim();
         match before.get(id) {
             None => {
                 // Only what VTOP has posted ("-" or blank means not yet).
                 let parts: Vec<&str> = [&r.exam_date, &r.exam_time, &r.venue]
                     .into_iter()
                     .map(|s| s.trim())
-                    .filter(|s| !s.is_empty() && *s != "-")
+                    .filter(|s| posted(s))
                     .collect();
                 let when = if parts.is_empty() {
                     "date not posted yet".to_string()
                 } else {
                     parts.join(" · ")
                 };
-                out.push(draft(
-                    ChangeKind::Exams,
-                    &name(r),
-                    &format!("{exam} scheduled"),
-                    &when,
-                    key,
-                ));
+                out.push(
+                    draft(
+                        ChangeKind::Exams,
+                        &name(r),
+                        &format!("{exam} scheduled"),
+                        &when,
+                        key,
+                    )
+                    .delta(
+                        None,
+                        exam_when(r),
+                        Some(exam.clone()),
+                        ChangeTone::Neutral,
+                    ),
+                );
             }
             Some((_, was)) => {
                 let mut what = Vec::new();
-                let unposted = |s: &str| matches!(s.trim(), "" | "-");
-                if was.exam_date.trim() != r.exam_date.trim() {
-                    what.push(if unposted(&was.exam_date) {
-                        format!("date {}", r.exam_date.trim())
-                    } else {
+                let date_moved = !same_field(&was.exam_date, &r.exam_date);
+                let time_moved = !same_field(&was.exam_time, &r.exam_time);
+                if date_moved {
+                    what.push(if posted(&was.exam_date) {
                         format!("date {} → {}", was.exam_date.trim(), r.exam_date.trim())
+                    } else {
+                        format!("date {}", r.exam_date.trim())
                     });
                 }
-                if was.exam_time.trim() != r.exam_time.trim() {
+                if time_moved {
                     what.push(format!("time {}", r.exam_time.trim()));
                 }
-                if was.reporting_time.trim() != r.reporting_time.trim() {
+                if !same_field(&was.reporting_time, &r.reporting_time) {
                     what.push(format!("reporting {}", r.reporting_time.trim()));
                 }
-                if was.venue.trim() != r.venue.trim() {
+                let venue_moved = !same_field(&was.venue, &r.venue);
+                if venue_moved {
                     what.push(format!("venue {}", r.venue.trim()));
                 }
-                if was.seat_location.trim() != r.seat_location.trim()
-                    || was.seat_no.trim() != r.seat_no.trim()
-                {
-                    what.push(
-                        format!("seat {} {}", r.seat_location.trim(), r.seat_no.trim())
-                            .trim()
-                            .to_string(),
-                    );
+                let seat = squash(&format!("{} {}", r.seat_location, r.seat_no));
+                let seat_moved = !same_field(&was.seat_location, &r.seat_location)
+                    || !same_field(&was.seat_no, &r.seat_no);
+                if seat_moved {
+                    what.push(format!("seat {seat}").trim().to_string());
                 }
-                if !what.is_empty() {
-                    out.push(draft(
-                        ChangeKind::Exams,
-                        &name(r),
-                        &format!("{exam} updated"),
-                        &what.join(", "),
-                        key,
-                    ));
+                if what.is_empty() {
+                    continue;
                 }
+                let label = Some(exam.clone());
+                let rescheduled = (date_moved && posted(&was.exam_date))
+                    || (time_moved && posted(&was.exam_time));
+                let d = draft(
+                    ChangeKind::Exams,
+                    &name(r),
+                    &format!("{exam} updated"),
+                    &what.join(", "),
+                    key,
+                );
+                out.push(if rescheduled {
+                    d.delta(
+                        Some(exam_when(was)),
+                        exam_when(r),
+                        label,
+                        ChangeTone::Warning,
+                    )
+                    .urgent_if(soon(was) || soon(r))
+                } else if date_moved || time_moved {
+                    d.delta(None, exam_when(r), label, ChangeTone::Neutral)
+                } else if venue_moved && posted(&r.venue) {
+                    let before = posted(&was.venue).then(|| squash(&was.venue));
+                    d.delta(before, squash(&r.venue), label, ChangeTone::Neutral)
+                } else if seat_moved && posted(&seat) {
+                    d.delta(None, format!("Seat {seat}"), label, ChangeTone::Neutral)
+                } else {
+                    d
+                });
             }
         }
     }
+    // VTOP shows one exam's schedule at a time: a whole exam leaving the list (or the list
+    // coming back blank) is it moving on, not papers cancelled, and a past paper is done.
+    let exams_now: BTreeSet<&str> = after.values().map(|(exam, _)| exam.as_str()).collect();
     for (id, (exam, r)) in &before {
-        if !after.contains_key(id) {
-            out.push(draft(
+        let past = history_day(&r.exam_date).is_some_and(|day| day < today);
+        if after.contains_key(id) || past || !exams_now.contains(exam.as_str()) {
+            continue;
+        }
+        out.push(
+            draft(
                 ChangeKind::Exams,
                 &name(r),
-                &format!("{} removed", exam.trim()),
+                &format!("{exam} removed"),
                 "",
                 Some(key_of(&r.course_code, &r.course_type)),
-            ));
-        }
+            )
+            .delta(
+                Some(exam_when(r)),
+                "Removed",
+                Some(exam.clone()),
+                ChangeTone::Danger,
+            )
+            .urgent_if(soon(r)),
+        );
     }
     out
 }
 
-/// A grade published (one where there was none) or changed.
+/// A grade published (one where there was none) or changed. A failing grade (F, N) is urgent.
 fn grades(old: &GradeViewData, new: &GradeViewData, context: &Context) -> Vec<Draft> {
-    let before: BTreeMap<&str, &str> = old
+    let before: BTreeMap<String, String> = old
         .courses
         .iter()
-        .map(|c| (c.course_id.as_str(), c.grade.trim()))
+        .map(|c| (tidy(&c.course_id), tidy(&c.grade)))
         .collect();
+    let failing = |g: &str| matches!(g, "F" | "N");
     new.courses
         .iter()
         .filter_map(|c| {
-            let grade = c.grade.trim();
-            if grade.is_empty() || grade == "-" {
+            let grade = tidy(&c.grade);
+            if !posted(&grade) {
                 return None;
             }
             let name = context.name(&c.course_title, &c.course_code);
             let key = Some(key_of(&c.course_code, &c.course_type));
-            let mut d = match before.get(c.course_id.as_str()).copied() {
-                Some(was) if was == grade => return None,
-                Some(was) if !was.is_empty() && was != "-" => draft(
-                    ChangeKind::Grades,
-                    &name,
-                    "Grade changed",
-                    &format!("{was} → {grade}"),
-                    key,
-                ),
-                // A course new to the list with a grade, or a grade where there was none.
-                _ => draft(ChangeKind::Grades, &name, "Grade published", grade, key),
+            let tone_of = |g: &str| {
+                if failing(g) {
+                    ChangeTone::Danger
+                } else {
+                    ChangeTone::Positive
+                }
             };
-            d.urgent = grade.eq_ignore_ascii_case("F") || grade.eq_ignore_ascii_case("N");
-            Some(d)
+            let d = match before.get(&tidy(&c.course_id)) {
+                Some(was) if *was == grade => return None,
+                Some(was) if posted(was) => {
+                    let tone = match (grade_points(was), grade_points(&grade)) {
+                        _ if failing(&grade) => ChangeTone::Danger,
+                        (Some(a), Some(b)) if b > a => ChangeTone::Positive,
+                        (Some(a), Some(b)) if b < a => ChangeTone::Warning,
+                        _ => ChangeTone::Neutral,
+                    };
+                    draft(
+                        ChangeKind::Grades,
+                        &name,
+                        "Grade changed",
+                        &format!("{was} → {grade}"),
+                        key,
+                    )
+                    .delta(Some(was.clone()), grade.clone(), None, tone)
+                }
+                // A course new to the list with a grade, or a grade where there was none.
+                _ => draft(ChangeKind::Grades, &name, "Grade published", &grade, key).delta(
+                    None,
+                    grade.clone(),
+                    None,
+                    tone_of(&grade),
+                ),
+            };
+            Some(d.urgent_if(failing(&grade)))
         })
         .collect()
 }
@@ -847,59 +1316,120 @@ fn day_label(date: &str) -> String {
     )
 }
 
+/// One outing request identified by its booking id (when VTOP gave one on the pass or cancel
+/// button) and its stable content fields — never by `S.No` (`serial`), which shifts whenever a
+/// newer request is prepended to `#BookingRequests`.
+struct OutingRow {
+    booking_id: String,
+    key: String,
+    status: String,
+    about: String,
+}
+
+fn outing_booking_id(pass_id: &str, cancel_id: &str) -> String {
+    let pass = tidy(pass_id);
+    if !pass.is_empty() {
+        pass
+    } else {
+        tidy(cancel_id)
+    }
+}
+
 /// A request VTOP decided or changed (pending to accepted, say). New requests are the student's
 /// own and old ones dropping off the list are no news.
-fn outing_status(
-    subject: &str,
-    before: &BTreeMap<String, String>,
-    now: &[(String, String, String)],
-) -> Vec<Draft> {
-    now.iter()
-        .filter_map(|(serial, status, about)| {
-            let was = before.get(serial)?;
-            (!was.trim().eq_ignore_ascii_case(status.trim())).then(|| {
-                let status = status.trim();
-                let mut d = draft(ChangeKind::Outing, subject, status, about, None);
-                let lower = status.to_lowercase();
-                d.urgent = lower.contains("reject") || lower.contains("cancel");
-                d
-            })
-        })
-        .collect()
+fn outing_status(subject: &str, old: &[OutingRow], now: &[OutingRow]) -> Vec<Draft> {
+    let same_identity = |a: &OutingRow, b: &OutingRow| {
+        (!a.booking_id.is_empty() && a.booking_id == b.booking_id) || a.key == b.key
+    };
+    let mut old_pool: Vec<Option<&OutingRow>> = old.iter().map(Some).collect();
+
+    // Pass 1: cancel unchanged requests first so row shifts never cross-match statuses.
+    let mut pending: Vec<&OutingRow> = Vec::new();
+    for nr in now {
+        let matched = take_first(&mut old_pool, |or| {
+            same_identity(or, nr) && same_field(&or.status, &nr.status)
+        });
+        if matched.is_none() && posted(&nr.status) {
+            pending.push(nr);
+        }
+    }
+
+    let mut out = Vec::new();
+    for nr in pending {
+        // Pass 2: match by booking id, then by content key.
+        let prev = (!nr.booking_id.is_empty())
+            .then(|| take_first(&mut old_pool, |or| or.booking_id == nr.booking_id))
+            .flatten()
+            .or_else(|| take_first(&mut old_pool, |or| or.key == nr.key));
+        let Some(prev) = prev else {
+            continue;
+        };
+        let was = &prev.status;
+        if same_field(was, &nr.status) {
+            continue;
+        }
+        let status = squash(&nr.status);
+        let lower = status.to_lowercase();
+        let bad = lower.contains("reject") || lower.contains("cancel");
+        let tone = if bad {
+            ChangeTone::Danger
+        } else if lower.contains("approv") || lower.contains("accept") {
+            ChangeTone::Positive
+        } else {
+            ChangeTone::Neutral
+        };
+        let before = posted(was).then(|| squash(was));
+        out.push(
+            draft(ChangeKind::Outing, subject, &status, &nr.about, None)
+                .delta(before, status.clone(), None, tone)
+                .urgent_if(bad),
+        );
+    }
+    out
 }
 
 fn general_outing(old: &GeneralOutingData, new: &GeneralOutingData) -> Vec<Draft> {
-    let before = old
-        .records
-        .iter()
-        .map(|r| (r.serial.clone(), r.status.clone()))
-        .collect();
-    let now: Vec<_> = new
-        .records
-        .iter()
-        .map(|r| {
-            let about = format!("{}, {}", r.place.trim(), day_label(&r.from_date));
-            (r.serial.clone(), r.status.clone(), about)
-        })
-        .collect();
-    outing_status("General outing", &before, &now)
+    let rows = |data: &GeneralOutingData| -> Vec<OutingRow> {
+        data.records
+            .iter()
+            .map(|r| OutingRow {
+                booking_id: outing_booking_id(&r.pass_id, &r.cancel_id),
+                key: format!(
+                    "{}|{}|{}|{}|{}|{}",
+                    tidy(&r.from_date),
+                    tidy(&r.from_time),
+                    tidy(&r.to_date),
+                    tidy(&r.to_time),
+                    tidy(&r.place),
+                    tidy(&r.purpose)
+                ),
+                status: r.status.clone(),
+                about: format!("{}, {}", r.place.trim(), day_label(&r.from_date)),
+            })
+            .collect()
+    };
+    outing_status("General outing", &rows(old), &rows(new))
 }
 
 fn weekend_outing(old: &WeekendOutingData, new: &WeekendOutingData) -> Vec<Draft> {
-    let before = old
-        .records
-        .iter()
-        .map(|r| (r.serial.clone(), r.status.clone()))
-        .collect();
-    let now: Vec<_> = new
-        .records
-        .iter()
-        .map(|r| {
-            let about = format!("{}, {}", r.place.trim(), day_label(&r.date));
-            (r.serial.clone(), r.status.clone(), about)
-        })
-        .collect();
-    outing_status("Weekend outing", &before, &now)
+    let rows = |data: &WeekendOutingData| -> Vec<OutingRow> {
+        data.records
+            .iter()
+            .map(|r| OutingRow {
+                booking_id: outing_booking_id(&r.pass_id, &r.cancel_id),
+                key: format!(
+                    "{}|{}|{}|{}",
+                    tidy(&r.date),
+                    tidy(&r.time_slot),
+                    tidy(&r.place),
+                    tidy(&r.purpose)
+                ),
+                status: r.status.clone(),
+                about: format!("{}, {}", r.place.trim(), day_label(&r.date)),
+            })
+            .collect()
+    };
+    outing_status("Weekend outing", &rows(old), &rows(new))
 }
 
 /// Files the course plan lists now that it did not before (by download path).
@@ -907,7 +1437,7 @@ fn files(old: &CoursePageDetail, new: &CoursePageDetail, context: &Context) -> V
     let paths = |d: &CoursePageDetail| -> BTreeSet<String> {
         d.lectures
             .iter()
-            .flat_map(|l| l.materials.iter().map(|m| m.path.clone()))
+            .flat_map(|l| l.materials.iter().map(|m| m.path.trim().to_string()))
             .collect()
     };
     let before = paths(old);
@@ -920,35 +1450,48 @@ fn files(old: &CoursePageDetail, new: &CoursePageDetail, context: &Context) -> V
                 let label = m.label.trim();
                 let topic = l.topic.trim();
                 let shown = if !topic.is_empty() { topic } else { label };
-                (m.path.clone(), shown.to_string())
+                (m.path.trim().to_string(), shown.to_string())
             })
         })
-        .filter(|(path, _)| !before.contains(path) && seen.insert(path.clone()))
+        .filter(|(path, _)| !path.is_empty() && !before.contains(path) && seen.insert(path.clone()))
         .map(|(_, shown)| shown)
         .collect();
     if added.is_empty() {
         return Vec::new();
     }
     let class = &new.class;
-    let what = if added.len() == 1 {
-        "New file".to_string()
+    let (what, count) = if added.len() == 1 {
+        ("New file".to_string(), "+1 file".to_string())
     } else {
-        format!("{} new files", added.len())
+        (
+            format!("{} new files", added.len()),
+            format!("+{} files", added.len()),
+        )
     };
     let mut shown: Vec<String> = added.iter().take(3).cloned().collect();
     if added.len() > 3 {
         shown.push("…".into());
     }
-    vec![draft(
-        ChangeKind::Files,
-        &context.name(&class.course_title, &class.course_code),
-        &what,
-        &shown.join(", "),
-        Some(key_of(&class.course_code, &class.course_type)),
-    )]
+    vec![
+        draft(
+            ChangeKind::Files,
+            &context.name(&class.course_title, &class.course_code),
+            &what,
+            &shown.join(", "),
+            Some(key_of(&class.course_code, &class.course_type)),
+        )
+        .delta(None, count, None, ChangeTone::Positive),
+    ]
 }
 
-/// Days from today on whose entries changed: one change listing them.
+/// A day off: a holiday, a vacation, or no classes.
+fn day_off(text: &str) -> bool {
+    let text = text.to_lowercase();
+    text.contains("holiday") || text.contains("vacation") || text.contains("no instructional")
+}
+
+/// Days from today on whose entries changed: one change listing them. A calendar that comes
+/// back with nothing from today on, where it had days, is VTOP failing, not every day dropped.
 fn calendar(old: &AcademicCalendarData, new: &AcademicCalendarData, today: i32) -> Vec<Draft> {
     let days = |data: &AcademicCalendarData| -> BTreeMap<i32, String> {
         let mut out: BTreeMap<i32, Vec<String>> = BTreeMap::new();
@@ -959,627 +1502,96 @@ fn calendar(old: &AcademicCalendarData, new: &AcademicCalendarData, today: i32) 
             if day < today {
                 continue;
             }
-            let note = e.note.trim();
+            let (kind, note) = (squash(&e.kind), squash(&e.note));
             let text = if note.is_empty() {
-                e.kind.trim().to_string()
+                kind
             } else {
-                format!("{} ({note})", e.kind.trim())
+                format!("{kind} ({note})")
             };
             let list = out.entry(day).or_default();
-            if !list.contains(&text) {
+            if !list.iter().any(|t| t.eq_ignore_ascii_case(&text)) {
                 list.push(text);
             }
         }
         out.into_iter()
             .map(|(day, mut list)| {
-                list.sort();
+                list.sort_by_key(|t| t.to_lowercase());
                 (day, list.join(", "))
             })
             .collect()
     };
     let (before, after) = (days(old), days(new));
-    let mut lines = Vec::new();
+    if after.is_empty() {
+        return Vec::new();
+    }
+    // (line, before, after, day, tone) for each day that changed.
+    let mut lines: Vec<(String, Option<String>, String, String, ChangeTone)> = Vec::new();
     for (day, text) in &after {
         let when = format_day(*day, "EEE d MMM");
+        let tone = |was: Option<&str>| match (was.is_some_and(day_off), day_off(text)) {
+            (false, true) => ChangeTone::Positive,
+            (true, false) => ChangeTone::Warning,
+            _ => ChangeTone::Neutral,
+        };
         match before.get(day) {
-            None => lines.push(format!("{when}: {text}")),
-            Some(was) if was != text => lines.push(format!("{when}: {was} → {text}")),
+            None => lines.push((
+                format!("{when}: {text}"),
+                None,
+                text.clone(),
+                when,
+                tone(None),
+            )),
+            Some(was) if !was.eq_ignore_ascii_case(text) => lines.push((
+                format!("{when}: {was} → {text}"),
+                Some(was.clone()),
+                text.clone(),
+                when,
+                tone(Some(was)),
+            )),
             Some(_) => {}
         }
     }
     for (day, was) in &before {
         if !after.contains_key(day) {
-            lines.push(format!("{}: {was} removed", format_day(*day, "EEE d MMM")));
+            let when = format_day(*day, "EEE d MMM");
+            let tone = if day_off(was) {
+                ChangeTone::Warning
+            } else {
+                ChangeTone::Neutral
+            };
+            lines.push((
+                format!("{when}: {was} removed"),
+                Some(was.clone()),
+                "Removed".into(),
+                when,
+                tone,
+            ));
         }
     }
-    if lines.is_empty() {
-        return Vec::new();
-    }
-    let what = if lines.len() == 1 {
-        "Day changed".to_string()
-    } else {
-        format!("{} days changed", lines.len())
+    let n = lines.len();
+    let (what, delta) = match lines.as_slice() {
+        [] => return Vec::new(),
+        [(_, before, after, when, tone)] => (
+            "Day changed".to_string(),
+            (before.clone(), after.clone(), Some(when.clone()), *tone),
+        ),
+        _ => (
+            format!("{n} days changed"),
+            (None, format!("{n} days"), None, ChangeTone::Neutral),
+        ),
     };
-    vec![draft(
-        ChangeKind::Calendar,
-        "Academic calendar",
-        &what,
-        &lines.join("; "),
-        None,
-    )]
+    let body: Vec<&str> = lines.iter().map(|l| l.0.as_str()).collect();
+    let (before, after, label, tone) = delta;
+    vec![
+        draft(
+            ChangeKind::Calendar,
+            "Academic calendar",
+            &what,
+            &body.join("; "),
+            None,
+        )
+        .delta(before, after, label, tone),
+    ]
 }
-
 #[cfg(test)]
-mod tests {
-    use serde::Serialize;
-    use vtop_proto::types::{
-        AttendanceRecord, ClassKind as RawClassKind, ExamScheduleRecord, FullAttendanceRecord,
-        GradeCourseRecord, MarksRecord, MarksRecordEach, PerExamScheduleRecord, TimetableSlot,
-    };
-
-    use super::*;
-
-    fn json(value: &impl Serialize) -> Vec<u8> {
-        serde_json::to_vec(value).unwrap()
-    }
-
-    fn dt(page: &str, old: &[u8], new: &[u8]) -> Vec<Draft> {
-        detect(page, old, new, &Context::default())
-    }
-
-    fn att(attended: &str, total: &str, percent: &str) -> AttendanceData {
-        AttendanceData {
-            records: vec![AttendanceRecord {
-                serial: "1".into(),
-                category: String::new(),
-                course_name: "CSE4007 - Digital Image Processing".into(),
-                course_code: "CSE4007".into(),
-                course_type: "ETH".into(),
-                faculty_detail: String::new(),
-                classes_attended: attended.into(),
-                total_classes: total.into(),
-                attendance_percentage: percent.into(),
-                attendence_fat_cat: String::new(),
-                debar_status: String::new(),
-                course_id: "AM_CSE4007".into(),
-            }],
-            semester_id: "S".into(),
-            update_time: 0,
-        }
-    }
-
-    #[test]
-    fn attendance_posted_is_verbatim() {
-        let posted = dt(
-            ATTENDANCE,
-            &json(&att("30", "36", "84%")),
-            &json(&att("31", "38", "82%")),
-        );
-        assert_eq!(posted.len(), 1);
-        assert_eq!(posted[0].title, "Digital Image Processing (Theory)");
-        assert_eq!(
-            posted[0].body,
-            "Attendance posted · 1 class present, 1 class absent, now 82%"
-        );
-        assert_eq!(posted[0].course_key.as_deref(), Some("CSE4007.theory"));
-        assert!(!posted[0].urgent);
-
-        let down = dt(
-            ATTENDANCE,
-            &json(&att("27", "36", "75%")),
-            &json(&att("27", "37", "73%")),
-        );
-        assert_eq!(down[0].body, "Attendance posted · 1 class absent, now 73%");
-        assert!(!down[0].urgent);
-
-        let mut lab_old = att("18", "20", "");
-        lab_old.records[0].course_type = "ELA".into();
-        let mut lab_new = att("20", "22", "");
-        lab_new.records[0].course_type = "ELA".into();
-        let lab = dt(ATTENDANCE, &json(&lab_old), &json(&lab_new));
-        assert_eq!(lab[0].body, "Attendance posted · 2 classes present");
-    }
-
-    #[test]
-    fn debarred_is_its_own_change() {
-        let mut debarred = att("20", "36", "56%");
-        debarred.records[0].debar_status = "FAT : Debarred".into();
-        let out = dt(ATTENDANCE, &json(&att("20", "36", "56%")), &json(&debarred));
-        assert_eq!(out.len(), 1);
-        assert_eq!(out[0].body, "Debarred · FAT : Debarred");
-        assert!(out[0].urgent);
-        let back = dt(ATTENDANCE, &json(&debarred), &json(&att("20", "36", "56%")));
-        assert_eq!(back[0].body, "No longer debarred");
-    }
-
-    #[test]
-    fn unchanged_data_records_nothing() {
-        let a = json(&att("30", "36", "84%"));
-        assert!(dt(ATTENDANCE, &a, &a).is_empty());
-        let t = json(&tt(vec![slot("MON", "08:00", "321")]));
-        assert!(dt(TIMETABLE, &t, &t).is_empty());
-        assert!(dt("unknown.json", &a, &a).is_empty());
-    }
-
-    #[test]
-    fn history_corrections() {
-        let rec = |status: &str| FullAttendanceRecord {
-            serial: "1".into(),
-            date: "03-Nov-2026".into(),
-            slot: "B2".into(),
-            day_time: String::new(),
-            status: status.into(),
-            remark: String::new(),
-        };
-        let data = |status: &str| FullAttendanceData {
-            records: vec![rec(status)],
-            semester_id: "S".into(),
-            update_time: 0,
-            course_id: "AM_CSE4007".into(),
-            course_type: "ETH".into(),
-        };
-        let page = format!("{ATTENDANCE_DETAIL}/CSE4007.theory.json");
-        let fixed = dt(&page, &json(&data("Absent")), &json(&data("On Duty")));
-        assert_eq!(fixed.len(), 1);
-        assert_eq!(fixed[0].title, "CSE4007 (Theory)");
-        assert_eq!(
-            fixed[0].body,
-            "Attendance corrected · 03-Nov-2026: absent → on duty"
-        );
-        let named = Context {
-            names: [(
-                "CSE4007".to_string(),
-                "Digital Image Processing".to_string(),
-            )]
-            .into(),
-            today: 0,
-        };
-        let fixed = detect(
-            &page,
-            &json(&data("Absent")),
-            &json(&data("On Duty")),
-            &named,
-        );
-        assert_eq!(fixed[0].title, "Digital Image Processing (Theory)");
-        assert!(dt(&page, &json(&data("")), &json(&data("Present"))).is_empty());
-    }
-
-    fn marks_of(score: &str, titles: &[&str]) -> MarksData {
-        MarksData {
-            records: vec![MarksRecord {
-                serial: "1".into(),
-                coursecode: "CSE4007".into(),
-                coursetitle: "Digital Image Processing".into(),
-                coursetype: "ETH".into(),
-                faculity: String::new(),
-                slot: String::new(),
-                marks: titles
-                    .iter()
-                    .enumerate()
-                    .map(|(i, t)| MarksRecordEach {
-                        serial: format!("{}", i + 1),
-                        markstitle: (*t).into(),
-                        maxmarks: "50".into(),
-                        weightage: String::new(),
-                        status: String::new(),
-                        scoredmark: score.into(),
-                        weightagemark: String::new(),
-                        remark: String::new(),
-                    })
-                    .collect(),
-            }],
-            semester_id: "S".into(),
-            update_time: 0,
-        }
-    }
-
-    #[test]
-    fn marks_published_and_updated() {
-        let new = dt(
-            MARKS,
-            &json(&marks_of("40", &["CAT-1"])),
-            &json(&marks_of("40", &["CAT-1", "CAT-2"])),
-        );
-        assert_eq!(new.len(), 1);
-        assert_eq!(new[0].title, "Digital Image Processing");
-        assert_eq!(new[0].body, "New marks · CAT-2 40/50");
-        let filled = dt(
-            MARKS,
-            &json(&marks_of("", &["CAT-1"])),
-            &json(&marks_of("41", &["CAT-1"])),
-        );
-        assert_eq!(filled[0].body, "New marks · CAT-1 41/50");
-        let changed = dt(
-            MARKS,
-            &json(&marks_of("40", &["CAT-1"])),
-            &json(&marks_of("42", &["CAT-1"])),
-        );
-        assert_eq!(changed[0].body, "Marks updated · CAT-1 40 → 42/50");
-        let mut reweighed = marks_of("40", &["CAT-1"]);
-        reweighed.records[0].marks[0].weightage = "15".into();
-        let mut was = marks_of("40", &["CAT-1"]);
-        was.records[0].marks[0].weightage = "10".into();
-        let out = dt(MARKS, &json(&was), &json(&reweighed));
-        assert_eq!(out[0].body, "Weightage changed · CAT-1 10 → 15");
-        assert!(
-            dt(
-                MARKS,
-                &json(&marks_of("40", &["CAT-1"])),
-                &json(&marks_of("40.0", &["CAT-1"]))
-            )
-            .is_empty()
-        );
-        assert!(
-            dt(
-                MARKS,
-                &json(&marks_of("", &["CAT-1"])),
-                &json(&marks_of("", &["CAT-1", "CAT-2"]))
-            )
-            .is_empty()
-        );
-    }
-
-    fn slot(day: &str, start: &str, room: &str) -> TimetableSlot {
-        TimetableSlot {
-            serial: String::new(),
-            day: day.into(),
-            slot: "A1".into(),
-            course_code: "CSE4007".into(),
-            course_type: "ETH".into(),
-            room_no: room.into(),
-            block: "CB".into(),
-            start_time: start.into(),
-            end_time: String::new(),
-            name: "Digital Image Processing".into(),
-            kind: RawClassKind::Theory,
-            faculty: String::new(),
-            credits: String::new(),
-        }
-    }
-
-    fn tt(slots: Vec<TimetableSlot>) -> TimetableData {
-        TimetableData {
-            slots,
-            courses: vec![],
-            semester_id: "S".into(),
-            update_time: 0,
-        }
-    }
-
-    #[test]
-    fn timetable_moves_are_one_change_per_course() {
-        let moved = dt(
-            TIMETABLE,
-            &json(&tt(vec![slot("MON", "08:00", "321")])),
-            &json(&tt(vec![slot("MON", "08:00", "512")])),
-        );
-        assert_eq!(moved.len(), 1);
-        assert_eq!(moved[0].title, "Digital Image Processing");
-        assert_eq!(
-            moved[0].body,
-            "Timetable changed · MON 08:00 room CB 321 → CB 512"
-        );
-        let mut spaced = slot("MON", "08:00", " 321 ");
-        spaced.block = "cb".into();
-        assert!(
-            dt(
-                TIMETABLE,
-                &json(&tt(vec![slot("MON", "08:00", "321")])),
-                &json(&tt(vec![spaced]))
-            )
-            .is_empty()
-        );
-        let added = dt(
-            TIMETABLE,
-            &json(&tt(vec![slot("MON", "08:00", "321")])),
-            &json(&tt(vec![
-                slot("MON", "08:00", "321"),
-                slot("TUE", "09:00", "321"),
-            ])),
-        );
-        assert_eq!(added[0].body, "Timetable changed · + TUE 09:00 · CB 321");
-    }
-
-    fn exam(date: &str, venue: &str) -> ExamScheduleData {
-        ExamScheduleData {
-            exams: vec![PerExamScheduleRecord {
-                records: vec![ExamScheduleRecord {
-                    serial: String::new(),
-                    slot: String::new(),
-                    course_name: "Digital Image Processing".into(),
-                    course_code: "CSE4007".into(),
-                    course_type: "ETH".into(),
-                    course_id: "AM_CSE4007".into(),
-                    exam_date: date.into(),
-                    exam_session: String::new(),
-                    reporting_time: String::new(),
-                    exam_time: "10:00".into(),
-                    venue: venue.into(),
-                    seat_location: String::new(),
-                    seat_no: String::new(),
-                }],
-                exam_type: "FAT".into(),
-            }],
-            semester_id: "S".into(),
-            update_time: 0,
-        }
-    }
-
-    #[test]
-    fn exams_added_changed_removed() {
-        let empty = ExamScheduleData {
-            exams: vec![],
-            semester_id: "S".into(),
-            update_time: 0,
-        };
-        let added = dt(EXAMS, &json(&empty), &json(&exam("16-Nov-2026", "")));
-        assert_eq!(added[0].title, "Digital Image Processing");
-        assert_eq!(added[0].body, "FAT scheduled · 16-Nov-2026 · 10:00");
-        let unposted = dt(EXAMS, &json(&empty), &json(&exam("-", "-")));
-        assert_eq!(unposted[0].body, "FAT scheduled · 10:00");
-        let moved = dt(
-            EXAMS,
-            &json(&exam("16-Nov-2026", "")),
-            &json(&exam("18-Nov-2026", "CB 101")),
-        );
-        assert_eq!(
-            moved[0].body,
-            "FAT updated · date 16-Nov-2026 → 18-Nov-2026, venue CB 101"
-        );
-        let posted = dt(
-            EXAMS,
-            &json(&exam("-", "")),
-            &json(&exam("16-Nov-2026", "")),
-        );
-        assert_eq!(posted[0].body, "FAT updated · date 16-Nov-2026");
-        let removed = dt(EXAMS, &json(&exam("16-Nov-2026", "")), &json(&empty));
-        assert_eq!(removed[0].body, "FAT removed");
-    }
-
-    fn grade(g: &str) -> GradeViewData {
-        GradeViewData {
-            courses: vec![GradeCourseRecord {
-                serial: String::new(),
-                course_code: "CSE4007".into(),
-                course_title: "Digital Image Processing".into(),
-                course_type: "ETH".into(),
-                grading_type: String::new(),
-                grand_total: String::new(),
-                grade: g.into(),
-                course_id: "AM_CSE4007".into(),
-            }],
-            semesters: vec![],
-            semester_id: "S".into(),
-            update_time: 0,
-        }
-    }
-
-    #[test]
-    fn grades_published_and_changed() {
-        let out = dt(GRADES, &json(&grade("")), &json(&grade("A")));
-        assert_eq!(
-            (out[0].title.as_str(), out[0].body.as_str()),
-            ("Digital Image Processing", "Grade published · A")
-        );
-        let out = dt(GRADES, &json(&grade("B")), &json(&grade("A")));
-        assert_eq!(out[0].body, "Grade changed · B → A");
-        assert!(dt(GRADES, &json(&grade("")), &json(&grade("F")))[0].urgent);
-        assert!(dt(GRADES, &json(&grade("A")), &json(&grade("A"))).is_empty());
-    }
-
-    fn general(status: &str) -> Vec<u8> {
-        serde_json::to_vec(&serde_json::json!({
-            "student": null, "notice": "", "out_hours": [], "in_hours": [],
-            "place_max_length": 0, "purpose_max_length": 0, "max_days_ahead": 0,
-            "max_days_away": 0, "update_time": 0,
-            "records": [{
-                "serial": "7", "place": "Vijayawada", "purpose": "", "from_date": "2026-11-22",
-                "from_time": "", "to_date": "", "to_time": "", "status": status, "pass_id": "",
-            }],
-        }))
-        .unwrap()
-    }
-
-    #[test]
-    fn outings_decided() {
-        let out = dt(GENERAL, &general("Pending"), &general("Accepted"));
-        assert_eq!(out.len(), 1);
-        assert_eq!(out[0].kind, ChangeKind::Outing);
-        assert_eq!(out[0].title, "General outing");
-        assert_eq!(out[0].body, "Accepted · Vijayawada, Sun 22 Nov");
-        assert!(!out[0].urgent);
-        assert!(dt(GENERAL, &general("Pending"), &general("Rejected"))[0].urgent);
-        assert!(dt(GENERAL, &general("Pending"), &general("pending")).is_empty());
-    }
-
-    fn plan(paths: &[&str]) -> Vec<u8> {
-        let lectures: Vec<_> = paths
-            .iter()
-            .map(|p| {
-                serde_json::json!({
-                    "serial": "1", "date": "", "day": "", "topic": format!("Topic {p}"),
-                    "materials": [{ "label": "Download", "path": p }],
-                })
-            })
-            .collect();
-        serde_json::to_vec(&serde_json::json!({
-            "semester_id": "S", "course_id": "AM_CSE4007", "all_materials_path": "",
-            "general_materials_path": "", "syllabus_path": "", "has_course_plan": true,
-            "update_time": 0, "lectures": lectures,
-            "class": {
-                "class_id": "C1", "erp_id": "", "class_group": "", "course_code": "CSE4007",
-                "course_title": "Digital Image Processing", "course_type": "Embedded Theory",
-                "slot": "", "faculty": "", "faculty_school": "",
-            },
-        }))
-        .unwrap()
-    }
-
-    #[test]
-    fn new_course_files() {
-        let page = format!("{PLANS}/C1.json");
-        let out = dt(&page, &plan(&["a"]), &plan(&["a", "b", "c"]));
-        assert_eq!(out.len(), 1);
-        assert_eq!(out[0].title, "Digital Image Processing");
-        assert_eq!(out[0].body, "2 new files · Topic b, Topic c");
-        assert!(dt(&page, &plan(&["a", "b"]), &plan(&["a"])).is_empty());
-    }
-
-    fn cal(entries: &[(&str, &str, &str)]) -> Vec<u8> {
-        let entries: Vec<_> = entries
-            .iter()
-            .map(|(date, kind, note)| {
-                serde_json::json!({
-                    "date": date, "kind": kind, "group": "General (Semester)", "note": note,
-                })
-            })
-            .collect();
-        serde_json::to_vec(&serde_json::json!({
-            "entries": entries, "semester_id": "S", "update_time": 0,
-        }))
-        .unwrap()
-    }
-
-    #[test]
-    fn calendar_days_from_today_on() {
-        let context = Context {
-            names: BTreeMap::new(),
-            today: epoch_day("2026-11-21").unwrap(),
-        };
-        let old = cal(&[
-            ("2026-11-10", "Instructional Day", ""),
-            ("2026-11-22", "Instructional Day", ""),
-        ]);
-        let new = cal(&[
-            ("2026-11-10", "Holiday", ""),
-            ("2026-11-22", "Holiday", "Deepavali"),
-        ]);
-        let out = detect(CALENDAR, &old, &new, &context);
-        assert_eq!(out.len(), 1, "a past day is no news");
-        assert_eq!(out[0].title, "Academic calendar");
-        assert_eq!(
-            out[0].body,
-            "Day changed · Sun 22 Nov: Instructional Day → Holiday (Deepavali)"
-        );
-        assert!(detect(CALENDAR, &new, &new, &context).is_empty());
-    }
-
-    #[test]
-    fn old_changes_read_subject_first() {
-        let old = |title: &str, body: &str, key: Option<&str>| Change {
-            id: "1".into(),
-            kind: ChangeKind::Attendance,
-            at_ms: 1,
-            title: title.into(),
-            body: body.into(),
-            course_key: key.map(str::to_string),
-            semester: Some("S".into()),
-            urgent: false,
-        };
-        let c = migrate(old(
-            "Attendance below 75%",
-            "Digital Image Processing (Theory): 1 class absent, now 74%",
-            None,
-        ));
-        assert_eq!(c.title, "Digital Image Processing (Theory)");
-        assert_eq!(c.body, "Attendance below 75% · 1 class absent, now 74%");
-        assert!(c.urgent);
-        let c = migrate(old(
-            "Attendance corrected",
-            "CSE4007 on 03-Nov-2026: absent → on duty",
-            Some("CSE4007.lab"),
-        ));
-        assert_eq!(c.title, "CSE4007 (Lab)");
-        assert_eq!(
-            c.body,
-            "Attendance corrected · 03-Nov-2026: absent → on duty"
-        );
-        let c = migrate(old(
-            "Exam scheduled",
-            "Digital Image Processing FAT: 16-Nov-2026 · 10:00",
-            None,
-        ));
-        assert_eq!(c.title, "Digital Image Processing");
-        assert_eq!(c.body, "FAT scheduled · 16-Nov-2026 · 10:00");
-        let c = migrate(old("Exam removed", "Digital Image Processing FAT", None));
-        assert_eq!(c.body, "FAT removed");
-        let c = migrate(old(
-            "New marks published",
-            "Digital Image Processing: CAT-2 40/50",
-            None,
-        ));
-        assert_eq!(c.body, "New marks · CAT-2 40/50");
-        let legacy = migrate(old("Attendance below 75%", "now 74%", None));
-        assert!(legacy.urgent);
-        let new = old("General outing", "Accepted · Vijayawada, Sun 22 Nov", None);
-        assert_eq!(migrate(new.clone()), new);
-        let store = upgraded(ChangeStore {
-            changes: vec![old(
-                "Grade changed",
-                "Digital Image Processing: B → A",
-                None,
-            )],
-            ..ChangeStore::default()
-        });
-        assert_eq!(store.format, FORMAT);
-        assert_eq!(store.changes[0].body, "Grade changed · B → A");
-        assert_eq!(upgraded(store).changes[0].body, "Grade changed · B → A");
-    }
-
-    #[test]
-    fn store_primes_dedupes_and_trims() {
-        let mut store = ChangeStore::default();
-        assert!(!prime(&mut store, Some("S"), Some("S"), ATTENDANCE));
-        assert!(prime(&mut store, Some("S"), Some("S"), ATTENDANCE));
-        assert!(!prime(&mut store, Some("T"), Some("T"), ATTENDANCE));
-        assert!(!prime(&mut store, Some("T"), None, GENERAL));
-        assert!(store.primed.contains(&format!("-/{GENERAL}")));
-        let d = |body: &str| draft(ChangeKind::Marks, "Course", body, "", None);
-        assert_eq!(add(&mut store, vec![d("a")], Some("S"), 1_000), 1);
-        assert_eq!(add(&mut store, vec![d("a"), d("b")], Some("S"), 2_000), 1);
-        assert_eq!(store.changes[0].body, "b");
-        for n in 0..200 {
-            add(
-                &mut store,
-                vec![d(&format!("change {n}"))],
-                Some("S"),
-                10_000_000 + n,
-            );
-        }
-        trim(&mut store, 4_000);
-        assert!(serde_json::to_vec(&store).unwrap().len() <= 4_000);
-        assert!(!store.changes.is_empty());
-        assert_eq!(store.changes[0].body, "change 199", "the newest stays");
-    }
-
-    #[test]
-    fn change_semester_reads_and_writes_as_older_apps_did() {
-        let change = |semester: Option<&str>| Change {
-            id: "1-0".into(),
-            kind: ChangeKind::Outing,
-            at_ms: 1,
-            title: "General outing".into(),
-            body: "Approved".into(),
-            course_key: None,
-            semester: semester.map(str::to_string),
-            urgent: false,
-        };
-        let outing = r#"{"id":"1-0","kind":"Outing","at_ms":1,"title":"General outing","body":"Approved","course_key":null,"semester":"-","urgent":false}"#;
-        assert_eq!(serde_json::to_string(&change(None)).unwrap(), outing);
-        assert_eq!(
-            serde_json::from_str::<Change>(outing).unwrap(),
-            change(None)
-        );
-        let picked = outing.replace(r#""semester":"-""#, r#""semester":"S""#);
-        assert_eq!(serde_json::to_string(&change(Some("S"))).unwrap(), picked);
-        assert_eq!(
-            serde_json::from_str::<Change>(&picked).unwrap(),
-            change(Some("S"))
-        );
-        let empty = outing.replace(r#""semester":"-""#, r#""semester":"""#);
-        assert_eq!(
-            serde_json::from_str::<Change>(&empty).unwrap(),
-            change(None)
-        );
-    }
-}
+mod tests;

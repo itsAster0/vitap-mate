@@ -571,12 +571,11 @@ impl MailPayload {
         }
     }
 
-    /// A six-digit OTP sent no earlier than `since` (minus `slack`).
+    /// A valid VTOP OTP sent no earlier than `since` (minus `slack`).
     pub fn otp_since(&self, since: i64, slack: i64) -> Option<&str> {
         match self {
             Self::Otp { code, sent_at }
-                if code.len() == 6
-                    && code.bytes().all(|b| b.is_ascii_digit())
+                if vtop_proto::inputs::OtpCode::is_valid(code)
                     && *sent_at >= since.saturating_sub(slack) =>
             {
                 Some(code)

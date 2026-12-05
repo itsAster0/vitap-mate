@@ -6,9 +6,12 @@ import androidx.compose.runtime.*
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -306,6 +309,15 @@ object OtpPrompt {
             .stateIn(AppScope, SharingStarted.Eagerly, AppStore.flow.value.otp)
 
     val pending: Boolean get() = challenge.value != null
+
+    private val reopens = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
+    /** Asks the minimised prompt to open again (Activity's "Enter code"); the sheet listens. */
+    val reopened: SharedFlow<Unit> = reopens.asSharedFlow()
+
+    fun reopen() {
+        reopens.tryEmit(Unit)
+    }
 
     /**
      * Waits for the code of the sign-in that asked for it (the Account page's `NeedsOtp`): opens

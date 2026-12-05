@@ -38,45 +38,7 @@ const SAMPLE: &str = r#"
 "#;
 
 #[test]
-fn groups_flows_newest_first_and_filters() {
-    let lines = parse(SAMPLE);
-    let flows: Vec<FlowSummary> = group_flows(&lines).iter().map(Flow::summary).collect();
-    let ids: Vec<&str> = flows.iter().map(|flow| flow.id.as_str()).collect();
-    assert_eq!(ids, ["bb", "aa", "e6995947"]);
-    let [running, failed, init] = &flows[..] else {
-        panic!()
-    };
-    assert_eq!(
-        (
-            running.name.as_str(),
-            running.ms,
-            running.outcome.as_deref()
-        ),
-        ("timetable.refresh", None, None)
-    );
-    assert_eq!(
-        (
-            failed.name.as_str(),
-            failed.ms,
-            failed.outcome.as_deref(),
-            failed.lines
-        ),
-        ("attendance.refresh", Some(815), Some("Offline"), 3)
-    );
-    assert_eq!(
-        failed.last_warning.as_deref(),
-        Some("flow: attendance.refresh failed: Offline")
-    );
-    assert_eq!(
-        (
-            init.name.as_str(),
-            init.ms,
-            init.outcome.as_deref(),
-            init.start_t
-        ),
-        ("core_init", Some(10), Some("ok"), 1793868775720)
-    );
-
+fn view_filters_flows_and_lines() {
     let dir = temp_dir("filters");
     fs::write(
         dir.join("logs/app.jsonl"),
@@ -85,13 +47,27 @@ fn groups_flows_newest_first_and_filters() {
     .unwrap();
     let view = LogView::open(&dir, 2000);
     assert!(view.poll());
-    let ids = |flows: Vec<FlowSummary>| flows.into_iter().map(|flow| flow.id).collect::<Vec<_>>();
-    assert_eq!(ids(view.flows(LogLevel::Warn, String::new())), ["aa"]);
-    assert_eq!(ids(view.flows(LogLevel::Trace, "No Route".into())), ["aa"]);
-    assert_eq!(view.flows(LogLevel::Trace, String::new()).len(), 3);
+    let ids = |min: LogLevel, text: &str, filter: FlowFilter| {
+        let list = view.flows(min, text.into(), filter, 0);
+        assert_eq!(list.total, 3);
+        list.flows
+            .into_iter()
+            .map(|flow| flow.id)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(ids(LogLevel::Warn, "", FlowFilter::Any), ["aa"]);
+    assert_eq!(ids(LogLevel::Trace, "No Route", FlowFilter::Any), ["aa"]);
+    assert_eq!(ids(LogLevel::Trace, "", FlowFilter::Any).len(), 3);
+    assert_eq!(ids(LogLevel::Trace, "", FlowFilter::Running), ["bb"]);
+    let detail = |source: LineSource| {
+        view.flow("aa".into(), LogLevel::Warn, String::new(), source, 0)
+            .unwrap()
+            .lines
+            .len()
+    };
     assert_eq!(
-        view.flow("aa".into(), LogLevel::Warn).unwrap().lines.len(),
-        2
+        (detail(LineSource::Both), detail(LineSource::Kotlin)),
+        (2, 0)
     );
     let _ = fs::remove_dir_all(&dir);
 }

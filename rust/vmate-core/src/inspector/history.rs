@@ -14,7 +14,7 @@ use tracing::{info, warn};
 
 use super::{LogView, locked};
 use crate::store::write_atomic;
-use vmate_domain::policy::inspector_runs::{PageHit, Run, RunStep, RunTrigger, StepState};
+use vmate_domain::policy::inspector_runs::{PageHit, Run, RunKind, RunStep, RunTrigger, StepState};
 
 const FILE: &str = "activity.jsonl";
 /// Upper bound on log lines scanned when archiving finished runs (app.jsonl + .1 hold ~2 MiB).
@@ -135,6 +135,8 @@ impl From<StoredRun> for Run {
             waiting: false,
             failed: false,
             end_t: None,
+            quiet: false,
+            kind: RunKind::User,
         }
         .derive()
     }

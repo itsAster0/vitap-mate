@@ -32,6 +32,7 @@ fun SyncHistoryScreen(
     val context = LocalContext.current
     val all = rememberAllRuns(older = true)
     val runs = remember(all) { all?.filter { it.title == BACKGROUND_SYNC } }
+    val unfolded = remember { mutableStateListOf<String>() }
     val s = Settings.current
     val next by produceState<Long?>(null, s.backgroundSync, s.syncHours) { value = orNull { nextRunAt(context) } }
     val last = runs?.firstOrNull { !it.running }
@@ -53,7 +54,7 @@ fun SyncHistoryScreen(
                     }
                 }
             }
-            runItems(runs, Int.MAX_VALUE, card, inset = 16.dp, empty = "No checks yet")
+            runItems(runs, Int.MAX_VALUE, card, inset = 16.dp, empty = "No checks yet", unfolded = unfolded)
         }
     }
 }

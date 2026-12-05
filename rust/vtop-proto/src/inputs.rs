@@ -83,17 +83,29 @@ impl std::fmt::Debug for Password {
     }
 }
 
-/// The 6-digit security OTP VTOP emails on a new-device login.
+/// Minimum and maximum lengths of a VTOP security OTP (legacy 6-digit codes and
+/// newer 10-character alphanumeric+symbol codes).
+pub const OTP_MIN_LEN: usize = 6;
+pub const OTP_MAX_LEN: usize = 16;
+
+/// The security OTP VTOP emails on a new-device login.
 pub struct OtpCode(String);
 
 impl OtpCode {
+    /// Whether `raw` (without surrounding whitespace) is a valid VTOP OTP:
+    /// 6–16 printable non-whitespace ASCII characters.
+    pub fn is_valid(raw: &str) -> bool {
+        (OTP_MIN_LEN..=OTP_MAX_LEN).contains(&raw.len())
+            && raw.bytes().all(|byte| (0x21..=0x7E).contains(&byte))
+    }
+
     pub fn parse(raw: &str) -> VtopResult<Self> {
         let trimmed = raw.trim();
-        if trimmed.len() == 6 && trimmed.bytes().all(|byte| byte.is_ascii_digit()) {
+        if Self::is_valid(trimmed) {
             Ok(Self(trimmed.to_owned()))
         } else {
             Err(VtopError::AuthenticationFailed(
-                "OTP must contain exactly 6 digits.".to_string(),
+                "Enter the OTP from your email.".to_string(),
             ))
         }
     }
@@ -329,11 +341,17 @@ mod tests {
     use super::*;
 
     #[test]
-    fn otp_code_requires_exactly_six_digits() {
+    fn otp_code_accepts_six_digits_and_alphanumeric_symbol_codes() {
         assert!(OtpCode::parse("123456").is_ok());
         assert!(OtpCode::parse(" 123456 ").is_ok());
+        assert!(OtpCode::parse("jut94h+J*N").is_ok());
+        assert!(OtpCode::parse(" xK$R4K33fR ").is_ok());
+        assert!(OtpCode::parse("aB&c<9D*eF").is_ok());
         assert!(OtpCode::parse("12345").is_err());
-        assert!(OtpCode::parse("12345x").is_err());
+        assert!(OtpCode::parse("12345678901234567").is_err());
+        assert!(OtpCode::parse("jut94 h+J*N").is_err());
+        assert!(OtpCode::parse("jut94\n+J*N").is_err());
+        assert!(OtpCode::parse("jut94🔥J*N").is_err());
     }
 
     #[test]

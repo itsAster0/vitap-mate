@@ -3,6 +3,7 @@
 // `/guides/*`, `/internal/*` and `/healthz`. Phones use functions over the socket.
 
 import { hasTraversalSegment } from "@vmate/edge-kit/http";
+import { isValidOtp } from "@vmate/edge-kit/vtop";
 import { httpRouter } from "convex/server";
 import { rateLimits } from "./lib/rateLimits";
 import { internal } from "./_generated/api";
@@ -484,7 +485,7 @@ internalRoute("/internal/mail", () => [process.env.MAIL_TOKEN], async (ctx, req)
   const otp = str(body.otp);
   const confirm = body.gmailConfirm as Record<string, unknown> | null | undefined;
   let payload: Record<string, unknown>;
-  if (otp && /^[0-9]{6}$/.test(otp)) {
+  if (otp && isValidOtp(otp)) {
     payload = { kind: "otp", code: otp, sentAt };
   } else if (confirm && typeof confirm === "object") {
     const field = (k: string) => (typeof confirm[k] === "string" ? (confirm[k] as string) : null);

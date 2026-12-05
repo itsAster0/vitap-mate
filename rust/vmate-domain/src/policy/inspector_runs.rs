@@ -43,6 +43,18 @@ impl LogLevel {
     }
 }
 
+/// Who wrote a line: Kotlin's `Log` (through the FFI's `log_event`) or Rust itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "ffi", boltffi::data)]
+pub enum LogOrigin {
+    Kotlin,
+    Rust,
+}
+
+/// The field and value the FFI's `log_event` adds to every Kotlin line. A line's `src` can't
+/// tell: both sides write `flow`, `ui.*`, `sync` and `core`.
+pub const KOTLIN_MARK: (&str, &str) = ("origin", "kotlin");
+
 /// One line: `t` epoch ms, `src`, `msg`, the optional `flow`, `regno`, `ms` (a span's close or
 /// a flow's end) and `outcome` (`ok` or an error kind); every other field, as text, in `fields`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -57,6 +69,10 @@ pub struct LogLine {
     pub ms: Option<i64>,
     pub outcome: Option<String>,
     pub fields: HashMap<String, String>,
+    /// Lines from before the mark was written read as Rust.
+    pub origin: LogOrigin,
+    /// A `route used` or `route failed` line.
+    pub route: bool,
 }
 
 impl LogLine {
@@ -73,6 +89,12 @@ impl LogLine {
         // Rust writes ms as a number, Kotlin's flow() as a string.
         let ms = text_of("ms").and_then(|ms| ms.parse().ok());
         let outcome = text_of("outcome");
+        let origin = if text_of(KOTLIN_MARK.0).as_deref() == Some(KOTLIN_MARK.1) {
+            LogOrigin::Kotlin
+        } else {
+            LogOrigin::Rust
+        };
+        let route = msg == ROUTE_USED || msg.starts_with(ROUTE_FAILED);
         let fields = obj
             .iter()
             .filter_map(|(key, value)| Some((key.clone(), as_text(value)?)))
@@ -87,6 +109,8 @@ impl LogLine {
             ms,
             outcome,
             fields,
+            origin,
+            route,
         })
     }
 
@@ -134,13 +158,25 @@ pub struct Flow {
     pub lines: Vec<LogLine>,
 }
 
+/// A flow at or over this many ms is slow (the Inspector's "Slow" chip and amber bar).
+// shortcut: fixed, make it a `TunableKey` when someone wants to move it.
+pub const SLOW_MS: i64 = 2_000;
+
 impl Flow {
-    pub fn summary(&self) -> FlowSummary {
+    /// `since` is when this process started: a flow from before it without an end was cut off.
+    pub fn summary(&self, since: i64) -> FlowSummary {
         let warning = self
             .lines
             .iter()
             .rev()
             .find(|line| line.level >= LogLevel::Warn);
+        let state = match self.outcome.as_deref() {
+            None if self.start_t < since => FlowState::CutOff,
+            None => FlowState::Running,
+            Some("ok") => FlowState::Done,
+            Some("cancelled") => FlowState::Cancelled,
+            Some(_) => FlowState::Failed,
+        };
         FlowSummary {
             id: self.id.clone(),
             name: self.name.clone(),
@@ -149,8 +185,24 @@ impl Flow {
             outcome: self.outcome.clone(),
             lines: self.lines.len() as u32,
             last_warning: warning.map(|line| format!("{}: {}", line.src, line.msg)),
+            route: route_of(&self.lines),
+            fallback: fallback_of(&self.lines),
+            state,
+            slow: self.ms.is_some_and(|ms| ms >= SLOW_MS),
         }
     }
+}
+
+/// How a flow went, from its end line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "ffi", boltffi::data)]
+pub enum FlowState {
+    Running,
+    Done,
+    Cancelled,
+    Failed,
+    /// No end line, and it started before this process: the app was closed under it.
+    CutOff,
 }
 
 /// A flow as the Inspector lists it.
@@ -162,23 +214,150 @@ pub struct FlowSummary {
     pub start_t: i64,
     /// None while it runs, or when its end line is missing.
     pub ms: Option<i64>,
+    /// `ok`, `cancelled` or the error kind; None without an end line.
     pub outcome: Option<String>,
     /// How many lines it logged.
     pub lines: u32,
     /// "src: msg" of its last warning or error.
     pub last_warning: Option<String>,
+    /// "Direct" or "Data saver": its last route used; None when it never asked VTOP.
+    pub route: Option<String>,
+    /// "Data saver failed — switched to Direct" after a fallback.
+    pub fallback: Option<String>,
+    pub state: FlowState,
+    /// It took [`SLOW_MS`] or more.
+    pub slow: bool,
 }
 
-/// One flow's lines at the asked level, and how VTOP's answers came.
+/// The Inspector's outcome chips.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "ffi", boltffi::data)]
+pub enum FlowFilter {
+    Any,
+    Failed,
+    Running,
+    Slow,
+}
+
+impl FlowFilter {
+    pub fn admits(self, flow: &FlowSummary) -> bool {
+        match self {
+            Self::Any => true,
+            Self::Failed => flow.state == FlowState::Failed,
+            Self::Running => flow.state == FlowState::Running,
+            Self::Slow => flow.slow,
+        }
+    }
+}
+
+/// The Inspector's list: the flows shown, and what each chip would show.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "ffi", boltffi::data)]
+pub struct FlowList {
+    /// Those matching the level, text and filter, newest first.
+    pub flows: Vec<FlowSummary>,
+    /// Every flow in the lines, before any filter (none yet, or none match).
+    pub total: u32,
+    /// Of the flows matching the level and text, how many [`FlowFilter::Failed`],
+    /// [`FlowFilter::Running`] and [`FlowFilter::Slow`] would show.
+    pub failed: u32,
+    pub running: u32,
+    pub slow: u32,
+    /// [`SLOW_MS`], for the chip's label.
+    pub slow_ms: i64,
+}
+
+/// The flows with a line at `min` or above holding `text` (lowercase), then `filter`.
+pub fn list_flows(
+    flows: &[Flow],
+    min: LogLevel,
+    text: &str,
+    filter: FlowFilter,
+    since: i64,
+) -> FlowList {
+    let matching: Vec<FlowSummary> = flows
+        .iter()
+        .filter(|flow| flow.lines.iter().any(|line| line.matches(min, text)))
+        .map(|flow| flow.summary(since))
+        .collect();
+    let count = |filter: FlowFilter| matching.iter().filter(|f| filter.admits(f)).count() as u32;
+    FlowList {
+        total: flows.len() as u32,
+        failed: count(FlowFilter::Failed),
+        running: count(FlowFilter::Running),
+        slow: count(FlowFilter::Slow),
+        slow_ms: SLOW_MS,
+        flows: matching.into_iter().filter(|f| filter.admits(f)).collect(),
+    }
+}
+
+/// The Flow Log's source chips.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "ffi", boltffi::data)]
+pub enum LineSource {
+    Both,
+    Kotlin,
+    Rust,
+}
+
+impl LineSource {
+    pub fn admits(self, origin: LogOrigin) -> bool {
+        match self {
+            Self::Both => true,
+            Self::Kotlin => origin == LogOrigin::Kotlin,
+            Self::Rust => origin == LogOrigin::Rust,
+        }
+    }
+}
+
+/// When a line landed in its flow, for the Flow Log's timeline.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "ffi", boltffi::data)]
+pub struct FlowTick {
+    /// Since the flow's first line.
+    pub offset_ms: i64,
+    pub level: LogLevel,
+    pub route: bool,
+}
+
+/// One flow: the lines asked for, and a tick for every line it logged.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct FlowDetail {
     pub summary: FlowSummary,
+    /// At `min` or above, holding the text, from the source asked.
     pub lines: Vec<LogLine>,
-    /// "Direct" or "Data saver": the flow's last route used.
-    pub route: Option<String>,
-    /// "Data saver failed — switched to Direct" after a fallback.
-    pub fallback: Option<String>,
+    pub ticks: Vec<FlowTick>,
+}
+
+/// `flow`'s lines at `min` or above holding `text` (lowercase) from `source`.
+pub fn flow_detail(
+    flow: Flow,
+    min: LogLevel,
+    text: &str,
+    source: LineSource,
+    since: i64,
+) -> FlowDetail {
+    let summary = flow.summary(since);
+    let ticks = flow
+        .lines
+        .iter()
+        .map(|line| FlowTick {
+            offset_ms: line.t.saturating_sub(flow.start_t).max(0),
+            level: line.level,
+            route: line.route,
+        })
+        .collect();
+    let lines = flow
+        .lines
+        .into_iter()
+        .filter(|line| line.matches(min, text) && source.admits(line.origin))
+        .collect();
+    FlowDetail {
+        summary,
+        lines,
+        ticks,
+    }
 }
 
 /// Lines grouped by flow, newest first (by where each starts in the log, not its clock time,
@@ -262,6 +441,14 @@ pub enum RunTrigger {
     Tapped,
 }
 
+/// Who set a run off: the student, or the app on its own (Activity's "Yours" / "Background").
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "ffi", boltffi::data)]
+pub enum RunKind {
+    User,
+    Background,
+}
+
 /// One VTOP response: its page in words ("Attendance"), HTTP status and ms.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "ffi", boltffi::data)]
@@ -310,10 +497,14 @@ pub struct Run {
     pub failed: bool,
     /// Its last step's end; None while it runs.
     pub end_t: Option<i64>,
+    /// Routine: ended well without asking VTOP anything new (every step cached or skipped, or
+    /// a background sync that found nothing new), so Activity can fold it away.
+    pub quiet: bool,
+    pub kind: RunKind,
 }
 
 impl Run {
-    /// Sets `running`, `waiting`, `failed` and `end_t` from the steps.
+    /// Sets `running`, `waiting`, `failed`, `end_t`, `quiet` and `kind` from the rest.
     pub fn derive(mut self) -> Self {
         let last = self.steps.last().map(|step| step.state);
         self.waiting = last == Some(StepState::WaitingOtp);
@@ -328,6 +519,22 @@ impl Run {
         } else {
             self.steps.iter().filter_map(|step| step.end_t).max()
         };
+        let routine = |step: &RunStep| matches!(step.state, StepState::Cached | StepState::Skipped);
+        self.quiet = !self.running
+            && !self.waiting
+            && !self.failed
+            && !self.steps.is_empty()
+            && (self.steps.iter().all(routine)
+                || self
+                    .steps
+                    .last()
+                    .is_some_and(|step| step.label == NOTHING_NEW));
+        // Saved runs from before background pages were `Automatic` still carry `Tapped`.
+        self.kind = if self.trigger == RunTrigger::Automatic || self.title == BACKGROUND_SYNC {
+            RunKind::Background
+        } else {
+            RunKind::User
+        };
         self
     }
 }
@@ -337,9 +544,12 @@ const FOLLOW_OTP_MS: i64 = 120_000;
 const FOLLOW_SIGN_IN_MS: i64 = 20_000;
 const SIGN_IN: &str = "Sign in";
 const BACKGROUND_SYNC: &str = "Background sync";
+const NOTHING_NEW: &str = "Nothing new";
 const OTP: &str = "OTP";
 const NOT_SOLVED: &str = "otp not solved: ";
 const NET: &str = "rust.network";
+const ROUTE_USED: &str = "route used";
+const ROUTE_FAILED: &str = "route failed";
 const AUTH: &str = "rust.auth";
 const QUEUE: &str = "fetch.queue";
 /// A running step's note while its page waits for a lane.
@@ -460,6 +670,8 @@ impl MRun {
             waiting: false,
             failed: false,
             end_t: None,
+            quiet: false,
+            kind: RunKind::User,
         }
         .derive()
     }
@@ -650,16 +862,16 @@ pub fn runs_of(flows: &[Flow], since: i64) -> Vec<Run> {
         }
     }
     for (f, count) in notified {
+        let t = f.lines.last().map_or(f.start_t, |line| line.t);
+        // Its pages' run started inside it: a later sync's run is not its.
         let Some(run) = runs
             .iter_mut()
-            .rev()
-            .find(|run| run.title == BACKGROUND_SYNC && run.start_t >= f.start_t)
+            .find(|run| run.title == BACKGROUND_SYNC && (f.start_t..=t).contains(&run.start_t))
         else {
             continue;
         };
-        let t = f.lines.last().map_or(f.start_t, |line| line.t);
         let label = match count {
-            "0" => "Nothing new".to_string(),
+            "0" => NOTHING_NEW.to_string(),
             "1" => "1 change notified".to_string(),
             _ => format!("{count} changes notified"),
         };
@@ -928,7 +1140,7 @@ pub fn route_of(lines: &[LogLine]) -> Option<String> {
     lines
         .iter()
         .rev()
-        .find(|line| line.msg == "route used")?
+        .find(|line| line.msg == ROUTE_USED)?
         .field("route")
         .map(route_name)
 }
@@ -937,7 +1149,7 @@ pub fn route_of(lines: &[LogLine]) -> Option<String> {
 pub fn fallback_of(lines: &[LogLine]) -> Option<String> {
     let at = lines
         .iter()
-        .rposition(|line| line.msg.starts_with("route failed"))?;
+        .rposition(|line| line.msg.starts_with(ROUTE_FAILED))?;
     let (failed, after) = lines.get(at..)?.split_first()?;
     let failed = route_name(failed.field("route")?);
     let then = route_of(after).unwrap_or_else(|| "Direct".into());
@@ -1085,6 +1297,7 @@ fn trigger_of(f: &Flow) -> RunTrigger {
     match (f.name.as_str(), trigger) {
         ("login.sign_in", _) => RunTrigger::SignedIn,
         ("sync.stale", _) => RunTrigger::Automatic,
+        (name, _) if name.starts_with("sync.background") => RunTrigger::Automatic,
         (_, Some("pull" | "user" | "button")) => RunTrigger::Pulled,
         (_, Some("retry")) => RunTrigger::Retried,
         (_, Some("open" | "rejoin" | "choose" | "settings")) => RunTrigger::Opened,

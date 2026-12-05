@@ -29,7 +29,9 @@ use std::sync::Arc;
 use futures::FutureExt;
 
 use vmate_domain::dev::PlatformConfig;
-use vmate_domain::policy::inspector_runs::{FlowDetail, FlowSummary, LogLevel, Run};
+use vmate_domain::policy::inspector_runs::{
+    FlowDetail, FlowFilter, FlowList, LineSource, LogLevel, Run,
+};
 use vmate_domain::policy::page_state::PageId;
 use vmate_domain::policy::problem::CoreError;
 use vmate_domain::policy::settings_rows::{PrefValue, SettingChange, Settings};
@@ -327,16 +329,19 @@ impl LogView {
         self.0.poll()
     }
 
-    pub fn has_flows(&self) -> bool {
-        self.0.has_flows()
+    pub fn flows(&self, min: LogLevel, text: String, filter: FlowFilter, since: i64) -> FlowList {
+        self.0.flows(min, text, filter, since)
     }
 
-    pub fn flows(&self, min: LogLevel, text: String) -> Vec<FlowSummary> {
-        self.0.flows(min, text)
-    }
-
-    pub fn flow(&self, id: String, min: LogLevel) -> Option<FlowDetail> {
-        self.0.flow(id, min)
+    pub fn flow(
+        &self,
+        id: String,
+        min: LogLevel,
+        text: String,
+        source: LineSource,
+        since: i64,
+    ) -> Option<FlowDetail> {
+        self.0.flow(id, min, text, source, since)
     }
 
     pub fn runs(&self, since: i64, otp_pending: bool, older: bool) -> Vec<Run> {

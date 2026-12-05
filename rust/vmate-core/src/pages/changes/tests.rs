@@ -39,6 +39,11 @@ fn core_records_only_after_a_primed_copy() {
     assert_eq!(core.unseen_changes("t".into()), 0);
     core.write(&file, &att("31", "37", "84%"));
     assert_eq!(core.unseen_changes("t".into()), 1);
+    let delta = core.changes("t".into())[0].delta.clone().unwrap();
+    assert_eq!(
+        (delta.before.as_deref(), delta.after.as_str()),
+        (Some("84%"), "84%")
+    );
     assert_eq!(core.unseen_change_ids("t".into()).len(), 1);
     // Another page leaves it new; its own page sees it.
     core.mark_page_seen("t".into(), ChangeKind::Marks);
@@ -104,6 +109,7 @@ fn notification_watermark_uses_24h_default_filters_kinds_and_advances_only_after
         course_key: None,
         semester: Some("AP1".into()),
         urgent: false,
+        delta: None,
     };
     core.update_store(|store| {
         store.changes = vec![
@@ -159,5 +165,54 @@ fn notification_watermark_uses_24h_default_filters_kinds_and_advances_only_after
             .collect::<Vec<_>>(),
         vec!["after-wm"]
     );
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn corrections_read_by_the_name_marks_give() {
+    use vtop_client::types::{FullAttendanceData, FullAttendanceRecord, MarksData, MarksRecord};
+
+    use crate::pages::marks::MARKS;
+
+    let dir = std::env::temp_dir().join(format!("changes-names-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    let detail = vtop_client::spec::FULL_ATTENDANCE.file;
+    fs::create_dir_all(dir.join(format!("{PAGES}/S/{detail}"))).unwrap();
+    let core = Core::for_test(&dir);
+    core.write_plain(SELECTED, &"S".to_string());
+    let marks = MarksData {
+        records: vec![MarksRecord {
+            serial: "1".into(),
+            coursecode: "CSE4007".into(),
+            coursetitle: "Digital Image Processing".into(),
+            coursetype: "ETH".into(),
+            faculity: String::new(),
+            slot: String::new(),
+            marks: vec![],
+        }],
+        semester_id: "S".into(),
+        update_time: 0,
+    };
+    core.write(&format!("{PAGES}/S/{MARKS}"), &marks);
+    let history = |status: &str| FullAttendanceData {
+        records: vec![FullAttendanceRecord {
+            serial: "1".into(),
+            date: "03-Nov-2026".into(),
+            slot: "B2".into(),
+            day_time: String::new(),
+            status: status.into(),
+            remark: String::new(),
+        }],
+        semester_id: "S".into(),
+        update_time: 0,
+        course_id: "AM_CSE4007".into(),
+        course_type: "ETH".into(),
+    };
+    let file = format!("{PAGES}/S/{detail}/CSE4007.theory.json");
+    core.write(&file, &history("Absent"));
+    core.write(&file, &history("On Duty"));
+    let changes = core.changes("t".into());
+    assert_eq!(changes.len(), 1);
+    assert_eq!(changes[0].title, "Digital Image Processing (Theory)");
     let _ = fs::remove_dir_all(&dir);
 }

@@ -1202,9 +1202,8 @@ private object Native {
     @JvmStatic external fun boltffi_release_class_9vmate_ffi7LogView(handle: Long): Unit
     @JvmStatic external fun boltffi_init_class_9vmate_ffi7LogView3new(cache_dir: java.nio.ByteBuffer, __boltffi_cache_dir_len: Int, max: Int): Long
     @JvmStatic external fun boltffi_method_class_9vmate_ffi7LogView4poll(`receiver`: Long): Boolean
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi7LogView9has_flows(`receiver`: Long): Boolean
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi7LogView5flows(`receiver`: Long, min: Int, text: java.nio.ByteBuffer, __boltffi_text_len: Int): ByteArray?
-    @JvmStatic external fun boltffi_method_class_9vmate_ffi7LogView4flow(`receiver`: Long, id: java.nio.ByteBuffer, __boltffi_id_len: Int, min: Int): ByteArray?
+    @JvmStatic external fun boltffi_method_class_9vmate_ffi7LogView5flows(`receiver`: Long, min: Int, text: java.nio.ByteBuffer, __boltffi_text_len: Int, filter: Int, since: Long): ByteArray?
+    @JvmStatic external fun boltffi_method_class_9vmate_ffi7LogView4flow(`receiver`: Long, id: java.nio.ByteBuffer, __boltffi_id_len: Int, min: Int, text: java.nio.ByteBuffer, __boltffi_text_len: Int, source: Int, since: Long): ByteArray?
     @JvmStatic external fun boltffi_method_class_9vmate_ffi7LogView4runs(`receiver`: Long, since: Long, otp_pending: Boolean, older: Boolean): ByteArray?
     @JvmStatic external fun boltffi_release_class_9vmate_ffi8OtpEntry(handle: Long): Unit
     @JvmStatic external fun boltffi_init_class_9vmate_ffi8OtpEntry3new(message: java.nio.ByteBuffer, __boltffi_message_len: Int, issued_at: Long, listener: Long): Long
@@ -1984,29 +1983,24 @@ data class FlowCtx(
 
 
 /**
- * One flow's lines at the asked level, and how VTOP's answers came.
+ * One flow: the lines asked for, and a tick for every line it logged.
  */
 data class FlowDetail(
     val summary: FlowSummary,
+    /**
+     * At `min` or above, holding the text, from the source asked.
+     */
     val lines: List<LogLine>,
-    /**
-     * "Direct" or "Data saver": the flow's last route used.
-     */
-    val route: String?,
-    /**
-     * "Data saver failed — switched to Direct" after a fallback.
-     */
-    val fallback: String?
+    val ticks: List<FlowTick>
 ) {
     internal fun wireSize(): Int {
-        return this.summary.wireSize() + 4 + this.lines.sumOf { __boltffi_value_0 -> val __boltffi_size: kotlin.Int = __boltffi_value_0.wireSize(); __boltffi_size } + 1 + (this.route?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0) + 1 + (this.fallback?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0)
+        return this.summary.wireSize() + 4 + this.lines.sumOf { __boltffi_value_0 -> val __boltffi_size: kotlin.Int = __boltffi_value_0.wireSize(); __boltffi_size } + 4 + this.ticks.sumOf { __boltffi_value_0 -> val __boltffi_size: kotlin.Int = __boltffi_value_0.wireSize(); __boltffi_size }
     }
 
     internal fun writeTo(writer: WireWriter) {
         this.summary.writeTo(writer)
         writer.writeSequence(this.lines, this.lines.size, { writer, __boltffi_value_0 -> __boltffi_value_0.writeTo(writer) })
-        writer.writeOptionalValue(this.route, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
-        writer.writeOptionalValue(this.fallback, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
+        writer.writeSequence(this.ticks, this.ticks.size, { writer, __boltffi_value_0 -> __boltffi_value_0.writeTo(writer) })
     }
 
     internal fun toByteArray(): ByteArray {
@@ -2025,12 +2019,79 @@ data class FlowDetail(
             return FlowDetail(
                 FlowSummary.fromReader(reader),
                 reader.readSequence({ reader -> LogLine.fromReader(reader) }),
-                reader.readOptionalValue({ reader -> reader.readString() }),
-                reader.readOptionalValue({ reader -> reader.readString() })
+                reader.readSequence({ reader -> FlowTick.fromReader(reader) })
             )
         }
 
         internal fun fromByteArray(bytes: ByteArray): FlowDetail {
+            val reader = WireReader(bytes)
+            return fromReader(reader)
+        }
+    }
+}
+
+
+/**
+ * The Inspector's list: the flows shown, and what each chip would show.
+ */
+data class FlowList(
+    /**
+     * Those matching the level, text and filter, newest first.
+     */
+    val flows: List<FlowSummary>,
+    /**
+     * Every flow in the lines, before any filter (none yet, or none match).
+     */
+    val total: UInt,
+    /**
+     * Of the flows matching the level and text, how many [`FlowFilter::Failed`],
+     * [`FlowFilter::Running`] and [`FlowFilter::Slow`] would show.
+     */
+    val failed: UInt,
+    val running: UInt,
+    val slow: UInt,
+    /**
+     * [`SLOW_MS`], for the chip's label.
+     */
+    val slowMs: Long
+) {
+    internal fun wireSize(): Int {
+        return 4 + this.flows.sumOf { __boltffi_value_0 -> val __boltffi_size: kotlin.Int = __boltffi_value_0.wireSize(); __boltffi_size } + 4 + 4 + 4 + 4 + 8
+    }
+
+    internal fun writeTo(writer: WireWriter) {
+        writer.writeSequence(this.flows, this.flows.size, { writer, __boltffi_value_0 -> __boltffi_value_0.writeTo(writer) })
+        writer.writeU32(this.total)
+        writer.writeU32(this.failed)
+        writer.writeU32(this.running)
+        writer.writeU32(this.slow)
+        writer.writeI64(this.slowMs)
+    }
+
+    internal fun toByteArray(): ByteArray {
+        val buffer = WireWriterPool.acquire(wireSize())
+        val writer = buffer.writer
+        try {
+            writeTo(writer)
+            return buffer.bytes()
+        } finally {
+            buffer.close()
+        }
+    }
+
+    companion object {
+        internal fun fromReader(reader: WireReader): FlowList {
+            return FlowList(
+                reader.readSequence({ reader -> FlowSummary.fromReader(reader) }),
+                reader.readU32(),
+                reader.readU32(),
+                reader.readU32(),
+                reader.readU32(),
+                reader.readI64()
+            )
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): FlowList {
             val reader = WireReader(bytes)
             return fromReader(reader)
         }
@@ -2049,6 +2110,9 @@ data class FlowSummary(
      * None while it runs, or when its end line is missing.
      */
     val ms: Long?,
+    /**
+     * `ok`, `cancelled` or the error kind; None without an end line.
+     */
     val outcome: String?,
     /**
      * How many lines it logged.
@@ -2057,10 +2121,23 @@ data class FlowSummary(
     /**
      * "src: msg" of its last warning or error.
      */
-    val lastWarning: String?
+    val lastWarning: String?,
+    /**
+     * "Direct" or "Data saver": its last route used; None when it never asked VTOP.
+     */
+    val route: String?,
+    /**
+     * "Data saver failed — switched to Direct" after a fallback.
+     */
+    val fallback: String?,
+    val state: FlowState,
+    /**
+     * It took [`SLOW_MS`] or more.
+     */
+    val slow: Boolean
 ) {
     internal fun wireSize(): Int {
-        return 4 + Utf8Codec.maxBytes(this.id) + 4 + Utf8Codec.maxBytes(this.name) + 8 + 1 + (this.ms?.let { __boltffi_value_0 -> 8 } ?: 0) + 1 + (this.outcome?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0) + 4 + 1 + (this.lastWarning?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0)
+        return 4 + Utf8Codec.maxBytes(this.id) + 4 + Utf8Codec.maxBytes(this.name) + 8 + 1 + (this.ms?.let { __boltffi_value_0 -> 8 } ?: 0) + 1 + (this.outcome?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0) + 4 + 1 + (this.lastWarning?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0) + 1 + (this.route?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0) + 1 + (this.fallback?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0) + 4 + 1
     }
 
     internal fun writeTo(writer: WireWriter) {
@@ -2071,6 +2148,10 @@ data class FlowSummary(
         writer.writeOptionalValue(this.outcome, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
         writer.writeU32(this.lines)
         writer.writeOptionalValue(this.lastWarning, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
+        writer.writeOptionalValue(this.route, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
+        writer.writeOptionalValue(this.fallback, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
+        writer.writeI32(this.state.value)
+        writer.writeBool(this.slow)
     }
 
     internal fun toByteArray(): ByteArray {
@@ -2093,11 +2174,64 @@ data class FlowSummary(
                 reader.readOptionalValue({ reader -> reader.readI64() }),
                 reader.readOptionalValue({ reader -> reader.readString() }),
                 reader.readU32(),
-                reader.readOptionalValue({ reader -> reader.readString() })
+                reader.readOptionalValue({ reader -> reader.readString() }),
+                reader.readOptionalValue({ reader -> reader.readString() }),
+                reader.readOptionalValue({ reader -> reader.readString() }),
+                FlowState.fromValue(reader.readI32()),
+                reader.readBool()
             )
         }
 
         internal fun fromByteArray(bytes: ByteArray): FlowSummary {
+            val reader = WireReader(bytes)
+            return fromReader(reader)
+        }
+    }
+}
+
+
+/**
+ * When a line landed in its flow, for the Flow Log's timeline.
+ */
+data class FlowTick(
+    /**
+     * Since the flow's first line.
+     */
+    val offsetMs: Long,
+    val level: LogLevel,
+    val route: Boolean
+) {
+    internal fun wireSize(): Int {
+        return 8 + 4 + 1
+    }
+
+    internal fun writeTo(writer: WireWriter) {
+        writer.writeI64(this.offsetMs)
+        writer.writeI32(this.level.value)
+        writer.writeBool(this.route)
+    }
+
+    internal fun toByteArray(): ByteArray {
+        val buffer = WireWriterPool.acquire(wireSize())
+        val writer = buffer.writer
+        try {
+            writeTo(writer)
+            return buffer.bytes()
+        } finally {
+            buffer.close()
+        }
+    }
+
+    companion object {
+        internal fun fromReader(reader: WireReader): FlowTick {
+            return FlowTick(
+                reader.readI64(),
+                LogLevel.fromValue(reader.readI32()),
+                reader.readBool()
+            )
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): FlowTick {
             val reader = WireReader(bytes)
             return fromReader(reader)
         }
@@ -3163,10 +3297,18 @@ data class LogLine(
     val regno: String?,
     val ms: Long?,
     val outcome: String?,
-    val fields: kotlin.collections.Map<String, String>
+    val fields: kotlin.collections.Map<String, String>,
+    /**
+     * Lines from before the mark was written read as Rust.
+     */
+    val origin: LogOrigin,
+    /**
+     * A `route used` or `route failed` line.
+     */
+    val route: Boolean
 ) {
     internal fun wireSize(): Int {
-        return 8 + 4 + 4 + Utf8Codec.maxBytes(this.src) + 4 + Utf8Codec.maxBytes(this.msg) + 1 + (this.flow?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0) + 1 + (this.regno?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0) + 1 + (this.ms?.let { __boltffi_value_0 -> 8 } ?: 0) + 1 + (this.outcome?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0) + this.fields.wireSize({ __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) }, { __boltffi_value_1 -> 4 + Utf8Codec.maxBytes(__boltffi_value_1) })
+        return 8 + 4 + 4 + Utf8Codec.maxBytes(this.src) + 4 + Utf8Codec.maxBytes(this.msg) + 1 + (this.flow?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0) + 1 + (this.regno?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0) + 1 + (this.ms?.let { __boltffi_value_0 -> 8 } ?: 0) + 1 + (this.outcome?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0) + this.fields.wireSize({ __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) }, { __boltffi_value_1 -> 4 + Utf8Codec.maxBytes(__boltffi_value_1) }) + 4 + 1
     }
 
     internal fun writeTo(writer: WireWriter) {
@@ -3179,6 +3321,8 @@ data class LogLine(
         writer.writeOptionalValue(this.ms, { writer, __boltffi_value_0 -> writer.writeI64(__boltffi_value_0) })
         writer.writeOptionalValue(this.outcome, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
         writer.writeMap(this.fields, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) }, { writer, __boltffi_value_1 -> writer.writeString(__boltffi_value_1) })
+        writer.writeI32(this.origin.value)
+        writer.writeBool(this.route)
     }
 
     internal fun toByteArray(): ByteArray {
@@ -3203,7 +3347,9 @@ data class LogLine(
                 reader.readOptionalValue({ reader -> reader.readString() }),
                 reader.readOptionalValue({ reader -> reader.readI64() }),
                 reader.readOptionalValue({ reader -> reader.readString() }),
-                reader.readMap({ reader -> reader.readString() }, { reader -> reader.readString() })
+                reader.readMap({ reader -> reader.readString() }, { reader -> reader.readString() }),
+                LogOrigin.fromValue(reader.readI32()),
+                reader.readBool()
             )
         }
 
@@ -4620,10 +4766,16 @@ data class Run(
     /**
      * Its last step's end; None while it runs.
      */
-    val endT: Long?
+    val endT: Long?,
+    /**
+     * Routine: ended well without asking VTOP anything new (every step cached or skipped, or
+     * a background sync that found nothing new), so Activity can fold it away.
+     */
+    val quiet: Boolean,
+    val kind: RunKind
 ) {
     internal fun wireSize(): Int {
-        return 4 + Utf8Codec.maxBytes(this.id) + 4 + this.flows.sumOf { __boltffi_value_0 -> val __boltffi_size: kotlin.Int = 4 + Utf8Codec.maxBytes(__boltffi_value_0); __boltffi_size } + 4 + Utf8Codec.maxBytes(this.title) + 4 + 8 + 4 + this.steps.sumOf { __boltffi_value_0 -> val __boltffi_size: kotlin.Int = __boltffi_value_0.wireSize(); __boltffi_size } + 1 + (this.route?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0) + 1 + (this.fallback?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0) + 1 + 1 + 1 + 1 + 1 + (this.endT?.let { __boltffi_value_0 -> 8 } ?: 0)
+        return 4 + Utf8Codec.maxBytes(this.id) + 4 + this.flows.sumOf { __boltffi_value_0 -> val __boltffi_size: kotlin.Int = 4 + Utf8Codec.maxBytes(__boltffi_value_0); __boltffi_size } + 4 + Utf8Codec.maxBytes(this.title) + 4 + 8 + 4 + this.steps.sumOf { __boltffi_value_0 -> val __boltffi_size: kotlin.Int = __boltffi_value_0.wireSize(); __boltffi_size } + 1 + (this.route?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0) + 1 + (this.fallback?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0) + 1 + 1 + 1 + 1 + 1 + (this.endT?.let { __boltffi_value_0 -> 8 } ?: 0) + 1 + 4
     }
 
     internal fun writeTo(writer: WireWriter) {
@@ -4640,6 +4792,8 @@ data class Run(
         writer.writeBool(this.waiting)
         writer.writeBool(this.failed)
         writer.writeOptionalValue(this.endT, { writer, __boltffi_value_0 -> writer.writeI64(__boltffi_value_0) })
+        writer.writeBool(this.quiet)
+        writer.writeI32(this.kind.value)
     }
 
     internal fun toByteArray(): ByteArray {
@@ -4668,7 +4822,9 @@ data class Run(
                 reader.readBool(),
                 reader.readBool(),
                 reader.readBool(),
-                reader.readOptionalValue({ reader -> reader.readI64() })
+                reader.readOptionalValue({ reader -> reader.readI64() }),
+                reader.readBool(),
+                RunKind.fromValue(reader.readI32())
             )
         }
 
@@ -7192,10 +7348,14 @@ data class Change(
     /**
      * Bad news the student should act on (below 75%, an outing rejected).
      */
-    val urgent: Boolean
+    val urgent: Boolean,
+    /**
+     * The values it moved between; none for changes recorded before deltas, or without one.
+     */
+    val delta: ChangeDelta?
 ) {
     internal fun wireSize(): Int {
-        return 4 + Utf8Codec.maxBytes(this.id) + 4 + 8 + 4 + Utf8Codec.maxBytes(this.title) + 4 + Utf8Codec.maxBytes(this.body) + 1 + (this.courseKey?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0) + 1 + (this.semester?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0) + 1
+        return 4 + Utf8Codec.maxBytes(this.id) + 4 + 8 + 4 + Utf8Codec.maxBytes(this.title) + 4 + Utf8Codec.maxBytes(this.body) + 1 + (this.courseKey?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0) + 1 + (this.semester?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0) + 1 + 1 + (this.delta?.let { __boltffi_value_0 -> __boltffi_value_0.wireSize() } ?: 0)
     }
 
     internal fun writeTo(writer: WireWriter) {
@@ -7207,6 +7367,7 @@ data class Change(
         writer.writeOptionalValue(this.courseKey, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
         writer.writeOptionalValue(this.semester, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
         writer.writeBool(this.urgent)
+        writer.writeOptionalValue(this.delta, { writer, __boltffi_value_0 -> __boltffi_value_0.writeTo(writer) })
     }
 
     internal fun toByteArray(): ByteArray {
@@ -7230,11 +7391,68 @@ data class Change(
                 reader.readString(),
                 reader.readOptionalValue({ reader -> reader.readString() }),
                 reader.readOptionalValue({ reader -> reader.readString() }),
-                reader.readBool()
+                reader.readBool(),
+                reader.readOptionalValue({ reader -> ChangeDelta.fromReader(reader) })
             )
         }
 
         internal fun fromByteArray(bytes: ByteArray): Change {
+            val reader = WireReader(bytes)
+            return fromReader(reader)
+        }
+    }
+}
+
+
+/**
+ * The values a change moved between ("78%" → "73%"), so the inbox draws them without
+ * reading [`Change::body`].
+ */
+data class ChangeDelta(
+    /**
+     * What it was; none when the value is new (a mark posted, an exam scheduled).
+     */
+    val before: String?,
+    val after: String,
+    /**
+     * Which value it is or what the move means: "CAT-2", "FAT", "Below 75%".
+     */
+    val label: String?,
+    val tone: ChangeTone
+) {
+    internal fun wireSize(): Int {
+        return 1 + (this.before?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0) + 4 + Utf8Codec.maxBytes(this.after) + 1 + (this.label?.let { __boltffi_value_0 -> 4 + Utf8Codec.maxBytes(__boltffi_value_0) } ?: 0) + 4
+    }
+
+    internal fun writeTo(writer: WireWriter) {
+        writer.writeOptionalValue(this.before, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
+        writer.writeString(this.after)
+        writer.writeOptionalValue(this.label, { writer, __boltffi_value_0 -> writer.writeString(__boltffi_value_0) })
+        writer.writeI32(this.tone.value)
+    }
+
+    internal fun toByteArray(): ByteArray {
+        val buffer = WireWriterPool.acquire(wireSize())
+        val writer = buffer.writer
+        try {
+            writeTo(writer)
+            return buffer.bytes()
+        } finally {
+            buffer.close()
+        }
+    }
+
+    companion object {
+        internal fun fromReader(reader: WireReader): ChangeDelta {
+            return ChangeDelta(
+                reader.readOptionalValue({ reader -> reader.readString() }),
+                reader.readString(),
+                reader.readOptionalValue({ reader -> reader.readString() }),
+                ChangeTone.fromValue(reader.readI32())
+            )
+        }
+
+        internal fun fromByteArray(bytes: ByteArray): ChangeDelta {
             val reader = WireReader(bytes)
             return fromReader(reader)
         }
@@ -15663,6 +15881,42 @@ sealed class DownloadFolder {
 
 
 /**
+ * The Inspector's outcome chips.
+ */
+enum class FlowFilter(val value: Int) {
+    ANY(0),
+    FAILED(1),
+    RUNNING(2),
+    SLOW(3);
+
+    companion object {
+        fun fromValue(value: Int): FlowFilter =
+            entries.first { it.value == value }
+    }
+}
+
+
+/**
+ * How a flow went, from its end line.
+ */
+enum class FlowState(val value: Int) {
+    RUNNING(0),
+    DONE(1),
+    CANCELLED(2),
+    FAILED(3),
+    /**
+     * No end line, and it started before this process: the app was closed under it.
+     */
+    CUT_OFF(4);
+
+    companion object {
+        fun fromValue(value: Int): FlowState =
+            entries.first { it.value == value }
+    }
+}
+
+
+/**
  * This phone's mail-forwarding address and setup state.
  */
 sealed class Forwarding {
@@ -16950,6 +17204,21 @@ sealed class KeyOwner {
 
 
 /**
+ * The Flow Log's source chips.
+ */
+enum class LineSource(val value: Int) {
+    BOTH(0),
+    KOTLIN(1),
+    RUST(2);
+
+    companion object {
+        fun fromValue(value: Int): LineSource =
+            entries.first { it.value == value }
+    }
+}
+
+
+/**
  * Why a live subscription failed.
  */
 sealed class LiveError {
@@ -17050,6 +17319,20 @@ enum class LogLevel(val value: Int) {
 
     companion object {
         fun fromValue(value: Int): LogLevel =
+            entries.first { it.value == value }
+    }
+}
+
+
+/**
+ * Who wrote a line: Kotlin's `Log` (through the FFI's `log_event`) or Rust itself.
+ */
+enum class LogOrigin(val value: Int) {
+    KOTLIN(0),
+    RUST(1);
+
+    companion object {
+        fun fromValue(value: Int): LogOrigin =
             entries.first { it.value == value }
     }
 }
@@ -18718,6 +19001,20 @@ enum class RowTone(val value: Int) {
 
     companion object {
         fun fromValue(value: Int): RowTone =
+            entries.first { it.value == value }
+    }
+}
+
+
+/**
+ * Who set a run off: the student, or the app on its own (Activity's "Yours" / "Background").
+ */
+enum class RunKind(val value: Int) {
+    USER(0),
+    BACKGROUND(1);
+
+    companion object {
+        fun fromValue(value: Int): RunKind =
             entries.first { it.value == value }
     }
 }
@@ -22021,6 +22318,31 @@ enum class ChangeKind(val value: Int) {
 
     companion object {
         fun fromValue(value: Int): ChangeKind =
+            entries.first { it.value == value }
+    }
+}
+
+
+/**
+ * How a [`ChangeDelta`] reads to the student.
+ */
+enum class ChangeTone(val value: Int) {
+    NEUTRAL(0),
+    /**
+     * Good news: attendance up, a mark posted, an outing approved.
+     */
+    POSITIVE(1),
+    /**
+     * Worth a look: attendance down but safe, a room or exam moved.
+     */
+    WARNING(2),
+    /**
+     * Bad news: below 75%, a failing grade, an outing rejected.
+     */
+    DANGER(3);
+
+    companion object {
+        fun fromValue(value: Int): ChangeTone =
             entries.first { it.value == value }
     }
 }
@@ -25662,33 +25984,33 @@ class LogView internal constructor(private val __boltffi_handle: java.util.concu
         return Native.boltffi_method_class_9vmate_ffi7LogView4poll(this.boltffiHandle())
     }
 
-    fun hasFlows(): Boolean {
-        return Native.boltffi_method_class_9vmate_ffi7LogView9has_flows(this.boltffiHandle())
-    }
-
-    fun flows(min: LogLevel, text: String): List<FlowSummary> {
+    fun flows(min: LogLevel, text: String, filter: FlowFilter, since: Long): FlowList {
         val __boltffi_text_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(text))
         val __boltffi_text_writer = __boltffi_text_wire.writer
         __boltffi_text_writer.writeString(text)
         try {
-            val __boltffi_result = Native.boltffi_method_class_9vmate_ffi7LogView5flows(this.boltffiHandle(), min.value, __boltffi_text_wire.directBuffer(), __boltffi_text_wire.size()) ?: throw IllegalStateException("null buffer returned")
+            val __boltffi_result = Native.boltffi_method_class_9vmate_ffi7LogView5flows(this.boltffiHandle(), min.value, __boltffi_text_wire.directBuffer(), __boltffi_text_wire.size(), filter.value, since) ?: throw IllegalStateException("null buffer returned")
             val __boltffi_reader = WireReader(__boltffi_result)
-            return __boltffi_reader.readSequence({ __boltffi_reader -> FlowSummary.fromReader(__boltffi_reader) })
+            return FlowList.fromReader(__boltffi_reader)
         } finally {
             __boltffi_text_wire.close()
         }
     }
 
-    fun flow(id: String, min: LogLevel): FlowDetail? {
+    fun flow(id: String, min: LogLevel, text: String, source: LineSource, since: Long): FlowDetail? {
         val __boltffi_id_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(id))
         val __boltffi_id_writer = __boltffi_id_wire.writer
         __boltffi_id_writer.writeString(id)
+        val __boltffi_text_wire = WireWriterPool.acquire(4 + Utf8Codec.maxBytes(text))
+        val __boltffi_text_writer = __boltffi_text_wire.writer
+        __boltffi_text_writer.writeString(text)
         try {
-            val __boltffi_result = Native.boltffi_method_class_9vmate_ffi7LogView4flow(this.boltffiHandle(), __boltffi_id_wire.directBuffer(), __boltffi_id_wire.size(), min.value) ?: throw IllegalStateException("null buffer returned")
+            val __boltffi_result = Native.boltffi_method_class_9vmate_ffi7LogView4flow(this.boltffiHandle(), __boltffi_id_wire.directBuffer(), __boltffi_id_wire.size(), min.value, __boltffi_text_wire.directBuffer(), __boltffi_text_wire.size(), source.value, since) ?: throw IllegalStateException("null buffer returned")
             val __boltffi_reader = WireReader(__boltffi_result)
             return __boltffi_reader.readOptionalValue({ __boltffi_reader -> FlowDetail.fromReader(__boltffi_reader) })
         } finally {
             __boltffi_id_wire.close()
+            __boltffi_text_wire.close()
         }
     }
 

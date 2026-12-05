@@ -1,30 +1,44 @@
 package vitapmate.features.developer
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import vitapmate.data.epochDayOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.*
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.*
 import androidx.compose.ui.text.*
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
+import com.composables.icons.lucide.Check
+import com.composables.icons.lucide.ChevronDown
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.SquareActivity
-import vitapmate.observability.Inspector
 import vitapmate.core.Run
+import vitapmate.core.RunKind
+import vitapmate.data.OtpPrompt
+import vitapmate.data.epochDayOf
+import vitapmate.observability.Inspector
 import vitapmate.ui.ACTIVITY
+import vitapmate.ui.AppSheet
 import vitapmate.ui.AppTheme
 import vitapmate.ui.EmptyState
 import vitapmate.ui.LocalNav
 import vitapmate.ui.Page
+import vitapmate.ui.Radii
 import vitapmate.ui.Route
 import vitapmate.ui.formatDay
-import androidx.compose.foundation.background
-import vitapmate.ui.Radii
-import androidx.compose.foundation.shape.*
-import vitapmate.ui.AppSheet
+import vitapmate.ui.nums
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -34,6 +48,7 @@ fun ActivitySheet(onDismiss: () -> Unit) {
     val runs = Inspector.recentRuns.collectAsState().value ?: return
     val nav = LocalNav.current
     val max = (LocalConfiguration.current.screenHeightDp * 0.8f).dp
+    val live = liveOf(runs)
     AppSheet(onDismiss, "activity.sheet") {
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Activity", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
@@ -41,7 +56,13 @@ fun ActivitySheet(onDismiss: () -> Unit) {
         }
         val card = MaterialTheme.colorScheme.surfaceContainerHigh
         LazyColumn(Modifier.heightIn(max = max), contentPadding = PaddingValues(8.dp, 0.dp, 8.dp, 16.dp), verticalArrangement = Arrangement.spacedBy(RUN_GAP)) {
-            runItems(runs, SHEET_RUNS, card)
+            live?.let { run ->
+                item(key = "live", contentType = "live") {
+                    // The prompt opens over the app, so the sheet steps aside for it.
+                    LiveRunHero(run, { onDismiss(); OtpPrompt.reopen() }, Modifier.then(quickItem()).padding(bottom = 8.dp))
+                }
+            }
+            runItems(runs.filter { it !== live }, SHEET_RUNS, card, empty = if (live == null) "Nothing yet" else null)
         }
     }
 }
@@ -49,14 +70,34 @@ fun ActivitySheet(onDismiss: () -> Unit) {
 @Composable
 fun ActivityScreen(showOlder: Boolean = false) {
     var older by remember { mutableStateOf(showOlder) }
+    var filter by rememberSaveable { mutableStateOf(RunFilter.ALL) }
+    val unfolded = remember { mutableStateListOf<String>() }
     val runs = rememberAllRuns(older)
+    val live = runs?.let(::liveOf)
+    val rest = runs?.filter { it !== live }
     val card = AppTheme.colors.card
     Page("Activity", ACTIVITY) { padding ->
         LazyColumn(
             contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding()),
             verticalArrangement = Arrangement.spacedBy(RUN_GAP),
         ) {
-            runItems(runs, Int.MAX_VALUE, card)
+            live?.let { run ->
+                item(key = "live", contentType = "live") { LiveRunHero(run, OtpPrompt::reopen, Modifier.then(quickItem()).padding(top = 4.dp, bottom = 6.dp)) }
+            }
+            if (!rest.isNullOrEmpty()) {
+                item(key = "filters", contentType = "filters") { Filters(rest, filter, { filter = it }, Modifier.then(quickItem())) }
+            }
+            runItems(
+                rest?.filter(filter.test),
+                Int.MAX_VALUE,
+                card,
+                empty = when {
+                    filter != RunFilter.ALL -> "Nothing here"
+                    live == null -> "Nothing yet"
+                    else -> null
+                },
+                unfolded = unfolded,
+            )
             if (!older && runs != null) {
                 item(key = "older") {
                     Box(Modifier.fillMaxWidth().then(quickItem()).padding(vertical = 13.dp), Alignment.Center) {
@@ -76,50 +117,166 @@ internal fun rememberAllRuns(older: Boolean): List<Run>? {
     return Inspector.allRuns.collectAsState().value ?: recent
 }
 
-private const val SHEET_RUNS = 6
+/** The run pinned on top: the newest still going, or waiting for the OTP. */
+private fun liveOf(runs: List<Run>): Run? = runs.firstOrNull { it.running || it.waiting }
+
+private const val SHEET_RUNS = 5
 
 internal val RUN_GAP = 3.dp
 
-internal fun LazyListScope.runItems(runs: List<Run>?, limit: Int, container: Color, inset: Dp = 0.dp, empty: String = "Nothing yet") {
-    if (runs == null) return
-    if (runs.isEmpty()) {
-        item { EmptyState(Lucide.SquareActivity, empty, Modifier.fillMaxWidth().padding(vertical = 32.dp)) }
-        return
-    }
-    val now = System.currentTimeMillis()
-    val shown = runs.filter { it.running } + runs.filterNot { it.running }.take(limit)
-    val groups = shown.groupBy { groupOf(it, now) }
-    groups.entries.forEachIndexed { gi, (g, members) ->
-        item(key = "group.$g", contentType = "group") {
-            val failed = members.count { it.failed && !it.running }
-            Text(
-                buildAnnotatedString {
-                    append(g)
-                    if (g != "Now") withStyle(SpanStyle(color = MaterialTheme.colorScheme.onSurfaceVariant)) {
-                        append(" · ${members.size}")
-                        if (failed > 0) append(" · $failed failed")
-                    }
+/** Activity's chips: each a view over what Rust says of a run. */
+private enum class RunFilter(val label: String, val test: (Run) -> Boolean) {
+    ALL("All", { true }),
+    LOOK("Needs a look", { it.failed || it.waiting }),
+    YOURS("Yours", { it.kind == RunKind.USER }),
+    BACKGROUND("Background", { it.kind == RunKind.BACKGROUND }),
+}
+
+@Composable
+private fun Filters(runs: List<Run>, picked: RunFilter, onPick: (RunFilter) -> Unit, modifier: Modifier) {
+    val scheme = MaterialTheme.colorScheme
+    Row(modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        RunFilter.entries.forEach { f ->
+            val on = f == picked
+            FilterChip(
+                on,
+                { onPick(f) },
+                {
+                    Text(
+                        buildAnnotatedString {
+                            append(f.label)
+                            withStyle(SpanStyle(color = if (on) LocalContentColor.current else scheme.onSurfaceVariant.copy(alpha = 0.8f))) { append("  ${runs.count(f.test)}") }
+                        },
+                        style = MaterialTheme.typography.labelLarge.nums(),
+                    )
                 },
-                Modifier.then(quickItem()).padding(start = inset + 6.dp, top = if (gi == 0) 2.dp else 13.dp, bottom = 5.dp)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape).padding(horizontal = 12.dp, vertical = 4.dp),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurface,
+                Modifier.testTag("activity.filter.${f.name.lowercase()}"),
+                leadingIcon = if (on) ({ Icon(Lucide.Check, null, Modifier.size(16.dp)) }) else null,
             )
-        }
-        members.forEachIndexed { i, run ->
-            val shape = RoundedCornerShape(
-                topStart = if (i == 0) Radii.xl else 6.dp,
-                topEnd = if (i == 0) Radii.xl else 6.dp,
-                bottomEnd = if (i == members.lastIndex) Radii.xl else 6.dp,
-                bottomStart = if (i == members.lastIndex) Radii.xl else 6.dp,
-            )
-            item(key = run.id, contentType = "run") { RunCard(run, container, shape, Modifier.then(quickItem()).padding(horizontal = inset)) }
         }
     }
 }
 
+/** A run's place in the list: its card, or back-to-back quiet runs folded into one row. */
+private sealed interface Entry {
+    data class Card(val run: Run) : Entry
+    data class Fold(val id: String, val runs: List<Run>, val open: Boolean) : Entry
+}
+
+/**
+ * [runs] grouped by when they ended, newest first, each group one segmented card stack. With
+ * [unfolded] (the fold ids opened), 2+ quiet runs in a row fold into one row that opens in place.
+ * [empty] shows when nothing is left; null shows nothing.
+ */
+internal fun LazyListScope.runItems(
+    runs: List<Run>?,
+    limit: Int,
+    container: Color,
+    inset: Dp = 0.dp,
+    empty: String? = "Nothing yet",
+    unfolded: SnapshotStateList<String>? = null,
+) {
+    if (runs == null) return
+    if (runs.isEmpty()) {
+        empty?.let { item(key = "empty", contentType = "empty") { EmptyState(Lucide.SquareActivity, it, Modifier.fillMaxWidth().then(quickItem()).padding(vertical = 32.dp)) } }
+        return
+    }
+    val now = System.currentTimeMillis()
+    val shown = runs.filter { it.running } + runs.filterNot { it.running }.take(limit)
+    shown.groupBy { groupOf(it, now) }.entries.forEachIndexed { gi, (g, members) ->
+        item(key = "group.$g", contentType = "group") { GroupHeader(g, members, gi == 0, inset) }
+        val entries = entriesOf(members, unfolded)
+        entries.forEachIndexed { i, entry ->
+            val shape = RoundedCornerShape(
+                topStart = if (i == 0) Radii.xl else 6.dp,
+                topEnd = if (i == 0) Radii.xl else 6.dp,
+                bottomEnd = if (i == entries.lastIndex) Radii.xl else 6.dp,
+                bottomStart = if (i == entries.lastIndex) Radii.xl else 6.dp,
+            )
+            when (entry) {
+                is Entry.Card -> item(key = entry.run.id, contentType = "run") {
+                    RunCard(entry.run, container, shape, Modifier.then(quickItem()).padding(horizontal = inset))
+                }
+                is Entry.Fold -> item(key = entry.id, contentType = "fold") {
+                    QuietFold(entry, container, shape, Modifier.then(quickItem()).padding(horizontal = inset)) {
+                        unfolded?.let { if (!it.remove(entry.id)) it.add(entry.id) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun entriesOf(members: List<Run>, unfolded: SnapshotStateList<String>?): List<Entry> {
+    if (unfolded == null) return members.map(Entry::Card)
+    val streaks = mutableListOf<MutableList<Run>>()
+    for (run in members) {
+        val last = streaks.lastOrNull()
+        if (run.quiet && last != null && last.first().quiet) last += run else streaks += mutableListOf(run)
+    }
+    return streaks.flatMap { streak ->
+        if (streak.size < 2) streak.map(Entry::Card)
+        else {
+            val id = "fold.${streak.first().id}"
+            val open = id in unfolded
+            listOf(Entry.Fold(id, streak, open)) + if (open) streak.map(Entry::Card) else emptyList()
+        }
+    }
+}
+
+@Composable
+private fun LazyItemScope.GroupHeader(group: String, members: List<Run>, first: Boolean, inset: Dp) {
+    val scheme = MaterialTheme.colorScheme
+    val danger = AppTheme.tones.danger.base
+    val failed = members.count { it.failed && !it.running }
+    Text(
+        buildAnnotatedString {
+            append(group)
+            if (group != NOW) withStyle(SpanStyle(color = scheme.onSurfaceVariant, fontWeight = FontWeight.Medium)) {
+                append("  ${members.size}")
+                if (failed > 0) {
+                    append(" · ")
+                    withStyle(SpanStyle(color = danger, fontWeight = FontWeight.SemiBold)) { append("$failed failed") }
+                }
+            }
+        },
+        Modifier.then(quickItem()).padding(start = inset + 10.dp, top = if (first) 6.dp else 14.dp, bottom = 6.dp),
+        style = MaterialTheme.typography.titleSmall.nums(),
+        color = scheme.onSurface,
+    )
+}
+
+@Composable
+private fun QuietFold(fold: Entry.Fold, container: Color, shape: Shape, modifier: Modifier, onToggle: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val turn by animateFloatAsState(if (fold.open) 180f else 0f, MaterialTheme.motionScheme.fastSpatialSpec(), label = "fold-chevron")
+    Surface(onToggle, modifier.fillMaxWidth().testTag("activity.fold"), shape = shape, color = container) {
+        Row(Modifier.padding(start = 12.dp, end = 14.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Box(Modifier.width(38.dp), Alignment.Center) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    repeat(2) { Box(Modifier.size(7.dp).border(1.5.dp, scheme.outline, CircleShape)) }
+                }
+            }
+            Text(
+                buildAnnotatedString {
+                    withStyle(SpanStyle(color = scheme.onSurface.copy(alpha = 0.8f), fontWeight = FontWeight.Medium)) { append("${fold.runs.size} quiet runs") }
+                    append(" · " + fold.runs.map { it.title }.distinct().joinToString(", "))
+                },
+                Modifier.weight(1f),
+                style = MaterialTheme.typography.bodyMedium.nums(),
+                color = scheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Icon(Lucide.ChevronDown, if (fold.open) "Fold" else "Unfold", Modifier.size(16.dp).rotate(turn), tint = scheme.onSurfaceVariant)
+        }
+    }
+}
+
+private const val NOW = "Now"
+
 private fun groupOf(run: Run, now: Long): String {
-    if (run.running || run.waiting) return "Now"
+    if (run.running || run.waiting) return NOW
     // A time ahead of the clock (it was set back since) counts as now.
     val end = minOf(run.endT ?: run.startT, now)
     val day = epochDayOf(end)

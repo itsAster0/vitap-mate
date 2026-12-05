@@ -94,10 +94,7 @@ internal fun OtpSheet(
             Spacer(Modifier.height(Space.xl))
             OtpField(
                 challenge.code,
-                {
-                    challenge.code = it
-                    if (it.length == 6 && challenge.canSubmit) onSubmit()
-                },
+                { challenge.code = it },
                 isError = challenge.error != null,
                 onDone = { if (challenge.canSubmit) onSubmit() },
                 focus = focus,

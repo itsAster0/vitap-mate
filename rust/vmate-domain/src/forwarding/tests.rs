@@ -143,7 +143,7 @@ fn phase_busy_finish_and_quiet_check_rules() {
 }
 
 #[test]
-fn otps_are_six_digits_and_recent() {
+fn otps_are_valid_and_recent() {
     let otp = |text: &str| serde_json::from_str::<MailPayload>(text).unwrap();
     let fresh = otp(r#"{"kind":"otp","code":"401295","sentAt":1000}"#);
     assert_eq!(fresh.otp_since(1000, 0), Some("401295"));
@@ -158,7 +158,19 @@ fn otps_are_six_digits_and_recent() {
         None
     );
     assert_eq!(
-        otp(r#"{"kind":"otp","code":"40129a","sentAt":1000}"#).otp_since(0, 0),
+        otp(r#"{"kind":"otp","code":"jut94h+J*N","sentAt":1000}"#).otp_since(1000, 0),
+        Some("jut94h+J*N")
+    );
+    assert_eq!(
+        otp(r#"{"kind":"otp","code":"xK$R4K33fR","sentAt":1000}"#).otp_since(1000, 0),
+        Some("xK$R4K33fR")
+    );
+    assert_eq!(
+        otp(r#"{"kind":"otp","code":"12345","sentAt":1000}"#).otp_since(0, 0),
+        None
+    );
+    assert_eq!(
+        otp(r#"{"kind":"otp","code":"bad otp","sentAt":1000}"#).otp_since(0, 0),
         None
     );
     let confirm = otp(

@@ -8,6 +8,7 @@
 use serde::Deserialize;
 
 use crate::captcha::base64_url;
+use crate::inputs::OtpCode;
 
 /// The address VTOP's OTP mails come from.
 pub const SENDER: &str = crate::VTOP_OTP_SENDER;
@@ -58,11 +59,19 @@ pub struct Body {
 
 /// The OTP in `message` when VTOP sent it at or after `since` (unix
 /// seconds); `None` for an older mail, another sender or no code.
+///
+/// Decoded payload parts are checked before `snippet`: Gmail truncates snippets
+/// around ~200 characters, which can cut a 10-character code mid-token.
 pub fn otp(message: &Message, since: u64) -> Option<String> {
     if !received_since(message, since) || !from_sender(message, SENDER) {
         return None;
     }
-    first_six_digit_code(&message_text(message))
+    let body = payload_text(message);
+    if let Some(code) = extract_otp_code(&body) {
+        return Some(code);
+    }
+    let snippet = message.snippet.as_deref()?;
+    extract_otp_code(&decode_html_entities(&decode_quoted_printable(snippet)))
 }
 
 /// The forwarding confirmation in `message` when Google sent it at or after
@@ -140,9 +149,8 @@ fn address(from: &str) -> &str {
         .trim()
 }
 
-/// Snippet plus every decoded body part, quoted-printable decoded; HTML
-/// parts as their text.
-fn message_text(message: &Message) -> String {
+/// Every decoded body part, quoted-printable decoded; HTML parts as their text.
+fn payload_text(message: &Message) -> String {
     fn append(part: &Part, out: &mut String) {
         let data = part.body.as_ref().and_then(|body| body.data.as_deref());
         if let Some(data) = data.filter(|data| !data.is_empty())
@@ -161,14 +169,36 @@ fn message_text(message: &Message) -> String {
         }
     }
     let mut text = String::new();
-    if let Some(snippet) = &message.snippet {
-        text.push_str(&decode_quoted_printable(snippet));
-        text.push('\n');
-    }
     if let Some(payload) = &message.payload {
         append(payload, &mut text);
     }
     text
+}
+
+/// Snippet plus every decoded body part, quoted-printable decoded; HTML
+/// parts as their text.
+fn message_text(message: &Message) -> String {
+    let mut text = String::new();
+    if let Some(snippet) = &message.snippet {
+        text.push_str(&decode_html_entities(&decode_quoted_printable(snippet)));
+        text.push('\n');
+    }
+    text.push_str(&payload_text(message));
+    text
+}
+
+/// Decodes common HTML entities in already tag-stripped text. `&amp;` runs last
+/// so doubly-escaped sequences like `&amp;lt;` become `&lt;`, not `<`.
+fn decode_html_entities(text: &str) -> String {
+    text.replace("&nbsp;", " ")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .replace("&#x27;", "'")
+        .replace("&#X27;", "'")
+        .replace("&apos;", "'")
+        .replace("&amp;", "&")
 }
 
 /// The text of an HTML document: `<style>` and `<script>` contents,
@@ -193,12 +223,12 @@ fn html_text(html: &str) -> String {
             tag.split_once('>').map(|(_, after)| after)
         };
         let Some(after) = after else {
-            return out.replace("&nbsp;", " ").replace("&amp;", "&");
+            return decode_html_entities(&out);
         };
         rest = after;
     }
     out.push_str(rest);
-    out.replace("&nbsp;", " ").replace("&amp;", "&")
+    decode_html_entities(&out)
 }
 
 /// What follows the first `</name ...>` (any case) in `html`.
@@ -248,6 +278,46 @@ pub fn first_six_digit_code(text: &str) -> Option<String> {
     text.split(|c: char| !c.is_ascii_digit())
         .find(|run| run.len() == 6)
         .map(str::to_string)
+}
+
+/// Extracts a VTOP OTP from plain email text: first checks the token right after
+/// `"Your One-Time Password"` (VTOP's newer alphanumeric+symbol template), then
+/// falls back to the legacy standalone 6-digit code.
+pub fn extract_otp_code(text: &str) -> Option<String> {
+    labeled_otp_code(text).or_else(|| first_six_digit_code(text))
+}
+
+fn labeled_otp_code(text: &str) -> Option<String> {
+    const LABEL: &str = "your one-time password";
+    let lower = text.to_ascii_lowercase();
+    let mut offset = 0;
+    while let Some(rel) = lower.get(offset..)?.find(LABEL) {
+        let start = offset + rel + LABEL.len();
+        offset = start;
+        let Some(mut rest) = text.get(start..) else {
+            continue;
+        };
+        rest = trim_otp_separator(rest);
+        let mut iter = rest.split_whitespace();
+        let Some(mut token) = iter.next() else {
+            continue;
+        };
+        if token.eq_ignore_ascii_case("is") || token.eq_ignore_ascii_case("is:") {
+            let Some(next) = iter.next() else {
+                continue;
+            };
+            token = next.trim_start_matches(':');
+        }
+        // Reject plain lowercase prose like "Your One-Time Password expired."
+        if OtpCode::is_valid(token) && !token.bytes().all(|b| b.is_ascii_lowercase() || b == b'.') {
+            return Some(token.to_owned());
+        }
+    }
+    None
+}
+
+fn trim_otp_separator(s: &str) -> &str {
+    s.trim_start_matches(|c: char| c.is_whitespace() || matches!(c, ':' | '-' | '–' | '—'))
 }
 
 /// Digits immediately following `label` (case-insensitive), after optional whitespace.
@@ -605,11 +675,31 @@ mod tests {
                 .unwrap()
             };
 
-        assert_eq!(vectors.otp.len(), 13);
+        assert_eq!(vectors.otp.len(), 19);
         for case in &vectors.otp {
             let msg = build_message(&case.from, &case.subject, &case.content_type, &case.body);
             assert_eq!(otp(&msg, SINCE), case.expected, "{}", case.name);
         }
+
+        // A truncated Gmail snippet must never win over the full HTML body.
+        let truncated_snippet_msg: Message = serde_json::from_value(serde_json::json!({
+            "id": "v-trunc",
+            "internalDate": "1763700000000",
+            "snippet": "VTOP Login Verification Dear VITian, Your One-Time Password jut94h",
+            "payload": {
+                "mimeType": "text/html",
+                "headers": [
+                    {"name": "Subject", "value": "VTOP Login Verification"},
+                    {"name": "From", "value": VTOP}
+                ],
+                "body": {"data": encode("<p>Your One-Time Password</p><span>jut94h+J*N</span><p>Expires in 3 minutes</p>")}
+            }
+        }))
+        .unwrap();
+        assert_eq!(
+            otp(&truncated_snippet_msg, SINCE).as_deref(),
+            Some("jut94h+J*N")
+        );
 
         assert_eq!(vectors.gmail_confirm.len(), 10);
         for case in &vectors.gmail_confirm {

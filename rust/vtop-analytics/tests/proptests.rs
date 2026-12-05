@@ -393,6 +393,7 @@ proptest! {
                 body: body.to_string(),
                 course_key: None,
                 urgent: false,
+                delta: None,
             };
             changes_diff::add(&mut store, vec![draft], Some("AP2026"), at_ms);
             prop_assert!(store.changes.len() <= KEEP);
