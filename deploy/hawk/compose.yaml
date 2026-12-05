@@ -56,7 +56,7 @@ services:
   # The account proof's verifier (rust/vtop-verifier): stateless Burn-After-Proving relay and
   # TLS 1.2 verifier (<1 ms CPU and <=264 KiB buffered per proof), reporting verdicts to Convex
   # with VERIFIER_TOKEN (verifier.env), the only secret it gets. It reaches Convex's HTTP actions
-  # over this compose's network. Only Caddy reaches it. Behind Caddy, one hop.
+  # over this compose's network. Only Caddy reaches it (/proof/v2 on :8092). Behind Caddy, one hop.
   verifier:
     image: ${VERIFIER_IMAGE:?}
     restart: unless-stopped
@@ -64,13 +64,33 @@ services:
     memswap_limit: 256m
     cpus: 0.8
     ports:
-      - "127.0.0.1:8091:8080"
+      - "127.0.0.1:8092:8080"
     env_file: verifier.env
     environment:
       CONVEX_URL: http://backend:3211
       PORT: "8080"
       MAX_PROOFS: "64"
       MAX_QUEUE: "128"
+      QUEUE_WAIT_SECS: "60"
+      PROXY_HOPS: "1"
+      RUST_LOG: warn,vtop_verifier=info
+    logging: *logs
+
+  # Legacy TLSNotary verifier kept on :8091 (/proof) for shipped builds <= 3002407 during rollout.
+  verifier-legacy:
+    image: ghcr.io/itsaster0/vitapmate-verifier@sha256:37ca3f035bce3a21f725827393e4f927b80c3cc77c980960d4c23dc13ebaa248
+    restart: unless-stopped
+    mem_limit: 512m
+    memswap_limit: 512m
+    cpus: 0.8
+    ports:
+      - "127.0.0.1:8091:8080"
+    env_file: verifier.env
+    environment:
+      CONVEX_URL: http://backend:3211
+      PORT: "8080"
+      MAX_PROOFS: "1"
+      MAX_QUEUE: "32"
       QUEUE_WAIT_SECS: "60"
       PROXY_HOPS: "1"
       RUST_LOG: warn,vtop_verifier=info
