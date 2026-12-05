@@ -10,7 +10,7 @@ opens VTOP. It never sees a password.
 
 ## Server
 
-The server (vtop-edge) address comes from `.env`:
+The server address comes from `.env`:
 
 ```
 VITE_BRIDGE_URL=https://vmate.aster0.dev

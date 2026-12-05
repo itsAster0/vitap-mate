@@ -1,8 +1,6 @@
 // Small things every module uses.
 
-import { describeError, logError as logEdgeError } from "@vmate/edge-kit/errors";
-
-export { describeError };
+import { logError as logEdgeError } from "@vmate/edge-kit/errors";
 
 /** Unix seconds. */
 export function now(): number {

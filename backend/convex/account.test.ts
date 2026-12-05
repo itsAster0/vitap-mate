@@ -346,7 +346,7 @@ describe("guides", () => {
     expect((await t.fetch("/guides/nope.json")).status).toBe(404);
   });
 
-  it("serve the edge's JSON", async () => {
+  it("serve the bundled guides JSON", async () => {
     const t = await setup();
     expect((await t.query(api.guides.updates, {})).schema).toBe(1);
     expect((await t.query(api.guides.forwarding, {})).schema).toBe(1);

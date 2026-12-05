@@ -1,5 +1,4 @@
-// The help content the app fetches (backend/guides/*.json), bundled at deploy:
-// edit the JSON there and deploy, as before.
+// Help content the app fetches (backend/guides/*.json), bundled at deploy.
 
 import { query } from "./_generated/server";
 import demoJson from "../guides/demo.json";

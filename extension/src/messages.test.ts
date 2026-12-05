@@ -3,9 +3,6 @@ import type { Release } from "./live";
 import {
   isBackgroundMessage,
   isCheckVtopSessionReply,
-  isExtensionMessage,
-  isLoginReply,
-  isPageMessage,
   isRelease,
   isStateMessage,
 } from "./messages";
@@ -60,35 +57,9 @@ describe("message runtime guards", () => {
     expect(isStateMessage({ type: "CANCEL_LOGIN" })).toBe(false);
   });
 
-  it("validates PageMessage variants and rejects invalid fields", () => {
-    expect(isPageMessage({ type: "VTOP_MATE_LOADING", text: "Signing in" })).toBe(true);
-    expect(
-      isPageMessage({ type: "VTOP_MATE_LOADING", text: "Waiting", serverDueAt: 5000, tone: "active" }),
-    ).toBe(true);
-    expect(isPageMessage({ type: "VTOP_MATE_LOADING", text: "Signed in", tone: "ok" })).toBe(true);
-    expect(isPageMessage({ type: "VTOP_MATE_ERROR", text: "Failed" })).toBe(true);
-    expect(isPageMessage({ type: "VTOP_MATE_HIDE_LOADING" })).toBe(true);
-
-    expect(isPageMessage({ type: "VTOP_MATE_LOADING", text: 123 })).toBe(false);
-    expect(isPageMessage({ type: "VTOP_MATE_LOADING", text: "ok", tone: "error" })).toBe(false);
-    expect(isPageMessage({ type: "VTOP_MATE_LOADING", text: "ok", serverDueAt: "soon" })).toBe(false);
-    expect(isPageMessage({ type: "VTOP_MATE_ERROR" })).toBe(false);
-    expect(isPageMessage({ type: "OTHER" })).toBe(false);
-  });
-
-  it("validates the combined union and reply helpers", () => {
-    expect(isExtensionMessage({ type: "CANCEL_LOGIN" })).toBe(true);
-    expect(isExtensionMessage({ type: "VTOP_MATE_STATE", state: createIdleState() })).toBe(true);
-    expect(isExtensionMessage({ type: "VTOP_MATE_HIDE_LOADING" })).toBe(true);
-    expect(isExtensionMessage({ type: "NOPE" })).toBe(false);
-
+  it("validates Release and CheckVtopSessionReply", () => {
     expect(isRelease(RELEASE)).toBe(true);
     expect(isRelease({ ...RELEASE, publishedAt: "bad" })).toBe(false);
-
-    expect(isLoginReply({ ok: true })).toBe(true);
-    expect(isLoginReply({ ok: false, error: "boom" })).toBe(true);
-    expect(isLoginReply({ ok: false })).toBe(false);
-    expect(isLoginReply(null)).toBe(false);
 
     expect(isCheckVtopSessionReply({ signedIn: true })).toBe(true);
     expect(isCheckVtopSessionReply({ signedIn: false })).toBe(true);

@@ -24,7 +24,7 @@ tasks drop the cached Android build for it.
 ## Sign in
 
 Without a VTOP account use the demo account: `DEMO2026`, password
-`vitapmate-demo` (`rust/vtop-ffi/src/demo.rs`). It asks VTOP nothing and reads
+`vitapmate-demo` (`rust/vmate-core/src/demo.rs`). It asks VTOP nothing and reads
 every page from the backend's `/guides/demo.json`. Outing writes, downloads, the
 web view and forwarding answer as unavailable there, so test those with a real
 account, and only with the user's OK.

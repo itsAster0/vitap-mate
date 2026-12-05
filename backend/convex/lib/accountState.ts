@@ -23,7 +23,6 @@ export const REQUEST_KEEP_SECS = 600;
 /** How long a finished request's plaintext cookies remain on `sessionRequests` before being scrubbed. */
 export const SCRUB_REQUEST_SECS = 30;
 export const POLL_AFTER_MS = 1500;
-/** Session requests one account may make per minute. */
 /** Phones one account may link. Linking one more drops the one seen least
  * recently. */
 export const MAX_PHONES = 5;
@@ -117,11 +116,6 @@ export function semesterId(raw: string): string | null {
 }
 
 const PACKED_ERROR = /^([a-z][a-z0-9_]*):(?:\s+(.*)|$)/s;
-
-/** The code before the colon of a legacy request error (`code: message`). */
-export function errorCode(error: string): string {
-  return parseRequestError(error).code;
-}
 
 /** Splits a `"code: message"` string (from an external caller or legacy row) into `{ code, message }`.
  * Only accepts lowercase `snake_case` codes; anything else falls back to `login_failed`. */
@@ -958,7 +952,7 @@ export function sourceView(from: string | null, madeAt: number | null, cached: b
   return { from: from ?? "unknown", cached, madeAt: madeAt === null ? null : rfc3339(madeAt) };
 }
 
-/** Unix seconds as RFC 3339 UTC, as the bridge writes `expiresAt`. */
+/** Unix seconds as RFC 3339 UTC. */
 export function rfc3339(secs: number): string {
   return new Date(secs * 1000).toISOString().replace(/\.\d{3}Z$/, "Z");
 }

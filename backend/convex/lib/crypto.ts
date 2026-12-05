@@ -1,6 +1,6 @@
 // Hashes and random secrets with Web Crypto only, which every Convex runtime
 // has. `sha256Hex` and `hashesEqual` match vmate-shared's `tokens`, so stored
-// hashes line up with the engine's and the old edge's.
+// hashes line up with the engine's.
 
 import { toBase64Url } from "./base64";
 

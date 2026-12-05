@@ -230,7 +230,7 @@ export function interpretSessionResponse(httpStatus: number, body: unknown): Ses
   return { kind: "error", message: friendlyLoginError(httpStatus, JSON.stringify(reply)) };
 }
 
-/** The server (vtop-edge) the extension uses unless another is set; from .env. */
+/** The server the extension uses unless another is set; from .env. */
 export const DEFAULT_BRIDGE_URL = (
   import.meta.env.VITE_BRIDGE_URL ?? "https://vmate.aster0.dev"
 ).replace(/\/+$/, "");

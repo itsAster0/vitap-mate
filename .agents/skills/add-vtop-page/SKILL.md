@@ -5,9 +5,10 @@ description: Add a new VTOP read page end to end, from the parser in vtop-proto 
 
 # Add a VTOP page
 
-A read page needs code in vtop-proto, vtop-ffi and the feature, and nothing in
-vtop-core or vtop-bridge: both run every spec in `spec::each`. Writes and
-downloads still keep a method in `rust/vtop-core/src/client/`.
+A read page needs code in `vtop-proto`, `vtop-analytics` (or `vmate-domain`),
+`vmate-core`, `vmate-ffi` and the feature, and nothing in `vtop-client` or
+`vtop-engine`: both run every spec in `spec::each`. Writes and downloads still
+keep a method in `rust/vtop-client/src/client/`.
 
 ## Steps
 
@@ -27,24 +28,34 @@ downloads still keep a method in `rust/vtop-core/src/client/`.
    prints the line to append to `rust/vtop-proto/tests/spec_contract.txt`.
    Append it in the same change. Never rename or reorder an existing spec's
    name, args or file: old apps and the deployed engine use them.
-5. **FFI.** In the feature's file `rust/vtop-ffi/src/<feature>.rs` (new file:
-   `mod` it in `lib.rs`), its own `#[uniffi::export] impl Core` block with
-   `cached_x(flow)` and `fetch_x(flow, ...)`, flow id first:
-   - `fetch_x` calls `Core::fetch(&spec::X, ...)` (cached under the picked
-     semester), or `Core::page` for a page that isn't cached.
-   - `cached_x` reads it back with `read_page`.
-   `profile.rs` is a short example. Add a test next to the module or in
-   `rust/vtop-ffi/src/tests.rs`.
-6. **Bindings.** `mise run rust-android` (or `mise run rust-android-dev` for a
-   quick arm64 run). Commit the regenerated `core/src/vitapmate/core/vtop_ffi.kt`;
+5. **View model & Core.**
+   - Put pure academic calculations and `#[cfg_attr(feature = "ffi", boltffi::data)]`
+     view records in `rust/vtop-analytics/src/` (or app-only models in
+     `rust/vmate-domain/src/pages/`). Never expose a `vtop-proto` type over BoltFFI.
+   - Add `cached_x(&self, flow)` and `fetch_x(&self, flow, ...)` in
+     `rust/vmate-core/src/pages/<feature>.rs` (flow id first):
+     - `fetch_x` calls `Core::fetch(&spec::X, ...)` (cached under the picked
+       semester), `Core::saved` (for non-semester cached pages), or `Core::page`
+       for a page that isn't cached.
+     - `cached_x` reads it back with `read_page` (or `read_kept`).
+     `profile.rs` is a short example.
+   - Add the `PageId` and `PageContent` variants in
+     `rust/vmate-domain/src/policy/page_state.rs` and its fetch/cache row in
+     `rust/vmate-core/src/sync/watch.rs`.
+   - Add tests next to the module or in `rust/vmate-core/src/tests.rs`.
+6. **FFI.** Add typed `#[boltffi::export]` forwarders (`cached_x`, `fetch_x`) on
+   `Core` in `rust/vmate-ffi/src/pages.rs` (wrapping async methods with
+   `catch_async_result`).
+7. **Bindings.** `mise run rust-android` (or `mise run rust-android-dev` for a
+   quick arm64 run). Commit the regenerated `core/src/vitapmate/core/VmateFfi.kt`;
    CI fails when it is out of date. Never edit it by hand.
-7. **Screen.** In the feature, off the main thread and once per screen state:
-   `rememberPage("<id>", { c, f -> c.cachedX(f) }, { c, f -> c.fetchX(f) }, { it.updatedAt }) { ... }`
-   drawn with `PageScaffold` (`core/src/vitapmate/data/Page.kt`).
+8. **Screen.** In the feature, off the main thread and once per screen state:
+   `rememberPage<T>(PageId.X)` drawn with `PageScaffold`
+   (`core/src/vitapmate/data/Page.kt`).
 
 ## Touch every surface
 
-- Routes: try it on Direct, Proxy, Server and Udp (Settings → Connection).
+- Routes: try it on Direct and Proxy (Settings → Connection).
 - Cached and fresh: open the screen with no cache, then again offline.
 - vtop-mcp: add a `get_x` tool in `rust/vtop-mcp/src/tools.rs` if agents should read it.
 - Demo: add the page to `backend/guides/demo.json` under `pages`,

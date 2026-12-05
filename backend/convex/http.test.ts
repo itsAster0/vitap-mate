@@ -7,7 +7,6 @@ import { api, internal } from "./_generated/api";
 import { MAX_ANSWER_COOKIES, MAX_ANSWER_ERROR_CHARS, REQUEST_TIMEOUT_SECS, SCRUB_REQUEST_SECS, validCookies } from "./lib/accountState";
 import { toBase64Url } from "./lib/base64";
 import { sha256Hex } from "./lib/crypto";
-import { hasTraversalSegment } from "./http";
 import { MAX_BODY_BYTES, clientIp, proxyHops } from "./lib/httpKit";
 import { open } from "./lib/mailSeal";
 import { pairCode } from "./lib/pairing";
@@ -864,20 +863,7 @@ describe("CORS and URL decoding", () => {
     }
     expect(forwarded.get("mcp-protocol-version")).toBe("2025-03-26");
 
-    // Encoded traversal and Tomcat semicolon segments are rejected (both unit-level and wire forms).
-    for (const rawPath of [
-      `/mcp/${made.key}/%2e%2e/engine/login`,
-      "/mcp/%2E/x",
-      "/mcp/.%2e/engine/login",
-      `/mcp/${made.key}/%252e%252e/engine/login`,
-      `/mcp/${made.key}/a%2f..%2fengine`,
-      `/mcp/${made.key}/..%5cengine`,
-      "/mcp/..;/foo",
-      `/mcp/${made.key}/..%3b/engine`,
-    ]) {
-      expect(hasTraversalSegment(rawPath)).toBe(true);
-    }
-    expect(hasTraversalSegment(`/mcp/${made.key}`)).toBe(false);
+    // Encoded traversal and Tomcat semicolon segments are rejected on the wire.
     for (const path of [
       `/mcp/${made.key}/%252e%252e/engine/login`,
       `/mcp/${made.key}/a%2f..%2fengine`,

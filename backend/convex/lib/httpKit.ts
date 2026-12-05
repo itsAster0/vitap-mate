@@ -1,5 +1,5 @@
-// What the HTTP actions share: bearer tokens, the internal tokens, CORS, and
-// a ConvexError turned back into the edge's `{ code, error }` reply.
+// Shared HTTP action helpers: bearer tokens, internal tokens, CORS, and
+// ConvexError conversion into `{ code, error }` replies.
 
 import { bearerToken, readBodyCapped } from "@vmate/edge-kit/http";
 import type { RouteSpec } from "convex/server";

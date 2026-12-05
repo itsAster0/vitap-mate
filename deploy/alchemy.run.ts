@@ -14,9 +14,6 @@
 // - Mail: the `vmate-mail` Worker, which hands forwarded OTP mail to Convex,
 //   with its retry queue.
 // - Proxy: the `vmate-proxy` Worker on vmate-proxy.aster0.dev (the Proxy route).
-// - The v2 Worker (`vmate-edge`) and its Durable Objects are no longer declared, so
-//   the first deploy without them deletes them; their data is in Convex since
-//   the cutover (docs/plans/2026-11-24-v3-changes.md).
 //
 // Not here: the Email Routing rule otp@vmate.aster0.dev → vmate-mail (made in the
 // dashboard; subdomains have no catch-all), and DNS (infra repo, dns/).

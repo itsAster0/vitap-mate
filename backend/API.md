@@ -147,7 +147,7 @@ request and always sets `wantCredentials: false`. TLSNotary account proofs
 connect to `wss://vmate.aster0.dev/proof?ticket=` (routed by hawk's Caddy
 directly to `rust/vtop-verifier`, falling back to the standby verifier on nest).
 
-## Convex → engine (`rust/vtop-bridge`)
+## Convex → engine (`rust/vtop-engine`)
 
 Every Convex → engine call carries `Authorization: Bearer <INTERNAL_TOKEN>` plus
 `x-vtop-flow` and `x-vtop-regno` trace headers (except `/mcp`, which preserves

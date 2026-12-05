@@ -30,9 +30,6 @@ export type PageMessage =
   | { type: "VTOP_MATE_ERROR"; text: string }
   | { type: "VTOP_MATE_HIDE_LOADING" };
 
-/** Every runtime message exchanged between background, popup, and content script. */
-export type ExtensionMessage = BackgroundMessage | StateMessage | PageMessage;
-
 export type LoginReply = { ok: true } | { ok: false; error: string };
 export type CheckVtopSessionReply = { signedIn: boolean };
 
@@ -82,34 +79,6 @@ export function isBackgroundMessage(value: unknown): value is BackgroundMessage 
 
 export function isStateMessage(value: unknown): value is StateMessage {
   return isRecord(value) && value.type === "VTOP_MATE_STATE" && isLoginState(value.state);
-}
-
-export function isPageMessage(value: unknown): value is PageMessage {
-  if (!isRecord(value) || typeof value.type !== "string") return false;
-  switch (value.type) {
-    case "VTOP_MATE_LOADING":
-      return (
-        typeof value.text === "string" &&
-        (value.hint === undefined || typeof value.hint === "string") &&
-        (value.serverDueAt === undefined || typeof value.serverDueAt === "number") &&
-        (value.tone === undefined || value.tone === "active" || value.tone === "ok")
-      );
-    case "VTOP_MATE_ERROR":
-      return typeof value.text === "string";
-    case "VTOP_MATE_HIDE_LOADING":
-      return true;
-    default:
-      return false;
-  }
-}
-
-export function isExtensionMessage(value: unknown): value is ExtensionMessage {
-  return isBackgroundMessage(value) || isStateMessage(value) || isPageMessage(value);
-}
-
-export function isLoginReply(value: unknown): value is LoginReply {
-  if (!isRecord(value) || typeof value.ok !== "boolean") return false;
-  return value.ok ? true : typeof value.error === "string";
 }
 
 export function isCheckVtopSessionReply(value: unknown): value is CheckVtopSessionReply {

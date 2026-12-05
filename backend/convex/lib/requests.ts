@@ -12,10 +12,6 @@ export function requestOf(row: Doc<"sessionRequests">): RequestRecord {
   return fromRequestFields(requestId, fields);
 }
 
-export function requestFields(r: RequestRecord) {
-  return toRequestFields(r);
-}
-
 export async function requestRow(ctx: QueryCtx, requestId: string): Promise<Doc<"sessionRequests"> | null> {
   if (!requestId || requestId.length > 64) return null;
   return ctx.db
@@ -25,11 +21,11 @@ export async function requestRow(ctx: QueryCtx, requestId: string): Promise<Doc<
 }
 
 export async function putRequest(ctx: MutationCtx, row: Doc<"sessionRequests">, r: RequestRecord): Promise<void> {
-  await ctx.db.patch(row._id, requestFields(r));
+  await ctx.db.patch(row._id, toRequestFields(r));
 }
 
 export async function insertRequest(ctx: MutationCtx, accountId: Id<"accounts">, r: RequestRecord): Promise<void> {
-  await ctx.db.insert("sessionRequests", { requestId: r.id, accountId, ...requestFields(r) });
+  await ctx.db.insert("sessionRequests", { requestId: r.id, accountId, ...toRequestFields(r) });
   // Patch the row at expiry so subscribed live queries (`app:loginResult`, `sessions:pending`) re-run.
   await ctx.scheduler.runAt(r.expiresAt * 1000, internal.sessions.expireRequest, { requestId: r.id });
 }

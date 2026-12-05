@@ -36,9 +36,9 @@ function fakeSessionStorage(initial: Record<string, unknown> = {}) {
 }
 
 describe("login state persistence and recovery", () => {
-  it("persists and restores terminal done state intact", async () => {
-    const storage = fakeSessionStorage();
-    const done: LoginState = {
+  it.each<LoginState>([
+    createIdleState(),
+    {
       phase: "done",
       text: "Opening VTOP…",
       via: "server",
@@ -49,18 +49,8 @@ describe("login state persistence and recovery", () => {
         { at: 1000, text: "Checking Chrome's VTOP session…" },
         { at: 2500, text: "Signed in" },
       ],
-    };
-
-    await saveLoginState(done, storage.api);
-    const restored = await loadLoginState(false, storage.api, 9000);
-
-    expect(restored).toEqual(done);
-    expect(storage.writeCount()).toBe(1);
-  });
-
-  it("persists and restores terminal error state intact", async () => {
-    const storage = fakeSessionStorage();
-    const failed: LoginState = {
+    },
+    {
       phase: "error",
       text: "Waiting for your phone…",
       via: "phone",
@@ -72,23 +62,13 @@ describe("login state persistence and recovery", () => {
         { at: 1000, text: "Waiting for your phone…" },
         { at: 6000, text: "Failed" },
       ],
-    };
-
-    await saveLoginState(failed, storage.api);
-    const restored = await loadLoginState(false, storage.api, 9000);
-
-    expect(restored).toEqual(failed);
-    expect(storage.writeCount()).toBe(1);
-  });
-
-  it("restores idle state intact", async () => {
+    },
+  ])("persists and restores terminal $phase state intact", async (terminal) => {
     const storage = fakeSessionStorage();
-    const idle = createIdleState();
-
-    await saveLoginState(idle, storage.api);
+    await saveLoginState(terminal, storage.api);
     const restored = await loadLoginState(false, storage.api, 9000);
 
-    expect(restored).toEqual(idle);
+    expect(restored).toEqual(terminal);
     expect(storage.writeCount()).toBe(1);
   });
 

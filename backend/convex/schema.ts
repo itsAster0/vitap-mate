@@ -1,6 +1,5 @@
-// Every table. Times are unix seconds, as the edge kept them, so answers
-// carry them unchanged. Secrets (refresh tokens, access keys, pairing and
-// OAuth codes) are stored as SHA-256 hex only.
+// Every table. Times are unix seconds. Secrets (refresh tokens, access keys,
+// pairing and OAuth codes) are stored as SHA-256 hex only.
 //
 // One fact, one place: `regno` lives only on `accounts`. Every row a student
 // owns links to it by `accountId` with a `by_account` index, so one query per
@@ -103,7 +102,7 @@ export default defineSchema({
     .index("by_account", ["accountId"])
     .index("by_account_createdAt", ["accountId", "createdAt"]),
 
-  /** TLSNotary tickets: `open` from `auth:proveStart`, `taken` once the engine starts the proof,
+  /** Account proof tickets: `open` from `auth:proveStart`, `taken` once the verifier starts the proof,
    * then `proved` (with the registration number the proof showed, until `auth:token` uses the
    * ticket up) or `failed`. */
   proofTickets: defineTable({

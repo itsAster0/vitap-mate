@@ -1,5 +1,4 @@
-// The install itself (`/v1/devices/*` of the edge). It is registered by
-// `auth:token`; these change, show and delete it.
+// The install itself. It is registered by `auth:token`; these change, show and delete it.
 
 import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";

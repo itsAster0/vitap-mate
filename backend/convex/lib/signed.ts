@@ -21,7 +21,7 @@ export type SignedCall = { deviceId: string; signKey: string; body: Record<strin
 
 /** Checks the signature of a call to `functionName` (`auth:token`) at `nowSecs`, then reads the
  * payload as a JSON object. Throws `bad_signature`, `stale_time` (with `serverTime`) or
- * `bad_request`, as the edge refused signed requests. */
+ * `bad_request`. */
 export async function verifySigned(functionName: string, args: SignedArgs, nowSecs: number): Promise<SignedCall> {
   const keyText = args.signed.key.trim().replace(/=+$/, "");
   const signKey = fromBase64Url(keyText);

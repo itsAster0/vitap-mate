@@ -1,6 +1,6 @@
-// The student's account as a linked phone sees and changes it (`/v1/account*`
-// of the edge). The JWT names the student, so no session or account token is
-// sent, and every caller is a linked phone.
+// The student's account as a linked phone sees and changes it. The JWT names
+// the student, so no session or account token is sent, and every caller is a
+// linked phone.
 
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
@@ -54,8 +54,8 @@ async function change(ctx: MutationCtx, flow: string, what: string, edit: (doc: 
   return null;
 }
 
-/** Saves the student's VTOP password on the server, as `/v1/link` did with its credentials: the
- * engine seals them (`/engine/seal`) and the account keeps the sealed vault. Only when the server
+/** Saves the student's VTOP password on the server: the engine seals them
+ * (`/engine/seal`) and the account keeps the sealed vault. Only when the server
  * can read the OTP (Gmail access sent along, or a forwarding address); otherwise nothing is kept.
  * `label` renames this phone. Answers `{ savedCredentials, forwarding }`. */
 export const saveCredentials = action({

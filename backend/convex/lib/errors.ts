@@ -1,6 +1,6 @@
-// Errors as the edge answered them, `{ code, error, ...extra }`: thrown as a
-// ConvexError from functions, and as a JSON body with a status from HTTP
-// actions. `code` is snake_case and stable; clients match on it.
+// Wire error format, `{ code, error, ...extra }`: thrown as a ConvexError from
+// functions, and as a JSON body with a status from HTTP actions. `code` is
+// snake_case and stable; clients match on it.
 
 import { ConvexError, type Value } from "convex/values";
 

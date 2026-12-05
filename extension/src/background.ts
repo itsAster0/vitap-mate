@@ -207,7 +207,6 @@ export function createBackground(deps: BackgroundDeps = {}) {
     if (signal.aborted) throw new LoginError("cancelled", CANCELLED);
   }
 
-  /** The settings' stored values. */
   async function settings(): Promise<Settings> {
     return (await chrome.storage.local.get(null)) as Settings;
   }

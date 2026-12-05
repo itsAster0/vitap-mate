@@ -15,7 +15,7 @@ export function proxyOrigin(raw: string | undefined): string | null {
   }
 }
 
-/** `{ url }`: the proxy's origin; `proxy_unavailable` when none is set. Public, like `udp:keys`. */
+/** `{ url }`: the proxy's origin; `proxy_unavailable` when none is set. Public. */
 export const info = query({
   args: {},
   handler: async (): Promise<{ url: string }> => {

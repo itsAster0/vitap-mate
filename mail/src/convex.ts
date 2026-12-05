@@ -1,5 +1,4 @@
-// The mail's way to Convex: `POST {CONVEX_URL}/internal/mail` with `MAIL_TOKEN`
-// (docs/plans/2026-11-23-backend-v3-api.md, "Mail Worker → Convex").
+// Posts parsed mail to Convex's `POST {CONVEX_URL}/internal/mail` (see `backend/API.md`).
 
 import { logError } from "@vmate/edge-kit/errors";
 import type { Parsed } from "./parse";

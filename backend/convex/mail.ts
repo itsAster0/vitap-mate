@@ -1,9 +1,7 @@
-// Forwarding addresses for OTP mail (`/v1/mail-otp/*` of the edge), and the
-// mail itself: the mail Worker POSTs each parsed mail to `/internal/mail`,
-// which seals it to every install on the address (http.ts `mailIn`) and
-// stores the boxes here. An address is the student's from the start, so
-// `owner` and `reclaim` are gone: registering again joins the student's
-// address.
+// Forwarding addresses for OTP mail and the sealed inbox: the mail Worker POSTs
+// each parsed mail to `/internal/mail`, which seals it to every install on the
+// address and stores the boxes here. Each address belongs to the student's
+// account, so registering again joins their existing address.
 
 import { v } from "convex/values";
 import type { Doc } from "./_generated/dataModel";

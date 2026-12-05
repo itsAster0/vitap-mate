@@ -6,7 +6,6 @@ import { type Trace, env, requiredEnv } from "./util";
 /** Default timeout for engine calls: above the engine's own 25 s page / 28 s login limits. */
 export const ENGINE_CALL_TIMEOUT_MS = 32_000;
 
-/** Sends a request to the engine. */
 export function engineSend(path: string, init: RequestInit): Promise<Response> {
   return fetch(`${env("ENGINE_URL")}${path}`, init);
 }

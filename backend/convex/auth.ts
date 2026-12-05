@@ -1,6 +1,6 @@
 // Who a phone is, and its tokens.
 //
-// 1. `auth:proveStart` (signed) hands the install a TLSNotary ticket: 2
+// 1. `auth:proveStart` (signed) hands the install a proof ticket: 2
 //    minutes, one at a time. The verifier (vtop-verifier) takes it
 //    (`/internal/proof-ticket`) when the phone opens `/proof`, and reports its
 //    verdict (`/internal/proof-done`); the engine gives the regno's owner hash.
@@ -118,7 +118,7 @@ export const proofDone = internalMutation({
 
 type DeviceFields = { sealKey: string; platform: string; label: string | null; fcmToken: string | null };
 
-/** The `device` of a token request, checked as `/v1/devices/register` checked it. */
+/** The `device` fields of a token request. */
 function deviceOf(raw: unknown): DeviceFields {
   if (raw === null || typeof raw !== "object") return badRequest("device is required.");
   const body = raw as Record<string, unknown>;
@@ -345,7 +345,7 @@ export const grant = internalMutation({
             return account ? { regno: account.regno, account: account._id, demo: false } : { regno: DEMO_REGNO, account: "demo", demo: true };
           }
           await deleteChain(ctx, row.chainId);
-          // Unlink too so any live 24-hour JWT stops working at once and OTPs stop going here.
+          // Unlink too so any live JWT stops working at once and OTPs stop going here.
           const leaked = await deviceRow(ctx, deviceId);
           if (leaked) await unlinkPhone(ctx, leaked);
           console.warn("auth: a replaced refresh token came back; its chain is revoked");

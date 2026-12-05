@@ -15,7 +15,6 @@ import {
   SESSION_CACHE_SECS,
   type StoredRequestFields,
   defaultSettings,
-  errorCode,
   fromFields,
   fromRequestFields,
   fromHeader,
@@ -90,9 +89,6 @@ describe("settings and ids", () => {
     expect(keyLabel("x".repeat(80)).length).toBe(60);
     expect(semesterId(" VL2025 ")).toBe("VL2025");
     expect(semesterId("VL 2025")).toBeNull();
-    expect(errorCode("phone_unreachable: x")).toBe("phone_unreachable");
-    expect(errorCode("plain")).toBe("login_failed");
-    expect(errorCode("Error: failed")).toBe("login_failed");
     expect(parseRequestError("phone_unreachable: x")).toEqual({ code: "phone_unreachable", message: "x" });
     expect(parseRequestError("plain")).toEqual({ code: "login_failed", message: "plain" });
     expect(parseRequestError("Error: VTOP returned 500")).toEqual({ code: "login_failed", message: "Error: VTOP returned 500" });

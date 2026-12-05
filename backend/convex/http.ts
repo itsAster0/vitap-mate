@@ -1,8 +1,6 @@
-// HTTP actions on the same paths as the old edge (API.md), so the
-// extension, MCP clients, the engine and the mail Worker don't
-// change: key routes, pairing, OAuth, `/mcp`, `/internal/*` and `/healthz`.
-// Phones use functions over the socket instead (see the contract,
-// docs/plans/2026-11-23-backend-v3-api.md).
+// HTTP actions for the extension, MCP clients, the engine, the verifier and
+// the mail Worker (see `backend/API.md`): key routes, pairing, OAuth, `/mcp`,
+// `/guides/*`, `/internal/*` and `/healthz`. Phones use functions over the socket.
 
 import { hasTraversalSegment } from "@vmate/edge-kit/http";
 import { httpRouter } from "convex/server";
@@ -55,8 +53,6 @@ const MCP_STRIP_HEADERS = new Set([
   "te",
   "trailer",
 ]);
-
-export { hasTraversalSegment };
 
 function decodeSegment(raw: string): string {
   try {
@@ -528,8 +524,7 @@ internalRoute("/internal/mail", () => [process.env.MAIL_TOKEN], async (ctx, req)
   return Response.json({ ok: true });
 });
 
-// The help content (guides/, bundled by dev/gen-guides.ts), as the v2 edge's Static Assets
-// served it: phones keep a copy and revalidate with the ETag.
+// Help content (guides/, bundled by dev/gen-guides.ts): phones keep a copy and revalidate with the ETag.
 http.route({
   pathPrefix: "/guides/",
   method: "GET",
@@ -543,7 +538,7 @@ http.route({
   }),
 });
 
-// Every other path: the edge's `not_found`, not Convex's page.
+// Return JSON `not_found` instead of Convex's default page for unknown paths.
 for (const method of ["GET", "POST", "DELETE", "PUT", "PATCH"] as const) {
   http.route({ pathPrefix: "/", method, handler: route(async () => error(404, "not_found", "No such route.")) });
 }

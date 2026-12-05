@@ -268,7 +268,7 @@ export async function deleteMailbox(
   await ctx.db.delete(mailbox._id);
 }
 
-/** Takes the install off the address. With `deleteWhenLast` (the edge's `delete`) the address
+/** Takes the install off the address. With `deleteWhenLast` (`mail:remove`) the address
  * goes when it was the last one, or with `everywhere`; without it (`leave`) the address stays
  * for the student, whose Gmail filter still forwards to it. Throws `mailbox_not_found` when the
  * install is not on it. */

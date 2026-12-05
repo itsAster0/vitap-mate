@@ -320,23 +320,6 @@ describe("mail in", () => {
     expect(((await bad.json()) as { code: string }).code).toBe("bad_request");
   });
 
-  it("drops Gmail's confirmation at 24h via scheduled mutation so live mail:inbox re-runs", async () => {
-    const t = await setup();
-    const a = await phone(1);
-    const ta = await prove(t, a);
-    const box = await ta.as.mutation(api.mail.register, { flow: "f" });
-    vi.useFakeTimers({ now: Date.now(), toFake: ["Date", "setTimeout", "clearTimeout"] });
-    const confirm = { code: "123456789", link: "https://mail-settings.google.com/mail/vf-abc", requester: "s@gmail.com" };
-    expect((await mail(t, { addressId: box.id, receivedAt: Date.now(), otp: null, gmailConfirm: confirm })).status).toBe(200);
-    expect((await ta.as.query(api.mail.inbox, { id: box.id })).confirmation).not.toBeNull();
-    vi.advanceTimersByTime(CONFIRMATION_TTL_SECS * 1000);
-    await t.finishInProgressScheduledFunctions();
-    expect((await ta.as.query(api.mail.inbox, { id: box.id })).confirmation).toBeNull();
-    const row = await t.run((ctx) => ctx.db.query("mailboxes").first());
-    expect(row?.confirmation).toBeNull();
-    expect(await t.run((ctx) => ctx.db.query("otpInbox").collect())).toEqual([]);
-  });
-
   it("join with fromId returns null when the account still uses that same address, and joins when it moved", async () => {
     const t = await setup();
     const a = await phone(1);
@@ -373,12 +356,14 @@ describe("mail in", () => {
     const confirm = { code: "123456789", link: "https://mail-settings.google.com/mail/vf-abc", requester: "s@gmail.com" };
     expect((await mail(t, { addressId: box.id, receivedAt: confirmMs, otp: null, gmailConfirm: confirm })).status).toBe(200);
     expect((await ta.as.query(api.mail.inbox, { id: box.id })).confirmedAt).toBe(confirmSec);
-    // After 24h, dropConfirmation clears confirmation but keeps confirmedAt.
+    // After 24h, dropConfirmation clears confirmation and otpInbox rows but keeps confirmedAt.
     vi.advanceTimersByTime(CONFIRMATION_TTL_SECS * 1000);
     await t.finishInProgressScheduledFunctions();
     const afterExpiry = await ta.as.query(api.mail.inbox, { id: box.id });
     expect(afterExpiry.confirmation).toBeNull();
     expect(afterExpiry.confirmedAt).toBe(confirmSec);
+    expect((await t.run((ctx) => ctx.db.query("mailboxes").first()))?.confirmation).toBeNull();
+    expect(await t.run((ctx) => ctx.db.query("otpInbox").collect())).toEqual([]);
     // A second phone joining after 24h still sees confirmedAt.
     const tb = await prove(t, b);
     await tb.as.mutation(api.mail.join, { flow: "f" });

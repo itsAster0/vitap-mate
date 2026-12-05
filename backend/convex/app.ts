@@ -1,6 +1,5 @@
-// A linked phone's view of its account and a sign-in by the server
-// (`/v1/app/*` of the edge). The account is the JWT's, so no registration
-// number is sent.
+// A linked phone's view of its account and a sign-in by the server. The account
+// is the JWT's, so no registration number is sent.
 
 import { v } from "convex/values";
 import { internal } from "./_generated/api";

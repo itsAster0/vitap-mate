@@ -1,4 +1,4 @@
-// Identity: the TLSNotary ticket, tokens of every kind, refresh rotation with
+// Identity: proof tickets, tokens of every kind, refresh rotation with
 // reuse detection, and revoking that ends access at once.
 
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -177,7 +177,7 @@ describe("tokens", () => {
     expect(second.refreshToken).not.toBe(first.refreshToken);
     const third = await t.action(api.auth.token, await p.signed("auth:token", { refreshToken: second.refreshToken }));
     expect(await codeOf(t.action(api.auth.token, await p.signed("auth:token", { refreshToken: first.refreshToken })))).toBe("refresh_reused");
-    // The newest token went with the chain, and the live 24-hour JWT stops working at once.
+    // The newest token went with the chain, and the live JWT stops working at once.
     expect(await codeOf(t.action(api.auth.token, await p.signed("auth:token", { refreshToken: third.refreshToken })))).toBe("refresh_invalid");
     expect(await codeOf(first.as.query(api.account.view, {}))).toBe("device_removed");
     expect(await t.run((ctx) => ctx.db.query("refreshTokens").collect())).toHaveLength(0);
@@ -271,18 +271,7 @@ describe("tokens", () => {
     expect(await codeOf(t.action(api.auth.token, await p.signed("auth:token", { refreshToken: next.refreshToken })))).toBe("refresh_invalid");
   });
 
-  it("signing out everywhere ends the other phones' JWTs at once", async () => {
-    const t = await setup();
-    const a = await phone(1);
-    const b = await phone(2);
-    const ta = await prove(t, a);
-    advance(10);
-    const tb = await prove(t, b);
-    await ta.as.mutation(api.auth.signOut, { flow: "f", everywhere: true });
-    expect(await codeOf(tb.as.query(api.account.view, {}))).toBe("device_removed");
-  });
-
-  it("signing out deletes this install's chain, or every phone's", async () => {
+  it("signing out deletes this install's chain, or every phone's and their live JWTs", async () => {
     const t = await setup();
     const a = await phone(1);
     const b = await phone(2);
@@ -292,7 +281,11 @@ describe("tokens", () => {
     await ta.as.mutation(api.auth.signOut, { flow: "f" });
     expect(await codeOf(t.action(api.auth.token, await a.signed("auth:token", { refreshToken: ta.refreshToken })))).toBe("refresh_invalid");
     const tb2 = await t.action(api.auth.token, await b.signed("auth:token", { refreshToken: tb.refreshToken }));
+    advance(10);
+    const c = await phone(3);
+    const tc = await prove(t, c);
     await tb.as.mutation(api.auth.signOut, { flow: "f", everywhere: true });
+    expect(await codeOf(tc.as.query(api.account.view, {}))).toBe("device_removed");
     expect(await codeOf(t.action(api.auth.token, await b.signed("auth:token", { refreshToken: tb2.refreshToken })))).toBe("refresh_invalid");
   });
 
@@ -334,7 +327,7 @@ describe("tokens", () => {
     expect(await codeOf(as.action(api.keys.create, { flow: "f" }))).toBe("demo_unavailable");
     const refreshed = await t.action(api.auth.token, await p.signed("auth:token", { refreshToken: tokens.refreshToken }));
     expect(refreshed.regno).toBe("DEMO2026");
-    // Signing out ends the demo's 24-hour JWT at once too.
+    // Signing out ends the demo's live JWT at once too.
     await as.mutation(api.auth.signOut, { flow: "f" });
     expect(await codeOf(as.query(api.devices.info, {}))).toBe("device_removed");
     expect(await codeOf(t.action(api.auth.token, await p.signed("auth:token", { refreshToken: refreshed.refreshToken })))).toBe("refresh_invalid");

@@ -1,7 +1,6 @@
-// Access keys for the extension and MCP clients (`/v1/keys*` of the edge).
-// A key is made by a linked phone, so it follows from the same proof; only
-// its SHA-256 is kept, and the phone that made it is the one asked for its
-// sessions.
+// Access keys for the extension and MCP clients. A key is made by a linked
+// phone, so it follows from the same proof; only its SHA-256 is kept, and the
+// phone that made it is the one asked for its sessions.
 
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
