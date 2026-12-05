@@ -40,7 +40,7 @@ fn awaiting(name: &str, attended: bool) -> (Core, Arc<Slot>, Arc<Told>) {
     consent::tests::install(&core, attended, false);
     let told = Arc::new(Told::default());
     core.shared.otp.set_listener(told.listener());
-    futures::executor::block_on(slot.write()).begin_otp(ASKED.into(), 7);
+    futures_lite::future::block_on(slot.write()).begin_otp(ASKED.into(), 7);
     (core, slot, told)
 }
 
@@ -80,7 +80,7 @@ async fn a_watched_relogin_waits_for_the_code_and_goes_on_once_it_is_in() {
         let prompt = told.last().expect("the prompt opened");
         assert_eq!((prompt.id, prompt.message.as_str()), (1, ASKED));
         // The code went in (the sheet, auto-fill or the server route all end here).
-        futures::executor::block_on(slot.write()).mark_signed_in();
+        futures_lite::future::block_on(slot.write()).mark_signed_in();
     })
     .await;
     assert_eq!(outcome, Ok(()));
@@ -92,7 +92,7 @@ async fn cancelling_the_prompt_fails_the_waiting_calls() {
     let (core, slot, told) = awaiting("cancelled", true);
     let wait = core.wait_for_otp(&slot, "marks.refresh", 0, otp_required());
     let outcome = while_waiting(wait, || {
-        futures::executor::block_on(core.cancel_otp("fetch_otp.cancel".into())).unwrap();
+        futures_lite::future::block_on(core.cancel_otp("fetch_otp.cancel".into())).unwrap();
     })
     .await;
     assert_eq!(outcome, Err(otp_required()));
@@ -114,7 +114,7 @@ async fn a_fresh_sign_in_under_the_prompt_keeps_it_open() {
     let outcome = while_waiting(wait, || {
         let first = told.last().unwrap().id;
         // The code's sign-in had ended: a new one mails a new code under the same prompt.
-        let mut session = futures::executor::block_on(slot.write());
+        let mut session = futures_lite::future::block_on(slot.write());
         session.restart(&core.shared).unwrap();
         session.begin_otp("VTOP sent a new code.".into(), 9);
         drop(session);
@@ -123,7 +123,7 @@ async fn a_fresh_sign_in_under_the_prompt_keeps_it_open() {
             (now.id, now.message.as_str()),
             (first, "VTOP sent a new code.")
         );
-        futures::executor::block_on(slot.write()).mark_signed_in();
+        futures_lite::future::block_on(slot.write()).mark_signed_in();
     })
     .await;
     assert_eq!(outcome, Ok(()));
@@ -145,7 +145,7 @@ async fn sign_out_or_a_rejected_password_ends_the_wait() {
     let (core, slot, _told) = awaiting("rejected", true);
     let wait = core.wait_for_otp(&slot, "marks.refresh", 0, otp_required());
     let outcome = while_waiting(wait, || {
-        futures::executor::block_on(slot.write()).mark_password_rejected();
+        futures_lite::future::block_on(slot.write()).mark_password_rejected();
     })
     .await;
     assert_eq!(outcome, Err(CoreError::InvalidCredentials));
@@ -191,7 +191,7 @@ async fn a_wait_past_its_deadline_gives_up_but_the_prompt_stays() {
     let again = core.wait_for_otp(&slot, "exams.refresh", 0, otp_required());
     let outcome = while_waiting(again, || {
         assert_eq!(told.last().unwrap().id, prompt.id);
-        futures::executor::block_on(slot.write()).mark_signed_in();
+        futures_lite::future::block_on(slot.write()).mark_signed_in();
     })
     .await;
     assert_eq!(outcome, Ok(()));
@@ -205,7 +205,7 @@ async fn await_otp_opens_the_prompt_for_a_sign_in_waiting_on_its_code() {
     let wait = core.await_otp("account.save".into());
     let outcome = while_waiting(wait, || {
         assert_eq!(told.last().map(|c| c.message), Some(ASKED.to_string()));
-        futures::executor::block_on(slot.write()).mark_signed_in();
+        futures_lite::future::block_on(slot.write()).mark_signed_in();
     })
     .await;
     assert_eq!(outcome, Ok(()));

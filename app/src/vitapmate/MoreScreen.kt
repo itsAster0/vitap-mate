@@ -58,12 +58,11 @@ fun MoreScreen() {
     val unseen = rememberUnseenChanges()
     val tileShape = ListItemDefaults.segmentedShapes(1, 3).shape
     val sunnyShape = MaterialShapes.Sunny.toShape()
-    val sectionShapes = listOf(
-        MaterialShapes.Cookie7Sided.toShape(),
-        sunnyShape,
-        MaterialShapes.Clover4Leaf.toShape(),
-        SectionShapeRounded,
-    )
+    val cookieShape = MaterialShapes.Cookie7Sided.toShape()
+    val cloverShape = MaterialShapes.Clover4Leaf.toShape()
+    val sectionShapes = remember(cookieShape, sunnyShape, cloverShape) {
+        listOf(cookieShape, sunnyShape, cloverShape, SectionShapeRounded)
+    }
     val appItems = remember(tabs) { builtIns.filter { it.id != MORE && it.id != INSPECTOR && it.id !in tabs } }
     Page("More", MORE) { padding ->
         LazyColumn(contentPadding = padding) {

@@ -990,7 +990,7 @@ fn kept_pages_go_with_clears_and_sign_out() {
 fn kept_pages_are_bounded() {
     let (core, dir) = kept_fixture("kept-bound", 1);
     // Six pages just under a quarter of the budget each: the first read goes first.
-    let big = (1 << 20) - 200;
+    let big = (store::decoded::LARGEST as usize) - 200;
     let files: Vec<String> = (0..6).map(|n| format!("{PAGES}/AP1/big{n}.json")).collect();
     for file in &files {
         fs::write(core.at(file), serde_json::to_vec(&"x".repeat(big)).unwrap()).unwrap();
@@ -1006,7 +1006,7 @@ fn kept_pages_are_bounded() {
     let huge = format!("{PAGES}/AP1/huge.json");
     fs::write(
         core.at(&huge),
-        serde_json::to_vec(&"x".repeat(2 << 20)).unwrap(),
+        serde_json::to_vec(&"x".repeat((store::decoded::LARGEST as usize) * 2)).unwrap(),
     )
     .unwrap();
     assert!(core.read_kept::<String>(&huge).is_some());
@@ -1019,7 +1019,7 @@ fn each_core_keeps_its_own_copies() {
     let (core, dir) = kept_fixture("kept-own-a", 1);
     let (other, other_dir) = kept_fixture("kept-own-b", 1);
     // Four pages just under a quarter of the budget each fill this core's budget.
-    let big = (1 << 20) - 200;
+    let big = (store::decoded::LARGEST as usize) - 200;
     let files: Vec<String> = (0..4).map(|n| format!("{PAGES}/AP1/big{n}.json")).collect();
     for file in &files {
         fs::write(core.at(file), serde_json::to_vec(&"x".repeat(big)).unwrap()).unwrap();

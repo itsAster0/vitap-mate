@@ -63,19 +63,24 @@ object TimetablePrefetch {
         }
     }
 
-    /** Returns the prefetched week synchronously if it already completed for [from]. */
+    /** Atomically returns and clears the prefetched week synchronously if it already completed for [from]. */
     @OptIn(ExperimentalCoroutinesApi::class)
-    fun peek(from: Int): TimetableExtraData? {
+    fun takeIfReady(from: Int): TimetableExtraData? {
         val e = current ?: return null
-        if (e.from != from || !e.deferred.isCompleted) return null
+        if (e.from != from) {
+            current = null
+            return null
+        }
+        if (!e.deferred.isCompleted) return null
+        current = null
         return runCatching { e.deferred.getCompleted() }.getOrNull()
     }
 
     /** Awaits and clears a matching in-flight or completed prefetch for [from], once. */
     suspend fun consume(from: Int): TimetableExtraData? {
         val e = current ?: return null
-        if (e.from != from) return null
         current = null
+        if (e.from != from) return null
         return e.deferred.await()
     }
 

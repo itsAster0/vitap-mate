@@ -78,13 +78,31 @@ fun WeekStrip(dates: List<Int>, today: Int, selectedDay: Int, position: () -> Fl
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(formatDay(date, "EEE"), style = MaterialTheme.typography.labelMedium, color = label)
-                Spacer(Modifier.height(2.dp))
-                Text("${dayOfMonth(date)}", style = MaterialTheme.typography.titleMediumEmphasized.nums(), color = number)
-                Spacer(Modifier.height(3.dp))
-                Row(Modifier.height(4.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    repeat(count.coerceAtMost(5)) { Box(Modifier.size(4.dp).background(lerp(scheme.onSurfaceVariant, scheme.onPrimary, covered), CircleShape)) }
-                    if (exam) Box(Modifier.size(4.dp).background(AppTheme.tones.warning.base, CircleShape))
-                }
+                Text("${dayOfMonth(date)}", Modifier.padding(top = 2.dp), style = MaterialTheme.typography.titleMediumEmphasized.nums(), color = number)
+                val dotColor = lerp(scheme.onSurfaceVariant, scheme.onPrimary, covered)
+                val examColor = AppTheme.tones.warning.base
+                val dots = count.coerceAtMost(5)
+                Spacer(
+                    Modifier
+                        .padding(top = 3.dp)
+                        .fillMaxWidth()
+                        .height(4.dp)
+                        .drawBehind {
+                            val total = dots + if (exam) 1 else 0
+                            if (total == 0) return@drawBehind
+                            val d = 4.dp.toPx()
+                            val gap = 2.dp.toPx()
+                            val r = d / 2f
+                            val startX = (size.width - (total * d + (total - 1) * gap)) / 2f
+                            val cy = size.height / 2f
+                            for (i in 0 until dots) {
+                                drawCircle(dotColor, r, Offset(startX + i * (d + gap) + r, cy))
+                            }
+                            if (exam) {
+                                drawCircle(examColor, r, Offset(startX + dots * (d + gap) + r, cy))
+                            }
+                        },
+                )
             }
         }
     }

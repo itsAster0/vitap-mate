@@ -13,6 +13,7 @@ use std::sync::{Arc, PoisonError};
 
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
+use serde_json::value::RawValue;
 use serde_json::{Value, json};
 use tracing::{info, warn};
 
@@ -38,6 +39,14 @@ struct Bundle {
     schema: u32,
     /// Each page's data, as the server route answers it, by [`key`].
     pages: BTreeMap<String, Value>,
+}
+
+/// Compact read-only form of [`Bundle`] keeping each page as a raw JSON slice instead of a
+/// materialized [`serde_json::Value`] tree, cached in [`crate::store::decoded::Decoded`].
+#[derive(Default, Deserialize)]
+struct RawBundle {
+    #[serde(default)]
+    pages: BTreeMap<String, Box<RawValue>>,
 }
 
 /// `name`, `name@semester`, then `?key=value&…` for the arguments, in the caller's order.
@@ -152,21 +161,29 @@ impl Core {
         if !is(&slot.read().await.account) {
             return None;
         }
-        let mut bundle = self.read::<Bundle>(FILE).unwrap_or_default();
+        let bundle = self
+            .shared
+            .decoded
+            .read_arc(&*self.shared.fs, &self.at(FILE), |bytes| {
+                serde_json::from_slice::<RawBundle>(bytes).ok()
+            });
         let wanted = key(name, semester, args);
         let base = key(name, semester, &[]);
-        let found = bundle.pages.remove(&wanted).or_else(|| {
-            let (_, page) = bundle
-                .pages
-                .into_iter()
-                .find(|(key, _)| *key == base || key.starts_with(&format!("{base}?")))?;
-            Some(page)
+        let found = bundle.as_ref().and_then(|bundle| {
+            bundle.pages.get(&wanted).or_else(|| {
+                let prefix = format!("{base}?");
+                bundle
+                    .pages
+                    .iter()
+                    .find(|(key, _)| **key == base || key.starts_with(&prefix))
+                    .map(|(_, page)| page)
+            })
         });
         info!(page = wanted.as_str(), found = found.is_some(), "demo page");
         Some(
             found
                 .ok_or_else(unavailable)
-                .and_then(|page| serde_json::from_value(page).map_err(|_| unavailable())),
+                .and_then(|raw| serde_json::from_str(raw.get()).map_err(|_| unavailable())),
         )
     }
 

@@ -767,6 +767,7 @@ private object Native {
     @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core10ws_on_open(`receiver`: Long, id: Long): Unit
     @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core10ws_on_text(`receiver`: Long, id: Long, text: java.nio.ByteBuffer, __boltffi_text_len: Int): Unit
     @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core12ws_on_closed(`receiver`: Long, id: Long, reason: java.nio.ByteBuffer, __boltffi_reason_len: Int): Unit
+    @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core11trim_memory(`receiver`: Long): Unit
     @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core19semester_read_cache(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int): ByteArray?
     @JvmStatic external fun boltffi_method_class_9vmate_ffi4Core16semester_refresh(`receiver`: Long, flow: java.nio.ByteBuffer, __boltffi_flow_len: Int, trigger: java.nio.ByteBuffer, __boltffi_trigger_len: Int): Long
     @JvmStatic external fun boltffi_async_method_class_9vmate_ffi4Core16semester_refresh_poll(handle: Long, callback_data: Long): Byte
@@ -23183,6 +23184,10 @@ class Core internal constructor(private val __boltffi_handle: java.util.concurre
         } finally {
             __boltffi_reason_wire.close()
         }
+    }
+
+    fun trimMemory() {
+        Native.boltffi_method_class_9vmate_ffi4Core11trim_memory(this.boltffiHandle())
     }
 
     fun semesterReadCache(flow: String): SemesterState {

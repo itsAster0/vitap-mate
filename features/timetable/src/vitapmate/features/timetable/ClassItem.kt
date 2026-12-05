@@ -49,6 +49,8 @@ fun ClassItem(
     last: Boolean,
     h24: Boolean,
     onOpen: () -> Unit,
+    gapAfter: Boolean = false,
+    timeWidth: Dp = timeColumnWidth(h24),
 ) {
     val scheme = MaterialTheme.colorScheme
     val tones = AppTheme.tones
@@ -57,28 +59,29 @@ fun ClassItem(
     val text = if (muted) scheme.onSurfaceVariant else scheme.onSurface
     val tone = if (labFat) tones.warning else if (slot.kind == ClassKind.LAB) tones.lab else tones.accentTone
     val rail = if (state == ClassState.Done) tones.accent else scheme.outlineVariant
-    val timeWidth = timeColumnWidth(h24)
-    val through by animateFloatAsState(
-        if (live && minuteNow != null && slot.end > slot.start) ((minuteNow - slot.start).toFloat() / (slot.end - slot.start)).coerceIn(0f, 1f) else 0f,
-        MaterialTheme.motionScheme.slowSpatialSpec(),
-    )
+    val through = if (live && minuteNow != null && slot.end > slot.start) {
+        animateFloatAsState(
+            ((minuteNow - slot.start).toFloat() / (slot.end - slot.start)).coerceIn(0f, 1f),
+            MaterialTheme.motionScheme.slowSpatialSpec(),
+        ).value
+    } else 0f
     val liveFill = tones.accentTone.subtle
     val liveProgress = tones.accent.copy(alpha = 0.16f)
     Row(
-        Modifier.drawBehind {
-            val top = if (first) NodeCentre.toPx() else 0f
-            val bottom = if (last) NodeCentre.toPx() else size.height + ListItemDefaults.SegmentedGap.toPx()
-            drawRect(rail, Offset((timeWidth + RailGap + RailX).toPx() - 1.dp.toPx(), top), Size(2.dp.toPx(), bottom - top))
-        },
+        Modifier
+            .drawBehind {
+                val top = if (first) NodeCentre.toPx() else 0f
+                val bottom = if (last) NodeCentre.toPx() else size.height
+                drawRect(rail, Offset((timeWidth + RailGap + RailX).toPx() - 1.dp.toPx(), top), Size(2.dp.toPx(), bottom - top))
+            }
+            .then(if (gapAfter) Modifier.padding(bottom = ListItemDefaults.SegmentedGap) else Modifier),
     ) {
         Column(Modifier.width(timeWidth).padding(top = NodeTop)) {
             Text(clock(slot.start, h24), Modifier.fitDown(), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelLargeEmphasized.nums(), color = text)
             Text(clock(slot.end, h24), Modifier.fitDown(), maxLines = 1, softWrap = false, style = MaterialTheme.typography.bodySmall.nums(), color = scheme.onSurfaceVariant)
             Countdown(state, slot, minuteNow, showPosted)
         }
-        Spacer(Modifier.width(RailGap))
-        Box(Modifier.width(Rail).padding(top = NodeTop)) { Node(state) }
-        Spacer(Modifier.width(6.dp))
+        Node(state, Modifier.padding(start = RailGap, top = NodeTop, end = Rail - NodeSize + 6.dp))
         SegmentedListItem(
             onClick = onOpen,
             shapes = shapes,
@@ -140,9 +143,13 @@ private fun RoomBadge(room: String, block: String, tone: Tone, live: Boolean, mu
     }
 }
 
+private class NodeLatch(var last: ClassState) {
+    var transitioned = false
+}
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun Node(state: ClassState) {
+private fun Node(state: ClassState, modifier: Modifier = Modifier) {
     val accent = AppTheme.tones.accent
     val onAccent = AppTheme.tones.onAccent
     val surface = MaterialTheme.colorScheme.surface
@@ -150,19 +157,23 @@ private fun Node(state: ClassState) {
     val ping = if (state == ClassState.Now) {
         rememberInfiniteTransition("now").animateFloat(0f, 1f, infiniteRepeatable(tween(Motion.PULSE, easing = EaseOutQuint), RepeatMode.Restart), "ping").value
     } else 0f
-    val pop = remember { Animatable(1f) }
-    val last = remember { arrayOf(state) }
-    val spring = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
-    LaunchedEffect(state) {
-        if (state == last[0]) return@LaunchedEffect
-        last[0] = state
-        pop.snapTo(0.4f)
-        pop.animateTo(1f, spring)
-    }
+    val latch = remember { NodeLatch(state) }
+    if (state != latch.last) latch.transitioned = true
+    val scaleMod = if (latch.transitioned) {
+        val pop = remember { Animatable(1f) }
+        val spring = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
+        LaunchedEffect(state) {
+            if (state == latch.last) return@LaunchedEffect
+            latch.last = state
+            pop.snapTo(0.4f)
+            pop.animateTo(1f, spring)
+        }
+        Modifier.graphicsLayer { scaleX = pop.value; scaleY = pop.value }
+    } else Modifier
     Box(
-        Modifier
+        modifier
             .size(NodeSize)
-            .graphicsLayer { scaleX = pop.value; scaleY = pop.value }
+            .then(scaleMod)
             .then(if (state == ClassState.Now) Modifier.semantics { contentDescription = "Now" } else Modifier)
             .drawBehind {
                 val r = size.minDimension / 2

@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import com.google.firebase.FirebaseApp
 import com.google.firebase.messaging.FirebaseMessaging
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
@@ -51,6 +52,11 @@ import vitapmate.ui.showToast
  * Log src `push`.
  */
 class PushService : FirebaseMessagingService() {
+    override fun onCreate() {
+        Push.ensureFirebase(applicationContext)
+        super.onCreate()
+    }
+
     // Deprecated in firebase-messaging 26 for register()/onRegistered, but that doesn't hand
     // back the token on later starts; these still work.
     @Deprecated("FCM 26")
@@ -84,11 +90,35 @@ class PushService : FirebaseMessagingService() {
 }
 
 object Push {
-    /** Sends the current token once the app has started (FCM may not call [PushService.onNewToken] again). */
+    private val firebaseReady = AtomicBoolean(false)
+    private val tokenStarted = AtomicBoolean(false)
+
+    internal fun ensureFirebase(context: Context): Boolean {
+        if (firebaseReady.get()) return true
+        return runCatching {
+            val app = context.applicationContext
+            if (FirebaseApp.getApps(app).isEmpty()) FirebaseApp.initializeApp(app)
+            firebaseReady.set(true)
+            true
+        }.getOrElse {
+            Log.warn("push", "no firebase: ${it::class.simpleName}")
+            false
+        }
+    }
+
+    /** Sends the current token once a server identity exists (FCM may not call [PushService.onNewToken] again). */
     @Suppress("DEPRECATION")
-    fun start() {
+    fun start(context: Context) {
+        if (!tokenStarted.compareAndSet(false, true)) return
+        if (!ensureFirebase(context)) {
+            tokenStarted.set(false)
+            return
+        }
         runCatching { FirebaseMessaging.getInstance().token.addOnSuccessListener { send(it) } }
-            .onFailure { Log.warn("push", "no firebase: ${it::class.simpleName}") }
+            .onFailure {
+                tokenStarted.set(false)
+                Log.warn("push", "no firebase: ${it::class.simpleName}")
+            }
     }
 
     /**
@@ -151,6 +181,7 @@ object Push {
             while (true) {
                 // No core, no identity ever: nothing to follow until the app leaves the screen.
                 if (attempt { AppCore.await().waitServerIdentity(f) }.isFailure) awaitCancellation()
+                offMain("push", "start", f) { start(context) }
                 var followed = false
                 Live.changes(LiveTopic.SESSION_REQUESTS).collect {
                     followed = true

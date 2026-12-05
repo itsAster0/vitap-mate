@@ -12,7 +12,6 @@ dependencies:
   # Material3 by its Maven coordinates (Android only): the toolchain can't tell which
   # `$compose.material3` goes with Compose 1.13.0-rc01, and 1.5.0 stable is what the app uses.
   - androidx.compose.material3:material3-android:1.5.0: exported
-  - $compose.components.resources
   - androidx.core:core-ktx:1.19.1: exported
   - com.composables:icons-lucide-cmp:2.2.1: exported
   # The Photo Picker for the avatar (already the app's; no storage permission).

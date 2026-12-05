@@ -1289,6 +1289,18 @@ impl Core {
         let semester = self.semester_of(semester).ok()?;
         self.read_kept(&format!("{PAGES}/{semester}/{file}"))
     }
+
+    /// Drops evictable in-memory caches (`Decoded` JSON copies and cached change inbox) when the
+    /// host OS signals memory pressure or backgrounding. Disk caches remain untouched.
+    pub fn trim_memory(&self) {
+        self.shared.decoded.clear();
+        *self
+            .shared
+            .locks
+            .changes
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = None;
+    }
 }
 
 impl Shared {

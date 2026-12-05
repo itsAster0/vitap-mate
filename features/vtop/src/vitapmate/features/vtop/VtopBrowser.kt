@@ -33,6 +33,7 @@ import kotlinx.coroutines.withContext
 import vitapmate.core.WebSession
 import vitapmate.data.AppScope
 import vitapmate.data.Docs
+import vitapmate.data.VtopCookies
 import vitapmate.data.attempt
 import vitapmate.observability.Log
 import vitapmate.ui.ToastTone
@@ -160,6 +161,7 @@ internal class VtopBrowser(
     }
 
     fun destroy() {
+        startUrl?.let(VtopCookies::syncFromWebView)
         view?.destroy()
         view = null
         hasContent = false
@@ -175,6 +177,8 @@ internal class VtopBrowser(
 
     fun open(session: WebSession) {
         startUrl = session.startUrl
+        // Push the lightweight jar's session into WebView's CookieManager lazily on first open.
+        VtopCookies.syncToWebView(session.startUrl)
         // Signed in again: back to the page shown, not Home.
         reopen = page
         home(reload = true)
@@ -441,6 +445,7 @@ internal class VtopBrowser(
             hasContent = true
             val uri = Uri.parse(url)
             if (!isVtop(uri)) return
+            VtopCookies.syncFromWebView(url)
             val path = uri.path.orEmpty()
             val files = assets?.summary().orEmpty()
             if (path.startsWith("/vtop/login")) {

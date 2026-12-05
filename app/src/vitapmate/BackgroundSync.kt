@@ -20,6 +20,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import java.io.File
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.Dispatchers
@@ -59,13 +60,17 @@ object BackgroundSync {
 
     fun available(): Boolean = OtpAutofill.state.backgroundSyncAvailable()
 
+    private fun hasWorkDb(context: Context): Boolean =
+        File(context.noBackupFilesDir, "androidx.work.workdb").exists()
+
     fun apply(context: Context) {
-        val work = WorkManager.getInstance(context)
         val settings = AppStore.flow.value.settings
         if (!settings.backgroundSync) {
-            work.cancelUniqueWork(WORK)
+            // Avoid waking WorkManager + Room + SQLite on cold starts when background sync was never enabled.
+            if (hasWorkDb(context)) WorkManager.getInstance(context).cancelUniqueWork(WORK)
             return
         }
+        val work = WorkManager.getInstance(context)
         val hours = settings.syncHours.toLong()
         val request = PeriodicWorkRequestBuilder<SyncWorker>(hours, TimeUnit.HOURS)
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
@@ -75,6 +80,7 @@ object BackgroundSync {
     }
 
     suspend fun nextRunAt(context: Context): Long? = withContext(Dispatchers.IO) {
+        if (!AppStore.flow.value.settings.backgroundSync && !hasWorkDb(context)) return@withContext null
         // The Flow, not the ListenableFuture: Guava (with AppFunctions) hides that class from the compiler.
         WorkManager.getInstance(context).getWorkInfosForUniqueWorkFlow(WORK).first()
             .firstOrNull { !it.state.isFinished }?.nextScheduleTimeMillis?.takeIf { it in 1 until Long.MAX_VALUE }

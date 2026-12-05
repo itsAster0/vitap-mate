@@ -114,14 +114,14 @@ App logic is split into three layered crates:
 | --- | --- |
 | `lib.rs` | `Core`, `Shared`, the session slot and generic `fetch`/`page`/`read_page` |
 | `host.rs` | the 4 coarse host ports (`NetPort`, `CookiePort`, `SecretPort`, `SystemPort`) and `WsHub` (routing `u64` WebSocket handles to `convex-client`) |
-| `runtime.rs` | instance-owned `async_executor::Executor` (over the 6 direct crates `async-channel`, `async-executor`, `async-io`, `async-lock`, `blocking`, `futures-lite`), `Clock` (`ManualClock` in tests, `CoreVtopClock` bridging `vtop_client::VtopClock`), and 0-thread `Runtime::simulated` for deterministic simulation |
+| `runtime.rs` | instance-owned `async_executor::Executor` (over `async-channel`, `async-executor`, `async-lock`, `futures-lite`, and a lazy condvar-backed `SystemTimer` — no `async-io` or `blocking`), `Clock` (`ManualClock` in tests, `CoreVtopClock` bridging `vtop_client::VtopClock`), and 0-thread `Runtime::simulated` for deterministic simulation |
 | `session.rs`, `teardown.rs` | sign-in, OTP prompt, re-login, sign-out, `AppPhase` and student teardown |
 | `shell.rs` | `ShellHub`, pushing coalesced `ShellView` snapshots (including `docs`, `gmail`, `forwarding`) in version order via `Core::watch_shell` |
 | `otp/` | cohesive OTP subsystem: `mod.rs` (shell prompt), `entry.rs` (OTP entry state), `autofill.rs` (Rust auto-fill solver) |
 | `sync/` | cohesive scheduling & sync subsystem behind `PageFetcher`: `mod.rs`, delta-aware `watch.rs` (`PageWatch`, `ROWS`, pushing `PageSnapshot { status, content: Option<PageContent> }`), `flight.rs` (fetch queue), `sweep.rs` (open-app sweep), `freshness.rs`, `activity.rs`, `health.rs`, `tries.rs` |
 | `pages/` | one file per feature (`attendance.rs`, `timetable.rs`, `marks.rs`, `exams.rs`, `outing.rs`, ...) plus `changes.rs`, `gmail.rs`, `biometric_job.rs`, `wrapped.rs` |
 | `remote/` | `backend.rs` (+ `backend/{rpc,auth,identity,live}.rs` over `convex-client`), `edge.rs`, `route.rs`, `plugins.rs` (`IdentityProver` / `BurnProver` under feature `proof`), `consent.rs`, `regno.rs`, `account_proof.rs`, `keys.rs`, `handover.rs`, `forwarding.rs`, `server.rs` |
-| `store.rs` (+ `store/`) | `fs.rs` (`FileSystem` port: `RealFs` in production, `InMemoryFs` with power-loss crash and `ENOSPC` fault injection in tests), sole crash-safe atomic write (`write_atomic`), JSON file I/O, `account.rs`, `decoded.rs` (4 MB LRU decoded copies) and `cookies.rs` (shared cookie store) |
+| `store.rs` (+ `store/`) | `fs.rs` (`FileSystem` port: `RealFs` in production, `InMemoryFs` with power-loss crash and `ENOSPC` fault injection in tests), sole crash-safe atomic write (`write_atomic`), JSON file I/O, `account.rs`, `decoded.rs` (1 MiB LRU decoded copies, cleared on `Core::trim_memory`) and `cookies.rs` (shared cookie store) |
 | top level | `transport.rs`, `device.rs`, `dev.rs`, `demo.rs`, `docs.rs`, `gmail.rs`, `guides.rs`, `mess_menu.rs`, `now.rs`, `settings.rs`, `semester_choice.rs`, `assistant.rs`, `inspector.rs`, `events.rs`, `obs.rs` (OS-neutral `tracing` + `LogSink`), `vtop_recent.rs`, `web.rs`, `macros.rs` (`signed_in!`) |
 
 - **`vmate-ffi`** — thin BoltFFI 0.32.1 `staticlib` (`crate-type = ["staticlib"]`,
@@ -155,8 +155,9 @@ without full LTO or `-Zbuild-std`.
   copy is used only while the file's length, modified time and inode are
   what they were when it was read; a write drops it, and sign-out,
   another student, Developer's clears and a forgotten pick drop what they
-  remove. At most 4 MB of JSON is kept per core (on `Shared`, so a core's
-  budget and clears are its own), the least recently used going first.
+  remove. At most 1 MiB of JSON is kept per core (on `Shared`, so a core's
+  budget and clears are its own), the least recently used going first, and
+  `Core::trim_memory` drops them under OS background memory trim.
 - **Route policy** (`vmate-domain/src/policy/route_plan.rs`). Which phone route
   (`Direct` or `Proxy`) to try and the 5-minute skip after a failure are pure:
   no I/O and no clock, the caller passes `now`. `StoredRoute` maps legacy
@@ -205,12 +206,14 @@ feature screen → rememberPage (core) → Core (BoltFFI, JNI) → vmate-core �
   WebSockets, passing sockets across FFI as opaque `u64` handle IDs (`WsHub` receives
   Convex events through `Core::ws_on_open`, `ws_on_text`, `ws_on_closed`). The server
   builds `vtop-client` with its `reqwest` feature. The app build has no `tokio`: BoltFFI's
-  async calls run on Kotlin's polling, `vmate-core` runs background tasks on its direct
-  `async-executor`, `async-io`, `async-channel`, `async-lock`, `blocking`, and `futures-lite`
+  async calls run on Kotlin's polling, `vmate-core` runs background tasks on its
+  `async-executor`, `async-channel`, `async-lock`, `futures-lite`, and lazy `SystemTimer`
   runtime stack, and `vtop_client::sync` provides `async_lock::RwLock` and the timer wheel
   the client needs. Downloads go straight to a file.
-- **Cookies.** Rust's `CookieStore` reads and writes Android's `CookieManager`
-  through `CookiePort` (`VtopCookies.kt`), so the web view and Rust share one session.
+- **Cookies.** Rust's `CookieStore` reads and writes a lightweight persisted cookie jar
+  through `CookiePort` (`VtopCookies.kt`), syncing lazily to and from Android's
+  `CookieManager` only when the in-app VTOP WebView opens so routine VTOP traffic never
+  loads Chromium.
 - **Routes** (`vmate-core/src/remote/route.rs`, Settings → Connection). Two routes exist
   on the phone: `Direct` sends straight to VTOP; `Proxy` swaps VTOP's origin for the
   `proxy/` Worker's URL (from Convex's `proxy:info`, cached in `proxy.json` for 6 hours)

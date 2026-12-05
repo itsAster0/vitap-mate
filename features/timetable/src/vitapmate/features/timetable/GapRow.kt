@@ -13,6 +13,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.Coffee
 import com.composables.icons.lucide.Lucide
@@ -23,12 +24,19 @@ import vitapmate.ui.nums
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun GapRow(previousEnd: Int, nextStart: Int, isNow: Boolean, done: Boolean, minuteNow: Int, h24: Boolean) {
+fun GapRow(
+    previousEnd: Int,
+    nextStart: Int,
+    isNow: Boolean,
+    done: Boolean,
+    minuteNow: Int,
+    h24: Boolean,
+    timeWidth: Dp = timeColumnWidth(h24),
+) {
     val scheme = MaterialTheme.colorScheme
     val color = if (isNow) scheme.primary else scheme.onSurfaceVariant
     val rail = if (done) AppTheme.tones.accent else scheme.outlineVariant
     val length = if (isNow) "${compactMinutes(nextStart - minuteNow)} left" else compactMinutes(nextStart - previousEnd)
-    val timeWidth = timeColumnWidth(h24)
     Row(
         Modifier
             .fillMaxWidth()

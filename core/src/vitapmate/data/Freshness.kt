@@ -3,10 +3,12 @@ package vitapmate.data
 import android.os.Handler
 import android.os.Looper
 import androidx.compose.runtime.*
-import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.launch
 import vitapmate.observability.Log
 import vitapmate.observability.flow
 
@@ -29,8 +31,9 @@ object Foreground {
 
     val shownFlow: StateFlow<Boolean> = shownNow
 
-    /** One thread, so Rust hears starts and stops in order, after the core is up. */
-    private val toRust = Executors.newSingleThreadExecutor { Thread(it, "app-shown").apply { isDaemon = true } }
+    /** Ordered channel drained by one IO coroutine, so Rust hears starts and stops in order without a dedicated thread. */
+    private val events = Channel<Boolean>(Channel.UNLIMITED)
+    private val draining = AtomicBoolean(false)
     private val main by lazy { Handler(Looper.getMainLooper()) }
 
     fun started() {
@@ -45,9 +48,16 @@ object Foreground {
         tell(false)
     }
 
-    private fun tell(on: Boolean) = toRust.execute {
-        runCatching { runBlocking { flow("app.shown") { f -> AppCore.await().run { appShown(f, on); resumes() } } } }
-            .onSuccess { n -> main.post { resumes = n.toInt() } }
-            .onFailure { Log.warn("app", "app_shown not told: ${it::class.simpleName}") }
+    private fun tell(on: Boolean) {
+        events.trySend(on)
+        if (draining.compareAndSet(false, true)) {
+            AppScope.launch(Dispatchers.IO) {
+                for (shown in events) {
+                    runCatching { flow("app.shown") { f -> AppCore.await().run { appShown(f, shown); resumes() } } }
+                        .onSuccess { n -> main.post { resumes = n.toInt() } }
+                        .onFailure { Log.warn("app", "app_shown not told: ${it::class.simpleName}") }
+                }
+            }
+        }
     }
 }

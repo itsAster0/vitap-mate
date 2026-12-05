@@ -24,7 +24,7 @@ boltffi = "0.32.1"
 # BoltFFI's foreign async traits (NetPort) need it.
 async-trait = "0.1"
 # For FutureExt::catch_unwind on async FFI exports.
-futures = "0.3"
+futures = { version = "0.3", default-features = false, features = ["std"] }
 
 [target.'cfg(target_os = "android")'.dependencies]
 android_log-sys = "0.3"

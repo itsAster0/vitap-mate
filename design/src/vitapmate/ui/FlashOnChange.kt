@@ -9,16 +9,19 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 
+private class FlashLatch(var last: Any?) {
+    var active = false
+}
+
 @Composable
 fun Modifier.flashOnChange(key: Any?, shape: Shape, color: Color = MaterialTheme.colorScheme.primary): Modifier {
-    val last = remember { arrayOf(key) }
-    var active by remember { mutableStateOf(false) }
-    if (key != last[0]) active = true
-    if (!active) return this
+    val latch = remember { FlashLatch(key) }
+    if (key != latch.last) latch.active = true
+    if (!latch.active) return this
     val glow = remember { Animatable(0f) }
     LaunchedEffect(key) {
-        if (key == last[0]) return@LaunchedEffect
-        last[0] = key
+        if (key == latch.last) return@LaunchedEffect
+        latch.last = key
         glow.animateTo(1f, tween(Motion.MEDIUM))
         glow.animateTo(0f, tween(Motion.LINGER, easing = EaseOut))
     }

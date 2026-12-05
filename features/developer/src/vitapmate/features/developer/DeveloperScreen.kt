@@ -39,6 +39,7 @@ import vitapmate.data.AppScope
 import vitapmate.data.OtpPrompt
 import vitapmate.data.SemesterChoice
 import vitapmate.data.Settings
+import vitapmate.data.VtopCookies
 import vitapmate.data.accountVersion
 import vitapmate.data.attempt
 import vitapmate.data.coreFlow
@@ -123,13 +124,8 @@ fun DeveloperScreen(host: DeveloperHost) {
             SettingAction.CLEAR_SESSION -> scope.launch {
                 if (OtpPrompt.pending) OtpPrompt.cancel()
                 dev("dev.clear_session") { c, f -> c.devAction(f, DevAction.ClearSession) }?.let {
-                    // The web view's cookies are the same session's.
-                    offMain("ui.dev", "web view cookies") {
-                        android.webkit.CookieManager.getInstance().apply {
-                            removeAllCookies(null)
-                            flush()
-                        }
-                    }
+                    // Clears lightweight VTOP cookies and WebView cookies only if WebView was opened.
+                    offMain("ui.dev", "web view cookies") { VtopCookies.clear() }
                     showToast("Session cleared", "The next fetch signs in again.")
                 } ?: showToast("Action failed", "See flow dev.clear_session in the Inspector.", tone = ToastTone.Error)
             }

@@ -33,9 +33,13 @@ val LocalPageVisible = compositionLocalOf { true }
 internal data class PageCacheKey(val page: PageId, val item: String, val semester: String?)
 internal data class CachedPage(val data: Any, val updatedAt: Long)
 
-/** Process-local memory mirror of Ready pages so revisits open directly in [PageState.Ready]. */
+/** Bounded process-local LRU mirror of Ready pages so revisits open directly in [PageState.Ready]. */
 internal object PageMemoryCache {
-    private val entries = HashMap<PageCacheKey, CachedPage>()
+    private const val MAX_ENTRIES = 12
+    private val entries = object : LinkedHashMap<PageCacheKey, CachedPage>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<PageCacheKey, CachedPage>?): Boolean =
+            size > MAX_ENTRIES
+    }
 
     @Synchronized
     fun get(key: PageCacheKey): CachedPage? = entries[key]

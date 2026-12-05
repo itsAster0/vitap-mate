@@ -19,14 +19,12 @@ vtop-client = { path = "../vtop-client" }
 vmate-shared = { path = "../vmate-shared" }
 # The account proof's prover; it runs on any executor, so no tokio here either.
 vtop-proof = { path = "../vtop-proof", optional = true }
-futures = "0.3"
-# Direct smol sub-crates (runtime.rs): executor, timer, channels, locks, blocking pool and
-# futures helpers without pulling unused async-net, async-fs, async-process or async-signal.
+futures = { version = "0.3", default-features = false, features = ["std"] }
+# Minimal runtime sub-crates (runtime.rs): executor, channels, locks and futures helpers
+# without pulling async-io/polling/socket2/blocking thread pools into the Android .so.
 async-channel = "2"
 async-executor = "1"
-async-io = "2"
 async-lock = "3"
-blocking = "1"
 futures-lite = "2"
 async-trait = "0.1"
 serde = { workspace = true }

@@ -5,11 +5,11 @@ import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
-import android.webkit.CookieManager
 import java.security.KeyStore
 import vitapmate.core.SystemPort
 import vitapmate.core.PlatformCleanup
 import vitapmate.core.ProofConnectivity
+import vitapmate.data.VtopCookies
 import vitapmate.observability.Log
 
 /**
@@ -58,12 +58,8 @@ class AndroidSystemPort(
     override fun onPlatformCleanup(kind: PlatformCleanup) {
         when (kind) {
             PlatformCleanup.CLEAR_WEB_VIEW_COOKIES -> {
-                runCatching {
-                    CookieManager.getInstance().apply {
-                        removeAllCookies(null)
-                        flush()
-                    }
-                }.onFailure { Log.warn("host", "web view cookies not cleared: ${it::class.simpleName}") }
+                // Clears VtopCookies and only touches Chromium's CookieManager if WebView was opened.
+                VtopCookies.clear()
             }
             else -> runCatching { onCleanup(kind) }
                 .onFailure { Log.warn("host", "platform cleanup $kind failed: ${it::class.simpleName}") }

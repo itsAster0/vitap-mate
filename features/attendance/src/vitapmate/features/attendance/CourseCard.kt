@@ -18,6 +18,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import androidx.graphics.shapes.Morph
+import androidx.graphics.shapes.RoundedPolygon
+import androidx.graphics.shapes.toPath as toAndroidPath
 import com.composables.icons.lucide.Ban
 import com.composables.icons.lucide.Info
 import com.composables.icons.lucide.Lucide
@@ -86,12 +88,10 @@ internal fun CourseCard(
             },
         shape = shape,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(horizontalArrangement = Arrangement.spacedBy(Space.md), verticalAlignment = Alignment.CenterVertically) {
             StandingBadge(standing, percentLabel, tone)
-            Spacer(Modifier.width(Space.md))
-            Column(Modifier.weight(1f)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
                 Text(name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Spacer(Modifier.height(Space.xs))
                 Row(horizontalArrangement = Arrangement.spacedBy(Space.sm), verticalAlignment = Alignment.CenterVertically) {
                     KindChip(course.isLab)
                     Text(course.code, style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant, maxLines = 1)
@@ -119,10 +119,10 @@ internal fun CourseCard(
         debarLine?.let {
             Row(
                 Modifier.padding(top = Space.md).fillMaxWidth().background(tone.subtle, Corners.tile).padding(horizontal = Space.md, vertical = 9.dp),
+                horizontalArrangement = Arrangement.spacedBy(Space.sm),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(if (course.debarred) Lucide.Ban else Lucide.Info, null, Modifier.size(16.dp), tint = tone.base)
-                Spacer(Modifier.width(Space.sm))
                 Text(it, style = MaterialTheme.typography.labelLarge.nums(), color = tone.onSubtle, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
@@ -146,6 +146,10 @@ private fun AdvicePill(label: String, tone: Tone, solid: Boolean = false) {
     }
 }
 
+private class BadgeLatch(val polygon: RoundedPolygon, val label: String, val solid: Boolean) {
+    var animated = false
+}
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun StandingBadge(standing: Standing, label: String, tone: Tone) {
@@ -155,31 +159,48 @@ private fun StandingBadge(standing: Standing, label: String, tone: Tone) {
         Standing.Below, Standing.Debarred -> MaterialShapes.Burst
         Standing.NoClasses -> MaterialShapes.Circle
     }
-    var morph by remember { mutableStateOf(Morph(polygon, polygon)) }
-    var shown by remember { mutableStateOf(polygon) }
-    val progress = remember { Animatable(1f) }
-    val spec = MaterialTheme.motionScheme.slowSpatialSpec<Float>()
-    LaunchedEffect(polygon) {
-        if (polygon == shown) return@LaunchedEffect
-        morph = Morph(shown, polygon)
-        shown = polygon
-        progress.snapTo(0f)
-        progress.animateTo(1f, spec)
-    }
-    val turn = remember { Animatable(0f) }
-    val lastLabel = remember { arrayOf(label) }
-    LaunchedEffect(label) {
-        if (label == lastLabel[0]) return@LaunchedEffect
-        lastLabel[0] = label
-        if (polygon != MaterialShapes.Cookie9Sided) return@LaunchedEffect
-        turn.snapTo(-COOKIE_LOBE)
-        turn.animateTo(0f, spec)
-    }
     val solid = standing == Standing.Debarred
-    val fill by animateColorAsState(if (solid) tone.base else tone.subtle, MaterialTheme.motionScheme.slowEffectsSpec())
-    val ink by animateColorAsState(if (solid) AppTheme.colors.card else tone.onSubtle, MaterialTheme.motionScheme.slowEffectsSpec())
-    Box(
-        Modifier.size(62.dp).drawWithCache {
+    val targetFill = if (solid) tone.base else tone.subtle
+    val targetInk = if (solid) AppTheme.colors.card else tone.onSubtle
+    val latch = remember { BadgeLatch(polygon, label, solid) }
+    if (polygon != latch.polygon || label != latch.label || solid != latch.solid) latch.animated = true
+    val fill: Color
+    val ink: Color
+    val badgeModifier: Modifier
+    if (!latch.animated) {
+        fill = targetFill
+        ink = targetInk
+        badgeModifier = Modifier.size(62.dp).drawWithCache {
+            val path = polygon.toAndroidPath().asComposePath().apply {
+                transform(Matrix().apply { scale(size.width, size.height) })
+                translate(size.center - getBounds().center)
+            }
+            onDrawBehind { drawPath(path, fill) }
+        }
+    } else {
+        var morph by remember { mutableStateOf(Morph(latch.polygon, latch.polygon)) }
+        var shown by remember { mutableStateOf(latch.polygon) }
+        val progress = remember { Animatable(1f) }
+        val spec = MaterialTheme.motionScheme.slowSpatialSpec<Float>()
+        LaunchedEffect(polygon) {
+            if (polygon == shown) return@LaunchedEffect
+            morph = Morph(shown, polygon)
+            shown = polygon
+            progress.snapTo(0f)
+            progress.animateTo(1f, spec)
+        }
+        val turn = remember { Animatable(0f) }
+        val lastLabel = remember { arrayOf(latch.label) }
+        LaunchedEffect(label) {
+            if (label == lastLabel[0]) return@LaunchedEffect
+            lastLabel[0] = label
+            if (polygon != MaterialShapes.Cookie9Sided) return@LaunchedEffect
+            turn.snapTo(-COOKIE_LOBE)
+            turn.animateTo(0f, spec)
+        }
+        fill = animateColorAsState(targetFill, MaterialTheme.motionScheme.slowEffectsSpec()).value
+        ink = animateColorAsState(targetInk, MaterialTheme.motionScheme.slowEffectsSpec()).value
+        badgeModifier = Modifier.size(62.dp).drawWithCache {
             val path = Path()
             val scale = Matrix().apply { scale(size.width, size.height) }
             onDrawBehind {
@@ -188,9 +209,9 @@ private fun StandingBadge(standing: Standing, label: String, tone: Tone) {
                 path.translate(size.center - path.getBounds().center)
                 rotate(turn.value) { drawPath(path, fill) }
             }
-        },
-        Alignment.Center,
-    ) {
+        }
+    }
+    Box(badgeModifier, Alignment.Center) {
         val style = MaterialTheme.typography.titleLargeEmphasized.nums(fontSize = if (label.length > 3) 16.sp else 19.sp, fontWeight = FontWeight.W800, letterSpacing = (-0.5).sp)
         RollingText(label, style = style, color = ink)
     }

@@ -6,6 +6,7 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.runtime.*
+import java.lang.ref.WeakReference
 import com.google.android.gms.tasks.Task
 import com.google.android.play.core.appupdate.AppUpdateInfo
 import com.google.android.play.core.appupdate.AppUpdateManager
@@ -60,10 +61,13 @@ object PlayUpdate {
     fun check(activity: Activity) {
         if (checked) return
         checked = true
+        val appContext = activity.applicationContext
+        val activityRef = WeakReference(activity)
         AppScope.launch {
-            val manager = offMain("app", "update manager") { AppUpdateManagerFactory.create(activity.applicationContext) }?.also { manager = it } ?: return@launch
+            val created = offMain("app", "update manager") { AppUpdateManagerFactory.create(appContext) } ?: return@launch
+            manager = created
             flow("app.update_check") { f ->
-                val info = fresh(manager, f)
+                val info = fresh(created, f)
                 val available = info?.updateAvailability() == UpdateAvailability.UPDATE_AVAILABLE
                 val priority = info?.updatePriority() ?: 0
                 val flexible = info?.isUpdateTypeAllowed(AppUpdateType.FLEXIBLE) == true
@@ -87,14 +91,18 @@ object PlayUpdate {
                         "immediate" to "$immediateOk", "status" to "${info?.installStatus()}", "level" to level.name.lowercase(),
                     ),
                 )
-                if (info == null || activity.isFinishing) return@flow
+                val host = activityRef.get()
+                if (info == null || level == Level.None || host == null || host.isFinishing) {
+                    if (level == Level.None) manager = null
+                    return@flow
+                }
                 when (level) {
                     Level.None -> {}
                     Level.Ready -> pill = UpdatePill.Ready
                     Level.Pill -> pill = UpdatePill.Available
                     Level.Block -> blocked = true
-                    Level.Flexible -> startFlexible(activity, manager, info, f)
-                    Level.Resume, Level.Immediate -> startImmediate(activity, manager, info, f)
+                    Level.Flexible -> startFlexible(host, created, info, f)
+                    Level.Resume, Level.Immediate -> startImmediate(host, created, info, f)
                 }
             }
         }

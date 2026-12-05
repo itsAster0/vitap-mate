@@ -99,7 +99,11 @@ private fun TimetableContent(tt: Timetable) {
         if (insights && Settings.current.autoRefresh && Histories.sync("timetable", tt.semesterId) { c, id -> c.staleAttendanceDetails(id, mondayOf(today), WINDOW) } > 0) histories++
     }
     val initialExtra = remember {
-        if (insights) TimetablePrefetch.peek(mondayOf(today))?.let { Extra(it.days, it.attendance) } else null
+        if (insights) TimetablePrefetch.takeIfReady(mondayOf(today))?.let { Extra(it.days, it.attendance) }
+        else {
+            TimetablePrefetch.clear()
+            null
+        }
     }
     var extra by remember { mutableStateOf(initialExtra) }
     var skipFirstExtraLoad by remember { mutableStateOf(initialExtra != null) }

@@ -32,6 +32,7 @@
     </intent>
   </queries>
   <application
+      android:name="vitapmate.VitapmateApp"
       android:label="Vitap Mate"
       android:icon="@mipmap/launcher_icon"
       android:enableOnBackInvokedCallback="true"
@@ -198,6 +199,22 @@
       </intent-filter>
       <meta-data android:name="android.service.quicksettings.TOGGLEABLE_TILE" android:value="true" />
     </service>
+    <!-- WorkManager initializes on demand via VitapmateApp (Configuration.Provider) so launches with background sync off never open workdb or start Room/SQLite. -->
+    <provider
+        android:name="androidx.startup.InitializationProvider"
+        android:authorities="${applicationId}.androidx-startup"
+        android:exported="false"
+        tools:node="merge">
+      <meta-data
+          android:name="androidx.work.WorkManagerInitializer"
+          android:value="androidx.startup"
+          tools:node="remove" />
+    </provider>
+    <!-- Firebase initializes lazily when a server identity exists or an FCM message arrives (Push.ensureFirebase). -->
+    <provider
+        android:name="com.google.firebase.provider.FirebaseInitProvider"
+        android:authorities="${applicationId}.firebaseinitprovider"
+        tools:node="remove" />
     <!-- Shares the log file from the Inspector (share sheet). -->
     <provider
         android:name="androidx.core.content.FileProvider"

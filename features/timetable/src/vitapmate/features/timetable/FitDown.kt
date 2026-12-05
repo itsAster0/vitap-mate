@@ -12,11 +12,15 @@ fun Modifier.fitDown(end: Boolean = false): Modifier = layout { measurable, cons
     val w = (p.width * scale).roundToInt()
     val h = (p.height * scale).roundToInt()
     layout(w, h) {
-        p.placeWithLayer(0, 0) {
-            scaleX = scale
-            scaleY = scale
-            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(if (end) 1f else 0f, 0f)
-            translationX = if (end) (w - p.width).toFloat() else 0f
+        if (scale >= 1f) {
+            p.placeRelative(0, 0)
+        } else {
+            p.placeWithLayer(0, 0) {
+                scaleX = scale
+                scaleY = scale
+                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(if (end) 1f else 0f, 0f)
+                translationX = if (end) (w - p.width).toFloat() else 0f
+            }
         }
     }
 }

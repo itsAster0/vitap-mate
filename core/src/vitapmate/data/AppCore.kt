@@ -105,6 +105,7 @@ object AppCore {
             runCatching {
                 // Cold-start .so load and settings.json stay off Main; legacy migrations wait until after Core::new.
                 Settings.load(app)
+                VtopCookies.init(app.filesDir)
                 val dir = app.filesDir.path
                 obsInit(app.cacheDir.path)
                 // Debuggable builds allow Developer server overrides; never enabled in release.
@@ -195,4 +196,15 @@ object AppCore {
 
     @OptIn(ExperimentalCoroutinesApi::class)
     fun ready(): Core? = if (core.isCompleted && !core.isCancelled) runCatching { core.getCompleted() }.getOrNull() else null
+
+    /** Drops non-essential in-memory page caches when Android signals memory pressure or backgrounding. */
+    fun trimMemory(background: Boolean) {
+        PageMemoryCache.clear()
+        TimetablePrefetch.clear()
+        if (background) {
+            ready()?.let { c ->
+                AppScope.launch(Dispatchers.IO) { runCatching { c.trimMemory() } }
+            }
+        }
+    }
 }

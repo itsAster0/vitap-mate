@@ -51,4 +51,7 @@ fn in_memory_fs_stamp_invalidates_cached_copy_on_external_overwrite() {
     });
     assert_eq!(third.as_deref().map(Vec::as_slice), Some(&b"v2"[..]));
     assert_eq!(parses, 2, "overwrite invalidates cache via FileStamp");
+
+    decoded.clear();
+    assert_eq!(decoded.kept(&path), 0, "clear evicts all decoded entries");
 }

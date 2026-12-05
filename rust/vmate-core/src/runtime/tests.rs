@@ -115,7 +115,7 @@ fn simulated_runtime_spawns_zero_threads_and_runs_deterministically() {
     assert_eq!(rt.worker_count(), 0);
 
     let caller_thread = std::thread::current().id();
-    let order = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let order = Arc::new(Mutex::new(Vec::new()));
 
     // Spawn multiple tasks; nothing executes until stepped on the calling thread.
     for id in 0..3_u32 {
@@ -143,7 +143,7 @@ fn simulated_runtime_advances_timers_and_timeouts_cleanly() {
     let rt = Arc::new(Runtime::simulated(clock.clone()));
     assert_eq!(rt.worker_count(), 0);
 
-    let log = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let log = Arc::new(Mutex::new(Vec::new()));
     let rt_task = rt.clone();
     let log_task = log.clone();
     rt.spawn("timers", async move {
@@ -192,4 +192,17 @@ fn simulated_runtime_advances_timers_and_timeouts_cleanly() {
     rt.spawn("never", future::pending::<()>()).detach();
     rt.step_all();
     drop(rt);
+}
+
+#[test]
+fn system_clock_sleep_fires_and_cancellation_cleans_up() {
+    let clock = SystemClock(0);
+    // Cancelled sleep removes its entry on drop without hanging later sleeps.
+    {
+        let mut cancelled = clock.sleep(60_000);
+        assert!(future::block_on(future::poll_once(&mut cancelled)).is_none());
+    }
+    let start = Instant::now();
+    future::block_on(clock.sleep(15));
+    assert!(start.elapsed() >= Duration::from_millis(10));
 }

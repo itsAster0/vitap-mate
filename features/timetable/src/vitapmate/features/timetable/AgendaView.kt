@@ -3,13 +3,14 @@ package vitapmate.features.timetable
 import androidx.compose.runtime.*
 
 import androidx.compose.animation.core.*
+import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.pager.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.*
 import androidx.compose.foundation.shape.*
 import androidx.compose.material3.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import vitapmate.core.AttendanceCourse
 import vitapmate.core.ClassDay
@@ -86,38 +87,73 @@ fun AgendaView(
             )
         }
         Spacer(Modifier.height(12.dp))
+        val timeWidth = timeColumnWidth(h24)
         HorizontalPager(pager, Modifier.fillMaxWidth().weight(1f), pageSpacing = 16.dp, beyondViewportPageCount = 1, key = { shown * 7 + it }) { page ->
             val weekday = page + 1
-            val scroll = rememberScrollState()
-            if (page == pager.currentPage) ScrollToTopOnReselect(scroll)
-            val d = AgendaDay(week[page], today, minuteNow)
-            Column(
-                Modifier
-                    .fillMaxSize()
-                    .verticalScroll(scroll)
-                    .padding(horizontal = 8.dp)
-                    .padding(bottom = LocalContentPadding.current.calculateBottomPadding() + 16.dp)
-                    .testTag("timetable.agenda.day.$weekday"),
-            ) {
-                Column(Modifier.padding(horizontal = 4.dp)) {
-                    DayHeading(d.day.day, d.isToday, d.slots, d.note, onToday = { goTo(today, "today")?.invoke() }, h24 = h24)
-                    if (d.slots.isNotEmpty()) {
-                        Spacer(Modifier.height(12.dp))
-                        DayBar(d.slots.map { it.slot }, minuteNow = if (d.isToday) minuteNow else null)
+            val listState = rememberLazyListState()
+            if (page == pager.currentPage) ScrollToTopOnReselect(listState)
+            val d = remember(week[page], today, minuteNow) { AgendaDay(week[page], today, minuteNow) }
+            val insights = Settings.current.calculatedInsights
+            val groups = remember(d.schedule, d.dayOff) {
+                buildList<List<Int>> {
+                    var current = mutableListOf<Int>()
+                    // A day off lists its classes as one group: none meet, so there is no free time between them.
+                    d.schedule.indices.forEach { i ->
+                        if (i == 0 || d.dayOff == null && d.gapBefore(i) >= MIN_BREAK) {
+                            current = mutableListOf(i)
+                            add(current)
+                        } else {
+                            current += i
+                        }
                     }
                 }
-                Spacer(Modifier.height(16.dp))
-                DayContent(d, ::at, attendance, today, h24, onOpen = { onOpen(it, "agenda") }, onGo = { date -> goTo(date, "next_class_day") })
-                zoneNote(ms)?.let {
-                    Spacer(Modifier.height(20.dp))
-                    Text(
-                        it,
-                        Modifier.fillMaxWidth().padding(horizontal = 8.dp).testTag("timetable.zone"),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+            }
+            val zone = zoneNote(ms)
+            LazyColumn(
+                Modifier
+                    .fillMaxSize()
+                    .testTag("timetable.agenda.day.$weekday"),
+                state = listState,
+                contentPadding = PaddingValues(
+                    start = 8.dp,
+                    end = 8.dp,
+                    bottom = LocalContentPadding.current.calculateBottomPadding() + 16.dp,
+                ),
+            ) {
+                item("heading") {
+                    Column(Modifier.padding(horizontal = 4.dp)) {
+                        DayHeading(d.day.day, d.isToday, d.slots, d.note, onToday = { goTo(today, "today")?.invoke() }, h24 = h24)
+                        if (d.slots.isNotEmpty()) {
+                            Spacer(Modifier.height(12.dp))
+                            DayBar(d.slots.map { it.slot }, minuteNow = if (d.isToday) minuteNow else null)
+                        }
+                    }
+                    Spacer(Modifier.height(16.dp))
                 }
-                UpdatedFooter(Modifier.padding(top = 8.dp))
+                dayContent(
+                    d = d,
+                    groups = groups,
+                    days = ::at,
+                    attendance = attendance,
+                    today = today,
+                    h24 = h24,
+                    insights = insights,
+                    timeWidth = timeWidth,
+                    onOpen = { onOpen(it, "agenda") },
+                    onGo = { date -> goTo(date, "next_class_day") },
+                )
+                if (zone != null) {
+                    item("zone") {
+                        Spacer(Modifier.height(20.dp))
+                        Text(
+                            zone,
+                            Modifier.fillMaxWidth().padding(horizontal = 8.dp).testTag("timetable.zone"),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                item("updated") { UpdatedFooter(Modifier.padding(top = 8.dp)) }
             }
         }
     }
@@ -125,83 +161,93 @@ fun AgendaView(
 
 private val Outer = CornerSize(22.dp)
 private val Inner = CornerSize(6.dp)
+private val ShapeSingle = RoundedCornerShape(Outer, Outer, Outer, Outer)
+private val ShapeTop = RoundedCornerShape(Outer, Outer, Inner, Inner)
+private val ShapeMiddle = RoundedCornerShape(Inner, Inner, Inner, Inner)
+private val ShapeBottom = RoundedCornerShape(Inner, Inner, Outer, Outer)
 
 private val MotionSpring = spring<Float>(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow)
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun DayContent(
+private fun LazyListScope.dayContent(
     d: AgendaDay,
+    groups: List<List<Int>>,
     days: (Int) -> TimetableDay?,
     attendance: List<AttendanceCourse>,
     today: Int,
     h24: Boolean,
+    insights: Boolean,
+    timeWidth: Dp,
     onOpen: (DayClass) -> Unit,
     onGo: (Int) -> (() -> Unit)?,
-) = Column(Modifier.fillMaxWidth()) {
+) {
     val date = d.day.day
     val minuteNow = d.minuteNow
-    val insights = Settings.current.calculatedInsights
-    when {
-        d.done -> DaySummary(d.slots, d.labFats, d.isToday, showPosted = insights)
-        d.current != null || d.next != null -> FocusCard(d, today, attendance, h24, onOpen, insights = insights)
-        else -> FreeDayCard(
-            d,
-            countdown = if (insights) listOfNotNull(
-                d.day.classDaysLeft.takeIf { it > 0 }?.let { "$it class ${if (it == 1) "day" else "days"} left" },
-                d.day.upcomingExam?.let { "${it.name} starts ${formatDay(it.day, "EEE d MMM")}" },
-            ).joinToString(" · ").ifEmpty { null } else null,
-            h24 = h24,
-        )
+    item("hero") {
+        when {
+            d.done -> DaySummary(d.slots, d.labFats, d.isToday, showPosted = insights)
+            d.current != null || d.next != null -> FocusCard(d, today, attendance, h24, onOpen, insights = insights)
+            else -> FreeDayCard(
+                d,
+                countdown = if (insights) listOfNotNull(
+                    d.day.classDaysLeft.takeIf { it > 0 }?.let { "$it class ${if (it == 1) "day" else "days"} left" },
+                    d.day.upcomingExam?.let { "${it.name} starts ${formatDay(it.day, "EEE d MMM")}" },
+                ).joinToString(" · ").ifEmpty { null } else null,
+                h24 = h24,
+            )
+        }
     }
 
     if (d.schedule.isEmpty()) {
-        WeekAhead(from = date, days = days, onOpen = onGo, h24 = h24)
-        if (insights) AttendanceWatch(attendance)
-        return@Column
+        item("week_ahead") { WeekAhead(from = date, days = days, onOpen = onGo, h24 = h24) }
+        if (insights) item("attendance_watch") { AttendanceWatch(attendance) }
+        return
     }
-    SectionTitle(
-        if (d.isToday) "Classes" else "Schedule",
-        when {
-            // Listed but not meeting (an exam day): "No classes" would contradict the list.
-            d.slots.isEmpty() -> if (d.isToday) "None meet today" else "None meet"
-            d.isToday && d.remaining in 1 until d.slots.size -> "${d.remaining} of ${d.slots.size} left"
-            else -> "${d.slots.size} ${if (d.slots.size == 1) "class" else "classes"}"
-        },
-    )
-    val groups = mutableListOf<MutableList<Int>>()
-    // A day off lists its classes as one group: none meet, so there is no free time between them.
-    d.schedule.indices.forEach { i -> if (i == 0 || d.dayOff == null && d.gapBefore(i) >= MIN_BREAK) groups += mutableListOf(i) else groups.last() += i }
-    groups.forEach { group ->
+    item("section_title") {
+        SectionTitle(
+            if (d.isToday) "Classes" else "Schedule",
+            when {
+                // Listed but not meeting (an exam day): "No classes" would contradict the list.
+                d.slots.isEmpty() -> if (d.isToday) "None meet today" else "None meet"
+                d.isToday && d.remaining in 1 until d.slots.size -> "${d.remaining} of ${d.slots.size} left"
+                else -> "${d.slots.size} ${if (d.slots.size == 1) "class" else "classes"}"
+            },
+        )
+    }
+    groups.forEachIndexed { g, group ->
         val i0 = group.first()
         if (i0 > 0) {
-            val prev = d.schedule[i0 - 1].slot
-            val next = d.schedule[i0].slot
-            GapRow(
-                prev.end,
-                next.start,
-                isNow = d.isToday && d.dayOff == null && prev.end <= minuteNow && next.start > minuteNow,
-                done = d.stateOf(d.schedule[i0]).let { it == ClassState.Done || it == ClassState.Now },
-                minuteNow,
-                h24,
-            )
+            item("gap.$g") {
+                val prev = d.schedule[i0 - 1].slot
+                val next = d.schedule[i0].slot
+                GapRow(
+                    prev.end,
+                    next.start,
+                    isNow = d.isToday && d.dayOff == null && prev.end <= minuteNow && next.start > minuteNow,
+                    done = d.stateOf(d.schedule[i0]).let { it == ClassState.Done || it == ClassState.Now },
+                    minuteNow,
+                    h24,
+                    timeWidth = timeWidth,
+                )
+            }
         }
-        Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
-            group.forEachIndexed { k, i ->
+        group.forEachIndexed { k, i ->
+            item("class.$i") {
                 val c = d.schedule[i]
                 val off = c.state == ClassDay.OFF
                 val labFat = c.state == ClassDay.LAB_FAT
+                val isFirstInGroup = k == 0
+                val isLastInGroup = k == group.size - 1
+                val shape = when {
+                    isFirstInGroup && isLastInGroup -> ShapeSingle
+                    isFirstInGroup -> ShapeTop
+                    isLastInGroup -> ShapeBottom
+                    else -> ShapeMiddle
+                }
                 ClassItem(
                     slot = c.slot,
                     state = d.stateOf(c),
-                    shapes = ListItemDefaults.shapes(
-                        shape = RoundedCornerShape(
-                            if (k == 0) Outer else Inner,
-                            if (k == 0) Outer else Inner,
-                            if (k == group.size - 1) Outer else Inner,
-                            if (k == group.size - 1) Outer else Inner,
-                        ),
-                    ),
+                    shapes = ListItemDefaults.shapes(shape = shape),
                     // A Lab FAT doesn't count towards attendance; a class that doesn't meet has nothing to skip.
                     record = if (!insights || labFat || off) null else attendance.forSlot(c.slot),
                     minuteNow = if (d.isToday && !off) minuteNow else null,
@@ -215,7 +261,9 @@ private fun DayContent(
                     posted = c.posted,
                     first = i == 0,
                     last = i == d.schedule.lastIndex,
+                    gapAfter = !isLastInGroup,
                     h24 = h24,
+                    timeWidth = timeWidth,
                     onOpen = { onOpen(c) },
                 )
             }

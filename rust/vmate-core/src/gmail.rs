@@ -828,14 +828,27 @@ async fn await_redirect(
         cancelled: cancelled.clone(),
         armed: true,
     };
-    let wait = blocking::unblock(move || accept_redirect(listener, &expected_state, &cancelled));
-    let result = shared.runtime.timeout(sign_in_ms, wait).await;
+    let (tx, rx) = async_channel::bounded(1);
+    let spawned = std::thread::Builder::new()
+        .name("gmail-oauth".into())
+        .spawn(move || {
+            let outcome = accept_redirect(listener, &expected_state, &cancelled);
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "caller may have timed out and dropped the receiver"
+            )]
+            let _ = tx.send_blocking(outcome);
+        });
+    if spawned.is_err() {
+        return Err(GmailError::timeout());
+    }
+    let result = shared.runtime.timeout(sign_in_ms, rx.recv()).await;
     match result {
-        Ok(res) => {
+        Ok(Ok(res)) => {
             guard.armed = false;
             res
         }
-        Err(_) => Err(GmailError::timeout()),
+        _ => Err(GmailError::timeout()),
     }
 }
 

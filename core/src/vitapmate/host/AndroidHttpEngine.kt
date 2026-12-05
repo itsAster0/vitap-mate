@@ -68,6 +68,7 @@ class AndroidHttpEngine(context: Context) : HttpClient {
         try {
             suspendCancellableCoroutine { continuation ->
                 val body = ByteArrayOutputStream()
+                var scratch: ByteArray? = null
                 val target = request.downloadTo?.let(::File)
                 var file: FileOutputStream? = null
                 var saved = 0L
@@ -142,7 +143,8 @@ class AndroidHttpEngine(context: Context) : HttpClient {
                                 return
                             }
                         }
-                        r.read(ByteBuffer.allocateDirect(64 * 1024))
+                        // Downloads benefit from 64 KB bursts; normal HTML/JSON responses use 16 KB to curb direct-buffer RAM.
+                        r.read(ByteBuffer.allocateDirect(if (target != null) 64 * 1024 else 16 * 1024))
                     }
 
                     override fun onReadCompleted(r: UrlRequest, info: UrlResponseInfo, buffer: ByteBuffer) {
@@ -167,7 +169,9 @@ class AndroidHttpEngine(context: Context) : HttpClient {
                                 failWrite(IOException("response body exceeds $MAX_IN_MEMORY_BODY_BYTES bytes"), r)
                                 return
                             }
-                            body.write(ByteArray(remaining).also(buffer::get))
+                            val buf = scratch?.takeIf { it.size >= remaining } ?: ByteArray(remaining).also { scratch = it }
+                            buffer.get(buf, 0, remaining)
+                            body.write(buf, 0, remaining)
                         }
                         buffer.clear()
                         watchdogRef.get()?.reset()

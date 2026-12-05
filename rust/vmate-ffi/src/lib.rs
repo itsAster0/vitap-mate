@@ -234,6 +234,10 @@ impl Core {
         debug_assert!(id > 0, "ws_on_closed handle id must be > 0");
         self.0.ws_on_closed(id, reason);
     }
+
+    pub fn trim_memory(&self) {
+        self.0.trim_memory();
+    }
 }
 
 #[boltffi::export]

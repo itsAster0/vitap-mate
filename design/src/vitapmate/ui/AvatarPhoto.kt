@@ -20,6 +20,28 @@ import vitapmate.data.Settings
 
 object AvatarPhoto {
     private const val SIZE = 256
+    private val cacheLock = Any()
+    private var cachedPath: String? = null
+    private var cachedBitmap: ImageBitmap? = null
+
+    internal fun peek(path: String): ImageBitmap? = synchronized(cacheLock) {
+        if (cachedPath == path) cachedBitmap else null
+    }
+
+    internal suspend fun load(path: String): ImageBitmap? {
+        peek(path)?.let { return it }
+        val decoded = withContext(Dispatchers.IO) { BitmapFactory.decodeFile(path)?.asImageBitmap() }
+        synchronized(cacheLock) {
+            cachedPath = path
+            cachedBitmap = decoded
+        }
+        return decoded
+    }
+
+    fun clearCache() = synchronized(cacheLock) {
+        cachedPath = null
+        cachedBitmap = null
+    }
 
     suspend fun pick(context: Context, uri: Uri) = save(context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
@@ -36,6 +58,7 @@ object AvatarPhoto {
     suspend fun use(context: Context, bytes: ByteArray) = save(context) { BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }
 
     fun remove() {
+        clearCache()
         Settings.current.avatarPath?.let { AppScope.launch { offMain("ui", "avatar delete") { File(it).delete() } } }
         Settings.set(SettingChange.AvatarPath(null))
     }
@@ -45,13 +68,20 @@ object AvatarPhoto {
             val source = decode() ?: error("not an image")
             val side = min(source.width, source.height)
             val square = Bitmap.createBitmap(source, (source.width - side) / 2, (source.height - side) / 2, side, side)
+            if (square !== source) source.recycle()
             val scaled = Bitmap.createScaledBitmap(square, SIZE, SIZE, true)
+            if (scaled !== square) square.recycle()
             val file = File(context.filesDir, "avatar-${System.currentTimeMillis()}.webp")
-            @Suppress("DEPRECATION") // WEBP_LOSSY needs API 30; WEBP is the same before it.
-            val format = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) Bitmap.CompressFormat.WEBP_LOSSY else Bitmap.CompressFormat.WEBP
-            file.outputStream().use { scaled.compress(format, 90, it) }
+            try {
+                @Suppress("DEPRECATION") // WEBP_LOSSY needs API 30; WEBP is the same before it.
+                val format = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) Bitmap.CompressFormat.WEBP_LOSSY else Bitmap.CompressFormat.WEBP
+                file.outputStream().use { scaled.compress(format, 90, it) }
+            } finally {
+                scaled.recycle()
+            }
             file.path
         }
+        clearCache()
         Settings.current.avatarPath?.takeIf { it != path }?.let { offMain("ui", "avatar delete") { File(it).delete() } }
         Settings.set(SettingChange.AvatarPath(path))
     }
@@ -60,7 +90,7 @@ object AvatarPhoto {
 @Composable
 fun rememberAvatarBitmap(): State<ImageBitmap?> {
     val path = Settings.current.avatarPath
-    return produceState<ImageBitmap?>(null, path) {
-        value = path?.let { withContext(Dispatchers.IO) { BitmapFactory.decodeFile(it)?.asImageBitmap() } }
+    return produceState<ImageBitmap?>(path?.let(AvatarPhoto::peek), path) {
+        value = path?.let { AvatarPhoto.load(it) }
     }
 }

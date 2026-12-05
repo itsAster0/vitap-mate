@@ -33,7 +33,7 @@ private class Pdf(fd: ParcelFileDescriptor) : AutoCloseable {
     private val renderer = PdfRenderer(fd)
     private val executor = Executors.newSingleThreadExecutor()
     private val thread = executor.asCoroutineDispatcher()
-    private val cache = object : LruCache<Int, Bitmap>(48 * 1024 * 1024) {
+    private val cache = object : LruCache<Int, Bitmap>(16 * 1024 * 1024) {
         override fun sizeOf(key: Int, value: Bitmap) = value.byteCount
     }
 
@@ -50,6 +50,7 @@ private class Pdf(fd: ParcelFileDescriptor) : AutoCloseable {
 
     /** After any page being rendered, on the same thread. */
     override fun close() {
+        cache.evictAll()
         executor.execute { renderer.close() }
         executor.shutdown()
     }

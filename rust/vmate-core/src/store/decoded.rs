@@ -16,10 +16,11 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use crate::store::fs::{FileStamp, FileSystem};
 
 /// What the decoded copies may add up to, in the JSON bytes they came from; the least recently
-/// used go first (the pages cache on disk has no cap).
-const BUDGET: u64 = 4 << 20;
+/// used go first (the pages cache on disk has no cap). 1 MiB of JSON holds several full semesters
+/// of hot pages while bounding decoded Rust struct memory.
+pub(crate) const BUDGET: u64 = 1 << 20;
 /// A bigger file is not kept in the decoded cache.
-const LARGEST: u64 = BUDGET / 4;
+pub(crate) const LARGEST: u64 = BUDGET / 4;
 /// Hard safety cap on a single cached file read so a corrupt or hostile file cannot OOM.
 const MAX_READ_BYTES: usize = 16 << 20;
 
@@ -184,6 +185,17 @@ impl Decoded {
                 reading.spoiled = true;
             }
         }
+    }
+
+    /// Drops every decoded copy (called under OS memory pressure / background trim).
+    pub(crate) fn clear(&self) {
+        let mut cache = self.cache();
+        cache.entries.clear();
+        cache.bytes = 0;
+        for reading in cache.reads.values_mut() {
+            reading.spoiled = true;
+        }
+        cache.assert_invariants();
     }
 
     /// How many copies are kept, for tests.

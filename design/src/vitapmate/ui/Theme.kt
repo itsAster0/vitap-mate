@@ -103,7 +103,7 @@ object AppTheme {
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun AppTheme(dark: Boolean = isSystemInDarkTheme(), palette: Palette? = Palette.Default, pureBlack: Boolean = false, content: @Composable () -> Unit) {
+fun AppTheme(dark: Boolean = isSystemInDarkTheme(), palette: Palette? = Palette.Default, pureBlack: Boolean = false, fontRes: Int = 0, content: @Composable () -> Unit) {
     val context = LocalContext.current
     val wallpaper = palette == null && Build.VERSION.SDK_INT >= 31
     val chosen = palette ?: Palette.Default
@@ -112,7 +112,7 @@ fun AppTheme(dark: Boolean = isSystemInDarkTheme(), palette: Palette? = Palette.
         else dynamicDarkColorScheme(context).let { if (pureBlack) it.copy(background = Color.Black, surface = Color.Black, surfaceContainerLowest = Color.Black) else it }
         else -> remember(dark, chosen, pureBlack) { appColorScheme(dark, chosen, pureBlack) }
     }
-    val font = rememberFont()
+    val font = rememberFont(fontRes)
     val type = remember(font) { AppType(font) }
     val typography = remember(font) { appTypography(font) }
     val snackbar = remember { SnackbarHostState() }

@@ -31,6 +31,7 @@ fun AttendancePill(record: AttendanceCourse, modifier: Modifier = Modifier, hint
     val skips = hint && Settings.current.effectiveSkipAdvice()
     Row(
         modifier.clearAndSetSemantics { contentDescription = "$percent attendance${if (skips) ", ${skipHint(record)}" else ""}" },
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         CircularProgressIndicator(
@@ -41,10 +42,8 @@ fun AttendancePill(record: AttendanceCourse, modifier: Modifier = Modifier, hint
             strokeWidth = 2.5.dp,
             gapSize = 0.dp,
         )
-        Spacer(Modifier.width(6.dp))
         Text(percent, style = MaterialTheme.typography.labelMediumEmphasized.nums(), color = tone.onSubtle, maxLines = 1, softWrap = false)
         if (skips) {
-            Spacer(Modifier.width(6.dp))
             Text(skipHint(record), style = MaterialTheme.typography.labelSmall.nums(), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
         }
     }

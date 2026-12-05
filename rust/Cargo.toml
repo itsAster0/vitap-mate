@@ -14,7 +14,7 @@ reqwest = { version = "0.13.5", default-features = false, features = ["rustls-no
 rustls = { version = "0.23.46", default-features = false, features = ["ring", "std", "tls12"] }
 webpki-roots = "1"
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+serde_json = { version = "1", features = ["raw_value"] }
 tokio = { version = "1.43.0" }
 log = "0.4"
 proptest = "1"
@@ -47,9 +47,6 @@ opt-level = "z" # Optimize more aggressively for binary size
 strip = true # Remove debug symbols
 
 [profile.release.package.vtop-proto]
-opt-level = 3
-
-[profile.release.package.vtop-analytics]
 opt-level = 3
 
 [profile.server]

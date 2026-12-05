@@ -71,7 +71,6 @@ class MainActivity : ComponentActivity() {
             }
             if (freshLaunch) {
                 BackgroundSync.registerDebugTrigger(applicationContext)
-                AppScope.launch { offMain("push", "start") { Push.start() } }
                 Push.watchHandovers(applicationContext)
                 PlayUpdate.check(this)
                 // An icon picked before the splash followed it.
@@ -102,7 +101,7 @@ class MainActivity : ComponentActivity() {
                 onDispose {}
             }
             val choice = s.colorChoice
-            AppTheme(dark, if (choice == Settings.WALLPAPER) null else Palette.entries.firstOrNull { it.name == choice } ?: Palette.Default, s.pureBlack) {
+            AppTheme(dark, if (choice == Settings.WALLPAPER) null else Palette.entries.firstOrNull { it.name == choice } ?: Palette.Default, s.pureBlack, R.font.google_sans_flex) {
                 // Every phone lays out as a 412 dp wide one, within 15% of its own display size;
                 // the font size stays the user's, and tablets keep their own density.
                 val config = LocalConfiguration.current

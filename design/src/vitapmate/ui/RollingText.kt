@@ -12,16 +12,19 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.*
 import androidx.compose.ui.unit.IntOffset
 
+private class RollingLatch(val initial: String) {
+    var changed = false
+}
+
 @Composable
 fun RollingText(text: String, modifier: Modifier = Modifier, style: TextStyle = LocalTextStyle.current, color: Color = Color.Unspecified) {
-    val initial = remember { text }
-    var hasChanged by remember { mutableStateOf(false) }
-    if (text != initial) hasChanged = true
-    if (!hasChanged) {
+    val latch = remember { RollingLatch(text) }
+    if (text != latch.initial) latch.changed = true
+    if (!latch.changed) {
         Text(text, modifier, style = style, color = color, maxLines = 1, softWrap = false)
         return
     }
-    val previous = remember { mutableStateOf(initial) }
+    val previous = remember { mutableStateOf(latch.initial) }
     val prev = previous.value
     val up = numberIn(text) >= numberIn(prev)
     SideEffect { previous.value = text }

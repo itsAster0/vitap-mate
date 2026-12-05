@@ -8,18 +8,17 @@
 //! ([`ManualClock`]).
 
 use std::cell::RefCell;
+use std::collections::BTreeMap;
 use std::future::{Future, poll_fn};
 use std::pin::Pin;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Condvar, Mutex, OnceLock, PoisonError};
+use std::task::{Context, Poll, Waker};
 use std::thread::{JoinHandle, LocalKey};
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 use tracing::{Instrument, info_span, warn};
 
-#[cfg(not(test))]
-const THREAD_COUNT: usize = 2;
-#[cfg(test)]
 const THREAD_COUNT: usize = 1;
 
 /// Runs `work` with `value` in `slot` around each poll (tokio's `task_local` without tokio),
@@ -56,8 +55,132 @@ pub(crate) trait Clock: Send + Sync {
     fn sleep(&self, ms: u64) -> Pin<Box<dyn Future<Output = ()> + Send>>;
 }
 
+/// Minimal condvar-backed timer thread started lazily on the first [`SystemClock::sleep`],
+/// avoiding `async-io` / `polling` / epoll overhead for timer-only sleeps.
+struct SystemTimer {
+    state: Mutex<TimerState>,
+    changed: Condvar,
+}
+
+#[derive(Default)]
+struct TimerState {
+    next_id: u64,
+    entries: BTreeMap<(Instant, u64), Waker>,
+}
+
+impl SystemTimer {
+    fn global() -> &'static Arc<Self> {
+        static TIMER: OnceLock<Arc<SystemTimer>> = OnceLock::new();
+        TIMER.get_or_init(|| {
+            let timer = Arc::new(SystemTimer {
+                state: Mutex::new(TimerState::default()),
+                changed: Condvar::new(),
+            });
+            let worker = timer.clone();
+            let started = std::thread::Builder::new()
+                .name("vtop-timer".into())
+                .spawn(move || worker.run());
+            if let Err(error) = started {
+                warn!(%error, "timer thread not started");
+            }
+            timer
+        })
+    }
+
+    fn run(&self) {
+        let mut due = Vec::new();
+        loop {
+            {
+                let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+                loop {
+                    let now = Instant::now();
+                    while let Some((&(deadline, _), _)) = state.entries.first_key_value() {
+                        if deadline > now {
+                            break;
+                        }
+                        if let Some((_, waker)) = state.entries.pop_first() {
+                            due.push(waker);
+                        }
+                    }
+                    if !due.is_empty() {
+                        break;
+                    }
+                    state = match state.entries.first_key_value() {
+                        Some((&(deadline, _), _)) => {
+                            let wait = deadline.saturating_duration_since(now);
+                            self.changed
+                                .wait_timeout(state, wait)
+                                .unwrap_or_else(PoisonError::into_inner)
+                                .0
+                        }
+                        None => self
+                            .changed
+                            .wait(state)
+                            .unwrap_or_else(PoisonError::into_inner),
+                    };
+                }
+            }
+            for waker in due.drain(..) {
+                waker.wake();
+            }
+        }
+    }
+
+    fn next_id(&self) -> u64 {
+        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        state.next_id = state.next_id.saturating_add(1);
+        state.next_id
+    }
+
+    fn register(&self, deadline: Instant, id: u64, waker: Waker) {
+        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        let earliest = state.entries.first_key_value().map(|(&(at, _), _)| at);
+        state.entries.insert((deadline, id), waker);
+        if earliest.is_none_or(|at| deadline < at) {
+            self.changed.notify_one();
+        }
+    }
+
+    fn cancel(&self, deadline: Instant, id: u64) {
+        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        state.entries.remove(&(deadline, id));
+    }
+}
+
+struct SystemSleep {
+    deadline: Instant,
+    id: u64,
+    registered: bool,
+}
+
+impl Future for SystemSleep {
+    type Output = ();
+
+    fn poll(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<()> {
+        if Instant::now() >= self.deadline {
+            if self.registered {
+                self.registered = false;
+                SystemTimer::global().cancel(self.deadline, self.id);
+            }
+            return Poll::Ready(());
+        }
+        SystemTimer::global().register(self.deadline, self.id, cx.waker().clone());
+        self.registered = true;
+        Poll::Pending
+    }
+}
+
+impl Drop for SystemSleep {
+    fn drop(&mut self) {
+        if self.registered {
+            self.registered = false;
+            SystemTimer::global().cancel(self.deadline, self.id);
+        }
+    }
+}
+
 /// The phone's clock, moved by a shift in ms (the debug hook `DevConfig::clock_shift_min`, so
-/// Rust's "now" matches the times Kotlin passes in), and `async-io`'s timer.
+/// Rust's "now" matches the times Kotlin passes in), and [`SystemTimer`].
 pub(crate) struct SystemClock(pub(crate) i64);
 
 impl Clock for SystemClock {
@@ -73,8 +196,13 @@ impl Clock for SystemClock {
     }
 
     fn sleep(&self, ms: u64) -> Pin<Box<dyn Future<Output = ()> + Send>> {
-        Box::pin(async move {
-            async_io::Timer::after(Duration::from_millis(ms)).await;
+        let timer = SystemTimer::global();
+        let id = timer.next_id();
+        let deadline = Instant::now() + Duration::from_millis(ms);
+        Box::pin(SystemSleep {
+            deadline,
+            id,
+            registered: false,
         })
     }
 }
@@ -275,7 +403,7 @@ impl Drop for Runtime {
 #[cfg(test)]
 #[derive(Clone, Default)]
 pub(crate) struct ManualClock {
-    state: Arc<(std::sync::Mutex<Manual>, std::sync::Condvar)>,
+    state: Arc<(Mutex<Manual>, Condvar)>,
 }
 
 #[cfg(test)]
@@ -288,7 +416,7 @@ struct Manual {
     wall_offset_ms: i64,
     next_sleep: u64,
     /// Pending sleeps by id: when each ends (monotonic ms) and who to wake.
-    sleepers: std::collections::BTreeMap<u64, (i64, std::task::Waker)>,
+    sleepers: BTreeMap<u64, (i64, Waker)>,
 }
 
 #[cfg(test)]
@@ -297,20 +425,17 @@ impl ManualClock {
     pub(crate) fn at(epoch_ms: i64) -> Self {
         Self {
             state: Arc::new((
-                std::sync::Mutex::new(Manual {
+                Mutex::new(Manual {
                     wall_offset_ms: epoch_ms,
                     ..Manual::default()
                 }),
-                std::sync::Condvar::new(),
+                Condvar::new(),
             )),
         }
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Manual> {
-        self.state
-            .0
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
+        self.state.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// Jumps wall-clock time backwards or forwards by `delta_ms` without perturbing monotonic
@@ -394,18 +519,18 @@ struct ManualSleep {
 impl Future for ManualSleep {
     type Output = ();
 
-    fn poll(self: Pin<&mut Self>, cx: &mut std::task::Context<'_>) -> std::task::Poll<()> {
+    fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<()> {
         let mut state = self.clock.lock();
         if state.now >= self.at {
             state.sleepers.remove(&self.id);
-            return std::task::Poll::Ready(());
+            return Poll::Ready(());
         }
         state
             .sleepers
             .insert(self.id, (self.at, cx.waker().clone()));
         drop(state);
         self.clock.state.1.notify_all();
-        std::task::Poll::Pending
+        Poll::Pending
     }
 }
 
