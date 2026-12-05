@@ -1,6 +1,7 @@
 package vitapmate
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.ReportDrawnWhen
 import vitapmate.data.AppStore
 import vitapmate.data.username
 import androidx.compose.foundation.background
@@ -48,6 +49,7 @@ import vitapmate.ui.ToastHost
 @Composable
 fun App() {
     val session = AppStore.view.phase
+    ReportDrawnWhen { session !is AppPhase.Booting && session !is AppPhase.LoadingAccount }
     val user = session.user
     val signedIn = user != null
     val nav = rememberNav()

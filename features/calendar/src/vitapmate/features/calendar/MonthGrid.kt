@@ -4,9 +4,11 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.*
 import androidx.compose.ui.geometry.*
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.*
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -46,9 +48,11 @@ fun WeekdayHeader(modifier: Modifier = Modifier) {
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun MonthGrid(month: CalendarMonth, today: Int, selected: Int?, onDay: (CalendarDay) -> Unit, modifier: Modifier = Modifier) {
     val lead = sundayIndex(month.days.first().day)
+    val todayShape = MaterialShapes.Cookie9Sided.toShape()
     Column(modifier.fillMaxWidth()) {
         repeat(weeksIn(month)) { week ->
             Row(Modifier.fillMaxWidth()) {
@@ -60,7 +64,7 @@ fun MonthGrid(month: CalendarMonth, today: Int, selected: Int?, onDay: (Calendar
                             val mark = band(day)
                             val runStart = col == 0 || band(month.days.getOrNull(at - 1)) != mark
                             val runEnd = col == 6 || band(month.days.getOrNull(at + 1)) != mark
-                            DayCell(day, mark, runStart, runEnd, day.day == today, day.day < today, day.day == selected, onDay)
+                            DayCell(day, mark, runStart, runEnd, day.day == today, day.day < today, day.day == selected, todayShape, onDay)
                         }
                     }
                 }
@@ -71,7 +75,6 @@ fun MonthGrid(month: CalendarMonth, today: Int, selected: Int?, onDay: (Calendar
 
 private fun band(day: CalendarDay?): CalendarMark? = day?.mark?.takeUnless { it == CalendarMark.CLASSES }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun DayCell(
     day: CalendarDay,
@@ -81,6 +84,7 @@ private fun DayCell(
     isToday: Boolean,
     past: Boolean,
     selected: Boolean,
+    todayShape: Shape,
     onDay: (CalendarDay) -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -88,13 +92,20 @@ private fun DayCell(
     val tone = mark?.let { markTone(it) }
     val filled = mark != null && tone != null && !hollow(mark)
     val off = day.mark == CalendarMark.HOLIDAY || day.mark == CalendarMark.NO_CLASSES
+    val pastAlpha = if (past) 0.55f else 1f
+    val label = remember(day.day, day.title) {
+        formatDay(day.day, "EEEE d MMMM") + (day.title.takeIf { it.isNotBlank() }?.let { ", $it" } ?: "")
+    }
+    val dayNumber = remember(day.date, day.day) {
+        day.date.substringAfterLast('-').toIntOrNull()?.toString() ?: "${dayOfMonth(day.day)}"
+    }
     Box(
         Modifier.fillMaxWidth().height(BAND_HEIGHT)
             .testTag("calendar.day.${day.date}")
-            .tappable({ onDay(day) }, formatDay(day.day, "EEEE d MMMM") + (day.title.takeIf { it.isNotBlank() }?.let { ", $it" } ?: ""), Role.Button)
+            .tappable({ onDay(day) }, label, Role.Button)
             .then(
                 if (tone == null) Modifier
-                else Modifier.alpha(if (past) 0.55f else 1f).clipToBounds().drawBehind {
+                else Modifier.clipToBounds().drawBehind {
                     // One rounded rect per cell; a side that continues the run reaches past the
                     // clip, so only the run's ends show their corners.
                     val (roundLeft, roundRight) = if (layoutDirection == LayoutDirection.Ltr) runStart to runEnd else runEnd to runStart
@@ -103,7 +114,7 @@ private fun DayCell(
                     val left = if (roundLeft) stroke / 2 else -radius * 2
                     val right = if (roundRight) size.width - stroke / 2 else size.width + radius * 2
                     drawRoundRect(
-                        if (filled) tone.subtle else tone.base,
+                        (if (filled) tone.subtle else tone.base).copy(alpha = pastAlpha),
                         Offset(left, stroke / 2),
                         Size(right - left, size.height - stroke),
                         CornerRadius(radius - stroke / 2),
@@ -113,22 +124,24 @@ private fun DayCell(
             ),
         Alignment.Center,
     ) {
+        val baseColor = when {
+            isToday -> scheme.onPrimary
+            filled -> tone.onSubtle
+            off || past -> scheme.onSurfaceVariant
+            else -> scheme.onSurface
+        }
+        val textColor = if (tone != null && past && !isToday) baseColor.copy(alpha = pastAlpha) else baseColor
         Box(
             Modifier.size(36.dp)
-                .then(if (isToday) Modifier.background(scheme.primary, MaterialShapes.Cookie9Sided.toShape()) else Modifier)
+                .then(if (isToday) Modifier.background(scheme.primary, todayShape) else Modifier)
                 .then(if (selected) Modifier.border(2.dp, tones.accent, MaterialTheme.shapes.medium) else Modifier),
             Alignment.Center,
         ) {
             Text(
-                "${dayOfMonth(day.day)}",
+                dayNumber,
                 style = MaterialTheme.typography.bodyMedium.nums(
                     fontWeight = if (isToday) FontWeight.Bold else FontWeight.Medium,
-                    color = when {
-                        isToday -> scheme.onPrimary
-                        filled -> tone.onSubtle
-                        off || past -> scheme.onSurfaceVariant
-                        else -> scheme.onSurface
-                    },
+                    color = textColor,
                 ),
             )
         }

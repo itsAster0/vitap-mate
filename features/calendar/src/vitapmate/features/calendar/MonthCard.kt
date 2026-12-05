@@ -23,6 +23,9 @@ import vitapmate.ui.Surface
 import vitapmate.ui.formatDay
 import vitapmate.ui.nums
 
+private val PrevShape = RoundedCornerShape(20.dp, 8.dp, 8.dp, 20.dp)
+private val NextShape = RoundedCornerShape(8.dp, 20.dp, 20.dp, 8.dp)
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun MonthCard(
@@ -69,14 +72,14 @@ fun MonthCard(
                         { onStep(-1) },
                         Modifier.size(40.dp).testTag("calendar.prev"),
                         enabled = page > 0,
-                        shape = RoundedCornerShape(20.dp, 8.dp, 8.dp, 20.dp),
+                        shape = PrevShape,
                         colors = colors,
                     ) { Icon(Lucide.ChevronLeft, "Previous month", Modifier.size(20.dp)) }
                     FilledTonalIconButton(
                         { onStep(1) },
                         Modifier.size(40.dp).testTag("calendar.next"),
                         enabled = page < months.lastIndex,
-                        shape = RoundedCornerShape(8.dp, 20.dp, 20.dp, 8.dp),
+                        shape = NextShape,
                         colors = colors,
                     ) { Icon(Lucide.ChevronRight, "Next month", Modifier.size(20.dp)) }
                 }

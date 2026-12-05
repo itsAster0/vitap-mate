@@ -43,7 +43,6 @@ fun ExamsScreen() {
     // The exam picked by name, so a refresh that adds one keeps the pick; null = Rust's `opens`.
     var picked by rememberSaveable { mutableStateOf<String?>(null) }
     var expanded by rememberSaveable { mutableStateOf(listOf<String>()) }
-    val now by rememberNow()
     Column(Modifier.fillMaxSize()) {
         SemesterPicker(viewed.ifEmpty { SemesterChoice.selected.orEmpty() }, "exams") { id ->
             viewed = id.takeIf { it != SemesterChoice.selected }.orEmpty()
@@ -55,12 +54,23 @@ fun ExamsScreen() {
             empty = { EmptyView(Lucide.CalendarX, "No exam schedule yet", Modifier.testTag("exams.empty")) },
             modifier = Modifier.weight(1f),
         ) { data ->
+            val now by rememberNow()
             val groups = data.groups
+            val groupNames = remember(groups) { groups.map { it.name } }
             val today = istDay(now)
             val minute = istMinute(now)
-            val done = remember(data, now) { groups.flatMap { it.papers }.filter { examPaperDone(it, clockMs()) }.toSet() }
+            val done = remember(data, today, minute) {
+                val nowMs = clockMs()
+                buildSet {
+                    for (g in groups) {
+                        for (p in g.papers) {
+                            if (examPaperDone(p, nowMs)) add(p)
+                        }
+                    }
+                }
+            }
             val start = groups.indexOfFirst { it.name == picked }.takeIf { it >= 0 } ?: data.opens.coerceIn(0, groups.lastIndex)
-            val pager = rememberSyncedPager(groups.map { it.name }, groups[start].name) { name ->
+            val pager = rememberSyncedPager(groupNames, groups[start].name) { name ->
                 picked = name
                 flow("exams.filter") { id -> Log.info("ui.exams", "exam $name (swipe)", id, mapOf("exam" to name, "by" to "swipe")) }
             }
@@ -72,7 +82,7 @@ fun ExamsScreen() {
                     "ui.exams",
                     mapOf(
                         "exam" to group.name,
-                        "exams" to groups.map { it.name },
+                        "exams" to groupNames,
                         "papers" to groups.sumOf { it.papers.size },
                         "shown" to group.papers.size,
                         "ahead" to group.papers.count { it !in done },
@@ -85,7 +95,7 @@ fun ExamsScreen() {
             Column(Modifier.fillMaxSize()) {
                 if (groups.size > 1) {
                     ConnectedChoice(
-                        groups.map { it.name },
+                        groupNames,
                         groups[pager.targetPage.coerceIn(0, groups.lastIndex)].name,
                         onSelect = { name ->
                             picked = name

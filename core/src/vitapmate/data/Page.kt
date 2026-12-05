@@ -27,6 +27,35 @@ import vitapmate.observability.Log
 import vitapmate.observability.StateRegistry
 import vitapmate.observability.flow
 
+/** Whether the screen hosting a [rememberPage] watch is currently visible to the user. */
+val LocalPageVisible = compositionLocalOf { true }
+
+internal data class PageCacheKey(val page: PageId, val item: String, val semester: String?)
+internal data class CachedPage(val data: Any, val updatedAt: Long)
+
+/** Process-local memory mirror of Ready pages so revisits open directly in [PageState.Ready]. */
+internal object PageMemoryCache {
+    private val entries = HashMap<PageCacheKey, CachedPage>()
+
+    @Synchronized
+    fun get(key: PageCacheKey): CachedPage? = entries[key]
+
+    @Synchronized
+    fun put(key: PageCacheKey, data: Any, updatedAt: Long) {
+        entries[key] = CachedPage(data, updatedAt)
+    }
+
+    @Synchronized
+    fun remove(key: PageCacheKey) {
+        entries.remove(key)
+    }
+
+    @Synchronized
+    fun clear() {
+        entries.clear()
+    }
+}
+
 /**
  * A VTOP page on a screen ([rememberPage]). Rust's watch decides when to fetch and pushes delta
  * snapshots ([PageSnapshot]): always the latest [PageStatus], with decoded [PageContent] only on
@@ -37,9 +66,15 @@ import vitapmate.observability.flow
 class PageHandle<T> internal constructor(
     val id: String,
     private val scope: CoroutineScope,
+    private val cacheKey: PageCacheKey? = null,
+    initialData: T? = null,
+    initialUpdatedAt: Long? = null,
     private val extract: (PageContent) -> T?,
 ) : PageListener {
-    var state: PageState<T> by mutableStateOf(PageState.Loading())
+    var state: PageState<T> by mutableStateOf(
+        if (initialData != null && initialUpdatedAt != null) PageState.Ready(initialData, initialUpdatedAt, PageActivity.Idle)
+        else PageState.Loading(),
+    )
         private set
 
     private val main by lazy { Handler(Looper.getMainLooper()) }
@@ -47,9 +82,10 @@ class PageHandle<T> internal constructor(
 
     // Main thread only.
     private var status: PageStatus = PageStatus.Loading(null)
-    private var data: T? = null
-    private var dataAt: Long? = null
+    private var data: T? = initialData
+    private var dataAt: Long? = initialUpdatedAt
     private var closed = false
+    private var visible = true
     private var current: PageWatch? = null
     private var lastProblem: Problem? = null
 
@@ -78,13 +114,21 @@ class PageHandle<T> internal constructor(
         }
     }
 
+    internal fun setVisible(on: Boolean) {
+        if (visible == on) return
+        visible = on
+        current?.shown(on)
+        if (!closed) report(onScreen = on)
+    }
+
     internal fun opened(opened: PageWatch) = main.post {
         if (closed) {
             opened.stop()
         } else {
-            opened.shown(true)
+            opened.shown(visible)
             current = opened
             watch.complete(opened)
+            report(onScreen = visible)
         }
     }
 
@@ -110,15 +154,18 @@ class PageHandle<T> internal constructor(
                 if (fresh != null) {
                     data = fresh
                     dataAt = next.updatedAt
+                    cacheKey?.let { PageMemoryCache.put(it, fresh as Any, next.updatedAt) }
                     // A fetch caches the semester list when there was none.
                     if (SemesterChoice.semesters == null) scope.launch { SemesterChoice.readCache(next.flow) }
                 } else {
                     Log.warn("ui.$id", "unexpected page content: ${content::class.simpleName}", next.flow)
                 }
             }
+        } else {
+            cacheKey?.let { PageMemoryCache.remove(it) }
         }
         state = stateOf(next)
-        report(onScreen = true)
+        report(onScreen = visible)
         val problem = problemIn(next)
         // No pick (any more): SemesterChoice.selected turns null and the app shows the picker.
         if (problem != lastProblem && problem?.kind == ProblemKind.SEMESTER_NEEDED) scope.launch { SemesterChoice.readCache(problem.flow) }
@@ -213,7 +260,15 @@ internal fun <T> rememberPageHandle(page: PageId, item: String, extract: (PageCo
     val scope = rememberCoroutineScope()
     // A new watch per semester: picking another one reads that semester's cache and fetches it.
     val semester = SemesterChoice.selected
-    val handle = remember(page, item, semester) { PageHandle(pageIdName(page), scope, extract) }
+    val visible = LocalPageVisible.current
+    val handle = remember(page, item, semester) {
+        val key = PageCacheKey(page, item, semester)
+        val cached = PageMemoryCache.get(key)
+        @Suppress("UNCHECKED_CAST")
+        val initial = cached?.data as? T
+        PageHandle(pageIdName(page), scope, key, initial, if (initial != null) cached.updatedAt else null, extract)
+    }
+    SideEffect { handle.setVisible(visible) }
     DisposableEffect(handle) {
         // Not cancelled with the screen: a watch opened late is closed at once ([PageHandle.opened]).
         AppScope.launch {
@@ -279,6 +334,8 @@ object Histories {
 
     internal fun clear() {
         arrived.clear()
+        PageMemoryCache.clear()
+        TimetablePrefetch.clear()
     }
 
     /**

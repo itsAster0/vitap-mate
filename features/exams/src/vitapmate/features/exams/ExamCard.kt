@@ -1,11 +1,13 @@
 package vitapmate.features.exams
 
 import androidx.compose.animation.*
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.rememberTransition
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.ui.draw.clip
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.semantics.*
@@ -60,15 +62,27 @@ internal fun ExamCard(
         shape = shape,
         colors = CardDefaults.cardColors(containerColor = if (next) AppTheme.tones.accentTone.subtle else AppTheme.colors.card),
     ) {
-        AnimatedContent(
-            open,
-            transitionSpec = {
-                fadeIn(motion.defaultEffectsSpec()) togetherWith fadeOut(motion.fastEffectsSpec()) using
-                    SizeTransform(clip = true) { _, _ -> motion.defaultSpatialSpec() }
-            },
-            label = "exam-card",
-        ) { full ->
-            if (full) Full(paper, today, minute, next, h24) else Folded(paper, today, h24)
+        if (!done) {
+            Full(paper, today, minute, next, h24)
+        } else {
+            val initialOpen = remember { open }
+            var toggled by remember { mutableStateOf(false) }
+            if (open != initialOpen) toggled = true
+            if (!toggled) {
+                if (open) Full(paper, today, minute, next, h24) else Folded(paper, today, h24)
+            } else {
+                val state = remember { MutableTransitionState(initialOpen) }
+                state.targetState = open
+                val transition = rememberTransition(state, label = "exam-card")
+                transition.AnimatedContent(
+                    transitionSpec = {
+                        fadeIn(motion.defaultEffectsSpec()) togetherWith fadeOut(motion.fastEffectsSpec()) using
+                            SizeTransform(clip = true) { _, _ -> motion.defaultSpatialSpec() }
+                    },
+                ) { full ->
+                    if (full) Full(paper, today, minute, next, h24) else Folded(paper, today, h24)
+                }
+            }
         }
     }
 }

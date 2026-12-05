@@ -60,8 +60,55 @@ fun <T> PageScaffold(
     val effects = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
     val fastEffects = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
     // A cached page answers within a few frames: show it outright rather than flash a skeleton.
-    var settled by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { delay(Motion.SLOW.toLong()); settled = true }
+    var settled by remember { mutableStateOf(state !is PageState.Loading) }
+    if (!settled) {
+        LaunchedEffect(Unit) { delay(Motion.SLOW.toLong()); settled = true }
+    }
+    val readyContent: @Composable (PageState.Ready<T>, Modifier) -> Unit = { s, boxModifier ->
+        val ready: @Composable () -> Unit = {
+            // Each new failure once, as a toast: "Sign in" when the account needs it, else Retry.
+            // Only for refreshes the student asked for (unless "Show background errors"); an
+            // OTP is part of signing in, not an error: its prompt handles it (Problem.toasts).
+            val signIn = LocalSignIn.current
+            val activity = s.activity
+            LaunchedEffect((activity as? PageActivity.Stale)?.problem) {
+                val p = (activity as? PageActivity.Stale)?.problem ?: return@LaunchedEffect
+                val action = when {
+                    p.kind == ProblemKind.SIGN_IN_NEEDED && signIn != null -> (if (AppStore.view.account.rejected) "Update password" else "Sign in") to signIn
+                    p.retryable -> "Try again" to refresh
+                    else -> null
+                }
+                showToast(p, action)
+            }
+            CompositionLocalProvider(LocalUpdated provides (s.updatedAt to (activity is PageActivity.Refreshing))) {
+                Column(Modifier.fillMaxSize()) {
+                    Waiting((activity as? PageActivity.Refreshing)?.waiting)
+                    Box(Modifier.weight(1f)) { if (isEmpty(s.data)) ScrollCentered(content = empty) else content(s.data) }
+                }
+            }
+        }
+        if (pullToRefresh) {
+            val pull = rememberPullToRefreshState()
+            LaunchedEffect(pull) { snapshotFlow { pull.distanceFraction >= 1f }.drop(1).collect { if (it && !busy) haptics.threshold() } }
+            PullToRefreshBox(
+                busy,
+                refresh,
+                boxModifier.testTag("page.ready"),
+                pull,
+                indicator = { PullToRefreshDefaults.LoadingIndicator(pull, busy, Modifier.align(Alignment.TopCenter)) },
+            ) { ready() }
+        } else {
+            // In a sheet a pull would drag the sheet: the screen offers its own refresh.
+            Box(boxModifier.testTag("page.ready")) { ready() }
+        }
+    }
+    val initialKind = remember { state::class }
+    var kindChanged by remember { mutableStateOf(false) }
+    if (state::class != initialKind) kindChanged = true
+    if (!kindChanged && state is PageState.Ready) {
+        readyContent(state, modifier.fillMaxSize())
+        return
+    }
     AnimatedContent(
         state,
         modifier.fillMaxSize(),
@@ -77,44 +124,7 @@ fun <T> PageScaffold(
                 AnimatedVisibility(settled, enter = fadeIn(effects), exit = ExitTransition.None) { loading() }
             }
             is PageState.Failed -> ScrollCentered(Modifier.testTag("page.failed")) { ProblemView(s.problem, refresh, busy = busy) }
-            is PageState.Ready -> {
-                val ready: @Composable () -> Unit = {
-                    // Each new failure once, as a toast: "Sign in" when the account needs it, else Retry.
-                    // Only for refreshes the student asked for (unless "Show background errors"); an
-                    // OTP is part of signing in, not an error: its prompt handles it (Problem.toasts).
-                    val signIn = LocalSignIn.current
-                    val activity = s.activity
-                    LaunchedEffect((activity as? PageActivity.Stale)?.problem) {
-                        val p = (activity as? PageActivity.Stale)?.problem ?: return@LaunchedEffect
-                        val action = when {
-                            p.kind == ProblemKind.SIGN_IN_NEEDED && signIn != null -> (if (AppStore.view.account.rejected) "Update password" else "Sign in") to signIn
-                            p.retryable -> "Try again" to refresh
-                            else -> null
-                        }
-                        showToast(p, action)
-                    }
-                    CompositionLocalProvider(LocalUpdated provides (s.updatedAt to (activity is PageActivity.Refreshing))) {
-                        Column(Modifier.fillMaxSize()) {
-                            Waiting((activity as? PageActivity.Refreshing)?.waiting)
-                            Box(Modifier.weight(1f)) { if (isEmpty(s.data)) ScrollCentered(content = empty) else content(s.data) }
-                        }
-                    }
-                }
-                if (pullToRefresh) {
-                    val pull = rememberPullToRefreshState()
-                    LaunchedEffect(pull) { snapshotFlow { pull.distanceFraction >= 1f }.drop(1).collect { if (it && !busy) haptics.threshold() } }
-                    PullToRefreshBox(
-                        busy,
-                        refresh,
-                        Modifier.fillMaxSize().testTag("page.ready"),
-                        pull,
-                        indicator = { PullToRefreshDefaults.LoadingIndicator(pull, busy, Modifier.align(Alignment.TopCenter)) },
-                    ) { ready() }
-                } else {
-                    // In a sheet a pull would drag the sheet: the screen offers its own refresh.
-                    Box(Modifier.fillMaxSize().testTag("page.ready")) { ready() }
-                }
-            }
+            is PageState.Ready -> readyContent(s, Modifier.fillMaxSize())
         }
     }
 }

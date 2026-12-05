@@ -3,12 +3,12 @@ package vitapmate.features.marks
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.unit.*
 import vitapmate.core.MarksCourse
 import vitapmate.core.ScoreBand
@@ -23,9 +23,10 @@ internal fun WeightBar(course: MarksCourse, modifier: Modifier = Modifier, thick
     }
     var shown by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { shown = true }
-    val grow by animateFloatAsState(if (shown) 1f else 0f, MaterialTheme.motionScheme.slowSpatialSpec())
+    val grow = animateFloatAsState(if (shown) 1f else 0f, MaterialTheme.motionScheme.slowSpatialSpec())
     val rest = MaterialTheme.colorScheme.surfaceContainerHighest
-    Canvas(modifier.fillMaxWidth().height(thickness).clip(RoundedCornerShape(thickness))) {
+    Canvas(modifier.fillMaxWidth().height(thickness).clip(CircleShape)) {
+        val factor = grow.value
         val gap = 2.dp.toPx()
         val total = maxOf(100f, parts.sumOf { it.first.toDouble() }.toFloat())
         val room = size.width - gap * parts.size
@@ -35,7 +36,7 @@ internal fun WeightBar(course: MarksCourse, modifier: Modifier = Modifier, thick
             val w = room * weight / total
             drawRoundRect(tone.base.copy(alpha = 0.25f), Offset(x, 0f), Size(w, size.height), radius)
             // The spring overshoots a little; never past the segment.
-            drawRoundRect(tone.base, Offset(x, 0f), Size((w * fill * grow).coerceIn(0f, w), size.height), radius)
+            drawRoundRect(tone.base, Offset(x, 0f), Size((w * fill * factor).coerceIn(0f, w), size.height), radius)
             x += w + gap
         }
         if (x < size.width) drawRoundRect(rest, Offset(x, 0f), Size(size.width - x, size.height), radius)

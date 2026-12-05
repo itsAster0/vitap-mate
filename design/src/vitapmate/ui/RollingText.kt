@@ -1,6 +1,8 @@
 package vitapmate.ui
 
 import androidx.compose.animation.*
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.rememberTransition
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -12,23 +14,34 @@ import androidx.compose.ui.unit.IntOffset
 
 @Composable
 fun RollingText(text: String, modifier: Modifier = Modifier, style: TextStyle = LocalTextStyle.current, color: Color = Color.Unspecified) {
-    val previous = remember { mutableStateOf(text) }
-    val up = numberIn(text) >= numberIn(previous.value)
+    val initial = remember { text }
+    var hasChanged by remember { mutableStateOf(false) }
+    if (text != initial) hasChanged = true
+    if (!hasChanged) {
+        Text(text, modifier, style = style, color = color, maxLines = 1, softWrap = false)
+        return
+    }
+    val previous = remember { mutableStateOf(initial) }
+    val prev = previous.value
+    val up = numberIn(text) >= numberIn(prev)
     SideEffect { previous.value = text }
     val spatial = MaterialTheme.motionScheme.defaultSpatialSpec<IntOffset>()
     val effects = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
     Row(modifier.clearAndSetSemantics { this.text = AnnotatedString(text) }) {
         text.forEachIndexed { i, ch ->
-            key(text.length - i) {
-                AnimatedContent(
-                    ch,
+            val fromRight = text.length - i
+            key(fromRight) {
+                val startCh = prev.getOrNull(prev.length - fromRight) ?: ch
+                val state = remember { MutableTransitionState(startCh) }
+                state.targetState = ch
+                val transition = rememberTransition(state, label = "digit")
+                transition.AnimatedContent(
                     transitionSpec = {
                         val sign = if (up) 1 else -1
                         (slideInVertically(spatial) { it * sign } + fadeIn(effects))
                             .togetherWith(slideOutVertically(spatial) { -it * sign } + fadeOut(effects))
                             .using(SizeTransform(clip = true))
                     },
-                    label = "digit",
                 ) { c -> Text(c.toString(), style = style, color = color, maxLines = 1, softWrap = false) }
             }
         }

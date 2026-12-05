@@ -9,10 +9,14 @@ import androidx.compose.foundation.pager.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.*
 import androidx.compose.ui.*
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.*
 import androidx.compose.ui.platform.*
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.*
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.ui.NavDisplay
@@ -27,6 +31,7 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 import vitapmate.core.SettingsPage
 import vitapmate.data.Foreground
+import vitapmate.data.LocalPageVisible
 import vitapmate.features.account.AccountScreen
 import vitapmate.features.account.ConnectedAppsScreen
 import vitapmate.features.account.ConnectionScreen
@@ -69,14 +74,14 @@ import vitapmate.ui.SETTINGS
 import vitapmate.ui.SYNC_HISTORY
 import vitapmate.ui.UPDATES
 
-private sealed interface DisplayEntry {
+private sealed interface OverlayEntry {
     val key: String
 
-    data object Tabs : DisplayEntry {
-        override val key = "__tabs__"
+    data object Empty : OverlayEntry {
+        override val key = "__empty__"
     }
 
-    data class Single(val route: Route) : DisplayEntry {
+    data class Single(val route: Route) : OverlayEntry {
         override val key get() = route.key
     }
 }
@@ -172,33 +177,94 @@ fun Shell(nav: Nav) {
             }
     }
 
-    val displayStack: List<DisplayEntry> by remember(nav, tabs) {
+    val hasTabsRoot by remember(nav, tabs) {
+        derivedStateOf { (nav.stack.firstOrNull() as? Route.Screen)?.id in tabs }
+    }
+    val atTabsRoot by remember(nav, tabs) {
+        derivedStateOf { hasTabsRoot && nav.stack.size == 1 }
+    }
+    val overlayStack: List<OverlayEntry> by remember(nav, tabs) {
         derivedStateOf {
-            nav.stack.mapIndexed { i, r ->
-                if (i == 0 && (r as? Route.Screen)?.id in tabs) DisplayEntry.Tabs else DisplayEntry.Single(r)
+            if (hasTabsRoot) {
+                buildList(nav.stack.size) {
+                    add(OverlayEntry.Empty)
+                    for (i in 1 until nav.stack.size) add(OverlayEntry.Single(nav.stack[i]))
+                }
+            } else {
+                nav.stack.map { OverlayEntry.Single(it) }
             }
         }
     }
+    // Keep neighbouring tabs composed after cold start settles, one at a time, so tab switches
+    // stay warm without adding work to cold start; tabs stay mounted under pushed screens so
+    // popping back to a tab never tears down or re-composes the root tabs.
+    var warmBeyond by remember { mutableIntStateOf(0) }
+    val maxWarmBeyond = (tabs.size - 1).coerceAtMost(2)
+    LaunchedEffect(maxWarmBeyond) {
+        withFrameNanos {}
+        delay(350)
+        for (count in 1..maxWarmBeyond) {
+            warmBeyond = count
+            if (count < maxWarmBeyond) delay(200)
+        }
+    }
+    val tabsProgress = remember { Animatable(if (atTabsRoot) 0f else 1f) }
+    LaunchedEffect(atTabsRoot) {
+        tabsProgress.animateTo(if (atTabsRoot) 0f else 1f, if (atTabsRoot) PopScale else PushScale)
+    }
+    val hideTabs by remember { derivedStateOf { !atTabsRoot && tabsProgress.value >= 0.999f } }
 
     Box(Modifier.fillMaxSize().nestedScroll(barScroll.connection)) {
-        val depth = (displayStack.size - 1).toFloat()
+        if (hasTabsRoot) {
+            HorizontalPager(
+                state = tabPager,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .preferredFrameRate(FrameRateCategory.High)
+                    .graphicsLayer {
+                        val p = tabsProgress.value
+                        translationX = -size.width * 0.25f * p
+                        val s = 1f - 0.05f * p
+                        scaleX = s
+                        scaleY = s
+                        alpha = if (!atTabsRoot && p >= 0.999f) 0f else 1f
+                    }
+                    .then(if (hideTabs) Modifier.clearAndSetSemantics {} else Modifier),
+                userScrollEnabled = false,
+                pageNestedScrollConnection = NoTabNestedScroll,
+                beyondViewportPageCount = warmBeyond,
+                key = { idx -> tabs[idx] },
+            ) { idx ->
+                val tabRoute = Route.Screen(tabs[idx])
+                val tabVisible = idx == activeTabIndex && atTabsRoot
+                CompositionLocalProvider(
+                    LocalIsTabRoot provides true,
+                    LocalPageVisible provides tabVisible,
+                    LocalTabReselect provides reselect,
+                    LocalRoute provides tabRoute,
+                ) {
+                    Entry(tabRoute, tabStates)
+                }
+            }
+        }
+        val depth = (overlayStack.size - 1).toFloat()
         NavDisplay(
-            backStack = displayStack,
+            backStack = overlayStack,
             onBack = nav::pop,
+            modifier = Modifier.fillMaxSize().preferredFrameRate(FrameRateCategory.High),
             transitionSpec = {
+                // Pure GPU slide + scale avoids allocating a full-screen saveLayer alpha FBO on push.
                 ContentTransform(
                     targetContentEnter = slideInHorizontally(PushSpatial) { it },
                     initialContentExit = slideOutHorizontally(PushSpatial) { -it / 4 } +
-                        scaleOut(PushScale, targetScale = 0.95f) +
-                        fadeOut(tween(220, easing = FastOutSlowInEasing), targetAlpha = 0.45f),
+                        scaleOut(PushScale, targetScale = 0.95f),
                     targetContentZIndex = depth,
                 )
             },
             popTransitionSpec = {
                 ContentTransform(
                     targetContentEnter = slideInHorizontally(PopSpatial) { -it / 4 } +
-                        scaleIn(PopScale, initialScale = 0.95f) +
-                        fadeIn(tween(200, easing = LinearOutSlowInEasing), initialAlpha = 0.45f),
+                        scaleIn(PopScale, initialScale = 0.95f),
                     initialContentExit = slideOutHorizontally(PopSpatial) { it },
                     targetContentZIndex = depth,
                 )
@@ -216,29 +282,24 @@ fun Shell(nav: Nav) {
             entryProvider = { entry ->
                 NavEntry(entry, entry.key) {
                     when (it) {
-                        DisplayEntry.Tabs -> HorizontalPager(
-                            state = tabPager,
-                            modifier = Modifier.fillMaxSize(),
-                            userScrollEnabled = false,
-                            pageNestedScrollConnection = NoTabNestedScroll,
-                            beyondViewportPageCount = 0,
-                            key = { idx -> tabs[idx] },
-                        ) { idx ->
-                            val tabRoute = Route.Screen(tabs[idx])
-                            CompositionLocalProvider(
-                                LocalIsTabRoot provides true,
-                                LocalTabReselect provides reselect,
-                                LocalRoute provides tabRoute,
-                            ) {
-                                Entry(tabRoute, tabStates)
-                            }
-                        }
-                        is DisplayEntry.Single -> CompositionLocalProvider(
-                            LocalIsTabRoot provides false,
-                            LocalTabReselect provides reselect,
-                            LocalRoute provides it.route,
+                        OverlayEntry.Empty -> Unit
+                        is OverlayEntry.Single -> Box(
+                            Modifier.fillMaxSize().pointerInput(Unit) {
+                                awaitPointerEventScope {
+                                    while (true) {
+                                        awaitPointerEvent(PointerEventPass.Final).changes.forEach { change -> change.consume() }
+                                    }
+                                }
+                            },
                         ) {
-                            Entry(it.route, tabStates)
+                            CompositionLocalProvider(
+                                LocalIsTabRoot provides false,
+                                LocalPageVisible provides (it == overlayStack.lastOrNull()),
+                                LocalTabReselect provides reselect,
+                                LocalRoute provides it.route,
+                            ) {
+                                Entry(it.route, tabStates)
+                            }
                         }
                     }
                 }

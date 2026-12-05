@@ -5,6 +5,7 @@ import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -15,6 +16,18 @@ import vitapmate.ui.SectionCard
 import vitapmate.ui.SectionHeader
 import vitapmate.ui.Space
 import vitapmate.ui.UpdatedFooter
+
+private val ShapeSolo = RoundedCornerShape(16.dp)
+private val ShapeTop = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp, bottomEnd = 4.dp, bottomStart = 4.dp)
+private val ShapeMid = RoundedCornerShape(4.dp)
+private val ShapeBottom = RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp, bottomEnd = 16.dp, bottomStart = 16.dp)
+
+private fun joinedShape(above: Boolean, below: Boolean) = when {
+    above && below -> ShapeMid
+    above -> ShapeBottom
+    below -> ShapeTop
+    else -> ShapeSolo
+}
 
 private sealed interface Line {
     val key: String
@@ -51,8 +64,8 @@ internal fun ExamTimeline(
     onToggle: (ScheduledPaper) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val lines = lines(group.papers, today, done, showGaps)
-    val undated = group.papers.filter { it.day == null }
+    val lines = remember(group.papers, today, done, showGaps) { lines(group.papers, today, done, showGaps) }
+    val undated = remember(group.papers) { group.papers.filter { it.day == null } }
     LazyColumn(
         modifier.fillMaxSize(),
         state,
@@ -83,12 +96,7 @@ internal fun ExamTimeline(
                         open = !written || "${group.name}/${paper.key}" in expanded,
                         onToggle = { onToggle(paper) },
                         item.testTag("exams.paper.${group.name.tagKey()}.${paper.key}"),
-                        shape = RoundedCornerShape(
-                            topStart = if (joinedAbove) 4.dp else 16.dp,
-                            topEnd = if (joinedAbove) 4.dp else 16.dp,
-                            bottomEnd = if (joinedBelow) 4.dp else 16.dp,
-                            bottomStart = if (joinedBelow) 4.dp else 16.dp,
-                        ),
+                        shape = joinedShape(joinedAbove, joinedBelow),
                     )
                 }
             }

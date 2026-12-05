@@ -6,7 +6,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
-import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -42,10 +42,13 @@ internal fun SemesterSummaryCard(courses: List<GradeCourse>, summary: SemesterSu
         Spacer(Modifier.height(Space.sm))
         var shown by remember { mutableStateOf(false) }
         LaunchedEffect(Unit) { shown = true }
-        val fade by animateFloatAsState(if (shown) 1f else 0f, MaterialTheme.motionScheme.slowEffectsSpec())
+        val fade = animateFloatAsState(if (shown) 1f else 0f, MaterialTheme.motionScheme.slowEffectsSpec())
         val letter = MaterialTheme.typography.labelLargeEmphasized
         val onFill = AppTheme.colors.background
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+        Row(
+            Modifier.fillMaxWidth().graphicsLayer { alpha = fade.value },
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
             courses.forEachIndexed { i, course ->
                 // Non-credit courses still get a sliver.
                 val flex = maxOf(5, Math.round((summary.courseCredits.getOrNull(i) ?: 0.0) * 10).toInt())
@@ -56,7 +59,7 @@ internal fun SemesterSummaryCard(courses: List<GradeCourse>, summary: SemesterSu
                         .testTag("grades.summary.course.$i"),
                 ) {
                     BoxWithConstraints(
-                        Modifier.fillMaxWidth().height(30.dp).alpha(fade).background(gradeTone(course.grade).base, connected(i, courses.size, 15.dp, 9.dp)),
+                        Modifier.fillMaxWidth().height(30.dp).background(gradeTone(course.grade).base, connected(i, courses.size, 15.dp, 9.dp)),
                         contentAlignment = Alignment.Center,
                     ) {
                         val grade = course.grade.trim().uppercase()

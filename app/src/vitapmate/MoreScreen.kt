@@ -46,13 +46,25 @@ import vitapmate.ui.tappable
 
 private const val COLUMNS = 3
 
+private val SectionShapeRounded = RoundedCornerShape(17.dp)
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun MoreScreen() {
     val nav = LocalNav.current
     val tabs = navTabs
+    val demo = AppStore.view.account.demo
     val version = rememberAppVersion()
     val unseen = rememberUnseenChanges()
+    val tileShape = ListItemDefaults.segmentedShapes(1, 3).shape
+    val sunnyShape = MaterialShapes.Sunny.toShape()
+    val sectionShapes = listOf(
+        MaterialShapes.Cookie7Sided.toShape(),
+        sunnyShape,
+        MaterialShapes.Clover4Leaf.toShape(),
+        SectionShapeRounded,
+    )
+    val appItems = remember(tabs) { builtIns.filter { it.id != MORE && it.id != INSPECTOR && it.id !in tabs } }
     Page("More", MORE) { padding ->
         LazyColumn(contentPadding = padding) {
             item("wrapped") { WrappedCard() }
@@ -66,7 +78,7 @@ fun MoreScreen() {
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(Modifier.size(44.dp).background(tones.accent, MaterialShapes.Sunny.toShape()), Alignment.Center) {
+                    Box(Modifier.size(44.dp).background(tones.accent, sunnyShape), Alignment.Center) {
                         Icon(Lucide.Bell, null, Modifier.size(20.dp), tint = tones.onAccent)
                     }
                     Column(Modifier.weight(1f)) {
@@ -88,13 +100,19 @@ fun MoreScreen() {
                             style = MaterialTheme.typography.titleSmall,
                             color = MaterialTheme.colorScheme.primary,
                         )
-                        val shape = sectionShape(index)
+                        val shape = sectionShapes.getOrElse(index) { sectionShapes[0] }
+                        val rows = remember(group, demo) { group.filter { available(it) }.chunked(COLUMNS) }
                         Column(Modifier.clip(MaterialTheme.shapes.extraLarge), verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
-                            group.filter { available(it) }.chunked(COLUMNS).forEach { row ->
-                                Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+                            rows.forEach { row ->
+                                Row(horizontalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
                                     row.forEach { f ->
                                         val pinned = f.id in tabs
-                                        FeatureTile(f, pinned, shape, { if (pinned) nav.goTab(f.id) else nav.push(Route.Screen(f.id)) }, Modifier.weight(1f).fillMaxHeight())
+                                        val onClick: () -> Unit = remember(f.id, pinned, nav) {
+                                            {
+                                                if (pinned) nav.goTab(f.id) else nav.push(Route.Screen(f.id))
+                                            }
+                                        }
+                                        FeatureTile(f, pinned, shape, tileShape, onClick, Modifier.weight(1f))
                                     }
                                     repeat(COLUMNS - row.size) { Spacer(Modifier.weight(1f)) }
                                 }
@@ -117,8 +135,8 @@ fun MoreScreen() {
                         below = { if (FetchAll.running) LinearWavyProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp)) },
                     )
                     // The demo account reaches no server, so it has no keys to make.
-                    if (!AppStore.view.account.demo) GroupItem("Connected apps", "more.connected_apps", Lucide.Unplug, "Browser extension and AI apps", onClick = { nav.push(Route.Screen(CONNECTED_APPS)) }, trailing = { Chevron() })
-                    builtIns.filter { it.id != MORE && it.id != INSPECTOR && it.id !in tabs }.forEach { f ->
+                    if (!demo) GroupItem("Connected apps", "more.connected_apps", Lucide.Unplug, "Browser extension and AI apps", onClick = { nav.push(Route.Screen(CONNECTED_APPS)) }, trailing = { Chevron() })
+                    appItems.forEach { f ->
                         GroupItem(f.label, "more.${f.id}", f.icon, onClick = { nav.push(Route.Screen(f.id)) }, trailing = { Chevron() })
                     }
                     GroupItem("About", "more.about", Lucide.Info, version?.let { "Version $it · What's new and credits" } ?: "What's new and credits", onClick = { nav.push(Route.Screen(UPDATES)) }, trailing = { Chevron() })
@@ -128,13 +146,12 @@ fun MoreScreen() {
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun FeatureTile(feature: Feature, pinned: Boolean, shape: Shape, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun FeatureTile(feature: Feature, pinned: Boolean, shape: Shape, tileShape: Shape, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
     val tones = AppTheme.tones
     Box(
-        modifier.clip(ListItemDefaults.segmentedShapes(1, 3).shape).background(AppTheme.colors.card)
+        modifier.clip(tileShape).background(AppTheme.colors.card)
             .tappable(onClick, if (pinned) "${feature.label}, in the bar" else feature.label, Role.Button)
             .testTag("more.${feature.id}"),
     ) {
@@ -164,7 +181,7 @@ private fun FeatureTile(feature: Feature, pinned: Boolean, shape: Shape, onClick
 fun sectionShape(index: Int): Shape = when (index) {
     1 -> MaterialShapes.Sunny.toShape()
     2 -> MaterialShapes.Clover4Leaf.toShape()
-    3 -> RoundedCornerShape(17.dp)
+    3 -> SectionShapeRounded
     else -> MaterialShapes.Cookie7Sided.toShape()
 }
 

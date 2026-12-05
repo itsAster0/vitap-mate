@@ -11,8 +11,11 @@ import androidx.compose.ui.unit.dp
 
 @Composable
 fun Modifier.flashOnChange(key: Any?, shape: Shape, color: Color = MaterialTheme.colorScheme.primary): Modifier {
-    val glow = remember { Animatable(0f) }
     val last = remember { arrayOf(key) }
+    var active by remember { mutableStateOf(false) }
+    if (key != last[0]) active = true
+    if (!active) return this
+    val glow = remember { Animatable(0f) }
     LaunchedEffect(key) {
         if (key == last[0]) return@LaunchedEffect
         last[0] = key

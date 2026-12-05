@@ -55,26 +55,31 @@ class MainActivity : ComponentActivity() {
         // Another student can only sign in from the app's screens: followed from here on.
         AppScope.launch { attempt { coreFlow("account.follow") { core, f -> core.followAccount(f) } } }
         super.onCreate(savedInstanceState)
+        preferHighestRefreshRate()
         opened(intent)
         // Once: a recreated activity gets the same intent again.
         if (savedInstanceState == null) received(intent)
-        // Keeps the background job in step with the settings (an update can drop it).
-        AppScope.launch {
-            offMain("app", "background sync schedule") {
-                Settings.ensureLoaded(applicationContext)
-                BackgroundSync.apply(applicationContext)
+        val freshLaunch = savedInstanceState == null
+        // Defer non-critical startup work until after the first frame so cold start stays lean.
+        window.decorView.post {
+            // Keeps the background job in step with the settings (an update can drop it).
+            AppScope.launch {
+                offMain("app", "background sync schedule") {
+                    Settings.ensureLoaded(applicationContext)
+                    BackgroundSync.apply(applicationContext)
+                }
             }
-        }
-        if (savedInstanceState == null) {
-            BackgroundSync.registerDebugTrigger(applicationContext)
-            Push.start()
-            Push.watchHandovers(applicationContext)
-            PlayUpdate.check(this)
+            if (freshLaunch) {
+                BackgroundSync.registerDebugTrigger(applicationContext)
+                AppScope.launch { offMain("push", "start") { Push.start() } }
+                Push.watchHandovers(applicationContext)
+                PlayUpdate.check(this)
+                // An icon picked before the splash followed it.
+                AppScope.launch { AppIcon.syncSplash(this@MainActivity, splashStyleOf(AppIcon.current(this@MainActivity))) }
+            }
         }
         // The splash leaves as soon as the first frame is drawn (nothing holds it): a quick fade
         // with the icon growing a little, even mid-animation.
-        // An icon picked before the splash followed it.
-        if (savedInstanceState == null) AppScope.launch { AppIcon.syncSplash(this@MainActivity, splashStyleOf(AppIcon.current(this@MainActivity))) }
         if (Build.VERSION.SDK_INT >= 31) {
             splashScreen.setOnExitAnimationListener { view ->
                 view.iconView?.animate()?.scaleX(1.15f)?.scaleY(1.15f)?.setDuration(180)?.start()
@@ -122,6 +127,18 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         opened(intent)
         received(intent)
+    }
+
+    private fun preferHighestRefreshRate() {
+        val activeDisplay = if (Build.VERSION.SDK_INT >= 30) display else @Suppress("DEPRECATION") windowManager.defaultDisplay
+        val current = activeDisplay?.mode ?: return
+        val best = activeDisplay.supportedModes
+            .filter { it.physicalWidth == current.physicalWidth && it.physicalHeight == current.physicalHeight }
+            .maxByOrNull { it.refreshRate }
+            ?: return
+        if (best.modeId != current.modeId && best.refreshRate > current.refreshRate) {
+            window.attributes = window.attributes.apply { preferredDisplayModeId = best.modeId }
+        }
     }
 
     private fun received(intent: Intent?) {

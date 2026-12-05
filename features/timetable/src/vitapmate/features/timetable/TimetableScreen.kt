@@ -22,6 +22,7 @@ import vitapmate.data.Histories
 import vitapmate.data.AppCore
 import vitapmate.data.SemesterChoice
 import vitapmate.data.Settings
+import vitapmate.data.TimetablePrefetch
 import vitapmate.core.TimetableViewMode
 import vitapmate.data.clockShiftMin
 import vitapmate.data.istDay
@@ -73,14 +74,50 @@ private fun TimetableContent(tt: Timetable) {
     val semester = SemesterChoice.selected
     val insights = Settings.current.calculatedInsights
     var calendars by remember { mutableIntStateOf(0) }
-    LaunchedEffect(tt.updatedAt, semester, insights) { if (insights && orNull { AppCore.await().timetableCalendarIfOld(tt.semesterId) } == true) calendars++ }
-    LaunchedEffect(tt.semesterId, today, insights) { if (insights && orNull { AppCore.await().timetableExamsIfExamToday(tt.semesterId) } == true) calendars++ }
+    var freshnessChecked by remember(tt.semesterId, today, insights) { mutableStateOf(!insights) }
+    LaunchedEffect(tt.semesterId, today, insights) {
+        if (!insights) {
+            freshnessChecked = true
+            return@LaunchedEffect
+        }
+        try {
+            val core = orNull { AppCore.await() } ?: return@LaunchedEffect
+            val beforeCal = withContext(Dispatchers.IO) { orNull { core.cachedCalendar("", tt.semesterId) } }?.months
+            val cal = orNull { core.timetableCalendarIfOld(tt.semesterId) } == true
+            val calChanged = cal && withContext(Dispatchers.IO) { orNull { core.cachedCalendar("", tt.semesterId) } }?.months != beforeCal
+            val beforeExams = withContext(Dispatchers.IO) { orNull { core.cachedExams("", tt.semesterId) } }?.groups
+            val exams = orNull { core.timetableExamsIfExamToday(tt.semesterId) } == true
+            val examsChanged = exams && withContext(Dispatchers.IO) { orNull { core.cachedExams("", tt.semesterId) } }?.groups != beforeExams
+            if (calChanged || examsChanged) calendars++
+        } finally {
+            freshnessChecked = true
+        }
+    }
     var histories by remember { mutableIntStateOf(0) }
-    LaunchedEffect(tt.updatedAt, semester, today, calendars, insights) {
+    LaunchedEffect(tt.semesterId, tt.slots, semester, today, calendars, insights, freshnessChecked) {
+        if (!freshnessChecked) return@LaunchedEffect
         if (insights && Settings.current.autoRefresh && Histories.sync("timetable", tt.semesterId) { c, id -> c.staleAttendanceDetails(id, mondayOf(today), WINDOW) } > 0) histories++
     }
-    val extra by produceState<Extra?>(null, tt, today, semester, calendars, histories, insights) {
-        value = flow("timetable.days") { id -> withContext(Dispatchers.IO) { loadExtra(id, tt, today, insights) } }
+    val initialExtra = remember {
+        if (insights) TimetablePrefetch.peek(mondayOf(today))?.let { Extra(it.days, it.attendance) } else null
+    }
+    var extra by remember { mutableStateOf(initialExtra) }
+    var skipFirstExtraLoad by remember { mutableStateOf(initialExtra != null) }
+    LaunchedEffect(Unit) {
+        Log.info("ui.timetable", "mount", fields = mapOf("skeleton_bypassed" to "${initialExtra != null}"))
+    }
+    LaunchedEffect(tt.semesterId, tt.slots, today, semester, calendars, histories, insights) {
+        if (skipFirstExtraLoad) {
+            skipFirstExtraLoad = false
+            TimetablePrefetch.clear()
+            return@LaunchedEffect
+        }
+        val prefetched = if (insights) TimetablePrefetch.consume(mondayOf(today)) else null
+        extra = if (prefetched != null) {
+            Extra(prefetched.days, prefetched.attendance)
+        } else {
+            flow("timetable.days") { id -> withContext(Dispatchers.IO) { loadExtra(id, tt, today, insights) } }
+        }
     }
     val h24 = is24Hour()
     val mode = timetableViewMode()

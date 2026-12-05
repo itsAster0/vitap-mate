@@ -3,6 +3,7 @@ package vitapmate.data
 import android.content.Context
 import android.os.Looper
 import androidx.core.content.edit
+import java.io.File
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -104,8 +105,17 @@ object Settings {
         } else {
             AppStore.boot(s.get())
         }
-        importLegacy(app, s)
         return s
+    }
+
+    /** Migrates legacy SharedPreferences keys ([legacyPrefKeys]) into Rust once after startup, then writes a marker. */
+    fun migrateLegacyIfNeeded(context: Context) {
+        val app = context.applicationContext
+        val marker = File(app.filesDir, ".legacy_prefs_migrated")
+        if (marker.exists()) return
+        val s = gate.getOrNull() ?: return
+        importLegacy(app, s)
+        runCatching { marker.createNewFile() }
     }
 
     /** Migrates legacy SharedPreferences keys ([legacyPrefKeys]) into Rust once, then clears them. */

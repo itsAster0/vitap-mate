@@ -11,13 +11,15 @@ import design.generated.resources.google_sans_flex
 import kotlin.math.exp
 import org.jetbrains.compose.resources.Font
 
-/** Google Sans Flex (variable, Latin subset with opsz 14, wdth 100 and ROND 0 pinned), one face per weight. */
+/** Google Sans Flex (variable, Latin subset with opsz 14, wdth 100 and ROND 0 pinned), one face per used weight. */
 @Composable
 fun rememberFont(): FontFamily {
-    val fonts = (100..900 step 100).map {
-        Font(Res.font.google_sans_flex, FontWeight(it), variationSettings = FontVariation.Settings(FontVariation.weight(it)))
-    }
-    return remember(fonts) { FontFamily(fonts) }
+    val w400 = Font(Res.font.google_sans_flex, FontWeight.Normal, variationSettings = FontVariation.Settings(FontVariation.weight(400)))
+    val w500 = Font(Res.font.google_sans_flex, FontWeight.Medium, variationSettings = FontVariation.Settings(FontVariation.weight(500)))
+    val w600 = Font(Res.font.google_sans_flex, FontWeight.SemiBold, variationSettings = FontVariation.Settings(FontVariation.weight(600)))
+    val w700 = Font(Res.font.google_sans_flex, FontWeight.Bold, variationSettings = FontVariation.Settings(FontVariation.weight(700)))
+    val w800 = Font(Res.font.google_sans_flex, FontWeight.ExtraBold, variationSettings = FontVariation.Settings(FontVariation.weight(800)))
+    return remember(w400, w500, w600, w700, w800) { FontFamily(w400, w500, w600, w700, w800) }
 }
 
 /**

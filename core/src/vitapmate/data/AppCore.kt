@@ -45,6 +45,7 @@ var accountVersion by mutableIntStateOf(0)
 fun signOut(everywhere: Boolean = false) {
     AppScope.launch {
         Histories.clear()
+        TimetablePrefetch.clear()
         coreFlow("sign_out") { core, f ->
             Log.info("ui.settings", "sign out", f, mapOf("everywhere" to "$everywhere"))
             core.signOut(f, everywhere)
@@ -102,15 +103,9 @@ object AppCore {
         Gmail.init(app)
         thread(name = "core-init") {
             runCatching {
-                // Cold-start .so load, settings.json and SharedPreferences migration stay off Main.
+                // Cold-start .so load and settings.json stay off Main; legacy migrations wait until after Core::new.
                 Settings.load(app)
                 val dir = app.filesDir.path
-                // Migrate logs and history from files/ to cache/ so users can clear them.
-                File(app.filesDir, "logs").deleteRecursively()
-                for (name in listOf("changes.json", "activity.jsonl")) {
-                    val old = File(app.filesDir, name)
-                    if (old.exists() && !File(app.cacheDir, name).exists()) old.renameTo(File(app.cacheDir, name)) else old.delete()
-                }
                 obsInit(app.cacheDir.path)
                 // Debuggable builds allow Developer server overrides; never enabled in release.
                 val debuggable = app.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
@@ -131,13 +126,25 @@ object AppCore {
                         }
                     }
                 }
-            }.fold(core::complete) { e ->
+            }.fold({ created ->
+                core.complete(created)
+                if (Settings.current.calculatedInsights) TimetablePrefetch.start(created)
+            }) { e ->
                 Log.error("core", "init failed: $e")
                 AppStore.bootFailed("$e")
                 core.completeExceptionally(e)
             }
-            // History kept past the log roll-over, then the 20 MB cap; never in the way of start.
+            // Legacy cleanup, prefs migration, activity history and the 20 MB cap; never in the way of start.
             runCatching {
+                Settings.migrateLegacyIfNeeded(app)
+                val oldLogs = File(app.filesDir, "logs")
+                if (oldLogs.exists()) oldLogs.deleteRecursively()
+                for (name in listOf("changes.json", "activity.jsonl")) {
+                    val old = File(app.filesDir, name)
+                    if (old.exists()) {
+                        if (!File(app.cacheDir, name).exists()) old.renameTo(File(app.cacheDir, name)) else old.delete()
+                    }
+                }
                 activitySave(app.cacheDir.path, Inspector.startedAt)
                 runBlocking { flow("store.start") { enforceStoreCap(it) } }
             }.onFailure { Log.warn("store", "start housekeeping failed: ${it::class.simpleName}") }

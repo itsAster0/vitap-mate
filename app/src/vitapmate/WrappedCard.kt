@@ -32,6 +32,8 @@ import vitapmate.data.attempt
 @Composable
 fun WrappedCard() {
     val nav = LocalNav.current
+    val cookie9 = MaterialShapes.Cookie9Sided.toShape()
+    val sunny = MaterialShapes.Sunny.toShape()
     // Read again after each VTOP run (a calendar that arrives while More is open), like the
     // Changes count; Settings.wrappedSeen is state, so opening Wrapped turns the card into the row.
     val last = Activity.latestFinished?.flow
@@ -56,7 +58,7 @@ fun WrappedCard() {
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(Modifier.size(40.dp).background(tones.accentTone.base, MaterialShapes.Cookie9Sided.toShape()))
+            Box(Modifier.size(40.dp).background(tones.accentTone.base, cookie9))
             Text("${r.semesterName} wrapped", Modifier.weight(1f), style = MaterialTheme.typography.titleMediumEmphasized, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
             Icon(Lucide.ChevronRight, null, tint = tones.accentTone.onSubtle)
         }
@@ -67,8 +69,8 @@ fun WrappedCard() {
         outer.heightIn(min = 168.dp).clip(MaterialTheme.shapes.extraLarge).background(tones.accentTone.subtle)
             .tappable(open, "Your ${r.semesterName}, wrapped, $dates", Role.Button).testTag("more.wrapped_card"),
     ) {
-        Box(Modifier.align(Alignment.TopEnd).offset(38.dp, 38.dp).size(170.dp).background(tones.accentTone.base, MaterialShapes.Cookie9Sided.toShape()))
-        Box(Modifier.align(Alignment.TopEnd).offset((-90).dp, 16.dp).size(70.dp).background(tones.success.base, MaterialShapes.Sunny.toShape()))
+        Box(Modifier.align(Alignment.TopEnd).offset(38.dp, 38.dp).size(170.dp).background(tones.accentTone.base, cookie9))
+        Box(Modifier.align(Alignment.TopEnd).offset((-90).dp, 16.dp).size(70.dp).background(tones.success.base, sunny))
         Box(Modifier.align(Alignment.TopEnd).offset((-30).dp, 122.dp).rotate(-16f).size(84.dp, 32.dp).background(tones.warning.base, CircleShape))
         // A column, so a long semester name grows the card instead of running into the dates.
         Column(Modifier.padding(start = 20.dp, top = 22.dp, bottom = 18.dp).widthIn(max = 190.dp).heightIn(min = 128.dp), verticalArrangement = Arrangement.SpaceBetween) {
