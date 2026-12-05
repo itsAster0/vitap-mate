@@ -170,17 +170,22 @@ jobs:
           key: kotlin-deps-${{ runner.os }}-${{ hashFiles('kotlin', 'project.yaml', '**/module.yaml') }}
           restore-keys: kotlin-deps-${{ runner.os }}-
       # Incremental build state from the last run, so only changed modules compile.
+      # Test compile outputs and their incremental markers are excluded so deleted
+      # test suites cannot leave stale .class files on the JUnit classpath.
       - name: Cache Kotlin build
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: |
             build
             !build/logs
+            !build/reports
+            !build/artifacts/CompiledJvmArtifact/*Test*
+            !build/incremental.state/*compile*Test*
             !build/*.apk
             !build/*.apk.idsig
             !build/*.aab
-          key: kotlin-build-${{ runner.os }}-${{ github.sha }}
-          restore-keys: kotlin-build-${{ runner.os }}-
+          key: kotlin-build-v2-${{ runner.os }}-${{ github.sha }}
+          restore-keys: kotlin-build-v2-${{ runner.os }}-
       # The signed release below compiles the app itself; the debug build is
       # only for runs without the keystore (forks and their pull requests).
       - name: Build app
