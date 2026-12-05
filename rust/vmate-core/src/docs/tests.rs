@@ -162,17 +162,12 @@ fn operations_reconcile_remap_and_downloads_persist() {
     assert_eq!(rec.docs[1].source, "folder");
 
     // Downloads bookkeeping.
-    assert!(core.downloads_needs_import("f".into()));
-    core.downloads_import(
+    core.downloads_saved(
         "f".into(),
-        vec![StoredSavedFile {
-            uri: "content://tree/1".into(),
-            name: "pass.pdf".into(),
-            mime: "application/pdf".into(),
-        }],
-    )
-    .unwrap();
-    assert!(!core.downloads_needs_import("f".into()));
+        "pass.pdf".into(),
+        "content://tree/1".into(),
+        "application/pdf".into(),
+    );
     core.downloads_saved(
         "f".into(),
         "menu.xlsx".into(),
@@ -184,40 +179,26 @@ fn operations_reconcile_remap_and_downloads_persist() {
         "content://tree/1".into(),
         "content://tree/1-new".into(),
     );
-    let by_name = core.downloads_saved_by_name("f".into());
-    assert_eq!(
-        by_name.get("pass.pdf").map(String::as_str),
-        Some("content://tree/1-new")
-    );
-    assert_eq!(
-        by_name.get("menu.xlsx").map(String::as_str),
-        Some("content://tree/2")
-    );
+    let list = core.downloads_saved_list("f".into());
+    assert_eq!(list.len(), 2);
+    assert_eq!(list[0].uri, "content://tree/1-new");
+    assert_eq!(list[1].uri, "content://tree/2");
 
     core.downloads_forget("f".into(), "content://tree/2".into());
     let reopened = Core::for_test(&dir);
-    assert!(!reopened.downloads_needs_import("f".into()));
-    assert_eq!(reopened.downloads_saved_list("f".into()).len(), 1);
-    assert_eq!(
-        reopened
-            .downloads_saved_by_name("f".into())
-            .get("pass.pdf")
-            .map(String::as_str),
-        Some("content://tree/1-new")
-    );
+    let reopened_list = reopened.downloads_saved_list("f".into());
+    assert_eq!(reopened_list.len(), 1);
+    assert_eq!(reopened_list[0].uri, "content://tree/1-new");
     let _ = fs::remove_dir_all(&dir);
 }
 
 #[test]
-fn pending_downloads_take_in_legacy_prefs_and_survive_a_restart() {
+fn pending_downloads_survive_a_restart() {
     let dir = scratch("pending");
     let core = Core::for_test(&dir);
-    let legacy = HashMap::from([
-        ("7".into(), "vtop/Hall ticket.pdf".into()),
-        ("bad".into(), "vtop/x.pdf".into()),
-    ]);
+    core.docs_download_started("f".into(), 7, "vtop".into(), "Hall ticket.pdf".into());
     core.docs_download_started("f".into(), 8, "outing".into(), "pass.pdf".into());
-    let pending = core.docs_downloads_pending("f".into(), legacy);
+    let pending = core.docs_downloads_pending("f".into());
     assert_eq!(pending.len(), 2);
     assert!(pending.contains(&PendingDownload {
         id: 7,
@@ -226,7 +207,7 @@ fn pending_downloads_take_in_legacy_prefs_and_survive_a_restart() {
     }));
     core.docs_download_finished("f".into(), 8);
     let reopened = Core::for_test(&dir);
-    let left = reopened.docs_downloads_pending("f".into(), HashMap::new());
+    let left = reopened.docs_downloads_pending("f".into());
     assert_eq!(left.iter().map(|p| p.id).collect::<Vec<_>>(), [7]);
     let _ = fs::remove_dir_all(&dir);
 }

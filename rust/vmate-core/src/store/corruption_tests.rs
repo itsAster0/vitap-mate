@@ -603,12 +603,10 @@ fn in_memory_fs_enospc_leaves_in_memory_and_on_disk_state_uncorrupted() {
     let clock = Arc::new(ManualClock::default());
 
     let store = SettingsStore::open_with_fs(dir.clone(), fs.clone());
-    assert!(store.needs_import());
     let initial = store.set(SettingChange::ThemeMode {
         value: ThemeMode::Dark,
     });
     assert_eq!(initial.theme_mode, ThemeMode::Dark);
-    assert!(!store.needs_import());
 
     // Inject ENOSPC: SettingsStore::set must NOT mutate in-memory current or overwrite disk.
     fs.fail_writes_enospc(true);
@@ -616,10 +614,6 @@ fn in_memory_fs_enospc_leaves_in_memory_and_on_disk_state_uncorrupted() {
         value: ThemeMode::Light,
     });
     assert_eq!(after_enospc.theme_mode, ThemeMode::Dark);
-    assert_eq!(store.get().theme_mode, ThemeMode::Dark);
-
-    // SettingsStore::import must fail with error and leave current untouched.
-    assert!(store.import(std::collections::HashMap::new()).is_err());
     assert_eq!(store.get().theme_mode, ThemeMode::Dark);
 
     // Core::try_write_plain reports StorageFull and preserves previously committed file.

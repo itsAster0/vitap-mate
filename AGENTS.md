@@ -105,7 +105,7 @@ rust/                 13-crate Cargo workspace
                       feature): modularized into account, activity, biometric_job, dev,
                       forwarding (MailboxState/Progress reducers), gmail, guides, host, now,
                       server, shell, foundations/ (redacting secret newtypes in secret.rs,
-                      docs.rs, session_phase.rs), pages/ (app_files, mess_menu, nav_tabs,
+                      docs.rs, session_phase.rs), pages/ (mess_menu, nav_tabs,
                       vtop_assets), and policy/ (including pure ConsentMachine)
   vmate-core/         OS-neutral app runtime & orchestration (#![forbid(unsafe_code)], 0 FFI,
                       0 target_os cfg): Core, cache + FileSystem/InMemoryFs (store/fs.rs),
@@ -146,7 +146,7 @@ keystore/             release keystore (gitignored; never read or print it)
 | Pure app domain rules & state machines | `rust/vmate-domain/src/` (0 I/O, 0 async, 0 `SystemTime`, enforced by `rust/vmate-domain/clippy.toml`). |
 | Runtime orchestration, timers, background work, storage, settings | `rust/vmate-core/src/` (OS-neutral, `#![forbid(unsafe_code)]`, cohesive `sync/` behind `PageFetcher` and `otp/`). Work that outlives its caller runs on `Runtime` (the direct `async-executor`, `async-io`, `async-channel`, `async-lock`, `blocking`, and `futures-lite` runtime stack; never `tokio`), with time from its `Clock` so tests use `ManualClock` and 0-thread `Runtime::simulated`. App-wide state reaches Kotlin as one `ShellView` push (`ShellHub` → `Core::watch_shell` → `AppStore`, including `docs`, `gmail` and `forwarding`, plus synchronous `shellBoot(settings)`); non-coalescable events (`on_background_problem`, handover statuses) use `AppEvents`. |
 | A platform service (HTTP, sockets, Keystore, files, URLs, jobs, notifications) | One of the 4 coarse `Host` ports (`NetPort`, `CookiePort`, `SecretPort`, `SystemPort` in `rust/vmate-core/src/host.rs`, bridged through `rust/vmate-ffi/src/host.rs`), implemented in `core/src/vitapmate/host/` and `core/src/vitapmate/data/VtopCookies.kt`. Keep it I/O only: no decisions in the Kotlin side. |
-| How the app reaches VTOP | `rust/vmate-core/src/remote/route.rs` (`Direct`, `Proxy`; legacy `"server"`/`"udp"` in `route.json` fall back to `Direct`); the policy (which route to try and the 5-minute skip after a failure) is pure, in `rust/vmate-domain/src/policy/route_plan.rs`. |
+| How the app reaches VTOP | `rust/vmate-core/src/remote/route.rs` (`Direct`, `Proxy`); the policy (which route to try and the 5-minute skip after a failure) is pure, in `rust/vmate-domain/src/policy/route_plan.rs`. |
 | Logging | Kotlin: `core/src/vitapmate/observability/` (`Log`, `flow()`). Rust: `tracing`, with the OS-neutral pipeline in `rust/vmate-core/src/obs.rs` and Android `LogSink` / Perfetto `ATrace` in `rust/vmate-ffi/src/android_log.rs`. |
 | Server-side state & shared server helpers | Convex in `backend/convex/`, never the engine or the verifier. A read the app shows is a query it can watch live (`LiveTopic`); queries take no `flow` argument, so the same read shares the watch's subscription. List new functions in `backend/README.md`. Shared Rust server bootstrap/HTTP helpers live in `rust/vmate-server/src/`; shared Web-Standard TS helpers live in `packages/edge-kit/src/`. |
 
@@ -165,8 +165,7 @@ A page or route change reaches more than one place. Check each:
 
 - flow: one user action or background run (`flow()`); its id goes first in every `Core` call.
 - route: how the phone reaches VTOP: `Direct` or `Proxy` (the same requests through the
-  `proxy/` Worker, whose URL Convex gives out as `proxy:info`). Legacy `"server"`/`"udp"`
-  entries in `route.json` fall back to `Direct`.
+  `proxy/` Worker, whose URL Convex gives out as `proxy:info`).
 - spec: a `PageSpec` in `rust/vtop-proto/src/spec.rs`: name, args, cache file, machine.
 - page: one VTOP page, fetched by its spec and cached on the phone per semester.
 - backend: the self-hosted Convex the phone talks to over one WebSocket (`backend/`);
@@ -177,8 +176,7 @@ A page or route change reaches more than one place. Check each:
 - verifier: `rust/vtop-verifier`, on hawk: stateless `<1ms` Burn-After-Proving TLS 1.2
   verifier (`vtop-proof`, `DEFAULT_MAX_CONCURRENT = 64`).
 - consent kinds: `CookieKind::Account` (the server checking who the student is / saving
-  credentials) and `CookieKind::Handover` (a connected app asking for a session); legacy
-  `"route"` entries in `consent.json` are ignored on load.
+  credentials) and `CookieKind::Handover` (a connected app asking for a session).
 
 ## Seams
 

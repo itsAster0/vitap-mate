@@ -100,16 +100,11 @@ fn choose_and_forget_clear_skips() {
 }
 
 #[test]
-fn stored_route_roundtrips_and_falls_back_legacy_routes_to_direct() {
+fn route_json_roundtrips() {
     for (route, wire) in [(Route::Direct, "\"direct\""), (Route::Proxy, "\"proxy\"")] {
-        let stored = StoredRoute::from(route);
-        assert_eq!(serde_json::to_string(&stored).unwrap(), wire);
-        let parsed: StoredRoute = serde_json::from_str(wire).unwrap();
-        assert_eq!(Route::from(parsed), route);
-    }
-    for legacy in ["\"server\"", "\"udp\"", "\"unknown_future\""] {
-        let parsed: StoredRoute = serde_json::from_str(legacy).unwrap();
-        assert_eq!(Route::from(parsed), Route::Direct, "{legacy}");
+        assert_eq!(serde_json::to_string(&route).unwrap(), wire);
+        let parsed: Route = serde_json::from_str(wire).unwrap();
+        assert_eq!(parsed, route);
     }
 }
 

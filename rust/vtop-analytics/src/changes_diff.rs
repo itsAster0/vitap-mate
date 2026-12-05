@@ -1,6 +1,6 @@
 //! Comparing two copies of a page: one [`Draft`] per thing that changed, plus the
 //! pure change inbox types (`Change`, `ChangeKind`, `ChangeDelta`, `NotificationBatch`,
-//! `ChangeStore`) and pure migration, priming, deduplication and trimming logic.
+//! `ChangeStore`) and pure priming, deduplication and trimming logic.
 //!
 //! Each diff ignores what VTOP jitters on (spacing, letter case, "15" vs "15.0", "-" for
 //! blank) and a table that comes back empty (VTOP failing or between semesters), so the inbox
@@ -300,81 +300,6 @@ pub fn compared(page: &str) -> bool {
         ATTENDANCE | MARKS | TIMETABLE | EXAMS | GRADES | CALENDAR | GENERAL | WEEKEND | VACATION
     ) || page.starts_with(&format!("{ATTENDANCE_DETAIL}/"))
         || page.starts_with(&format!("{PLANS}/"))
-}
-
-/// A change recorded before [`FORMAT`] (title "Attendance posted", body "Course: …") in the
-/// current shape; one it can't read stays as it was.
-pub fn migrate(mut change: Change) -> Change {
-    let what = change.title.trim().to_string();
-    let body = change.body.trim().to_string();
-    if what.contains("below 75") {
-        change.urgent = true;
-    }
-    // "Exam scheduled" bodies are "<course> <exam>: <when>"; "Exam removed" "<course> <exam>".
-    let exam = |rest: &str| -> Option<(String, String, String)> {
-        let (head, tail) = rest.split_once(": ").unwrap_or((rest, ""));
-        let (course, exam) = head.rsplit_once(' ')?;
-        Some((course.to_string(), exam.to_string(), tail.to_string()))
-    };
-    let (subject, what, detail) = match what.as_str() {
-        "Attendance corrected" => {
-            let Some((code, rest)) = body.split_once(" on ") else {
-                return change;
-            };
-            let lab = change
-                .course_key
-                .as_deref()
-                .is_some_and(|k| k.ends_with(".lab"));
-            (labelled(code, lab), what, rest.to_string())
-        }
-        "Exam scheduled" | "Exam schedule updated" | "Exam removed" => {
-            let Some((course, paper, tail)) = exam(&body) else {
-                return change;
-            };
-            let verb = match what.as_str() {
-                "Exam scheduled" => "scheduled",
-                "Exam removed" => "removed",
-                _ => "updated",
-            };
-            (course, format!("{paper} {verb}"), tail)
-        }
-        "Attendance posted"
-        | "Attendance below 75%"
-        | "Attendance back at 75%"
-        | "New marks published"
-        | "Marks updated"
-        | "Timetable changed"
-        | "Grade published"
-        | "Grade changed" => {
-            let Some((course, rest)) = body.split_once(": ") else {
-                return change;
-            };
-            let what = if what == "New marks published" {
-                "New marks".to_string()
-            } else {
-                what
-            };
-            (course.to_string(), what, rest.to_string())
-        }
-        _ => return change,
-    };
-    change.urgent = change.urgent || what == "Attendance below 75%";
-    change.title = subject;
-    change.body = if detail.is_empty() {
-        what
-    } else {
-        format!("{what} · {detail}")
-    };
-    change
-}
-
-/// `store` in the current format.
-pub fn upgraded(mut store: ChangeStore) -> ChangeStore {
-    if store.format < FORMAT {
-        store.changes = store.changes.into_iter().map(migrate).collect();
-        store.format = FORMAT;
-    }
-    store
 }
 
 /// Marks `semester/page` as written; a new pick starts over. Whether it was primed before (so

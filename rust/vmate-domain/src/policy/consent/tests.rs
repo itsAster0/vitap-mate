@@ -26,7 +26,7 @@ fn pushed_ask(effects: &[ConsentEffect]) -> Option<&ConsentAsk> {
 }
 
 #[test]
-fn stored_consent_json_roundtrips_and_ignores_legacy_route() {
+fn stored_consent_json_roundtrips() {
     let wire = r#"{"remembered":["account","handover"]}"#;
     let parsed: StoredConsent = serde_json::from_str(wire).unwrap();
     assert_eq!(
@@ -34,17 +34,6 @@ fn stored_consent_json_roundtrips_and_ignores_legacy_route() {
         BTreeSet::from([CookieKind::Account, CookieKind::Handover])
     );
     assert_eq!(serde_json::to_string(&parsed).unwrap(), wire);
-
-    // Legacy `consent.json` with `"route"` ignores it cleanly without failing.
-    let legacy: StoredConsent =
-        serde_json::from_str(r#"{"remembered":["route","account","handover"]}"#).unwrap();
-    assert_eq!(
-        legacy.remembered,
-        BTreeSet::from([CookieKind::Account, CookieKind::Handover])
-    );
-    let route_only: StoredConsent = serde_json::from_str(r#"{"remembered":["route"]}"#).unwrap();
-    assert_eq!(route_only, StoredConsent::default());
-
     assert_eq!(
         serde_json::from_str::<StoredConsent>(r#"{"remembered":[]}"#).unwrap(),
         StoredConsent::default()

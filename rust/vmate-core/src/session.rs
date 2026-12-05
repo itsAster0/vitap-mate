@@ -478,29 +478,19 @@ impl Core {
         PendingCookieRestore {
             cookies: session.cookies.clone(),
             carry,
-            migrate: saved.filter(|saved| saved.cookies.is_some()),
         }
     }
 
-    /// Completes cookie activation (calling `CookiePort`) and legacy `session.json` migration
-    /// outside `self.slot`.
+    /// Completes cookie activation (calling `CookiePort`) outside `self.slot`.
     pub(crate) fn finish_restore_cookies(&self, pending: PendingCookieRestore) {
         pending
             .cookies
             .activate(&self.shared.cookies, pending.carry);
-        if let Some(mut saved) = pending.migrate
-            && pending.cookies.is_shared()
-        {
-            saved.cookies = None;
-            self.write(SESSION, &saved);
-            info!("saved cookies moved to the shared store");
-        }
     }
 
     /// Restores `saved` into `session` (not installed yet) and makes it the shared store's
-    /// session. Without cookies in `saved`, the store's are this session's and stay; a
-    /// `session.json` from before the shared store (cookies in it) moves them there once and is
-    /// saved again without; no `saved`: the store starts empty.
+    /// session. Without cookies in `saved`, the store's are this session's and stay; no `saved`:
+    /// the store starts empty.
     pub(crate) fn restore(&self, session: &Session, saved: Option<PersistedVtopSession>) {
         let pending = self.restore_client_only(session, saved);
         self.finish_restore_cookies(pending);
@@ -543,12 +533,10 @@ impl Core {
     }
 }
 
-/// Cookie activation and optional legacy `session.json` migration deferred until after `self.slot`
-/// is released.
+/// Cookie activation deferred until after `self.slot` is released.
 pub(crate) struct PendingCookieRestore {
     cookies: Arc<SessionCookies>,
     carry: bool,
-    migrate: Option<PersistedVtopSession>,
 }
 
 #[cfg(test)]

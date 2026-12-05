@@ -19,7 +19,7 @@ fn active(otp_misses: u32) -> SyncHealth {
 }
 
 #[test]
-fn parses_saved_values_and_old_texts() {
+fn parses_saved_values() {
     assert_eq!(active(0), SyncHealth::parse(None, 0));
     assert_eq!(active(1), SyncHealth::parse(None, 1));
     assert_eq!(active(0), SyncHealth::parse(Some(""), -3));
@@ -34,40 +34,6 @@ fn parses_saved_values_and_old_texts() {
     assert_eq!(
         paused(off(None)),
         SyncHealth::parse(Some("forwarding_off"), 0)
-    );
-    assert_eq!(
-        paused(PauseReason::GmailReconnect),
-        SyncHealth::parse(Some("Gmail needs reconnecting"), 0)
-    );
-    assert_eq!(
-        paused(PauseReason::PasswordRejected),
-        SyncHealth::parse(Some("VTOP turned down your password"), 0)
-    );
-    assert_eq!(
-        paused(PauseReason::NotSetUp),
-        SyncHealth::parse(Some("OTP auto-fill isn't set up"), 0)
-    );
-    assert_eq!(
-        paused(refused("invalid_grant")),
-        SyncHealth::parse(Some("Gmail refused: invalid_grant"), 0)
-    );
-    assert_eq!(
-        paused(off(Some(ForwardingOffKind::AddressDeleted))),
-        SyncHealth::parse(
-            Some("Your forwarding address no longer exists. Set it up again."),
-            0
-        )
-    );
-    assert_eq!(
-        paused(off(Some(ForwardingOffKind::DeviceRemoved))),
-        SyncHealth::parse(
-            Some("This phone was removed from your account. Sign in again."),
-            0
-        )
-    );
-    assert_eq!(
-        paused(off(Some(ForwardingOffKind::NeedsSignIn))),
-        SyncHealth::parse(Some("Mail forwarding reconnects once you're signed in."), 0)
     );
     assert_eq!(
         paused(PauseReason::OtpFailed),

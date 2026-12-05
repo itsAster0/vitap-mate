@@ -229,48 +229,6 @@ const DEFAULT_WINDOWS: [MealWindow; 4] = [
     },
 ];
 
-/// `"435-540,750-840,990-1095,1155-1260"`, Breakfast to Dinner (the Flutter setting's format).
-#[cfg_attr(feature = "ffi", boltffi::export)]
-pub fn encode_meal_windows(windows: Vec<MealWindow>) -> String {
-    Meal::ALL
-        .iter()
-        .map(|meal| {
-            let w = window_at(&windows, *meal);
-            format!("{}-{}", w.start, w.end)
-        })
-        .collect::<Vec<_>>()
-        .join(",")
-}
-
-/// Falls back to [`default_meal_windows`] for anything missing or malformed.
-#[cfg_attr(feature = "ffi", boltffi::export)]
-pub fn decode_meal_windows(raw: Option<String>) -> Vec<MealWindow> {
-    let parts: Vec<&str> = raw
-        .as_deref()
-        .map_or_else(Vec::new, |s| s.split(',').collect());
-    Meal::ALL
-        .iter()
-        .map(|meal| {
-            let default = DEFAULT_WINDOWS
-                .get(meal.index())
-                .copied()
-                .unwrap_or(MealWindow { start: 0, end: 0 });
-            let Some(part) = parts.get(meal.index()) else {
-                return default;
-            };
-            let mut pieces = part.split('-');
-            let (Some(from_s), Some(to_s), None) = (pieces.next(), pieces.next(), pieces.next())
-            else {
-                return default;
-            };
-            match (from_s.parse::<i32>(), to_s.parse::<i32>()) {
-                (Ok(start), Ok(end)) => MealWindow { start, end },
-                _ => default,
-            }
-        })
-        .collect()
-}
-
 /// The meal being served at `minute` of the day, else the next one; None after dinner.
 #[cfg_attr(feature = "ffi", boltffi::export)]
 pub fn current_or_next_meal(minute: i32, windows: Vec<MealWindow>) -> Option<Meal> {

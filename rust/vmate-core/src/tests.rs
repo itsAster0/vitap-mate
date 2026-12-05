@@ -504,19 +504,20 @@ async fn a_cancelled_otp_makes_the_next_relogin_start_fresh() {
 }
 
 #[tokio::test]
-async fn saved_cookies_move_to_the_shared_store_once_and_stay_there() {
+async fn shared_store_cookies_survive_relaunch_and_sign_out_clears_them() {
     let (memory, cookies) = cookies::tests::with_shared();
     let vtop = format!("{}/vtop", vtop_client::config::DEFAULT_BASE_URL);
     let dir = std::env::temp_dir().join(format!("vmate-core-jar-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
-    // As an install before the shared store saved it: the cookies in the file.
-    let before = r#"{"username":"22BCE0001","saved_at_epoch_ms":0,"cookies":"JSESSIONID=old; SERVERID=s1","csrf_token":"csrf-1","registration_number":"22BCE0001"}"#;
-    fs::write(dir.join(SESSION), before).unwrap();
-    // The web view's cookies from the old copying go.
+    let saved = r#"{"username":"22BCE0001","saved_at_epoch_ms":0,"cookies":null,"csrf_token":"csrf-1","registration_number":"22BCE0001"}"#;
+    fs::write(dir.join(SESSION), saved).unwrap();
     memory.set_cookies(
         vtop.clone(),
-        vec!["JSESSIONID=web; Domain=.vitap.ac.in".into()],
+        vec![
+            "JSESSIONID=old; Path=/".into(),
+            "SERVERID=s1; Path=/".into(),
+        ],
     );
     let account = Account {
         username: "22BCE0001".into(),
@@ -538,13 +539,6 @@ async fn saved_cookies_move_to_the_shared_store_once_and_stay_there() {
 
     let first = launch();
     assert!(first.client.is_authenticated() && first.cookies.is_shared());
-    assert_eq!(
-        memory.cookie(vtop.clone()).as_deref(),
-        Some("JSESSIONID=old; SERVERID=s1")
-    );
-    let saved: PersistedVtopSession = core.read(SESSION).unwrap();
-    assert_eq!(saved.cookies, None, "rewritten without cookies");
-    assert_eq!(saved.csrf_token.as_deref(), Some("csrf-1"));
     let clears = *memory.clears.lock().unwrap();
 
     // The next launch: the store's cookies (VTOP's latest) are the session's, untouched.

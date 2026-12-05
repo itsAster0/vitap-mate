@@ -86,7 +86,7 @@ impl PauseReason {
         matches!(self, Self::GmailReconnect | Self::GmailRefused { .. })
     }
 
-    /// Reads a saved id, or migrates the display text an older app saved.
+    /// Reads a saved canonical id; unknown values fall back to [`Self::OtpFailed`].
     pub fn parse(saved: &str) -> Self {
         let simple = [
             Self::NotSetUp,
@@ -96,22 +96,10 @@ impl PauseReason {
             Self::PasswordRejected,
             Self::OtpFailed,
         ];
-        if let Some(reason) = simple
-            .into_iter()
-            .find(|reason| reason.id() == saved || reason.text() == saved)
-        {
+        if let Some(reason) = simple.into_iter().find(|reason| reason.id() == saved) {
             return reason;
         }
-        if saved == "VTOP turned down your password" {
-            return Self::PasswordRejected;
-        }
-        if saved == "The OTP couldn't be filled in" {
-            return Self::OtpFailed;
-        }
-        if saved == GMAIL_REFUSED
-            || saved == "Gmail refused the request"
-            || saved.starts_with("Gmail blocked access.")
-        {
+        if saved == GMAIL_REFUSED {
             return Self::GmailRefused { code: None };
         }
         if let Some(code) = saved.strip_prefix(&format!("{GMAIL_REFUSED}:")) {
@@ -119,7 +107,7 @@ impl PauseReason {
                 code: Some(code.into()),
             };
         }
-        if saved == FORWARDING_OFF || saved == "Mail forwarding is off" {
+        if saved == FORWARDING_OFF {
             return Self::ForwardingOff { kind: None };
         }
         if let Some(kind) = saved.strip_prefix(&format!("{FORWARDING_OFF}:")) {
@@ -127,26 +115,7 @@ impl PauseReason {
                 kind: parse_kind(kind),
             };
         }
-        // One-time migration for older apps that saved free-text failure messages.
-        let lower = saved.to_lowercase();
-        let kind = |kind| Self::ForwardingOff { kind: Some(kind) };
-        if let Some(code) = saved.strip_prefix("Gmail refused:") {
-            Self::GmailRefused {
-                code: Some(code.trim().into()),
-            }
-        } else if saved.starts_with("Gmail refused") {
-            Self::GmailRefused { code: None }
-        } else if lower.contains("removed from your account") {
-            kind(ForwardingOffKind::DeviceRemoved)
-        } else if lower.contains("no longer exists") || lower.contains("was deleted") {
-            kind(ForwardingOffKind::AddressDeleted)
-        } else if lower.contains("reconnects once") || lower.contains("reconnect mail forwarding") {
-            kind(ForwardingOffKind::NeedsSignIn)
-        } else if lower.contains("forwarding") {
-            kind(ForwardingOffKind::NotSetUp)
-        } else {
-            Self::OtpFailed
-        }
+        Self::OtpFailed
     }
 }
 

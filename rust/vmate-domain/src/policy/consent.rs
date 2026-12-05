@@ -36,35 +36,10 @@ impl CookieKind {
 }
 
 /// On-disk format for `consent.json`: `{"remembered":["account","handover"]}`.
-/// Legacy entries (such as `"route"`) are ignored on load.
 #[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StoredConsent {
-    #[serde(default, deserialize_with = "deserialize_remembered")]
+    #[serde(default)]
     pub remembered: BTreeSet<CookieKind>,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "snake_case")]
-enum StoredCookieKind {
-    Account,
-    Handover,
-    #[serde(other)]
-    Legacy,
-}
-
-fn deserialize_remembered<'de, D>(deserializer: D) -> Result<BTreeSet<CookieKind>, D::Error>
-where
-    D: serde::Deserializer<'de>,
-{
-    let items = Vec::<StoredCookieKind>::deserialize(deserializer)?;
-    Ok(items
-        .into_iter()
-        .filter_map(|item| match item {
-            StoredCookieKind::Account => Some(CookieKind::Account),
-            StoredCookieKind::Handover => Some(CookieKind::Handover),
-            StoredCookieKind::Legacy => None,
-        })
-        .collect())
 }
 
 /// What leaves the phone when cookie consent is granted.

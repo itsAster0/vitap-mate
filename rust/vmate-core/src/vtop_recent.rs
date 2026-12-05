@@ -1,6 +1,5 @@
 //! The VTOP pages the signed-in student opened lately in the in-app VTOP, newest first, in
-//! `vtop_recent.json` (the JSON the Flutter app's `VtopRecentPages` kept in SharedPreferences);
-//! another student's list reads as empty.
+//! `vtop_recent.json`; another student's list reads as empty.
 
 #[cfg(test)]
 mod tests;
@@ -47,16 +46,11 @@ impl StoredRecent {
 }
 
 impl Core {
-    /// The signed-in student's recent VTOP pages. `legacy` is the list older versions kept in
-    /// SharedPreferences, taken over once while there is no file yet.
-    pub fn vtop_recent(&self, flow: String, legacy: Option<String>) -> Vec<VtopRecentPage> {
+    /// The signed-in student's recent VTOP pages.
+    pub fn vtop_recent(&self, flow: String) -> Vec<VtopRecentPage> {
         let user = self.signed_in_user(flow.clone());
         traced_sync("vtop_recent", &flow, || {
-            let stored = self.read::<StoredRecent>(FILE).or_else(|| {
-                let taken: StoredRecent = serde_json::from_str(&legacy?).ok()?;
-                self.write_plain(FILE, &taken);
-                Some(taken)
-            });
+            let stored = self.read::<StoredRecent>(FILE);
             Ok(user
                 .zip(stored)
                 .map(|(user, stored)| stored.of(&user))

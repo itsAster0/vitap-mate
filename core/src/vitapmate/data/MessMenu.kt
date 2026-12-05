@@ -1,7 +1,5 @@
 package vitapmate.data
 
-import android.content.Context
-import androidx.core.content.edit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import vitapmate.core.Core
@@ -10,7 +8,6 @@ import vitapmate.core.MealWindow
 import vitapmate.core.MessTable
 import vitapmate.core.MessToday
 import vitapmate.core.SettingChange
-import vitapmate.core.decodeMealWindows
 
 // Spreadsheet zip/XML decoding stays in Kotlin (`Spreadsheet.kt`); parsing, dates, dishes and
 // meal windows are Rust's (`rust/vmate-core/src/mess_menu.rs`).
@@ -41,13 +38,4 @@ object MessTimings {
         set(value) = Settings.set(SettingChange.MessSheet(value))
 
     fun reset() = Settings.set(SettingChange.MessTimings(null))
-
-    /** Migrates legacy SharedPreferences mess timings into Rust's settings once. */
-    fun load(context: Context) {
-        Settings.load(context)
-        val p = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
-        p.getString("settings_mess_timings", null)?.let { windows = decodeMealWindows(it) }
-        p.getString("mess_menu_sheet", null)?.let { sheet = it }
-        p.edit { remove("settings_mess_timings").remove("mess_menu_sheet") }
-    }
 }

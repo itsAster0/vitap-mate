@@ -99,7 +99,7 @@ App logic is split into three layered crates:
   (pure `MailboxState`/`Progress` reducers), `gmail.rs`, `guides.rs`,
   `host.rs`, `now.rs`, `server.rs`, `shell.rs` (`ShellView`, `shell_boot`),
   `foundations/` (redacting secret newtypes in `secret.rs`, `docs.rs`,
-  `session_phase.rs`), `pages/` (`app_files.rs`, `mess_menu.rs`, `nav_tabs.rs`,
+  `session_phase.rs`), `pages/` (`mess_menu.rs`, `nav_tabs.rs`,
   `vtop_assets.rs`), and `policy/` (`route_plan.rs`, pure `ConsentMachine` in
   `consent.rs`, `handover_board.rs`, `otp_autofill.rs`, `page_state.rs` with
   `PageSnapshot`/`PageContent`, `problem.rs`, `queue.rs`, `settings_rows.rs`,
@@ -163,9 +163,8 @@ via `rust/boltffi.dev.toml` without full LTO or `-Zbuild-std`.
   `Core::trim_memory` drops them under OS background memory trim.
 - **Route policy** (`vmate-domain/src/policy/route_plan.rs`). Which phone route
   (`Direct` or `Proxy`) to try and the 5-minute skip after a failure are pure:
-  no I/O and no clock, the caller passes `now`. `StoredRoute` maps legacy
-  `"server"`/`"udp"` values in `route.json` back to `Route::Direct`.
-  `vmate-core/src/remote/route.rs` runs it on the core's plan.
+  no I/O and no clock, the caller passes `now`. `vmate-core/src/remote/route.rs`
+  runs it on the core's plan.
 - **Per-core state** (`Shared` in `vmate-core/src/lib.rs`). The route plan, cookie consent,
   the Developer config, `Runtime` and the app's pieces live on `Core`, and every VTOP
   client's transport (`Routed`) holds the same `Arc`. Kotlin hands `Core::new`
@@ -221,8 +220,7 @@ feature screen → rememberPage (core) → Core (BoltFFI, JNI) → vmate-core �
   on the phone: `Direct` sends straight to VTOP; `Proxy` swaps VTOP's origin for the
   `proxy/` Worker's URL (from Convex's `proxy:info`, cached in `proxy.json` for 6 hours)
   on each hop via `Routed`, so cookies, redirects and parsers never see the proxy
-  (downloads always stay `Direct`). Legacy `"server"` and `"udp"` entries in `route.json`
-  fall back to `Direct` on load. If `Proxy` fails, it is skipped for 5 minutes and the
+  (downloads always stay `Direct`). If `Proxy` fails, it is skipped for 5 minutes and the
   request goes on to `Direct`. The log line `route used` names the route each call took.
 - **Cookie consent** (`vmate-core/src/remote/consent.rs`, guarded by
   `vmate-core/clippy.toml` `disallowed-methods`). Every path that sends the
@@ -235,8 +233,7 @@ feature screen → rememberPage (core) → Core (BoltFFI, JNI) → vmate-core �
   prompt in `ShellView::consent` (`ConsentAsk`) for Kotlin (`CookieConsentDialog`,
   `RegnoSheet`, `HandoverSheet` in `features/account/`, answering through
   `Consent.answer` → `Core::consent_answer`): Send, Cancel and "Don't ask again"
-  per kind (`Account`, `Handover`; kept in `consent.json`, legacy `"route"` entries
-  ignored on load, dropped on sign-out or another student). Connected apps'
+  per kind (`Account`, `Handover`; kept in `consent.json`, dropped on sign-out or another student). Connected apps'
   "Ask before handing over your cookie" toggles `CookieKind::Handover` through
   `Core::set_cookie_consent` (`remember_cookie_consent` / `forget_cookie_consent`).
   It fails closed: no shell watching, an empty flow, the app not shown or a
@@ -430,8 +427,7 @@ are built for `linux/amd64` on `nest` and pushed to GHCR. The same deploy update
    file. Page types in `rust/vtop-proto/src/types.rs` double as the phone's disk
    cache, `backend/guides/demo.json`, and wire format: never rename or remove a
    field, and give any new field `Option` or `#[serde(default)]` (guarded by
-   `rust/vtop-proto/tests/frozen.rs`, parser snapshots, and
-   `rust/vmate-core/src/demo/tests.rs`).
+   parser snapshots and `rust/vmate-core/src/demo/tests.rs`).
 6. **Zero secret material in logs.** Cookies, passwords, OTPs, CSRF tokens,
    JWTs, refresh tokens, OAuth secrets, and proof tickets/scalars are never
    logged: enforced by redacting newtypes in
@@ -519,7 +515,7 @@ proportionally to 10 MB by `Core::enforce_store_cap`.
 | `filesDir` | `semesters.json` | `vmate-core/src/lib.rs` | `SemesterData` JSON (`spec::SEMESTERS`) | Yes (`STUDENT_FILES`) |
 | `filesDir` | `semester.json` | `vmate-core/src/semester_choice.rs` | Picked semester ID JSON | Yes (`STUDENT_FILES`) |
 | `filesDir` | `pages/<sem>/<spec>.json`, `pages/<sem>/attendance_detail/<key>.json`, `pages/<sem>/grade_details/<key>.json`, `pages/<sem>/marks_seen.json`, `pages/<sem>/course_page/{classes,plan}/<key>.json`, `pages/biometric/<day>.json`, `pages/{profile,mentor,grade_history,outing_general,outing_vacation,outing_weekend}.json` | `vmate-core/src/store.rs`, `pages/*` | Frozen `vtop-proto` JSON (plus `marks_seen.json` first-seen map) | Yes (`remove_dir_all`) |
-| `filesDir` | `route.json` | `vmate-core/src/remote/route.rs` | `{"route":"direct"\|"proxy"}` JSON (legacy `"server"`/`"udp"` → `Direct`) | Yes |
+| `filesDir` | `route.json` | `vmate-core/src/remote/route.rs` | `{"route":"direct"\|"proxy"}` JSON | Yes |
 | `filesDir` | `proxy.json` | `vmate-core/src/remote/route.rs` | Cached `proxy:info` Worker URL + fetched timestamp (6 h TTL) | No |
 | `filesDir` | `consent.json` | `vmate-core/src/remote/consent.rs` | `StoredConsent` JSON (remembered `CookieKind` ticks) | Yes (`STUDENT_FILES`) |
 | `filesDir` | `regno_sharing.json` | `vmate-core/src/remote/regno.rs` | Per-regno `shared`/`declined` map JSON | Emptied (empty file kept) |
@@ -547,9 +543,8 @@ proportionally to 10 MB by `Core::enforce_store_cap`.
 
 ## Tests
 
-- `vtop-proto/tests/parsers.rs` and `vtop-proto/tests/frozen.rs`: fixture HTML → JSON
-  snapshots, truncated pages that must not panic, and frozen release cache snapshots.
-  Fixtures are synthetic or redacted.
+- `vtop-proto/tests/parsers.rs`: fixture HTML → JSON snapshots and truncated
+  pages that must not panic. Fixtures are synthetic or redacted.
 - `vtop-analytics/src/` and `vtop-analytics/tests/proptests.rs`: pure academic calculation, planner, diff, wrapped unit tests and property tests (zero I/O, no runtime).
 - `vtop-client/src/client/tests.rs`: session reuse against an in-process mock VTOP.
 - `convex-client/src/`: wire codec, sync state machine and socket client unit tests.

@@ -12,7 +12,7 @@ use tracing::warn;
 use crate::{Core, Shared, traced_sync};
 use vmate_domain::foundations::docs::{
     Doc, DocIndex, DocKind, DocReconcile, DocSort, FolderFile, PendingDownload, StoredDocIndex,
-    StoredSavedFile, merge_legacy_pending, saved_files_by_name,
+    StoredSavedFile,
 };
 use vmate_domain::policy::problem::CoreError;
 
@@ -328,18 +328,6 @@ impl Core {
         .unwrap_or_else(|_| self.current_docs())
     }
 
-    /// Replaces the entire list (used after one-time migration out of app storage).
-    pub fn docs_replace_all(&self, flow: String, docs: Vec<Doc>) -> Vec<Doc> {
-        traced_sync("docs_replace_all", &flow, || {
-            let (docs, ()) = self.mutate_index(true, |index| {
-                index.replace_all(docs);
-                (true, ())
-            })?;
-            Ok(docs)
-        })
-        .unwrap_or_else(|_| self.current_docs())
-    }
-
     /// Catches up with external edits in the download folder: removes deleted files, matches
     /// renames by size and kind, and adds newly appearing files with source `"folder"`.
     pub fn docs_reconcile(
@@ -378,34 +366,13 @@ impl Core {
         self.update_pending(&flow, |pending| pending.retain(|p| p.id != id));
     }
 
-    /// Downloads to resume at launch. `legacy` is older versions' `"docs_downloads"` prefs (the
-    /// id → `"<source>/<name>"`), taken in once.
-    pub fn docs_downloads_pending(
-        &self,
-        flow: String,
-        legacy: HashMap<String, String>,
-    ) -> Vec<PendingDownload> {
-        self.update_pending(&flow, |pending| merge_legacy_pending(pending, &legacy))
-    }
-
-    /// True while `docs/downloads.json` has not been created yet (one-time import from
-    /// `"downloads"` SharedPreferences needed).
-    pub fn downloads_needs_import(&self, flow: String) -> bool {
-        traced_sync("downloads_needs_import", &flow, || {
-            Ok(!self.shared.fs.exists(&self.at(DOWNLOADS_FILE)))
+    /// Downloads to resume at launch.
+    pub fn docs_downloads_pending(&self, flow: String) -> Vec<PendingDownload> {
+        traced_sync("docs_pending", &flow, || {
+            let _write = self.shared.docs_write();
+            Ok(self.read(PENDING_FILE).unwrap_or_default())
         })
-        .unwrap_or(false)
-    }
-
-    /// Imports legacy `"downloads"` SharedPreferences `saved` list into `docs/downloads.json`.
-    pub fn downloads_import(
-        &self,
-        flow: String,
-        files: Vec<StoredSavedFile>,
-    ) -> Result<(), CoreError> {
-        traced_sync("downloads_import", &flow, || {
-            self.mutate_downloads(false, |downloads| *downloads = files)
-        })
+        .unwrap_or_default()
     }
 
     /// Records a file this app saved into the download folder.
@@ -465,15 +432,6 @@ impl Core {
         traced_sync("downloads_saved_list", &flow, || {
             self.ensure_downloads_loaded();
             Ok(self.shared.docs().downloads.clone())
-        })
-        .unwrap_or_default()
-    }
-
-    /// What the app saved, by file name → URI (the newest when a name repeats).
-    pub fn downloads_saved_by_name(&self, flow: String) -> HashMap<String, String> {
-        traced_sync("downloads_saved_by_name", &flow, || {
-            self.ensure_downloads_loaded();
-            Ok(saved_files_by_name(&self.shared.docs().downloads))
         })
         .unwrap_or_default()
     }

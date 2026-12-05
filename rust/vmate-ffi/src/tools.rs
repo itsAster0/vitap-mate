@@ -59,9 +59,6 @@ pub enum DocAction {
     Remap {
         moves: HashMap<String, String>,
     },
-    ReplaceAll {
-        docs: Vec<Doc>,
-    },
     DownloadStarted {
         id: i64,
         source: String,
@@ -76,9 +73,6 @@ pub enum DocAction {
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[boltffi::data]
 pub enum DownloadAction {
-    Import {
-        files: Vec<StoredSavedFile>,
-    },
     Saved {
         name: String,
         uri: String,
@@ -239,9 +233,6 @@ impl Core {
             DocAction::Remap { moves } => {
                 self.0.docs_remap(flow, moves);
             }
-            DocAction::ReplaceAll { docs } => {
-                self.0.docs_replace_all(flow, docs);
-            }
             DocAction::DownloadStarted { id, source, name } => {
                 self.0.docs_download_started(flow, id, source, name);
             }
@@ -260,21 +251,12 @@ impl Core {
         self.0.docs_reconcile(flow, files, now_ms)
     }
 
-    pub fn docs_downloads_pending(
-        &self,
-        flow: String,
-        legacy: HashMap<String, String>,
-    ) -> Vec<PendingDownload> {
-        self.0.docs_downloads_pending(flow, legacy)
-    }
-
-    pub fn downloads_needs_import(&self, flow: String) -> bool {
-        self.0.downloads_needs_import(flow)
+    pub fn docs_downloads_pending(&self, flow: String) -> Vec<PendingDownload> {
+        self.0.docs_downloads_pending(flow)
     }
 
     pub fn download_action(&self, flow: String, action: DownloadAction) -> Result<(), CoreError> {
         match action {
-            DownloadAction::Import { files } => self.0.downloads_import(flow, files),
             DownloadAction::Saved { name, uri, mime } => {
                 self.0.downloads_saved(flow, name, uri, mime);
                 Ok(())
@@ -292,10 +274,6 @@ impl Core {
 
     pub fn downloads_saved_list(&self, flow: String) -> Vec<StoredSavedFile> {
         self.0.downloads_saved_list(flow)
-    }
-
-    pub fn downloads_saved_by_name(&self, flow: String) -> HashMap<String, String> {
-        self.0.downloads_saved_by_name(flow)
     }
 
     pub fn preview_mess_menu(

@@ -9,7 +9,6 @@ import android.os.Environment
 import android.provider.DocumentsContract
 import android.provider.MediaStore
 import androidx.compose.runtime.*
-import androidx.core.content.edit
 import java.io.File
 import java.io.InputStream
 import kotlinx.coroutines.CompletableDeferred
@@ -21,11 +20,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import vitapmate.core.Core
 import vitapmate.core.DownloadAction
 import vitapmate.core.DownloadFolder
 import vitapmate.core.SettingChange
-import vitapmate.core.decodeSavedFiles
 import vitapmate.observability.Log
 import vitapmate.observability.flow
 
@@ -45,8 +42,6 @@ object Downloads {
     private var app: Context? = null
 
     private val ctx: Context get() = checkNotNull(app) { "Downloads.init not called" }
-    private val prefs get() = ctx.getSharedPreferences("downloads", Context.MODE_PRIVATE)
-    @Volatile private var imported = false
 
     val folder: Uri? get() = (Settings.current.downloadFolder as? DownloadFolder.Chosen)?.uri?.let(Uri::parse)
 
@@ -115,14 +110,10 @@ object Downloads {
         }
     }
 
-    suspend fun saveQuietly(name: String, mime: String, open: () -> InputStream): Uri = lock.withLock {
-        withContext(Dispatchers.IO) { write(folder, name, mime, open).first }.also { record(it, name, mime, "downloads.save") }
-    }
-
     suspend fun delete(uri: Uri) = lock.withLock {
         val context = app ?: return@withLock
         withContext(Dispatchers.IO) { delete(context, uri) }
-        val core = coreReady("downloads.delete")
+        val core = AppCore.await()
         withContext(Dispatchers.IO) { core.downloadAction("downloads.delete", DownloadAction.Forget(uri.toString())) }
     }
 
@@ -159,11 +150,6 @@ object Downloads {
             }
         }
     }.onFailure { Log.warn("downloads", "list failed: ${it::class.simpleName}") }.getOrNull()
-
-    suspend fun savedByName(): Map<String, String> = lock.withLock {
-        val core = coreReady("downloads.saved_by_name")
-        withContext(Dispatchers.IO) { core.downloadsSavedByName("downloads.saved_by_name") }
-    }
 
     /**
      * The student chose [tree] (null: Downloads/vitapmate), from the prompt or Settings. Takes the
@@ -205,7 +191,7 @@ object Downloads {
     }
 
     private suspend fun move(context: Context, to: Uri?, flow: String): Int {
-        val core = coreReady(flow)
+        val core = AppCore.await()
         val items = withContext(Dispatchers.IO) { core.downloadsSavedList(flow) }
         val resolver = context.contentResolver
         val moves = mutableMapOf<String, String>()
@@ -306,29 +292,8 @@ object Downloads {
         }.onFailure { Log.warn("downloads", "delete failed: ${it::class.simpleName}") }
     }
 
-    /** Returns [Core] after migrating any legacy `"downloads"` SharedPreferences `saved` list once. */
-    private suspend fun coreReady(flow: String): Core {
-        val core = AppCore.await()
-        if (!imported) {
-            withContext(Dispatchers.IO) {
-                if (core.downloadsNeedsImport(flow)) {
-                    val legacy = prefs.getString("saved", null)?.let(::decodeSavedFiles).orEmpty()
-                    runCatching { core.downloadAction(flow, DownloadAction.Import(legacy)) }
-                        .onSuccess {
-                            prefs.edit { remove("saved") }
-                            imported = true
-                        }
-                        .onFailure { Log.warn("downloads", "import failed: ${it::class.simpleName}", flow) }
-                } else {
-                    imported = true
-                }
-            }
-        }
-        return core
-    }
-
     private suspend fun record(uri: Uri, name: String, mime: String, flow: String): Int {
-        val core = coreReady(flow)
+        val core = AppCore.await()
         return withContext(Dispatchers.IO) {
             core.downloadAction(flow, DownloadAction.Saved(name, uri.toString(), mime))
             core.downloadsSavedList(flow).size

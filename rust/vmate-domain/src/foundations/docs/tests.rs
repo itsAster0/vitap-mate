@@ -266,51 +266,12 @@ fn reconcile_handles_noop_rename_in_place_move_delete_and_add() {
 }
 
 #[test]
-fn remap_legacy_pending_and_saved_files() {
+fn remap_and_saved_files() {
     let mut docs = vec![doc("d1", "Menu", 10, None, DocKind::Pdf, 10)];
     let moves = HashMap::from([("content://test/d1".into(), "content://moved/d1".into())]);
     assert!(remap_docs(&mut docs, &moves));
     assert_eq!(docs[0].uri.as_deref(), Some("content://moved/d1"));
     assert!(!remap_docs(&mut docs, &moves));
-
-    let mut pending = vec![PendingDownload {
-        id: 1,
-        source: "vtop".into(),
-        name: "a.pdf".into(),
-    }];
-    let legacy = HashMap::from([
-        ("1".into(), "vtop/dup.pdf".into()),
-        ("2".into(), "outing/pass.pdf".into()),
-        ("bad".into(), "vtop/x.pdf".into()),
-    ]);
-    merge_legacy_pending(&mut pending, &legacy);
-    assert_eq!(pending.len(), 2);
-    assert!(pending.contains(&PendingDownload {
-        id: 2,
-        source: "outing".into(),
-        name: "pass.pdf".into(),
-    }));
-
-    let saved = vec![
-        StoredSavedFile {
-            uri: "content://1".into(),
-            name: "pass.pdf".into(),
-            mime: "application/pdf".into(),
-        },
-        StoredSavedFile {
-            uri: "content://2".into(),
-            name: "pass.pdf".into(),
-            mime: "application/pdf".into(),
-        },
-    ];
-    let raw = encode_saved_files(&saved);
-    assert_eq!(decode_saved_files(&raw), saved);
-    assert_eq!(
-        saved_files_by_name(&saved)
-            .get("pass.pdf")
-            .map(String::as_str),
-        Some("content://2")
-    );
 }
 
 #[test]
@@ -494,34 +455,4 @@ fn non_finite_and_non_positive_zoom_is_rejected_and_sanitized() {
     let recovered = decode_doc_index(legacy_null).expect("recovers null zoom");
     assert_eq!(recovered.docs.len(), 1);
     assert_eq!(recovered.docs[0].zoom, 1.0);
-}
-
-#[test]
-fn replace_all_sanitizes_zoom_and_normalizes_mess_menus() {
-    let mut index = DocIndex::default();
-    let mut older_menu = doc("m1", "Oct Menu", 10, None, DocKind::Spreadsheet, 100);
-    older_menu.as_mess_menu = true;
-    older_menu.zoom = f64::NAN;
-
-    let mut newer_menu = doc("m2", "Nov Menu", 20, None, DocKind::Spreadsheet, 100);
-    newer_menu.as_mess_menu = true;
-    newer_menu.zoom = -2.0;
-
-    let mut notes = doc("n1", "Notes", 30, None, DocKind::Pdf, 50);
-    notes.zoom = 1.75;
-
-    let mut bad_inf = doc("n2", "Inf", 40, None, DocKind::Pdf, 50);
-    bad_inf.zoom = f64::INFINITY;
-
-    index.replace_all(vec![older_menu, newer_menu, notes, bad_inf]);
-    assert_eq!(index.docs().len(), 4);
-    assert_eq!(index.docs()[0].zoom, 1.0);
-    assert_eq!(index.docs()[1].zoom, 1.0);
-    assert_eq!(index.docs()[2].zoom, 1.75);
-    assert_eq!(index.docs()[3].zoom, 1.0);
-    assert!(!index.docs()[0].as_mess_menu);
-    assert!(index.docs()[1].as_mess_menu);
-    assert!(!index.docs()[2].as_mess_menu);
-    assert!(!index.docs()[3].as_mess_menu);
-    assert_eq!(index.active_mess_menu().map(|d| d.id), Some("m2".into()));
 }

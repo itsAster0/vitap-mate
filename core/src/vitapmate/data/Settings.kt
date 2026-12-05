@@ -2,8 +2,6 @@ package vitapmate.data
 
 import android.content.Context
 import android.os.Looper
-import androidx.core.content.edit
-import java.io.File
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -11,11 +9,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import vitapmate.core.PrefValue
 import vitapmate.core.SettingChange
 import vitapmate.core.SettingsStore
-import vitapmate.core.legacyPrefKeys
-import vitapmate.core.settingsPrefKeys
 import vitapmate.core.tunables
 import vitapmate.observability.Log
 import vitapmate.core.Settings as RustSettings
@@ -71,68 +66,16 @@ object Settings {
     }
 
     /**
-     * Opens Rust's [SettingsStore] synchronously and imports legacy SharedPreferences once if
-     * `settings.json` does not exist yet. Safe from any thread; later calls do nothing.
+     * Opens Rust's [SettingsStore] synchronously. Safe from any thread; later calls do nothing.
      */
     fun load(context: Context) {
         gate.load { openStore(context) }
     }
 
     private fun openStore(context: Context): SettingsStore {
-        val app = context.applicationContext
-        val s = SettingsStore(app.filesDir.path)
-        if (s.needsImport()) {
-            val p = app.getSharedPreferences("settings", Context.MODE_PRIVATE)
-            val old = app.getSharedPreferences("sync", Context.MODE_PRIVATE)
-            val map = buildMap<String, PrefValue> {
-                p.all.forEach { (key, raw) -> toPrefValue(raw)?.let { put(key, it) } }
-                if (old.contains("otp_misses")) {
-                    put("settings_sync_otp_misses", PrefValue.Int(old.getInt("otp_misses", 0)))
-                }
-            }
-            runCatching { s.import(map) }
-                .onSuccess { imported ->
-                    AppStore.boot(imported)
-                    // Clear only keys owned by Settings so other screens sharing "settings" prefs keep theirs.
-                    val ownedKeys = settingsPrefKeys()
-                    p.edit { ownedKeys.forEach(::remove) }
-                    if (old.contains("otp_misses")) old.edit { remove("otp_misses") }
-                }
-                .onFailure { e ->
-                    Log.warn("settings", "import failed: ${e::class.simpleName}")
-                    AppStore.boot(s.get())
-                }
-        } else {
-            AppStore.boot(s.get())
-        }
+        val s = SettingsStore(context.applicationContext.filesDir.path)
+        AppStore.boot(s.get())
         return s
-    }
-
-    /** Migrates legacy SharedPreferences keys ([legacyPrefKeys]) into Rust once after startup, then writes a marker. */
-    fun migrateLegacyIfNeeded(context: Context) {
-        val app = context.applicationContext
-        val marker = File(app.filesDir, ".legacy_prefs_migrated")
-        if (marker.exists()) return
-        val s = gate.getOrNull() ?: return
-        importLegacy(app, s)
-        runCatching { marker.createNewFile() }
-    }
-
-    /** Migrates legacy SharedPreferences keys ([legacyPrefKeys]) into Rust once, then clears them. */
-    private fun importLegacy(app: Context, s: SettingsStore) {
-        val found = legacyPrefKeys().mapNotNull { key ->
-            val (file, name) = key.split('/', limit = 2)
-            toPrefValue(app.getSharedPreferences(file, Context.MODE_PRIVATE).all[name])?.let { key to it }
-        }.toMap()
-        if (found.isEmpty()) return
-        runCatching { s.importLegacy(found) }
-            .onSuccess { imported ->
-                AppStore.boot(imported)
-                found.keys.groupBy({ it.substringBefore('/') }, { it.substringAfter('/') }).forEach { (file, names) ->
-                    app.getSharedPreferences(file, Context.MODE_PRIVATE).edit { names.forEach(::remove) }
-                }
-            }
-            .onFailure { Log.warn("settings", "legacy import failed: ${it::class.simpleName}") }
     }
 
     fun snapshot(): Map<String, Any?> = AppStore.flow.value.let { view ->
@@ -199,14 +142,4 @@ internal class LoadGate<T : Any> {
         if (ready.isCompleted) return ready.await()
         return withContext(dispatcher) { load(open) }
     }
-}
-
-private fun toPrefValue(raw: Any?): PrefValue? = when (raw) {
-    is Boolean -> PrefValue.Bool(raw)
-    is Int -> PrefValue.Int(raw)
-    is Long -> PrefValue.Long(raw)
-    is Float -> PrefValue.Float(raw)
-    is String -> PrefValue.Str(raw)
-    is Set<*> -> PrefValue.StrSet(raw.filterIsInstance<String>())
-    else -> null
 }

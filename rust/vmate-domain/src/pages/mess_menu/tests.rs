@@ -157,26 +157,6 @@ fn refuses_other_spreadsheets() {
 }
 
 #[test]
-fn meal_windows_round_trip_and_fall_back() {
-    let defaults = default_meal_windows();
-    assert_eq!(
-        encode_meal_windows(defaults.clone()),
-        "435-540,750-840,990-1095,1155-1260"
-    );
-    let mut custom = defaults.clone();
-    custom[1] = MealWindow {
-        start: 700,
-        end: 800,
-    };
-    assert_eq!(
-        decode_meal_windows(Some(encode_meal_windows(custom.clone()))),
-        custom
-    );
-    assert_eq!(decode_meal_windows(Some("junk".into())), defaults);
-    assert_eq!(decode_meal_windows(None), defaults);
-}
-
-#[test]
 fn current_or_next_meal_and_year() {
     let defaults = default_meal_windows();
     assert_eq!(

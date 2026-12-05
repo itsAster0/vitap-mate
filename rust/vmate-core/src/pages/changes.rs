@@ -21,7 +21,7 @@ use serde::de::DeserializeOwned;
 use tracing::{info, warn};
 use vtop_analytics::changes_diff::{
     Change, ChangeKind, ChangeStore, Context, NotificationBatch, Version, add, compared, detect,
-    kind_name, prime, trim, upgraded,
+    kind_name, prime, trim,
 };
 use vtop_analytics::records::Attendance;
 use vtop_client::types::{AttendanceData, ExamScheduleData, MarksData, TimetableData};
@@ -266,7 +266,7 @@ impl Core {
         if self.shared.fs.stat(&path).is_err() {
             *kept = None;
         }
-        kept.get_or_insert_with(|| upgraded(self.read::<ChangeStore>(FILE).unwrap_or_default()))
+        kept.get_or_insert_with(|| self.read::<ChangeStore>(FILE).unwrap_or_default())
             .clone()
     }
 
@@ -283,9 +283,8 @@ impl Core {
             if !on_disk {
                 *kept = None;
             }
-            let current = kept.get_or_insert_with(|| {
-                upgraded(self.read::<ChangeStore>(FILE).unwrap_or_default())
-            });
+            let current =
+                kept.get_or_insert_with(|| self.read::<ChangeStore>(FILE).unwrap_or_default());
             let mut next = current.clone();
             change(&mut next);
             if next == *current {

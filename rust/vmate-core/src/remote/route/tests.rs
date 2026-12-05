@@ -11,16 +11,10 @@ fn route_and_proxy_files_keep_their_format() {
         (Route::Direct, r#"{"route":"direct"}"#),
         (Route::Proxy, r#"{"route":"proxy"}"#),
     ] {
-        let stored = Stored {
-            route: route.into(),
-        };
+        let stored = Stored { route };
         assert_eq!(serde_json::to_string(&stored).unwrap(), file);
         let read: Stored = serde_json::from_str(file).unwrap();
-        assert_eq!(Route::from(read.route), route);
-    }
-    for legacy in [r#"{"route":"server"}"#, r#"{"route":"udp"}"#] {
-        let read: Stored = serde_json::from_str(legacy).unwrap();
-        assert_eq!(Route::from(read.route), Route::Direct, "{legacy}");
+        assert_eq!(read.route, route);
     }
     let proxy =
         r#"{"server":"https://vmate.aster0.dev","url":"https://proxy.example","fetched":5}"#;

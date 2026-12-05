@@ -487,69 +487,6 @@ fn calendar_days_from_today_on() {
 }
 
 #[test]
-fn old_changes_read_subject_first() {
-    let old = |title: &str, body: &str, key: Option<&str>| Change {
-        id: "1".into(),
-        kind: ChangeKind::Attendance,
-        at_ms: 1,
-        title: title.into(),
-        body: body.into(),
-        course_key: key.map(str::to_string),
-        semester: Some("S".into()),
-        urgent: false,
-        delta: None,
-    };
-    let c = migrate(old(
-        "Attendance below 75%",
-        "Digital Image Processing (Theory): 1 class absent, now 74%",
-        None,
-    ));
-    assert_eq!(c.title, "Digital Image Processing (Theory)");
-    assert_eq!(c.body, "Attendance below 75% · 1 class absent, now 74%");
-    assert!(c.urgent);
-    let c = migrate(old(
-        "Attendance corrected",
-        "CSE4007 on 03-Nov-2026: absent → on duty",
-        Some("CSE4007.lab"),
-    ));
-    assert_eq!(c.title, "CSE4007 (Lab)");
-    assert_eq!(
-        c.body,
-        "Attendance corrected · 03-Nov-2026: absent → on duty"
-    );
-    let c = migrate(old(
-        "Exam scheduled",
-        "Digital Image Processing FAT: 16-Nov-2026 · 10:00",
-        None,
-    ));
-    assert_eq!(c.title, "Digital Image Processing");
-    assert_eq!(c.body, "FAT scheduled · 16-Nov-2026 · 10:00");
-    let c = migrate(old("Exam removed", "Digital Image Processing FAT", None));
-    assert_eq!(c.body, "FAT removed");
-    let c = migrate(old(
-        "New marks published",
-        "Digital Image Processing: CAT-2 40/50",
-        None,
-    ));
-    assert_eq!(c.body, "New marks · CAT-2 40/50");
-    let legacy = migrate(old("Attendance below 75%", "now 74%", None));
-    assert!(legacy.urgent);
-    let new = old("General outing", "Accepted · Vijayawada, Sun 22 Nov", None);
-    assert_eq!(migrate(new.clone()), new);
-    let store = upgraded(ChangeStore {
-        changes: vec![old(
-            "Grade changed",
-            "Digital Image Processing: B → A",
-            None,
-        )],
-        ..ChangeStore::default()
-    });
-    assert_eq!(store.format, FORMAT);
-    assert_eq!(store.changes[0].body, "Grade changed · B → A");
-    assert_eq!(upgraded(store).changes[0].body, "Grade changed · B → A");
-}
-
-#[test]
 fn store_primes_dedupes_and_trims() {
     let mut store = ChangeStore::default();
     assert!(!prime(&mut store, Some("S"), Some("S"), ATTENDANCE));

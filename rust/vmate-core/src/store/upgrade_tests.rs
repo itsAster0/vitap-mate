@@ -7,7 +7,6 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use vmate_shared::{device_sig, mail_seal};
-use vtop_client::types::PersistedVtopSession;
 
 use crate::host::CookiePort;
 use crate::inspector::LogView;
@@ -214,36 +213,8 @@ fn account_json_sealed_opens_with_standing_flags_preserved() {
 }
 
 #[test]
-fn session_json_legacy_with_cookies_migrates_to_shared_store_and_current_opens_cleanly() {
-    // 1. Legacy session.json carrying cookies directly in the file.
-    let legacy_dir = UpgradeDir::new("session-legacy");
-    legacy_dir.write_file(
-        ACCOUNT,
-        r#"{"username":"22BCE0001","password":"pw","registration_number":"22BCE0001"}"#,
-    );
-    legacy_dir.write_file(
-        SESSION,
-        r#"{"username":"22BCE0001","saved_at_epoch_ms":1733200000000,"cookies":"JSESSIONID=abc123; SERVERID=node1","csrf_token":"csrf-legacy-1","registration_number":"22BCE0001","logged_in_at":1733199900}"#,
-    );
-
-    let cookies = Arc::new(TestCookies::default());
-    let core = legacy_dir.open(Shared {
-        cookies: SharedCookieSlot::new(cookies.clone()),
-        ..Shared::default()
-    });
-    assert_eq!(core.signed_in_user("f".into()), Some("22BCE0001".into()));
-
-    // Legacy cookies moved to the shared cookie store and cleared from session.json.
-    let migrated = cookies.stored.lock().unwrap().join("; ");
-    assert!(migrated.contains("JSESSIONID=abc123"));
-    let rewritten: PersistedVtopSession =
-        serde_json::from_str(&fs::read_to_string(legacy_dir.files.join(SESSION)).unwrap()).unwrap();
-    assert_eq!(rewritten.cookies, None);
-    assert_eq!(rewritten.csrf_token.as_deref(), Some("csrf-legacy-1"));
-    assert_eq!(rewritten.registration_number.as_deref(), Some("22BCE0001"));
-    assert_eq!(rewritten.logged_in_at, Some(1_733_199_900));
-
-    // 2. Current v3.2.4 session.json with cookies: null keeps shared store cookies untouched.
+fn session_json_current_opens_cleanly() {
+    // Current v3.2.4 session.json with cookies: null keeps shared store cookies untouched.
     let current_dir = UpgradeDir::new("session-current");
     current_dir.write_file(ACCOUNT, r#"{"username":"22BCE0001","password":"pw"}"#);
     current_dir.write_file(
@@ -445,14 +416,10 @@ async fn regno_sharing_and_consent_json_v324_open_without_data_loss() {
         REGNO_FILE,
         r#"{"answers":{"22BCE0001":"shared","22BCE0002":"declined"}}"#,
     );
-    dir.write_file(
-        CONSENT_FILE,
-        r#"{"remembered":["route","account","handover"]}"#,
-    );
+    dir.write_file(CONSENT_FILE, r#"{"remembered":["account","handover"]}"#);
 
     let core = dir.open(Shared::default());
     assert_eq!(core.regno_sharing("f".into()).await, RegnoSharing::Shared);
-    // Legacy `"route"` entry is ignored cleanly on upgrade; `"account"` and `"handover"` survive.
     assert_eq!(
         core.cookie_consent_remembered("f".into()),
         vec![CookieKind::Account, CookieKind::Handover]
@@ -663,8 +630,8 @@ fn semesters_and_semester_json_v324_open_cleanly() {
 }
 
 #[test]
-fn changes_json_v324_and_legacy_format_zero_open_without_data_loss() {
-    // 1. Current format-1 changes.json (with semester "-" sentinel for outings).
+fn changes_json_v324_opens_without_data_loss() {
+    // Current format-1 changes.json (with semester "-" sentinel for outings).
     let dir = UpgradeDir::new("changes-v1");
     dir.write_cache(
         CHANGES_FILE,
@@ -709,34 +676,6 @@ fn changes_json_v324_and_legacy_format_zero_open_without_data_loss() {
     assert_eq!(changes[1].kind, ChangeKind::Outing);
     assert_eq!(changes[1].semester, None);
     assert_eq!(core.unseen_changes("f".into()), 1);
-
-    // 2. Legacy format-0 changes.json (missing format/seen_kinds/notified_ms/urgent).
-    let legacy_dir = UpgradeDir::new("changes-v0");
-    legacy_dir.write_cache(
-        CHANGES_FILE,
-        r#"{
-            "changes": [
-                {
-                    "id": "1733100000000-0",
-                    "kind": "Attendance",
-                    "at_ms": 1733100000000,
-                    "title": "Attendance below 75%",
-                    "body": "Computer Networks: now 71%",
-                    "course_key": "CSE3001.theory",
-                    "semester": "AP2024255"
-                }
-            ],
-            "seen_ms": 0,
-            "semester": "AP2024255",
-            "primed": ["AP2024255/attendance.json"]
-        }"#,
-    );
-    let legacy_core = legacy_dir.open(Shared::default());
-    let migrated = legacy_core.changes("f".into());
-    assert_eq!(migrated.len(), 1);
-    assert_eq!(migrated[0].title, "Computer Networks");
-    assert_eq!(migrated[0].body, "Attendance below 75% · now 71%");
-    assert!(migrated[0].urgent);
 }
 
 #[test]
@@ -800,7 +739,7 @@ async fn full_v324_install_opens_all_files_together_without_data_loss() {
         ),
     );
     dir.write_file(REGNO_FILE, r#"{"answers":{"22BCE0001":"shared"}}"#);
-    dir.write_file(CONSENT_FILE, r#"{"remembered":["route"]}"#);
+    dir.write_file(CONSENT_FILE, r#"{"remembered":[]}"#);
     dir.write_file(
         FORWARDING_FILE,
         r#"{"server":"https://vmate.aster0.dev","id":"mbx-1","address":"otp+mbx-1@vmate.aster0.dev","joined":true,"ready":true,"last_mail_at":1733200000,"last_otp_at":1733200000}"#,
@@ -837,19 +776,7 @@ async fn full_v324_install_opens_all_files_together_without_data_loss() {
     assert_eq!(core.settings.get().otp_source, Some(OtpSource::Gmail));
     assert_eq!(core.device().clock_offset, 5);
     assert_eq!(core.regno_sharing("f".into()).await, RegnoSharing::Shared);
-    // Legacy `consent.json` containing only `"route"` upgrades cleanly to empty.
     assert_eq!(core.cookie_consent_remembered("f".into()), Vec::new());
-    // Legacy `route.json` with `"server"` or `"udp"` upgrades cleanly to `Route::Direct`.
-    for legacy in [r#"{"route":"server"}"#, r#"{"route":"udp"}"#] {
-        let route_dir = UpgradeDir::new("route-legacy");
-        route_dir.write_file(crate::remote::route::FILE, legacy);
-        let upgraded = route_dir.open(Shared::default());
-        assert_eq!(
-            upgraded.route_status("f".into()).chosen,
-            vmate_domain::policy::route_plan::Route::Direct,
-            "{legacy}"
-        );
-    }
     assert!(matches!(
         core.forwarding_status("f".into()),
         Forwarding::On { .. }

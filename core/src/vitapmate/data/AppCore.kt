@@ -8,7 +8,6 @@ import android.os.Looper
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
-import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 import kotlinx.coroutines.CompletableDeferred
@@ -103,7 +102,7 @@ object AppCore {
         Gmail.init(app)
         thread(name = "core-init") {
             runCatching {
-                // Cold-start .so load and settings.json stay off Main; legacy migrations wait until after Core::new.
+                // Cold-start .so load and settings.json stay off Main.
                 Settings.load(app)
                 VtopCookies.init(app.filesDir)
                 val dir = app.filesDir.path
@@ -135,17 +134,8 @@ object AppCore {
                 AppStore.bootFailed("$e")
                 core.completeExceptionally(e)
             }
-            // Legacy cleanup, prefs migration, activity history and the 20 MB cap; never in the way of start.
+            // Activity history and the 20 MB cap; never in the way of start.
             runCatching {
-                Settings.migrateLegacyIfNeeded(app)
-                val oldLogs = File(app.filesDir, "logs")
-                if (oldLogs.exists()) oldLogs.deleteRecursively()
-                for (name in listOf("changes.json", "activity.jsonl")) {
-                    val old = File(app.filesDir, name)
-                    if (old.exists()) {
-                        if (!File(app.cacheDir, name).exists()) old.renameTo(File(app.cacheDir, name)) else old.delete()
-                    }
-                }
                 activitySave(app.cacheDir.path, Inspector.startedAt)
                 runBlocking { flow("store.start") { enforceStoreCap(it) } }
             }.onFailure { Log.warn("store", "start housekeeping failed: ${it::class.simpleName}") }

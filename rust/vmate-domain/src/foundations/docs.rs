@@ -315,16 +315,6 @@ pub fn encode_doc_index(index: &StoredDocIndex) -> String {
     serde_json::to_string(index).unwrap_or_default()
 }
 
-/// Decodes saved download-folder files; returns empty on malformed input.
-pub fn decode_saved_files(raw: &str) -> Vec<StoredSavedFile> {
-    serde_json::from_str(raw).unwrap_or_default()
-}
-
-/// Encodes saved download-folder files to JSON.
-pub fn encode_saved_files(files: &[StoredSavedFile]) -> String {
-    serde_json::to_string(files).unwrap_or_default()
-}
-
 /// Filters `docs` by case-insensitive substring `query` and optional `kind`, sorted by `sort`
 /// with ties broken by lowercase name then id.
 #[cfg_attr(feature = "ffi", boltffi::export)]
@@ -435,14 +425,6 @@ impl DocIndex {
 
     pub fn docs(&self) -> &[Doc] {
         &self.docs
-    }
-
-    pub fn replace_all(&mut self, mut docs: Vec<Doc>) {
-        for doc in &mut docs {
-            doc.zoom = sanitize_zoom(doc.zoom);
-        }
-        normalize_mess_menus(&mut docs);
-        self.docs = docs;
     }
 
     pub fn set_sort(&mut self, sort: DocSort) {
@@ -656,30 +638,6 @@ pub fn reconcile_docs(
         renamed,
         added: added_count,
     }
-}
-
-/// Merges legacy `"docs_downloads"` SharedPreferences (`id -> "<source>/<name>"`) into `pending`.
-pub fn merge_legacy_pending(pending: &mut Vec<PendingDownload>, legacy: &HashMap<String, String>) {
-    for (id, saved) in legacy {
-        if let (Ok(id), Some((source, name))) = (id.parse(), saved.split_once('/'))
-            && !pending.iter().any(|p| p.id == id)
-        {
-            pending.push(PendingDownload {
-                id,
-                source: source.to_owned(),
-                name: name.to_owned(),
-            });
-        }
-    }
-}
-
-/// Maps saved download-folder files by file name → URI (the newest wins when a name repeats).
-pub fn saved_files_by_name(files: &[StoredSavedFile]) -> HashMap<String, String> {
-    let mut map = HashMap::with_capacity(files.len());
-    for file in files {
-        map.insert(file.name.clone(), file.uri.clone());
-    }
-    map
 }
 
 #[cfg(test)]

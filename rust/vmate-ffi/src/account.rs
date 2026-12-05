@@ -79,8 +79,8 @@ impl Core {
 
     // --- Web Session & VTOP Recent ---
 
-    pub fn vtop_recent(&self, flow: String, legacy: Option<String>) -> Vec<VtopRecentPage> {
-        self.0.vtop_recent(flow, legacy)
+    pub fn vtop_recent(&self, flow: String) -> Vec<VtopRecentPage> {
+        self.0.vtop_recent(flow)
     }
 
     pub fn vtop_visited(&self, flow: String, page: VtopRecentPage) -> Vec<VtopRecentPage> {

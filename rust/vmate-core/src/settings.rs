@@ -1,9 +1,7 @@
 //! App settings persisted in `<files>/settings.json` (not a student file: survives sign-out).
 //!
 //! `SettingsStore` opens synchronously before the first frame so theme and display size never
-//! flash. Installs updating from SharedPreferences pass every key from `"settings"` (plus legacy
-//! `"sync"`'s `otp_misses`) to [`SettingsStore::import`]; Kotlin clears those keys only after
-//! `settings.json` lands on disk.
+//! flash.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -11,9 +9,7 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
 
 use tracing::warn;
 use vmate_domain::policy::problem::CoreError;
-use vmate_domain::policy::settings_rows::{
-    PrefValue, SettingChange, Settings, StoredSettings, apply_legacy, from_prefs,
-};
+use vmate_domain::policy::settings_rows::{SettingChange, Settings, StoredSettings};
 
 use crate::shell::ShellHub;
 use crate::store::fs::{FileSystem, RealFs};
@@ -51,7 +47,7 @@ pub struct SettingsStore {
     path: PathBuf,
     fs: Arc<dyn FileSystem>,
     /// Serialises mutations and `write_atomic`/`fsync` so concurrent writers never interleave
-    /// while readers (`get`, `needs_import`) read `state` without stalling on disk I/O.
+    /// while readers (`get`) read `state` without stalling on disk I/O.
     write_lock: Mutex<()>,
     state: Mutex<State>,
 }
@@ -112,15 +108,6 @@ impl SettingsStore {
             .clone()
     }
 
-    /// True while `<dir>/settings.json` has not been written yet (one-time prefs import needed).
-    pub fn needs_import(&self) -> bool {
-        !self
-            .state
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .has_file
-    }
-
     /// Applies `change`, persists `settings.json` atomically before updating in-memory state,
     /// tells the shells and returns the current snapshot.
     pub fn set(&self, change: SettingChange) -> Settings {
@@ -153,41 +140,6 @@ impl SettingsStore {
         state.has_file = true;
         state.tell_shells();
         next
-    }
-
-    /// Parses Flutter-era SharedPreferences values, writes `settings.json` atomically, and only
-    /// updates in-memory state if the disk write succeeds.
-    pub fn import(&self, prefs: HashMap<String, PrefValue>) -> Result<Settings, CoreError> {
-        let imported = from_prefs(&prefs);
-        let _write = self
-            .write_lock
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        self.persist(&imported)?;
-        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
-        state.current = imported.clone();
-        state.has_file = true;
-        state.tell_shells();
-        Ok(imported)
-    }
-}
-
-impl SettingsStore {
-    /// Applies the `LEGACY_PREF_KEYS` values Kotlin found over the current settings and saves
-    /// them; memory changes only once the file is written.
-    pub fn import_legacy(&self, prefs: HashMap<String, PrefValue>) -> Result<Settings, CoreError> {
-        let _write = self
-            .write_lock
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        let mut next = self.get();
-        apply_legacy(&mut next, &prefs);
-        self.persist(&next)?;
-        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
-        state.current = next.clone();
-        state.has_file = true;
-        state.tell_shells();
-        Ok(next)
     }
 }
 

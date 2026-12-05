@@ -160,7 +160,7 @@ internal fun VtopScreen() {
     browser.desktop = desktop
 
     LaunchedEffect(Unit) {
-        recent = orNull { recentPages(context) }.orEmpty()
+        recent = orNull { recentPages() }.orEmpty()
     }
     LaunchedEffect(Unit) { dispatch(VtopWebEvent.Open) }
     DisposableEffect(Unit) {
@@ -315,15 +315,7 @@ internal fun VtopScreen() {
     }
 }
 
-/** Legacy SharedPreferences key migrated once into Rust. */
-private const val LEGACY_RECENT = "settings_vtop_recent_pages"
-
-private suspend fun recentPages(context: Context): List<VtopPage> {
-    val prefs = withContext(Dispatchers.IO) { context.getSharedPreferences("settings", Context.MODE_PRIVATE) }
-    val legacy = prefs.getString(LEGACY_RECENT, null)
-    val pages = coreFlow("vtop.recent") { c, f -> c.vtopRecent(f, legacy) }
-    if (legacy != null) prefs.edit().remove(LEGACY_RECENT).apply()
-    return pages.map(::vtopPage)
-}
+private suspend fun recentPages(): List<VtopPage> =
+    coreFlow("vtop.recent") { c, f -> c.vtopRecent(f) }.map(::vtopPage)
 
 private fun vtopPage(page: VtopRecentPage) = VtopPage(page.url, page.title, page.section)

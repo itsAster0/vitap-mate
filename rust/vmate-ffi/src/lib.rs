@@ -34,7 +34,7 @@ use vmate_domain::policy::inspector_runs::{
 };
 use vmate_domain::policy::page_state::PageId;
 use vmate_domain::policy::problem::CoreError;
-use vmate_domain::policy::settings_rows::{PrefValue, SettingChange, Settings};
+use vmate_domain::policy::settings_rows::{SettingChange, Settings};
 use vmate_domain::shell::OtpEntryView;
 
 pub use host::{
@@ -256,20 +256,8 @@ impl SettingsStore {
         self.0.get()
     }
 
-    pub fn needs_import(&self) -> bool {
-        self.0.needs_import()
-    }
-
     pub fn set(&self, change: SettingChange) -> Settings {
         self.0.set(change)
-    }
-
-    pub fn import(&self, prefs: HashMap<String, PrefValue>) -> Result<Settings, CoreError> {
-        self.0.import(prefs)
-    }
-
-    pub fn import_legacy(&self, prefs: HashMap<String, PrefValue>) -> Result<Settings, CoreError> {
-        self.0.import_legacy(prefs)
     }
 }
 

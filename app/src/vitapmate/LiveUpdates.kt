@@ -84,8 +84,6 @@ object LiveUpdates {
     suspend fun outings(context: Context, flowName: String) = flow(flowName) { f -> offMain("live", "outings", f) {
         val app = context.applicationContext
         if (!allowed(app)) return@offMain
-        // Remove legacy SharedPreferences state.
-        app.deleteSharedPreferences("live")
         val updates = cached(f, "outings") { c -> c.outingUpdates(f) } ?: return@offMain
         val manager = app.getSystemService(NotificationManager::class.java)
         channel(manager)

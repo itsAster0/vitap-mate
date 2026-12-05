@@ -57,7 +57,6 @@ object Docs {
     )
     private val ready = CompletableDeferred<Unit>()
     private val readState = mutableStateOf(false)
-    private var dir: File? = null
     private var app: Context? = null
 
     private val ctx: Context get() = checkNotNull(app) { "Docs.init not called" }
@@ -103,8 +102,7 @@ object Docs {
         }
 
     /**
-     * Starts loading the index from Rust off the main thread, loads mess timings, moves documents
-     * still in app storage to the download folder, and resumes VTOP downloads still
+     * Starts loading the index from Rust off the main thread and resumes VTOP downloads still
      * to copy; later calls do nothing.
      */
     @Synchronized
@@ -116,9 +114,8 @@ object Docs {
         Downloads.onMoved = { moves -> scope.launch { remap(moves) } }
         app = ctx
         scope.launch {
-            dir = File(ctx.filesDir, "docs")
             try {
-                MessTimings.load(ctx)
+                Settings.load(ctx)
                 lock.withLock {
                     attempt {
                         flow("docs.init") { f ->
@@ -136,13 +133,8 @@ object Docs {
                 ready.complete(Unit)
                 withContext(Dispatchers.Main) { readState.value = true }
             }
-            // Remove leftover app-private downloads directory.
-            File(ctx.filesDir, "downloads").deleteRecursively()
-            migrate()
-            val old = ctx.getSharedPreferences("docs_downloads", Context.MODE_PRIVATE)
             attempt {
-                val pending = flow("docs.resume") { f -> AppCore.await().docsDownloadsPending(f, old.all.mapValues { "${it.value}" }) }
-                old.edit().clear().apply()
+                val pending = flow("docs.resume") { f -> AppCore.await().docsDownloadsPending(f) }
                 pending.forEach { watch(ctx, it.id, it.name, it.source) }
             }
         }
@@ -474,48 +466,6 @@ object Docs {
                 val core = AppCore.await()
                 withContext(Dispatchers.IO) { core.docAction(f, DocAction.Remap(moves)) }
             }
-        }
-    }
-
-    /**
-     * Migrates legacy app-private documents (`files/docs/doc-<stamp>/`) into the download folder
-     * without prompting, then removes the app-private copies.
-     */
-    private suspend fun migrate() {
-        val d = dir ?: return
-        val old = currentDocs.filter { it.uri == null }
-        if (old.isEmpty() && d.listFiles().orEmpty().none { it.isDirectory }) return
-        flow("docs.migrate") { f ->
-            val byName = Downloads.savedByName()
-            var linked = 0
-            var written = 0
-            var lost = 0
-            val moved = old.mapNotNull { doc ->
-                val file = File(d, doc.file)
-                val fileName = doc.file.substringAfterLast('/')
-                val copy = byName[fileName]?.let(Uri::parse)?.takeIf { Downloads.exists(it) }
-                val uri = when {
-                    copy != null -> copy.also { linked++ }
-                    file.exists() -> attempt { Downloads.saveQuietly(fileName, mimeOf(fileName, null)) { file.inputStream() } }
-                        .onFailure { Log.warn("docs", "move failed: ${it::class.simpleName}", f) }.getOrNull()?.also { written++ }
-                    else -> null
-                }
-                if (uri == null && file.exists()) return@mapNotNull doc // Try again next start.
-                if (uri == null) lost++
-                uri?.let { doc.copy(file = fileName, uri = it.toString()) }
-            }
-            val next = lock.withLock {
-                val byId = moved.associateBy { it.id }
-                // Gone everywhere: dropped. Still in app storage after a failed write: kept for next time.
-                val updated = currentDocs.mapNotNull { doc -> if (doc.uri != null) doc else byId[doc.id] ?: doc.takeIf { File(d, it.file).exists() } }
-                val core = AppCore.await()
-                withContext(Dispatchers.IO) { core.docAction(f, DocAction.ReplaceAll(updated)) }
-                updated
-            }
-            // Only the index stays in app storage.
-            val keep = next.filter { it.uri == null }.map { it.file.substringBefore('/') }.toSet()
-            d.listFiles().orEmpty().filter { it.isDirectory && it.name !in keep }.forEach { it.deleteRecursively() }
-            Log.info("docs", "moved to download folder", f, mapOf("linked" to "$linked", "written" to "$written", "lost" to "$lost", "count" to "${next.size}"))
         }
     }
 

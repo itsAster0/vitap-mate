@@ -5,7 +5,8 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum Route {
     #[default]
@@ -65,36 +66,6 @@ pub struct LastRouteUse {
     pub route: Route,
     /// Unix seconds.
     pub at: i64,
-}
-
-/// A [`Route`] as `route.json` spells it. Legacy values (`"server"`, `"udp"`) fall back to
-/// [`Route::Direct`] on load so existing installs upgrade without error.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum StoredRoute {
-    #[default]
-    Direct,
-    Proxy,
-    #[serde(other)]
-    Legacy,
-}
-
-impl From<StoredRoute> for Route {
-    fn from(route: StoredRoute) -> Self {
-        match route {
-            StoredRoute::Direct | StoredRoute::Legacy => Self::Direct,
-            StoredRoute::Proxy => Self::Proxy,
-        }
-    }
-}
-
-impl From<Route> for StoredRoute {
-    fn from(route: Route) -> Self {
-        match route {
-            Route::Direct => Self::Direct,
-            Route::Proxy => Self::Proxy,
-        }
-    }
 }
 
 /// How long a failed route is skipped before it is tried again.

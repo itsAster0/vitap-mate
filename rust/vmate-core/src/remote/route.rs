@@ -22,7 +22,7 @@ use crate::remote::backend::Kind;
 use crate::remote::consent;
 use crate::{Core, Shared, traced_sync};
 use vmate_domain::policy::problem::CoreError;
-use vmate_domain::policy::route_plan::{Outcome, Route, RoutePlan, RouteStatus, StoredRoute};
+use vmate_domain::policy::route_plan::{Outcome, Route, RoutePlan, RouteStatus};
 use vmate_domain::policy::server_code::ServerCode;
 
 pub(crate) const FILE: &str = "route.json";
@@ -31,10 +31,10 @@ const PROXY_FILE: &str = "proxy.json";
 /// How long the proxy's URL is used before the server is asked again.
 const PROXY_KEEP_SECS: i64 = 6 * 3600;
 
-/// [`FILE`] on disk: `{"route":"proxy"}` (legacy `"server"` / `"udp"` fall back to `Direct`).
+/// [`FILE`] on disk: `{"route":"proxy"}`.
 #[derive(Default, Serialize, Deserialize)]
 struct Stored {
-    route: StoredRoute,
+    route: Route,
 }
 
 /// The proxy Worker's origin from `proxy:info`, for the server that gave it: in memory and, as
@@ -88,7 +88,7 @@ impl Shared {
 
 /// Loads the saved choice; called when the core opens.
 pub(crate) fn load(core: &Core) {
-    let chosen = Route::from(core.read::<Stored>(FILE).unwrap_or_default().route);
+    let chosen = core.read::<Stored>(FILE).unwrap_or_default().route;
     let server = core.forwarding_server();
     info!(?chosen, "route");
     let proxy = core
@@ -160,12 +160,7 @@ impl Core {
     /// Saves the choice; earlier failures are forgotten so it is tried straight away.
     pub fn set_route(&self, flow: String, route: Route) -> Result<(), CoreError> {
         traced_sync("set_route", &flow, || {
-            self.try_write(
-                FILE,
-                &Stored {
-                    route: route.into(),
-                },
-            )?;
+            self.try_write(FILE, &Stored { route })?;
             self.shared.routes().plan.choose(route);
             info!(?route, "route chosen");
             Ok(())
