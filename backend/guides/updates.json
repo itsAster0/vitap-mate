@@ -130,6 +130,10 @@
         {
           "text": "Settings has six pages: Account & semester, Notifications & updates, Appearance, Numbers & insights, Calendar & apps, and Mess & downloads.",
           "since": 3002400
+        },
+        {
+          "text": "Theme Studio in Settings → Appearance adds six complete theme packs (Liquid Glass, Retro Pixel, Holiday, Notebook, Nothing, and Cyberpunk) with custom icons, shapes, effects, live tuning sliders, custom seed colours, saved mixes, and JSON export/import.",
+          "since": 3002505
         }
       ]
     }
@@ -143,6 +147,10 @@
         {
           "title": "New",
           "items": [
+            {
+              "text": "Theme Studio & six complete theme packs in Settings → Appearance: Liquid Glass, Retro Pixel, Holiday (Xmas & NY), Notebook (Campus Paper & Chalkboard), Nothing (Dot-Matrix), and Cyberpunk (Neon HUD)—each with custom icons, shapes, atmospheres, Light & Dark palettes, tuning sliders, saved mixes, and JSON export/import.",
+              "since": 3002505
+            },
             {
               "text": "Vacation tab in Outing: apply for VTOP's vacation requests up to 30 days ahead with no 24 h notice, cancel pending requests, and open the pass.",
               "since": 3002501
